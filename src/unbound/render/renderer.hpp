@@ -117,14 +117,14 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 [[nodiscard]] Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& slice,
                                                       Vec3d const& aim_world_point);
 
-/// \brief The 2D backend's weapon-aim direction for an agent with no local mouse to read (a remote
-///   or bot), from its own horizontal velocity.
-/// \detail Normalizes `(state.velocity.x, state.velocity.y)`; falls back to `slice.direction` when
-///   the horizontal speed is under 1 mm/s (near stationary) rather than an arbitrary world axis,
-///   since the 2D view always has the slice's own line to fall back on. Matches the shape of the 3D
-///   backend's own velocity proxy (`aimDirFromVelocity`, renderer3d_impl.cpp) so a joined agent's
-///   held weapon reads the same way in either view. Pure.
-[[nodiscard]] Vec3<double> weaponAimDirFromVelocity(PlayerState const& state, Slice const& slice);
+/// \brief The 2D arm: the two segments of `armPose(state, aim_dir)` as slice-projected rects of
+///   half width `segment_radius`, the hand as a filled circle of `segment_radius *
+///   k_arm_hand_radius_scale`; colours as the 3D `addArm` (`body_color` darkened by
+///   `render::k_arm_darken_scale`, the hand in `effect_color`).
+/// \pre `aim_dir` is a unit vector.
+void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+             PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
+             SDL_FColor const& effect_color);
 
 /// \brief Draws `state`'s capsule on the slice.
 /// \pre `aim_dir` is a unit vector (it forwards to `weaponBoxPoses`, physics/weapon_pose.hpp, which
@@ -134,8 +134,9 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
 ///   `effect_color` tints the capsule's bottom-cap glow while the agent is skiing
 ///   (`PlayerState::skiing`). `aim_dir` feeds the held weapon box's pose (see
-///   `weaponAimDirFromWorldPoint`/`weaponAimDirFromVelocity`); the melee-swing trail
-///   (`drawMeleeSwing`) does not use it, since `meleeBladePose` is a function of `state` alone.
+///   `weaponAimDirFromWorldPoint`/`physics/weapon_pose.hpp`'s `aimDirFromViewAngles`) and the arm
+///   (`drawArm`); the melee-swing trail (`drawMeleeSwing`) does not use it, since `meleeBladePose`
+///   is a function of `state` alone.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},

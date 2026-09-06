@@ -227,7 +227,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
 
    private:
     static constexpr KilogramF64 k_mass = 6.0 * kg;
-    static constexpr MilliMeterF64 k_radius_mm = 130.0 * mm;
+    static constexpr MilliMeterF64 k_radius_mm = 160.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 5'000'000'000 * ns;  // fallback backstop only
     static constexpr PerMilliMeterF64 k_air_drag_coeff = 1e-8 / mm;  // "perfect aerodynamic"
     // ~40 m/s knockback on a 100kg Light suit at distance 0, falling off

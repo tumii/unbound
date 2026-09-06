@@ -23,7 +23,7 @@ namespace unbound::render {
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-/// \brief Modelled thrusters (`render/thruster_layout.hpp`): bodies and glowing outlets (always,
+/// \brief Modelled thrusters (`physics/thruster_layout.hpp`): bodies and glowing outlets (always,
 ///   `body_color` darkened / `effect_color` respectively), cone flames while `state.jetting` for
 ///   every thruster `thrusterFires` allows (brighter and fatter while `state.dash_flash_ticks >
 ///   0`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the exhaust
@@ -46,18 +46,31 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-/// \brief One opaque box per entry of `physics/weapon_pose.hpp`'s `weaponBoxPoses(state, aim_dir)`
-///   (PLAN-weapon-models-2): mount, swap blend and melee sweep are all `weaponBoxPoses`' own
-///   decision -- this just draws whatever it returns. `aim_dir` drives every hand/shoulder/side/
-///   back pose's orientation -- the caller supplies it (the ego's own input-derived aim for
-///   itself; a remote agent has no authoritative aim direction on the wire, so the call site
-///   derives a presentation-only proxy, see renderer3d_impl.cpp). `color_for_weapon` resolves
-///   each box's colour (the caller passes `render/visuals.hpp`'s `weaponColor` -- this file stays
-///   decoupled from the colour palette, same as `effect_color` above being a parameter rather
-///   than a lookup here). A slot holding `WeaponType::k_none` draws nothing.
+/// \brief Every part of every entry of `physics/weapon_pose.hpp`'s `weaponBoxPoses(state,
+///   aim_dir)` (PLAN-weapon-models-2, parts per PLAN-visual-fidelity-weapons-arm): mount, swap
+///   blend and melee sweep are all `weaponBoxPoses`' own decision -- this expands each returned
+///   pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot))` and draws
+///   whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
+///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`). `aim_dir`
+///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
+///   own input-derived aim for itself; a remote agent's authoritative aim comes off the wire, see
+///   `physics/weapon_pose.hpp`'s `aimDirFromViewAngles`). `color_for_weapon` resolves each part's
+///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` -- this file stays decoupled
+///   from the colour palette, same as `effect_color` above being a parameter rather than a lookup
+///   here). A slot holding `WeaponType::k_none` draws nothing.
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
+
+/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): cylinders
+///   root->elbow and elbow->hand plus spheres at root and elbow, all of `segment_radius`, in
+///   `body_color` scaled by `render/entity_visual_tuning.hpp`'s `k_arm_darken_scale`; the hand
+///   sphere (`segment_radius * k_arm_hand_radius_scale`) in `effect_color`. Drawn in every phase
+///   (the idle arm is part of the silhouette). From state alone, so a joined client draws a
+///   remote throw identically.
+/// \pre `aim_dir` is a unit vector.
+void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
+            unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
 
 }  // namespace unbound::render
 

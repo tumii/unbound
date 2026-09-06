@@ -3266,6 +3266,98 @@ TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) 
 }
 
 // ---------------------------------------------------------------------------
+// PLAN-visual-fidelity-weapons-arm: step() copies the input's view_yaw/view_pitch onto
+// PlayerState verbatim every tick (including for a held body), so remote agents' presentation
+// (weapon boxes, thrusters, arm) can read an authoritative aim off the wire instead of a velocity
+// proxy. CLAMPED movement (the default constraint every test below uses) never reads either
+// field, so view_pitch alone must not perturb anything else in the output.
+// ---------------------------------------------------------------------------
+
+TEST(StepViewAnglesTest, OutputStateCarriesTheInputsViewYawAndPitchVerbatim) {
+    GameMap const map = makeFlatTestMap();
+    struct Case {
+        std::uint16_t yaw;
+        std::int16_t pitch;
+    };
+    std::array<Case, 3> const cases = {{{0, 0}, {12345, -16384}, {65535, 16384}}};
+
+    for (Case const& c : cases) {
+        PlayerState state;
+        PlayerInputState input;
+        input.view_yaw = c.yaw;
+        input.view_pitch = c.pitch;
+
+        PlayerState const stepped = step(state, input, map, LightSuit{});
+        EXPECT_EQ(stepped.view_yaw, c.yaw);
+        EXPECT_EQ(stepped.view_pitch, c.pitch);
+    }
+}
+
+TEST(StepViewAnglesTest, AHeldBodyStillCarriesTheInputsViewAngles) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.spawn_hold_remaining_ns = 100'000'000 * ns;
+    PlayerInputState input;
+    input.view_yaw = 20000;
+    input.view_pitch = -8000;
+
+    PlayerState const stepped = step(state, input, map, LightSuit{});
+    EXPECT_EQ(stepped.view_yaw, 20000);
+    EXPECT_EQ(stepped.view_pitch, -8000);
+}
+
+TEST(StepViewAnglesTest, ConsecutiveTicksWithDifferentInputsUpdateTheStoredAngles) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    PlayerInputState first;
+    first.view_yaw = 1000;
+    first.view_pitch = 500;
+    state = step(state, first, map, LightSuit{});
+    EXPECT_EQ(state.view_yaw, 1000);
+    EXPECT_EQ(state.view_pitch, 500);
+
+    PlayerInputState second;
+    second.view_yaw = 60000;
+    second.view_pitch = -12000;
+    state = step(state, second, map, LightSuit{});
+    EXPECT_EQ(state.view_yaw, 60000);
+    EXPECT_EQ(state.view_pitch, -12000);
+}
+
+// The default (CLAMPED) constraint never reads view_pitch (that is the UNCLAMPED free-heading
+// mode's job) -- two runs differing ONLY in the input's pitch must produce byte-identical output
+// on every other field.
+TEST(StepViewAnglesTest, ViewPitchAloneDoesNotAffectAnythingElseUnderClampedMovement) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerInputState low_pitch;
+    low_pitch.jet_held = true;
+    low_pitch.thrust_z = 1;
+    low_pitch.move_right = true;
+    low_pitch.view_pitch = -16000;
+
+    PlayerInputState high_pitch = low_pitch;
+    high_pitch.view_pitch = 16000;
+
+    PlayerState low;
+    PlayerState high;
+    for (int i = 0; i < 10; ++i) {
+        low = step(low, low_pitch, map, LightSuit{});
+        high = step(high, high_pitch, map, LightSuit{});
+    }
+
+    EXPECT_EQ(low.position.x, high.position.x);
+    EXPECT_EQ(low.position.y, high.position.y);
+    EXPECT_EQ(low.position.z, high.position.z);
+    EXPECT_EQ(low.velocity.x, high.velocity.x);
+    EXPECT_EQ(low.velocity.y, high.velocity.y);
+    EXPECT_EQ(low.velocity.z, high.velocity.z);
+    EXPECT_EQ(low.energy, high.energy);
+    EXPECT_EQ(low.jetting, high.jetting);
+    ASSERT_NE(low.view_pitch, high.view_pitch);  // sanity: the varied field really did differ
+}
+
+// ---------------------------------------------------------------------------
 // PLAN-melee-slot: resolveMeleeHits, pure over its arguments. Every agent
 // below is the default Light suit; targets share z = 0 with the attacker so
 // the vertical-overlap test is never what gates a horizontal-only case.

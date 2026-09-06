@@ -16,6 +16,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/renderer.hpp"
@@ -189,11 +190,12 @@ class Renderer2d final : public Renderer {
                           player_effect_color);
             }
             // Other agents under the ego so the player's capsule stays on top. No local mouse to
-            // read for them, so their held weapon aims along their own horizontal velocity (the
-            // same proxy the 3D backend uses for a remote's weapon boxes).
+            // read for them, so their held weapon aims along their own authoritative view angles
+            // (PlayerState::view_yaw/view_pitch, physics/weapon_pose.hpp's aimDirFromViewAngles) --
+            // the same source the 3D backend uses for a remote's weapon boxes.
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, agent.state,
-                           weaponAimDirFromVelocity(agent.state, s.slice),
+                           aimDirFromViewAngles(agent.state),
                            teamTinted(toFColor(agent.body_color), agent.state.team_id),
                            agent.name.c_str(), toFColor(agent.effect_color));
             }

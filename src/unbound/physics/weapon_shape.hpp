@@ -1,5 +1,9 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
+#include <span>
+
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/slot.hpp"
@@ -42,11 +46,11 @@ enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right
         case WeaponType::k_chaingun_l:
             return {110.0 * mm, 75.0 * mm, 320.0 * mm};
         case WeaponType::k_disc_launcher_s:
-            return {90.0 * mm, 40.0 * mm, 180.0 * mm};
+            return {90.0 * mm, 22.0 * mm, 200.0 * mm};
         case WeaponType::k_disc_launcher_m:
-            return {105.0 * mm, 45.0 * mm, 230.0 * mm};
+            return {105.0 * mm, 27.0 * mm, 250.0 * mm};
         case WeaponType::k_disc_launcher_l:
-            return {120.0 * mm, 50.0 * mm, 280.0 * mm};
+            return {120.0 * mm, 32.0 * mm, 300.0 * mm};
         case WeaponType::k_grenade_launcher_s:
             return {65.0 * mm, 70.0 * mm, 170.0 * mm};
         case WeaponType::k_grenade_launcher_m:
@@ -138,8 +142,262 @@ inline constexpr MilliMeterF64 k_back_mount_offset_extra_mm = 60.0 * mm;
 ///   B's holster value, renamed).
 inline constexpr MilliMeterF64 k_back_mount_spacing_mm = 100.0 * mm;
 
+/// \brief `weaponPose`'s back mount: the gap between the back thruster sphere's top
+///   (`thrusterLayout(suit)[0]`, physics/thruster_layout.hpp) and the lowest box face -- raises
+///   the back stack clear of the main booster jet (draft: "weapons stored on the back sometimes
+///   clip with the main booster jet").
+inline constexpr MilliMeterF64 k_back_mount_thruster_gap_mm = 40.0 * mm;
+
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
+
+/// \brief A weapon part's solid: a box (half extents along right/up/forward) or a cylinder whose
+///   axis is the weapon's `forward` (`half_extents = (radius, radius, half_length)`).
+enum class WeaponPartShape : std::uint8_t { k_box, k_cylinder };
+
+/// \brief One solid of a weapon in the weapon's own frame (`WeaponBoxPose`'s right/up/forward):
+///   `offset` is the part centre from the envelope centre; `spins` marks a chaingun barrel, whose
+///   `offset` `weaponPartPoses` rotates about the line through `spin_axis_offset` parallel to
+///   `forward` by the spin angle.
+struct WeaponPart {
+    WeaponPartShape shape = WeaponPartShape::k_box;
+    Vec3<Length> offset{};
+    Vec3<Length> half_extents{};
+    bool spins = false;
+    Vec3<Length> spin_axis_offset{};
+};
+
+/// \brief Upper bound of `weaponParts(...).size()` over every weapon (chaingun L: 1 block + 8
+///   barrels).
+inline constexpr std::size_t k_weapon_part_max = 9;
+
+namespace detail {
+
+inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
+    {WeaponPartShape::k_box, {32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
+    {WeaponPartShape::k_box, {-32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
+}};
+
+// Ring offsets (right, up) for each family's barrel angles, precomputed (CSV barrel counts;
+// angles per the Design section's "Numbers" table) so weaponParts stays data-only, no trig.
+inline constexpr std::array<WeaponPart, 4> k_chaingun_s_parts{{
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, -120.0 * mm}, {60.0 * mm, 60.0 * mm, 80.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {0.0 * mm, 30.0 * mm, 80.0 * mm},
+     {14.0 * mm, 14.0 * mm, 120.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-25.980762113533157 * mm, -15.000000000000004 * mm, 80.0 * mm},
+     {14.0 * mm, 14.0 * mm, 120.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {25.980762113533153 * mm, -15.000000000000014 * mm, 80.0 * mm},
+     {14.0 * mm, 14.0 * mm, 120.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+}};
+
+inline constexpr std::array<WeaponPart, 6> k_chaingun_m_parts{{
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, -160.0 * mm}, {70.0 * mm, 70.0 * mm, 100.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {0.0 * mm, 40.0 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-38.04226065180614 * mm, 12.3606797749979 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-23.51141009169893 * mm, -32.36067977499789 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {23.511410091698917 * mm, -32.360679774997905 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {38.042260651806146 * mm, 12.360679774997887 * mm, 100.0 * mm},
+     {14.0 * mm, 14.0 * mm, 160.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm}},
+}};
+
+inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 0.0 * mm, -200.0 * mm},
+     {110.0 * mm, 75.0 * mm, 120.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + 24.041630560342618 * mm, 24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + -24.041630560342615 * mm, 24.041630560342618 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + -24.04163056034262 * mm, -24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {55.0 * mm + 24.04163056034261 * mm, -24.04163056034262 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + 24.041630560342618 * mm, 24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + -24.041630560342615 * mm, 24.041630560342618 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + -24.04163056034262 * mm, -24.041630560342615 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+    {WeaponPartShape::k_cylinder,
+     {-55.0 * mm + 24.04163056034261 * mm, -24.04163056034262 * mm, 120.0 * mm},
+     {14.0 * mm, 14.0 * mm, 200.0 * mm},
+     true,
+     {-55.0 * mm, 0.0 * mm, 0.0 * mm}},
+}};
+
+}  // namespace detail
+
+/// \brief The parts of `type` (Design "Numbers" table): shotgun two boxes side by side, chaingun
+///   s/m/l a block plus 3/5/2x4 spinning barrel cylinders; EMPTY for every other weapon,
+///   meaning "one box, the envelope as posed" (`weaponPartPoses`). Every part lies inside the
+///   envelope `weaponBoxHalfExtents(type)` (barrels: ring radius + barrel radius + cluster offset
+///   <= half width/height; the barrel tips sit exactly at `+half_extents.z`, the muzzle).
+[[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(WeaponType type) {
+    switch (type) {
+        case WeaponType::k_shotgun:
+            return detail::k_shotgun_parts;
+        case WeaponType::k_chaingun_s:
+            return detail::k_chaingun_s_parts;
+        case WeaponType::k_chaingun_m:
+            return detail::k_chaingun_m_parts;
+        case WeaponType::k_chaingun_l:
+            return detail::k_chaingun_l_parts;
+        default:
+            return {};
+    }
+}
+
+/// \brief Barrels per cluster: chaingun s 3, m 5, l 4; 0 for every other weapon.
+[[nodiscard]] constexpr int chaingunBarrelCount(WeaponType type) {
+    switch (type) {
+        case WeaponType::k_chaingun_s:
+            return 3;
+        case WeaponType::k_chaingun_m:
+            return 5;
+        case WeaponType::k_chaingun_l:
+            return 4;
+        default:
+            return 0;
+    }
+}
+
+/// \brief The drawn radius of a `k_disc` launched by `weapon`: 100 / 130 / 160 mm for the s/m/l
+///   disc launcher, 160 mm (the physics radius) for any other weapon. Never above the physics
+///   radius.
+[[nodiscard]] constexpr MilliMeterF64 discRenderRadiusMm(WeaponType weapon) {
+    switch (weapon) {
+        case WeaponType::k_disc_launcher_s:
+            return 100.0 * mm;
+        case WeaponType::k_disc_launcher_m:
+            return 130.0 * mm;
+        case WeaponType::k_disc_launcher_l:
+            return 160.0 * mm;
+        default:
+            return 160.0 * mm;
+    }
+}
+
+/// \brief A drawn disc's half thickness as a fraction of its drawn radius.
+inline constexpr double k_disc_half_thickness_fraction = 0.12;
+
+/// \brief Arm segment length for a Light; multiplied by `suitOffsetScale(suit)`. `2L` exceeds the
+///   root-to-`throwOrigin` distance for every suit (CSV "approximately the same size as a normal
+///   arm" sets the radius) -- this is what forces every fold, however tucked its hand keyframe,
+///   to bend the elbow out by nearly `L` (see `k_arm_elbow_hint_idle`'s own doc for why that bend
+///   is biased sideways rather than up or down); `armPose`'s own z-bound clamp (round-2
+///   art-critic finding) is what keeps that unavoidable bend from ever leaving the suit's own
+///   height band regardless of this length.
+inline constexpr MilliMeterF64 k_arm_segment_length_mm = 600.0 * mm;
+/// \brief Arm segment (cylinder/joint-sphere) radius for a Light; multiplied by
+///   `suitOffsetScale(suit)`.
+inline constexpr MilliMeterF64 k_arm_segment_radius_mm = 40.0 * mm;
+
+/// \brief Hand sphere radius as a multiple of the segment radius.
+inline constexpr double k_arm_hand_radius_scale = 1.4;
+
+/// \brief The idle/folded root's own sideways offset from the spine centreline, along the
+///   heading's `right` axis -- flat mm, not suit-scaled (the raised back stack's own lateral
+///   spacing, `k_back_mount_spacing_mm`, is not suit-scaled either). Round-1 art-critic finding:
+///   the root used to sit exactly where the raised back stack (weapon_pose.hpp's `k_back` mount)
+///   now stands, so the idle upper segment passed straight through it; every back-mounted
+///   weapon's lateral reach from the centreline is under 200mm (the widest, `disc_launcher_l` in
+///   the large slot, reaches 220mm), so this clears it with margin on every suit.
+inline constexpr MilliMeterF64 k_arm_root_side_offset_mm = 400.0 * mm;
+
+/// \brief `armPose`'s own clearance above the feet and below the head for both `hand` and
+///   `elbow` (round-2 art-critic finding: the windup/return swing put the forearm's hand below
+///   the feet, into the ground): the floor is `feet.z + this`, the ceiling is
+///   `feet.z + suitHeightMm(suit) - this`.
+inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
+
+/// \brief Hand keyframes in the arm's body frame (right, forward, up), in units of the segment
+///   length, relative to the root: folded idle (draft: "folded idle position", tucked in close
+///   to the root -- round-1 art-critic finding: the previous fraction reached far enough behind
+///   and down to read as a body-length boom with the hand at knee height; this one keeps the
+///   hand within a small fraction of a segment length of the root).
+inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.10, -0.20, -0.10};
+/// \brief Hand keyframe fully wound up (draft: "snake back" -- behind and above the right
+///   shoulder). Round-2 art-critic finding: the previous fraction (0.70, -0.90, 0.90) swung the
+///   whole 2L-scale limb out past the frame; this one keeps the same direction but a visibly
+///   smaller reach, and `armPose`'s own z-bound clamp catches whatever still lands outside the
+///   suit's own height band.
+inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.40, -0.50, 0.50};
+
+/// \brief Elbow bend direction hint in the body frame (normalised by `armPose`) for the windup/
+///   throw/return phases: bends out-right and up, over the shoulder.
+inline constexpr Vec3<double> k_arm_elbow_hint{0.6, -0.2, 0.8};
+/// \brief Elbow bend direction hint for the idle phase (and blended toward/from
+///   `k_arm_elbow_hint` across the windup/return phases, continuously with the hand's own
+///   blend): mostly sideways (matching `k_arm_root_side_offset_mm`'s own direction), almost no
+///   up/down component. `k_arm_hand_idle_fraction`'s hand sits close to the root, so `armPose`'s
+///   two-link IK bends the elbow out by close to a full segment length regardless of which
+///   direction this hint names (a short hand-to-root distance forces a wide bend, the one part
+///   of the fold this data cannot shrink -- see `k_arm_segment_length_mm`'s own doc); a purely
+///   vertical bend (this constant's round-1 value) put the elbow at ankle height, "a full-height
+///   hairpin" (round-2 art-critic finding) -- a sideways bend instead keeps the midpoint's own
+///   height (close to the root, i.e. pack height) with almost no vertical bulge, and stays clear
+///   of the back stack the same way the root's own offset does.
+inline constexpr Vec3<double> k_arm_elbow_hint_idle{0.95, -0.1, 0.05};
+
+/// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
+///   launch; their sum must stay below `weaponSpec(k_arm_throw).fire_cooldown` (the arm's own
+///   reload) so the arm is idle again before the next commit can start -- pinned by the
+///   static_assert below rather than derived from any one hardcoded reload figure, since that
+///   reload is itself tuned independently.
+inline constexpr NanosecondI64 k_arm_throw_swing_ns = 60'000'000 * ns;
+inline constexpr NanosecondI64 k_arm_throw_return_ns = 200'000'000 * ns;
+static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
+                  weaponSpec(WeaponType::k_arm_throw).fire_cooldown,
+              "the throw+return cycle must finish inside one arm reload");
 
 }  // namespace unbound

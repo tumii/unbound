@@ -40,6 +40,11 @@ constexpr float k_unit_box_half_extent_mm = 1.0f;
 constexpr float k_unit_cone_base_radius_mm = 1.0f;
 constexpr float k_unit_cone_height_mm = 1.0f;
 
+// Model-space radius and half length of the shared unit cylinder mesh (mm). addOrientedCylinder
+// scales it non-uniformly per draw via its own basis matrix.
+constexpr float k_unit_cylinder_radius_mm = 1.0f;
+constexpr float k_unit_cylinder_half_length_mm = 1.0f;
+
 // std140 uniform blocks matching the GLSL declarations (two mat4s for the
 // vertex block, one vec4 for the fragment block -- trivially aligned, no
 // vec3-straddling scalars, so no padding surprises).
@@ -114,6 +119,28 @@ OrientedConeMatrices orientedConeMatrices(Vec3 const& apex_mm, Vec3 const& base_
     return {model, normal_matrix};
 }
 
+// The (model, normal_matrix) pair addOrientedCylinder needs: places the shared unit cylinder
+// (axis along model z, radius 1mm, half length 1mm) so its axis is `axis` (caller-supplied, unlike
+// addOrientedCone's derived-from-two-points axis) and its span is `half_length_mm` either way from
+// `center_mm`. `right`/`up` are built the same arbitrary-reference construction as
+// orientedConeMatrices (right-handed, so no winding correction is needed).
+struct OrientedCylinderMatrices {
+    Mat4 model;
+    Mat4 normal_matrix;
+};
+
+OrientedCylinderMatrices orientedCylinderMatrices(Vec3 const& center_mm, Vec3 const& axis,
+                                                  double radius_mm, double half_length_mm) {
+    Vec3 const reference = std::fabs(axis.z) > 0.999 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 0.0, 1.0};
+    Vec3 const right = normalized(cross(reference, axis));
+    Vec3 const up = cross(axis, right);
+    Mat4 const model =
+        basisModel(right * radius_mm, up * radius_mm, axis * half_length_mm, center_mm);
+    Mat4 const normal_matrix = basisModel(right * (1.0 / radius_mm), up * (1.0 / radius_mm),
+                                          axis * (1.0 / half_length_mm), Vec3{});
+    return {model, normal_matrix};
+}
+
 struct FragUniforms {
     float color[4];  // rgba, straight alpha
 };
@@ -176,6 +203,8 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
                                      k_unit_box_half_extent_mm));
     m_cone_mesh =
         append(buildCone(k_unit_cone_base_radius_mm, k_unit_cone_height_mm, k_capsule_segments));
+    m_cylinder_mesh = append(buildCylinder(k_unit_cylinder_radius_mm,
+                                           k_unit_cylinder_half_length_mm, k_capsule_segments));
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
@@ -448,6 +477,16 @@ void EntityRenderer::addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const&
     OrientedConeMatrices const matrices =
         orientedConeMatrices(apex_mm, base_center_mm, base_radius_mm);
     addDraw(&m_translucent, m_cone_mesh, matrices.model, matrices.normal_matrix, color);
+}
+
+void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
+                                         double half_length_mm, SDL_FColor const& color) {
+    if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
+    double const axis_len = std::sqrt(dot(axis, axis));
+    if (axis_len < 0.999 || axis_len > 1.001) return;
+    OrientedCylinderMatrices const matrices =
+        orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
+    addDraw(&m_opaque, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color);
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {

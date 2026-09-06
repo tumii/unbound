@@ -235,6 +235,13 @@ struct PlayerState {
     /// resolveMeleeHits to resolve this attacker's arc. Never rides the wire.
     bool melee_requested_this_tick = false;
 
+    /// The input's view angles at this tick (`PlayerInputState::view_yaw`/`view_pitch`, same
+    /// units), copied verbatim by step() -- including for a held body, via heldInput -- so every
+    /// client draws a remote agent's weapon, thrusters and arm facing where it looks (the
+    /// renderers' `aimDirFromViewAngles`). Authoritative, rides the wire, never read by the sim.
+    std::uint16_t view_yaw = 0;
+    std::int16_t view_pitch = 0;
+
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
     /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
     /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a

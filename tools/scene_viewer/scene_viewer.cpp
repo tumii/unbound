@@ -111,11 +111,16 @@ constexpr double k_scripted_ping_ms = 25.0;
 // GameConfig `main` resolves (see its own comment): `loadGameConfigFromDomains`
 // off `resolveConfigDir()` exactly when `--loadout 1..9` is given, including
 // its first-run player-uid mint -- pass `UNBOUND_CONFIG_DIR` to a scratch
-// directory to avoid touching a real one.
+// directory to avoid touching a real one. `--weapons`, when given, replaces the
+// weapons array afterward (already validated against the suit by
+// `parseSceneArgs`).
 [[nodiscard]] unbound::Loadout resolveLoadout(SceneScript const& script,
                                               unbound::GameConfig const& config) {
-    if (script.loadout_index == 0) return unbound::defaultLoadout(script.suit);
-    return unbound::app::loadoutFromConfig(config, script.loadout_index);
+    unbound::Loadout loadout = script.loadout_index == 0
+                                   ? unbound::defaultLoadout(script.suit)
+                                   : unbound::app::loadoutFromConfig(config, script.loadout_index);
+    if (script.weapons.has_value()) loadout.weapons = *script.weapons;
+    return loadout;
 }
 
 // The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD, as
@@ -225,9 +230,15 @@ struct HudLayoutResolution {
 // the camera position AND the held-item aim direction together, so every
 // fixed yaw produced the same camera-relative framing (see ISSUES.md
 // "scene_viewer: what the first pictures showed" (h)). `camera_yaw` values
-// are chosen relative to `fixed_yaw`'s 0: front looks along it (0), side
-// orbits a quarter turn (a true profile) and back a half turn (the far side
-// from front). `top` instead sets `camera_position_pitch` close to -pi/2 --
+// are chosen relative to `fixed_yaw`'s 0, and name the CAMERA's own look direction, not the
+// side it stands on: `updateThirdPersonCamera` places the camera at `pivot - heading *
+// distance` and points it along `heading` (built from `camera_yaw`) -- the camera always
+// stands on the side OPPOSITE the way it looks. `camera_yaw` 0 looks along the agent's own
+// facing direction, so the camera stands BEHIND the agent and looks through it, showing its
+// BACK; `camera_yaw` pi looks the other way, so the camera stands in FRONT of the agent
+// looking back at it, showing its FRONT. Hence `k_front` uses pi and `k_back` uses 0 (round-1
+// art-critic finding: the two were swapped). side orbits a quarter turn (a true profile,
+// symmetric either way). `top` instead sets `camera_position_pitch` close to -pi/2 --
 // the third-person arm is otherwise horizontal-only (view_cameras.hpp), so a
 // merely steep LOOK pitch at the ordinary camera height still clips into any
 // tall geometry between the ordinary camera position and straight up;
@@ -249,10 +260,10 @@ struct CameraPlan {
 [[nodiscard]] CameraPlan cameraPlanFor(SceneCamera camera) {
     switch (camera) {
         case SceneCamera::k_front:
-            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, 0.0, std::nullopt};
-        case SceneCamera::k_back:
             return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
                               std::numbers::pi,           std::nullopt};
+        case SceneCamera::k_back:
+            return CameraPlan{unbound::ViewMode::k_third, false, 0.0, 0.0, 0.0, std::nullopt};
         case SceneCamera::k_side:
             return CameraPlan{unbound::ViewMode::k_third, false,       0.0, 0.0,
                               std::numbers::pi / 2.0,     std::nullopt};
@@ -437,8 +448,12 @@ int main(int argc, char** argv) {
         scene_input.third_person_camera_pitch = camera_plan.camera_position_pitch;
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) scene_input.ego = world.agents.front();
+        // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
+        // #00FFFF) -- round-1 art-critic finding: a flat white effect colour made the arm's
+        // hand (and every other effect_color accent -- thruster outlets, skiing glow, melee
+        // trail) read as washed-out near-white instead of a distinct accent.
         scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
-        scene_input.ego_effect_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
+        scene_input.ego_effect_color = unbound::RenderColor{0.0f, 1.0f, 1.0f, 1.0f};
         scene_input.ego_name = "scene_viewer";
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;

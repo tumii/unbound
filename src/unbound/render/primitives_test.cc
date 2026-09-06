@@ -365,5 +365,86 @@ TEST(BuildConeTest, InvalidParamsReturnEmptyMesh) {
     EXPECT_TRUE(buildCone(500.0f, 1000.0f, 2).vertices.empty());
 }
 
+// --- Cylinder (PLAN-visual-fidelity-weapons-arm: weapon barrels, arm segments, discs) ---
+
+TEST(BuildCylinderTest, VertexAndIndexCountsMatchClosedFormForSegments3And16) {
+    for (int const segments : {3, 16}) {
+        MeshData const mesh = buildCylinder(50.0f, 200.0f, segments);
+        EXPECT_EQ(mesh.vertices.size(), static_cast<std::size_t>(4 * segments + 2 * (segments + 1)))
+            << "segments=" << segments;
+        EXPECT_EQ(mesh.indices.size(), static_cast<std::size_t>(12 * segments))
+            << "segments=" << segments;
+    }
+}
+
+TEST(BuildCylinderTest, EveryOffAxisVertexSitsAtExactRadius) {
+    constexpr float k_radius = 50.0f;
+    MeshData const mesh = buildCylinder(k_radius, 200.0f, 12);
+    int checked = 0;
+    for (TerrainVertex const& v : mesh.vertices) {
+        double const horiz = std::sqrt(static_cast<double>(v.position[0]) * v.position[0] +
+                                       static_cast<double>(v.position[1]) * v.position[1]);
+        if (horiz < 1e-3) continue;  // a cap's own center vertex
+        EXPECT_NEAR(horiz, k_radius, 1e-3);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(BuildCylinderTest, CapCenterVerticesSitAtPlusMinusHalfLength) {
+    constexpr float k_half_length = 200.0f;
+    MeshData const mesh = buildCylinder(50.0f, k_half_length, 12);
+    int top_centers = 0;
+    int bottom_centers = 0;
+    for (TerrainVertex const& v : mesh.vertices) {
+        double const horiz = std::sqrt(static_cast<double>(v.position[0]) * v.position[0] +
+                                       static_cast<double>(v.position[1]) * v.position[1]);
+        if (horiz > 1e-3) continue;
+        if (std::abs(v.position[2] - k_half_length) < 1e-3) ++top_centers;
+        if (std::abs(v.position[2] + k_half_length) < 1e-3) ++bottom_centers;
+    }
+    EXPECT_EQ(top_centers, 1);
+    EXPECT_EQ(bottom_centers, 1);
+}
+
+// "side quads with radial normals normalize(x, y, 0), two cap fans with normals (0, 0, +-1)."
+TEST(BuildCylinderTest, SideNormalsAreHorizontalAndRadialCapNormalsArePlusMinusZ) {
+    MeshData const mesh = buildCylinder(50.0f, 200.0f, 12);
+    for (TerrainVertex const& v : mesh.vertices) {
+        Vec3d const n = toVec3d(v.normal);
+        EXPECT_NEAR(length(n), 1.0, 1e-5);
+        if (std::abs(n.z) > 0.5) {
+            EXPECT_NEAR(std::abs(n.z), 1.0, 1e-5);
+            EXPECT_NEAR(n.x, 0.0, 1e-5);
+            EXPECT_NEAR(n.y, 0.0, 1e-5);
+            continue;
+        }
+        EXPECT_NEAR(n.z, 0.0, 1e-5);
+        Vec3d const p = toVec3d(v.position);
+        double const horiz = std::sqrt(p.x * p.x + p.y * p.y);
+        ASSERT_GT(horiz, 1e-3);
+        EXPECT_NEAR(n.x, p.x / horiz, 1e-4);
+        EXPECT_NEAR(n.y, p.y / horiz, 1e-4);
+    }
+}
+
+TEST(BuildCylinderTest, WindingIsCounterClockwiseFromOutside) {
+    MeshData const mesh = buildCylinder(50.0f, 200.0f, 12);
+    expectNormalsUnitAndWindingOutward(mesh);
+}
+
+TEST(BuildCylinderTest, NoOrphanOrOutOfRangeIndices) {
+    MeshData const mesh = buildCylinder(50.0f, 200.0f, 12);
+    expectNoOrphansAndInRange(mesh);
+}
+
+TEST(BuildCylinderTest, InvalidParamsReturnEmptyMesh) {
+    EXPECT_TRUE(buildCylinder(0.0f, 200.0f, 12).vertices.empty());
+    EXPECT_TRUE(buildCylinder(-1.0f, 200.0f, 12).vertices.empty());
+    EXPECT_TRUE(buildCylinder(50.0f, 0.0f, 12).vertices.empty());
+    EXPECT_TRUE(buildCylinder(50.0f, -1.0f, 12).vertices.empty());
+    EXPECT_TRUE(buildCylinder(50.0f, 200.0f, 2).vertices.empty());
+}
+
 }  // namespace
 }  // namespace unbound::render3d
