@@ -329,6 +329,51 @@ TEST(FriendlyFireTest, TeamZeroIsUnaffected) {
               k_shield_max_hitpoints - 200);
 }
 
+// Regression for ISSUES.md "A dead firer's splash ignores friendly fire": `source_team` is read
+// straight off the exploding ProjectileState's own `owner_team` (explosion.hpp's own doc comment),
+// NOT looked up from `source_owner` against `agents` -- so a blast whose firer has already been
+// pruned from `agents` entirely (not merely present-but-different-team) must still spare a
+// teammate. `agents` below contains no entry for `source_owner` at all.
+TEST(FriendlyFireTest, PrunedFirerSplashStillSparesATeammate) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+
+    PlayerState teammate;
+    teammate.agent_id = 2;
+    teammate.team_id = 1;
+    std::vector<PlayerState> agents = {teammate};  // the firer (agent_id 1) is NOT here
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 200.0, /*source_owner=*/1,
+                        /*source_team=*/1, &agents, &projectiles, /*damage_out=*/nullptr,
+                        /*friendly_fire=*/false);
+
+    EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints);
+}
+
+// Same pruned-firer setup, but the other agent is on a different team: the splash must still hit
+// it, so the fix isn't "never damages anyone once the firer is pruned".
+TEST(FriendlyFireTest, PrunedFirerSplashStillHitsAnEnemy) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+
+    PlayerState enemy;
+    enemy.agent_id = 2;
+    enemy.team_id = 2;
+    std::vector<PlayerState> agents = {enemy};  // the firer (agent_id 1) is NOT here
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 200.0, /*source_owner=*/1,
+                        /*source_team=*/1, &agents, &projectiles, /*damage_out=*/nullptr,
+                        /*friendly_fire=*/false);
+
+    EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints - 200);
+}
+
 // --- applyExplosionForce with deployables -----------------------------------
 // \detail: "the damage point is the nearest point of its solid to the blast
 // centre ... damage = explosionDamageAtDistance(explosion, scaled_peak_damage,

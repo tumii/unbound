@@ -706,6 +706,32 @@ TEST(SerializationTest, ProjectilePayloadByteAcceptsKineticAndRejectsOnePastIt) 
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// PLAN/fix (ISSUES.md "A dead firer's splash ignores friendly fire"): ProjectileState::owner_team
+// rides the wire under the same value space as PlayerState::team_id (its own field comment: "The
+// firer's PlayerState::team_id") -- a numbered team and the spectator sentinel alike round-trip,
+// wire format v16.
+TEST(SerializationTest, ProjectileOwnerTeamRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_GE(world.projectiles.size(), 2u);
+    world.projectiles[0].owner_team = 3;
+    world.projectiles[1].owner_team = k_spectator_team;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_GE(restored.projectiles.size(), 2u);
+    EXPECT_EQ(restored.projectiles[0].owner_team, 3);
+    EXPECT_EQ(restored.projectiles[1].owner_team, k_spectator_team);
+}
+
+// A team byte outside the legal set (not 0, not [1, k_max_teams], not k_spectator_team) must be
+// rejected rather than handed to the sim, exactly like PlayerState::team_id's own range check
+// (TeamIdSurvivesASnapshotAndIsRangeChecked above).
+TEST(SerializationTest, ProjectileOwnerTeamOnePastMaxTeamsThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].owner_team = static_cast<std::uint8_t>(k_max_teams + 1);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 TEST(SerializationTest, ProjectileMotionByteAcceptsHoverAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
