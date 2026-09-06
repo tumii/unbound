@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_JOIN_PROMPT_HPP
-#define UNBOUND_UI_JOIN_PROMPT_HPP
+#pragma once
 
 #include <cstdint>
 
@@ -149,5 +148,3 @@ inline constexpr char const* k_spawn_reserved_refusal_text =
 }
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_JOIN_PROMPT_HPP

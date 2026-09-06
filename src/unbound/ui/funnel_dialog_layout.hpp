@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_FUNNEL_DIALOG_LAYOUT_HPP
-#define UNBOUND_UI_FUNNEL_DIALOG_LAYOUT_HPP
+#pragma once
 
 // Pure layout arithmetic for the join funnel's fixed right-hand dialog column
 // (main.cpp's Loadout panel + join prompt window, both anchored top-right at
@@ -27,5 +26,3 @@ namespace unbound::ui {
 }
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_FUNNEL_DIALOG_LAYOUT_HPP

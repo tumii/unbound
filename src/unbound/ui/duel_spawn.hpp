@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_DUEL_SPAWN_HPP
-#define UNBOUND_UI_DUEL_SPAWN_HPP
+#pragma once
 
 #include <cstdint>
 
@@ -80,5 +79,3 @@ class DuelSpawnIntent {
 };
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_DUEL_SPAWN_HPP

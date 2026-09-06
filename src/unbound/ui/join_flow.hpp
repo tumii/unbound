@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_JOIN_FLOW_HPP
-#define UNBOUND_UI_JOIN_FLOW_HPP
+#pragma once
 
 #include <cstdint>
 #include <optional>
@@ -195,5 +194,3 @@ struct FunnelReopen {
 }
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_JOIN_FLOW_HPP

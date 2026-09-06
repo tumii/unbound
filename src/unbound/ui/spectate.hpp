@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_SPECTATE_HPP
-#define UNBOUND_UI_SPECTATE_HPP
+#pragma once
 
 #include <cstdint>
 #include <optional>
@@ -53,5 +52,3 @@ struct SpectateState {
                                                  unbound::ListenerPose const& ego_pose);
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_SPECTATE_HPP

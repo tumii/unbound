@@ -14,7 +14,7 @@ namespace unbound {
 struct StartAction {
     enum class Mode { k_local, k_host, k_connect, k_serve, k_tutorial };
     Mode mode = Mode::k_local;
-    std::string address;  // k_connect only: "ip" or "ip:port"
+    std::string address;  ///< k_connect only: "ip" or "ip:port".
 };
 
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
