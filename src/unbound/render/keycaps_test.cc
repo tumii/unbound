@@ -146,5 +146,39 @@ TEST(KeymapGridTest, BothSetsAreFourColumnsByTwoRows) {
     EXPECT_EQ(keymapGrid(HudKeySet::k_slice), (std::pair<int, int>{4, 2}));
 }
 
+// -- resolveKeySet (PLAN-improve-first-half-of-tutorial) --------------------------------------
+
+TEST(ResolveKeySetTest, FreeStaysFreeRegardlessOfSliceView) {
+    EXPECT_EQ(resolveKeySet(HudKeySet::k_free, true), HudKeySet::k_free);
+    EXPECT_EQ(resolveKeySet(HudKeySet::k_free, false), HudKeySet::k_free);
+}
+
+TEST(ResolveKeySetTest, SliceStaysSliceRegardlessOfSliceView) {
+    EXPECT_EQ(resolveKeySet(HudKeySet::k_slice, true), HudKeySet::k_slice);
+    EXPECT_EQ(resolveKeySet(HudKeySet::k_slice, false), HudKeySet::k_slice);
+}
+
+TEST(ResolveKeySetTest, AutoResolvesToSliceWhenSliceViewElseFree) {
+    EXPECT_EQ(resolveKeySet(HudKeySet::k_auto, true), HudKeySet::k_slice);
+    EXPECT_EQ(resolveKeySet(HudKeySet::k_auto, false), HudKeySet::k_free);
+}
+
+// -- keymapCaps(k_auto, ...): documented fallback, behaves as k_free -------------------------
+
+TEST(KeymapCapsTest, AutoSetBehavesAsTheFreeSet) {
+    HudKeyLabels const labels = sampleLabels();
+    HudKeyLevels levels;
+    levels.move_forward = true;
+
+    std::vector<Keycap> const auto_caps = keymapCaps(HudKeySet::k_auto, levels, labels);
+    EXPECT_EQ(auto_caps.size(), 8u);
+    Keycap const* w = findAt(auto_caps, 0, 0);
+    ASSERT_NE(w, nullptr);
+    EXPECT_EQ(w->label, "W");
+    EXPECT_EQ(w->key_name, labels.move_forward);
+    EXPECT_TRUE(w->lit);
+    EXPECT_EQ(findAt(auto_caps, 1, 1)->label, "SKI");  // present only in the free layout
+}
+
 }  // namespace
 }  // namespace unbound::render

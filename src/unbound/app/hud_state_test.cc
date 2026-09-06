@@ -290,5 +290,19 @@ TEST(BuildHudStateTest, SpeedUnitDefaultsToKmhWhenNotSet) {
     EXPECT_EQ(buildHudState(HudStateInput{}).speed_unit, render::SpeedUnit::k_kmh);
 }
 
+// -- buildHudState: bar_stat_visible (PLAN-improve-first-half-of-tutorial) ---------------------
+
+TEST(BuildHudStateTest, BarStatVisibleDefaultsToAllTrue) {
+    std::array<bool, 5> const expected{true, true, true, true, true};
+    EXPECT_EQ(buildHudState(HudStateInput{}).bar_stat_visible, expected);
+}
+
+TEST(BuildHudStateTest, BarStatVisibleCopiesThroughFieldByField) {
+    HudStateInput input;
+    input.bar_stat_visible = {false, true, false, true, false};
+
+    EXPECT_EQ(buildHudState(input).bar_stat_visible, input.bar_stat_visible);
+}
+
 }  // namespace
 }  // namespace unbound::app

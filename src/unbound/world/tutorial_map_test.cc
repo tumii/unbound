@@ -188,6 +188,63 @@ TEST(TutorialMapTest, EverySectionSpawnXFromTheHeaderStandsOnAFiniteSurface) {
     }
 }
 
+// -- sectionSpawnZmm pinned against the baked map, per the plan's own test-contract grouping ----
+
+// k_name..k_bowl_exit and k_building sit on the undulating/masked terrain layer itself: the
+// header's own value must equal what the map's layer 0 actually reports there.
+TEST(TutorialMapTest, SectionSpawnZmmOnTheTerrainClassMatchesLayerZeroWithinUndulation) {
+    for (tutorial::Phase const p :
+         {tutorial::Phase::k_name, tutorial::Phase::k_move, tutorial::Phase::k_jump,
+          tutorial::Phase::k_step, tutorial::Phase::k_ski, tutorial::Phase::k_bowl_exit,
+          tutorial::Phase::k_building}) {
+        double const x_mm = tutorial::sectionSpawnXmm(p);
+        EXPECT_NEAR(tutorial::sectionSpawnZmm(p), layer0HeightMm(x_mm), 500.0)
+            << "phase " << static_cast<int>(p);
+    }
+}
+
+// k_gap and k_fire..k_done sit on a structure's own top face (the building roof / the shore
+// platform), never on the terrain layer -- the header's z, minus a hair, must fall INSIDE some
+// structure's solid volume at that (x, y).
+TEST(TutorialMapTest, SectionSpawnZmmOnTheStructureClassSitsOnAStructuresTopFace) {
+    GameMap const& map = tutorialMap();
+    for (tutorial::Phase const p :
+         {tutorial::Phase::k_gap, tutorial::Phase::k_fire, tutorial::Phase::k_blocks,
+          tutorial::Phase::k_shielded, tutorial::Phase::k_switch, tutorial::Phase::k_lessons,
+          tutorial::Phase::k_boss, tutorial::Phase::k_view_3d, tutorial::Phase::k_view_third,
+          tutorial::Phase::k_view_first, tutorial::Phase::k_done}) {
+        double const x_mm = tutorial::sectionSpawnXmm(p);
+        double const z_mm = tutorial::sectionSpawnZmm(p);
+        bool inside_some_structure = false;
+        for (StructurePrimitive const& s : map.structures) {
+            if (structureContainsPoint(s, Vec3<double>{x_mm, 0.0, z_mm - 1.0})) {
+                inside_some_structure = true;
+                break;
+            }
+        }
+        EXPECT_TRUE(inside_some_structure)
+            << "phase " << static_cast<int>(p) << " x=" << x_mm << " z=" << z_mm
+            << " is not the top face of any structure";
+    }
+}
+
+// k_boss..k_done sit under the arena roof: sectionSpawnZmm exists precisely because
+// spawnSurfaceHeight's own "highest surface wins" rule would otherwise resolve to the ROOF's top
+// there instead of the arena floor -- so the header's value must stay strictly below it.
+TEST(TutorialMapTest, SectionSpawnZmmStaysBelowSpawnSurfaceHeightFromKBossOnTheRoofCase) {
+    GameMap const& map = tutorialMap();
+    for (tutorial::Phase const p :
+         {tutorial::Phase::k_boss, tutorial::Phase::k_view_3d, tutorial::Phase::k_view_third,
+          tutorial::Phase::k_view_first, tutorial::Phase::k_done}) {
+        double const x_mm = tutorial::sectionSpawnXmm(p);
+        double const section_z_mm = tutorial::sectionSpawnZmm(p);
+        double const highest_surface_mm =
+            spawnSurfaceHeight(map, x_mm * mm, 0.0 * mm).numerical_value_in(mm);
+        EXPECT_LT(section_z_mm, highest_surface_mm)
+            << "phase " << static_cast<int>(p) << ": sectionSpawnZmm did not stay under the roof";
+    }
+}
+
 // -- courseDeployables all rest on the 14 m shore_platform top ----------------------------------
 
 TEST(TutorialMapTest, CourseDeployablesBottomFacesSitOnTheFourteenMetreShorePlatformTop) {
