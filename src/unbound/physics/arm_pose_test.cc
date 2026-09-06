@@ -114,7 +114,8 @@ Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
     Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    return capsule_center + k_world_up * half_segment - heading.horizontal * radius;
+    return capsule_center + k_world_up * half_segment - heading.horizontal * radius +
+           heading.right * k_arm_root_side_offset_mm;
 }
 
 Vec3<Length> expectedBodyPoint(SuitType suit, Vec3<double> const& aim_dir,

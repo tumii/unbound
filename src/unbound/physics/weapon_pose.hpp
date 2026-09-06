@@ -174,8 +174,6 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
         double const slot_index = static_cast<double>(static_cast<std::uint8_t>(slot));
         center = capsule_center - heading.horizontal * (radius + k_back_mount_offset_extra_mm) +
                  heading.right * (slot_index - 3.0) * k_back_mount_spacing_mm;
-        // Raised above the back thruster sphere (thrusterLayout's first entry) plus a gap, so the
-        // stack never clips the main booster jet -- see k_back_mount_thruster_gap_mm.
         Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
         ThrusterSpec const& back = thrusterLayout(state.suit_type)[0];
         Length const thruster_top_z = capsule_center.z + back.offset_fraction.z * half_segment +

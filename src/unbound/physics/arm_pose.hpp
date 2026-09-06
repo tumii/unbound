@@ -79,10 +79,13 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The arm's pose for `state` at aim `aim_dir` (Design "Arm body frame" / "Arm IK" / "Arm
-///   timeline"): root = capsule centre + world_up * half_segment - heading * radius; hand from
-///   the phase's keyframes (idle/windup fractions in the body frame, `throwOrigin(state,
-///   aim_dir)` at release); elbow by two-link IK with `L = k_arm_segment_length_mm *
-///   suitOffsetScale`.
+///   timeline"): root = capsule centre + world_up * half_segment - heading * radius +
+///   heading.right * k_arm_root_side_offset_mm (the sideways nudge that clears the raised back
+///   stack, see that constant's own doc); hand from the phase's keyframes (idle/windup fractions
+///   in the body frame, `throwOrigin(state, aim_dir)` at release); elbow by two-link IK with
+///   `L = k_arm_segment_length_mm * suitOffsetScale`, bent toward `k_arm_elbow_hint_idle` at
+///   idle and `k_arm_elbow_hint` at full windup/throw (blended continuously with the hand's own
+///   phase blend across windup/return, so the bend never pops).
 /// \pre `aim_dir` is a unit vector.
 /// \detail Invariants: `|elbow - root| == L` and `|hand - elbow| == L` (1e-6 relative) whenever
 ///   the target hand is within `2L` of the root; a farther target is pulled onto the sphere of
@@ -101,8 +104,9 @@ namespace detail {
     Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
-    Vec3<Length> const root =
-        capsule_center + world_up * half_segment - heading.horizontal * radius;
+    Vec3<Length> const root = capsule_center + world_up * half_segment -
+                              heading.horizontal * radius +
+                              heading.right * k_arm_root_side_offset_mm;
 
     double const f = suitOffsetScale(state.suit_type);
     Length const segment_length = k_arm_segment_length_mm * f;
@@ -150,9 +154,26 @@ namespace detail {
 
     Vec3<double> const d_hat =
         clamped_d > 0.0 * mm ? normalized(clamped_to_hand) : Vec3<double>{1.0, 0.0, 0.0};
-    Vec3<double> const hint_world = arm_right * k_arm_elbow_hint.x +
-                                    arm_forward * k_arm_elbow_hint.y +
-                                    world_up * k_arm_elbow_hint.z;
+
+    Vec3<double> hint_local = k_arm_elbow_hint_idle;
+    switch (motion.phase) {
+        case ArmPhase::k_idle:
+            hint_local = k_arm_elbow_hint_idle;
+            break;
+        case ArmPhase::k_windup:
+            hint_local = k_arm_elbow_hint_idle + (k_arm_elbow_hint - k_arm_elbow_hint_idle) *
+                                                     detail::armSmoothstep(motion.progress);
+            break;
+        case ArmPhase::k_throw:
+            hint_local = k_arm_elbow_hint;
+            break;
+        case ArmPhase::k_return:
+            hint_local = k_arm_elbow_hint + (k_arm_elbow_hint_idle - k_arm_elbow_hint) *
+                                                detail::armSmoothstep(motion.progress);
+            break;
+    }
+    Vec3<double> const hint_world =
+        arm_right * hint_local.x + arm_forward * hint_local.y + world_up * hint_local.z;
     Vec3<double> n_raw = hint_world - d_hat * dot(hint_world, d_hat);
     double n_len = magnitude(n_raw);
     if (n_len < 1e-6) {
