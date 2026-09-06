@@ -330,31 +330,61 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius.
 inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
-/// \brief Arm segment length / radius for a Light; multiplied by `suitOffsetScale(suit)`. `2L`
-///   exceeds the root-to-`throwOrigin` distance for every suit (CSV "approximately the same size
-///   as a normal arm" sets the radius).
+/// \brief Arm segment length for a Light; multiplied by `suitOffsetScale(suit)`. `2L` exceeds the
+///   root-to-`throwOrigin` distance for every suit (CSV "approximately the same size as a normal
+///   arm" sets the radius) -- this is what forces every fold, however tucked its hand keyframe,
+///   to bend the elbow out by nearly `L` (see `k_arm_elbow_hint_idle`'s own doc for why that
+///   bend points down rather than up).
 inline constexpr MilliMeterF64 k_arm_segment_length_mm = 600.0 * mm;
+/// \brief Arm segment (cylinder/joint-sphere) radius for a Light; multiplied by
+///   `suitOffsetScale(suit)`.
 inline constexpr MilliMeterF64 k_arm_segment_radius_mm = 40.0 * mm;
 
 /// \brief Hand sphere radius as a multiple of the segment radius.
 inline constexpr double k_arm_hand_radius_scale = 1.4;
 
+/// \brief The idle/folded root's own sideways offset from the spine centreline, along the
+///   heading's `right` axis -- flat mm, not suit-scaled (the raised back stack's own lateral
+///   spacing, `k_back_mount_spacing_mm`, is not suit-scaled either). Round-1 art-critic finding:
+///   the root used to sit exactly where the raised back stack (weapon_pose.hpp's `k_back` mount)
+///   now stands, so the idle upper segment passed straight through it; every back-mounted
+///   weapon's lateral reach from the centreline is under 200mm (the widest, `disc_launcher_l` in
+///   the large slot, reaches 220mm), so this clears it with margin on every suit.
+inline constexpr MilliMeterF64 k_arm_root_side_offset_mm = 400.0 * mm;
+
 /// \brief Hand keyframes in the arm's body frame (right, forward, up), in units of the segment
-///   length, relative to the root: folded idle (draft: "folded idle position", tucked down along
-///   the pack).
-inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.25, -0.35, -0.60};
+///   length, relative to the root: folded idle (draft: "folded idle position", tucked in close
+///   to the root -- round-1 art-critic finding: the previous fraction reached far enough behind
+///   and down to read as a body-length boom with the hand at knee height; this one keeps the
+///   hand within a small fraction of a segment length of the root).
+inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.10, -0.20, -0.10};
 /// \brief Hand keyframe fully wound up (draft: "snake back" -- behind and above the right
 ///   shoulder).
 inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.70, -0.90, 0.90};
 
-/// \brief Elbow bend direction hint in the body frame (normalised by `armPose`): bends out-right
-///   and up, over the shoulder.
+/// \brief Elbow bend direction hint in the body frame (normalised by `armPose`) for the windup/
+///   throw/return phases: bends out-right and up, over the shoulder.
 inline constexpr Vec3<double> k_arm_elbow_hint{0.6, -0.2, 0.8};
+/// \brief Elbow bend direction hint for the idle phase (and blended toward/from
+///   `k_arm_elbow_hint` across the windup/return phases, continuously with the hand's own
+///   blend): mostly down. `k_arm_hand_idle_fraction`'s hand sits close to the root, so `armPose`'s
+///   two-link IK bends the elbow out by close to a full segment length regardless of which
+///   direction this hint names (a short hand-to-root distance forces a wide bend, the one part of
+///   the fold this data cannot shrink -- see `k_arm_segment_length_mm`'s own doc); pointing that
+///   unavoidable bend down keeps the elbow well under the raised back stack and off to the side
+///   of the head, instead of the old up-and-out hint that put it above the shoulder (round-1
+///   art-critic finding).
+inline constexpr Vec3<double> k_arm_elbow_hint_idle{0.0, -0.15, -1.0};
 
 /// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
-///   launch; their sum is below the arm's reload so the arm is idle before the next commit can
-///   start.
-inline constexpr NanosecondI64 k_arm_throw_swing_ns = 120'000'000 * ns;
-inline constexpr NanosecondI64 k_arm_throw_return_ns = 300'000'000 * ns;
+///   launch; their sum must stay below `weaponSpec(k_arm_throw).fire_cooldown` (the arm's own
+///   reload) so the arm is idle again before the next commit can start -- pinned by the
+///   static_assert below rather than derived from any one hardcoded reload figure, since that
+///   reload is itself tuned independently.
+inline constexpr NanosecondI64 k_arm_throw_swing_ns = 60'000'000 * ns;
+inline constexpr NanosecondI64 k_arm_throw_return_ns = 200'000'000 * ns;
+static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
+                  weaponSpec(WeaponType::k_arm_throw).fire_cooldown,
+              "the throw+return cycle must finish inside one arm reload");
 
 }  // namespace unbound
