@@ -156,7 +156,6 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/server:game_server",
         "//src/unbound/ui:tutorial_view",
-        "//src/unbound/world",
     ],
 )
 
@@ -168,6 +167,7 @@ cc_test(
     srcs = ["tutorial_director_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        ":session",
         ":tutorial",
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
