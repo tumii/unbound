@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/server/game_server.hpp"
@@ -18,8 +20,15 @@ namespace unbound::app {
 /// \brief The view kind the shell is showing, published to the director every frame.
 enum class TutorialViewKind : std::uint8_t { k_side_2d, k_side_3d, k_third, k_first };
 
+/// \brief What the shell tells the director every frame.
+/// \detail `name_answered` flips true the frame the player's name was taken from chat and stays
+///   true; `player_name` is that name (empty until then). `key_names` is the shell's current
+///   binding table so the director can substitute placeholders in the lines it posts to chat.
 struct TutorialAppState {
     TutorialViewKind view = TutorialViewKind::k_side_2d;
+    bool name_answered = false;
+    std::string player_name;
+    ui::TutorialKeyNames key_names;
 };
 
 /// \brief The physics-thread-facing seam TutorialDirector implements (app/tutorial_director.hpp).
@@ -38,6 +47,10 @@ class TutorialDirectorInterface {
     virtual void afterTick(GameServer const& server, WorldStepEvents const& events) = 0;
     /// \brief See TutorialDirector::view.
     [[nodiscard]] virtual ui::TutorialView const& view() const = 0;
+    /// \brief Drains the chat lines the tutor wants posted since the last call, oldest first,
+    ///   already substituted (no `{placeholder}` left). Empty when nothing happened. The caller
+    ///   posts them as k_tutor_agent_id, scope k_all, in order.
+    [[nodiscard]] virtual std::vector<std::string> takeTutorLines() = 0;
 };
 
 /// \brief The three channels the local physics thread needs when a tutorial runs: null

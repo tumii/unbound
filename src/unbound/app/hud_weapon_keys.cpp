@@ -51,11 +51,12 @@ ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config) {
     names.down = keyLabelWithFallback(config.bind_ski_down, config.bind_ski);
     names.jet = keyLabel(config.bind_jet);
     names.fire = keyLabel(config.bind_fire);
+    names.slot1 = keyLabel(config.bind_weapon_slot_1);
     names.slot2 = keyLabel(config.bind_weapon_slot_2);
-    names.slot3 = keyLabel(config.bind_weapon_slot_3);
     names.respawn = keyLabel(config.bind_respawn);
     names.side_view = keyLabel(config.bind_toggle_slice_view);
     names.toggle_view = keyLabel(config.bind_toggle_view);
+    names.chat = keyLabel(config.bind_chat);
     return names;
 }
 

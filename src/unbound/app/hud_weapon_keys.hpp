@@ -35,9 +35,9 @@ namespace unbound::app {
 ///   placeholder substitution table).
 /// \detail `left/right/jet/fire` take `bind_move_left/move_right/jet/fire` directly (primary,
 ///   else secondary); `up`/`down` use the same composite-then-elemental rule as
-///   `hudKeyLabels`'s `jump`/`ski`; `slot2`/`slot3` take `bind_weapon_slot_2/3`; `respawn` takes
+///   `hudKeyLabels`'s `jump`/`ski`; `slot1`/`slot2` take `bind_weapon_slot_1/2`; `respawn` takes
 ///   `bind_respawn`; `side_view` takes `bind_toggle_slice_view`; `toggle_view` takes
-///   `bind_toggle_view`. Pure.
+///   `bind_toggle_view`; `chat` takes `bind_chat`. Pure.
 [[nodiscard]] ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config);
 
 }  // namespace unbound::app

@@ -22,6 +22,7 @@ cc_library(
         "//src/unbound/net:reliable_stream",
         "//src/unbound/overview",
         "//src/unbound/platform:paths",
+        "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/server:game_host",

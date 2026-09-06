@@ -3,7 +3,6 @@
 
 #include <SDL3/SDL.h>
 
-#include <span>
 #include <vector>
 
 #include "src/unbound/render/renderer_api.hpp"
@@ -55,21 +54,17 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
 ///   nothing.
 void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor_top_y);
 
-/// \brief Draws the tutorial checklist panel: title, one row per task (`[x]` green #5AD25A
-///   text for done, `[>]` white for active, `[ ]` grey #8C8C8C for upcoming), the prompt
-///   (wrapped) and the hint, then `view.caps` as key caps (labels per TutorialCap: LEFT RIGHT UP
-///   DOWN JET FIRE "2" "3" K-cap "RESPAWN", "SIDE", "VIEW"; key names via capKeyName;
-///   `caps_lit[i]` lights cap i).
-/// \pre `caps_lit.size() == view.caps.size()`; `window_width > 0`.
-/// \detail Fixed at the right edge: width 360 px, x = window_width - 376, y = 212 (below the
-///   default 180 px minimap), background #000000A0, title 20 px, rows 16 px on a 22 px pitch,
-///   prompt 16 px wrapped to the width, caps 40 px with a 4 px gap, 12 px padding. Every
-///   `{placeholder}` in `view.message`/`view.hint` is substituted here (`ui::substituteKeyNames`
-///   against `names`) before drawing -- the caller passes the raw, un-substituted text. `caps`'
-///   own key names come from `names` via `ui::capKeyName`. `view.active == false` draws nothing.
-///   Takes no input (a NoInputs foreground draw), like drawJoinPrompt.
-void drawTutorialPanel(ui::TutorialView const& view, std::span<bool const> caps_lit,
-                       ui::TutorialKeyNames const& names, int window_width, int window_height);
+/// \brief Draws the tutorial checklist panel: title, one row per task in `view.tasks` (`[x]`
+///   green #5AD25A for done, `[>]` white for active), the prompt (wrapped) and the hint. No key
+///   caps (the `keymap` HUD element is the key overlay now).
+/// \pre `window_width > 0`.
+/// \detail Fixed at the right edge: width 360 px, x = window_width - 424 (clear of the default
+///   speed bar at the right edge), y = 212, background #000000A0, title 20 px, rows 16 px on a
+///   22 px pitch, prompt 16 px wrapped, 12 px padding. `{placeholder}`s in message/hint are
+///   substituted here (ui::substituteKeyNames against `names`). `view.active == false` draws
+///   nothing. NoInputs foreground window.
+void drawTutorialPanel(ui::TutorialView const& view, ui::TutorialKeyNames const& names,
+                       int window_width, int window_height);
 
 }  // namespace unbound::render
 
