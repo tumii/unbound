@@ -145,6 +145,23 @@ TEST(StepProjectileTest, PreservesOwnerAcrossTicks) {
     }
 }
 
+// Regression: owner_team (stamped once at spawn from the firer's PlayerState::team_id -- see
+// ProjectileState::owner_team's own comment) must likewise survive stepping unchanged --
+// applyExplosionForce reads it directly off the projectile rather than looking the firer's team up
+// live, precisely so a dead firer's splash still resolves the right friendly-fire team (ISSUES.md
+// "A dead firer's splash ignores friendly fire").
+TEST(StepProjectileTest, PreservesOwnerTeamAcrossTicks) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.owner_team = 3;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    for (int i = 0; i < 3; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        EXPECT_EQ(state.owner_team, 3) << "tick " << i;
+    }
+}
+
 // Regression test: prev_position must track where the ball *was*
 // before this tick (the other end of this tick's swept path), not its
 // spawn point or its own post-step position.

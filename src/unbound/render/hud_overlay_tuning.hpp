@@ -70,6 +70,20 @@ constexpr float k_widget_normal_length_px = k_widget_size_px * 0.4f;
 // placeForceLabel).
 constexpr float k_force_label_min_separation_px = 14.0f;
 
+// A force's on-screen arrow (widget-center to its scaled tip) must reach at least this length
+// (px) before its label is drawn at all. k_debug_vector_min_accel_mm_per_s2 (visuals.hpp) already
+// gates movement/air-drag in world space, but that gate does not guarantee a visible arrow once
+// scaled to the widget's pixels-per-(m/s^2) -- without this, a handful of near-zero vectors (e.g.
+// a near-cancelled net force) still stack their labels beside whatever arrow happens to be there.
+constexpr float k_force_arrow_min_length_px = 6.0f;
+
+// Two of the widget's arrows (drawn from the same shared center) whose tips land within this many
+// screen pixels of each other read as one arrowhead overprinting another (e.g. the grey ground-
+// normal echo sitting exactly on a green thrust arrow) -- the shorter of the pair is nudged
+// sideways by k_force_arrow_offset_px, perpendicular to its own direction, so both stay visible.
+constexpr float k_force_arrow_coincidence_px = 2.0f;
+constexpr float k_force_arrow_offset_px = 6.0f;
+
 // Spawn-selection marker (map-select overlay): a filled disc in the player's
 // PRIMARY color, ringed by their SECONDARY color, name above. Screen-space
 // pixel floors keep the ring readable at any map zoom / marker distance (see
