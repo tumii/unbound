@@ -241,6 +241,21 @@ TEST(BossLoadoutTest, ArmGrenadeIsStickyKinetic) {
 
 TEST(BossNameTest, IsBoss2d) { EXPECT_EQ(k_boss_name, "BOSS_2D"); }
 
+// k_tutor_agent_id's own doc: "above the boss (100) and any bot id" -- the boss id itself is
+// documented as "above any bot id spawnBots mints (1..N)", so this is the one relation both
+// docstrings actually commit to without knowing spawnBots' own N.
+TEST(AgentIdTest, TutorAgentIdIsAboveTheBossAgentId) {
+    EXPECT_GT(k_tutor_agent_id, k_boss_agent_id);
+    EXPECT_GT(k_boss_agent_id, 0u);
+}
+
+// k_room_entry_x_mm's own doc: "between the ball-launcher blocks (up to 83000) and the shielded
+// blocks (from 91000)".
+TEST(RoomEntryXMmTest, LiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
+    EXPECT_GT(k_room_entry_x_mm, 83000.0);
+    EXPECT_LT(k_room_entry_x_mm, 91000.0);
+}
+
 // -- courseDeployables: count/order/ids-zero/values -------------------------------------------
 
 TEST(CourseDeployablesTest, FiveInPlacementOrderWithIdZeroAndTheTablesValues) {

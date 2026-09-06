@@ -203,6 +203,39 @@ TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoReachesTheNextZones
     EXPECT_NE(switched.hint, "You may proceed to the next task (move right).");
 }
 
+// -- bossName(): the roster name the director hands to whoever builds the boss's PlayerTag ------
+
+TEST(TutorialDirectorTest, BossNameReturnsTheCoursesBossName) {
+    Harness h;
+    EXPECT_EQ(h.director.bossName(), tutorial::k_boss_name);
+}
+
+// -- Before the first beforeTick: deployableIds() empty, phase() k_name, view() the default -----
+// (TutorialDirector::view()'s own doc: "as of the last afterTick (or the initial k_name view
+// before any tick)"; deployableIds()'s own doc: "empty before the first beforeTick".)
+
+TEST(TutorialDirectorTest, BeforeAnyTickDeployableIdsAreEmptyAndPhaseIsKName) {
+    Harness h;
+    EXPECT_TRUE(h.director.deployableIds().empty());
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
+}
+
+// The constructor already runs the k_name view (a fresh Harness never ticks here) -- the
+// "or the initial k_name view before any tick" half of view()'s own doc, not just the "as of the
+// last afterTick" half the other tests exercise.
+TEST(TutorialDirectorTest, BeforeAnyTickViewIsAlreadyTheInitialKNameView) {
+    Harness h;
+    ui::TutorialView const& view = h.director.view();
+    EXPECT_TRUE(view.active);
+    ASSERT_EQ(view.tasks.size(), 1u);
+    EXPECT_TRUE(view.tasks[0].active);
+    EXPECT_FALSE(view.tasks[0].done);
+    EXPECT_TRUE(view.awaiting_name);
+    EXPECT_FALSE(view.completed);
+    EXPECT_TRUE(view.hide_melee);
+    EXPECT_TRUE(view.hide_arm);
+}
+
 // -- First beforeTick: tutor spectator, ego + five deployables at the k_name section -----------
 
 TEST(TutorialDirectorTest, FirstBeforeTickAssignsTheTutorToSpectatorWithNoBody) {
@@ -276,6 +309,14 @@ TEST(TutorialDirectorTest, InitialViewHidesTheArmRow) {
     Harness h;
     h.tick();
     EXPECT_TRUE(h.director.view().hide_arm);
+}
+
+// tutorial_course.hpp's meleeVisibleForPhase is false for every 2D phase (k_name is one of
+// them) -- the director's view() must reflect that from the very first afterTick too.
+TEST(TutorialDirectorTest, InitialViewHidesTheMeleeRow) {
+    Harness h;
+    h.tick();
+    EXPECT_TRUE(h.director.view().hide_melee);
 }
 
 // -- The name prompt: never advances without an answer, greets by name once answered -----------
@@ -567,6 +608,10 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
         h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_blocks);
+    // Note: the checklist itself still lags on k_gap's own (finished) zone here -- the ego's x
+    // (still ~k_far_shore_x_mm + 3000, well short of the fire zone's own 58000) has not yet
+    // crossed into the fire zone, even though the active phase already has. The very first
+    // teleport in the loop below (to a block x, all > 58000) is what catches the display up.
 
     // k_blocks: destroy the three 1-hp blocks with the (granted) ball launcher, one at a time,
     // repositioning close before each shot (real projectile flight and impact).
@@ -597,6 +642,8 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_room)
         << "never destroyed all three 1 hp blocks";
+    EXPECT_EQ(h.director.view().tasks.size(), 3u)
+        << "k_fire, k_blocks done, k_room active -- still the same zone";
 
     // k_room: a pure position check -- walk (teleport) into the room.
     h.server.resetAgent(k_ego_agent_id,
@@ -626,6 +673,8 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_disc) << "the pistol shot never landed a hit";
     EXPECT_TRUE(h.director.view().gates.weapon_select) << "weapon_select opens at k_disc";
+    EXPECT_EQ(h.director.view().tasks.size(), 5u)
+        << "fire, blocks, room, shielded done, disc active";
 
     // The disc launcher grant lands on the NEXT beforeTick; k_disc's own spawnSlotForPhase (2,
     // the small slot) is what the one-tick override applies here.
@@ -668,6 +717,8 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_lessons)
         << "never destroyed both shielded blocks";
     EXPECT_FALSE(h.director.view().hide_arm) << "arm row shown from k_grenades on";
+    EXPECT_EQ(h.director.view().tasks.size(), 7u)
+        << "the whole fire..lessons zone done+active, none upcoming";
 
     // k_lessons: a pure position check.
     h.server.resetAgent(
@@ -680,6 +731,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // killing it (the same authoritative death path any lethal hit uses) completes the phase
     // regardless of how the damage was dealt.
     h.tick();
+    EXPECT_TRUE(h.director.view().hide_melee) << "melee row still hidden during k_boss";
 
     // Death mid-k_boss respawns on the shore platform's own floor (14000 mm), NOT the arena roof
     // spawnSurfaceHeight would resolve to there (the arena sits under a roof) -- exactly the bug
@@ -695,6 +747,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     ASSERT_TRUE(h.server.killAgent(tutorial::k_boss_agent_id));
     for (int t = 0; t < 10 && h.director.phase() == tutorial::Phase::k_boss; ++t) h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_3d) << "boss death never registered";
+    EXPECT_FALSE(h.director.view().hide_melee) << "melee row shown from k_view_3d on";
 
     // The three view phases: driven purely by TutorialAppState, no physical action needed.
     h.app_state.view = TutorialViewKind::k_side_3d;
