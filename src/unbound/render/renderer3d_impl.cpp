@@ -18,6 +18,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/disc_pose.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -763,8 +764,10 @@ class Renderer3d final : public Renderer {
         std::int64_t const sim_now_ns =
             s.snapshot_ns + static_cast<std::int64_t>(frac * k_physics_tick_ns);
         for (ProjectileState const& p : s.projectiles) {
+            bool const is_disc = p.kind == ProjectileKind::k_disc;
             double const radius_mm =
-                physicsPropertiesForProjectile(p.kind).radius_mm.numerical_value_in(mm);
+                is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                        : physicsPropertiesForProjectile(p.kind).radius_mm.numerical_value_in(mm);
             SDL_FColor const color = colorForProjectileKind(p.kind);
             Vec3 const head =
                 ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
@@ -789,7 +792,14 @@ class Renderer3d final : public Renderer {
                 streak_color.a = sample.alpha;
                 m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
             }
-            m_entity->addSphere(head, radius_mm, color);
+            if (is_disc) {
+                render::DiscPose const disc = render::discPose(p);
+                Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
+                m_entity->addOrientedCylinder(head, axis, disc.radius_mm, disc.half_thickness_mm,
+                                              color);
+            } else {
+                m_entity->addSphere(head, radius_mm, color);
+            }
         }
     }
 
