@@ -801,9 +801,10 @@ int main(int argc, char** argv) {
     // shell only owns this on/off intent (fed via FrameScene) and gates the
     // toggle on a backend that supports it.
     bool fly_active = false;
-    // F3-toggled 3D debug overlay: the corner force widget + at-ego
-    // ground-normal line. Starts hidden (PLAN-hud-polish); F3 shows it.
-    bool debug3d_visible = false;
+    // F3-toggled debug overlay: the corner force widget + at-ego ground-normal
+    // line in 3D, the force arrows in 2D. Starts hidden (PLAN-hud-polish); F3
+    // shows it in both backends now (PLAN-improve-first-half-of-tutorial).
+    bool debug_overlay_visible = false;
 
     // Last valid slice the aim plane / cameras track; the ego's last known live
     // position (render mm) anchors the re-clamp plane when leaving a mouselook
@@ -1497,12 +1498,13 @@ int main(int argc, char** argv) {
                     leave_mouselook();
                 }
             }
-            // F3 toggles the 3D debug overlay (force widget + at-ego ground
-            // normal), 3D backend only; k_playing only, like F5 above.
-            if (!config_menu.open && !loadout_screen.open && renderer->supportsMouselook() &&
+            // F3 toggles the debug overlay (3D: force widget + at-ego ground
+            // normal; 2D: force arrows) in both backends now; k_playing only,
+            // like F5 above.
+            if (!config_menu.open && !loadout_screen.open &&
                 app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F3) {
-                debug3d_visible = !debug3d_visible;
+                debug_overlay_visible = !debug_overlay_visible;
             }
             // Live whenever the funnel itself is (ui/join_flow.hpp's
             // funnelInputLive): the ordinary map screen, OR a watcher's own
@@ -2341,6 +2343,7 @@ int main(int argc, char** argv) {
         // the config menu only ever writes one of the EnumField's own choices) keeps km/h.
         hud_input.speed_unit = unbound::render::speedUnitFromToken(config.speed_unit)
                                    .value_or(unbound::render::SpeedUnit::k_kmh);
+        hud_input.bar_stat_visible = {true, true, true, true, true};
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the
@@ -2375,7 +2378,7 @@ int main(int argc, char** argv) {
         scene_input.app_mode = app_mode;
         scene_input.view_mode = view_mode;
         scene_input.fly_active = fly_active;
-        scene_input.debug_overlay = debug3d_visible;
+        scene_input.debug_overlay = debug_overlay_visible;
         scene_input.allow_camera_input =
             !config_menu.open && !loadout_screen.open && !chat_input_open;
         scene_input.look_heading_yaw = look_heading_yaw;

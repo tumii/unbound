@@ -69,6 +69,8 @@ std::vector<Keycap> keymapCaps(HudKeySet set, HudKeyLevels const& levels,
                 Keycap{"RIGHT", labels.move_right, levels.move_right, 2, 1},
                 Keycap{"JET", labels.jet, levels.jet, 3, 1},
             };
+        case HudKeySet::k_auto:
+            return keymapCaps(HudKeySet::k_free, levels, labels);
     }
     return {};
 }

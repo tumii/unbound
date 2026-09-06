@@ -157,6 +157,7 @@ class Renderer2d final : public Renderer {
             !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
         hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body;
         hud_for_layout.world_hud = !hud.modal_open && playing;
+        hud_for_layout.slice_view = true;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
         // ego's own mouse-aim yaw (the 2D backend has no mouselook heading), only while the ego
         // itself is the overview's viewer row -- a followed remote has no aim direction to read and
@@ -169,7 +170,8 @@ class Renderer2d final : public Renderer {
         if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
         if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
-        if (playing && s.ego_has_body) drawDebugVectors(m_camera, s.slice, snapshot);
+        if (playing && s.ego_has_body && s.debug_overlay)
+            drawDebugVectors(m_camera, s.slice, snapshot);
         if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
 
