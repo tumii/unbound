@@ -10,7 +10,6 @@
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "src/unbound/world/volume_sample.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap through the same
 // beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread uses -- per the
@@ -48,15 +47,15 @@ PlayerState groundedEgoAtZ(double x_mm, double z_mm, tutorial::Phase phase) {
     return s;
 }
 
-// Layer-0 TERRAIN height only (never a covering structure's top) -- what "standing on the
-// ground" at `x_mm` means even where a roof (the corridor's or the arena's) happens to pass
-// over that point; spawnSurfaceHeight would report the roof's top there instead (its own
-// documented "highest surface wins" contract), which is right for a spawn but wrong for "put the
-// ego on the floor under this roof".
+// The shore/corridor/arena floor -- what "standing on the ground" at `x_mm` means even where a
+// roof (the corridor's or the arena's) happens to pass over that point; spawnSurfaceHeight would
+// report the roof's top there instead (its own documented "highest surface wins" contract),
+// which is right for a spawn but wrong for "put the ego on the floor under this roof". The
+// terrain layer itself stays buried under shore_platform (the design's own "x >= 50 stays -36
+// (under structures)"), so this reads tutorial_course.hpp's own sectionSpawnZmm rather than the
+// map -- every call site here is at a k_fire..k_lessons x, all of which share that one floor.
 PlayerState groundedEgoOnTheFloorAt(double x_mm, tutorial::Phase phase) {
-    double const floor_mm =
-        layerSurfaceAt(tutorialMap(), 0, x_mm * mm, 0.0 * mm).height_mm.numerical_value_in(mm);
-    return groundedEgoAtZ(x_mm, floor_mm, phase);
+    return groundedEgoAtZ(x_mm, tutorial::sectionSpawnZmm(phase), phase);
 }
 
 // spawnSurfaceHeight -- terrain or the top of a covering structure, whichever is higher -- for
@@ -459,17 +458,20 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_TRUE(h.director.view().gates.weapon_select) << "weapon_select opens at k_switch";
 
     // k_switch: both shielded blocks destroyed -- chaingun_s (slot 2, granted on entry) finishes
-    // the first (already damaged) and the second.
+    // the first (already damaged) and the second. Aimed at the block's own centre (its z-span is
+    // 14..16 m) rather than the ego's own floor-level z: chaingun_s's round is fast enough
+    // (833 m/s) that a level shot exactly at floor height can graze the shore_platform's own top
+    // face over the 1.5 m gap and self-collide with the environment before it ever reaches the
+    // block.
     for (double const block_x : tutorial::k_shielded_block_x_mm) {
         h.server.resetAgent(k_ego_agent_id,
                             groundedEgoOnTheFloorAt(block_x - 1500.0, h.director.phase()));
         for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_switch; ++t) {
-            PlayerState const ego = *h.ego();
             PlayerInputState in;
             in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // chaingun_s
             in.fire_held = true;
             in.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(block_x)), 0 * mm,
-                                                   ego.position.z};
+                                                   exactLengthFromMm(15000)};
             h.tick(in);
         }
     }
