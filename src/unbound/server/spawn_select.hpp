@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
+#include "src/unbound/core/types.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 namespace unbound {
@@ -45,18 +47,27 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
 /// \brief Where `team_id` actually spawns: the request clamped to the map extent, held to a zone
 ///   the team may use (kept when already inside one, else pulled to the nearest matching zone's
 ///   anchor), then relocated only if reservationBlocks it.
-/// \detail Relocation is the deterministic outward walk of concentric square rings
-///   (k_reservation_search_step_mm apart, fixed (dy, dx) row-major order, no RNG) around the
-///   candidate, returning the FIRST point that is legal (inside the same zone footprint, or the
-///   map extent when no zone applied) and not blocked. When no visited point is unblocked it
-///   returns the legal visited point (candidate included) FARTHEST from the nearest same-side
-///   reservation. Same inputs, same answer, bit for bit. Live bodies play no part any more: the
-///   spawn orb (PlayerState::spawn_hold_remaining_ns) is what protects a fresh spawn.
+/// \detail Relocation is a deterministic outward walk, no RNG, returning the FIRST point that is
+///   legal (inside the same zone footprint, or the map extent when no zone applied) and not
+///   blocked. When no visited point is unblocked it returns the legal visited point (candidate
+///   included) FARTHEST from the nearest same-side reservation. Same inputs, same answer, bit for
+///   bit. Live bodies play no part any more: the spawn orb (PlayerState::spawn_hold_remaining_ns)
+///   is what protects a fresh spawn.
+///
+///   `clamp_plane` is the session's movement clamp (MovementConstraint::plane): std::nullopt for
+///   free heading walks concentric square rings around the candidate
+///   (k_reservation_search_step_mm apart, fixed (dy, dx) row-major order) same as always. A
+///   present Slice walks ONLY along that plane's direction (fixed step multiples, negative before
+///   positive, k_reservation_search_step_mm apart) instead -- a clamped session's step()
+///   reprojects every position onto this line every tick (physics_world.cpp projectOntoSlice),
+///   discarding whatever a 2D ring step gained perpendicular to it, so only motion along the
+///   plane's own direction is guaranteed to survive into the separation the sim actually keeps.
 /// \pre `reservations` has no default; pass an explicit empty span for "nobody else".
 [[nodiscard]] SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id,
                                      double requested_x_mm, double requested_y_mm,
                                      std::span<SpawnPoint const> reservations,
-                                     double min_separation_mm);
+                                     double min_separation_mm,
+                                     std::optional<Slice> const& clamp_plane);
 
 /// \brief The picker's refusal rule, the client half of selectSpawn: false when the point lies
 ///   outside every zone this team may use (when the map declares any), or when reservationBlocks
