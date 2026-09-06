@@ -425,7 +425,7 @@ TEST(ParseHudElementTest, KeymapSetBadValueErrorsWithTheDocumentedMessage) {
     EXPECT_EQ(err.message, "set must be free, slice or auto");
 }
 
-TEST(SerializeHudElementTest, KeymapSerializesSetOnlyWhenSlice) {
+TEST(SerializeHudElementTest, KeymapSerializesSetOnlyWhenNotFree) {
     // " set=" (leading space) to avoid matching the "set=" substring inside "offset=".
     HudElement const free_set = parseOk("type=keymap anchor=top-left offset=0,0 size=160,80");
     EXPECT_EQ(serializeHudElement(free_set).find(" set="), std::string::npos);
