@@ -14,6 +14,7 @@
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
@@ -128,7 +129,14 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   (`center = muzzle - forward * half_extents.z`, `forward = aim_dir`). Left/right side and
 ///   back: standing (`forward = world_up`) in the heading frame of `aim_dir`'s horizontal
 ///   component (world +x when that is degenerate); `slot` only matters for `k_back` (its lateral
-///   index). Pure; either handedness may come out.
+///   index). `k_back`'s box stands behind the spine at `radius + k_back_mount_offset_extra_mm`,
+///   laterally at `(slot_index - 3) * k_back_mount_spacing_mm` along `right`, and its LOWEST face
+///   sits `k_back_mount_thruster_gap_mm` above the back thruster sphere's top: `center.z =
+///   capsule_center.z + back.offset_fraction.z * half_segment + back.radius_fraction * radius +
+///   gap + half_extents.z`, with `back = thrusterLayout(suit)[0]` and `half_segment =
+///   (suitHeightMm(suit) - 2 * radius) / 2`. For every suit and every weapon `validateLoadout`
+///   lets it carry, the box top stays below the capsule top (`feet.z + suitHeightMm`). Pure;
+///   either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
                                               InventorySlot slot, WeaponMount mount) {
     WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
@@ -164,6 +172,13 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
         double const slot_index = static_cast<double>(static_cast<std::uint8_t>(slot));
         center = capsule_center - heading.horizontal * (radius + k_back_mount_offset_extra_mm) +
                  heading.right * (slot_index - 3.0) * k_back_mount_spacing_mm;
+        // Raised above the back thruster sphere (thrusterLayout's first entry) plus a gap, so the
+        // stack never clips the main booster jet -- see k_back_mount_thruster_gap_mm.
+        Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
+        ThrusterSpec const& back = thrusterLayout(state.suit_type)[0];
+        Length const thruster_top_z = capsule_center.z + back.offset_fraction.z * half_segment +
+                                      back.radius_fraction * radius;
+        center.z = thruster_top_z + k_back_mount_thruster_gap_mm + half_extents.z;
     }
     return WeaponBoxPose{center, heading.forward, heading.right, heading.up, half_extents};
 }
