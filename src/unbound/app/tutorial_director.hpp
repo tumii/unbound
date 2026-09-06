@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/app/tutorial_boss.hpp"
@@ -53,6 +54,8 @@ class TutorialDirector final : public TutorialDirectorInterface {
     /// \brief The checklist/prompt/gates for the shell, as of the last afterTick (or the initial
     ///   k_name view before any tick).
     [[nodiscard]] ui::TutorialView const& view() const override { return m_view; }
+    /// \brief See TutorialDirectorInterface::bossName.
+    [[nodiscard]] std::string_view bossName() const override { return tutorial::k_boss_name; }
     [[nodiscard]] tutorial::Phase phase() const { return m_phase; }
     /// \brief The ids addDeployable returned, in courseDeployables() order (empty before the
     ///   first beforeTick).
@@ -95,11 +98,19 @@ class TutorialDirector final : public TutorialDirectorInterface {
     bool m_valley_hint_shown = false;
     bool m_fired = false;
     std::array<bool, 3> m_block_destroyed{};
-    std::int32_t m_shielded_damage_total = 0;
+    /// \brief Set once a DeployableDamageEvent lands on the first shielded block (index 0 of
+    ///   m_shielded_destroyed/tutorial::k_shielded_block_x_mm) -- k_shielded's own completion
+    ///   rule (PLAN-tutorial-playtest-findings finding 4).
+    bool m_pistol_hit_landed = false;
     std::array<bool, 2> m_shielded_destroyed{};
     bool m_boss_spawned = false;
     bool m_boss_dead = false;
     BossScript m_boss_script;
+
+    /// \brief The zone (physics/tutorial_course.hpp's zoneStartPhase) currently shown by
+    ///   rebuildView's `tasks` -- lags `phase()`'s own zone until the ego's x reaches that zone's
+    ///   sectionSpawnXmm (PLAN-tutorial-playtest-findings finding 2).
+    tutorial::Phase m_displayed_zone_start = tutorial::Phase::k_name;
 
     ui::TutorialView m_view;
 };

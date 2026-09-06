@@ -6,6 +6,7 @@
 
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 
@@ -20,13 +21,21 @@ struct PhaseInfo {
     std::string_view message;
 };
 
+// k_grenades' own hint states the arm's regen rule with real numbers (PLAN-tutorial-playtest-
+// findings finding 4); these static_asserts are the sentinel that the hardcoded text below stays
+// in sync with physics/constants.hpp and physics/suit.hpp's own CSV-sourced numbers -- a build
+// break here is the sign the hint text needs updating too.
+static_assert(k_grenade_reload_ns == 10'000'000'000 * ns);
+static_assert(LightSuit::grenadeCount() == 3);
+
 /// \brief The task/prompt for `phase` -- the phase table's fixed text.
-/// \detail Deviation from the plan's literal k_switch/k_boss text (developer correction
-///   2026-09-05): the tutorial's light suit can never hold a medium-category weapon alongside a
-///   sidearm one (see physics/tutorial_course.hpp's weaponsForPhase), so k_switch replaces the
-///   ball launcher with the pistol (still the sidearm slot) and grants a chaingun on the small
-///   slot (key 2) -- the disc-launcher/slot-3 mention is dropped from both this phase's and
-///   k_boss's text.
+/// \detail Deviation from the plan's literal k_boss text (developer correction 2026-09-05): the
+///   tutorial's light suit can never hold a medium-category weapon alongside a sidearm one (see
+///   physics/tutorial_course.hpp's weaponsForPhase), so k_boss's text drops the disc-launcher/
+///   slot-3 mention. Finding 4 (2026-09-06): the ball-launcher blocks and the shielded blocks now
+///   flank an interior room (k_room); k_shielded teaches the pistol (granted on room entry) by a
+///   single landed hit; k_disc teaches the disc launcher S by destroying the first shielded
+///   block; k_grenades teaches the arm's bouncy explosive grenades by destroying the second.
 PhaseInfo phaseInfo(tutorial::Phase phase) {
     using tutorial::Phase;
     switch (phase) {
@@ -54,19 +63,28 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
         case Phase::k_gap:
             return {"Cross the valley",
                     "Ski down the ramp, take the kicker and hold {jet} at the top to reach the "
-                    "ledge. The wall is 50 m -- you cannot jet up it from the valley floor."};
+                    "ledge. The wall is more than 50 m -- you cannot jet up it from the valley "
+                    "floor."};
         case Phase::k_fire:
             return {"Fire the ball launcher",
                     "You picked up a ball launcher. Aim with the mouse and fire with {fire}. "
                     "{slot1} also selects it."};
         case Phase::k_blocks:
             return {"Shoot the blocks", "Blocks are in your way. Shoot them down."};
+        case Phase::k_room:
+            return {"Enter the room",
+                    "The path is clear. Head into the room -- a pistol is waiting for you inside."};
         case Phase::k_shielded:
-            return {"Hit the shielded blocks", "These blocks have shields. Keep shooting."};
-        case Phase::k_switch:
-            return {"Switch weapons, destroy them",
-                    "Balls will not cut it. Your sidearm is now a pistol, and you got a chaingun "
-                    "on {slot2}. Switch and destroy the shielded blocks."};
+            return {"Fire the pistol at the shielded blocks",
+                    "The ball launcher will not cut it any more. Take the pistol and hit one of "
+                    "these shielded blocks -- aim with the mouse and fire with {fire}."};
+        case Phase::k_disc:
+            return {"Switch to the disc launcher, destroy it",
+                    "Nice hit! Grab the disc launcher on {slot2} and destroy that block."};
+        case Phase::k_grenades:
+            return {"Learn: grenades",
+                    "You also carry bouncy explosive grenades: they regenerate one at a time, "
+                    "10 seconds each, up to 3 in your pouch. Destroy the last block."};
         case Phase::k_lessons:
             return {
                 "Learn: shield and reload",
@@ -94,7 +112,9 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
 }
 
 ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
-    if (completed) return ui::TutorialGates{true, true, true, true, true, true, true, true};
+    if (completed) {
+        return ui::TutorialGates{true, true, true, true, true, true, true, true, true};
+    }
     using tutorial::Phase;
     auto const p = static_cast<std::uint8_t>(phase);
     ui::TutorialGates gates;
@@ -104,8 +124,9 @@ ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
     gates.jet = p >= static_cast<std::uint8_t>(Phase::k_building);
     gates.fire = p >= static_cast<std::uint8_t>(Phase::k_fire);
     gates.weapon_slot_1 = p >= static_cast<std::uint8_t>(Phase::k_fire);
-    gates.weapon_select = p >= static_cast<std::uint8_t>(Phase::k_switch);
+    gates.weapon_select = p >= static_cast<std::uint8_t>(Phase::k_disc);
     gates.view_toggle = p >= static_cast<std::uint8_t>(Phase::k_view_3d);
+    gates.throw_grenade = p >= static_cast<std::uint8_t>(Phase::k_grenades);
     return gates;
 }
 
@@ -118,7 +139,7 @@ TutorialDirector::TutorialDirector(GameMap const* map, double respawn_delay_s)
 
 void TutorialDirector::applyPhaseEntry(GameServer& server) {
     using tutorial::Phase;
-    if (m_phase == Phase::k_fire || m_phase == Phase::k_switch) {
+    if (m_phase == Phase::k_fire || m_phase == Phase::k_shielded || m_phase == Phase::k_disc) {
         (void)server.setAgentWeapons(0, tutorial::weaponsForPhase(m_phase),
                                      tutorial::spawnSlotForPhase(m_phase));
     } else if (m_phase == Phase::k_boss) {
@@ -213,10 +234,14 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_fired;
         case Phase::k_blocks:
             return m_block_destroyed[0] && m_block_destroyed[1] && m_block_destroyed[2];
+        case Phase::k_room:
+            return ego.has_value() && xMm(*ego) >= tutorial::k_room_entry_x_mm;
         case Phase::k_shielded:
-            return m_shielded_damage_total >= tutorial::k_shielded_damage_to_advance;
-        case Phase::k_switch:
-            return m_shielded_destroyed[0] && m_shielded_destroyed[1];
+            return m_pistol_hit_landed;
+        case Phase::k_disc:
+            return m_shielded_destroyed[0];
+        case Phase::k_grenades:
+            return m_shielded_destroyed[1];
         case Phase::k_lessons:
             return ego.has_value() && xMm(*ego) >= tutorial::k_arena_entry_x_mm;
         case Phase::k_boss:
@@ -243,7 +268,8 @@ void TutorialDirector::advancePhase() {
     }
     m_phase = static_cast<Phase>(static_cast<std::uint8_t>(m_phase) + 1);
     queueEntryLines(m_phase);
-    if (m_phase == Phase::k_fire || m_phase == Phase::k_switch || m_phase == Phase::k_boss) {
+    if (m_phase == Phase::k_fire || m_phase == Phase::k_shielded || m_phase == Phase::k_disc ||
+        m_phase == Phase::k_boss) {
         m_pending_phase_entry = true;
     }
 }
@@ -311,14 +337,18 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         }
     }
     for (DeployableDamageEvent const& d : events.deployable_damage) {
-        for (std::size_t i = 0; i < 2; ++i) {
-            if (3 + i < m_deployable_ids.size() && d.deployable_id == m_deployable_ids[3 + i]) {
-                m_shielded_damage_total += d.amount;
-            }
+        if (3 < m_deployable_ids.size() && d.deployable_id == m_deployable_ids[3]) {
+            m_pistol_hit_landed = true;
         }
     }
 
     if (phaseComplete(ego)) advancePhase();
+
+    Phase const active_zone = tutorial::zoneStartPhase(m_phase);
+    if (active_zone != m_displayed_zone_start && ego.has_value() &&
+        xMm(*ego) >= tutorial::sectionSpawnXmm(active_zone)) {
+        m_displayed_zone_start = active_zone;
+    }
 
     m_prev_ego = ego;
     rebuildView();
@@ -335,11 +365,19 @@ void TutorialDirector::rebuildView() {
     m_view.active = true;
     m_view.completed = m_completed;
     m_view.tasks.clear();
+    // Zone-scoped checklist (PLAN-tutorial-playtest-findings finding 2): `m_displayed_zone_start`
+    // is the active phase's own zone once the ego has reached it, otherwise the previous
+    // (finished) zone the ego has not yet walked out of -- see afterTick's own update of it.
+    bool const showing_active_zone = tutorial::zoneStartPhase(m_phase) == m_displayed_zone_start;
+    std::uint8_t const first_task_index =
+        m_completed ? 0 : static_cast<std::uint8_t>(m_displayed_zone_start);
     std::uint8_t const last_task_index =
         m_completed ? static_cast<std::uint8_t>(tutorial::k_phase_count) - 2
-                    : static_cast<std::uint8_t>(m_phase);
-    m_view.tasks.reserve(static_cast<std::size_t>(last_task_index) + 1);
-    for (std::uint8_t i = 0; i <= last_task_index; ++i) {
+        : showing_active_zone
+            ? static_cast<std::uint8_t>(m_phase)
+            : static_cast<std::uint8_t>(tutorial::zoneEndPhase(m_displayed_zone_start));
+    m_view.tasks.reserve(static_cast<std::size_t>(last_task_index - first_task_index) + 1);
+    for (std::uint8_t i = first_task_index; i <= last_task_index; ++i) {
         Phase const p = static_cast<Phase>(i);
         PhaseInfo const info = phaseInfo(p);
         ui::TutorialTask task;
@@ -349,7 +387,9 @@ void TutorialDirector::rebuildView() {
         m_view.tasks.push_back(std::move(task));
     }
     m_view.message = std::string(phaseInfo(m_phase).message);
-    if (m_phase == Phase::k_gap && m_valley_hint_shown) {
+    if (!m_completed && !showing_active_zone) {
+        m_view.hint = "You may proceed to the next task (move right).";
+    } else if (m_phase == Phase::k_gap && m_valley_hint_shown) {
         m_view.hint = "You are in the valley. Press {respawn} to respawn on the roof.";
     } else if (static_cast<std::uint8_t>(m_phase) >= static_cast<std::uint8_t>(Phase::k_gap)) {
         m_view.hint = "Stuck? {respawn} restarts the section.";

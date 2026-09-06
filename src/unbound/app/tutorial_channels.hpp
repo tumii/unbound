@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/physics/events.hpp"
@@ -47,6 +48,10 @@ class TutorialDirectorInterface {
     virtual void afterTick(GameServer const& server, WorldStepEvents const& events) = 0;
     /// \brief See TutorialDirector::view.
     [[nodiscard]] virtual ui::TutorialView const& view() const = 0;
+    /// \brief The last enemy's roster name (finding 5, physics/tutorial_course.hpp's
+    ///   `k_boss_name`) -- so whichever roster/`PlayerTag` builder names `k_boss_agent_id` reads
+    ///   it from the director instead of a second copy of the string.
+    [[nodiscard]] virtual std::string_view bossName() const = 0;
     /// \brief Drains the chat lines the tutor wants posted since the last call, oldest first,
     ///   already substituted (no `{placeholder}` left). Empty when nothing happened. The caller
     ///   posts them as k_tutor_agent_id, scope k_all, in order.

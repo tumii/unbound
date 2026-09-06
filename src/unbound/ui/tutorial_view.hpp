@@ -22,10 +22,14 @@ struct TutorialGates {
     bool jet = false;
     bool fire = false;
     /// \brief Lets k_weapon_slot_1 through on its own (from k_fire), before weapon_select opens
-    ///   every selection action (from k_switch).
+    ///   every selection action (from k_disc, PLAN-tutorial-playtest-findings finding 4).
     bool weapon_slot_1 = false;
     bool weapon_select = false;
     bool view_toggle = false;
+    /// \brief Lets k_throw through: true from k_grenades on (PLAN-tutorial-playtest-findings
+    ///   finding 4 -- "give him the grenades" means the player can actually throw them once
+    ///   taught, not just see the arm row). False everywhere else.
+    bool throw_grenade = false;
 };
 
 /// \brief One checklist row.
@@ -47,18 +51,30 @@ struct TutorialKeyNames {
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
 ///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` placeholders
-///   for substituteKeyNames. `tasks` holds one row per phase from k_name up to and including the
-///   ACTIVE phase -- upcoming phases are absent, not just unmarked -- so `tasks.size() ==
-///   index(active) + 1` while running; once `completed`, every phase except k_done is listed and
-///   done, and `gates` are all true. `awaiting_name` is true exactly while the active phase is
-///   k_name. `show_energy_bar`/`show_health_bars` mirror physics/tutorial_course.hpp's
+///   for substituteKeyNames.
+///
+///   `tasks` is ZONE-scoped (PLAN-tutorial-playtest-findings finding 2): a zone is a
+///   section-spawn group, the phases sharing one physics/tutorial_course.hpp `sectionSpawnXmm`
+///   (`zoneStartPhase`/`zoneEndPhase`). While the active phase's own zone is the one on screen,
+///   `tasks` holds one row per phase from that zone's first phase up to and including the ACTIVE
+///   phase -- upcoming phases (in this zone or any other) are absent, not just unmarked -- so
+///   `tasks.size() == index(active) - index(zoneStart(active)) + 1`. Once a zone's own last task
+///   completes, the director keeps showing that FINISHED zone (every task in it `done`, `hint`
+///   reading "You may proceed to the next task (move right)") until the ego's x actually reaches
+///   the next zone's `sectionSpawnXmm`; only then does `tasks` switch to the new zone (starting
+///   with just its first task active). Once `completed`, every phase except k_done is listed and
+///   done regardless of zone, and `gates` are all true.
+///
+///   `awaiting_name` is true exactly while the active phase is k_name. `show_energy_bar`/
+///   `show_health_bars` mirror physics/tutorial_course.hpp's
 ///   energyBarVisibleForPhase/healthBarsVisibleForPhase (both true once `completed`). `hide_melee`
 ///   is true while the course has not yet reached its 3D view phases
 ///   (physics/tutorial_course.hpp's `meleeVisibleForPhase`) -- melee is not taught as a 2D course
 ///   mechanic, so the shell's weapons widget should skip its row until this clears. `hide_arm` is
-///   true while no phase has granted a throwable (physics/tutorial_course.hpp's
-///   `armVisibleForPhase`, false for every phase today) -- the arm/grenade row should stay hidden
-///   even though `PlayerState::arm_item` defaults to a live grenade regardless of phase.
+///   true before physics/tutorial_course.hpp's `armVisibleForPhase` (false until k_grenades,
+///   finding 4's phase that teaches the arm's bouncy explosive grenades and their regen rule) --
+///   the arm/grenade row should stay hidden before that even though `PlayerState::arm_item`
+///   defaults to a live grenade regardless of phase.
 struct TutorialView {
     bool active = false;
     std::vector<TutorialTask> tasks;

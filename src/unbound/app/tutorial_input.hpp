@@ -13,9 +13,11 @@ namespace unbound::app {
 ///   k_up_jump_jet; ski gates k_down, k_ski, k_ski_down; jet gates k_jet (and k_up_jump_jet
 ///   needs BOTH jump and jet); fire gates k_fire; k_weapon_slot_1 passes when
 ///   `gates.weapon_select || gates.weapon_slot_1`; weapon_select alone gates k_weapon_slot_2..4,
-///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last. k_throw, k_melee_attack
-///   and k_attach are always false while `!completed`. The k_fov_* levels pass through
-///   untouched. `completed == true` returns `levels` unchanged. Pure.
+///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last; throw_grenade gates k_throw
+///   (PLAN-tutorial-playtest-findings finding 4: true from k_grenades on, so the arm is only
+///   throwable once that phase has taught it). k_melee_attack and k_attach are always false while
+///   `!completed`. The k_fov_* levels pass through untouched. `completed == true` returns
+///   `levels` unchanged. Pure.
 [[nodiscard]] inline ActionLevels applyTutorialGates(ActionLevels levels,
                                                      ui::TutorialGates const& gates,
                                                      bool completed) {
@@ -45,7 +47,7 @@ namespace unbound::app {
     mask(InputAction::k_weapon_next, gates.weapon_select);
     mask(InputAction::k_weapon_prev, gates.weapon_select);
     mask(InputAction::k_weapon_last, gates.weapon_select);
-    levels[static_cast<std::size_t>(InputAction::k_throw)] = false;
+    mask(InputAction::k_throw, gates.throw_grenade);
     levels[static_cast<std::size_t>(InputAction::k_melee_attack)] = false;
     levels[static_cast<std::size_t>(InputAction::k_attach)] = false;
     return levels;
