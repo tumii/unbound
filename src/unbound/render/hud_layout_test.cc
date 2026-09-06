@@ -422,7 +422,7 @@ TEST(ParseHudElementTest, SetOnANonKeymapTypeErrorsAsUnknownKeyNamingIt) {
 TEST(ParseHudElementTest, KeymapSetBadValueErrorsWithTheDocumentedMessage) {
     HudParseError const err =
         parseErr("type=keymap anchor=top-left offset=0,0 size=160,80 set=diag");
-    EXPECT_EQ(err.message, "set must be free or slice");
+    EXPECT_EQ(err.message, "set must be free, slice or auto");
 }
 
 TEST(SerializeHudElementTest, KeymapSerializesSetOnlyWhenSlice) {

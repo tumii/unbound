@@ -39,18 +39,39 @@ void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_p
 ///   labels from `labels.move_forward/move_left/move_back/move_right/jump/ski/jet/attach`.
 ///   k_slice: an inverted T plus jet -- UP at (1, 0); LEFT (0, 1), DOWN (1, 1), RIGHT (2, 1);
 ///   JET (3, 1); labels from `labels.jump/move_left/ski/move_right/jet`. Lit from `levels`.
+/// \pre `set != HudKeySet::k_auto` (resolve through `resolveKeySet` first); given `k_auto` anyway
+///   it behaves as `k_free` (a documented fallback, not an error).
 [[nodiscard]] std::vector<Keycap> keymapCaps(HudKeySet set, HudKeyLevels const& levels,
                                              HudKeyLabels const& labels);
 
 /// \brief Grid columns x rows a set occupies (k_free 4x2, k_slice 4x2). Pure.
+/// \pre `set != HudKeySet::k_auto` (resolve through `resolveKeySet` first); given `k_auto` anyway
+///   it behaves as `k_free` (a documented fallback, not an error).
 [[nodiscard]] constexpr std::pair<int, int> keymapGrid(HudKeySet set) {
     switch (set) {
         case HudKeySet::k_free:
             return {4, 2};
         case HudKeySet::k_slice:
             return {4, 2};
+        case HudKeySet::k_auto:
+            return {4, 2};
     }
     return {4, 2};
+}
+
+/// \brief The concrete set `set` draws as this frame.
+/// \detail `k_free`/`k_slice` return themselves regardless of `slice_view`; `k_auto` returns
+///   `k_slice` when `slice_view` is true, else `k_free`. Pure.
+[[nodiscard]] constexpr HudKeySet resolveKeySet(HudKeySet set, bool slice_view) {
+    switch (set) {
+        case HudKeySet::k_free:
+            return HudKeySet::k_free;
+        case HudKeySet::k_slice:
+            return HudKeySet::k_slice;
+        case HudKeySet::k_auto:
+            return slice_view ? HudKeySet::k_slice : HudKeySet::k_free;
+    }
+    return HudKeySet::k_free;
 }
 
 }  // namespace unbound::render

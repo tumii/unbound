@@ -56,9 +56,11 @@ enum class HudElementType : std::uint8_t {
 enum class HudBarStat : std::uint8_t { k_health, k_shield, k_energy, k_speed, k_arm };
 
 /// \brief Which key-cap layout a `keymap` element draws; the grammar's `set=` words are
-///   `free` | `slice`, in this order. `k_free` is the free-heading WASD-style 4x2 grid;
-///   `k_slice` is the clamped-slice inverted-T (up/left/down/right) plus jet.
-enum class HudKeySet : std::uint8_t { k_free, k_slice };
+///   `free` | `slice` | `auto`, in this order. `k_free` is the free-heading WASD-style 4x2 grid;
+///   `k_slice` is the clamped-slice inverted-T (up/left/down/right) plus jet; `k_auto` resolves at
+///   draw time to `k_slice` while the frame is a slice view (`HudState::slice_view`) and `k_free`
+///   otherwise (render/keycaps.hpp's `resolveKeySet`).
+enum class HudKeySet : std::uint8_t { k_free, k_slice, k_auto };
 
 /// \brief An 8-bit RGBA colour; a `#RRGGBB` token leaves `a` at its parsed default (255).
 /// \detail Memberwise `==`/`!=` (C++20 defaulted hidden friend): two colours are equal exactly
@@ -149,13 +151,13 @@ struct HudParseError {
 ///   `terrain=0|1` and `shots=0|1` (the same 0/1 rule as `enabled`, defaulting to true); any of
 ///   these three keys given to a line whose (possibly later-overridden) `type` is not `minimap`
 ///   is the same "unknown key" error as any other unrecognised key. `keymap` additionally accepts
-///   `set=free|slice` (HudKeySet, default `free`), the same "unknown key" error on a non-`keymap`
-///   line, and "set must be free or slice" for any other value. `type=status_bars` is an
-///   "unknown type" error (the type was removed; a `panel` plus three `bar`s replaces it). A
-///   colour token
-///   is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when omitted); anything else -- wrong
-///   digit count, no `#`, an `offset`/`size` that isn't exactly two comma-separated numbers, an
-///   unknown `anchor`/`pivot` reference, an unknown `type`, an unknown key, a missing required key
+///   `set=free|slice|auto` (HudKeySet, default `free`), the same "unknown key" error on a
+///   non-`keymap` line, and "set must be free, slice or auto" for any other value.
+///   `type=status_bars` is an "unknown type" error (the type was removed; a `panel` plus three
+///   `bar`s replaces it). A colour token is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when
+///   omitted); anything else -- wrong digit count, no `#`, an `offset`/`size` that isn't exactly
+///   two comma-separated numbers, an unknown `anchor`/`pivot` reference, an unknown `type`, an
+///   unknown key, a missing required key
 ///   -- is an error naming the offending token. Never throws: every failure returns a
 ///   HudParseError instead. Pure.
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
@@ -170,7 +172,8 @@ struct HudParseError {
 ///   value parseHudElement would already reconstruct without the token is never spelled out);
 ///   `stat=` is emitted only for `bar`; `range=` is emitted only when non-zero, `terrain=0`/
 ///   `shots=0` only when false (both default true, so a `minimap` line with the defaults emits
-///   neither). Round-trip identity holds: parseHudElement(serializeHudElement(e))
+///   neither); `set=` is emitted whenever `keyset != HudKeySet::k_free` (so `set=auto` round-trips
+///   the same as `set=slice`). Round-trip identity holds: parseHudElement(serializeHudElement(e))
 ///   == e for any `e` a real parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
 

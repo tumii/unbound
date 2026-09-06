@@ -260,6 +260,7 @@ std::string_view barStatToString(HudBarStat s) {
 std::optional<HudKeySet> keySetFromString(std::string const& s) {
     if (s == "free") return HudKeySet::k_free;
     if (s == "slice") return HudKeySet::k_slice;
+    if (s == "auto") return HudKeySet::k_auto;
     return std::nullopt;
 }
 
@@ -269,6 +270,8 @@ std::string_view keySetToString(HudKeySet s) {
             return "free";
         case HudKeySet::k_slice:
             return "slice";
+        case HudKeySet::k_auto:
+            return "auto";
     }
     return "free";
 }
@@ -499,7 +502,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
         } else if (key == "set") {
             std::optional<HudKeySet> const keyset = keySetFromString(value);
             if (!keyset.has_value()) {
-                return HudParseError{line_index, "set must be free or slice"};
+                return HudParseError{line_index, "set must be free, slice or auto"};
             }
             e.keyset = *keyset;
             seen_set = true;
@@ -569,7 +572,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (!e.label) out << " label=0";
     if (!e.box) out << " box=0";
     if (!e.keys) out << " keys=0";
-    if (e.keyset == HudKeySet::k_slice) out << " set=" << keySetToString(e.keyset);
+    if (e.keyset != HudKeySet::k_free) out << " set=" << keySetToString(e.keyset);
     if (e.range_m != 0.0f) out << " range=" << formatFloat(e.range_m);
     if (!e.terrain) out << " terrain=0";
     if (!e.shots) out << " shots=0";
