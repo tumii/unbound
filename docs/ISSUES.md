@@ -534,7 +534,7 @@ follow-ups below remain.
 - **Minimap normalises height to the map's min/max and draws no structures** (pre-existing, aggravated by the −36 m valley): on `tutorial` the right 45 % is black. `render/hud.cpp` `drawMinimapElement` / `OverviewTerrain`.
 - **HUD elements are absolute pixels** (audit 2026-09-05 item 19): at 1920×1080 the 9 px keycap key names sit at the legibility floor.
 - **Status-bar numbers inside the fill** are the lowest-contrast HUD text and flip background as the bar drains (`drawBarElement`).
-- **Hairline in the sky while jetting** in `side_overlay/150.png` (a headless ~1 px segment from the suit up-right); source unknown — debug vector without a head, thruster flame, or a subpixel edge.
+- **Hairline in the sky while jetting** — narrowed 2026-09-07 (night verify, `/tmp/unbound_sv/night-verify/`): absent without `--debug-overlay`, present with it → a debug-overlay vector drawn without a head (F3 only, not a render defect). Cosmetic; `render/renderer3d_impl.cpp` force widget.
 - **Backfire sphere swallows the suit** (`k_thruster_backfire_max_radius_mm` 3000, alpha 0.18): faceted rim, washes out the faction colour.
 - **No contact shadow under the suit**; no anti-aliasing; lateral map edges show void under structures ending at y = ±40 m (all pre-existing).
 
