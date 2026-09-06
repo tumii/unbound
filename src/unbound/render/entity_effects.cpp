@@ -7,10 +7,12 @@
 #include <numbers>
 #include <optional>
 
+#include "src/unbound/physics/arm_pose.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/suit_render.hpp"
@@ -205,6 +207,38 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
             addWeaponPart(entity_renderer, parts.parts[j], color);
         }
     }
+}
+
+void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
+            unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color) {
+    unbound::ArmPose const pose = unbound::armPose(state, aim_dir);
+    double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
+    double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
+    SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
+
+    unbound::render3d::Vec3 const root = toRenderVec3(pose.root);
+    unbound::render3d::Vec3 const elbow = toRenderVec3(pose.elbow);
+    unbound::render3d::Vec3 const hand = toRenderVec3(pose.hand);
+
+    entity_renderer.addSphere(root, segment_radius_mm, darkened);
+    entity_renderer.addSphere(elbow, segment_radius_mm, darkened);
+
+    unbound::Vec3<double> const root_to_elbow_dir = unbound::normalized(pose.elbow - pose.root);
+    unbound::Vec3<double> const elbow_to_hand_dir = unbound::normalized(pose.hand - pose.elbow);
+    double const root_to_elbow_half_length_mm =
+        0.5 * unbound::magnitude(pose.elbow - pose.root).numerical_value_in(unbound::mm);
+    double const elbow_to_hand_half_length_mm =
+        0.5 * unbound::magnitude(pose.hand - pose.elbow).numerical_value_in(unbound::mm);
+    unbound::render3d::Vec3 const root_elbow_mid =
+        toRenderVec3(pose.root + (pose.elbow - pose.root) * 0.5);
+    unbound::render3d::Vec3 const elbow_hand_mid =
+        toRenderVec3(pose.elbow + (pose.hand - pose.elbow) * 0.5);
+
+    entity_renderer.addOrientedCylinder(root_elbow_mid, toRenderDir(root_to_elbow_dir),
+                                        segment_radius_mm, root_to_elbow_half_length_mm, darkened);
+    entity_renderer.addOrientedCylinder(elbow_hand_mid, toRenderDir(elbow_to_hand_dir),
+                                        segment_radius_mm, elbow_to_hand_half_length_mm, darkened);
+    entity_renderer.addSphere(hand, hand_radius_mm, effect_color);
 }
 
 }  // namespace unbound::render

@@ -62,6 +62,16 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
 
+/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): cylinders
+///   root->elbow and elbow->hand plus spheres at root and elbow, all of `segment_radius`, in
+///   `body_color` scaled by `render/entity_visual_tuning.hpp`'s `k_arm_darken_scale`; the hand
+///   sphere (`segment_radius * k_arm_hand_radius_scale`) in `effect_color`. Drawn in every phase
+///   (the idle arm is part of the silhouette). From state alone, so a joined client draws a
+///   remote throw identically.
+/// \pre `aim_dir` is a unit vector.
+void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
+            unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
+
 }  // namespace unbound::render
 
 #endif  // UNBOUND_APP_ENTITY_EFFECTS_HPP

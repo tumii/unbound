@@ -681,6 +681,7 @@ class Renderer3d final : public Renderer {
                 render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
+                render::addArm(*m_entity, agent.state, remote_aim, color, effect);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
                 if (toNanos(agent.state.spawn_hold_remaining_ns) > 0) {
@@ -711,9 +712,10 @@ class Renderer3d final : public Renderer {
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides.
             if (s.ego_has_body) {
-                render::addWeaponBoxes(*m_entity, s.ego,
-                                       aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch),
-                                       weaponColor);
+                unbound::Vec3<double> const ego_aim =
+                    aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
+                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
+                render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.
