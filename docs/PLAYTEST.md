@@ -35,22 +35,6 @@ All three maps now author zones; `rolling_hills` and `cave` had none before.
 These are also the **first polygon-shaped zones** any shipped map uses, so the
 overlay's polygon path is being exercised for the first time.
 
-6. **testbed — circles sized per side.** `map_path` to `testbed`,
-   `game_mode = duel`, `./play --host`. Expect **three large circles west**
-   (team 1, 10.5 m) or **two east** (team 2, 7.3 m) depending on your team —
-   the halves are deliberately not symmetric, because the solid wall leaves the
-   east side a much narrower strip.
-7. **rolling_hills — two squares.** Switch `map_path` to the rolling_hills map.
-   Expect one **square** zone in the northern band and one in the southern,
-   each 320 m across. Confirm the overlay draws a clean square with no missing
-   or inverted triangles.
-8. **cave — two triangles.** Switch to `cave`. Expect a **triangular** zone in
-   the NW and one in the SE. **Walk into each one and confirm the ground is
-   actually walkable floor** — they were fitted to the cave's rim radius by
-   reading the generator, never by walking them. Standing inside rock is a
-   real failure here, worth reporting immediately.
-9. **Both backends draw the polygons.** Repeat 7 and 8 with `render_mode = 2d`
-   and `render_mode = 3d`. The zone shapes must be recognisable in both.
 10. **2 m minimum separation.** Two players (a host and a joiner, see N) both
     pick the *same* spawn point in the same zone. Expect them to appear at
     least ~2 m apart, never on top of each other. Repeat with both spawning
@@ -76,69 +60,6 @@ The headless test covers the mechanism; this covers it with real people.
     not choose.
 14. **A queued spectator is not teleported.** A player already standing when
     the ladder promotes it must not be moved or re-suited at that moment.
-
-## H. The Tab scoreboard
-
-35. **A block per team.** Hold Tab in a teamed mode (`game_mode = duel` or
-    `tdm`). Expect one bordered box per team, stacked: a team-coloured name
-    row, a header row, a row per player, then a total row.
-36. **Columns line up across blocks.** Even though each block has its own
-    border, every block's columns must sit at the same X positions — that is
-    the whole reason they share one underlying table.
-37. **Teamless renders as one block.** Hold Tab in `roam`. Expect exactly one
-    bordered block with no team-name row — header, players, total.
-38. **Totals are that block's own.** Check a total row equals the sum of the
-    player rows directly above it in the same block, not the other team's.
-    Note `top m/s` is **known wrong** — it currently sums, and the user has
-    decided it should be the MAX of the team's players (PLAN-scoreboard.md §2).
-    Not worth re-reporting until that lands.
-39. **Spacing and legibility.** Blocks should not visually merge into one
-    another, and each border should read as its team's colour without washing
-    out against the HUD. If the gap looks cramped or too loose, say so — it is
-    a single constant.
-40. **The always-on HUD is unchanged** — match banners and the rest of the HUD
-    share this file but were not touched.
-
-## I. The spawn shell
-
-41. **Your own countdown.** Confirm a spawn and watch. Expect a translucent
-    capsule of **your** suit's shape standing at the point, enclosed by a
-    larger translucent bubble with clear daylight around the capsule on every
-    side. **Wrong:** the capsule touching or poking through the bubble wall, or
-    the bubble being the same size whichever suit you picked — light, medium
-    and heavy bubbles must visibly differ. **Over-corrected:** so tight it
-    barely clears the capsule, or so large it reads again as a separate
-    floating ball.
-42. **Watching someone else spawn.** Same enclosed look, sized to *their* suit
-    — a heavy-suited peer's bubble should be visibly bigger than a light one's.
-43. **Camera inside a shell.** Walk your own live body into a peer's countdown
-    bubble. Expect a soft coloured haze filling the view in that direction.
-    **Wrong** is the old bug: the shell renders as nothing at all and the world
-    looks unaffected. It reading a little denser from inside than outside is
-    expected, not a defect.
-44. **Other translucent effects unchanged.** Explosions, projectile trails and
-    shield shells still use the original pipelines — confirm they look as
-    before.
-
-## J. Third-person camera arm
-
-45. **Hill test** (rolling_hills). Stand at a hill's base in third-person or
-    side/chase view, zoom out toward max distance, and move so a ridge sits
-    between you and the camera. **Correct:** the camera pulls in smoothly as
-    the hill blocks it, keeping your character visible, and eases back out once
-    clear. **Still clipping:** the view goes black/underground, or terrain
-    slices through your model. **Over-corrected:** it snaps very close on a
-    minor bump, or visibly jitters in and out while you hold a constant
-    distance from a slope.
-46. **Cave test** (cave map). Go third-person near a low ceiling or a shaft
-    wall. **Correct:** the camera stays under the ceiling and on your side of
-    the wall, never inside rock — this is the whole reason the probe is
-    volume-aware rather than terrain-only. **Still clipping** here means the
-    layer-above-0 geometry is not being caught, which is the point of the fix.
-    In a tight tunnel it clamping to about a metre is expected; flipping to the
-    far side of your character is not.
-47. **No stutter on dolly.** Wheel in and out quickly near a wall or hill. The
-    stopping distance should change smoothly, not in visible jumps.
 
 ## K. The funnel, and clicks that used to fire
 
@@ -963,7 +884,7 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 move `configs/active.cfg` and any personal `*.player.cfg` aside so
 `default.player.cfg` (`tutorial_completed = 0`) loads; `./play`.
 
-224. **First launch routes to the tutorial.** 2D side view on a flat start,
+224. **First launch routes to the tutorial** — SUPERSEDED 2026-09-06 by 264. 2D side view on a flat start,
     checklist panel at the right, "Move left and right" active, LEFT/RIGHT
     caps with the bound names. Wrong: the map/spawn screen.
 225. **Locked keys are inert.** Up, Down, RMB, LMB before their phase do
@@ -973,11 +894,11 @@ move `configs/active.cfg` and any personal `*.player.cfg` aside so
 227. **Ski.** Hold Down downhill: completes after ~1 s of real skiing (DOWN cap
     lit). Over-corrected: completes while standing still.
 228. **Building.** Jump alone never reaches the roof; jump + RMB lands on it.
-229. **The gap, three ways.** Walk off: fall, hint after ~1 s, K respawns on
+229. **The gap, three ways** — SUPERSEDED 2026-09-06 by 271. Walk off: fall, hint after ~1 s, K respawns on
     the roof; ski + kicker, no jet: fall short; ski + kicker + RMB: land on
     the far shore. Straight-up jet from the valley floor is capped by a
     ceiling at 22 m (the shore is 14 m — see ISSUES "Tutorial leftovers").
-230. **Blocks.** Prompt names the ball launcher and LMB; three grey 1-hp blocks
+230. **Blocks** — SUPERSEDED 2026-09-06 by 272 (the prompt now also names slot 1). Prompt names the ball launcher and LMB; three grey 1-hp blocks
     under a low roof, one ball each removes them; no jumping over.
 231. **Shielded blocks.** Blue-outlined blocks; balls chip the shield; after
     ~100 shield damage the prompt says balls won't cut it and names keys 2
@@ -992,7 +913,7 @@ move `configs/active.cfg` and any personal `*.player.cfg` aside so
     `tutorial_completed = 1`.
 235. **Second launch is free play.** `./play` → ordinary spawn screen;
     `./play --tutorial` restarts; the browser Play tab's "Start tutorial".
-236. **Keymap element in free play.** `type=keymap name=keys anchor=bottom
+236. **Keymap element in free play** — SUPERSEDED 2026-09-06 by 274. `type=keymap name=keys anchor=bottom
     offset=0,-40 size=180,90 set=slice`: inverted-T caps light with the keys;
     `keys=0` hides names; `set=free` shows the WASD set.
 237. **3D check of the course.** `render_mode = 3d` with `--tutorial`: blocks
@@ -1063,6 +984,23 @@ Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake first 
 
 ## AV. Tutorial unblocked (`7dcaef6`, not yet playtested)
 
-262. **Fire phase holds the ball launcher.** `./play --tutorial` fresh (`tutorial_completed = false`): at the fire step the weapons widget shows the ball launcher highlighted with no melee and no grenade row; LMB fires a ball without touching a slot key; at the switch step the pistol replaces it. Wrong: melee still highlighted, a swing on LMB, a grenade row. Then run the whole course and report where you get stuck, if anywhere.
+262. **Fire phase holds the ball launcher** — SUPERSEDED 2026-09-06 by 272. `./play --tutorial` fresh (`tutorial_completed = false`): at the fire step the weapons widget shows the ball launcher highlighted with no melee and no grenade row; LMB fires a ball without touching a slot key; at the switch step the pistol replaces it. Wrong: melee still highlighted, a swing on LMB, a grenade row. Then run the whole course and report where you get stuck, if anywhere.
 
 263. **Jet + forward in 3D** (`7126c1c`). `render_mode = 3d`, free heading: hold jet and W only, no strafe: you accelerate forward and up along the thrust vector (as jet + strafe already did). In the 2D clamped slice the same keys still hover. Wrong: hovering in 3D with W held; free-falling in 2D with W held. Over-corrected: say if jet + W now feels stronger than jet + A/D.
+
+## AW. Tutorial part 1, second pass (PLAN-improve-first-half-of-tutorial, merged 2026-09-06; not yet playtested)
+
+Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`; move `configs/active.cfg` and personal `*.player.cfg`/`*.hud.cfg` aside; `./play`.
+
+264. **Name.** First launch: 2D, chat line "(spec) unbound-tutor: What is your name, friend? Press Y…", panel shows the single task "Tell me your name", no bars, no minimap, a dark `keys` overlay left of the weapons box with UP/LEFT/DOWN/RIGHT/JET caps and their key names. Press Y, type your name, Enter: your line appears, then "Nice to meet you, <name>!" and the move prompt; panel now has two rows. Restart `./play --tutorial`: the question is asked every run; the greeting uses the new answer. Wrong: the name prompt skipped, name not saved (`configs/default.player.cfg` `player_name`), no "(spec)" prefix, "(unbound)" in the first line (ISSUES "Tutorial pass 2 leftovers" (a)).
+265. **Reveal.** No upcoming rows ever show; each completed row turns green and the next appears.
+266. **Keys overlay.** Pressing Left/Right/Up/Down/RMB lights the matching cap; the panel shows no caps; every cap's key name stays inside its cap (RMB, not "Mouse Ri…").
+267. **F3.** At the "keep going right" step the prompt mentions F3; the force arrows are absent until F3, present after, gone on F3 again.
+268. **Bars.** Energy bar (and the status backdrop) appear the moment the building step starts; health + shield appear at the fire step. Speed bar sits at the right-centre with its unit below; it does not overlap the panel or the weapons box at 1280×720 and 1920×1080.
+269. **Building seam.** Walk from the roof onto the ramp: no kick-up, a smooth 24→18 m descent, then the terrain ramp. Try it ten times.
+270. **Terrain.** Plateau and bowl visibly undulate (gentle swell), structures flat; no seam gaps at the step or the building base; `render_mode = 3d --tutorial` shows rolling ground off the slice too.
+271. **The gap.** Ski, kicker, jet: land on the ledge (x 46–54) or the shore. Ski without jet: fall ~46 m into the valley, survive, hint after ~1 s, K respawns on the roof; walking back up the cliff is possible but slow. From the valley floor, jetting straight up never reaches the ledge's underside; from the ledge, jetting straight up never clears the tunnel wall. Over-corrected: the crossing needs more than one attempt out of three with a clean ski.
+272. **Slot key / fire phase.** At the fire step the weapons widget shows the ball launcher highlighted with no melee and no grenade row; press 1 (or Delete): it stays/gets selected, LMB fires; 2/Q do nothing until the switch step. Wrong: melee still highlighted, a swing on LMB.
+273. **Minimap.** Absent in 2D and in the 3D side view (X), present in third/first person (Z) at the end; `enabled` still 1 in the HUD tab.
+274. **Free play.** Second launch → ordinary spawn screen; the `keys` element shows your bound movement keys as the big glyphs in 3D mouselook and the inverted T in the 3D side view; bars all present.
+275. **Respawn under roofs.** Die in the arena (boss phase): you respawn on the arena floor, not on its roof. Same in the corridor.

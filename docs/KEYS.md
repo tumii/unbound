@@ -54,8 +54,11 @@ Two mechanisms exist:
 The course reads your ordinary bindings and gates them per phase: K =
 suicide + respawn at the section spawn; F1–F9, N and M are inert; X and Z are
 unlocked by the view phases at the end; the weapon keys are taught in order
-(LMB fire, then slots 2 and 3). No new bindings. `--tutorial` restarts the
-course; `tutorial_completed` (player domain) records completion.
+(LMB fire and slot 1 at the fire step, then slots 2 and 3). The first
+phase asks your name: press the chat key (Y), type it, Enter — the line is
+also sent as chat and becomes `player_name`. F3 shows the force arrows in 2D
+too. No new bindings. `--tutorial` restarts the course; `tutorial_completed`
+(player domain) records completion.
 
 ## Hard-coded (`app/main.cpp`)
 
@@ -75,7 +78,7 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Confirm spawn at the remembered point | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release) | LMB | map/spawn screen; a plain click faces the map centre |
 | Fly camera (debug) | F5 | in-game only (`app_mode == k_playing`) |
-| Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`); starts hidden since `00aca87` |
+| Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`); starts hidden since `00aca87`; since tutorial pass 2 it also toggles the 2D backend's force arrows |
 | Spectator: follow ↔ free-fly | F6 | spectating, in-game only |
 | Spectator: next follow target | F7 | spectating, in-game only |
 

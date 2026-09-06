@@ -29,14 +29,8 @@ nice-to-haves and backlog last) — not by the date an item was added.
 ## Physics / movement feel
 
 - **Tutorial: stuck on melee at the fire phase, grenade bar shown** — CLOSED 2026-09-06 (`7dcaef6`): root cause was not the spawn fallback but the grant itself — `setAgentWeapons` wrote `current_slot`, and the client's next input still mirrored the old slot, which `stepWorld` read as an explicit switch back; `GameServer` now arms a one-tick slot-grant override that `tick()` spends (recorded in the replayed input, per agent, swept with dead agents). The arm/grenade row is hidden in the tutorial via `armVisibleForPhase`/`hide_arm_slot` (no phase grants a throwable). Pinned in tutorial_director_test, game_server_test, tutorial_course_test. PLAYTEST 262.
-- **Tutorial leftovers** (2026-09-05, `89c9345`): the developer asked to raise the
-  far shore against the ground-effect-boosted jet peak; the coder found no
-  wall height blocks the cheese without also blocking the legitimate
-  kicker+ski+jet crossing (~22 m up at the wall), so a narrow `valley_roof`
-  (x 24–36 m, underside 22 m) caps the valley-floor jet instead and the
-  shore stays 14 m — developer to confirm or choose a different geometry.
-  Also: `drawTutorialPanel` substitutes key names itself (doc fixed);
-  `TutorialDirectorInterface` seam (see Refactor).
+- **Tutorial leftovers** — CLOSED 2026-09-06 (tutorial pass 2): `valley_roof` and `shore_wall` are gone; the far shore is now a 50 m wall with a 4 m ledge the jet cannot reach from the valley floor (`tutorial_course_test` (c)).
+- **Tutorial pass 2 leftovers** (reviewer 2026-09-06, all minor): (a) the first tutor line is substituted on the director's first `beforeTick`, which can run before main has published a `TutorialAppState` with key names — a rare startup race yields "Press (unbound)" once; fix: queue the k_name message on the first tick that carries non-empty key names (`app/tutorial_director.cpp` `beforeTick`). (b) `tutorial_director_test.cc` duplicates `session.cpp`'s file-local `k_spawn_height_above_ground_mm` (10000); export it from `session.hpp`. (c) `tutorial_course_test` includes `world/volume_sample.hpp` via a transitive dep only. (d) `TutorialDirector::m_map` is `[[maybe_unused]]` with a spurious lifetime `\pre`; drop it from the constructor.
 - **Deployables leftovers** (reviewer 2026-09-05, `78f14a6`): all CLOSED — (a),(c),(d) `8e6a171`, (b) 3D draw order `94ffd43`. No placement path exists yet; the tutorial map is the first producer.
 - **Jet energy gate is boolean, so an empty tank still sustains thrust** — CLOSED 2026-09-05 (`89c9345`): drain remainder + 200 ms initiation rule, see STATUS. New: `//tests/stress:stress_test` `EnergyCyclesJetSkiJet` is FLAKY on main since (3/4 passes) — fixed at the test layer in `de77c0f` (milestones now: refilled = energy re-crossing the initiation threshold, second drain = back to 0; 40/40 under contention). Not a netcode bug: `GameServer` coasts on the last matched input by design, and a coasted `jet_held` legitimately re-burns 200 ms once the threshold is re-crossed — a human tapping jet at ~200 energy sees the same (expected).
 - **Agent shield regen latent truncation** — CLOSED 2026-09-05 (`8e6a171`): gate-open time grows with `now` (byte-identical today; contract in `step()`'s Doxygen; pinned by tests, merged dbde9c7).
@@ -532,6 +526,14 @@ follow-ups below remain.
 - **Asset meshes / skeletal animation** — capsules suffice until then.
 
 ## Rendering & visual effects (backlog, user-requested)
+
+- **Tutorial map reads flat head-on** (art critic 2026-09-06, worktree-tutorial-pass2 shots `/tmp/unbound_sv/tutorial-pass2/`): from the ramp top and from the valley floor the cliff lip, the ledge, the 50 m wall and the tunnel mouth are one grey-beige field with no value separation between terrain and structure or structure and structure; the 52 m wall carries no scale cue beyond the faint 2 m grid; under the corridor/arena roof the world is two near-black tones. Geometry is right (verified in the heightmap); this is shading/material work in the 3D backend (`render/renderer3d_impl.cpp`, terrain vs structure tint, wall banding, interior ambient).
+- **Minimap normalises height to the map's min/max and draws no structures** (pre-existing, aggravated by the −36 m valley): on `tutorial` the right 45 % is black. `render/hud.cpp` `drawMinimapElement` / `OverviewTerrain`.
+- **HUD elements are absolute pixels** (audit 2026-09-05 item 19): at 1920×1080 the 9 px keycap key names sit at the legibility floor.
+- **Status-bar numbers inside the fill** are the lowest-contrast HUD text and flip background as the bar drains (`drawBarElement`).
+- **Hairline in the sky while jetting** in `side_overlay/150.png` (a headless ~1 px segment from the suit up-right); source unknown — debug vector without a head, thruster flame, or a subpixel edge.
+- **Backfire sphere swallows the suit** (`k_thruster_backfire_max_radius_mm` 3000, alpha 0.18): faceted rim, washes out the faction colour.
+- **No contact shadow under the suit**; no anti-aliasing; lateral map edges show void under structures ending at y = ±40 m (all pre-existing).
 
 - **Scene viewer: jet input never moves the agent** — CLOSED 2026-09-06 (`7126c1c`): it was the sim's hover dispatch (previous entry), not the viewer.
 - **Scene viewer draws the debug overlay the game hides** — CLOSED 2026-09-06 (`7126c1c`): `--debug-overlay` (default off) sets `FrameScene::debug_overlay`. Default fixed `aae157f`.
