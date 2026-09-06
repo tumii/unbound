@@ -1459,6 +1459,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.melee_cooldown_remaining = new_melee_cooldown;
     out.melee_swing_yaw = new_melee_swing_yaw;
     out.melee_requested_this_tick = melee_commits;
+    out.view_yaw = input.view_yaw;
+    out.view_pitch = input.view_pitch;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     out.debug.movement_accel = toVec3d(movement_accel);
     out.debug.air_drag_accel = toVec3d(air_drag_accel);

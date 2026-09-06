@@ -18,7 +18,7 @@ namespace unbound {
 ///   Exposed here (not a `serialization.cpp`-local anonymous-namespace constant) so a caller --
 ///   e.g. a test forging a stale/future buffer -- can name the current value without duplicating
 ///   it or reaching into the .cpp.
-inline constexpr std::uint8_t k_snapshot_format_version = 16;
+inline constexpr std::uint8_t k_snapshot_format_version = 17;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -78,8 +78,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// count, a negative decoded `PlayerState::spawn_hold_remaining_ns`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
-/// `ProjectileState::owner_team`), or any read past the end of `bytes` -- the
-/// decode path assumes hostile/corrupt input and never trusts a wire-supplied
+/// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` outside
+/// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, or any read past the end of
+/// `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
 /// count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);

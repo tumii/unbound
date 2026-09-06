@@ -7,6 +7,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -169,6 +170,17 @@ NanosecondI64 checkedNonNegativeNanos(Reader& r) {
     std::int64_t const raw = r.i64();
     if (raw < 0) throw std::runtime_error("deserialize: negative spawn_hold_remaining_ns");
     return fromNanos(raw);
+}
+
+// PlayerState::view_pitch mirrors PlayerInputState::view_pitch's own CLAMPED convention
+// (core/angle.hpp) -- a forged/corrupt value outside the clamp bound is rejected here, same
+// spirit as the checked* enum readers above.
+std::int16_t checkedViewPitch(Reader& r) {
+    std::int16_t const raw = r.i16();
+    if (raw < -k_pitch_quarter_turn_units || raw > k_pitch_quarter_turn_units) {
+        throw std::runtime_error("deserialize: view_pitch out of range");
+    }
+    return raw;
 }
 
 void putLen(Bytes& b, ExactLength q) { putI64(b, toMillimeters(q)); }
@@ -338,6 +350,8 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
+    putU16(b, p.view_yaw);
+    putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
@@ -382,6 +396,8 @@ PlayerState getPlayer(Reader& r) {
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();
+    p.view_yaw = r.u16();
+    p.view_pitch = checkedViewPitch(r);
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     return p;
 }
