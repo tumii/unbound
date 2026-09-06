@@ -18,7 +18,7 @@ namespace unbound {
 ///   Exposed here (not a `serialization.cpp`-local anonymous-namespace constant) so a caller --
 ///   e.g. a test forging a stale/future buffer -- can name the current value without duplicating
 ///   it or reaching into the .cpp.
-inline constexpr std::uint8_t k_snapshot_format_version = 15;
+inline constexpr std::uint8_t k_snapshot_format_version = 16;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

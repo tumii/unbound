@@ -1006,6 +1006,35 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
               weaponSpec(WeaponType::k_disc_launcher_l).damage_percent);
 }
 
+// Smoke test, through the same stepWorld() entry point the app uses: a fired projectile carries
+// its firer's own team (ProjectileState::owner_team's own comment) -- stamped once at spawn, not
+// left at the struct's default-team 0, so a later explosion (applyExplosionForce) can resolve
+// friendly fire off the projectile itself even once the firer is gone (ISSUES.md "A dead firer's
+// splash ignores friendly fire").
+TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.team_id = 2;
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_disc_launcher_l;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.desired_slot = agent.current_slot;
+    in.fire_held = true;
+    in.fire_pressed = true;
+    in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
+
+    WorldInput input_msg;
+    input_msg.agent_inputs.push_back(in);
+    world = stepWorld(world, input_msg, map);
+
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    EXPECT_EQ(world.projectiles.front().owner_team, 2);
+}
+
 // --- Shield: per "csvs/unbound - numbers - armors.csv", 500 hitpoints,
 // genuinely global (unlike armor/energy), regen gated by a 3s no-damage
 // window then an exponential hp/s rate. ---
@@ -3214,7 +3243,7 @@ TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) 
     std::vector<ProjectileState> held_projectiles;
     std::vector<DamageEvent> held_damage;
     applyExplosionForce(explosion, 2'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/999,
-                        &held_agents, &held_projectiles, &held_damage);
+                        /*source_team=*/0, &held_agents, &held_projectiles, &held_damage);
     EXPECT_EQ(held_agents[0].armor, 500);
     EXPECT_EQ(held_agents[0].shield, k_shield_max_hitpoints);
     EXPECT_TRUE(held_damage.empty());
@@ -3228,7 +3257,7 @@ TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) 
     std::vector<ProjectileState> live_projectiles;
     std::vector<DamageEvent> live_damage;
     applyExplosionForce(explosion, 2'000'000.0 * kg * mm / s, 300.0, /*source_owner=*/999,
-                        &live_agents, &live_projectiles, &live_damage);
+                        /*source_team=*/0, &live_agents, &live_projectiles, &live_damage);
     EXPECT_LT(live_agents[0].armor + live_agents[0].shield, 500 + k_shield_max_hitpoints);
     EXPECT_FALSE(live_damage.empty());
 

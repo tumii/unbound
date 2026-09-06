@@ -100,12 +100,12 @@ double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
 }  // namespace
 
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
-                         std::uint64_t source_owner, std::vector<PlayerState>* agents,
+                         std::uint64_t source_owner, std::uint8_t source_team,
+                         std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out, bool friendly_fire,
                          std::vector<DeployableState>* deployables,
                          std::vector<DeployableDamageEvent>* deployable_damage_out) {
-    std::uint8_t const source_team = teamOfAgent(*agents, source_owner);
     // impulse_percent (100 = unscaled, 200 for a kinetic grenade) scales the impulse BEFORE the
     // falloff -- damage_percent (below) is a separate, independent scale on peak_damage only.
     MomentumF64 const scaled_peak_impulse = peak_impulse * (explosion.impulse_percent / 100.0);
