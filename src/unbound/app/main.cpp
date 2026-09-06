@@ -2318,7 +2318,14 @@ int main(int argc, char** argv) {
         // the config menu only ever writes one of the EnumField's own choices) keeps km/h.
         hud_input.speed_unit = unbound::render::speedUnitFromToken(config.speed_unit)
                                    .value_or(unbound::render::SpeedUnit::k_kmh);
-        hud_input.bar_stat_visible = {true, true, true, true, true};
+        // Bar visibility follows the tutorial's own reveal (health/shield from k_fire, energy
+        // from k_building; speed and arm are never hidden) while a tutorial is active; every bar
+        // shows in free play. Array order matches HudBarStat: health, shield, energy, speed, arm.
+        hud_input.bar_stat_visible =
+            tutorial_active ? std::array<bool, 5>{tutorial_view.show_health_bars,
+                                                  tutorial_view.show_health_bars,
+                                                  tutorial_view.show_energy_bar, true, true}
+                            : std::array<bool, 5>{true, true, true, true, true};
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the
