@@ -1,38 +1,30 @@
 #!/usr/bin/env python3
-"""Generates the 2D tutorial course (PLAN-tutorial-map): a single 16-bit
-grayscale PNG heightmap layer (stdlib only, the gen_testbed.py pattern) plus a
-JSON manifest naming the course's NINE structures and one unbound spawn
-zone at the start. Nine, not the plan's original seven: (1) a terrain
-heightfield ramp is walkable at ANY slope in this engine (physics_world.cpp
-never caps terrain by angle, unlike a structure's side face), so the valley's
-far exit needed a genuine wall structure (shore_wall) instead of a graded
-terrain rise, or a light suit could simply ski straight across the gap; (2)
-fix round 2 (developer decision) added valley_roof, a low ceiling directly
-over the valley's jet-height acceptance test point (x 30 m) -- see both
-structures' own comments below for why NEITHER alone can do this job: a
-single wall tall enough to cap the ground-effect-boosted straight-up jet
-peak (~32.4 m, PLAN-tutorial-map fix round 2) also blocks the legitimate
-kicker+ski+jet crossing, which is itself only ~22 m up by the time it
-reaches the wall's position -- there is no single height that is both above
-the straight-up peak and below the crossing's own clearance there.
+"""Generates the 2D tutorial course, second pass
+(PLAN-improve-first-half-of-tutorial): a single 16-bit grayscale PNG
+heightmap layer (stdlib only, the gen_testbed.py pattern) plus a JSON
+manifest naming the course's TEN structures and one unbound spawn zone at
+the start.
 
-The terrain is a 1D profile z(x) (metres, piecewise-linear between named
-knots below), extruded flat along y -- the course runs along +x at y = 0, the
-map's default Slice. World frame: 420 m x 80 m (211 x 41 cells of 2 m),
-centred on (0, 0). Structure geometry (steps/building/kicker/corridor/arena)
-is written verbatim from the plan's course table -- see
-physics/tutorial_course.hpp for the coordinates read back by the sim/director
-side; world/tutorial_map_test.cc pins the two against each other.
+The terrain is a piecewise-linear profile z(x) (metres) plus a small
+sinusoidal undulation z(x, y), masked flat over the structures and the
+tuned ski/kicker/cliff chain -- the course runs along +x at y = 0, the
+map's default Slice. World frame: 422 m x 82 m (211 x 41 cells of 2 m),
+centred on (0, 0). Structure geometry (step/building/ramp/ledge/shore/
+corridor/tunnel/arena) is written verbatim from the plan's course table --
+see physics/tutorial_course.hpp for the coordinates read back by the
+sim/director side; world/tutorial_map_test.cc pins the two against each
+other.
 
-The named constants below (RAMP_TOP_Z_M, RAMP_END_X_M, KICKER_RISE_M,
-VALLEY_FLOOR_Z_M, SHORE_X_M, SHORE_Z_M, SHORE_WALL_TOP_Z_M,
-VALLEY_ROOF_Z_M) are the knobs a physics tuning pass may need to retune to
-make the ski/kicker/jet chain playable; any retune must be mirrored in
-tutorial_course.hpp's constants.
+The named constants below (RAMP_FOOT_X_M, RAMP_END_X_M, RAMP_END_Z_M,
+KICKER_LIP_X_M, KICKER_LIP_Z_M, CLIFF_FOOT_X_M) are the knobs the plan's own
+retune allowance lets the coder adjust to make the ski/kicker/jet chain
+playable; any retune must be mirrored in tutorial_course.hpp's
+k_valley_x_min_mm (= lip x + 2 m).
 
 Run from anywhere: python3 maps/tutorial_source/gen_tutorial.py
 """
 import json
+import math
 import os
 import struct
 import zlib
@@ -43,48 +35,25 @@ CELL_MM = 2000
 CX = (W - 1) / 2.0
 CY = (H - 1) / 2.0
 
-STEP_TOP_Z_M = 20.8  # the 0.8m step's top, on the flat starting plateau
+Z_ZERO_MM = -40000
+Z_STEP_MM = 2
+
 PLATEAU_Z_M = 20.0  # the starting plateau (x <= -150)
 BOWL_Z_M = 12.0  # the bowl floor (-120..-90)
-BOWL_EXIT_Z_M = 18.0  # the bowl's east lip, also the building's ground (-70..-32)
-RAMP_TOP_Z_M = 24.0  # the plateau behind/above the building (-30..-24)
-RAMP_END_X_M = 6.0  # where the descent ramp ends (also the kicker's base)
-RAMP_END_Z_M = 6.0  # the kicker's base height
-KICKER_END_X_M = 16.0  # where the kicker's flat base strip ends
-VALLEY_FLOOR_Z_M = 0.0  # the valley floor (18..50)
-SHORE_WALL_X_MIN_M = 50.0  # the shore wall's near (valley-side) face
-SHORE_X_M = 54.0  # the shore wall's far face -- where the far shore begins
-SHORE_Z_M = 14.0  # the far shore / corridor / arena floor height (unchanged by the wall's height)
-KICKER_RISE_M = 4.0  # the kicker wedge's own rise (6m -> 10m), matches its half_z * 2
+BOWL_EXIT_Z_M = 18.0  # the bowl's east lip, also the building's ground, flat to RAMP_FOOT_X_M
+RAMP_FOOT_X_M = -18.0  # where the structure ramp's foot meets the terrain ramp
+RAMP_END_X_M = 6.0  # terrain ramp: 12 m over 24 m (26.6 deg)
+RAMP_END_Z_M = 6.0
+KICKER_LIP_X_M = 14.0  # natural kicker: 4 m over 8 m (26.6 deg), lip at 10 m
+KICKER_LIP_Z_M = 10.0
+CLIFF_FOOT_X_M = 22.0  # cliff: 46 m over 8 m (~80 deg)
+VALLEY_FLOOR_Z_M = -36.0  # flat to the platform face; x >= 50 stays -36 (under structures)
+SHORE_X_M = 50.0  # where the valley floor ends and the shore_platform's face begins
 
-# The wall's own TOP -- unchanged at the far shore's own floor height. Fix round 2 tried raising
-# THIS to clear the ground-effect-boosted straight-up jet peak (~32.4 m) and found it cannot work:
-# a legitimate kicker+ski+jet crossing is itself only ~22 m up by the time it reaches x 50..54 (a
-# scratch measurement, not committed), so any wall tall enough to block the straight-up peak also
-# blocks the crossing. See VALLEY_ROOF_Z_M below for the fix that actually landed.
-SHORE_WALL_TOP_Z_M = 14.0
-SHORE_WALL_HALF_Z_MM = SHORE_WALL_TOP_Z_M * 500.0  # half of SHORE_WALL_TOP_Z_M in mm (bottom is 0)
+UNDULATION_AMPLITUDE_M = 0.5
+UNDULATION_WAVELENGTH_M = 24.0
+UNDULATION_BLEND_M = 6.0
 
-# PLAN-tutorial-map fix round 2 (developer decision, "raise the shore"): a LOW CEILING directly
-# over the valley's own jet-height acceptance test point (x 30 m), not a taller wall -- see
-# SHORE_WALL_TOP_Z_M above for why the wall itself cannot do this job. Centred on x 30 m with a
-# narrow span (x 24..36 m) so it sits well clear of the crossing's own flight path everywhere
-# else in the valley (which only reaches this height near the wall, not over the valley's middle):
-# a scratch measurement (not committed) put the crossing at roughly 16-18 m over x 25..35 m,
-# leaving several metres of clearance under this ceiling. Caps the straight-up peak at a real,
-# hard ceiling well under the uncapped ~32.4 m, rather than the wall's own height.
-VALLEY_ROOF_X_MIN_M = 24.0
-VALLEY_ROOF_X_MAX_M = 36.0
-VALLEY_ROOF_Z_M = 22.0
-
-# A graded heightfield ramp is always walkable in this engine regardless of
-# slope (terrain never trips physics_world.cpp's steep-face gate, unlike a
-# structure's side face) -- so the valley's far exit is a genuine STRUCTURE
-# wall (below), not a terrain ramp, or a light suit could simply walk/ski
-# across the whole gap. The terrain steps directly from the valley floor to
-# the shore height right at the wall's near face; the step itself is hidden
-# inside the wall's solid body.
-#
 # (x metres, z metres) knots for the walkable terrain; linear between
 # consecutive pairs, clamped outside the first/last.
 PROFILE_KNOTS = [
@@ -92,21 +61,29 @@ PROFILE_KNOTS = [
     (-120.0, BOWL_Z_M),
     (-90.0, BOWL_Z_M),
     (-70.0, BOWL_EXIT_Z_M),
-    (-32.0, BOWL_EXIT_Z_M),
-    (-30.0, RAMP_TOP_Z_M),
-    (-24.0, RAMP_TOP_Z_M),
+    (RAMP_FOOT_X_M, BOWL_EXIT_Z_M),
     (RAMP_END_X_M, RAMP_END_Z_M),
-    (KICKER_END_X_M, RAMP_END_Z_M),
-    (18.0, VALLEY_FLOOR_Z_M),
-    (SHORE_WALL_X_MIN_M, VALLEY_FLOOR_Z_M),
+    (KICKER_LIP_X_M, KICKER_LIP_Z_M),
+    (CLIFF_FOOT_X_M, VALLEY_FLOOR_Z_M),
+    (SHORE_X_M, VALLEY_FLOOR_Z_M),
+]
+
+# Spans the undulation is masked flat over (mask(x) == 0 inside, smoothstepped
+# to 1 over UNDULATION_BLEND_M at each edge): the step's own apron, the
+# building ground + both ramps + kicker + cliff (the tuned ski chain runs on
+# the pure profile), and everywhere under the ledge/shore/corridor/arena.
+MASK_SPANS = [
+    (-170.0, -158.0),
+    (-72.0, CLIFF_FOOT_X_M),
+    (SHORE_X_M - 4.0, None),  # open-ended: 0 forever past x = 46
 ]
 
 
-def terrain_z_m(x_m):
+def profile_z_m(x_m):
     if x_m <= PROFILE_KNOTS[0][0]:
         return PROFILE_KNOTS[0][1]
-    if x_m >= SHORE_WALL_X_MIN_M:
-        return SHORE_Z_M
+    if x_m >= PROFILE_KNOTS[-1][0]:
+        return PROFILE_KNOTS[-1][1]
     for (x0, z0), (x1, z1) in zip(PROFILE_KNOTS, PROFILE_KNOTS[1:]):
         if x0 <= x_m <= x1:
             t = (x_m - x0) / (x1 - x0)
@@ -114,13 +91,63 @@ def terrain_z_m(x_m):
     return PROFILE_KNOTS[-1][1]
 
 
+def smoothstep(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def mask_one_span(x_m, a_m, b_m, width_m=UNDULATION_BLEND_M):
+    """1 outside [a_m, b_m] (with a smoothstep ramp of width_m at each edge),
+    0 inside. `b_m is None` means the span is open-ended: 0 for every x >= a_m,
+    with only the left edge blended."""
+    if b_m is None:
+        if x_m >= a_m:
+            return 0.0
+        if x_m >= a_m - width_m:
+            t = (x_m - (a_m - width_m)) / width_m
+            return 1.0 - smoothstep(t)
+        return 1.0
+    if a_m <= x_m <= b_m:
+        return 0.0
+    if b_m < x_m <= b_m + width_m:
+        t = (x_m - b_m) / width_m
+        return smoothstep(t)
+    if a_m - width_m <= x_m < a_m:
+        t = (x_m - (a_m - width_m)) / width_m
+        return 1.0 - smoothstep(t)
+    return 1.0
+
+
+def mask(x_m):
+    m = 1.0
+    for a_m, b_m in MASK_SPANS:
+        m = min(m, mask_one_span(x_m, a_m, b_m))
+    return m
+
+
+def terrain_z_m(x_m, y_m):
+    base = profile_z_m(x_m)
+    undulation = (
+        mask(x_m)
+        * UNDULATION_AMPLITUDE_M
+        * math.sin(2.0 * math.pi * x_m / UNDULATION_WAVELENGTH_M)
+        * math.cos(2.0 * math.pi * y_m / UNDULATION_WAVELENGTH_M)
+    )
+    return base + undulation
+
+
 def world_x_mm(ix):
     return (ix - CX) * CELL_MM
 
 
-def floor_mm(ix, iy):
-    del iy  # the profile is flat along y
-    return max(0, int(round(terrain_z_m(world_x_mm(ix) / 1000.0) * 1000.0)))
+def world_y_mm(iy):
+    return (iy - CY) * CELL_MM
+
+
+def height_sample(ix, iy):
+    z_mm = terrain_z_m(world_x_mm(ix) / 1000.0, world_y_mm(iy) / 1000.0) * 1000.0
+    sample = round((z_mm - Z_ZERO_MM) / Z_STEP_MM)
+    return max(0, min(65535, sample))
 
 
 def write_png16(path, samples):
@@ -140,56 +167,45 @@ def write_png16(path, samples):
         f.write(chunk(b"IEND", b""))
 
 
-def box(name, center_mm, half_mm):
-    del name
+def box(center_mm, half_mm):
     return {"kind": "box", "center_mm": list(center_mm), "half_mm": list(half_mm)}
 
 
-def wedge(center_mm, half_mm):
-    return {"kind": "wedge", "center_mm": list(center_mm), "half_mm": list(half_mm)}
+def wedge(center_mm, half_mm, yaw_deg=0.0):
+    out = {"kind": "wedge", "center_mm": list(center_mm), "half_mm": list(half_mm)}
+    if yaw_deg:
+        out["yaw_deg"] = yaw_deg
+    return out
 
 
 def main():
     out_dir = os.path.dirname(os.path.abspath(__file__))
 
-    floor = [[floor_mm(ix, iy) for ix in range(W)] for iy in range(H)]
+    floor = [[height_sample(ix, iy) for ix in range(W)] for iy in range(H)]
     write_png16(os.path.join(out_dir, "tutorial_layer0.png"), floor)
 
     structures = [
-        box("step", (-164000, 0, 20400), (1000, 40000, 400)),
-        box("building", (-40000, 0, 21000), (10000, 40000, 3000)),
-        wedge((10000, 0, 8000), (4000, 40000, 2000)),
-        # The valley's far wall: bottom at the valley floor (0m), top at SHORE_WALL_TOP_Z_M --
-        # a goalpost the kicker's launch arc must clear, well above the far shore's own 14 m
-        # floor (unchanged beyond the wall's far face at SHORE_X_M -- a crossing lands on the
-        # ordinary shore terrain after arcing over this, not on the wall itself). Forces jump+jet
-        # exactly like "building" does for the 18->24m rise. Not in the plan's original structure
-        # table (see the module docstring above).
-        box("shore_wall", (52000, 0, SHORE_WALL_HALF_Z_MM), (2000, 40000, SHORE_WALL_HALF_Z_MM)),
-        # A low ceiling directly over the valley's own jet-height acceptance test point -- see
-        # VALLEY_ROOF_Z_M's own comment above for why this, not a taller shore_wall, is what
-        # fix round 2 uses to cap the ground-effect-boosted straight-up jet peak. Also not in the
-        # plan's original structure table.
-        box(
-            "valley_roof",
-            (
-                (VALLEY_ROOF_X_MIN_M + VALLEY_ROOF_X_MAX_M) * 500.0,
-                0,
-                VALLEY_ROOF_Z_M * 1000.0 + 1000.0,
-            ),
-            ((VALLEY_ROOF_X_MAX_M - VALLEY_ROOF_X_MIN_M) * 500.0, 40000, 1000),
-        ),
-        box("corridor_roof", (84000, 0, 17200), (16000, 40000, 1000)),
-        box("corridor_barrier", (99000, 0, 39100), (1000, 40000, 20900)),
-        box("arena_roof", (140000, 0, 35000), (40000, 40000, 1000)),
-        box("arena_wall", (182000, 0, 24000), (2000, 40000, 10000)),
+        box((-164000, 0, 20400), (1000, 40000, 400)),  # step
+        box((-40000, 0, 20000), (10000, 40000, 4000)),  # building (base lowered 2 m)
+        # The structure ramp off the building's roof: rises along local +x, yawed 180 deg so
+        # local +x = world -x -- 24 m at world x -30 (local +half_x) down to 18 m at world x -18
+        # (local -half_x), landing exactly on the terrain ramp's own RAMP_FOOT_X_M knot.
+        wedge((-24000, 0, 21000), (6000, 40000, 3000), yaw_deg=180.0),  # building_ramp
+        box((50000, 0, 12000), (4000, 40000, 2000)),  # ledge (the 4 m overhang, x 46..54)
+        # The wall face, the shore, the corridor and the arena floor: x 50..184, z -40..14.
+        box((117000, 0, -13000), (67000, 40000, 27000)),  # shore_platform
+        box((84000, 0, 17200), (16000, 40000, 1000)),  # corridor_roof
+        box((67000, 0, 42100), (1000, 40000, 23900)),  # tunnel_wall (52 m above the ledge)
+        box((99000, 0, 39100), (1000, 40000, 20900)),  # corridor_barrier
+        box((140000, 0, 35000), (40000, 40000, 1000)),  # arena_roof
+        box((182000, 0, 24000), (2000, 40000, 10000)),  # arena_wall
     ]
 
     manifest = {
         "name": "tutorial",
         "cell_size_mm": CELL_MM,
         "layers": [
-            {"heightmap": "tutorial_layer0.png", "z_zero_mm": 0, "z_step_mm": 1},
+            {"heightmap": "tutorial_layer0.png", "z_zero_mm": Z_ZERO_MM, "z_step_mm": Z_STEP_MM},
         ],
         "structures": structures,
         "spawn_zones": [
