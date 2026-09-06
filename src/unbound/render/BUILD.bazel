@@ -950,31 +950,6 @@ cc_test(
     ],
 )
 
-# Per-suit thruster placement/flame-count/off-axis table (PLAN-jetpack-blast.md Phase B): pure
-# data plus thrusterFires. Standard-library only -- no SDL, no GPU -- exercised entirely by gtest.
-cc_library(
-    name = "thruster_layout",
-    srcs = ["thruster_layout.cpp"],
-    hdrs = ["thruster_layout.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-    ],
-)
-
-cc_test(
-    name = "thruster_layout_test",
-    srcs = ["thruster_layout_test.cc"],
-    deps = [
-        ":thruster_layout",
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # 3D entity-pass per-agent effects (skiing glow, modelled thrusters, melee swing, weapon boxes).
 cc_library(
     name = "entity_effects",
@@ -987,7 +962,6 @@ cc_library(
         ":entity_visual_tuning",
         ":melee_trail",
         ":suit_render",
-        ":thruster_layout",
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:jet_clearance",
