@@ -96,6 +96,68 @@ struct Harness {
     }
 };
 
+// Advances a freshly-constructed Harness through k_name..k_building via the same teleport/real-
+// physics mix the full-course test below uses (real movement for k_move, a real jump edge for
+// k_jump, real ski physics for k_ski, teleports elsewhere), stopping the instant the director
+// reaches k_gap -- so a caller can then probe k_gap's own completion rule from a clean,
+// freshly-entered state without re-deriving this whole sequence.
+void advanceToGapPhase(Harness& h) {
+    h.tick();
+    h.answerName("Ben");
+    h.tick();  // k_move
+
+    for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_move; ++t) {
+        PlayerInputState in;
+        in.move_left = true;
+        h.tick(in);
+    }
+    for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_move; ++t) {
+        PlayerInputState in;
+        in.move_right = true;
+        h.tick(in);
+    }
+    ASSERT_NE(h.director.phase(), tutorial::Phase::k_move) << "test setup: never saw both bounds";
+
+    {
+        PlayerState const grounded =
+            groundedEgoOnTheHighestSurfaceAt(xMm(*h.ego()), h.director.phase());
+        h.server.resetAgent(k_ego_agent_id, grounded);
+        PlayerInputState in;
+        in.jump_pressed = true;
+        h.tick(in);
+    }
+    for (int t = 0; t < 50 && h.director.phase() == tutorial::Phase::k_jump; ++t) h.tick();
+    ASSERT_NE(h.director.phase(), tutorial::Phase::k_jump) << "test setup: jump never registered";
+
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_slope_x_mm,
+                                                                         h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_ski);
+
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_slope_x_mm,
+                                                                         h.director.phase()));
+    for (int t = 0; t < 1500 && h.director.phase() == tutorial::Phase::k_ski; ++t) {
+        PlayerInputState in;
+        in.move_right = true;
+        in.ski_held = true;
+        h.tick(in);
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_bowl_exit)
+        << "test setup: never accumulated 100 skiing ticks";
+
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_bowl_exit_x_mm,
+                                                                         h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_building);
+
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheHighestSurfaceAt(
+            (tutorial::k_roof_x_min_mm + tutorial::k_roof_x_max_mm) / 2.0, h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap) << "test setup: never reached k_gap";
+}
+
 // -- First beforeTick: tutor spectator, ego + five deployables at the k_name section -----------
 
 TEST(TutorialDirectorTest, FirstBeforeTickAssignsTheTutorToSpectatorWithNoBody) {
@@ -277,6 +339,61 @@ TEST(TutorialDirectorTest, DeathRespawnsAtSectionSpawnZmmForTheCurrentPhase) {
     ASSERT_TRUE(ego().has_value());
     EXPECT_NEAR(zMm(*ego()),
                 tutorial::sectionSpawnZmm(director.phase()) + k_spawn_height_above_ground_mm, 5.0);
+}
+
+// Death mid-k_gap respawns on the building roof (24000 mm), never the valley floor or the ledge
+// below it -- the section spawn k_gap's own row in physics/tutorial_course.hpp's table names.
+TEST(TutorialDirectorTest, DeathDuringKGapRespawnsAtTheBuildingRoofsSectionHeight) {
+    Harness h;
+    advanceToGapPhase(h);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap);
+    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+    h.tick();
+    ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value()) << "never respawned";
+    EXPECT_NEAR(zMm(*h.ego()), 24000.0 + k_spawn_height_above_ground_mm, 5.0);
+}
+
+// -- k_gap completion: grounded with x in [k_far_shore_x_mm, k_tunnel_wall_x_min_mm) -----------
+
+// The valley floor and the corridor floor (past the tunnel wall) must NOT complete k_gap, even
+// though both are ordinary grounded positions -- only the ledge/shore band does.
+TEST(TutorialDirectorTest, GapDoesNotCompleteOnTheValleyFloorOrPastTheTunnelWallButDoesOnTheLedge) {
+    Harness h;
+    advanceToGapPhase(h);
+
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheHighestSurfaceAt(30000.0, h.director.phase()));
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_gap)
+        << "the valley floor (x 30000) must not complete k_gap";
+
+    // x 70000 sits under the corridor roof, so spawnSurfaceHeight there resolves to the ROOF's
+    // top, not the corridor floor -- placed directly on the shore/corridor floor (14000 mm, the
+    // same floor k_fire..k_lessons spawn on) instead, per this file's own groundedEgoOnTheFloorAt
+    // rationale above.
+    h.server.resetAgent(k_ego_agent_id, groundedEgoAtZ(70000.0, 14000.0, h.director.phase()));
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_gap)
+        << "the corridor floor past the tunnel wall (x 70000) must not complete k_gap";
+
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheHighestSurfaceAt(48000.0, h.director.phase()));
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_fire)
+        << "the ledge (x 48000) must complete k_gap";
+}
+
+TEST(TutorialDirectorTest, GapCompletesOnTheShoreToo) {
+    Harness h;
+    advanceToGapPhase(h);
+
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheHighestSurfaceAt(65000.0, h.director.phase()));
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_fire)
+        << "the shore (x 65000) must complete k_gap";
 }
 
 // -- Phase progression: teleport where position/flags alone decide completion, real input for
@@ -489,6 +606,18 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // killing it (the same authoritative death path any lethal hit uses) completes the phase
     // regardless of how the damage was dealt.
     h.tick();
+
+    // Death mid-k_boss respawns on the shore platform's own floor (14000 mm), NOT the arena roof
+    // spawnSurfaceHeight would resolve to there (the arena sits under a roof) -- exactly the bug
+    // sectionSpawnZmm/makeSpawnStateOnSurface exist to avoid.
+    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+    h.tick();
+    ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value()) << "never respawned";
+    EXPECT_NEAR(zMm(*h.ego()), 14000.0 + k_spawn_height_above_ground_mm, 5.0)
+        << "k_boss respawn must land on the shore floor, not the arena roof";
+
     ASSERT_TRUE(h.server.killAgent(tutorial::k_boss_agent_id));
     for (int t = 0; t < 10 && h.director.phase() == tutorial::Phase::k_boss; ++t) h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_3d) << "boss death never registered";

@@ -629,6 +629,16 @@ TEST(DefaultHudLinesTest, ExactlySeventeenNonEmptyLinesTheRestEmpty) {
     }
 }
 
+// Element 7 (index 6) is the speed bar, moved to the right-centre above the weapons box
+// (PLAN-improve-first-half-of-tutorial's Design section names it "line 7" explicitly).
+TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    ASSERT_GT(layout.elements.size(), 6u);
+    EXPECT_EQ(layout.elements[6].type, HudElementType::k_bar);
+    EXPECT_EQ(layout.elements[6].stat, HudBarStat::k_speed);
+    EXPECT_EQ(layout.elements[6].anchor, HudAnchor::k_right);
+}
+
 // Element 16 (index 15) is the minimap, top-left; element 15 (index 14) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
 // \brief) -- PLAN-hud-polish's corner re-lay. Element 17 (index 16) is the new `keys` keymap
