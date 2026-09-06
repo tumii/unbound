@@ -82,17 +82,24 @@ namespace detail {
 ///   timeline"): root = capsule centre + world_up * half_segment - heading * radius +
 ///   heading.right * k_arm_root_side_offset_mm (the sideways nudge that clears the raised back
 ///   stack, see that constant's own doc); hand from the phase's keyframes (idle/windup fractions
-///   in the body frame, `throwOrigin(state, aim_dir)` at release); elbow by two-link IK with
-///   `L = k_arm_segment_length_mm * suitOffsetScale`, bent toward `k_arm_elbow_hint_idle` at
-///   idle and `k_arm_elbow_hint` at full windup/throw (blended continuously with the hand's own
-///   phase blend across windup/return, so the bend never pops).
+///   in the body frame, `throwOrigin(state, aim_dir)` at release), z-clamped into
+///   `[feet.z + k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]`; elbow
+///   by two-link IK with `L = k_arm_segment_length_mm * suitOffsetScale`, bent toward
+///   `k_arm_elbow_hint_idle` at idle and `k_arm_elbow_hint` at full windup/throw (blended
+///   continuously with the hand's own phase blend across windup/return, so the bend never pops),
+///   then rotated within its own bend plane (preserving both segment lengths exactly) just far
+///   enough to bring its own z into the same clamp.
 /// \pre `aim_dir` is a unit vector.
 /// \detail Invariants: `|elbow - root| == L` and `|hand - elbow| == L` (1e-6 relative) whenever
 ///   the target hand is within `2L` of the root; a farther target is pulled onto the sphere of
 ///   radius `2L` (then elbow = midpoint). `k_idle` hand = `root + L * k_arm_hand_idle_fraction`
 ///   (body frame); `k_windup` at progress 1 = `root + L * k_arm_hand_windup_fraction`;
-///   `k_throw` at progress 1 = `throwOrigin(state, aim_dir)` (reachable for every suit and
-///   aim). Pure.
+///   `k_throw` at progress 1 = `throwOrigin(state, aim_dir)` (reachable for every suit and aim)
+///   -- both before the z-clamp, which only ever moves a keyframe that would otherwise leave the
+///   suit's own height band (round-2 art-critic finding: the windup/return swing put the hand
+///   below the feet). `hand.z` and `elbow.z` both land in `[feet.z + k_arm_pose_z_margin_mm,
+///   feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` for every suit, phase and progress, and
+///   both stay within `suitHeightMm` of the root laterally (`arm_pose_test.cc` pins both). Pure.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
@@ -107,6 +114,9 @@ namespace detail {
     Vec3<Length> const root = capsule_center + world_up * half_segment -
                               heading.horizontal * radius +
                               heading.right * k_arm_root_side_offset_mm;
+
+    Length const z_floor = feet.z + k_arm_pose_z_margin_mm;
+    Length const z_ceiling = feet.z + suitHeightMm(state.suit_type) - k_arm_pose_z_margin_mm;
 
     double const f = suitOffsetScale(state.suit_type);
     Length const segment_length = k_arm_segment_length_mm * f;
@@ -137,6 +147,7 @@ namespace detail {
                 release_hand + (idle_hand - release_hand) * detail::armSmoothstep(motion.progress);
             break;
     }
+    hand.z = std::clamp(hand.z, z_floor, z_ceiling);
 
     Vec3<Length> const to_hand = hand - root;
     Length const d = magnitude(to_hand);
@@ -184,7 +195,39 @@ namespace detail {
         n_raw = Vec3<double>{1.0, 0.0, 0.0} - d_hat * dot(Vec3<double>{1.0, 0.0, 0.0}, d_hat);
         n_len = magnitude(n_raw);
     }
-    Vec3<double> const n = n_len >= 1e-12 ? n_raw * (1.0 / n_len) : Vec3<double>{0.0, 0.0, 1.0};
+    Vec3<double> n = n_len >= 1e-12 ? n_raw * (1.0 / n_len) : Vec3<double>{0.0, 0.0, 1.0};
+
+    // Rotate n within the plane perpendicular to d_hat (preserving |n| == 1, hence both segment
+    // lengths exactly) just far enough that midpoint.z + h*n.z lands in [z_floor, z_ceiling]:
+    // e1 is the normalized in-plane projection of world_up (the direction of maximum achievable
+    // n.z); e2 = cross(d_hat, e1) is then exactly perpendicular to world_up too (e2.z == 0), so
+    // n.z == cos(theta) * |up_perp_raw| for n = cos(theta)*e1 + sin(theta)*e2 -- clamping
+    // cos(theta) into the interval the z-bounds imply, at the same sign of sin(theta), is the
+    // smallest rotation off the hint-driven n that satisfies both bounds.
+    if (h > 0.0 * mm) {
+        Vec3<double> const up_perp_raw = world_up - d_hat * dot(world_up, d_hat);
+        double const z_max = magnitude(up_perp_raw);
+        if (z_max > 1e-6) {
+            Vec3<double> const e1 = up_perp_raw * (1.0 / z_max);
+            Vec3<double> const e2 = cross(d_hat, e1);
+            double const cos0 = dot(n, e1);
+            double const sin0 = dot(n, e2);
+            double const h_mm = h.numerical_value_in(mm);
+            double const mid_z_mm = midpoint.z.numerical_value_in(mm);
+            double const floor_mm = z_floor.numerical_value_in(mm);
+            double const ceiling_mm = z_ceiling.numerical_value_in(mm);
+            double const n_z_lo = std::clamp((floor_mm - mid_z_mm) / h_mm, -1.0, 1.0);
+            double const n_z_hi = std::clamp((ceiling_mm - mid_z_mm) / h_mm, -1.0, 1.0);
+            double const cos_lo = std::clamp(n_z_lo / z_max, -1.0, 1.0);
+            double const cos_hi = std::clamp(n_z_hi / z_max, -1.0, 1.0);
+            double const cos_target = std::clamp(cos0, cos_lo, cos_hi);
+            if (cos_target != cos0) {
+                double const sin_mag = std::sqrt(std::max(0.0, 1.0 - cos_target * cos_target));
+                double const sin_target = sin0 >= 0.0 ? sin_mag : -sin_mag;
+                n = e1 * cos_target + e2 * sin_target;
+            }
+        }
+    }
 
     Vec3<Length> const elbow = midpoint + n * h;
     return ArmPose{root, elbow, clamped_hand, segment_radius};
