@@ -231,6 +231,14 @@ TEST(BossLoadoutTest, IsAValidHeavyLoadout) {
     EXPECT_TRUE(validateLoadout(boss));
 }
 
+// Finding 6: the behind-the-player branch alternates sticky kinetic grenades with the shotgun --
+// the boss's arm grenade is sticky/kinetic, not the default bouncy/explosive.
+TEST(BossLoadoutTest, ArmGrenadeIsStickyKinetic) {
+    Loadout const boss = bossLoadout();
+    EXPECT_EQ(boss.grenade.chassis, GrenadeChassis::k_sticky);
+    EXPECT_EQ(boss.grenade.payload, GrenadePayload::k_kinetic);
+}
+
 TEST(BossNameTest, IsBoss2d) { EXPECT_EQ(k_boss_name, "BOSS_2D"); }
 
 // -- courseDeployables: count/order/ids-zero/values -------------------------------------------
