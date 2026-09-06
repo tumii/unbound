@@ -436,24 +436,35 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
-- **Tutorial course (part 1), first-launch routing, key-cap HUD** (landed
-  2026-09-05, `89c9345`; design in git history of `docs/plans/PLAN-tutorial-map.md`;
-  PLAYTEST §AQ). `maps/tutorial` (2D course: move, jump, step, slope, ski,
-  building roof, the gap with a kicker, five deployable blocks incl. two
-  shielded, lessons, a scripted heavy boss, then the 2D→3D→third→first view
-  steps; 9 structures incl. `shore_wall` and a `valley_roof` that caps a
-  straight-up jet from the valley at 22 m). `physics/tutorial_course.hpp`
-  (phases, section spawns, `weaponsForPhase` — ball launcher (sidearm) then
-  pistol + chaingun_s; melee hidden until the 3D phases, `meleeVisibleForPhase`),
-  `app/tutorial_director` (phase machine on the physics thread, places the
-  deployables, reads their events, respawns at the section spawn),
-  `app/tutorial_input` (per-phase action gating), `app/tutorial_boss`
-  (jump/jet/volley script), `ui/tutorial_view` (checklist + key-name
-  substitution), `render/keycaps` (`keymap` HUD element, `set=free|slice`),
-  `app/tutorial_channels` (the director's virtual seam — the second
-  accepted exception). First launch with `tutorial_completed = 0` (player
-  domain) routes to the course; `--tutorial` restarts it; the browser Play
-  tab has "Start tutorial". New weapon `k_ball_launcher`.
+- **Tutorial course (part 1)** (landed 2026-09-05 `89c9345`; second pass
+  2026-09-06 merge of `worktree-tutorial-pass2`, design in git history of
+  `docs/plans/PLAN-improve-first-half-of-tutorial.md`; PLAYTEST §AW).
+  `maps/tutorial`: 18 phases starting with `k_name` (the tutor asks the
+  player's name in chat; the answer becomes `player_name`, saved), then move,
+  jump, step, slope, ski, building roof + structure ramp, terrain ramp with a
+  natural kicker into a 46 m cliff, the 50 m wall with a 4 m ledge (a light
+  suit's straight-up jet from the valley cannot reach it; the tunnel wall
+  above the entrance is 52 m), corridor blocks incl. two shielded, lessons, a
+  scripted heavy boss, then the 2D→3D→third→first view steps. Terrain
+  undulates ±0.5 m over 24 m except under structures and along the tuned ski
+  chain; 10 structures, no `valley_roof`/`shore_wall`. `physics/tutorial_course.hpp`
+  (phases, `sectionSpawnXmm`/`sectionSpawnZmm` — explicit surface, not the
+  roof, via `makeSpawnStateOnSurface`; `weaponsForPhase`; `energyBarVisibleForPhase`
+  from `k_building`, `healthBarsVisibleForPhase` from `k_fire`; `k_tutor_agent_id`
+  101), `app/tutorial_director` (phase machine on the physics thread; queues
+  the tutor's chat lines, `takeTutorLines`, which the session posts as the
+  spectator `unbound-tutor` "(spec)"; tasks = done + active only),
+  `app/tutorial_input` (per-phase gating; `bind_weapon_slot_1` from `k_fire`),
+  `app/tutorial_boss`, `ui/tutorial_view` (`tutorialNameFromChat`, placeholders
+  incl. `{chat}` `{slot1}`; no key caps — the `keymap` HUD element is the key
+  overlay), `app/tutorial_channels` (the virtual seam). First launch with
+  `tutorial_completed = 0` routes to the course; `--tutorial` restarts it.
+  HUD side: `HudState::slice_view` (2D backend, 3D side view) hides the minimap
+  and resolves `keymap set=auto`; `HudState::bar_stat_visible` hides bars and
+  their grouped panel; default layout is 17 elements (speed bar right-centre,
+  `keys` keymap `set=auto` left of the weapons box; caps show the bound key
+  as the glyph, clipped and abbreviated, e.g. RMB). F3 toggles the 2D force
+  arrows too (off by default).
 - **Jet tank drains to zero; 200 ms initiation rule** (`89c9345`): the jet drain
   keeps a milli-energy remainder (`PlayerState::jet_drain_millis`) so the
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
