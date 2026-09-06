@@ -615,7 +615,7 @@ int main(int argc, char** argv) {
     std::optional<unbound::app::TutorialDirector> tutorial_director;
     unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
     unbound::SnapshotBuffer<unbound::ui::TutorialView> tutorial_view_buffer;
-    if (tutorial_active) tutorial_director.emplace(&map, config.respawn_delay_s);
+    if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s);
     unbound::app::TutorialChannels const tutorial_channels =
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer,
                                                          &tutorial_view_buffer}
