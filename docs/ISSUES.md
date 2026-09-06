@@ -238,11 +238,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   spectate. The duel spectator strip (queue place + who is up next) is landed;
   the spectating CSV's "hotkeys for players/places/flags + mini stats" tool bar
   is still unbuilt.
-- **A dead firer's splash ignores friendly fire.** `applyExplosionForce` reads
-  the owner's team off the live agents, so a blast from a projectile whose firer
-  has already been pruned falls back to team 0 and damages teammates. Fix by
-  stamping the owner's team onto `ProjectileState` at spawn (a wire field) if it
-  ever shows up in play.
+- **A dead firer's splash ignores friendly fire** — CLOSED 2026-09-06 (`f99dfd9`): `ProjectileState::owner_team` is stamped at spawn (wire format 16) and `applyExplosionForce` takes `source_team`; pinned with a pruned-firer test. Doxygen gap: `spawnFiredProjectile`/`stepWorld` don't state the stamping at function level.
 - **Duel client half — what it deliberately does NOT do yet.** The client half
   is landed (STATUS.md "Duel: the client half"); these edges were left out.
   (a) **A promotion replays your last pick** (2026-08-09: through `selectSpawn`,
@@ -550,7 +546,7 @@ follow-ups below remain.
 
 - **Scene viewer: jet input never moves the agent** — CLOSED 2026-09-06 (`7126c1c`): it was the sim's hover dispatch (previous entry), not the viewer.
 - **Scene viewer draws the debug overlay the game hides** — CLOSED 2026-09-06 (`7126c1c`): `--debug-overlay` (default off) sets `FrameScene::debug_overlay`. Default fixed `aae157f`.
-- **Force widget: labels pile up with no arrows** — "gravity / movement / air drag / net" stack beside one grey arrow when three vectors are too short to draw; two near-coincident arrowheads (grey above green thrust). Audit item 5 only half fixed.
+- **Force widget: labels pile up with no arrows** — CLOSED 2026-09-06 (`f99dfd9`): labels only for arrows ≥ `k_force_arrow_min_length_px`, coinciding tips nudged sideways (`hud_overlay_tuning.hpp`); untestable ImGui path, viewer-check with `--debug-overlay`.
 - **Art-critic one-liners (2026-09-05, pre-existing, out of hud-polish scope)**: thruster hemispheres/columns when jetting in third person are near-white, tens of metres, off-palette (blocker when judged on its own); terrain far edge is a hard notched sawtooth against sky, no haze; minimap terrain is a blurred checkerboard and the white ego marker vanishes on bright patches; audit items 7, 8, 9, 19, 21 unchanged.
 - **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) double
   blade draw, (b) unused `k_projectile_spawn_clearance_mm`, (c) `serve` arm
