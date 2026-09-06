@@ -30,8 +30,8 @@ HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
     keys.move_right = at(InputAction::k_move_right);
     keys.move_forward = at(InputAction::k_move_forward);
     keys.move_back = at(InputAction::k_move_back);
-    keys.jump = at(InputAction::k_jump);
-    keys.ski = at(InputAction::k_ski);
+    keys.jump = at(InputAction::k_jump) || at(InputAction::k_up_jump);
+    keys.ski = at(InputAction::k_ski) || at(InputAction::k_ski_down);
     keys.jet = at(InputAction::k_jet);
     keys.attach = at(InputAction::k_attach);
     return keys;
