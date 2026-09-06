@@ -440,5 +440,34 @@ TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirs
     }
 }
 
+// -- Finding 6 add-on: bossLoadout()'s grenade spec actually reaches a thrown projectile --------
+// (app/tutorial_boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
+// path is what reads PlayerState::grenade, so this is the integration check that the sticky/
+// kinetic spec bossLoadout() carries survives spawn (session.cpp's state.grenade = loadout.grenade)
+// through to the spawned ProjectileState.)
+TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjectile) {
+    WorldState world;
+    PlayerState boss = makeEgo(0.0, 20000.0);
+    boss.grenade = bossLoadout().grenade;
+    world.agents = {boss};
+
+    bool found = false;
+    for (int t = 0; t < 60 && !found; ++t) {
+        WorldInput input;
+        PlayerInputState in;
+        in.throw_held = (t == 0);
+        input.agent_inputs = {in};
+        world = stepWorld(world, input, tutorialMap());
+        for (ProjectileState const& p : world.projectiles) {
+            if (p.kind == ProjectileKind::k_grenade) {
+                EXPECT_EQ(p.chassis, GrenadeChassis::k_sticky);
+                EXPECT_EQ(p.payload, GrenadePayload::k_kinetic);
+                found = true;
+            }
+        }
+    }
+    EXPECT_TRUE(found) << "the boss's grenade spec never produced a thrown projectile";
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
