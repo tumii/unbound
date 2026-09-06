@@ -246,9 +246,91 @@ TEST(BossInputTest, VolleyWithTargetInFrontKeepsTheOriginalFourWeaponVolley) {
     }
 }
 
+// Boundary: the header documents "target in front (delta.x <= 0, matching the no-target fallback
+// direction)" -- delta.x exactly 0 must still count as in front (the front volley's own weapon
+// order, never a throw), not fall on the behind side of the comparison.
+TEST(BossInputTest, VolleyTreatsExactlyZeroXDeltaAsInFront) {
+    PlayerState boss = makeBoss();  // position (0, 0, 0)
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    driveToGroundedVolley(&boss, &script, now);
+    Vec3Point<ExactLength> const target{0 * mm, 30000 * mm, 0 * mm};  // delta.x == 0 exactly
+
+    for (std::int32_t t = 0; t < k_boss_settle_ticks; ++t) {
+        PlayerInputState const in = bossInput(boss, target, now, &script);
+        EXPECT_FALSE(in.throw_held) << t;
+        EXPECT_EQ(in.desired_slot, k_boss_volley_slots[0]) << t;
+    }
+    PlayerInputState const shot0 = bossInput(boss, target, now, &script);
+    EXPECT_TRUE(shot0.fire_pressed);
+    EXPECT_FALSE(shot0.throw_held);
+    EXPECT_EQ(shot0.desired_slot, k_boss_volley_slots[0]);
+}
+
+// Finding 6's own contract: "a target that walks around the boss mid-volley is followed on its
+// very next shot" -- the front/behind decision is re-read every tick from the CURRENT target, not
+// latched at BossStage::k_volley entry (or at each shot's own start). Starts in front (shot 0 runs
+// the front volley's own first slot); the target then steps behind before shot 1's wait elapses,
+// and shot 1 must react as the behind branch would (fire off k_boss_sidearm_slot, never the front
+// volley's own medium slot), even though shot 0 ran under the front script. Shot 2 (even parity,
+// target still behind) must then throw, continuing the alternation from the point the target
+// moved, not from wherever the original (front) script would have been.
+TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
+    PlayerState boss = makeBoss();
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    driveToGroundedVolley(&boss, &script, now);
+
+    Vec3Point<ExactLength> target{-50000 * mm, 0 * mm, 0 * mm};  // in front
+    auto const drive_one_tick = [&]() { return bossInput(boss, target, now, &script); };
+
+    for (std::int32_t t = 0; t < k_boss_settle_ticks; ++t) {
+        PlayerInputState const in = drive_one_tick();
+        EXPECT_EQ(in.desired_slot, k_boss_volley_slots[0]) << t;
+        EXPECT_FALSE(in.throw_held) << t;
+    }
+    PlayerInputState const shot0 = drive_one_tick();
+    EXPECT_TRUE(shot0.fire_pressed);
+    EXPECT_FALSE(shot0.throw_held);
+    EXPECT_EQ(shot0.desired_slot, k_boss_volley_slots[0]);
+    ASSERT_EQ(script.shot, 1);
+
+    // The target steps behind before shot 1's wait elapses.
+    target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 0 * mm};
+    std::int32_t const wait1 =
+        cooldownTicks(boss.weapons[k_boss_volley_slots[0]]) + k_boss_volley_gap_ticks;
+    for (std::int32_t t = 0; t < wait1; ++t) {
+        PlayerInputState const in = drive_one_tick();
+        EXPECT_EQ(in.desired_slot, k_boss_sidearm_slot)
+            << "desired_slot follows the target immediately, even mid-wait: tick " << t;
+        EXPECT_FALSE(in.throw_held) << t;
+    }
+    // Shot 1 (odd parity): the behind branch's own "fire" half -- shotgun off the sidearm slot --
+    // even though shot 0 ran under the front script.
+    PlayerInputState const shot1 = drive_one_tick();
+    EXPECT_TRUE(shot1.fire_pressed);
+    EXPECT_FALSE(shot1.throw_held);
+    EXPECT_EQ(shot1.desired_slot, k_boss_sidearm_slot);
+    EXPECT_NE(shot1.desired_slot, k_boss_volley_slots[1])
+        << "must not run the front volley's own slot once the target has moved behind";
+    ASSERT_EQ(script.shot, 2);
+
+    // Shot 2 (even parity), target still behind: throws, continuing the behind alternation. The
+    // wait before it follows shot 1's OWN cooldown (a shotgun fire), not the arm's spinup.
+    std::int32_t const wait2 =
+        cooldownTicks(boss.weapons[k_boss_sidearm_slot]) + k_boss_volley_gap_ticks;
+    for (std::int32_t t = 0; t < wait2; ++t) {
+        PlayerInputState const in = drive_one_tick();
+        EXPECT_FALSE(in.throw_held) << t;
+    }
+    PlayerInputState const shot2 = drive_one_tick();
+    EXPECT_TRUE(shot2.throw_held);
+    EXPECT_FALSE(shot2.fire_pressed);
+}
+
 // -- Never moves/skis/throws/melees, at any stage -----------------------------------------------
 
-TEST(BossInputTest, NeverMovesSkisThrowsOrMeleesAcrossEveryStage) {
+TEST(BossInputTest, NeverMovesSkisThrowsOrMeleesAcrossEveryStageWithTheTargetInFront) {
     PlayerState boss = makeBoss();
     BossScript script;
     TickPoint const now = tickFromNanos(0);
@@ -268,6 +350,24 @@ TEST(BossInputTest, NeverMovesSkisThrowsOrMeleesAcrossEveryStage) {
     boss.grounded = true;
     for (int t = 0; t < 400; ++t) {
         check_passive(bossInput(boss, std::nullopt, now, &script), "volley");
+    }
+}
+
+// Finding 6 adds the arm's grenade throw for a target behind, but must not relax this header's
+// top-of-file guarantee that the boss "never moves horizontally, skis or melees" -- only
+// throw_held is new in that branch, checked separately by the alternation tests above.
+TEST(BossInputTest, NeverMovesSkisOrMeleesWithTargetBehind) {
+    PlayerState boss = makeBoss();
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    Vec3Point<ExactLength> const target_behind{50000 * mm, 0 * mm, 0 * mm};
+    driveToGroundedVolley(&boss, &script, now);
+    for (int t = 0; t < 400; ++t) {
+        PlayerInputState const in = bossInput(boss, target_behind, now, &script);
+        EXPECT_FALSE(in.move_left) << t;
+        EXPECT_FALSE(in.move_right) << t;
+        EXPECT_FALSE(in.ski_held) << t;
+        EXPECT_FALSE(in.melee_pressed) << t;
     }
 }
 
