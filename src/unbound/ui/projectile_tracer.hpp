@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_PROJECTILE_TRACER_HPP
-#define UNBOUND_UI_PROJECTILE_TRACER_HPP
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -51,5 +50,3 @@ struct TracerParams {
     std::int64_t window_ns, std::int64_t now_ns);
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_PROJECTILE_TRACER_HPP

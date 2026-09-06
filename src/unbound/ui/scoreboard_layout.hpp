@@ -1,5 +1,4 @@
-#ifndef UNBOUND_UI_SCOREBOARD_LAYOUT_HPP
-#define UNBOUND_UI_SCOREBOARD_LAYOUT_HPP
+#pragma once
 
 #include <algorithm>
 #include <array>
@@ -156,5 +155,3 @@ struct ScoreboardBlock {
 }
 
 }  // namespace unbound::ui
-
-#endif  // UNBOUND_UI_SCOREBOARD_LAYOUT_HPP
