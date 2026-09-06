@@ -1,6 +1,7 @@
 #include "src/unbound/server/spawn_select.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -82,11 +83,11 @@ TEST(ReservationBlocks, ZeroDistanceNeverBlocks) {
 TEST(SpawnSelect, EachTeamLandsInsideItsOwnZone) {
     GameMap const map = twoTeamZoneMap();
 
-    SpawnPoint const one = selectSpawn(map, 1, 7000.0, 7000.0, {}, k_separation_mm);
+    SpawnPoint const one = selectSpawn(map, 1, 7000.0, 7000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, one.x_mm, one.y_mm));
     EXPECT_FALSE(pointInPlanShape(map, map.spawn_zones[1].footprint, one.x_mm, one.y_mm));
 
-    SpawnPoint const two = selectSpawn(map, 2, -7000.0, -7000.0, {}, k_separation_mm);
+    SpawnPoint const two = selectSpawn(map, 2, -7000.0, -7000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[1].footprint, two.x_mm, two.y_mm));
     EXPECT_FALSE(pointInPlanShape(map, map.spawn_zones[0].footprint, two.x_mm, two.y_mm));
 }
@@ -96,7 +97,7 @@ TEST(SpawnSelect, EachTeamLandsInsideItsOwnZone) {
 TEST(SpawnSelect, KeepsARequestAlreadyInsideAMatchingZone) {
     GameMap const map = twoTeamZoneMap();
 
-    SpawnPoint const point = selectSpawn(map, 1, -6800.0, 300.0, {}, k_separation_mm);
+    SpawnPoint const point = selectSpawn(map, 1, -6800.0, 300.0, {}, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, -6800.0);
     EXPECT_DOUBLE_EQ(point.y_mm, 300.0);
 }
@@ -113,7 +114,8 @@ TEST(SpawnSelect, UnboundZoneServesEveryTeam) {
     map.spawn_zones.push_back(any);
 
     for (std::uint8_t team : {std::uint8_t{0}, std::uint8_t{1}, k_max_teams}) {
-        SpawnPoint const point = selectSpawn(map, team, 0.0, 0.0, {}, k_separation_mm);
+        SpawnPoint const point =
+            selectSpawn(map, team, 0.0, 0.0, {}, k_separation_mm, std::nullopt);
         EXPECT_TRUE(pointInPlanShape(map, any.footprint, point.x_mm, point.y_mm))
             << "team " << static_cast<int>(team);
     }
@@ -124,7 +126,8 @@ TEST(SpawnSelect, UnboundZoneServesEveryTeam) {
 TEST(SpawnSelect, TeamWithNoMatchingZoneFallsBackToTheRequest) {
     GameMap const map = twoTeamZoneMap();
 
-    SpawnPoint const point = selectSpawn(map, 3, 2000.0, -1000.0, {}, k_separation_mm);
+    SpawnPoint const point =
+        selectSpawn(map, 3, 2000.0, -1000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, 2000.0);
     EXPECT_DOUBLE_EQ(point.y_mm, -1000.0);
 }
@@ -146,7 +149,8 @@ TEST(SpawnSelect, NoZonesReproducesTheClampedRequestExactly) {
         {-1e9, 1e9, -half_w, half_d},
     };
     for (Case const& c : cases) {
-        SpawnPoint const point = selectSpawn(map, 1, c.x_mm, c.y_mm, {}, k_separation_mm);
+        SpawnPoint const point =
+            selectSpawn(map, 1, c.x_mm, c.y_mm, {}, k_separation_mm, std::nullopt);
         EXPECT_DOUBLE_EQ(point.x_mm, c.want_x_mm);
         EXPECT_DOUBLE_EQ(point.y_mm, c.want_y_mm);
     }
@@ -178,10 +182,11 @@ TEST(SpawnSelect, WallAndPolygonZonesResolveInsideTheirFootprint) {
     poly.team_id = 2;
     map.spawn_zones.push_back(poly);
 
-    SpawnPoint const on_wall = selectSpawn(map, 1, 0.0, -8000.0, {}, k_separation_mm);
+    SpawnPoint const on_wall = selectSpawn(map, 1, 0.0, -8000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, wall.footprint, on_wall.x_mm, on_wall.y_mm));
 
-    SpawnPoint const in_poly = selectSpawn(map, 2, 8000.0, 8000.0, {}, k_separation_mm);
+    SpawnPoint const in_poly =
+        selectSpawn(map, 2, 8000.0, 8000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, poly.footprint, in_poly.x_mm, in_poly.y_mm));
 }
 
@@ -200,7 +205,7 @@ TEST(SpawnSelect, PicksTheMatchingZoneNearestTheRequest) {
     map.spawn_zones.push_back(far_zone);
     map.spawn_zones.push_back(near_zone);
 
-    SpawnPoint const point = selectSpawn(map, 1, 7500.0, 500.0, {}, k_separation_mm);
+    SpawnPoint const point = selectSpawn(map, 1, 7500.0, 500.0, {}, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, 5000.0);
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0);
 }
@@ -214,8 +219,10 @@ TEST(SpawnSelect, TeammateReservationRelocatesDeterministically) {
     GameMap const map = flatSlabWithShaft();
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
-    SpawnPoint const first = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm);
-    SpawnPoint const second = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm);
+    SpawnPoint const first =
+        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+    SpawnPoint const second =
+        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(first.x_mm, second.x_mm);
     EXPECT_DOUBLE_EQ(first.y_mm, second.y_mm);
 
@@ -230,7 +237,8 @@ TEST(SpawnSelect, EnemyReservationAtTheSamePointLeavesThePickUnchanged) {
     GameMap const map = flatSlabWithShaft();
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/2}};
 
-    SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm);
+    SpawnPoint const point =
+        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, 0.0);
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0);
 }
@@ -249,7 +257,8 @@ TEST(SpawnSelect, ZoneSmallerThanSeparationFallsBackInsideTheZone) {
     map.spawn_zones.push_back(zone);
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
-    SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm);
+    SpawnPoint const point =
+        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, zone.footprint, point.x_mm, point.y_mm));
 }
 
@@ -261,7 +270,8 @@ TEST(SpawnSelect, NoZonesPlusReservationStaysInsideTheMapExtent) {
     double const half_d = map.depth_m * 1000.0 / 2.0;
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
-    SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm);
+    SpawnPoint const point =
+        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_GE(point.x_mm, -half_w);
     EXPECT_LE(point.x_mm, half_w);
     EXPECT_GE(point.y_mm, -half_d);
@@ -277,11 +287,13 @@ TEST(SpawnSelect, ABatchOfPicksNeverPlacesTwoBodiesTooClose) {
     GameMap const map = flatSlabWithShaft();
     std::vector<SpawnPoint> reservations;
 
-    SpawnPoint const first = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm);
+    SpawnPoint const first =
+        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     SpawnPoint first_reserved = first;
     first_reserved.team_id = 1;
     reservations.push_back(first_reserved);
-    SpawnPoint const second = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm);
+    SpawnPoint const second =
+        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
 
     double const dx = second.x_mm - first.x_mm;
     double const dy = second.y_mm - first.y_mm;
@@ -355,7 +367,8 @@ TEST(SpawnPickAllowed, AgreesWithSelectSpawnPointForPoint) {
     GameMap const map = twoTeamZoneMap();
     double const points[][2] = {{-6000.0, 0.0}, {6000.0, 0.0}, {0.0, 0.0}, {-6800.0, 300.0}};
     for (auto const& p : points) {
-        SpawnPoint const placed = selectSpawn(map, 1, p[0], p[1], {}, k_separation_mm);
+        SpawnPoint const placed =
+            selectSpawn(map, 1, p[0], p[1], {}, k_separation_mm, std::nullopt);
         bool const unmoved = placed.x_mm == p[0] && placed.y_mm == p[1];
         EXPECT_EQ(spawnPickAllowed(map, 1, p[0], p[1], {}, k_separation_mm), unmoved)
             << p[0] << "," << p[1];
