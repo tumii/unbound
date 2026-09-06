@@ -204,9 +204,12 @@ std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
 // onto the slice), just with no input, so they land and stand where they
 // fall. Respawned alongside the ego. See the header for the placement/
 // clearance contract.
-std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::mt19937& rng,
+std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
+                                   MovementConstraint const& constraint, std::mt19937& rng,
                                    int count, std::uint8_t team_id, NanosecondI64 spawn_hold,
                                    std::span<SpawnPoint const> initial_occupied) {
+    std::optional<Slice> const clamp_plane =
+        constraint.clamped() ? std::optional<Slice>(constraint.slice()) : std::nullopt;
     // Random signed distances along the slice from its origin (the ego's own
     // spawn point), kept modest so a map with no zone for `team_id` still
     // lands its bots near the action -- selectSpawn below pulls this into the
@@ -234,7 +237,7 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::
         double const requested_x = slice.origin.x + slice.direction.x * offset;
         double const requested_y = slice.origin.y + slice.direction.y * offset;
         SpawnPoint const point = selectSpawn(map, team_id, requested_x, requested_y, occupied,
-                                             k_bot_spawn_separation_mm);
+                                             k_bot_spawn_separation_mm, clamp_plane);
         PlayerState bot =
             makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(suit_type), spawn_hold);
         bot.agent_id = next_bot_id++;
@@ -250,7 +253,8 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice, std::
 // has a body here (that is what this function places), so its own position/
 // team seeds spawnBots' occupied set -- a bot in this same call can never
 // land on it.
-WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& map,
+WorldState makeWorld(PlayerState const& ego, Slice const& slice,
+                     MovementConstraint const& constraint, GameMap const& map,
                      std::mt19937& bot_rng, int bot_count, std::uint8_t bot_team,
                      NanosecondI64 spawn_hold) {
     WorldState world;
@@ -260,8 +264,8 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice, GameMap const& 
     std::array<SpawnPoint, 1> const ego_occupied = {
         SpawnPoint{static_cast<double>(toMillimeters(ego.position.x)),
                    static_cast<double>(toMillimeters(ego.position.y)), ego.team_id}};
-    for (PlayerState const& bot :
-         spawnBots(map, slice, bot_rng, bot_count, bot_team, spawn_hold, ego_occupied)) {
+    for (PlayerState const& bot : spawnBots(map, slice, constraint, bot_rng, bot_count, bot_team,
+                                            spawn_hold, ego_occupied)) {
         world.agents.push_back(bot);
     }
     return world;
@@ -287,8 +291,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     WorldState world;
     world.slice = Slice{};
     world.constraint = session_constraint;
-    for (PlayerState const& bot :
-         spawnBots(*map, world.slice, bot_rng, bots, resolved_bot_team, spawn_hold)) {
+    for (PlayerState const& bot : spawnBots(*map, world.slice, session_constraint, bot_rng, bots,
+                                            resolved_bot_team, spawn_hold)) {
         world.agents.push_back(bot);
     }
 
@@ -811,9 +815,11 @@ void runPhysicsThread(
     // (renders as "local").
     ping_buffer->publish(NetworkPing{k_networked, static_cast<double>(k_simulated_ping_ms)});
 
+    // The session always STARTS clamped to initial_slice (session_constraint below is declared
+    // clampedTo(initial_slice) too) -- matched here explicitly since it is not yet in scope.
     GameServer server(*map,
-                      makeWorld(initial_state, initial_slice, *map, bot_rng, bots,
-                                resolved_bot_team, bot_spawn_hold),
+                      makeWorld(initial_state, initial_slice, clampedTo(initial_slice), *map,
+                                bot_rng, bots, resolved_bot_team, bot_spawn_hold),
                       k_history_capacity);
     server.setModeRules(mode_rules);
     // Every session joins bodiless: makeWorld's ego is removed again right
@@ -923,8 +929,8 @@ void runPhysicsThread(
             // agent's own projectile-id counter reset); a new GameServer
             // replaces the old, dropping its history. The client + link are
             // rebuilt from the fresh server state so prediction restarts clean.
-            WorldState world = makeWorld(respawn.initial_state, respawn.slice, *map, bot_rng, bots,
-                                         resolved_bot_team, bot_spawn_hold);
+            WorldState world = makeWorld(respawn.initial_state, respawn.slice, session_constraint,
+                                         *map, bot_rng, bots, resolved_bot_team, bot_spawn_hold);
             world.constraint = session_constraint;
             // The team outlives the body everywhere else (it is kept per stable
             // id); a whole-server rebuild has to carry it across by hand --
@@ -1194,8 +1200,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // The listen-host runs (and announces) the config-chosen session mode:
     // unclamped by default, so the host's own ego and the joiner both get free
     // heading; y0 reproduces the old shared-slice networked play.
-    WorldState host_world = makeWorld(initial_state, initial_slice, *map, bot_rng, bots,
-                                      resolved_bot_team, bot_spawn_hold);
+    WorldState host_world = makeWorld(initial_state, initial_slice, session_constraint, *map,
+                                      bot_rng, bots, resolved_bot_team, bot_spawn_hold);
     host_world.constraint = session_constraint;
     GameHost host(*map, std::move(host_world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
