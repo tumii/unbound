@@ -510,18 +510,7 @@ follow-ups below remain.
   `isFreshGrabbableFace` (`surface_contact.hpp`) are the public API the HUD calls.
 - **`//src/unbound/physics` back-compat alias** — CLOSED 2026-09-04: the alias no longer exists and nothing names the bare target (checked by a coder 2026-09-04).
 - **`physics_world.hpp` still includes `constants.hpp`** — CLOSED 2026-09-04: already split into 2-/3-arg overloads with the default sourced in `physics_world.cpp`; the header excludes `constants.hpp` and says so (checked 2026-09-04).
-- **`spawn_select`'s ring search banks distance off the slice a CLAMPED
-  session throws away** (reworded 2026-09-05: the search now keeps *reservations* apart and `minEnemyClearanceMm()` is gone, but the 2D walk vs. clamped +x slice mismatch stands) (found by the weapons-balance coder 2026-09-03). The
-  search (`server/spawn_select.cpp`) is a full-2D ring walk; the server's
-  default `MovementConstraint` is CLAMPED to the +x slice
-  (`world_state.hpp`), so a corner pick at (−8000, −8000) mm keeps only its
-  8000 mm x-offset after one `step()`. With `minEnemyClearanceMm()` now
-  9000 mm (mortar radius ×1.5) the guarantee is under-delivered;
-  `GameHostTest.DuelLoserRequestingTheSurvivorsExactSpotStillLandsClear` is
-  pinned to the clamped-achievable 4·`k_min_body_overlap_mm` with a comment.
-  Fix: search along the session's slice direction, or pass the constraint
-  into `selectSpawn`; then restore the test's `minEnemyClearanceMm()` bound.
-
+- **`spawn_select`'s ring search banks distance off the slice a CLAMPED session throws away** — CLOSED 2026-09-06 (`2bc2de1`): `selectSpawn` takes the session's clamp plane (`std::optional<Slice>`) and, when clamped, relocates only along the slice; `GameHost` passes its constraint and `spawnBots`/`makeWorld` take a `MovementConstraint`. The test the entry named had already gone with PLAN-spawn-funnel; new pins in spawn_select_test and session_test.
 ## 3D render path (deferred, non-blocking)
 
 - **Runtime `2d ↔ 3d` backend switching — implemented, then PARKED with a
