@@ -81,6 +81,7 @@ render:backend_2d -> world
 render:backend_3d -> core
 render:backend_3d -> physics
 render:backend_3d -> render:api
+render:backend_3d -> render:bounds_grid_renderer
 render:backend_3d -> render:camera3d
 render:backend_3d -> render:disc_pose
 render:backend_3d -> render:entity_effects
@@ -108,6 +109,13 @@ render:backend_3d -> world
 
 render:bounds_grid_mesh -> render:terrain_mesh
 render:bounds_grid_mesh -> world
+
+render:bounds_grid_renderer -> render:bounds_grid_frag
+render:bounds_grid_renderer -> render:bounds_grid_mesh
+render:bounds_grid_renderer -> render:bounds_grid_tuning
+render:bounds_grid_renderer -> render:terrain_mesh
+render:bounds_grid_renderer -> render:terrain_vert
+render:bounds_grid_renderer -> world
 
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
