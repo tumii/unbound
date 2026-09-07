@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -52,6 +53,49 @@ Length distanceToCapsuleAxis(Vec3<Length> const& point, Vec3<Length> const& bott
     t = std::clamp(t, 0.0, 1.0);
     Vec3<Length> const closest = bottom + axis * t;
     return magnitude(point - closest);
+}
+
+// The signed shortest angular distance from `from_rad` to `to_rad`, in (-pi, pi] -- the turn
+// stepYawTowardTarget below needs to know which way (and how far) is the short way around.
+double wrappedAngleDelta(double from_rad, double to_rad) {
+    double const two_pi = 2.0 * std::numbers::pi_v<double>;
+    double delta = std::fmod(to_rad - from_rad, two_pi);
+    if (delta > std::numbers::pi_v<double>) delta -= two_pi;
+    if (delta < -std::numbers::pi_v<double>) delta += two_pi;
+    return delta;
+}
+
+// One tick of a turn-rate/turn-acceleration-limited yaw chase (stepProtector's own turn-rate
+// limiter): a deterministic trapezoidal profile -- accelerate toward +/-rate_max while the
+// remaining error is longer than the current braking distance (rate^2 / (2*accel_max)), else
+// decelerate toward zero so the yaw settles on the target rather than overshooting and
+// oscillating. Pure; plain doubles throughout (matching protectorAimDirection's own convention),
+// quantized to/from the wire fixed-point representation by the caller.
+struct YawTurn {
+    double yaw_rad = 0.0;
+    double rate_rad_per_s = 0.0;
+};
+
+YawTurn stepYawTowardTarget(double current_yaw_rad, double current_rate_rad_per_s,
+                            double desired_yaw_rad, double dt_s, double rate_max_rad_per_s,
+                            double accel_max_rad_per_s2) {
+    double const error = wrappedAngleDelta(current_yaw_rad, desired_yaw_rad);
+    double const target_rate =
+        error > 0.0 ? rate_max_rad_per_s : (error < 0.0 ? -rate_max_rad_per_s : 0.0);
+    bool const moving_toward_target = (current_rate_rad_per_s > 0.0 && error > 0.0) ||
+                                      (current_rate_rad_per_s < 0.0 && error < 0.0);
+    double const braking_distance =
+        (current_rate_rad_per_s * current_rate_rad_per_s) / (2.0 * accel_max_rad_per_s2);
+    double const desired_rate =
+        (moving_toward_target && std::abs(error) <= braking_distance) ? 0.0 : target_rate;
+
+    double const max_rate_delta = accel_max_rad_per_s2 * dt_s;
+    double const rate_delta =
+        std::clamp(desired_rate - current_rate_rad_per_s, -max_rate_delta, max_rate_delta);
+    double const new_rate =
+        std::clamp(current_rate_rad_per_s + rate_delta, -rate_max_rad_per_s, rate_max_rad_per_s);
+    double const new_yaw = current_yaw_rad + new_rate * dt_s;
+    return {new_yaw, new_rate};
 }
 
 }  // namespace
@@ -222,16 +266,12 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     next.lifetime_remaining_ns = std::max<NanosecondI64>(0 * ns, mine.lifetime_remaining_ns - dt);
     bool const lifetime_detonate = next.lifetime_remaining_ns <= 0 * ns;
 
-    if (agents.empty()) {
-        next.mine_armed = false;
-        return {next, lifetime_detonate};
-    }
-
     Vec3<Length> const mine_center = toLengthVec(mine.center);
     std::int32_t nearest_mm = 0;
     bool contact = false;
     bool have_agent = false;
     for (PlayerState const& agent : agents) {
+        if (!hostileToDeployable(agent, mine)) continue;
         Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
         Vec3<Length> const feet = toLengthVec(agent.position);
         Vec3<Length> const center =
@@ -249,6 +289,11 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
                                                 toMillimetersF64(k_mine_radius_mm);
             contact = static_cast<double>(dist_mm) <= contact_threshold_mm;
         }
+    }
+
+    if (!have_agent) {
+        next.mine_armed = false;
+        return {next, lifetime_detonate};
     }
 
     if (lifetime_detonate) {
@@ -356,10 +401,19 @@ ProtectorTick stepProtector(DeployableState const& turret,
         Vec3<double> const dir =
             protectorAimDirection(center, target_pos, target_vel, spec.launch_speed_mm_per_second);
 
-        next.aim_yaw = yawToQuantum(std::atan2(dir.y, dir.x));
+        double const desired_yaw = std::atan2(dir.y, dir.x);
+        double const dt_s = static_cast<double>(toNanos(dt)) / 1e9;
+        YawTurn const turn = stepYawTowardTarget(
+            yawFromQuantum(turret.aim_yaw), radiansFromAngleUnitsPerSecond(turret.aim_yaw_rate),
+            desired_yaw, dt_s, k_protector_turn_rate_max, k_protector_turn_accel_max);
+        next.aim_yaw = yawToQuantum(turn.yaw_rad);
+        next.aim_yaw_rate = static_cast<std::int32_t>(
+            std::llround(angleUnitsPerSecondFromRadians(turn.rate_rad_per_s)));
         next.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
 
-        if (next.fire_cooldown_remaining_ns <= 0 * ns) {
+        bool const aimed_at_target = std::abs(wrappedAngleDelta(turn.yaw_rad, desired_yaw)) <=
+                                     k_protector_fire_aim_tolerance_rad;
+        if (aimed_at_target && next.fire_cooldown_remaining_ns <= 0 * ns) {
             double const muzzle_mm = toMillimetersF64(k_protector_muzzle_mm);
             ProjectileState fired;
             fired.id = deployableProjectileId(turret.id, turret.rounds_fired);

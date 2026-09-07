@@ -4,10 +4,12 @@
 
 #include <array>
 #include <cmath>
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -110,13 +112,25 @@ TEST(ArmMotionTest, APositiveChargeWinsOverAPositiveCooldown) {
 
 Vec3<double> const k_world_up{0.0, 0.0, 1.0};
 
+// Round-5 developer re-shoot correction (2055db5): the root no longer sits at the shoulder
+// thrusters' raw midpoint (which lands on the capsule's own central axis, since the pair is
+// mirrored left/right and their x-fraction cancels to 0) -- it keeps that midpoint's lateral
+// position and height, but is pushed straight back out of the body along -heading.horizontal to
+// the capsule radius plus the root joint sphere's own radius, so the sphere sits on the back
+// surface instead of inside it.
 Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
     Length const radius = suitRadiusMm(suit);
     Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    return capsule_center + k_world_up * half_segment - heading.horizontal * radius +
-           heading.right * k_arm_root_side_offset_mm;
+    std::span<ThrusterSpec const> const thrusters = thrusterLayout(suit);
+    Vec3<double> const mid_fraction =
+        (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
+    Length const root_joint_radius =
+        k_arm_segment_radius_mm * suitOffsetScale(suit) * k_arm_root_joint_radius_scale;
+    return capsule_center + heading.right * (mid_fraction.x * radius) -
+           heading.horizontal * (radius + root_joint_radius) +
+           k_world_up * (mid_fraction.z * half_segment);
 }
 
 Vec3<Length> expectedBodyPointUnclamped(SuitType suit, Vec3<double> const& aim_dir,
@@ -145,16 +159,43 @@ Vec3<Length> expectedBodyPoint(SuitType suit, Vec3<double> const& aim_dir,
 
 std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
 
-TEST(ArmPoseTest, RootMatchesTheDocumentedFormulaForEverySuit) {
+// Round-5 developer re-shoot correction's own three relations (arm_pose.hpp's armPose \detail),
+// pinned independently of the full formula reconstruction above so a further root retune that
+// keeps these three properties -- outside the capsule, between the shoulder thrusters, at their
+// height -- doesn't need a test rewrite.
+TEST(ArmPoseTest, RootSitsOutsideTheCapsuleBetweenTheShoulderThrustersAtTheirHeight) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     for (SuitType suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         ArmPose const pose = armPose(state, aim);
-        Vec3<Length> const expected = expectedRoot(suit, aim);
-        EXPECT_QUANTITY_NEAR(expected.x, pose.root.x, k_tol) << static_cast<int>(suit);
-        EXPECT_QUANTITY_NEAR(expected.y, pose.root.y, k_tol) << static_cast<int>(suit);
-        EXPECT_QUANTITY_NEAR(expected.z, pose.root.z, k_tol) << static_cast<int>(suit);
+
+        Length const radius = suitRadiusMm(suit);
+        Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
+        Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
+        detail::HeadingBasis const heading = detail::headingBasis(aim);
+        std::span<ThrusterSpec const> const thrusters = thrusterLayout(suit);
+        Vec3<double> const mid_fraction =
+            (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
+        Length const root_joint_radius =
+            k_arm_segment_radius_mm * suitOffsetScale(suit) * k_arm_root_joint_radius_scale;
+
+        Vec3<Length> const from_center = pose.root - capsule_center;
+
+        // "dot(root - capsule_center, -heading.horizontal) == radius + root_joint_radius exactly
+        // (on the back surface plus the joint sphere's own radius, never inside it)."
+        EXPECT_QUANTITY_NEAR(radius + root_joint_radius, dot(from_center, -heading.horizontal),
+                             k_tol)
+            << static_cast<int>(suit);
+
+        // Lateral position is the shoulder thrusters' own averaged x-fraction, data-driven off
+        // thrusterLayout -- not a hardcoded 0, even though the mirrored pair cancels it out today.
+        EXPECT_QUANTITY_NEAR(mid_fraction.x * radius, dot(from_center, heading.right), k_tol)
+            << static_cast<int>(suit);
+
+        // Height matches the thrusters' own z-fraction.
+        EXPECT_QUANTITY_NEAR(mid_fraction.z * half_segment, dot(from_center, k_world_up), k_tol)
+            << static_cast<int>(suit);
     }
 }
 
@@ -285,19 +326,28 @@ TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
 // ground), and the idle elbow sat at ankle height, "a full-height hairpin" reaching well past
 // the suit's own silhouette. Round-3 developer correction tightens the lateral bound further --
 // "fold back TIGHTLY... so the silhouette is barely changed" and "the throw goes OVER the
-// shoulder, never out to the side, never broadening the silhouette laterally": both `hand` and
-// `elbow` now stay within the suit's own RADIUS (plus a small margin) of `root` along the
-// heading's own `right` axis, not merely within a suit height as before. Pins the resulting
-// bound for every phase, at a spread of progress values, for every suit: both `hand` and `elbow`
-// stay within [feet.z, feet.z + suitHeightMm] and within suitRadiusMm(suit) + margin of `root`
-// laterally.
+// shoulder, never out to the side, never broadening the silhouette laterally": the FOLDED idle
+// pose stays within the suit's own RADIUS (plus a small margin) of `root` along the heading's
+// own `right` axis. Round-4 developer correction (2026-09-07 playtest) moved `root` onto the
+// midpoint of the shoulder thrusters ("origin between the shoulder thrusters") rather than the
+// old formula's own flat 400mm sideways nudge, which happened to sit close to `throwOrigin`'s
+// own lateral reach; with the new root, the ACTIVE swing (windup/throw/return, which targets
+// `throwOrigin` -- itself unrelated to any arm constant, scaling with suit size like every other
+// eye-frame offset) legitimately reaches further from `root` than the idle fold does. Pins the
+// resulting bound for every phase, at a spread of progress values, for every suit: both `hand`
+// and `elbow` stay within [feet.z, feet.z + suitHeightMm] always, within suitRadiusMm(suit) +
+// margin of `root` laterally while idle (the tight fold), and within
+// `suitRadiusMm(suit) * k_swing_lateral_scale` laterally while actively winding up, throwing or
+// returning (the swing toward/from `throwOrigin`).
 TEST(ArmPoseTest, HandAndElbowStayWithinTheSuitsOwnBoxInEveryPhase) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     Length const k_lateral_margin = 50.0 * mm;
+    double const k_swing_lateral_scale = 2.05;
     for (SuitType suit : k_suits) {
         Length const feet_z = 0.0 * mm;
         Length const head_z = feet_z + suitHeightMm(suit);
-        Length const lateral_bound = suitRadiusMm(suit) + k_lateral_margin;
+        Length const idle_lateral_bound = suitRadiusMm(suit) + k_lateral_margin;
+        Length const swing_lateral_bound = suitRadiusMm(suit) * k_swing_lateral_scale;
         detail::HeadingBasis const heading = detail::headingBasis(aim);
 
         NanosecondI64 const swing = k_arm_throw_swing_ns;
@@ -345,6 +395,8 @@ TEST(ArmPoseTest, HandAndElbowStayWithinTheSuitsOwnBoxInEveryPhase) {
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
             EXPECT_LE(pose.elbow.z, head_z)
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
+            Length const lateral_bound =
+                motion.phase == ArmPhase::k_idle ? idle_lateral_bound : swing_lateral_bound;
             EXPECT_LE(mp_units::abs(lateral(pose.hand)), lateral_bound)
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
             EXPECT_LE(mp_units::abs(lateral(pose.elbow)), lateral_bound)
@@ -366,6 +418,52 @@ TEST(ArmPoseTest, IdleElbowIsBelowTheRootAndIdleHandIsAboveTheElbow) {
         ArmPose const pose = armPose(state, aim);
         EXPECT_LT(pose.elbow.z, pose.root.z) << static_cast<int>(suit);
         EXPECT_GT(pose.hand.z, pose.elbow.z) << static_cast<int>(suit);
+    }
+}
+
+// armPose's own \detail: "k_throw is a quadratic Bezier in progress from the windup keyframe
+// through root + L * k_arm_throw_arc_apex_fraction to throwOrigin(state, aim_dir) at progress 1".
+// The two endpoints (progress 0 and 1) are already exercised elsewhere (windup-at-full-charge and
+// the throw/return release boundary); this pins an INTERIOR progress against the documented
+// three-point quadratic blend itself, the curve shape rather than just its endpoints.
+TEST(ArmPoseTest, ThrowHandAtInteriorProgressFollowsTheDocumentedQuadraticBezier) {
+    std::array<Vec3<double>, 3> const aims = {
+        Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{0.0, 0.0, 1.0}};
+    double const p = 0.35;
+    NanosecondI64 const elapsed =
+        static_cast<std::int64_t>(std::llround(toNanos(k_arm_throw_swing_ns) * p)) * ns;
+
+    for (SuitType suit : k_suits) {
+        for (Vec3<double> const& aim : aims) {
+            PlayerState state;
+            state.suit_type = suit;
+            state.arm_cooldown_remaining = k_reload - elapsed;
+
+            ArmMotion const motion = armMotion(state);
+            ASSERT_EQ(motion.phase, ArmPhase::k_throw);
+            ASSERT_NEAR(motion.progress, p, 1e-6);
+
+            Vec3<Length> const windup_hand =
+                expectedBodyPointUnclamped(suit, aim, k_arm_hand_windup_fraction);
+            Vec3<Length> const apex =
+                expectedBodyPointUnclamped(suit, aim, k_arm_throw_arc_apex_fraction);
+            Vec3<Length> const release_hand = throwOrigin(state, aim);
+
+            double const q = motion.progress;
+            double const w0 = (1.0 - q) * (1.0 - q);
+            double const w1 = 2.0 * (1.0 - q) * q;
+            double const w2 = q * q;
+            Vec3<Length> const expected_unclamped =
+                windup_hand * w0 + apex * w1 + release_hand * w2;
+            Length const expected_z = clampedZ(suit, expected_unclamped.z);
+
+            ArmPose const pose = armPose(state, aim);
+            EXPECT_QUANTITY_NEAR(expected_unclamped.x, pose.hand.x, k_tol)
+                << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y << "," << aim.z
+                << ")";
+            EXPECT_QUANTITY_NEAR(expected_unclamped.y, pose.hand.y, k_tol);
+            EXPECT_QUANTITY_NEAR(expected_z, pose.hand.z, k_tol);
+        }
     }
 }
 

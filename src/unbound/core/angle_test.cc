@@ -70,5 +70,22 @@ TEST(AngleTest, PitchClampsAtBothEnds) {
     EXPECT_EQ(pitchToQuantum(-100.0), -k_pitch_quarter_turn_units);
 }
 
+TEST(AngleTest, AngularRateZeroMapsToZeroBothWays) {
+    EXPECT_EQ(angleUnitsPerSecondFromRadians(0.0), 0.0);
+    EXPECT_EQ(radiansFromAngleUnitsPerSecond(0.0), 0.0);
+}
+
+TEST(AngleTest, AngularRateHalfATurnPerSecondMatchesHalfTheUnitsPerTurn) {
+    EXPECT_DOUBLE_EQ(angleUnitsPerSecondFromRadians(k_pi), k_angle_units_per_turn / 2.0);
+    EXPECT_DOUBLE_EQ(radiansFromAngleUnitsPerSecond(k_angle_units_per_turn / 2.0), k_pi);
+}
+
+TEST(AngleTest, AngularRateRoundTripsAndKeepsSign) {
+    for (double rate = -10.0; rate <= 10.0; rate += 0.37) {
+        double const back = radiansFromAngleUnitsPerSecond(angleUnitsPerSecondFromRadians(rate));
+        EXPECT_NEAR(back, rate, 1e-9) << "at " << rate;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

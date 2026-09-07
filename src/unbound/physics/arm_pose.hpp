@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -62,8 +64,9 @@ struct ArmMotion {
     return {ArmPhase::k_idle, 0.0};
 }
 
-/// \brief The two-segment arm in world space: `root` on the back between the shoulders, `elbow`,
-///   `hand`, and the segment radius (`k_arm_segment_radius_mm * suitOffsetScale`).
+/// \brief The two-segment arm in world space: `root` on the capsule's own back surface, between
+///   the suit's two shoulder thrusters and at their height, `elbow`, `hand`, and the segment
+///   radius (`k_arm_segment_radius_mm * suitOffsetScale`).
 struct ArmPose {
     Vec3<Length> root;
     Vec3<Length> elbow;
@@ -79,31 +82,56 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The arm's pose for `state` at aim `aim_dir` (Design "Arm body frame" / "Arm IK" / "Arm
-///   timeline"): root = capsule centre + world_up * half_segment - heading * radius +
-///   heading.right * k_arm_root_side_offset_mm (the sideways nudge that clears the raised back
-///   stack, see that constant's own doc); hand from the phase's keyframes (idle/windup fractions
-///   in the body frame, `throwOrigin(state, aim_dir)` at release), z-clamped into
-///   `[feet.z + k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]`; elbow
-///   by two-link IK with `L = k_arm_segment_length_mm * suitOffsetScale`, bent toward
-///   `k_arm_elbow_hint_idle` at idle and `k_arm_elbow_hint` at full windup/throw (blended
-///   continuously with the hand's own phase blend across windup/return, so the bend never pops),
-///   then rotated within its own bend plane (preserving both segment lengths exactly) just far
-///   enough to bring its own z into the same clamp.
+///   timeline"; root formula and throw timeline per the 2026-09-07 developer playtest, round 4;
+///   root re-shoot correction, round 5): root sits on the capsule's own back surface --
+///   `heading.right * shoulder_mid_fraction.x * radius` (between the suit's two shoulder
+///   thrusters, `thrusterLayout(state.suit_type)[1]`/`[2]`, physics/thruster_layout.hpp;
+///   `shoulder_mid_fraction` is their averaged `offset_fraction`, whose x cancels to 0 by
+///   construction since the pair is mirrored) plus `-heading.horizontal * (radius +
+///   root_joint_radius)` (pushed straight back out of the body, past the surface, by the capsule
+///   radius plus the root joint sphere's own radius -- `k_arm_root_joint_radius_scale *
+///   segment_radius`, weapon_shape.hpp -- so that sphere sits ON the surface instead of inside
+///   it) plus `world_up * shoulder_mid_fraction.z * half_segment` (the thrusters' own height);
+///   hand from the phase's keyframes (idle/windup fractions in the body frame,
+///   `throwOrigin(state, aim_dir)` at release), z-clamped into `[feet.z + k_arm_pose_z_margin_mm,
+///   feet.z + suitHeightMm - k_arm_pose_z_margin_mm]`; elbow by two-link IK with `L =
+///   k_arm_segment_length_mm * suitOffsetScale`, bent toward `k_arm_elbow_hint_idle` at idle and
+///   `k_arm_elbow_hint` at full windup/throw (blended continuously with the hand's own phase
+///   blend across windup/return, so the bend never pops), then rotated within its own bend plane
+///   (preserving both segment lengths exactly) just far enough to bring its own z into the same
+///   clamp.
 /// \pre `aim_dir` is a unit vector.
-/// \detail Invariants: `|elbow - root| == L` and `|hand - elbow| == L` (1e-6 relative) whenever
+/// \detail Round-5 developer re-shoot correction: `root` sits strictly outside the capsule --
+///   `dot(root - capsule_center, -heading.horizontal) == radius + root_joint_radius` exactly (on
+///   the back surface plus the joint sphere's own radius, never inside it), at
+///   `shoulder_mid_fraction.y`'s own lateral position between the two shoulder thrusters and
+///   `shoulder_mid_fraction.z`'s own height, so the drawn joint sphere and the folded idle arm
+///   both sit visibly clear of the body from every camera angle, including dead astern.
+///   Invariants: `|elbow - root| == L` and `|hand - elbow| == L` (1e-6 relative) whenever
 ///   the target hand is within `2L` of the root; a farther target is pulled onto the sphere of
 ///   radius `2L` (then elbow = midpoint). `k_idle` hand = `root + L * k_arm_hand_idle_fraction`
-///   (body frame); `k_windup` at progress 1 = `root + L * k_arm_hand_windup_fraction`;
-///   `k_throw` at progress 1 = `throwOrigin(state, aim_dir)` (reachable for every suit and aim)
-///   -- both before the z-clamp, which only ever moves a keyframe that would otherwise leave the
-///   suit's own height band (round-2 art-critic finding: the windup/return swing put the hand
-///   below the feet). `hand.z` and `elbow.z` both land in `[feet.z + k_arm_pose_z_margin_mm,
-///   feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` for every suit, phase and progress. Round-3
-///   developer correction (fold tightly, throw over the shoulder, never broaden the silhouette
-///   laterally): both `hand` and `elbow` stay within `suitRadiusMm(state.suit_type)` of the root
-///   along the heading's own `right` axis, for every suit and phase (`arm_pose_test.cc` pins
-///   both, plus that the idle elbow sits below the root and the idle hand above the elbow -- the
-///   near-vertical fold `k_arm_hand_idle_fraction`/`k_arm_elbow_hint_idle` describe).
+///   (body frame, near-vertical fold: idle elbow below root, idle hand above elbow -- "in idle
+///   its first joint points down, the second up"). `k_windup` at progress 1 = `root + L *
+///   k_arm_hand_windup_fraction` (cocked down and slightly right of root -- "the first joint
+///   tilts up, slightly to the right", "the second segment rotates first down"). `k_throw` is a
+///   quadratic Bezier in `progress` from the windup keyframe through `root + L *
+///   k_arm_throw_arc_apex_fraction` to `throwOrigin(state, aim_dir)` at progress 1 -- the "half
+///   circle" that carries the hand up and over the right shoulder, releasing exactly at
+///   `throwOrigin` (reachable for every suit and aim) at "the top point"; the elbow hint stays
+///   fixed at `k_arm_elbow_hint` throughout (the upper arm holds its raised pose while the
+///   forearm alone sweeps). Every keyframe is z-clamped before the two-link solve, which only
+///   ever moves a keyframe that would otherwise leave the suit's own height band (round-2
+///   art-critic finding: the windup/return swing put the hand below the feet). `hand.z` and
+///   `elbow.z` both land in `[feet.z + k_arm_pose_z_margin_mm, feet.z + suitHeightMm -
+///   k_arm_pose_z_margin_mm]` for every suit, phase and progress. Round-3 developer correction
+///   (fold tightly, never broaden the silhouette laterally while idle): `hand` and `elbow` stay
+///   within `suitRadiusMm(state.suit_type) + 50 mm` of `root` along the heading's own `right`
+///   axis while `k_idle`. Round-4 developer correction (throw over the shoulder, release at
+///   `throwOrigin`): the active swing (`k_windup`/`k_throw`/`k_return`) legitimately reaches
+///   further, since `throwOrigin` itself (an eye-frame offset, unrelated to `root`) can sit more
+///   than a suit radius off `root`'s own new, more central position -- `arm_pose_test.cc` pins
+///   `suitRadiusMm(state.suit_type) * 2.05` for those three phases, plus that the idle elbow sits
+///   below the root and the idle hand above the elbow.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
@@ -115,16 +143,29 @@ namespace detail {
     Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
-    Vec3<Length> const root = capsule_center + world_up * half_segment -
-                              heading.horizontal * radius +
-                              heading.right * k_arm_root_side_offset_mm;
-
-    Length const z_floor = feet.z + k_arm_pose_z_margin_mm;
-    Length const z_ceiling = feet.z + suitHeightMm(state.suit_type) - k_arm_pose_z_margin_mm;
 
     double const f = suitOffsetScale(state.suit_type);
     Length const segment_length = k_arm_segment_length_mm * f;
     Length const segment_radius = k_arm_segment_radius_mm * f;
+    Length const root_joint_radius = segment_radius * k_arm_root_joint_radius_scale;
+
+    std::span<ThrusterSpec const> const thrusters = thrusterLayout(state.suit_type);
+    Vec3<double> const shoulder_mid_fraction =
+        (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
+    // 2026-09-07 developer re-shoot finding: the two shoulder thrusters are mirrored left/right,
+    // so their raw midpoint's own lateral (x) component cancels to 0 -- landing ON the capsule's
+    // central axis, deep inside the body, not on its surface. The root -- and the stand-off
+    // sphere drawn at it (k_arm_root_joint_radius_scale) -- must sit OUTSIDE the capsule: keep
+    // the midpoint's lateral (between the two thrusters) and height (at the thrusters' own z),
+    // but push the depth (along -heading.horizontal, "behind") out to the capsule radius plus
+    // the stand-off sphere's own radius, so the sphere sits on the back surface and the folded
+    // arm hangs visibly clear of the body and the back-mounted weapon stack.
+    Vec3<Length> const root = capsule_center + heading.right * (shoulder_mid_fraction.x * radius) -
+                              heading.horizontal * (radius + root_joint_radius) +
+                              world_up * (shoulder_mid_fraction.z * half_segment);
+
+    Length const z_floor = feet.z + k_arm_pose_z_margin_mm;
+    Length const z_ceiling = feet.z + suitHeightMm(state.suit_type) - k_arm_pose_z_margin_mm;
 
     auto const body_point = [&](Vec3<double> const& fraction) {
         return root + segment_length * (arm_right * fraction.x + arm_forward * fraction.y +
@@ -132,6 +173,7 @@ namespace detail {
     };
     Vec3<Length> const idle_hand = body_point(k_arm_hand_idle_fraction);
     Vec3<Length> const windup_hand = body_point(k_arm_hand_windup_fraction);
+    Vec3<Length> const throw_arc_apex = body_point(k_arm_throw_arc_apex_fraction);
     Vec3<Length> const release_hand = throwOrigin(state, aim_dir);
 
     ArmMotion const motion = armMotion(state);
@@ -143,9 +185,14 @@ namespace detail {
         case ArmPhase::k_windup:
             hand = idle_hand + (windup_hand - idle_hand) * detail::armSmoothstep(motion.progress);
             break;
-        case ArmPhase::k_throw:
-            hand = windup_hand + (release_hand - windup_hand) * motion.progress;
+        case ArmPhase::k_throw: {
+            double const p = motion.progress;
+            double const w0 = (1.0 - p) * (1.0 - p);
+            double const w1 = 2.0 * (1.0 - p) * p;
+            double const w2 = p * p;
+            hand = windup_hand * w0 + throw_arc_apex * w1 + release_hand * w2;
             break;
+        }
         case ArmPhase::k_return:
             hand =
                 release_hand + (idle_hand - release_hand) * detail::armSmoothstep(motion.progress);
