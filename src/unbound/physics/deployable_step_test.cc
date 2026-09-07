@@ -499,6 +499,64 @@ TEST(StepMineTest, ArmsPartwayThroughAMultiTickApproachAndNeverDetonatesWhileClo
     EXPECT_TRUE(mine.mine_armed) << "well inside the arm radius by the end of the approach";
 }
 
+// 2026-09-07 developer playtest: "mines go into the placer's team, not triggering on any
+// teammate; ... trigger on self when placing next to oneself -- both are circumvented by the
+// friend-or-foe mechanism". The placer standing directly on their own mine never arms, contacts
+// or detonates it, on the arming tick or any later one.
+TEST(StepMineTest, PlacerStandingOnTheirOwnMineNeverDetonatesIt) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    mine.team_id = 0;
+    std::vector<PlayerState> const placer = {makeAgentAt(0.0)};  // agent_id 1, right on the mine
+    MineTick const tick = stepMine(mine, placer, k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_armed);
+}
+
+// The same scene with a teammate (same numbered team, different agent) standing on the mine:
+// still no trigger.
+TEST(StepMineTest, TeammateStandingOnThePlacersMineNeverDetonatesIt) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    mine.team_id = 7;
+    PlayerState teammate = makeAgentAt(0.0);
+    teammate.agent_id = 2;
+    teammate.team_id = 7;
+    MineTick const tick = stepMine(mine, {teammate}, k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_armed);
+}
+
+// An enemy (different owner, no teams numbered) standing on the same mine detonates it exactly
+// like the pre-existing ContactDetonatesEvenOnTheArmingTick case.
+TEST(StepMineTest, AnEnemyStandingOnThePlacersMineDetonatesIt) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    PlayerState enemy = makeAgentAt(0.0);
+    enemy.agent_id = 2;
+    MineTick const tick = stepMine(mine, {enemy}, k_physics_tick_ns * ns);
+    EXPECT_TRUE(tick.detonate);
+}
+
+// An enemy on the placer's own numbered team's mine (different numbered team) also detonates it,
+// while a friendly agent standing right beside the enemy is not what arms it -- only the enemy's
+// own distance is ever considered.
+TEST(StepMineTest, ArmsFromTheNearestEnemyOnlyIgnoringACloserTeammate) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    mine.team_id = 7;
+    PlayerState teammate = makeAgentAt(0.0);  // standing right on it, but on the placer's team
+    teammate.agent_id = 2;
+    teammate.team_id = 7;
+    PlayerState enemy = makeAgentAt(3000.0);  // within the arm radius, not in contact
+    enemy.agent_id = 3;
+    enemy.team_id = 8;
+    MineTick const tick = stepMine(mine, {teammate, enemy}, k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_TRUE(tick.next.mine_armed);
+    EXPECT_EQ(tick.next.mine_nearest_mm, 3000);
+}
+
 // --- hostileToDeployable ---
 
 TEST(HostileToDeployableTest, DifferentNumberedTeamsAreHostile) {
@@ -531,6 +589,41 @@ TEST(HostileToDeployableTest, FfaSameOwnerIsNotHostile) {
     DeployableState d;
     d.owner = 5;
     EXPECT_FALSE(hostileToDeployable(p, d));
+}
+
+// The PlayerState overload applies the identical owner/team rule.
+TEST(HostileToDeployableTest, AgentOverloadDifferentNumberedTeamsAreHostile) {
+    PlayerState agent;
+    agent.team_id = 1;
+    DeployableState d;
+    d.team_id = 2;
+    EXPECT_TRUE(hostileToDeployable(agent, d));
+}
+
+TEST(HostileToDeployableTest, AgentOverloadSameNumberedTeamIsNotHostile) {
+    PlayerState agent;
+    agent.agent_id = 9;
+    agent.team_id = 1;
+    DeployableState d;
+    d.owner = 1;
+    d.team_id = 1;
+    EXPECT_FALSE(hostileToDeployable(agent, d));
+}
+
+TEST(HostileToDeployableTest, AgentOverloadFfaDifferentOwnerIsHostile) {
+    PlayerState agent;
+    agent.agent_id = 5;
+    DeployableState d;
+    d.owner = 6;
+    EXPECT_TRUE(hostileToDeployable(agent, d));
+}
+
+TEST(HostileToDeployableTest, AgentOverloadFfaSameOwnerIsNotHostile) {
+    PlayerState agent;
+    agent.agent_id = 5;
+    DeployableState d;
+    d.owner = 5;
+    EXPECT_FALSE(hostileToDeployable(agent, d));
 }
 
 // --- protectorAimDirection ---
