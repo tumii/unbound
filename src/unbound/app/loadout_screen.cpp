@@ -177,12 +177,13 @@ bool drawGrenadePayloadCombo(GrenadePayload* payload) {
     return changed;
 }
 
-// The arm's item combo: "Grenade" (always selectable) and "Protector" (CSV: heavy-only, at
-// least k_protector_min_grenade_slots grenade slots -- selectable and labelled plain "Protector"
-// on a suit that qualifies, disabled and labelled "Protector (heavy)" otherwise).
+// The arm's item combo: "Grenade" (always selectable), "Protector" (CSV: heavy-only, at least
+// k_protector_min_grenade_slots grenade slots -- selectable and labelled plain "Protector" on a
+// suit that qualifies, disabled and labelled "Protector (heavy)" otherwise), "Weapon" and
+// "Grapple" (PLAN-arm-alternatives: always selectable, no suit restriction).
 bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
-    static constexpr std::array<ArmItem, 2> k_arm_item_options = {ArmItem::k_grenade,
-                                                                  ArmItem::k_protector_turret};
+    static constexpr std::array<ArmItem, 4> k_arm_item_options = {
+        ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple};
     bool const protector_available = grenadeCountForSuit(suit) >= k_protector_min_grenade_slots;
     bool changed = false;
     ImGui::PushID("arm");
@@ -264,19 +265,27 @@ void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_selec
                                    &row.loadout.weapons[static_cast<std::size_t>(slot)]);
     }
     // The grenade combos likewise start their own line rather than risk being the pair that
-    // overflows the last weapon-slot line. The arm combo comes first: switching to the protector
-    // makes the chassis/payload combos moot (a placed deployable, not a thrown grenade), so they
+    // overflows the last weapon-slot line. The arm combo comes first: switching away from the
+    // plain grenade (protector, weapon, grapple) makes the chassis/payload combos moot, so they
     // are disabled rather than hidden -- the row keeps its own last-chosen chassis/payload ready
-    // for when the arm switches back.
+    // for when the arm switches back. PLAN-arm-alternatives: when the arm is a weapon slot, a
+    // weapon combo follows the arm combo on the same line (weaponOptionsForSlot(suit, k_arm) --
+    // the railgun plus any sidearm/small weapon).
     ImGui::NewLine();
     ImGui::TextUnformatted("arm");
     ImGui::SameLine();
     changed |= drawArmItemCombo(row.loadout.suit, &row.loadout.arm_item);
-    bool const arm_places = row.loadout.arm_item == ArmItem::k_protector_turret;
+    if (row.loadout.arm_item == ArmItem::k_weapon) {
+        ImGui::SameLine();
+        changed |=
+            drawWeaponCombo("arm_weapon", row.loadout.suit, InventorySlot::k_arm,
+                            &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
+    }
+    bool const arm_is_grenade = row.loadout.arm_item == ArmItem::k_grenade;
     ImGui::SameLine();
     ImGui::TextUnformatted("grenade");
     ImGui::SameLine();
-    ImGui::BeginDisabled(arm_places);
+    ImGui::BeginDisabled(!arm_is_grenade);
     changed |= drawGrenadeChassisCombo(&row.loadout.grenade.chassis);
     ImGui::SameLine();
     changed |= drawGrenadePayloadCombo(&row.loadout.grenade.payload);
