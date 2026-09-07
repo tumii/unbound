@@ -347,6 +347,42 @@ int main(int argc, char** argv) {
     world.constraint = unbound::freeHeading();
     world.agents.push_back(initial_state);
 
+    // --deployables: a fixed protector + mine near the agent's own spawn point, purely for
+    // visual reference (never stepped through stepWorld, since scene_viewer's own agent never
+    // places anything) -- see PLAN-deployables' Scene viewer section for the exact offsets/aim.
+    std::vector<unbound::DeployableState> scene_deployables;
+    if (script.deployables) {
+        unbound::DeployableState protector;
+        protector.id = 1;
+        protector.owner = initial_state.agent_id;
+        protector.kind = unbound::DeployableKind::k_protector_turret;
+        protector.center = unbound::Vec3Point<unbound::ExactLength>{
+            initial_state.position.x + unbound::exactLengthFromMm(3000),
+            initial_state.position.y + unbound::exactLengthFromMm(-1500), initial_state.position.z};
+        protector.half_extents =
+            unbound::deployableHalfExtents(unbound::DeployableKind::k_protector_turret);
+        protector.hitpoints = unbound::k_protector_hitpoints;
+        protector.hitpoints_max = unbound::k_protector_hitpoints;
+        protector.shield = unbound::k_protector_shield;
+        protector.shield_max = unbound::k_protector_shield;
+        protector.aim_yaw = unbound::yawToQuantum(30.0 * std::numbers::pi / 180.0);
+        protector.aim_pitch = unbound::pitchToQuantum(20.0 * std::numbers::pi / 180.0);
+        scene_deployables.push_back(protector);
+
+        unbound::DeployableState mine;
+        mine.id = 2;
+        mine.owner = initial_state.agent_id;
+        mine.kind = unbound::DeployableKind::k_mine;
+        mine.center = unbound::Vec3Point<unbound::ExactLength>{
+            initial_state.position.x + unbound::exactLengthFromMm(2000),
+            initial_state.position.y + unbound::exactLengthFromMm(1500),
+            initial_state.position.z + unbound::exactLengthFromMm(50)};
+        mine.half_extents = unbound::deployableHalfExtents(unbound::DeployableKind::k_mine);
+        mine.hitpoints = unbound::k_mine_hitpoints;
+        mine.hitpoints_max = unbound::k_mine_hitpoints;
+        scene_deployables.push_back(mine);
+    }
+
     unbound::OverviewTerrain const overview_terrain = unbound::buildOverviewTerrain(
         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
     unbound::HudWeaponKeyLabels const weapon_key_labels = unbound::app::hudWeaponKeyLabels(config);
@@ -457,6 +493,7 @@ int main(int argc, char** argv) {
         scene_input.ego_name = "scene_viewer";
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
+        scene_input.deployables = scene_deployables;
         scene_input.agent_frac = 1.0;
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
