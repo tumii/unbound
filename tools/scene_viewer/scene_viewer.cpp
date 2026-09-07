@@ -113,14 +113,20 @@ constexpr double k_scripted_ping_ms = 25.0;
 // its first-run player-uid mint -- pass `UNBOUND_CONFIG_DIR` to a scratch
 // directory to avoid touching a real one. `--weapons`, when given, replaces the
 // weapons array afterward (already validated against the suit by
-// `parseSceneArgs`).
+// `parseSceneArgs`); `--arm-item` (PLAN-arm-alternatives) then replaces
+// `arm_item` the same way, and `sanitizeLoadout` repairs the result -- so
+// `--arm-item weapon` alone (no explicit railgun/pistol/... token in the sixth
+// `--weapons` slot, or no `--weapons` at all) still spawns with the railgun in
+// the arm slot, and `--arm-item grenade|protector|grapple` clears any weapon
+// `--loadout`'s own saved config had left there.
 [[nodiscard]] unbound::Loadout resolveLoadout(SceneScript const& script,
                                               unbound::GameConfig const& config) {
     unbound::Loadout loadout = script.loadout_index == 0
                                    ? unbound::defaultLoadout(script.suit)
                                    : unbound::app::loadoutFromConfig(config, script.loadout_index);
     if (script.weapons.has_value()) loadout.weapons = *script.weapons;
-    return loadout;
+    loadout.arm_item = script.arm_item;
+    return unbound::sanitizeLoadout(loadout);
 }
 
 // The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD, as
@@ -388,6 +394,25 @@ int main(int argc, char** argv) {
         mine.hitpoints = unbound::k_mine_hitpoints;
         mine.hitpoints_max = unbound::k_mine_hitpoints;
         scene_deployables.push_back(mine);
+    }
+
+    // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn
+    // (world +x from it -- the agent's own default view_yaw 0 facing, unless a scripted `look`
+    // action turns it), resting on the ground the same way `placeSpawnHeight` grounded the agent
+    // itself. A genuine `map.structures` entry (not a deployable), so it is a real solid the sim's
+    // own collision/grapple-cast kernel sees, e.g. for a grapple scene's aim target.
+    if (script.box_ahead_mm.has_value()) {
+        unbound::StructurePrimitive box;
+        box.kind = unbound::StructureKind::k_box;
+        box.center_x_mm = static_cast<double>(unbound::toMillimeters(initial_state.position.x)) +
+                          *script.box_ahead_mm;
+        box.center_y_mm = static_cast<double>(unbound::toMillimeters(initial_state.position.y));
+        box.half_x_mm = 1000.0;
+        box.half_y_mm = 1000.0;
+        box.half_z_mm = 1000.0;
+        box.center_z_mm =
+            static_cast<double>(unbound::toMillimeters(initial_state.position.z)) + box.half_z_mm;
+        map.structures.push_back(box);
     }
 
     unbound::OverviewTerrain const overview_terrain = unbound::buildOverviewTerrain(
