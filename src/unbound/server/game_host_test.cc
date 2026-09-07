@@ -1078,8 +1078,9 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
 
     Loadout custom;
     custom.suit = SuitType::k_medium;
-    custom.weapons = {WeaponType::k_melee, WeaponType::k_thumper, WeaponType::k_chaingun_s,
-                      WeaponType::k_grenade_launcher_m, WeaponType::k_none};
+    custom.weapons = {WeaponType::k_melee,      WeaponType::k_thumper,
+                      WeaponType::k_chaingun_s, WeaponType::k_grenade_launcher_m,
+                      WeaponType::k_none,       WeaponType::k_none};
     ASSERT_TRUE(validateLoadout(custom));
 
     std::uint64_t const my_id = handshakeWithLoadout(host, link, custom);

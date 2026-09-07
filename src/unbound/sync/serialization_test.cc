@@ -989,11 +989,11 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // PLAN-deployables: DeployableKind and the mine/protector per-kind fields,
 // WorldState::next_deployable_id, wire format v18. Bumped to v19 (2026-09-07 developer playtest)
 // for DeployableState::aim_yaw_rate, the protector's turn-rate-limited yaw's own carried rate.
+// Bumped to v20 (PLAN-arm-alternatives) for the sixth (arm) inventory slot and
+// PlayerState::grapple_anchor/grapple_remaining_ns.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, SnapshotFormatVersionIsNineteen) {
-    EXPECT_EQ(k_snapshot_format_version, 19);
-}
+TEST(SerializationTest, SnapshotFormatVersionIsTwenty) { EXPECT_EQ(k_snapshot_format_version, 20); }
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
     WorldState world = makeVariedWorld();
