@@ -1,11 +1,60 @@
 #include "src/unbound/physics/deployable_step.hpp"
 
 #include <algorithm>
+#include <cmath>
 
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/world/jet_clearance.hpp"
 
 namespace unbound {
+
+namespace {
+
+// Runtime SuitType -> the suit's collision shape, the same "dispatch at call sites" local
+// duplicate physics_world.cpp/projectile.cpp each already carry (see world_step.cpp's own
+// comment on the pattern) -- kept file-local rather than exported since nothing else needs it.
+Capsule collisionVolumeForSuitType(SuitType suit_type) {
+    switch (suit_type) {
+        case SuitType::k_light:
+            return LightSuit::collisionVolume();
+        case SuitType::k_medium:
+            return MediumSuit::collisionVolume();
+        case SuitType::k_heavy:
+            return HeavySuit::collisionVolume();
+    }
+    return LightSuit::collisionVolume();
+}
+
+Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
+
+Vec3Point<ExactLength> toExactPointMm(double x_mm, double y_mm, double z_mm) {
+    return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                  exactLengthFromMm(std::llround(y_mm)),
+                                  exactLengthFromMm(std::llround(z_mm))};
+}
+
+// The distance from `point` to the capsule axis segment `bottom` -> `top` -- the same clamped-
+// projection `sphereCapsuleOverlap` (collision.cpp) computes internally to find its own closest
+// point on the axis, duplicated here since that function only reports overlap/penetration, never
+// a bare distance.
+Length distanceToCapsuleAxis(Vec3<Length> const& point, Vec3<Length> const& bottom,
+                             Vec3<Length> const& top) {
+    Vec3<Length> const axis = top - bottom;
+    auto const axis_len_sq = dot(axis, axis);
+    double t = axis_len_sq > 1e-9 * (mm * mm)
+                   ? (dot(point - bottom, axis) / axis_len_sq).numerical_value_in(mp_units::one)
+                   : 0.0;
+    t = std::clamp(t, 0.0, 1.0);
+    Vec3<Length> const closest = bottom + axis * t;
+    return magnitude(point - closest);
+}
+
+}  // namespace
 
 std::vector<StructurePrimitive> worldSolids(GameMap const& map,
                                             std::vector<DeployableState> const& deployables) {
@@ -58,6 +107,283 @@ DeployableState stepDeployableShield(DeployableState const& deployable, TickPoin
     DeployableState out = deployable;
     out.shield = static_cast<std::int32_t>(new_shield_hp);
     return out;
+}
+
+Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, PlayerInputState const& input,
+                                       GameMap const& map, DeployableKind kind) {
+    double const feet_x = static_cast<double>(toMillimeters(placer.position.x));
+    double const feet_y = static_cast<double>(toMillimeters(placer.position.y));
+    double const feet_z = static_cast<double>(toMillimeters(placer.position.z));
+    // The capsule centre's x/y equal the feet's (only z is offset by half the suit height), so
+    // the horizontal aim below needs no z term at all -- only the ground probe (which starts
+    // from the feet, not the capsule centre) reads feet_z directly.
+    double const aim_x = static_cast<double>(toMillimeters(input.aim_target.x)) - feet_x;
+    double const aim_y = static_cast<double>(toMillimeters(input.aim_target.y)) - feet_y;
+    double const horizontal_len = std::sqrt(aim_x * aim_x + aim_y * aim_y);
+
+    double dir_x;
+    double dir_y;
+    if (horizontal_len < 1.0) {
+        double const heading = yawFromQuantum(input.view_yaw);
+        dir_x = std::cos(heading);
+        dir_y = std::sin(heading);
+    } else {
+        dir_x = aim_x / horizontal_len;
+        dir_y = aim_y / horizontal_len;
+    }
+
+    Vec3<ExactLength> const half_extents = deployableHalfExtents(kind);
+    double const reach_min = toMillimetersF64(suitRadiusMm(placer.suit_type)) +
+                             static_cast<double>(toMillimeters(half_extents.x)) +
+                             k_deploy_clearance_mm;
+    double const reach = std::clamp(horizontal_len, reach_min, k_deploy_reach_max_mm);
+
+    double const spot_x = feet_x + dir_x * reach;
+    double const spot_y = feet_y + dir_y * reach;
+
+    Vec3<double> const probe_start{spot_x, spot_y, feet_z + k_deploy_probe_up_mm};
+    Vec3<double> const probe_dir{0.0, 0.0, -1.0};
+    ClearanceHit const hit = clearanceAlong(map, probe_start, probe_dir, k_deploy_probe_range_mm,
+                                            k_deploy_probe_step_mm, 0.0);
+    double const ground_z =
+        (hit.hit && hit.distance_mm > 0.0) ? probe_start.z - hit.distance_mm : feet_z;
+
+    double const half_height_mm = static_cast<double>(toMillimeters(half_extents.z));
+    return toExactPointMm(spot_x, spot_y, ground_z + half_height_mm);
+}
+
+DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
+                                 PlayerInputState const& input, Vec3Point<ExactLength> center,
+                                 std::uint64_t id) {
+    DeployableState d;
+    d.id = id;
+    d.owner = placer.agent_id;
+    d.team_id = placer.team_id;
+    d.center = center;
+    d.half_extents = deployableHalfExtents(kind);
+    d.yaw = input.view_yaw;
+    d.kind = kind;
+    d.aim_yaw = input.view_yaw;
+    d.aim_pitch = 0;
+
+    switch (kind) {
+        case DeployableKind::k_mine: {
+            d.hitpoints = k_mine_hitpoints;
+            d.hitpoints_max = k_mine_hitpoints;
+            d.shield = 0;
+            d.shield_max = 0;
+            d.payload = placer.grenade.payload;
+            std::uint8_t damage_percent = weaponSpec(WeaponType::k_arm_throw).damage_percent;
+            if (placer.grenade.payload == GrenadePayload::k_kinetic) {
+                damage_percent = static_cast<std::uint8_t>(damage_percent / 2);
+            }
+            d.damage_percent = damage_percent;
+            d.lifetime_remaining_ns = chassisProperties(GrenadeChassis::k_mine).lifetime;
+            break;
+        }
+        case DeployableKind::k_protector_turret: {
+            d.hitpoints = k_protector_hitpoints;
+            d.hitpoints_max = k_protector_hitpoints;
+            d.shield = k_protector_shield;
+            d.shield_max = k_protector_shield;
+            d.lifetime_remaining_ns = 0 * ns;
+            break;
+        }
+        case DeployableKind::k_box:
+            break;
+    }
+    return d;
+}
+
+DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint64_t id) {
+    DeployableState d;
+    d.id = id;
+    d.owner = projectile.owner;
+    d.team_id = projectile.owner_team;
+    d.center = projectile.position;
+    d.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    d.yaw = 0;
+    d.kind = DeployableKind::k_mine;
+    d.hitpoints = k_mine_hitpoints;
+    d.hitpoints_max = k_mine_hitpoints;
+    d.shield = 0;
+    d.shield_max = 0;
+    d.payload = projectile.payload;
+    d.damage_percent = projectile.damage_percent;
+    d.lifetime_remaining_ns = chassisProperties(GrenadeChassis::k_mine).lifetime;
+    return d;
+}
+
+MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents,
+                  NanosecondI64 dt) {
+    DeployableState next = mine;
+    next.lifetime_remaining_ns = std::max<NanosecondI64>(0 * ns, mine.lifetime_remaining_ns - dt);
+    bool const lifetime_detonate = next.lifetime_remaining_ns <= 0 * ns;
+
+    if (agents.empty()) {
+        next.mine_armed = false;
+        return {next, lifetime_detonate};
+    }
+
+    Vec3<Length> const mine_center = toLengthVec(mine.center);
+    std::int32_t nearest_mm = 0;
+    bool contact = false;
+    bool have_agent = false;
+    for (PlayerState const& agent : agents) {
+        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        Vec3<Length> const feet = toLengthVec(agent.position);
+        Vec3<Length> const center =
+            feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+        Vec3<Length> bottom;
+        Vec3<Length> top;
+        capsuleAxisEndpoints(center, volume, bottom, top);
+        Length const dist = distanceToCapsuleAxis(mine_center, bottom, top);
+        std::int32_t const dist_mm =
+            static_cast<std::int32_t>(std::llround(dist.numerical_value_in(mm)));
+        if (!have_agent || dist_mm < nearest_mm) {
+            have_agent = true;
+            nearest_mm = dist_mm;
+            double const contact_threshold_mm = toMillimetersF64(suitRadiusMm(agent.suit_type)) +
+                                                toMillimetersF64(k_mine_radius_mm);
+            contact = static_cast<double>(dist_mm) <= contact_threshold_mm;
+        }
+    }
+
+    if (lifetime_detonate) {
+        next.mine_nearest_mm = nearest_mm;
+        return {next, true};
+    }
+    if (contact) {
+        next.mine_nearest_mm = nearest_mm;
+        return {next, true};
+    }
+    if (mine.mine_armed && nearest_mm > mine.mine_nearest_mm) {
+        next.mine_nearest_mm = nearest_mm;
+        return {next, true};
+    }
+
+    double const blast_radius_mm = toMillimetersF64(
+        yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm);
+    double const arm_radius_mm = blast_radius_mm * k_mine_arm_fraction_percent / 100.0;
+    bool const armed_candidate =
+        mine.mine_armed || static_cast<double>(nearest_mm) <= arm_radius_mm;
+    next.mine_armed = armed_candidate && static_cast<double>(nearest_mm) <= blast_radius_mm;
+    next.mine_nearest_mm = nearest_mm;
+    return {next, false};
+}
+
+Vec3<double> protectorAimDirection(Vec3<double> const& origin, Vec3<double> const& target_pos,
+                                   Vec3<double> const& target_vel, double round_speed) {
+    Vec3<double> const r = target_pos - origin;
+    Vec3<double> const& v = target_vel;
+    double const a = dot(v, v) - round_speed * round_speed;
+    double const b = 2.0 * dot(r, v);
+    double const c = dot(r, r);
+
+    double t = 0.0;
+    if (std::abs(a) < 1e-9) {
+        if (std::abs(b) > 1e-9) {
+            double const candidate = -c / b;
+            t = candidate > 0.0 ? candidate : 0.0;
+        }
+    } else {
+        double const discriminant = b * b - 4.0 * a * c;
+        if (discriminant >= 0.0) {
+            double const sqrt_disc = std::sqrt(discriminant);
+            double const t1 = (-b - sqrt_disc) / (2.0 * a);
+            double const t2 = (-b + sqrt_disc) / (2.0 * a);
+            double best = -1.0;
+            if (t1 > 0.0) best = t1;
+            if (t2 > 0.0 && (best < 0.0 || t2 < best)) best = t2;
+            t = best > 0.0 ? best : 0.0;
+        }
+    }
+
+    Vec3<double> const aim_at = r + v * t;
+    double const len = std::sqrt(dot(aim_at, aim_at));
+    if (len < 1e-9) return {1.0, 0.0, 0.0};
+    return aim_at * (1.0 / len);
+}
+
+ProtectorTick stepProtector(DeployableState const& turret,
+                            std::vector<ProjectileState> const& projectiles, TickPoint now,
+                            NanosecondI64 dt) {
+    DeployableState next = turret;
+    next.fire_cooldown_remaining_ns =
+        std::max<NanosecondI64>(0 * ns, turret.fire_cooldown_remaining_ns - dt);
+
+    Vec3<double> const center{static_cast<double>(toMillimeters(turret.center.x)),
+                              static_cast<double>(toMillimeters(turret.center.y)),
+                              static_cast<double>(toMillimeters(turret.center.z))};
+    double const track_radius_mm = toMillimetersF64(k_protector_track_radius_mm);
+    double const track_radius_sq = track_radius_mm * track_radius_mm;
+
+    std::size_t best_index = projectiles.size();
+    double best_dist_sq = 0.0;
+    for (std::size_t i = 0; i < projectiles.size(); ++i) {
+        ProjectileState const& p = projectiles[i];
+        if (isSmall(p.kind)) continue;
+        if (p.should_despawn) continue;
+        if (p.motion != ProjectileMotion::k_free) continue;
+        if (!hostileToDeployable(p, turret)) continue;
+
+        Vec3<double> const p_pos{static_cast<double>(toMillimeters(p.position.x)),
+                                 static_cast<double>(toMillimeters(p.position.y)),
+                                 static_cast<double>(toMillimeters(p.position.z))};
+        Vec3<double> const delta = p_pos - center;
+        double const dist_sq = dot(delta, delta);
+        if (dist_sq > track_radius_sq) continue;
+
+        if (best_index == projectiles.size() || dist_sq < best_dist_sq) {
+            best_index = i;
+            best_dist_sq = dist_sq;
+        }
+    }
+
+    std::optional<ProjectileState> round;
+    if (best_index != projectiles.size()) {
+        ProjectileState const& target = projectiles[best_index];
+        Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.position.x)),
+                                      static_cast<double>(toMillimeters(target.position.y)),
+                                      static_cast<double>(toMillimeters(target.position.z))};
+        Vec3<double> const target_vel{
+            static_cast<double>(target.velocity.x.numerical_value_in(mm / s)),
+            static_cast<double>(target.velocity.y.numerical_value_in(mm / s)),
+            static_cast<double>(target.velocity.z.numerical_value_in(mm / s))};
+        WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
+        Vec3<double> const dir =
+            protectorAimDirection(center, target_pos, target_vel, spec.launch_speed_mm_per_second);
+
+        next.aim_yaw = yawToQuantum(std::atan2(dir.y, dir.x));
+        next.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
+
+        if (next.fire_cooldown_remaining_ns <= 0 * ns) {
+            double const muzzle_mm = toMillimetersF64(k_protector_muzzle_mm);
+            ProjectileState fired;
+            fired.id = deployableProjectileId(turret.id, turret.rounds_fired);
+            fired.owner = turret.owner;
+            fired.owner_team = turret.team_id;
+            fired.spawn_timestamp = now;
+            fired.position =
+                toExactPointMm(center.x + dir.x * muzzle_mm, center.y + dir.y * muzzle_mm,
+                               center.z + dir.z * muzzle_mm);
+            fired.prev_position = fired.position;
+            Vec3<double> const velocity_mm_s = dir * spec.launch_speed_mm_per_second;
+            fired.velocity = Vec3<ExactSpeed>{
+                static_cast<Millimeters>(std::llround(velocity_mm_s.x)) * (mm / s),
+                static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
+                static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
+            fired.kind = ProjectileKind::k_chaingun_round;
+            fired.weapon = WeaponType::k_chaingun_s;
+            fired.damage_percent = spec.damage_percent;
+            round = fired;
+
+            next.rounds_fired = turret.rounds_fired + 1;
+            next.fire_cooldown_remaining_ns = spec.fire_cooldown;
+        }
+    }
+
+    return {next, round};
 }
 
 }  // namespace unbound
