@@ -489,6 +489,17 @@ void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis
     addDraw(&m_opaque, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color);
 }
 
+void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis,
+                                                    double radius_mm, double half_length_mm,
+                                                    SDL_FColor const& color) {
+    if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
+    double const axis_len = std::sqrt(dot(axis, axis));
+    if (axis_len < 0.999 || axis_len > 1.001) return;
+    OrientedCylinderMatrices const matrices =
+        orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
+    addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, color);
+}
+
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
     if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty()) return;
 
