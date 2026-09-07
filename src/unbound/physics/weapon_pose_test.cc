@@ -767,7 +767,12 @@ TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoBoxesAtPlu
     }
 }
 
-TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreAtUp30Forward80) {
+// The ring radius (how far "up" this barrel sits) is a tunable silhouette value
+// (weapon_shape.hpp's k_chaingun_s_parts, grown by PLAN-protector-arm-mines-findings' chaingun
+// barrel-size fix) -- pin the relation the design needs (a barrel directly above center, at the
+// cluster's own forward offset, standing proud of the envelope's own center) rather than that
+// exact figure.
+TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtForward80) {
     WeaponBoxPose const envelope = identityEnvelope(WeaponType::k_chaingun_s);
 
     std::vector<Vec3<Length>> const centers =
@@ -775,8 +780,7 @@ TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreAtUp30Forward80) {
 
     bool found = false;
     for (Vec3<Length> const& c : centers) {
-        if (std::abs(c.x.numerical_value_in(mm)) < 1e-6 &&
-            std::abs(c.y.numerical_value_in(mm) - 30.0) < 1e-6 &&
+        if (std::abs(c.x.numerical_value_in(mm)) < 1e-6 && c.y.numerical_value_in(mm) > 0.0 &&
             std::abs(c.z.numerical_value_in(mm) - 80.0) < 1e-6) {
             found = true;
             break;
