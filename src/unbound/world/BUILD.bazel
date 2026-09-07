@@ -10,6 +10,7 @@ cc_library(
     hdrs = [
         "layer_style.hpp",
         "map_data.hpp",
+        "play_bounds.hpp",
         "region.hpp",
         "spawn_zone.hpp",
         "structure_primitive.hpp",

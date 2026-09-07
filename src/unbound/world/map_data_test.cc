@@ -144,6 +144,65 @@ TEST(MapDataTest, RoundTripPreservesPerLayerStyle) {
     EXPECT_TRUE(loaded.layers[1].style == LayerStyle{});
 }
 
+TEST(PlayBoundsTest, BoundsContainInsideAndEdgesAndOutside) {
+    PlayBoundsMm const bounds{-1000.0, 1000.0, -500.0, 500.0};
+    EXPECT_TRUE(boundsContain(bounds, 0.0, 0.0));
+    EXPECT_TRUE(boundsContain(bounds, -1000.0, 0.0));
+    EXPECT_TRUE(boundsContain(bounds, 1000.0, 0.0));
+    EXPECT_TRUE(boundsContain(bounds, 0.0, -500.0));
+    EXPECT_TRUE(boundsContain(bounds, 0.0, 500.0));
+    EXPECT_FALSE(boundsContain(bounds, -1000.1, 0.0));
+    EXPECT_FALSE(boundsContain(bounds, 1000.1, 0.0));
+    EXPECT_FALSE(boundsContain(bounds, 0.0, -500.1));
+    EXPECT_FALSE(boundsContain(bounds, 0.0, 500.1));
+}
+
+TEST(EffectivePlayBoundsTest, AbsentBoundsIsTheMapExtent) {
+    GameMap map = makeMap();
+    map.width_m = 100.0;
+    map.depth_m = 40.0;
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    EXPECT_DOUBLE_EQ(bounds.min_x_mm, -50000.0);
+    EXPECT_DOUBLE_EQ(bounds.max_x_mm, 50000.0);
+    EXPECT_DOUBLE_EQ(bounds.min_y_mm, -20000.0);
+    EXPECT_DOUBLE_EQ(bounds.max_y_mm, 20000.0);
+}
+
+TEST(EffectivePlayBoundsTest, SetBoundsReturnedVerbatim) {
+    GameMap map = makeMap();
+    map.play_bounds = PlayBoundsMm{-10000.0, 20000.0, -5000.0, 5000.0};
+    EXPECT_EQ(effectivePlayBounds(map), *map.play_bounds);
+}
+
+TEST(EffectivePlayBoundsTest, DefaultGameMapIsAllZeros) {
+    GameMap const map;
+    EXPECT_EQ(effectivePlayBounds(map), (PlayBoundsMm{0.0, 0.0, 0.0, 0.0}));
+}
+
+TEST(MapDataTest, RoundTripAbsentPlayBoundsAndDefaultStyle) {
+    GameMap const map = makeMap();
+    std::string const path = tempPath("no_play_bounds.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    EXPECT_FALSE(loaded.play_bounds.has_value());
+    EXPECT_TRUE(loaded.bounds_style == BoundsStyle{});
+}
+
+TEST(MapDataTest, RoundTripPreservesPlayBoundsAndStyle) {
+    GameMap map = makeMap();
+    map.play_bounds = PlayBoundsMm{-15000.0, 15000.0, -8000.0, 8000.0};
+    map.bounds_style.color = LayerRgba{0.2f, 0.9f, 1.0f, 0.8f};
+    map.bounds_style.grid_spacing_mm = 2000.0;
+
+    std::string const path = tempPath("play_bounds.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    ASSERT_TRUE(loaded.play_bounds.has_value());
+    EXPECT_EQ(*loaded.play_bounds, *map.play_bounds);
+    EXPECT_EQ(loaded.bounds_style, map.bounds_style);
+}
+
 TEST(MapDataTest, RoundTripWithNoStructures) {
     GameMap const map = makeMap();
     std::string const path = tempPath("empty_structures.fpsmap");
