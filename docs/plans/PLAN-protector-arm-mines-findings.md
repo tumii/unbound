@@ -1,6 +1,6 @@
 # PLAN-protector-arm-mines-findings: developer findings 2026-09-07 (second round)
 
-Status: in progress (phase 1 coder live alongside PLAN-arm-alternatives; phase 2 waits for both merges)
+Status: in progress (phase 1 landed; phase 2 coder live since the PLAN-arm-alternatives merge `9a70d34`, with the railgun tracer as item 0)
 Backlog source: developer chat 2026-09-07 (verbatim below); the orchestrator wrote this file, the design is the developer's.
 
 Phase 1 (parallel with PLAN-arm-alternatives, disjoint files): findings 1, 2, 3, 7.

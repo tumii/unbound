@@ -614,6 +614,37 @@ history of `docs/plans/PLAN-keymapping.md`)
   grenades_ready)` is the melee-throws-grenade fix. Loadout capacity is one
   ladder sidearm ≤ small ≤ medium ≤ large. Wire: new `ProjectileState`/
   `PlayerState`/`Explosion`/`SpawnRequestData` fields with range checks.
+- **Arm alternatives: the arm as a weapon slot (railgun) and the grappling-hook
+  dummy** (landed 2026-09-07 `9a70d34`; design in git history of
+  `docs/plans/PLAN-arm-alternatives.md`; PLAYTEST §BB). `ArmItem` gains
+  `k_weapon` and `k_grapple`; `InventorySlot::k_arm` is a sixth slot (capacity
+  small, every suit, occupied iff `arm_item == k_weapon`, never numbered nor the
+  spawn default); `WeaponType::k_railgun` (`WeaponSpec::arm_only`: fits only
+  the arm slot; any sidearm/small weapon fits it too). F / `bind_weapon_slot_arm`
+  select the arm slot with a weapon arm; the utility arm throws/places as
+  before; the grapple fires on F's release edge (`stepArm` needs a positive
+  charge before any launch — the zero-spin-up auto-launch found by the critic
+  is pinned). Railgun: `ProjectileKind::k_rail_slug`, 5000 m/s, 100 ms, no
+  gravity, `isSmall`, 1.5 s slot cooldown, pouch ammo 3/4/5 refilled one per
+  30 s, ≈ 250 hp per hit (kinetic + `flat_hit_damage` 180), cyan cylinder mock
+  above the right shoulder (`WeaponMount::k_right_shoulder`, mirror of the large
+  slot) and in the back stack at index 5 when holstered; the trail window is
+  1.5 s. Grapple dummy: `physics/grapple.hpp` `grappleCast` — a 50 mm sphere
+  swept 40 m in fixed ~1 m segments (range-independent precision) against
+  structures/deployables/agent capsules (terrain and regions ignored) —
+  `PlayerState::grapple_anchor`/`grapple_remaining_ns` (1 s) on the wire, a
+  pink cord hand→anchor in both backends, 3/4/5 shots, 30 s refill, 1.5 s
+  cooldown; no physics yet. Config `loadout_N_arm_weapon`, loadout screen arm
+  + arm-weapon combos, stats line, HUD arm row per item, `SpawnRequestData`
+  six weapons, wire format 22 (v20 arm fields + v21 `burst_remaining` in one
+  ordering). `EgoContext::arm_item` feeds the keymap. Scene viewer:
+  `--arm-item`, `--box <mm>` (a 2 m cube ahead as a target), scenes `arm_b..f`.
+  Critic 2026-09-07 (three rounds): everything shown and correct except the
+  railgun's shot itself, which is nearly invisible (dim dotted smudge, gone in
+  400 ms) — merged on the developer's word with the fix as phase 2's first
+  item; should-fix: the weapon body shares the team/effect cyan, the arm row
+  draws ammo pips and the reload sweep in two tints of one orange, the cord is
+  a 1–2 px hairline at 12 m.
 - **The arm slot** (landed 2026-09-03, unplaytested; design in git history of
   `docs/plans/PLAN-arm-weapon.md`): `WeaponType::k_arm_throw` / `ArmThrow`
   is a sixth weapon type that is never a hand weapon (`k_hand_weapon_count`

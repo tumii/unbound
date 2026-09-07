@@ -174,7 +174,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 - **Weapons-balance follow-ups** (PLAN-weapons-balance, landed `2f36e21`,
   design in the plan's git history): (a) flag drop on death / FLAG and BALL as
-  a HUD bar; (b) `emp` and `rubber` grenade payloads; (c) CLOSED 2026-09-07 — the protector turret and ground mine (PLAN-deployables); a sensor chassis is still open; (d) the arm as an equippable slot
+  a HUD bar; (b) `emp` and `rubber` grenade payloads; (c) CLOSED 2026-09-07 — the protector turret and ground mine (PLAN-deployables); a sensor chassis is still open; (d) CLOSED 2026-09-07 `9a70d34` (PLAN-arm-alternatives: the arm as a weapon slot, `bind_weapon_slot_arm` selects it);
   (`bind_weapon_slot_arm` is still a no-op); (e) CLOSED 2026-09-07 (mines detonate on damage);
   (f) the browser panel re-reading loadouts live. (g) Sidearm weapons now fit
   every non-melee slot (one capacity ladder) — a medium may carry three
@@ -535,6 +535,8 @@ follow-ups below remain.
 - **Asset meshes / skeletal animation** — capsules suffice until then.
 
 ## Rendering & visual effects (backlog, user-requested)
+
+- **Arm-alternatives leftovers** (art critic 2026-09-07, `/tmp/unbound_sv/arm-alt3/`): (a) the railgun's shot is nearly invisible — PLAN-protector-arm-mines-findings phase 2 item 0 (coder live; developer direction: trails seeded from the muzzle for every projectile, the rail shot as one cylinder muzzle→impact). (b) The railgun body is the same cyan as the team plate, the visor/hand emissive and the slug's effect colour; at nameplate height it reads as UI and would not survive a colour override. (c) The arm row draws the ammo pips and the 1.5 s reload sweep in two tints of the same orange — two quantities, one colour. (d) The grapple cord is a 1–2 px hairline at 12 m. (e) `arm_e_railgun_back_idle` cannot prove the holstered railgun sits on the back stack (index 5) rather than a side mount — the back camera shows the same face as third person.
 
 - **Deployables leftovers** (art critic 2026-09-07, `/tmp/unbound_sv/deploy2/`): (a) the protector's barrel reads as a nub/door handle at eye level (foreshortened at the scripted aim); a broadside read needs more length past the dome or muzzle articulation. (b) Deployables carry no team/faction colour — `deployableColor` is a grey→red hit-point ramp, so an enemy turret is the same blue-grey as a friendly suit at range and a damaged FRIENDLY turret turns red (the "red = enemy" override colour). (c) CLOSED 2026-09-07 — the protector's shell is a cylinder+sphere hugging tower and dome. (d) The one-pip arm row has the shape of a weapon ammo bar; mid-refill a half bar may read as "half a protector". (e) The checked-in `deployables.sh` scene puts the barrel behind the agent's held weapon — the side camera is the shot that shows it. (f) The chase camera clamps at 20 m so no viewer shot shows a deployable at 40 m+; playtest. (g) Mine: armed vs unarmed is invisible and it is exactly the colour of an in-flight grenade. (h) `loadout_stats.hpp`'s `\detail` still says `grenade_count is grenadeCountForSuit(suit)` and ignores `arm_item` (tester).
 
