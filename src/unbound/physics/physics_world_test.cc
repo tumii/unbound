@@ -4381,6 +4381,89 @@ TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) 
     EXPECT_LT(hitpoints_after_one_shot(1, 2, /*friendly_fire=*/false), 100);  // different teams
 }
 
+// A mine driven to 0 hitpoints by ordinary direct-hit damage (a chaingun round, exactly like the
+// plain-box case above) explodes with the grenade yield: an ExplosionEvent flagged with the
+// deployable id space, splash damage on a nearby agent, and the mine itself pruned -- all within
+// the SAME tick the round lands.
+TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAgentsAndIsPruned) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+
+    DeployableState mine;
+    mine.id = 7;
+    mine.kind = DeployableKind::k_mine;
+    mine.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    world.deployables = {mine};
+    world.projectiles = {makeChainguRoundInto(mine, /*owner=*/42)};
+
+    // Off the round's own flight line (which runs along y = mine.center.y), so any damage it takes
+    // can only be the mine's splash, never a direct hit from the round itself.
+    PlayerState nearby;
+    nearby.agent_id = 1;
+    nearby.position = Vec3Point<ExactLength>{3000 * mm, 2000 * mm, 0 * mm};
+    nearby.prev_position = nearby.position;
+    world.agents = {nearby};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    ASSERT_EQ(events.explosions.size(), 1u);
+    EXPECT_EQ(events.explosions.front().kind, ProjectileKind::k_grenade);
+    EXPECT_EQ(events.explosions.front().projectile_id, deployableProjectileId(mine.id, 0));
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_LT(next.agents[0].shield + next.agents[0].armor, nearby.shield + nearby.armor)
+        << "the nearby agent must take splash damage from the mine's blast";
+
+    EXPECT_TRUE(next.deployables.empty()) << "the mine must be pruned the same tick it explodes";
+}
+
+// \detail: "Chain reactions (a mine's blast zeroing another mine) resolve within the tick" -- one
+// mine already at 0 hitpoints (as if just hit) sits 1m from a second, still-alive mine well within
+// blast range; both must explode in the SAME stepWorld call, exactly once each.
+TEST(StepWorldDeployablesTest, TwoMinesOneMeterApartChainReactInTheSameTick) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+
+    DeployableState mine_a;
+    mine_a.id = 1;
+    mine_a.kind = DeployableKind::k_mine;
+    mine_a.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    mine_a.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine_a.hitpoints = 0;  // already detonating this tick
+    mine_a.hitpoints_max = k_mine_hitpoints;
+
+    DeployableState mine_b;
+    mine_b.id = 2;
+    mine_b.kind = DeployableKind::k_mine;
+    mine_b.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 1000 * mm};  // 1m away, well within R
+    mine_b.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine_b.hitpoints = k_mine_hitpoints;  // still alive, but inside mine_a's blast
+    mine_b.hitpoints_max = k_mine_hitpoints;
+
+    world.deployables = {mine_a, mine_b};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    EXPECT_TRUE(next.deployables.empty()) << "both mines must be pruned within the same tick";
+
+    std::uint64_t const expected_a = deployableProjectileId(mine_a.id, 0);
+    std::uint64_t const expected_b = deployableProjectileId(mine_b.id, 0);
+    int count_a = 0;
+    int count_b = 0;
+    for (ExplosionEvent const& e : events.explosions) {
+        if (e.projectile_id == expected_a) ++count_a;
+        if (e.projectile_id == expected_b) ++count_b;
+    }
+    EXPECT_EQ(count_a, 1) << "mine_a must explode exactly once";
+    EXPECT_EQ(count_b, 1) << "mine_b's chain-reaction explosion must fire exactly once";
+    EXPECT_EQ(events.explosions.size(), 2u);
+}
+
 // ---------------------------------------------------------------------------
 // PLAN-weapons-balance smoke test: a sticky grenade's payload through the
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a

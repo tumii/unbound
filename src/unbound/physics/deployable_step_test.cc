@@ -7,6 +7,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -456,6 +457,48 @@ TEST(StepMineTest, LifetimeReachingZeroDetonates) {
     EXPECT_TRUE(tick.detonate);
 }
 
+// \detail: "no agent at all -> mine_armed = false, return (lifetime rule still applies)" -- an
+// armed mine whose only nearby agent leaves the field disarms instead of detonating.
+TEST(StepMineTest, ArmedThenTheOnlyAgentRemovedDisarmsWithoutDetonating) {
+    DeployableState mine = makeMine(0.0);
+    mine.mine_armed = true;
+    mine.mine_nearest_mm = 3000;
+    MineTick const tick = stepMine(mine, {}, k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_armed);
+}
+
+// \detail: "mine_armed && d > mine_nearest_mm -> detonate" -- a jump clear past the blast radius
+// R is still just a distance rise, and must detonate exactly like any smaller rise.
+TEST(StepMineTest, ArmedThenAgentJumpingPastTheBlastRadiusInOneTickDetonates) {
+    DeployableState mine = makeMine(0.0);
+    mine.mine_armed = true;
+    mine.mine_nearest_mm = 3000;
+    std::vector<PlayerState> const agents = {makeAgentAt(9000.0)};  // well past R (6000mm)
+    MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+    EXPECT_TRUE(tick.detonate);
+}
+
+// \detail: arming over several ticks of a steadily approaching agent -- armed once d <= 4800mm,
+// and never detonates while d keeps decreasing tick over tick.
+TEST(StepMineTest, ArmsPartwayThroughAMultiTickApproachAndNeverDetonatesWhileClosing) {
+    DeployableState mine = makeMine(0.0);
+    bool armed_at_some_point = false;
+    // Stops comfortably above contact distance (a light's own suit radius plus the mine's 300mm --
+    // well under 1000mm either way): entering contact is its OWN documented detonation rule, not a
+    // violation of "never detonates while closing".
+    for (double x_mm = 10000.0; x_mm >= 1000.0; x_mm -= 500.0) {
+        std::vector<PlayerState> const agents = {makeAgentAt(x_mm)};
+        MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+        ASSERT_FALSE(tick.detonate)
+            << "must not detonate while the agent keeps closing (x=" << x_mm << ")";
+        if (tick.next.mine_armed) armed_at_some_point = true;
+        mine = tick.next;
+    }
+    EXPECT_TRUE(armed_at_some_point);
+    EXPECT_TRUE(mine.mine_armed) << "well inside the arm radius by the end of the approach";
+}
+
 // --- hostileToDeployable ---
 
 TEST(HostileToDeployableTest, DifferentNumberedTeamsAreHostile) {
@@ -626,6 +669,124 @@ TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     EXPECT_FALSE(tick.round.has_value());
+}
+
+// The fired round's own geometry/kinematics: muzzle offset exactly k_protector_muzzle_mm from the
+// centre along the aim, |velocity| the chaingun-S muzzle speed, and the cooldown gate withholding
+// a second round on the very next tick even though the same target is still there.
+TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTick) {
+    DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};  // straight +x
+
+    ProtectorTick const tick =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    ASSERT_TRUE(tick.round.has_value());
+
+    EXPECT_QUANTITY_NEAR(k_protector_muzzle_mm, tick.round->position.x - turret.center.x, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.y - turret.center.y, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.z - turret.center.z, 1.0 * mm);
+
+    Speed const round_speed = magnitude(Vec3<Speed>{tick.round->velocity});
+    EXPECT_QUANTITY_NEAR(weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second * mm / s,
+                         round_speed, 1.0 * mm / s);
+    EXPECT_EQ(tick.next.fire_cooldown_remaining_ns,
+              weaponSpec(WeaponType::k_chaingun_s).fire_cooldown);
+
+    // Same target still there, one tick later: the cooldown just spent must withhold a second
+    // round.
+    ProtectorTick const second = stepProtector(
+        tick.next, projectiles, tickFromNanos(k_physics_tick_ns), k_physics_tick_ns * ns);
+    EXPECT_FALSE(second.round.has_value());
+}
+
+// \detail's own rejection list, all present at once: a friendly disc, a hostile chaingun round
+// (small), a hostile disc past the 10m track radius, a should_despawn hostile disc, and a k_stuck
+// hostile sticky grenade -- none of these is a valid target, so no round fires.
+TEST(StepProtectorTest, EveryDocumentedRejectionTogetherStillFiresNothing) {
+    DeployableState const turret = makeTurret();  // owner 4, team 1, centre (0, 0, 1000)
+    std::vector<ProjectileState> projectiles(5);
+
+    projectiles[0].kind = ProjectileKind::k_disc;  // friendly (same team)
+    projectiles[0].owner_team = 1;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+
+    projectiles[1].kind = ProjectileKind::k_chaingun_round;  // small
+    projectiles[1].owner_team = 2;
+    projectiles[1].motion = ProjectileMotion::k_free;
+    projectiles[1].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+
+    projectiles[2].kind = ProjectileKind::k_disc;  // past the track radius
+    projectiles[2].owner_team = 2;
+    projectiles[2].motion = ProjectileMotion::k_free;
+    projectiles[2].position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};
+
+    projectiles[3].kind = ProjectileKind::k_disc;  // already despawning
+    projectiles[3].owner_team = 2;
+    projectiles[3].motion = ProjectileMotion::k_free;
+    projectiles[3].should_despawn = true;
+    projectiles[3].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+
+    projectiles[4].kind = ProjectileKind::k_grenade;  // stuck, not k_free
+    projectiles[4].chassis = GrenadeChassis::k_sticky;
+    projectiles[4].owner_team = 2;
+    projectiles[4].motion = ProjectileMotion::k_stuck;
+    projectiles[4].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
+
+    ProtectorTick const tick =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.round.has_value());
+}
+
+// Ties by lowest index would still pick a target; with two DISTINCT candidates the closer one
+// (by distance to the centre) must be the one aimed at, not merely "some" hostile.
+TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
+    DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
+    std::vector<ProjectileState> projectiles(2);
+
+    // The farther target, listed FIRST (index order must not matter): along +y, 8000mm out.
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};
+
+    // The closer target: along +x, 3000mm out.
+    projectiles[1].kind = ProjectileKind::k_disc;
+    projectiles[1].owner_team = 2;
+    projectiles[1].motion = ProjectileMotion::k_free;
+    projectiles[1].position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+
+    ProtectorTick const tick =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    ASSERT_TRUE(tick.round.has_value());
+    // Straight toward +x (yaw 0), not the +y target's 90-degree yaw -- well outside a 1-unit
+    // quantization tolerance either way, so this really tells the two apart.
+    std::uint16_t const expected_yaw = yawToQuantum(0.0);
+    std::uint16_t const yaw_diff = tick.next.aim_yaw > expected_yaw
+                                       ? tick.next.aim_yaw - expected_yaw
+                                       : expected_yaw - tick.next.aim_yaw;
+    EXPECT_LE(yaw_diff, 1) << "aim_yaw=" << tick.next.aim_yaw << " expected~" << expected_yaw;
+}
+
+// A target almost straight overhead pushes asin(dir.z) toward the +/-90-degree boundary; the
+// quantized result must still land within the documented clamp, never past it.
+TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyOverhead) {
+    DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    // Directly above the centre -- the steepest pitch stepProtector can ever be asked for.
+    projectiles[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 9000 * mm};
+
+    ProtectorTick const tick =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    EXPECT_LE(tick.next.aim_pitch, k_pitch_quarter_turn_units);
+    EXPECT_GE(tick.next.aim_pitch, -k_pitch_quarter_turn_units);
 }
 
 }  // namespace

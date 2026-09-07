@@ -310,6 +310,108 @@ TEST(NetSessionTest, HostDeployableSyncsAndTheClientsOwnShotDestroysItOnTheHost)
         << "the client's list never emptied out once the deployable was destroyed";
 }
 
+// PLAN-deployables smoke test: a protector turret (the arm's own placement path is exercised end
+// to end by physics_world_test.cc) syncs from the host to the client, and a disc the client fires
+// at it -- a large, non-`isSmall` projectile, the turret's own documented target class -- gets
+// tracked and shot down by the turret's chaingun rounds; the host-side explosion this produces is
+// what the client's own synced world eventually reflects too (no lingering disc survives either
+// side).
+TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDisc) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+
+    PlayerState shooter = makeAgent(0.0, 5000.0);
+    shooter.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =
+        WeaponType::k_disc_launcher_s;
+    std::uint64_t const ego = server.addAgent(shooter);
+    GameClient client(map, ego, server.state(), 512);
+
+    // World-owned (owner 0, team 0), sitting exactly on egoInput's own fixed aim_target, so every
+    // disc the shooter fires converges on it and starts out already within the 10m track radius.
+    DeployableState turret;
+    turret.kind = DeployableKind::k_protector_turret;
+    turret.center = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
+    turret.hitpoints = k_protector_hitpoints;
+    turret.hitpoints_max = k_protector_hitpoints;
+    turret.shield = k_protector_shield;
+    turret.shield_max = k_protector_shield;
+    std::uint64_t const turret_id = server.addDeployable(turret);
+    ASSERT_NE(turret_id, 0u);
+
+    LinkConditions cond;
+    cond.latency_ticks = 2;
+    cond.seed = 11;
+    LoopbackLink link(cond);
+
+    std::int64_t last_applied = -1;
+    bool client_saw_turret = false;
+    bool host_saw_explosion = false;
+    for (int t = 1; t <= 400 && !host_saw_explosion; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        if (!client.state().deployables.empty()) client_saw_turret = true;
+
+        // A discrete trigger pull every 10 ticks (well under the disc launcher's own semi-auto
+        // cooldown, so a press is never suppressed by a still-held key from the previous one) --
+        // over 400 ticks, several separate shots converge on the turret.
+        PlayerInputState in;
+        bool const press = (t % 10) == 1;
+        in.fire_pressed = press;
+        in.fire_held = press;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.aim_target = turret.center;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        PlayerInputState const stamped = client.predict(in);
+        link.client().send(serializePlayerInput(stamped));
+        for (auto const& [from, dg] : link.server().receive()) {
+            server.setInput(ego, deserializePlayerInput(dg));
+        }
+        server.tick();
+        if (!server.events().explosions.empty()) host_saw_explosion = true;
+        if (t % 5 == 0) link.server().send(server.snapshot());
+    }
+
+    ASSERT_TRUE(client_saw_turret) << "the client's snapshot never carried the host's protector";
+    ASSERT_TRUE(host_saw_explosion) << "the turret never shot down the client's disc on the host";
+
+    // Let a few more snapshots through so the disc's destruction, already authoritative on the
+    // host, reaches the client's own synced world too.
+    PlayerInputState idle;
+    for (int t = 401; t <= 450; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        idle.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        PlayerInputState const stamped = client.predict(idle);
+        link.client().send(serializePlayerInput(stamped));
+        for (auto const& [from, dg] : link.server().receive()) {
+            server.setInput(ego, deserializePlayerInput(dg));
+        }
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+    }
+
+    for (ProjectileState const& p : server.state().projectiles) {
+        EXPECT_NE(p.kind, ProjectileKind::k_disc) << "a disc the turret shot down must not linger";
+    }
+    for (ProjectileState const& p : client.state().projectiles) {
+        EXPECT_NE(p.kind, ProjectileKind::k_disc)
+            << "the client's synced world must reflect the host-side explosion too";
+    }
+}
+
 // A perfect wire loses nothing: every snapshot is applied except at most the
 // final one still in flight when the loop ends.
 TEST(NetSessionTest, PerfectLinkAppliesEverySnapshot) {

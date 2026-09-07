@@ -110,6 +110,7 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
