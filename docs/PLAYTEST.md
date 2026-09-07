@@ -6,7 +6,7 @@ machines on a real link. Written to be worked through top to bottom without
 reading any other document.
 
 Setup unless a step says otherwise: build with `bazel build //...`, materialize
-the maps with `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`,
+the maps with `bazel build //...`,
 and run from the repo root. Server settings live in `configs/default.server.cfg`
 (restart to apply; the `--configure` browser panel edits the same file).
 
@@ -698,7 +698,7 @@ file fails to load.
 ## AI. Classic maps (PLAN-classic-maps, merged 2026-09-04 `93f84c7`, viewer-checked, not yet played)
 
 Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`. Rebake
-first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`).
+first (`bazel build //...`).
 Developer 2026-09-04 (2nd round): still terraced — the pack decode was wrong;
 fixed and regenerated in `bf3385e`; developer 2026-09-04: "smoothness seems
 restored" — the terrain half of 182 is confirmed; orientation/flags still to check.
@@ -831,7 +831,7 @@ and melee/grenade keys must show too — ISSUES, fix in flight; re-check after.
 ## AO. Classic maps: real T2 missions, Tribes 1 and Tribes: Ascend (PLAN-classic-maps-t1-ta, merged 2026-09-04 `f891fed`; viewer-checked, not yet played)
 
 Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake
-first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`);
+first (`bazel build //...`);
 `map_path = maps/<name>.fpsmap`. Viewer 2026-09-04: all eleven load and
 render with their skies; `katabatic_ta` needed its `.r16` axes swapped (done).
 
@@ -880,7 +880,7 @@ edge bands are genuine source data: say in 217 whether they read as features.
 
 ## AQ. Tutorial course, part 1 (PLAN-tutorial-map, merged 2026-09-05 `89c9345`, game-only — the viewer draws no HUD; not yet playtested)
 
-Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`;
+Setup: `bazel build //...`;
 move `configs/active.cfg` and any personal `*.player.cfg` aside so
 `default.player.cfg` (`tutorial_completed = 0`) loads; `./play`.
 
@@ -967,7 +967,7 @@ Settings: `render_mode = 3d`, `view_mode = first`, `respawn_delay_s = 3`, `spawn
 
 Note: katabatic_ta bases were NOT moved (ISSUES "Classic-map placement research needs three developer calls"); raindance_ta's terrain will not read like the original.
 
-Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake first (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`); `map_path = maps/<name>.fpsmap`.
+Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake first (`bazel build //...`); `map_path = maps/<name>.fpsmap`.
 
 251. **Colours, rolling_hills.** Ground shade as before (grey height palette, no tint); the 5 m x/y grid reads green, the 2 m height lines brown, both a touch stronger than the old grey lines. Wrong: a green tint over the whole ground (the fill leaked); lines still grey (uniform not pushed). Over-corrected: lines so strong the terrain reads as a wireframe — say by how much to lower `a`.
 252. **Colours, classic maps.** Katabatic reads snow-white with a blue grid; Raindance/Riverdance ochre-brown; Dangerous Crossing grey-green rock; Arx red mesa; Drydock dusty tan. Height shading is still visible through the fill (hills lighter than valleys). Wrong: flat single-colour ground (fill alpha too high); the map-select overview no longer grey-by-height (the overview mix must still dominate).
@@ -990,7 +990,7 @@ Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake first 
 
 ## AW. Tutorial part 1, second pass (PLAN-improve-first-half-of-tutorial, merged 2026-09-06; not yet playtested)
 
-Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`; move `configs/active.cfg` and personal `*.player.cfg`/`*.hud.cfg` aside; `./play`.
+Setup: `bazel build //...`; move `configs/active.cfg` and personal `*.player.cfg`/`*.hud.cfg` aside; `./play`.
 
 264. **Name.** First launch: 2D, chat line "(spec) unbound-tutor: What is your name, friend? Press Y…", panel shows the single task "Tell me your name", no bars, no minimap, a dark `keys` overlay left of the weapons box with UP/LEFT/DOWN/RIGHT/JET caps and their key names. Press Y, type your name, Enter: your line appears, then "Nice to meet you, <name>!" and the move prompt; panel now has two rows. Restart `./play --tutorial`: the question is asked every run; the greeting uses the new answer. Wrong: the name prompt skipped, name not saved (`configs/default.player.cfg` `player_name`), no "(spec)" prefix, "(unbound)" in the first line (ISSUES "Tutorial pass 2 leftovers" (a)).
 265. **Reveal.** No upcoming rows ever show; each completed row turns green and the next appears.

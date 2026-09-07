@@ -264,7 +264,7 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
   `maps/tools/ter_to_source.py` converts Tribes 2 `.mis`/`.ter` or the
   heightmap pack in the gitignored `maps/classic_import/` drop folder into a
   `<name>_source/`. Sources are checked in, `.fpsmap` files are build products
-  (`bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/` to run the game).
+  (`bazel build //...` to run the game).
 - `configs/`: `default.*.cfg` are shared (filegroup `//configs:default_cfgs`,
   pinned complete by `config/default_config_files_test`); other names are
   personal and gitignored.
