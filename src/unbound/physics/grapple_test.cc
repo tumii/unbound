@@ -1,0 +1,168 @@
+#include "src/unbound/physics/grapple.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+
+// grappleCast's own \detail (PLAN-arm-alternatives): a sphere of k_grapple_hook_radius_mm swept
+// from origin along dir for range_mm against solids (map structures + deployables -- carrying no
+// distinction at this layer) and every agent but self; the nearest hit wins, else the full range
+// end. Terrain/regions are never consulted -- grappleCast takes no map at all.
+//
+// The "hits a target" cases below deliberately pass a SHORTER range_mm than the production
+// k_grapple_hook_radius_mm-paired k_grapple_range_mm (40 m): the underlying swept-sphere-vs-
+// capsule primitive picks its substep count from the swept displacement and the combined radius
+// (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m sweep against a
+// suit-sized capsule that cap makes the reported hit position only accurate to within a
+// multi-metre band (verified directly against sweptSphereCapsuleOverlap), which the plan's own
+// "Not verified by the planner: the exact ... substep resolution" already flags as unpinned. A
+// shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit landed)
+// without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the way,
+// terrain ignored) are exact regardless of range and use the real production constant. See
+// docs/plans/PLAN-arm-alternatives.md's Test contract.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+Vec3Point<ExactLength> const k_k_origin{0 * mm, 0 * mm, 1000 * mm};
+Vec3<double> const k_k_dir_plus_x{1.0, 0.0, 0.0};
+MilliMeterF64 const k_k_short_range = 12000.0 * mm;  // see the file's own top comment
+
+// A box straddling y = 0 and z = center_z_mm +/- half_z_mm, at center_x_mm along the cast line.
+StructurePrimitive makeBox(double center_x_mm, double half_x_mm, double half_y_mm, double half_z_mm,
+                           double center_z_mm = 1000.0) {
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = center_x_mm;
+    box.center_y_mm = 0.0;
+    box.center_z_mm = center_z_mm;
+    box.half_x_mm = half_x_mm;
+    box.half_y_mm = half_y_mm;
+    box.half_z_mm = half_z_mm;
+    return box;
+}
+
+// An agent whose capsule (built from its own suit) is vertically CENTERED at
+// `capsule_center_z_mm` -- so a caller can aim a level ray at any fixed z and be sure it actually
+// crosses the capsule, without hand-tuning per-suit radius/height numbers into the fixture.
+PlayerState makeAgentWithCapsuleCenterAt(std::uint64_t id, double x_mm, double capsule_center_z_mm,
+                                         SuitType suit = SuitType::k_light) {
+    PlayerState p;
+    p.agent_id = id;
+    p.suit_type = suit;
+    double const feet_z_mm = capsule_center_z_mm - suitHeightMm(suit).numerical_value_in(mm) * 0.5;
+    p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
+                                        exactLengthFromMm(std::llround(feet_z_mm))};
+    p.prev_position = p.position;
+    return p;
+}
+
+// (a) A structure ahead of the cast: the anchor lands near its near face, well short of its far
+// face -- not the range end, not tunneled through.
+TEST(GrappleCastTest, HitsAStructureAheadNearItsNearFace) {
+    std::vector<StructurePrimitive> const solids = {makeBox(10500.0, 500.0, 1000.0, 1000.0)};
+    std::vector<PlayerState> const agents;
+
+    Vec3Point<ExactLength> const anchor =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents, /*self=*/0);
+
+    EXPECT_NEAR(toMillimeters(anchor.x), 10000.0, 400.0);
+    EXPECT_LT(toMillimeters(anchor.x), 11000.0) << "must stop at/before the box, not tunnel in";
+    EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 5.0);
+}
+
+// (b) An agent ahead, a structure well behind it -- the nearer agent wins.
+TEST(GrappleCastTest, HitsTheNearerAgentAheadOfAFartherStructure) {
+    std::vector<StructurePrimitive> const solids = {makeBox(20500.0, 500.0, 1000.0, 1000.0)};
+    std::vector<PlayerState> const agents = {
+        makeAgentWithCapsuleCenterAt(/*id=*/7, 5000.0, 1000.0)};
+
+    Vec3Point<ExactLength> const anchor =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents, /*self=*/0);
+
+    double const capsule_radius_mm = suitRadiusMm(SuitType::k_light).numerical_value_in(mm);
+    double const expected_x_mm =
+        5000.0 - capsule_radius_mm - k_grapple_hook_radius_mm.numerical_value_in(mm);
+    EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 400.0);
+    EXPECT_LT(toMillimeters(anchor.x), 20000.0) << "the nearer agent must win over the farther box";
+}
+
+// (c) The caster's own capsule sits right at the origin -- self is excluded, so with nothing else
+// in the path the cast reaches the full range end rather than reporting an immediate self-hit.
+// Uses the real production range: a pure miss is exact regardless of range.
+TEST(GrappleCastTest, TheCastersOwnCapsuleAtTheOriginIsNeverHit) {
+    std::vector<StructurePrimitive> const solids;
+    std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(/*id=*/42, 0.0, 1000.0)};
+
+    Vec3Point<ExactLength> const anchor =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents, /*self=*/42);
+
+    double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
+    EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 1.0);
+    EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 1.0);
+    EXPECT_NEAR(toMillimeters(anchor.z), 1000.0, 1.0);
+}
+
+// (d) Nothing at all in the path -- the full range end, exactly (no substep approximation is
+// involved on a miss).
+TEST(GrappleCastTest, NothingInThePathReturnsTheFullRangeEnd) {
+    std::vector<StructurePrimitive> const solids;
+    std::vector<PlayerState> const agents;
+
+    Vec3Point<ExactLength> const anchor =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents, /*self=*/0);
+
+    double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
+    EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 1.0);
+    EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 1.0);
+    EXPECT_NEAR(toMillimeters(anchor.z), 1000.0, 1.0);
+}
+
+// (e) Decision 2: terrain/regions are "ground" and ignored -- grappleCast's own signature takes no
+// map at all, so aiming straight down at open ground (nothing in solids/agents) still reaches the
+// full range end rather than stopping at any notion of "the floor".
+TEST(GrappleCastTest, AimingDownAtOpenGroundIgnoresTerrainAndReachesTheRangeEnd) {
+    std::vector<StructurePrimitive> const solids;
+    std::vector<PlayerState> const agents;
+    Vec3<double> const dir_down{0.0, 0.0, -1.0};
+
+    Vec3Point<ExactLength> const anchor =
+        grappleCast(k_k_origin, dir_down, k_grapple_range_mm, solids, agents, /*self=*/0);
+
+    double const expected_z_mm = 1000.0 - k_grapple_range_mm.numerical_value_in(mm);
+    EXPECT_NEAR(toMillimeters(anchor.z), expected_z_mm, 1.0);
+    EXPECT_NEAR(toMillimeters(anchor.x), 0.0, 1.0);
+    EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 1.0);
+}
+
+// (f) grappleCast's `solids` span carries no structure/deployable tag at all -- whatever
+// worldSolids converts a deployable's box into is hit exactly like a map structure. A nearer
+// element wins over a farther one regardless of which conceptual "kind" either stands in for or
+// where in the span it sits.
+TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
+    std::vector<StructurePrimitive> const solids = {
+        makeBox(20500.0, 500.0, 1000.0, 1000.0),  // stands in for a farther map structure
+        makeBox(8500.0, 500.0, 1000.0, 1000.0),   // stands in for a nearer deployable
+    };
+    std::vector<PlayerState> const agents;
+
+    Vec3Point<ExactLength> const anchor =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents, /*self=*/0);
+
+    EXPECT_NEAR(toMillimeters(anchor.x), 8000.0, 400.0);
+    EXPECT_LT(toMillimeters(anchor.x), 20000.0) << "the nearer solid must win over the farther one";
+}
+
+}  // namespace
+}  // namespace unbound

@@ -206,6 +206,20 @@ TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
 }
 
+// PLAN-arm-alternatives: the reload drain reads armFireCooldownNs(snap.arm_item), not always
+// weaponSpec(k_arm_throw).fire_cooldown -- the grapple's own 1.5s cycle is a different value from
+// the grenade/protector throw's own cooldown every case above measures against.
+TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
+    ASSERT_NE(k_grapple_fire_cooldown_ns, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+        << "test setup: the two cooldowns must differ for this to distinguish them";
+
+    PlayerState state;
+    state.arm_item = ArmItem::k_grapple;
+    state.arm_charge_ns = 0 * ns;
+    state.arm_cooldown_remaining = k_grapple_fire_cooldown_ns / 4;
+    EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
+}
+
 // -- hudBarStatName -------------------------------------------------------------
 
 TEST(HudBarStatNameTest, EachStatNameIsItsOwnCaptionWord) {
@@ -371,6 +385,13 @@ TEST(ArmFillFractionTest, IdleWithNoCooldownIsOne) {
     state.arm_charge_ns = 0 * ns;
     state.arm_cooldown_remaining = 0 * ns;
     EXPECT_NEAR(armFillFraction(state), 1.0f, 1e-6f);
+}
+
+TEST(ArmFillFractionTest, GrappleCooldownAtAQuarterOfItsOwnFireCooldownIsThreeQuarters) {
+    PlayerState state;
+    state.arm_item = ArmItem::k_grapple;
+    state.arm_cooldown_remaining = k_grapple_fire_cooldown_ns / 4;
+    EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
 }
 
 // -- Smoke: the path drawHudLayout takes for a `bar`, minus ImGui --------------

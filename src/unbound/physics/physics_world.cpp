@@ -447,7 +447,16 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
     } else {
         next_charge = next_charge + dt;
     }
-    bool const launch = next_charge >= spinup && !held && !release_locked;
+    // PLAN-arm-alternatives fix round 1: `next_charge > 0` is required in addition to `>= spinup`
+    // -- for a positive spinup (grenade/protector) this changes nothing (charge is always > 0
+    // once it reaches a positive spinup), but for a ZERO spinup (the grapple's "fire on release,
+    // no spin-up") `0 >= 0` used to be trivially true on every tick charge was still 0, launching
+    // every tick `!held` held regardless of whether the arm was ever committed at all (k_weapon's
+    // `held` is permanently false, so this fired every single tick the moment the arm slot
+    // existed -- the whole grenade pouch launched itself with no input). Charge only ever becomes
+    // positive via a genuine held tick (the commit branch above), so this now requires the same
+    // held-then-released edge the positive-spinup case already needed.
+    bool const launch = next_charge > 0 * ns && next_charge >= spinup && !held && !release_locked;
     if (launch) {
         next_charge = 0 * ns;
         next_cooldown = reload;
@@ -1363,13 +1372,19 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // single-shot weapon doesn't auto-repeat). Resets that slot's own cooldown entry immediately
     // so the next tick's decay starts from a full cooldown, not zero. Locked out entirely while a
     // melee swing is out -- a fire_pressed spent committing (or arriving during) that swing is
-    // lost, not queued, same as firing on cooldown today.
+    // lost, not queued, same as firing on cooldown today. PLAN-arm-alternatives: the railgun
+    // (`InventorySlot::k_arm` equipped with `WeaponType::k_railgun`, only reachable when
+    // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
+    // `prev.grenades_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
+    // (`new_grenades_ready` isn't computed until the refill block below runs).
     WeaponType const new_current_weapon = prev.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = weaponSpec(new_current_weapon).automatic;
+    bool const railgun_has_ammo =
+        new_current_weapon != WeaponType::k_railgun || prev.grenades_ready > 0;
     bool const fire_requested = !melee_locks_other_weapons &&
                                 (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
-                                new_cooldowns[new_current_slot] <= 0 * ns;
+                                new_cooldowns[new_current_slot] <= 0 * ns && railgun_has_ammo;
     if (fire_requested) {
         new_cooldowns[new_current_slot] =
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
@@ -1399,6 +1414,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     } else {
         new_grenade_reload_remaining = 0 * ns;
     }
+    if (fire_requested && new_current_weapon == WeaponType::k_railgun && new_grenades_ready > 0) {
+        --new_grenades_ready;
+    }
 
     // The arm: an independent second launcher -- spins up on a throw_held press and launches on
     // release once fully charged, per stepArm, so a hand weapon fired via the block above never
@@ -1407,12 +1425,19 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // launches on the first tick after instead (this is the melee-throws-grenade fix: E never
     // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
     // commits a charge at all). `grenades_ready` gates the COMMIT (an empty pouch never even
-    // starts charging); the launch itself decrements it just below.
-    ArmTick const arm_tick =
-        stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, input.throw_held,
-                melee_locks_other_weapons, prev.grenades_ready, k_arm_spinup_ns,
-                weaponSpec(WeaponType::k_arm_throw).fire_cooldown, tick_dt);
+    // starts charging); the launch itself decrements it just below. PLAN-arm-alternatives:
+    // `armUsesThrowKey(prev.arm_item)` is false for `k_weapon` (F only selects the arm slot; the
+    // arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
+    // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
+    // (weapon.hpp) read `prev.arm_item` the same way `armCapacity`/`armReloadNs` do above --
+    // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
+    // spin-up).
+    bool const arm_held = input.throw_held && armUsesThrowKey(prev.arm_item);
+    ArmTick const arm_tick = stepArm(
+        prev.arm_charge_ns, prev.arm_cooldown_remaining, arm_held, melee_locks_other_weapons,
+        prev.grenades_ready, armSpinupNs(prev.arm_item), armFireCooldownNs(prev.arm_item), tick_dt);
     if (arm_tick.launch && new_grenades_ready > 0) --new_grenades_ready;
+    bool const arm_launches_grapple = arm_tick.launch && prev.arm_item == ArmItem::k_grapple;
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
@@ -1460,7 +1485,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
-    out.throw_requested_this_tick = arm_tick.launch;
+    out.throw_requested_this_tick = arm_tick.launch && !arm_launches_grapple;
+    out.grapple_anchor = prev.grapple_anchor;
+    out.grapple_remaining_ns = std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
+    out.grapple_requested_this_tick = arm_launches_grapple;
     out.attach_refused = attach_refused;
     out.melee_swing_remaining_ns = new_melee_swing;
     out.melee_cooldown_remaining = new_melee_cooldown;

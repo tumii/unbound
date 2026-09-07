@@ -46,9 +46,12 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 [[nodiscard]] std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
 /// \brief The arm slot's bar fill in [0, 1].
-/// \detail While charging (`arm_charge_ns > 0`): `arm_charge_ns / k_arm_spinup_ns` (1 once the
-///   spin-up is reached). Otherwise the reload drain `1 - arm_cooldown_remaining /
-///   weaponSpec(k_arm_throw).fire_cooldown` (1 when nothing is reloading). Clamped to [0, 1]. Pure.
+/// \detail While charging (`arm_charge_ns > 0`): `arm_charge_ns / armSpinupNs(snap.arm_item)`
+///   (weapon.hpp; 1 once the spin-up is reached, and immediately 1 when `armSpinupNs` is 0 --
+///   PLAN-arm-alternatives' grapple/weapon items never really "spin up"). Otherwise the reload
+///   drain `1 - arm_cooldown_remaining / armFireCooldownNs(snap.arm_item)` (weapon.hpp -- 300ms
+///   for a grenade/protector, the grapple's own 1.5s cycle for `k_grapple`; 1 when nothing is
+///   reloading). Clamped to [0, 1]. Pure.
 [[nodiscard]] float armFillFraction(PlayerState const& snap);
 
 }  // namespace unbound::render

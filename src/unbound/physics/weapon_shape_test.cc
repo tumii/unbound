@@ -219,5 +219,59 @@ TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
     }
 }
 
+// --- PLAN-arm-alternatives: the railgun's own box/parts, and heldMountForSlot/idleMountForSlot ---
+
+TEST(WeaponBoxHalfExtentsTest, RailgunIsAPositiveBoxOnEveryAxis) {
+    Vec3<Length> const extents = weaponBoxHalfExtents(WeaponType::k_railgun);
+    EXPECT_GT(extents.x, 0.0 * mm);
+    EXPECT_GT(extents.y, 0.0 * mm);
+    EXPECT_GT(extents.z, 0.0 * mm);
+}
+
+// weaponParts's own \detail: the railgun's mock body is one cylinder filling the envelope exactly
+// (as opposed to the "empty means one implicit box" default every other single-part weapon uses).
+TEST(WeaponPartsTest, RailgunIsExactlyOneCylinderFillingItsEnvelope) {
+    std::span<WeaponPart const> const parts = weaponParts(WeaponType::k_railgun);
+    ASSERT_EQ(parts.size(), 1u);
+    EXPECT_EQ(parts[0].shape, WeaponPartShape::k_cylinder);
+    Vec3<Length> const envelope = weaponBoxHalfExtents(WeaponType::k_railgun);
+    EXPECT_NEAR(parts[0].offset.x.numerical_value_in(mm), 0.0, 1e-6);
+    EXPECT_NEAR(parts[0].offset.y.numerical_value_in(mm), 0.0, 1e-6);
+    EXPECT_NEAR(parts[0].offset.z.numerical_value_in(mm), 0.0, 1e-6);
+    EXPECT_NEAR(parts[0].half_extents.x.numerical_value_in(mm), envelope.x.numerical_value_in(mm),
+                1e-6);
+    EXPECT_NEAR(parts[0].half_extents.y.numerical_value_in(mm), envelope.y.numerical_value_in(mm),
+                1e-6);
+    EXPECT_NEAR(parts[0].half_extents.z.numerical_value_in(mm), envelope.z.numerical_value_in(mm),
+                1e-6);
+}
+
+TEST(WeaponMountTest, HeldMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCategory) {
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, SlotCategory::k_small),
+              WeaponMount::k_right_shoulder);
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, SlotCategory::k_sidearm),
+              WeaponMount::k_right_shoulder);
+}
+
+TEST(WeaponMountTest, IdleMountForSlotIsBackForTheArmSlotRegardlessOfCategory) {
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_small), WeaponMount::k_back);
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_sidearm), WeaponMount::k_back);
+}
+
+// Every other slot's heldMountForSlot/idleMountForSlot reduces to the plain, non-slot-aware
+// heldMount/idleMount -- the arm slot is the one exception, per both functions' own \brief.
+TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMount) {
+    std::array<InventorySlot, 5> const other_slots = {
+        InventorySlot::k_melee, InventorySlot::k_sidearm, InventorySlot::k_small,
+        InventorySlot::k_medium, InventorySlot::k_large};
+    std::array<SlotCategory, 5> const categories = {SlotCategory::k_melee, SlotCategory::k_sidearm,
+                                                    SlotCategory::k_small, SlotCategory::k_medium,
+                                                    SlotCategory::k_large};
+    for (std::size_t i = 0; i < other_slots.size(); ++i) {
+        EXPECT_EQ(heldMountForSlot(other_slots[i], categories[i]), heldMount(categories[i])) << i;
+        EXPECT_EQ(idleMountForSlot(other_slots[i], categories[i]), idleMount(categories[i])) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

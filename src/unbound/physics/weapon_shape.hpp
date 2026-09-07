@@ -6,6 +6,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
@@ -17,16 +18,34 @@
 namespace unbound {
 
 /// \brief Where a weapon box hangs on the capsule: in the hand (lower right of the first-person
-///   view), on the shoulder (top left), standing at the left or right side, or standing in the
-///   back stack. Which one applies is `heldMount`/`idleMount` of the weapon's own category.
-enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right_side, k_back };
+///   view), on the shoulder (top left), standing at the left or right side, standing in the back
+///   stack, or on the right shoulder (top right, PLAN-arm-alternatives: the arm-slot weapon's own
+///   held mount, mirroring the large slot's `k_shoulder`). Which one applies is
+///   `heldMount`/`idleMount` of the weapon's own category for slots `k_sidearm`..`k_large`, or
+///   `heldMountForSlot`/`idleMountForSlot` for `InventorySlot::k_arm`.
+enum class WeaponMount : std::uint8_t {
+    k_hand,
+    k_shoulder,
+    k_left_side,
+    k_right_side,
+    k_back,
+    k_right_shoulder
+};
 
 /// \brief Box half extents per `WeaponType` -- (half width along `right`, half height along `up`,
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
 /// \detail `k_arm_throw` and `k_none` are never drawn and return (0, 0, 0); every other row is
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
 ///   grenade launcher) every component strictly increases with size; the pistol is longer and
-///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin").
+///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin"). The
+///   railgun (PLAN-arm-alternatives) is a plain cylinder envelope (draft "cylinder as mock") --
+///   deliberately compact (smaller than every other weapon's own envelope): fix round 1
+///   (art-critic) shrank it from 40/40/300mm to 22/22/170mm and fix round 2 shrinks it again to
+///   16/16/130mm, so the shoulder-mounted mock's first-person footprint clears the HUD's own
+///   top-right ping/fps corner text without touching the shared muzzle-offset constants
+///   (`k_shoulder_muzzle_left_mm`/`up_mm`) other weapons, the pinned right-shoulder/shoulder
+///   mirror (`WeaponPoseTest.RightShoulderMirrorsTheShoulderMountForALevelAimOnEverySuit`), and
+///   `throwOrigin` all depend on.
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
         case WeaponType::k_melee:
@@ -59,6 +78,8 @@ enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right
             return {85.0 * mm, 90.0 * mm, 270.0 * mm};
         case WeaponType::k_mortar:
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
+        case WeaponType::k_railgun:
+            return {16.0 * mm, 16.0 * mm, 130.0 * mm};
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             break;
@@ -99,6 +120,22 @@ enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right
     return WeaponMount::k_back;
 }
 
+/// \brief `heldMount(category)`, except `slot == InventorySlot::k_arm` -> `k_right_shoulder`
+///   (PLAN-arm-alternatives, draft: "weapon is drawn above right shoulder -- mirror large weapon
+///   slot") regardless of the arm weapon's own category.
+[[nodiscard]] constexpr WeaponMount heldMountForSlot(InventorySlot slot, SlotCategory category) {
+    if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
+    return heldMount(category);
+}
+
+/// \brief `idleMount(category)`, except `slot == InventorySlot::k_arm` -> `k_back` (the arm
+///   weapon idles in the back stack at its own lateral index, `InventorySlot::k_arm`'s wire
+///   index).
+[[nodiscard]] constexpr WeaponMount idleMountForSlot(InventorySlot slot, SlotCategory category) {
+    if (slot == InventorySlot::k_arm) return WeaponMount::k_back;
+    return idleMount(category);
+}
+
 /// \brief Ticks `PlayerState::slot_switch_ticks` starts at on a slot change (15 = 150 ms) -- CSV
 ///   "Weapon switching will be almost instantaneously".
 inline constexpr std::uint8_t k_slot_switch_ticks = 15;
@@ -116,10 +153,19 @@ inline constexpr MilliMeterF64 k_hand_muzzle_down_mm = 260.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset ahead of the eye.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_forward_mm = 700.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset to the left of the eye (top-left of the
-///   first-person view; 26.6 degrees left of centre at the forward offset above).
+///   first-person view; 26.6 degrees left of centre at the forward offset above). Shared with
+///   `k_right_shoulder`'s own mirrored (right-of-eye) offset and with `throwOrigin`'s own
+///   constants (`k_throw_origin_right_mm`/`up_mm`, chosen to equal these) -- do not retune this
+///   in isolation: `MuzzleIsOutsideTheCapsuleForEverySuitEveryDefaultLoadoutWeaponAndEveryAim`
+///   (weapon_pose_test.cc) pins that this stays large enough to clear a heavy suit's capsule for
+///   every aim, and `ThrowOriginTest.MatchesTheFormulaAndIsTheMirrorOfTheShoulderMuzzle` pins the
+///   `throwOrigin` mirror. The right-shoulder mock's own on-screen footprint (not this offset) is
+///   what PLAN-arm-alternatives fix round 1 shrinks for the first-person HUD-corner overlap --
+///   see `weaponBoxHalfExtents(k_railgun)`.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_left_mm = 350.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset above the eye (top-left of the first-person
-///   view; 16 degrees up at the forward offset above).
+///   view; 16 degrees up at the forward offset above). See `k_shoulder_muzzle_left_mm`'s own
+///   doc for why this is shared, load-bearing, and not the fix round 1 retuned in isolation.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_up_mm = 200.0 * mm;
 
 /// \brief `throwOrigin`'s offset ahead of the eye -- mirrors the shoulder muzzle (draft: "throws
@@ -177,6 +223,15 @@ namespace detail {
 inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
     {WeaponPartShape::k_box, {32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
     {WeaponPartShape::k_box, {-32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
+}};
+
+// The railgun's mock body (PLAN-arm-alternatives, draft "cylinder as mock"): one cylinder filling
+// the envelope exactly (weaponBoxHalfExtents(k_railgun)), so it draws as a cyan tube rather than
+// weaponPartPoses' default box fallback.
+inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
+    {WeaponPartShape::k_cylinder,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     {16.0 * mm, 16.0 * mm, 130.0 * mm}},
 }};
 
 // Ring offsets (right, up) for each family's barrel angles, precomputed (CSV barrel counts;
@@ -292,6 +347,8 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
             return detail::k_chaingun_m_parts;
         case WeaponType::k_chaingun_l:
             return detail::k_chaingun_l_parts;
+        case WeaponType::k_railgun:
+            return detail::k_railgun_parts;
         default:
             return {};
     }

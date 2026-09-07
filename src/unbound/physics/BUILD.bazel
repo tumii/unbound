@@ -64,6 +64,7 @@ cc_library(
         "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
+        "grapple.cpp",
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
@@ -71,7 +72,10 @@ cc_library(
         "volume_contact.cpp",
         "world_step.cpp",
     ],
-    hdrs = ["deployable_step.hpp"],
+    hdrs = [
+        "deployable_step.hpp",
+        "grapple.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":types",
@@ -303,6 +307,16 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "grapple_test",
+    srcs = ["grapple_test.cc"],
+    deps = [
+        ":sim",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

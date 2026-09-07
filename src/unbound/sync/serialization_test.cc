@@ -131,8 +131,8 @@ PlayerState makeAgentAlpha() {
     p.skiing = true;
     // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
     // (non-uniform) cooldown array.
-    p.weapons = {WeaponType::k_melee, WeaponType::k_shotgun, WeaponType::k_chaingun_s,
-                 WeaponType::k_disc_launcher_m, WeaponType::k_mortar};
+    p.weapons = {WeaponType::k_melee,           WeaponType::k_shotgun, WeaponType::k_chaingun_s,
+                 WeaponType::k_disc_launcher_m, WeaponType::k_mortar,  WeaponType::k_none};
     p.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
     p.slot_cooldown_remaining[0] = 10'000'000 * ns;
     p.slot_cooldown_remaining[2] = 250'000'000 * ns;
@@ -989,13 +989,14 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // PLAN-deployables: DeployableKind and the mine/protector per-kind fields,
 // WorldState::next_deployable_id, wire format v18. Bumped to v19 (2026-09-07 developer playtest)
 // for DeployableState::aim_yaw_rate, the protector's turn-rate-limited yaw's own carried rate.
-// Bumped to v21 (PLAN-protector-arm-mines-findings finding 2; v20 taken by the concurrent
-// arm-alternatives loadout/weapon work) for DeployableState::burst_remaining, the protector's
-// rounds-owed-at-the-last-hittable-point counter.
+// Bumped to v21 (PLAN-protector-arm-mines-findings finding 2) for DeployableState::burst_remaining,
+// the protector's rounds-owed-at-the-last-hittable-point counter. Bumped to v22
+// (PLAN-arm-alternatives, landing after burst_remaining) for the sixth (arm) inventory slot and
+// PlayerState::grapple_anchor/grapple_remaining_ns.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, SnapshotFormatVersionIsTwentyOne) {
-    EXPECT_EQ(k_snapshot_format_version, 21);
+TEST(SerializationTest, SnapshotFormatVersionIsTwentyTwo) {
+    EXPECT_EQ(k_snapshot_format_version, 22);
 }
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
@@ -1154,6 +1155,64 @@ TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_EQ(restored.deployables.size(), 1u);
     EXPECT_EQ(restored.deployables[0].burst_remaining, k_protector_burst_shots_after_target_lost);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-arm-alternatives: the sixth (arm) inventory slot, PlayerState's
+// grapple_anchor/grapple_remaining_ns, and the k_rail_slug/k_railgun/k_grapple
+// wire-decode range checks, format version 22.
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, ArmSlotWeaponCurrentSlotAndGrappleFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    world.agents[0].current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    world.agents[0].grapple_anchor = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
+    world.agents[0].grapple_remaining_ns = 123 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    PlayerState const& agent = restored.agents.front();
+    EXPECT_EQ(agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], WeaponType::k_railgun);
+    EXPECT_EQ(agent.current_slot, static_cast<std::uint8_t>(InventorySlot::k_arm));
+    EXPECT_EQ(toMillimeters(agent.grapple_anchor.x), 1234);
+    EXPECT_EQ(toMillimeters(agent.grapple_anchor.y), -567);
+    EXPECT_EQ(toMillimeters(agent.grapple_anchor.z), 890);
+    EXPECT_EQ(toNanos(agent.grapple_remaining_ns), 123);
+}
+
+TEST(SerializationTest, NegativeGrappleRemainingThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_remaining_ns = -1 * ns;
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// arm_item.hpp's own range check: k_grapple (3) is the last legal ArmItem value, so it must
+// round-trip; k_arm_item_count (4) -- one past it -- must be rejected.
+TEST(SerializationTest, ArmItemAcceptsGrappleAndRejectsKArmItemCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].arm_item = ArmItem::k_grapple;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].arm_item,
+              ArmItem::k_grapple);
+
+    world.agents[0].arm_item = static_cast<ArmItem>(k_arm_item_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// projectile_kind.hpp's own range check: k_rail_slug (5) is the last legal ProjectileKind value,
+// so it must round-trip; k_projectile_kind_count (6) -- one past it -- must be rejected.
+TEST(SerializationTest, ProjectileKindAcceptsRailSlugAndRejectsKProjectileKindCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].kind = ProjectileKind::k_rail_slug;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
+              ProjectileKind::k_rail_slug);
+
+    world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 }  // namespace

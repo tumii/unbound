@@ -324,12 +324,18 @@ struct ArmTick {
 ///   ignored, not queued, and leaves the charge at 0. Advance: if `charge` is already positive
 ///   (a charge was committed on an earlier tick), it advances by `dt` regardless of `held` -- a
 ///   committed charge keeps counting whether or not the key is still down. Launch: whichever of
-///   those produced the new charge, if it has reached `spinup` and `held` is now false AND
-///   `!release_locked`, the arm launches: `launch` is true, the returned charge is reset to 0, and
-///   the returned cooldown is `reload` (overriding the decayed value from step one). Holding past
-///   `spinup` delays the launch until release; a `release_locked` release (e.g. a melee swing still
-///   out) also withholds the launch, same as holding; a tap shorter than `spinup` still launches,
-///   on whichever tick the charge reaches `spinup`.
+///   those produced the new charge, if it is POSITIVE (a charge was genuinely committed by a held
+///   tick at some point -- never true for an item that is never held at all, e.g.
+///   `ArmItem::k_weapon`, whose caller-supplied `held` is permanently false) and has reached
+///   `spinup` and `held` is now false AND `!release_locked`, the arm launches: `launch` is true,
+///   the returned charge is reset to 0, and the returned cooldown is `reload` (overriding the
+///   decayed value from step one). PLAN-arm-alternatives fix round 1: the positive-charge
+///   requirement is what makes a ZERO `spinup` (the grapple's "fire on release, no spin-up") still
+///   need a genuine held-then-released edge to launch -- `0 >= 0` alone would otherwise launch
+///   every tick `held` is false, with no press at all. Holding past `spinup` delays the launch
+///   until release; a `release_locked` release (e.g. a melee swing still out) also withholds the
+///   launch, same as holding; a tap shorter than `spinup` still launches, on whichever tick the
+///   charge reaches `spinup`; for `spinup == 0` that tick is the very next one after release.
 [[nodiscard]] ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held,
                               bool release_locked, std::uint8_t grenades_ready,
                               NanosecondI64 spinup, NanosecondI64 reload, NanosecondI64 dt);

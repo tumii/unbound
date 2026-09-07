@@ -393,7 +393,7 @@ TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
     EgoContext ego = defaultEgo();
     // A light-style loadout: only sidearm (index 1) and small (index 2) occupied.
     ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-                   WeaponType::k_none, WeaponType::k_none};
+                   WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     ego.current_slot = 0;
 
     PlayerInputState const out =
@@ -407,8 +407,8 @@ TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
 TEST(KeyMapperWeaponsTest, SlotPressOnALoadoutWithAGapSkipsTheEmptySlot) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_none,
-                   WeaponType::k_disc_launcher_m, WeaponType::k_none};
+    ego.weapons = {WeaponType::k_melee,           WeaponType::k_pistol, WeaponType::k_none,
+                   WeaponType::k_disc_launcher_m, WeaponType::k_none,   WeaponType::k_none};
     ego.current_slot = 0;
 
     PlayerInputState const out =
@@ -431,7 +431,7 @@ TEST(KeyMapperWeaponsTest, HoldingASlotKeyAcrossTwoFramesChangesDesiredSlotOnlyO
     EXPECT_EQ(first.desired_slot, 2);
 
     ego.weapons = {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_pistol,
-                   WeaponType::k_none, WeaponType::k_none};
+                   WeaponType::k_none,  WeaponType::k_none, WeaponType::k_none};
     PlayerInputState const second = mapAt(mapper, held, ego, KeymapSettings{}, 10);
     EXPECT_EQ(second.desired_slot, ego.current_slot);
 }
@@ -458,11 +458,95 @@ TEST(KeyMapperWeaponsTest, SlotArmChangesNothing) {
     EXPECT_EQ(with_arm.desired_slot, without.desired_slot);
 }
 
+// --------------------------------------------------------------------------
+// PLAN-arm-alternatives: with the arm a weapon slot (ego.arm_item == k_weapon and the arm slot
+// occupied), F (k_throw) and k_weapon_slot_arm both select InventorySlot::k_arm instead of
+// driving throw_held; with the utility arm (any other arm_item), both keep behaving exactly as
+// before.
+// --------------------------------------------------------------------------
+
+EgoContext armWeaponEgo() {
+    EgoContext ego = defaultEgo();
+    ego.arm_item = ArmItem::k_weapon;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    return ego;
+}
+
+TEST(KeyMapperArmWeaponTest, ThrowRisingEdgeSelectsTheArmSlotAndNeverSetsThrowHeld) {
+    KeyMapper mapper;
+    EgoContext const ego = armWeaponEgo();
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_throw}), ego, KeymapSettings{}, 0);
+
+    EXPECT_EQ(out.desired_slot, static_cast<std::uint8_t>(InventorySlot::k_arm));
+    EXPECT_FALSE(out.throw_held);
+}
+
+TEST(KeyMapperArmWeaponTest, WeaponSlotArmRisingEdgeAlsoSelectsTheArmSlot) {
+    KeyMapper mapper;
+    EgoContext const ego = armWeaponEgo();
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_weapon_slot_arm}), ego, KeymapSettings{}, 0);
+
+    EXPECT_EQ(out.desired_slot, static_cast<std::uint8_t>(InventorySlot::k_arm));
+}
+
+// A held throw key (no fresh rising edge) must not repeatedly re-select the arm slot away from
+// whatever the ego has since switched to -- only the edge itself sets desired_slot.
+TEST(KeyMapperArmWeaponTest, HoldingThrowPastTheFirstFrameLeavesDesiredSlotFollowingTheEgo) {
+    KeyMapper mapper;
+    EgoContext ego = armWeaponEgo();
+    ActionLevels const held = with({InputAction::k_throw});
+
+    PlayerInputState const first = mapAt(mapper, held, ego, KeymapSettings{}, 0);
+    EXPECT_EQ(first.desired_slot, static_cast<std::uint8_t>(InventorySlot::k_arm));
+
+    ego.current_slot =
+        static_cast<std::uint8_t>(InventorySlot::k_arm);  // the sim actually switched
+    PlayerInputState const second = mapAt(mapper, held, ego, KeymapSettings{}, 10);
+    EXPECT_EQ(second.desired_slot, ego.current_slot);
+    EXPECT_FALSE(second.throw_held);
+}
+
+// The utility arm (the default, non-weapon arm_item): F still drives throw_held with no edge of
+// its own, and desired_slot is untouched -- exactly ThrowHeldTracksTheLevelDirectlyWithNoEdgeGating
+// above, restated with an explicit desired_slot check.
+TEST(KeyMapperArmWeaponTest, UtilityArmThrowSetsThrowHeldAndLeavesDesiredSlotUnchanged) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();  // arm_item defaults to k_grenade
+    ego.current_slot = 2;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_throw}), ego, KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.throw_held);
+    EXPECT_EQ(out.desired_slot, ego.current_slot);
+}
+
+// arm_item == k_weapon with an EMPTY arm slot (weapons[k_arm] == k_none, e.g. mid-loadout-edit)
+// is documented as NOT arm_is_weapon -- F must behave like the utility arm, not select an empty
+// slot.
+TEST(KeyMapperArmWeaponTest, WeaponArmItemWithAnEmptyArmSlotBehavesLikeTheUtilityArm) {
+    KeyMapper mapper;
+    EgoContext ego = defaultEgo();
+    ego.arm_item = ArmItem::k_weapon;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_none;
+    ego.current_slot = 1;
+
+    PlayerInputState const out =
+        mapAt(mapper, with({InputAction::k_throw}), ego, KeymapSettings{}, 0);
+
+    EXPECT_TRUE(out.throw_held);
+    EXPECT_EQ(out.desired_slot, ego.current_slot);
+}
+
 TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
     ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-                   WeaponType::k_none, WeaponType::k_none};
+                   WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     ego.current_slot = 0;
 
     PlayerInputState const out =
@@ -485,7 +569,7 @@ TEST(KeyMapperWeaponsTest, WeaponPrevWrapsBackwardSkippingEmptySlots) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
     ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-                   WeaponType::k_none, WeaponType::k_none};
+                   WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     ego.current_slot = 0;
 
     // Cycling prev from the first occupied slot wraps backward past the two

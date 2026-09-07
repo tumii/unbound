@@ -11,8 +11,8 @@
 // because it is the first module that already depends on both.
 namespace unbound::app {
 
-/// \brief Fills the `loadouts` domain's six per-loadout `EnumField` choice lists (suit,
-///   sidearm/small/medium/large weapon) from the game's own tables (physics/suit.hpp,
+/// \brief Fills the `loadouts` domain's seven per-loadout `EnumField` choice lists (suit,
+///   sidearm/small/medium/large weapon, arm weapon) from the game's own tables (physics/suit.hpp,
 ///   physics/weapon_table.hpp). Call once at startup before the schema is used (config dir
 ///   seeding, `/schema`, any parse of a `.loadouts.cfg` file). Idempotent: recomputes the same
 ///   lists from the same constant tables every call.
@@ -21,7 +21,11 @@ namespace unbound::app {
 ///   "disc_launcher_s", NOT `WeaponSpec::name`'s capitalized display text) of every
 ///   `k_weapon_table` row whose own slot category fits that inventory slot
 ///   (`weaponCategoryFitsInventoryCategory`), in table order, excluding `k_melee`, `k_arm_throw`
-///   and `k_none` (the melee slot is not a config field; `none` already covers "empty").
+///   and `k_none` (the melee slot is not a config field; `none` already covers "empty"). The arm
+///   weapon's choices (PLAN-arm-alternatives) are `none` plus every `k_weapon_table` row that
+///   fits `InventorySlot::k_arm` (`weaponFitsSlot`, physics/weapon.hpp -- the arm slot has no
+///   suit dependency, so `SuitType::k_light` is used to evaluate it), in table order: the
+///   railgun (`arm_only`) plus every sidearm/small-category weapon (a pistol, a chaingun S...).
 void installLoadoutChoices();
 
 /// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit and
@@ -29,15 +33,20 @@ void installLoadoutChoices();
 ///   suit token reads as `k_light`, an unrecognized weapon token as `k_none`), the melee slot
 ///   always `k_melee`, the grenade chassis/payload fields mapped through
 ///   `grenadeChassisFromToken`/`grenadePayloadFromToken` (an unrecognized token reads as the
-///   default `k_bouncy`/`k_explosive`), then passed through `sanitizeLoadout` so the result always
-///   satisfies `validateLoadout` even for a hand-edited or ill-fitting file.
+///   default `k_bouncy`/`k_explosive`), `arm_item` through `armItemFromToken` and
+///   `weapons[InventorySlot::k_arm]` from `arm_weapon` (`weaponFromConfigToken`, read
+///   unconditionally -- it is simply ignored downstream when `arm_item != k_weapon`), then passed
+///   through `sanitizeLoadout` so the result always satisfies `validateLoadout` even for a
+///   hand-edited or ill-fitting file (an ill-fitting `arm_weapon`, or one present while
+///   `arm_item != weapon`, is repaired the same way any other slot mismatch is).
 /// \pre `1 <= i && i <= 9`.
 [[nodiscard]] Loadout loadoutFromConfig(GameConfig const& config, int i);
 
-/// \brief Writes `loadout` (suit, weapon-slot and grenade chassis/payload config tokens, melee
-///   omitted) and `name` into the `i`-th loadout's fields of `config`, as the same tokens
-///   `loadoutFromConfig` reads back -- so a `loadoutToConfig` followed by `loadoutFromConfig` on
-///   the same index is the identity for every `loadout` that satisfies `validateLoadout`.
+/// \brief Writes `loadout` (suit, weapon-slot, grenade chassis/payload, arm_item and arm_weapon
+///   config tokens, melee omitted) and `name` into the `i`-th loadout's fields of `config`, as
+///   the same tokens `loadoutFromConfig` reads back -- so a `loadoutToConfig` followed by
+///   `loadoutFromConfig` on the same index is the identity for every `loadout` that satisfies
+///   `validateLoadout`.
 /// \pre `1 <= i && i <= 9`.
 void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout const& loadout);
 
