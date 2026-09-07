@@ -92,7 +92,7 @@ SpawnPoint searchOutward(std::uint8_t team_id, SpawnPoint const& candidate,
                     static_cast<double>(sign * ring) * k_reservation_search_step_mm;
                 if (std::optional<SpawnPoint> const found =
                         try_point(candidate.x_mm + direction.x * offset_mm,
-                                 candidate.y_mm + direction.y * offset_mm)) {
+                                  candidate.y_mm + direction.y * offset_mm)) {
                     return *found;
                 }
             }
@@ -157,10 +157,9 @@ ZonePlacement placeInZone(GameMap const& map, std::uint8_t team_id, double clamp
 SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id, double requested_x_mm,
                        double requested_y_mm, std::span<SpawnPoint const> reservations,
                        double min_separation_mm, std::optional<Slice> const& clamp_plane) {
-    double const half_width_mm = map.width_m * 1000.0 / 2.0;
-    double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
-    double const clamped_x_mm = std::clamp(requested_x_mm, -half_width_mm, half_width_mm);
-    double const clamped_y_mm = std::clamp(requested_y_mm, -half_depth_mm, half_depth_mm);
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    double const clamped_x_mm = std::clamp(requested_x_mm, bounds.min_x_mm, bounds.max_x_mm);
+    double const clamped_y_mm = std::clamp(requested_y_mm, bounds.min_y_mm, bounds.max_y_mm);
 
     ZonePlacement const placement = placeInZone(map, team_id, clamped_x_mm, clamped_y_mm);
     SpawnPoint const candidate = placement.candidate;
@@ -177,11 +176,9 @@ SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id, double requeste
                                                          y_mm);
                              });
     }
-    return searchOutward(team_id, candidate, reservations, min_separation_mm, clamp_plane,
-                         [&](double x_mm, double y_mm) {
-                             return x_mm >= -half_width_mm && x_mm <= half_width_mm &&
-                                    y_mm >= -half_depth_mm && y_mm <= half_depth_mm;
-                         });
+    return searchOutward(
+        team_id, candidate, reservations, min_separation_mm, clamp_plane,
+        [&](double x_mm, double y_mm) { return boundsContain(bounds, x_mm, y_mm); });
 }
 
 bool spawnPickAllowed(GameMap const& map, std::uint8_t team_id, double x_mm, double y_mm,
@@ -193,6 +190,9 @@ bool spawnPickAllowed(GameMap const& map, std::uint8_t team_id, double x_mm, dou
 SpawnPickRefusal spawnPickRefusal(GameMap const& map, std::uint8_t team_id, double x_mm,
                                   double y_mm, std::span<SpawnPoint const> reservations,
                                   double min_separation_mm) {
+    if (!boundsContain(effectivePlayBounds(map), x_mm, y_mm)) {
+        return SpawnPickRefusal::k_outside_bounds;
+    }
     bool matched = false;
     bool inside_a_matching_zone = false;
     for (SpawnZone const& zone : map.spawn_zones) {

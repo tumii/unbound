@@ -19,6 +19,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
+#include "src/unbound/world/map_data.hpp"
 
 namespace unbound {
 
@@ -909,21 +910,25 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
-    // resolveWallImpact.
-    Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
-    Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
-    if (new_pos.x < -half_width) {
-        new_pos.x = -half_width;
+    // resolveWallImpact. The confining rectangle is the map's authored
+    // play_bounds when set, else its own extent (effectivePlayBounds).
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    Length const min_x = bounds.min_x_mm * mm;
+    Length const max_x = bounds.max_x_mm * mm;
+    Length const min_y = bounds.min_y_mm * mm;
+    Length const max_y = bounds.max_y_mm * mm;
+    if (new_pos.x < min_x) {
+        new_pos.x = min_x;
         new_v = resolveWallImpact(new_v, Vec3<double>{1.0, 0.0, 0.0});
-    } else if (new_pos.x > half_width) {
-        new_pos.x = half_width;
+    } else if (new_pos.x > max_x) {
+        new_pos.x = max_x;
         new_v = resolveWallImpact(new_v, Vec3<double>{-1.0, 0.0, 0.0});
     }
-    if (new_pos.y < -half_depth) {
-        new_pos.y = -half_depth;
+    if (new_pos.y < min_y) {
+        new_pos.y = min_y;
         new_v = resolveWallImpact(new_v, Vec3<double>{0.0, 1.0, 0.0});
-    } else if (new_pos.y > half_depth) {
-        new_pos.y = half_depth;
+    } else if (new_pos.y > max_y) {
+        new_pos.y = max_y;
         new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0});
     }
 

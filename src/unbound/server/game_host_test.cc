@@ -2507,5 +2507,84 @@ TEST(GameHostTest, HostSuicideKillsItsEgoThroughTheSameServerPath) {
     }
 }
 
+// PLAN-out-of-bounds-grid smoke test: a map-authored play_bounds confines a real joiner's
+// authoritative position through the whole host/tick/stepWorld path (not just the direct step()
+// call physics_world_test.cc exercises), holding it inside the rectangle while the map's own
+// (much larger) extent stays far out of reach.
+TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
+    GameMap map = makeFlatMap();                                           // 2000m x 2000m extent
+    map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};  // a 40m box inside it
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const& loadout, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
+            return p;
+        },
+        256, 5);
+
+    std::uint64_t const my_id = handshake(host, link);
+    ASSERT_NE(my_id, k_unspawned_agent_id);
+
+    std::int64_t const base = toNanos(host.state().tick);
+    double last_x_mm = 0.0;
+    for (int t = 0; t < 300; ++t) {  // 3s at 100Hz, held +x
+        PlayerInputState input;
+        input.timestamp = tickFromNanos(base + static_cast<std::int64_t>(t + 1) * 10'000'000);
+        input.move_right = true;
+        link.client().send(encodeInputs({input}));
+        link.advance();
+        host.poll();
+        host.tick();
+
+        for (PlayerState const& agent : host.state().agents) {
+            if (agent.agent_id != my_id) continue;
+            last_x_mm = static_cast<double>(toMillimeters(agent.position.x));
+            EXPECT_LE(last_x_mm, 20000.0 + 1e-6) << "tick " << t;
+        }
+    }
+    EXPECT_GT(last_x_mm, 15000.0)
+        << "the joiner never got close to the play_bounds wall -- this test proves nothing";
+}
+
+// PLAN-out-of-bounds-grid smoke test, other half: a round already in flight ignores an authored
+// play_bounds entirely -- through the same whole host/tick/stepProjectile path -- crossing straight
+// through the inset rectangle that stops a suit dead.
+TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
+    GameMap map = makeFlatMap();                                           // 2000m x 2000m extent
+    map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};  // a 40m box inside it
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    ProjectileState round;
+    round.owner = k_ego_agent_id;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{19000 * mm, 0 * mm, 5000 * mm};
+    round.prev_position = round.position;
+    round.velocity =
+        Vec3<ExactSpeed>{800'000 * mm / s, 0 * mm / s, 0 * mm / s};  // crosses in <1 tick
+    initial.projectiles = {round};
+
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    bool crossed_the_inset_bound = false;
+    for (int t = 0; t < 5 && !crossed_the_inset_bound; ++t) {
+        host.tick();
+        for (ProjectileState const& p : host.state().projectiles) {
+            if (p.owner == k_ego_agent_id && toMillimeters(p.position.x) > 20000.0) {
+                crossed_the_inset_bound = true;
+            }
+        }
+    }
+    EXPECT_TRUE(crossed_the_inset_bound)
+        << "the seeded round never crossed the play_bounds wall -- this test proves nothing";
+}
+
 }  // namespace
 }  // namespace unbound

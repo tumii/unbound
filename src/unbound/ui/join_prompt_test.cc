@@ -143,6 +143,19 @@ TEST(JoinPromptTest, RefusedPickShowsTheReservedNearbyPrompt) {
     }
 }
 
+// The outside-the-play-area refusal is a distinct prompt from either zone/reservation refusal.
+TEST(JoinPromptTest, RefusedPickShowsTheOutsideBoundsPrompt) {
+    for (JoinStage stage : {JoinStage::k_pick_spawn, JoinStage::k_playing}) {
+        JoinPrompt const refused =
+            spawnPickPromptFor(stage, true, SpawnPickRefusal::k_outside_bounds);
+        EXPECT_TRUE(refused.show);
+        EXPECT_STREQ(refused.title, "OUTSIDE THE PLAY AREA");
+        EXPECT_STREQ(refused.action, k_spawn_bounds_refusal_text);
+        EXPECT_EQ(refused.step, k_join_prompt_step_count);
+        EXPECT_EQ(refused.tone, JoinPromptTone::k_step);
+    }
+}
+
 // Nothing refused: the funnel's own prompt stands, unchanged, at every stage.
 TEST(JoinPromptTest, AcceptedPickLeavesTheFunnelPromptAlone) {
     for (JoinStage stage : {JoinStage::k_pick_team, JoinStage::k_pick_loadout,

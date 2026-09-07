@@ -17,6 +17,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
+#include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
@@ -571,6 +572,30 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 
 namespace {
 
+/// \brief The entry and exit slice coordinates of the slice line through `bounds`, or nullopt for
+///   both when the line misses the rectangle entirely.
+/// \detail The same ray/AABB slab clip as sliceVisibleRange, generalised to an off-center
+///   rectangle.
+std::array<std::optional<double>, 2> boundsSliceCrossings(Slice const& slice,
+                                                          PlayBoundsMm const& bounds) {
+    double lo = -std::numeric_limits<double>::max();
+    double hi = std::numeric_limits<double>::max();
+    // Clips [lo, hi] against one axis-aligned slab (`min_v`/`max_v` on this axis); a `dir` this
+    // close to zero means the line runs parallel to the axis, so it contributes no constraint.
+    auto const clip_axis = [&](double origin, double dir, double min_v, double max_v) {
+        if (std::abs(dir) < 1e-12) return;
+        double t0 = (min_v - origin) / dir;
+        double t1 = (max_v - origin) / dir;
+        if (t0 > t1) std::swap(t0, t1);
+        lo = std::max(lo, t0);
+        hi = std::min(hi, t1);
+    };
+    clip_axis(slice.origin.x, slice.direction.x, bounds.min_x_mm, bounds.max_x_mm);
+    clip_axis(slice.origin.y, slice.direction.y, bounds.min_y_mm, bounds.max_y_mm);
+    if (lo > hi) return {std::nullopt, std::nullopt};
+    return {lo, hi};
+}
+
 // Where the slice line crosses a yaw-oriented footprint rectangle centered at
 // world (cx, cy) with half-extents (hx, hy): the slice-coordinate span
 // [s_lo, s_hi], or nullopt if the line misses the rectangle. Same slab-clip as
@@ -643,6 +668,44 @@ void fillSliceQuad(SDL_Renderer* renderer, Camera const& camera, std::array<doub
 }
 
 }  // namespace
+
+void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
+                      Slice const& slice, int window_width, int window_height, bool ego_has_body,
+                      double ego_x_mm, double ego_y_mm) {
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    std::array<std::optional<double>, 2> const crossings = boundsSliceCrossings(slice, bounds);
+
+    double const s_focus =
+        ego_has_body ? sliceCoordinate(slice, ego_x_mm, ego_y_mm)
+                     : (window_width / 2.0 - camera.origin_screen_x) / camera.pixels_per_mm;
+    double const z_top = camera.origin_screen_y / camera.pixels_per_mm;
+    double const z_bottom = (camera.origin_screen_y - window_height) / camera.pixels_per_mm;
+    double const z_lo = std::min(z_top, z_bottom);
+    double const z_hi = std::max(z_top, z_bottom);
+
+    for (std::optional<double> const& s_c : crossings) {
+        if (!s_c.has_value()) continue;
+        float const fade = render::boundsGridFade(std::abs(*s_c - s_focus));
+        float const alpha = map.bounds_style.color.a * fade;
+        if (alpha <= 0.01f) continue;
+
+        SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(map.bounds_style.color.r * 255.0f),
+                               static_cast<Uint8>(map.bounds_style.color.g * 255.0f),
+                               static_cast<Uint8>(map.bounds_style.color.b * 255.0f),
+                               static_cast<Uint8>(alpha * 255.0f));
+        SDL_FPoint const top = worldToScreen(camera, *s_c, z_top);
+        SDL_FPoint const bottom = worldToScreen(camera, *s_c, z_bottom);
+        SDL_RenderLine(renderer, top.x, top.y, bottom.x, bottom.y);
+
+        double const spacing_mm = map.bounds_style.grid_spacing_mm;
+        double const first_tick_z = std::ceil(z_lo / spacing_mm) * spacing_mm;
+        for (double z = first_tick_z; z <= z_hi; z += spacing_mm) {
+            SDL_FPoint const tick_a = worldToScreen(camera, *s_c - render::k_bounds_2d_tick_mm, z);
+            SDL_FPoint const tick_b = worldToScreen(camera, *s_c + render::k_bounds_2d_tick_mm, z);
+            SDL_RenderLine(renderer, tick_a.x, tick_a.y, tick_b.x, tick_b.y);
+        }
+    }
+}
 
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
@@ -1208,6 +1271,20 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
         static_cast<float>(2.0 * half_depth_mm * camera.pixels_per_mm),
     };
     SDL_RenderRect(renderer, &border);
+
+    // The play-area boundary, unfaded (this view has no distance/ego to fade against) -- absent
+    // play_bounds strokes exactly over the extent border just drawn.
+    PlayBoundsMm const play_bounds = effectivePlayBounds(map);
+    SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(map.bounds_style.color.r * 255.0f),
+                           static_cast<Uint8>(map.bounds_style.color.g * 255.0f),
+                           static_cast<Uint8>(map.bounds_style.color.b * 255.0f), 255);
+    SDL_FRect const bounds_rect{
+        static_cast<float>(camera.origin_screen_x + play_bounds.min_x_mm * camera.pixels_per_mm),
+        static_cast<float>(camera.origin_screen_y + play_bounds.min_y_mm * camera.pixels_per_mm),
+        static_cast<float>((play_bounds.max_x_mm - play_bounds.min_x_mm) * camera.pixels_per_mm),
+        static_cast<float>((play_bounds.max_y_mm - play_bounds.min_y_mm) * camera.pixels_per_mm),
+    };
+    SDL_RenderRect(renderer, &bounds_rect);
 
     // Zones sit on the terrain, under every pick/marker overlay.
     if (zones != nullptr) drawSpawnZonesBirdsEye(renderer, camera, *zones, viewer_team);
