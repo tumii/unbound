@@ -713,7 +713,16 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
-                render::addThrusters(*m_entity, *m_map, s.ego, s.look_heading_yaw, player_color,
+                // Side view: the mouselook heading (look_heading_yaw) is frozen at the slice's
+                // own direction while this view is active (main.cpp never overrides it there,
+                // see MouseLookAngles' own "slice-direction placeholder" doc) -- read the ego's
+                // own authoritative view_yaw off PlayerState instead, exactly like a remote
+                // agent's thrusters do above (yawFromQuantum(agent.state.view_yaw)), so the ego
+                // is never a special case a stale render-thread variable can leave un-oriented.
+                double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
+                                                    ? yawFromQuantum(s.ego.view_yaw)
+                                                    : s.look_heading_yaw;
+                render::addThrusters(*m_entity, *m_map, s.ego, ego_thruster_yaw, player_color,
                                      player_effect_color);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.spawn_hold_remaining_ns) > 0) {
@@ -723,10 +732,16 @@ class Renderer3d final : public Renderer {
             }
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
-            // unlike the capsule body above, which the first-person view hides.
+            // unlike the capsule body above, which the first-person view hides. Side view reads
+            // the aim off PlayerState (aimDirFromViewAngles), exactly like a remote agent's own
+            // weapon parts/arm above -- look_heading_yaw/look_view_pitch are the mouselook-view
+            // heading, frozen at the slice direction while side view is active, so they are never
+            // the right source for this view mode's own pose.
             if (s.ego_has_body) {
                 unbound::Vec3<double> const ego_aim =
-                    aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
+                    s.view_mode == ViewMode::k_side
+                        ? aimDirFromViewAngles(s.ego)
+                        : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
                 // In first person the own capsule (and its translucent overlay) stays hidden as

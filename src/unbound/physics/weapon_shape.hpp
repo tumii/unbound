@@ -361,33 +361,42 @@ inline constexpr MilliMeterF64 k_arm_root_side_offset_mm = 400.0 * mm;
 inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 
 /// \brief Hand keyframes in the arm's body frame (right, forward, up), in units of the segment
-///   length, relative to the root: folded idle (draft: "folded idle position", tucked in close
-///   to the root -- round-1 art-critic finding: the previous fraction reached far enough behind
-///   and down to read as a body-length boom with the hand at knee height; this one keeps the
-///   hand within a small fraction of a segment length of the root).
-inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.10, -0.20, -0.10};
-/// \brief Hand keyframe fully wound up (draft: "snake back" -- behind and above the right
-///   shoulder). Round-2 art-critic finding: the previous fraction (0.70, -0.90, 0.90) swung the
-///   whole 2L-scale limb out past the frame; this one keeps the same direction but a visibly
-///   smaller reach, and `armPose`'s own z-bound clamp catches whatever still lands outside the
-///   suit's own height band.
-inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.40, -0.50, 0.50};
+///   length, relative to the root: folded idle. Round-3 developer correction ("fold back
+///   TIGHTLY... so the silhouette is barely changed"): almost no sideways (right) component --
+///   the fold is a near-vertical zigzag down the back, not a sideways reach -- with a small
+///   negative (behind) and negative (down) component so the hand sits close beside and just
+///   below the root, never coincident with it (`armPose`'s two-link IK needs a nonzero hand-root
+///   distance to pick a bend plane).
+inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.05, -0.15, -0.05};
+/// \brief Hand keyframe fully wound up. Round-3 developer correction: the throw winds up and
+///   releases OVER THE SHOULDER, never out to the side -- almost no sideways (right) component.
+///   `armPose`'s own `k_throw` phase lerps the hand straight from this keyframe to
+///   `throwOrigin` (mostly forward and a little up, from the root -- see `throwOrigin`'s own
+///   doc), with a FIXED elbow hint (`k_arm_elbow_hint`, unlike windup/return, which blend); this
+///   keyframe's own direction (forward-leaning, moderate up, almost no sideways) is chosen close
+///   to `throwOrigin`'s so the hand-root vector barely changes direction across the whole throw
+///   swing, keeping the fixed-hint elbow bend's own lateral reach small throughout the swing
+///   instead of just at its two endpoints.
+inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.05, 0.80, 0.30};
 
 /// \brief Elbow bend direction hint in the body frame (normalised by `armPose`) for the windup/
-///   throw/return phases: bends out-right and up, over the shoulder.
-inline constexpr Vec3<double> k_arm_elbow_hint{0.6, -0.2, 0.8};
+///   throw/return phases. Round-3 developer correction: over the shoulder, not out to the side --
+///   almost no sideways (right) component, matching `k_arm_hand_windup_fraction`'s own
+///   forward-leaning direction (see that constant's own doc for why the fixed-hint throw phase
+///   needs this alignment) so the bend and the hand target agree on which way the limb winds.
+inline constexpr Vec3<double> k_arm_elbow_hint{0.05, 1.50, 0.30};
 /// \brief Elbow bend direction hint for the idle phase (and blended toward/from
 ///   `k_arm_elbow_hint` across the windup/return phases, continuously with the hand's own
-///   blend): mostly sideways (matching `k_arm_root_side_offset_mm`'s own direction), almost no
-///   up/down component. `k_arm_hand_idle_fraction`'s hand sits close to the root, so `armPose`'s
+///   blend). Round-3 developer correction: almost straight down along the back (the first
+///   segment's own fold direction), a small sideways/behind component only to keep the bend
+///   plane well-defined. `k_arm_hand_idle_fraction`'s hand sits close to the root, so `armPose`'s
 ///   two-link IK bends the elbow out by close to a full segment length regardless of which
-///   direction this hint names (a short hand-to-root distance forces a wide bend, the one part
-///   of the fold this data cannot shrink -- see `k_arm_segment_length_mm`'s own doc); a purely
-///   vertical bend (this constant's round-1 value) put the elbow at ankle height, "a full-height
-///   hairpin" (round-2 art-critic finding) -- a sideways bend instead keeps the midpoint's own
-///   height (close to the root, i.e. pack height) with almost no vertical bulge, and stays clear
-///   of the back stack the same way the root's own offset does.
-inline constexpr Vec3<double> k_arm_elbow_hint_idle{0.95, -0.1, 0.05};
+///   direction this hint names (a short hand-to-root distance forces a wide bend, the one part of
+///   the fold this data cannot shrink -- see `k_arm_segment_length_mm`'s own doc); pointing that
+///   unavoidable bend straight down rather than sideways is what keeps the idle fold's silhouette
+///   change to almost nothing laterally, at the cost of the elbow dropping well below the root
+///   (round-3: "idle first segment pointing down along the back, second segment pointing up").
+inline constexpr Vec3<double> k_arm_elbow_hint_idle{0.05, -0.05, -0.95};
 
 /// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
 ///   launch; their sum must stay below `weaponSpec(k_arm_throw).fire_cooldown` (the arm's own
