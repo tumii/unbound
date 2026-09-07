@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <numbers>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -880,6 +882,78 @@ TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyO
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     EXPECT_LE(tick.next.aim_pitch, k_pitch_quarter_turn_units);
     EXPECT_GE(tick.next.aim_pitch, -k_pitch_quarter_turn_units);
+}
+
+// --- stepProtector turn-rate/turn-acceleration limiting (2026-09-07 developer playtest) ---
+
+// Runs the turret for up to `max_ticks` physics ticks against a single stationary target at
+// `bearing_rad`, returning true the tick it actually fires (or false if it never catches up).
+// `turret`/`now_ns` are advanced in place, mirroring one shot's worth of tracking time.
+bool trackAndFireAtBearing(DeployableState* turret, std::int64_t* now_ns, double bearing_rad,
+                           double range_mm, int max_ticks) {
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    for (int i = 0; i < max_ticks; ++i) {
+        ProtectorTick const tick =
+            stepProtector(*turret, projectiles, tickFromNanos(*now_ns), k_physics_tick_ns * ns);
+        *turret = tick.next;
+        *now_ns += k_physics_tick_ns;
+        if (tick.round.has_value()) return true;
+    }
+    return false;
+}
+
+// "add a maximum turn rate plus maximum turn acceleration to the gun, ... such that it still
+// hits all projectiles fired from the same side by one player but starts to struggle when
+// besieged from multiple directions" -- a single player at 15m, successive disc-launcher shots
+// (weaponSpec(k_disc_launcher_s).fire_cooldown apart) drifting by a "few tens of degrees" each
+// time, all from the same side: the turret catches every one within that shot's own cooldown
+// window.
+TEST(StepProtectorTurnRateTest, TracksEverySuccessiveDiscFiredFromOneSideWithinItsOwnCooldown) {
+    DeployableState turret = makeTurret();  // aim_yaw starts at 0
+    std::int64_t now_ns = 0;
+    int const ticks_per_shot = static_cast<int>(
+        toNanos(weaponSpec(WeaponType::k_disc_launcher_s).fire_cooldown) / k_physics_tick_ns);
+    std::array<double, 4> const bearings_deg = {0.0, 22.0, 44.0,
+                                                66.0};  // one side, tens of degrees
+
+    int hits = 0;
+    for (double bearing_deg : bearings_deg) {
+        bool const fired = trackAndFireAtBearing(&turret, &now_ns,
+                                                 bearing_deg * std::numbers::pi_v<double> / 180.0,
+                                                 8000.0, ticks_per_shot);
+        EXPECT_TRUE(fired) << "bearing_deg=" << bearing_deg;
+        if (fired) ++hits;
+    }
+    EXPECT_EQ(hits, static_cast<int>(bearings_deg.size()));
+}
+
+// The same cadence, but two hostile discs 120 degrees apart, alternating which one is present:
+// the turn-rate/turn-acceleration-limited gun cannot complete a full 120-degree reversal inside
+// one shot-launcher cooldown window (k_protector_turn_rate_max's own doc works the number out),
+// so it "starts to struggle" -- at least one alternation is missed entirely.
+TEST(StepProtectorTurnRateTest, MissesAtLeastOneShotWhenBesiegedFromOppositeSides) {
+    DeployableState turret = makeTurret();
+    std::int64_t now_ns = 0;
+    int const ticks_per_shot = static_cast<int>(
+        toNanos(weaponSpec(WeaponType::k_disc_launcher_s).fire_cooldown) / k_physics_tick_ns);
+    double const k_deg_to_rad = std::numbers::pi_v<double> / 180.0;
+    std::array<double, 6> const bearings_deg = {0.0, 120.0, 0.0, 120.0, 0.0, 120.0};
+
+    int hits = 0;
+    for (double bearing_deg : bearings_deg) {
+        if (trackAndFireAtBearing(&turret, &now_ns, bearing_deg * k_deg_to_rad, 8000.0,
+                                  ticks_per_shot)) {
+            ++hits;
+        }
+    }
+    EXPECT_LT(hits, static_cast<int>(bearings_deg.size()));
 }
 
 }  // namespace

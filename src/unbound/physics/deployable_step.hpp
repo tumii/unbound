@@ -134,16 +134,31 @@ namespace detail {
                                                  Vec3<double> const& target_vel,
                                                  double round_speed);
 
-/// \brief One protector tick: cooldown decayed, aim turned at the closest hostile large projectile
-///   within k_protector_track_radius_mm, and -- when the cooldown is spent and a target exists --
-///   one chaingun-S round from `center + dir * k_protector_muzzle_mm`.
+/// \brief One protector tick: cooldown decayed, aim yaw turned -- under
+/// `k_protector_turn_rate_max`/
+///   `k_protector_turn_accel_max` (deployable.hpp) -- toward the closest hostile large projectile
+///   within k_protector_track_radius_mm, aim pitch snapped straight to it (unlimited), and --
+///   when the cooldown is spent, a target exists, AND the aim yaw is within
+///   `k_protector_fire_aim_tolerance_rad` of the lead solution -- one chaingun-S round from
+///   `center + dir * k_protector_muzzle_mm`.
 /// \pre `turret.kind == k_protector_turret`; `dt > 0`.
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
-///   hostileToDeployable`; ties by lowest index. Without a target the aim is left as it was.
-///   The round: kind k_chaingun_round, weapon k_chaingun_s, owner = turret.owner, owner_team =
-///   turret.team_id, id = deployableProjectileId(turret.id, rounds_fired), velocity = dir *
-///   muzzle speed (int mm/s), spawn_timestamp = now; `rounds_fired` increments and the cooldown
-///   restarts at weaponSpec(k_chaingun_s).fire_cooldown. Pure.
+///   hostileToDeployable`; ties by lowest index. Without a target the aim (yaw, pitch AND
+///   `aim_yaw_rate`) is left exactly as it was. With one, the yaw turn is a deterministic
+///   trapezoidal profile (`stepYawTowardTarget`, deployable_step.cpp): accelerates at up to
+///   `k_protector_turn_accel_max` toward `+/- k_protector_turn_rate_max` while the shortest signed
+///   angular error to the lead solution exceeds the current braking distance (`rate^2 /
+///   (2*accel_max)`), else decelerates toward zero so the yaw settles on target instead of
+///   overshooting -- `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized
+///   angle units/second, `core/angle.hpp`'s `angleUnitsPerSecondFromRadians`). Reaching the
+///   cooldown with the yaw still outside the fire tolerance withholds the shot WITHOUT spending
+///   the cooldown (it stays clamped at 0, so the very next tick the aim is within tolerance fires
+///   immediately) -- this is what lets a fast-moving or reversing target cost the turret a shot
+///   it would otherwise have made. The round: kind k_chaingun_round, weapon k_chaingun_s, owner =
+///   turret.owner, owner_team = turret.team_id, id = deployableProjectileId(turret.id,
+///   rounds_fired), velocity = dir * muzzle speed (int mm/s), spawn_timestamp = now;
+///   `rounds_fired` increments and the cooldown restarts at weaponSpec(k_chaingun_s).fire_cooldown.
+///   Pure.
 struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;
