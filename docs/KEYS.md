@@ -26,7 +26,7 @@ Two mechanisms exist:
 | Up + jump (composite) | `bind_up_jump` | Up, Left Ctrl |
 | Up + jump + jet (composite) | `bind_up_jump_jet` | unbound |
 | Fire | `bind_fire` | Mouse Left |
-| Throw (arm slot: hold ≥ 0.5 s spins up, release throws; with a deployable in the arm slot, places it — mine or protector turret) | `bind_throw` | F |
+| Throw / place (utility arm: hold ≥ 0.5 s spins up, release throws a grenade or places the deployable) · select the arm weapon slot (weapon arm) · fire the grapple on release (grapple arm) | `bind_throw` | F |
 | Melee attack (0.25 s swing, ~0.7 s cooldown; locks fire and throw for the swing) | `bind_melee` | E |
 | Jump (elemental) | `bind_jump` | unbound |
 | Ski (elemental) | `bind_ski` | unbound |
@@ -36,7 +36,7 @@ Two mechanisms exist:
 | Side view cycle | `bind_toggle_slice_view` | X |
 | Weapon slot 1-4 (n-th *occupied* non-melee slot of the current loadout, inventory order sidearm, small, medium, large, empties skipped) | `bind_weapon_slot_1` … `bind_weapon_slot_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
 | Equip melee | `bind_weapon_slot_melee` | unbound |
-| Equip arm (reserved; no equip state yet, no-op) | `bind_weapon_slot_arm` | unbound |
+| Equip the arm weapon slot (weapon arm only; no-op with the utility arm or the grapple) | `bind_weapon_slot_arm` | unbound |
 | Weapon next / prev (one change per notch per frame) | `bind_weapon_next` / `bind_weapon_prev` | unbound (were Mouse Wheel Down / Up until PLAN-add-fov) |
 | FOV hold zoom in (to `fov_min_deg`) / hold wide (to `fov_max_deg`) | `bind_fov_hold_in` / `bind_fov_hold_out` | Mouse Middle / Left Alt |
 | FOV step in / out by `fov_step_deg` | `bind_fov_step_in` / `bind_fov_step_out` | unbound |
