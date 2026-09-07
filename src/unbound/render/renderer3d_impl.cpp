@@ -425,9 +425,38 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    // One beam-kind round's (the railgun's slug) own drawn segment: `muzzle` is fixed the tick
+    // the round is first seen (see updateBeamTrail's own doc) and never moves again; `endpoint`
+    // keeps tracking the round's own current position for as long as it stays live, then freezes
+    // once it despawns -- entirely independent of the general per-kind trail deque
+    // (m_projectile_trails), which a beam-kind round never enters at all.
+    struct BeamCache {
+        Vec3 muzzle{};
+        Vec3 endpoint{};
+        std::int64_t spawn_ns = 0;
+        ProjectileKind kind = ProjectileKind::k_rail_slug;
+    };
+
+    // The owner agent's own PlayerState for this frame -- the ego's, or whichever RenderAgent
+    // carries a matching agent_id -- or nullptr when neither does (the firer left the field since
+    // firing). Used only to recompute a beam trail's own muzzle (see BeamCache/updateTrails);
+    // every other projectile draw stays agent-independent.
+    [[nodiscard]] PlayerState const* findAgentState(FrameScene const& s,
+                                                    std::uint64_t agent_id) const {
+        if (s.ego_has_body && s.ego.agent_id == agent_id) return &s.ego;
+        for (RenderAgent const& agent : s.agents) {
+            if (agent.state.agent_id == agent_id) return &agent.state;
+        }
+        return nullptr;
+    }
+
     void updateTrails(FrameScene const& s) {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
+                if (isBeamTrailProjectile(p.kind)) {
+                    updateBeamTrail(s, p);
+                    continue;
+                }
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
@@ -446,6 +475,42 @@ class Renderer3d final : public Renderer {
                 ++it;
             }
         }
+        for (auto it = m_beam_trails.begin(); it != m_beam_trails.end();) {
+            if (s.snapshot_ns - it->second.spawn_ns >= k_trail_history_retention_ns) {
+                it = m_beam_trails.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
+    // First sight of a beam-kind round (`p`, still live this tick): its own muzzle, recomputed
+    // fresh from the firer's current pose and the round's own fired direction
+    // (physics/weapon_pose.hpp's beamMuzzlePoint) rather than trusted from anything recorded on
+    // the round itself (2026-09-07 art-critic fix round 1: the previous prev_position/trail-deque
+    // based muzzle read a stale/unrelated transform, so the drawn beam ignored the actual aim
+    // entirely). A firer no longer on the field (left, or this is a remote whose RenderAgent this
+    // frame's roster doesn't cover) falls back to the round's own recorded prev_position -- the
+    // best still-available anchor, matching every other projectile kind's own seedTrail. Every
+    // later tick this same round is still live (a miss flying its own full lifetime) only grows
+    // `endpoint` to the round's current position; the muzzle, once set, never moves again.
+    void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
+        auto [it, inserted] = m_beam_trails.try_emplace(p.id);
+        BeamCache& cache = it->second;
+        if (inserted) {
+            PlayerState const* const firer = findAgentState(s, p.owner);
+            if (firer != nullptr) {
+                unbound::Vec3<Length> const muzzle_len = beamMuzzlePoint(*firer, p.velocity);
+                cache.muzzle =
+                    Vec3{muzzle_len.x.numerical_value_in(mm), muzzle_len.y.numerical_value_in(mm),
+                         muzzle_len.z.numerical_value_in(mm)};
+            } else {
+                cache.muzzle = toRenderVec3(p.prev_position);
+            }
+            cache.spawn_ns = toNanos(p.spawn_timestamp);
+            cache.kind = p.kind;
+        }
+        cache.endpoint = toRenderVec3(p.position);
     }
 
     // Seeds a just-first-seen projectile's (empty) trail so its streak always starts at the true
@@ -901,37 +966,28 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    // Draws a beam-trail kind's (isBeamTrailProjectile) own ONE cylinder from its muzzle (the
-    // retained trail's oldest entry) to its current/impact far end (the newest), full bright at
-    // the fire tick and fading to nothing over its own trailWindowNsForProjectile -- instead of
-    // the general dotted streak below, which reads as an invisible smudge along the railgun
-    // slug's long, perfectly straight near-hitscan path (2026-09-07 developer finding, "draw the
-    // shot as one cylinder"). `entries` is chronological (oldest first).
-    /// \returns false (nothing consumed) for a non-beam kind or fewer than two entries, so the
-    ///   caller falls through to the general streak; true otherwise (the beam kind was handled
-    ///   here, whether or not it still had any alpha left to draw).
-    bool drawBeamTrail(std::deque<TrailEntry> const& entries, std::int64_t sim_now_ns) {
-        if (entries.size() < 2) return false;
-        ProjectileKind const kind = entries.back().kind;
-        if (!isBeamTrailProjectile(kind)) return false;
+    /// \brief Draws a beam-trail kind's (`isBeamTrailProjectile`) own ONE cylinder from
+    ///   `cache.muzzle` to `cache.endpoint`, full bright at the fire tick and fading to nothing
+    ///   over its own `trailWindowNsForProjectile` -- instead of the general dotted streak
+    ///   `drawProjectiles` otherwise builds, which reads as an invisible smudge along the
+    ///   railgun slug's long, perfectly straight near-hitscan path (2026-09-07 developer
+    ///   finding, "draw the shot as one cylinder"). A no-op once its own alpha has reached 0 or
+    ///   its two endpoints coincide.
+    void drawBeamTrail(BeamCache const& cache, std::int64_t sim_now_ns) {
+        std::int64_t const age_ns = sim_now_ns - cache.spawn_ns;
+        float const alpha = beamTrailAlpha(cache.kind, age_ns);
+        if (alpha <= 0.0f) return;
 
-        std::int64_t const age_ns = sim_now_ns - entries.front().timestamp_ns;
-        float const alpha = beamTrailAlpha(kind, age_ns);
-        if (alpha <= 0.0f) return true;
-
-        Vec3 const muzzle = toRenderVec3(entries.front().position);
-        Vec3 const impact = toRenderVec3(entries.back().position);
-        Vec3 const diff = impact - muzzle;
+        Vec3 const diff = cache.endpoint - cache.muzzle;
         double const length_mm = render3d::length(diff);
-        if (length_mm <= 0.0) return true;
+        if (length_mm <= 0.0) return;
 
-        SDL_FColor color = colorForProjectileKind(kind);
+        SDL_FColor color = colorForProjectileKind(cache.kind);
         color.a = alpha;
         m_entity->addTranslucentOrientedCylinder(
-            muzzle + diff * 0.5, diff * (1.0 / length_mm),
-            physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm), length_mm * 0.5,
-            color);
-        return true;
+            cache.muzzle + diff * 0.5, diff * (1.0 / length_mm),
+            physicsPropertiesForProjectile(cache.kind).radius_mm.numerical_value_in(mm),
+            length_mm * 0.5, color);
     }
 
     void drawProjectiles(FrameScene const& s) {
@@ -949,8 +1005,7 @@ class Renderer3d final : public Renderer {
         for (ProjectileState const& p : s.projectiles) {
             live_ids.insert(p.id);
             if (isBeamTrailProjectile(p.kind)) {
-                if (auto const it = m_projectile_trails.find(p.id);
-                    it != m_projectile_trails.end()) {
+                if (auto const it = m_beam_trails.find(p.id); it != m_beam_trails.end()) {
                     drawBeamTrail(it->second, sim_now_ns);
                 }
                 continue;
@@ -1003,7 +1058,6 @@ class Renderer3d final : public Renderer {
         // anchor one, only the frozen last-known trail.
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
-            if (drawBeamTrail(entries, sim_now_ns)) continue;
             ProjectileKind const kind = entries.back().kind;
             double const radius_mm =
                 physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm);
@@ -1026,6 +1080,14 @@ class Renderer3d final : public Renderer {
                 streak_color.a = sample.alpha;
                 m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
             }
+        }
+
+        // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-
+        // lived round whose entire flight/impact resolved within its own spawn tick) still fades
+        // here over its own trailWindowNsForProjectile, from its own frozen BeamCache.
+        for (auto const& [id, cache] : m_beam_trails) {
+            if (live_ids.contains(id)) continue;
+            drawBeamTrail(cache, sim_now_ns);
         }
     }
 
@@ -1070,6 +1132,7 @@ class Renderer3d final : public Renderer {
 
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;
+    std::map<std::uint64_t, BeamCache> m_beam_trails;
 };
 
 }  // namespace
