@@ -71,6 +71,11 @@ inline constexpr char const* k_spawn_zone_refusal_text =
 inline constexpr char const* k_spawn_reserved_refusal_text =
     "too close to a teammate's chosen spawn point";
 
+/// \brief What the picker says when it refuses a spawn pick for lying outside
+///   `effectivePlayBounds` (server/spawn_select.hpp's spawnPickRefusal, checked first).
+inline constexpr char const* k_spawn_bounds_refusal_text =
+    "Pick a point inside the yellow boundary.";
+
 /// \brief The prompt `stage` shows.
 /// \detail `has_teams` is the SERVER's announced team count being non-zero -- the
 ///   same shape rule the picker follows, so a teamless mode is never told to pick
@@ -125,7 +130,8 @@ inline constexpr char const* k_spawn_reserved_refusal_text =
 ///   prompt.
 /// \detail `k_none` -> `joinPromptFor(stage, has_teams)`; `k_outside_zone` -> "OUTSIDE YOUR TEAM'S
 ///   ZONE" with `k_spawn_zone_refusal_text`; `k_reserved_nearby` -> "TOO CLOSE TO A TEAMMATE'S
-///   SPAWN" with `k_spawn_reserved_refusal_text`. Either refusal titles step 3 and is a prompt.
+///   SPAWN" with `k_spawn_reserved_refusal_text`; `k_outside_bounds` -> "OUTSIDE THE PLAY AREA"
+///   with `k_spawn_bounds_refusal_text`. Every refusal titles step 3 and is a prompt.
 [[nodiscard]] constexpr JoinPrompt spawnPickPromptFor(JoinStage stage, bool has_teams,
                                                       SpawnPickRefusal refusal) {
     switch (refusal) {
@@ -143,6 +149,9 @@ inline constexpr char const* k_spawn_reserved_refusal_text =
                               "",
                               "",
                               JoinPromptTone::k_step};
+        case SpawnPickRefusal::k_outside_bounds:
+            return JoinPrompt{true, 3,  "OUTSIDE THE PLAY AREA", "", k_spawn_bounds_refusal_text,
+                              "",   "", JoinPromptTone::k_step};
     }
     return JoinPrompt{};
 }

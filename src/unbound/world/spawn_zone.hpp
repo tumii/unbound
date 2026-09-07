@@ -44,7 +44,12 @@ struct SpawnZone {
 ///   neither may depend on the other -- server/spawn_select.hpp's `spawnPickRefusal` returns this,
 ///   ui/join_prompt.hpp's `spawnPickPromptFor` takes it, and putting it in the one package both
 ///   already reach avoids inventing a dependency edge just to move one enum value.
-enum class SpawnPickRefusal : std::uint8_t { k_none, k_outside_zone, k_reserved_nearby };
+enum class SpawnPickRefusal : std::uint8_t {
+    k_none,
+    k_outside_zone,
+    k_reserved_nearby,
+    k_outside_bounds
+};
 
 /// \brief What an objective placement is for.
 /// \detail Declared so the map format is ready for the capture modes; nothing
