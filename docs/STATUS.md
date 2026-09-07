@@ -570,7 +570,12 @@ history of `docs/plans/PLAN-keymapping.md`)
   `k_protector_fire_aim_tolerance_rad`; `DeployableState::aim_yaw_rate`) so one
   player's volleys from one side are all tracked while a siege from two sides
   loses shots; its rounds draw a tracer on their first frame; its shield shell
-  hugs tower+dome. Critic: barrel still reads as a nub at eye level, no team
+  is the medium suit's capsule mesh (same radius) buried to the dome top.
+  Findings phase 1 (2026-09-07, format 21): the developer's tuning (4π rad/s,
+  8π rad/s²), fire as soon as the lead is within `k_protector_fire_cone_rad`
+  (π/4), and after the target is gone a `burst_remaining` of
+  `k_protector_burst_shots_after_target_lost` (3) rounds at the frozen last aim,
+  reacquiring immediately; tests assert relations, not numbers. Critic: barrel still reads as a nub at eye level, no team
   colour on deployables — ISSUES.
 - **Deployables: destructible placed boxes** (landed 2026-09-05, `78f14a6`; design
   in git history of `docs/plans/PLAN-deployables.md`; playtest folded into

@@ -989,11 +989,15 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // PLAN-deployables: DeployableKind and the mine/protector per-kind fields,
 // WorldState::next_deployable_id, wire format v18. Bumped to v19 (2026-09-07 developer playtest)
 // for DeployableState::aim_yaw_rate, the protector's turn-rate-limited yaw's own carried rate.
-// Bumped to v20 (PLAN-arm-alternatives) for the sixth (arm) inventory slot and
+// Bumped to v21 (PLAN-protector-arm-mines-findings finding 2) for DeployableState::burst_remaining,
+// the protector's rounds-owed-at-the-last-hittable-point counter. Bumped to v22
+// (PLAN-arm-alternatives, landing after burst_remaining) for the sixth (arm) inventory slot and
 // PlayerState::grapple_anchor/grapple_remaining_ns.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, SnapshotFormatVersionIsTwenty) { EXPECT_EQ(k_snapshot_format_version, 20); }
+TEST(SerializationTest, SnapshotFormatVersionIsTwentyTwo) {
+    EXPECT_EQ(k_snapshot_format_version, 22);
+}
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
     WorldState world = makeVariedWorld();
@@ -1010,7 +1014,7 @@ TEST(SerializationTest, NextDeployableIdBelowOneThrows) {
 }
 
 // The Test contract's own fixture: a mine (armed, nearest 1234) and a protector (aim, cooldown,
-// rounds_fired 7) round-trip every one of their per-kind fields.
+// rounds_fired 7, burst_remaining 2) round-trip every one of their per-kind fields.
 TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
 
@@ -1029,6 +1033,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     protector.aim_yaw_rate = -4321;
     protector.fire_cooldown_remaining_ns = 33'000'000 * ns;
     protector.rounds_fired = 7;
+    protector.burst_remaining = 2;
 
     world.deployables = {mine, protector};
     world.next_deployable_id = 9;
@@ -1051,6 +1056,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     EXPECT_EQ(r_protector.aim_yaw_rate, -4321);
     EXPECT_EQ(toNanos(r_protector.fire_cooldown_remaining_ns), 33'000'000);
     EXPECT_EQ(r_protector.rounds_fired, 7u);
+    EXPECT_EQ(r_protector.burst_remaining, 2u);
 
     EXPECT_EQ(restored.next_deployable_id, 9u);
 }
@@ -1126,6 +1132,29 @@ TEST(SerializationTest, DeployableFireCooldownRemainingNegativeThrows) {
     d.fire_cooldown_remaining_ns = -1 * ns;
     world.deployables = {d};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployableBurstRemainingAboveTheDocumentedCapThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_protector_turret;
+    d.burst_remaining = k_protector_burst_shots_after_target_lost + 1;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// Boundary: exactly the documented cap (the value `stepProtector` itself tops `burst_remaining`
+// up to, deployable.hpp's own field doc) is legal and survives the round trip -- only one past it
+// is rejected (previous test).
+TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_protector_turret;
+    d.burst_remaining = k_protector_burst_shots_after_target_lost;
+    world.deployables = {d};
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.deployables.size(), 1u);
+    EXPECT_EQ(restored.deployables[0].burst_remaining, k_protector_burst_shots_after_target_lost);
 }
 
 }  // namespace
