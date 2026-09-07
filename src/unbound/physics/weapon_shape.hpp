@@ -171,27 +171,37 @@ inline constexpr MilliMeterF64 k_hand_muzzle_down_mm = 260.0 * mm;
 inline constexpr MilliMeterF64 k_shoulder_muzzle_forward_mm = 700.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset to the left of the eye (top-left of the
 ///   first-person view; 26.6 degrees left of centre at the forward offset above). Shared with
-///   `k_right_shoulder`'s own mirrored (right-of-eye) offset and with `throwOrigin`'s own
-///   constants (`k_throw_origin_right_mm`/`up_mm`, chosen to equal these) -- do not retune this
-///   in isolation: `MuzzleIsOutsideTheCapsuleForEverySuitEveryDefaultLoadoutWeaponAndEveryAim`
+///   `k_right_shoulder`'s own mirrored (right-of-eye) offset -- do not retune this in isolation:
+///   `MuzzleIsOutsideTheCapsuleForEverySuitEveryDefaultLoadoutWeaponAndEveryAim`
 ///   (weapon_pose_test.cc) pins that this stays large enough to clear a heavy suit's capsule for
-///   every aim, and `ThrowOriginTest.MatchesTheFormulaAndIsTheMirrorOfTheShoulderMuzzle` pins the
-///   `throwOrigin` mirror. The right-shoulder mock's own on-screen footprint (not this offset) is
-///   what PLAN-arm-alternatives fix round 1 shrinks for the first-person HUD-corner overlap --
-///   see `weaponBoxHalfExtents(k_railgun)`.
+///   every aim. `throwOrigin`'s own offsets (`k_throw_origin_right_mm`/`up_mm`) no longer mirror
+///   this one (2026-09-07 developer finding, "the throwing position does not have to be too far
+///   forward" -- see `k_throw_origin_forward_mm`'s own doc). The right-shoulder mock's own
+///   on-screen footprint (not this offset) is what PLAN-arm-alternatives fix round 1 shrinks for
+///   the first-person HUD-corner overlap -- see `weaponBoxHalfExtents(k_railgun)`.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_left_mm = 350.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset above the eye (top-left of the first-person
 ///   view; 16 degrees up at the forward offset above). See `k_shoulder_muzzle_left_mm`'s own
 ///   doc for why this is shared, load-bearing, and not the fix round 1 retuned in isolation.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_up_mm = 200.0 * mm;
 
-/// \brief `throwOrigin`'s offset ahead of the eye -- mirrors the shoulder muzzle (draft: "throws
-///   spawn from the top-right for symmetry").
-inline constexpr MilliMeterF64 k_throw_origin_forward_mm = 700.0 * mm;
-/// \brief `throwOrigin`'s offset to the right of the eye (top-right of the first-person view).
-inline constexpr MilliMeterF64 k_throw_origin_right_mm = 350.0 * mm;
-/// \brief `throwOrigin`'s offset above the eye (top-right of the first-person view).
-inline constexpr MilliMeterF64 k_throw_origin_up_mm = 200.0 * mm;
+/// \brief `throwOrigin`'s offset ahead of the eye -- negative (behind the eye, near the shoulder)
+///   since the 2026-09-07 developer finding "throwing position does maybe not have to be too far
+///   forward of the capsule": the old 700mm (mirroring the shoulder muzzle) put the release point
+///   far enough in front of the body that the `k_return` swing back to the idle fold had to cut
+///   through the capsule to get there. Verified (arm_pose_test.cc / the "no frame intersects the
+///   capsule" pin) together with `k_throw_origin_right_mm`/`up_mm` and the arm keyframe retune
+///   (`k_arm_hand_idle_fraction` et al.) -- retuning any one of these in isolation can reopen the
+///   same clipping.
+inline constexpr MilliMeterF64 k_throw_origin_forward_mm = -150.0 * mm;
+/// \brief `throwOrigin`'s offset to the right of the eye (top-right of the first-person view). No
+///   longer required to equal `k_shoulder_muzzle_left_mm` (see that constant's own doc) -- grown
+///   alongside `k_throw_origin_forward_mm`'s own retune to keep the release point clear of the
+///   capsule now that it sits behind the eye instead of far ahead of it.
+inline constexpr MilliMeterF64 k_throw_origin_right_mm = 400.0 * mm;
+/// \brief `throwOrigin`'s offset above the eye (top-right of the first-person view). See
+///   `k_throw_origin_forward_mm`'s own doc.
+inline constexpr MilliMeterF64 k_throw_origin_up_mm = 250.0 * mm;
 
 /// \brief `weaponPose`'s left/right side mount's clearance beyond the capsule surface plus the
 ///   box's own half width: a mounted box's inner face sits this far off the capsule.
@@ -411,14 +421,13 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius.
 inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
-/// \brief Arm segment length for a Light; multiplied by `suitOffsetScale(suit)`. `2L` exceeds the
-///   root-to-`throwOrigin` distance for every suit (CSV "approximately the same size as a normal
-///   arm" sets the radius) -- this is what forces every fold, however tucked its hand keyframe,
-///   to bend the elbow out by nearly `L` (see `k_arm_elbow_hint_idle`'s own doc for why that bend
-///   is biased sideways rather than up or down); `armPose`'s own z-bound clamp (round-2
-///   art-critic finding) is what keeps that unavoidable bend from ever leaving the suit's own
-///   height band regardless of this length.
-inline constexpr MilliMeterF64 k_arm_segment_length_mm = 600.0 * mm;
+/// \brief Arm segment length for a Light; multiplied by `suitOffsetScale(suit)`. Shrunk from 600mm
+///   to 400mm (2026-09-07 developer playtest, "the arm segments are far too long") alongside the
+///   keyframe/hint retune below (`k_arm_hand_idle_fraction` et al.) -- the two changes are not
+///   independent: a 600mm segment plus the old keyframes put both joints inside the capsule for
+///   long stretches of the timeline (the previous "does not work" report), and merely shrinking
+///   the segment without also retuning the keyframes/hints would not have fixed that on its own.
+inline constexpr MilliMeterF64 k_arm_segment_length_mm = 400.0 * mm;
 /// \brief Arm segment (cylinder/joint-sphere) radius for a Light; multiplied by
 ///   `suitOffsetScale(suit)`.
 inline constexpr MilliMeterF64 k_arm_segment_radius_mm = 40.0 * mm;
@@ -446,49 +455,54 @@ inline constexpr double k_arm_root_joint_radius_scale = 1.75;
 inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 
 /// \brief Hand keyframes in the arm's body frame (right, forward, up), in units of the segment
-///   length, relative to the root: folded idle. Round-3 developer correction ("fold back
-///   TIGHTLY... so the silhouette is barely changed"): almost no sideways (right) component --
-///   the fold is a near-vertical zigzag down the back, not a sideways reach -- with a small
-///   negative (behind) and negative (down) component so the hand sits close beside and just
-///   below the root, never coincident with it (`armPose`'s two-link IK needs a nonzero hand-root
-///   distance to pick a bend plane).
-inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.05, -0.15, -0.05};
-/// \brief Hand keyframe at the end of windup, held (down and slightly right of root, the forearm
-///   "cocked" beneath the raised first segment). Round-4 developer correction (2026-09-07
-///   playtest): "the second segment rotates first down" during windup, before the throw phase's
-///   own half circle carries it up and over -- so this keyframe sits BELOW the root rather than
-///   above it (round-3's `{0.05, 0.80, 0.30}` reach). `armPose`'s `k_throw` phase starts its
-///   Bezier arc here (continuous with windup's own end pose) and ends at `throwOrigin`, passing
-///   through `k_arm_throw_arc_apex_fraction`.
-inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.05, -0.20, -0.65};
+///   length, relative to the root: folded idle. 2026-09-07 developer playtest retune ("first
+///   segment is first facing almost completely down... second segment is facing almost up in
+///   idle position"): almost no sideways (right) component, a substantial negative (behind)
+///   component and only a slight negative (down) one -- combined with `k_arm_elbow_hint_idle`
+///   (almost straight down), the two-link solve folds the elbow to almost directly below root and
+///   the hand back up almost to the elbow's own height, hugging the back with the joints staying
+///   at (approximately) `root`'s own distance from the capsule axis throughout, never closer
+///   (see `k_arm_elbow_hint_idle`'s own doc for why the elbow direction, not this fraction alone,
+///   is what keeps the fold outside the capsule).
+inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.0, -0.3, -0.02};
+/// \brief Hand keyframe at the end of windup, held (behind and above the idle hand, the forearm
+///   cocking back before the throw's own sweep carries it to `throwOrigin`). `armPose`'s
+///   `k_throw` phase starts its Bezier arc here (continuous with windup's own end pose) and ends
+///   at `throwOrigin`, passing through `k_arm_throw_arc_apex_fraction`.
+inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.0, -0.3, 0.6};
 /// \brief The `k_throw` phase's own Bezier control point (body frame, in units of the segment
-///   length, relative to the root): the apex the "half circle" swings the forearm through on its
-///   way from the cocked-down windup pose (`k_arm_hand_windup_fraction`) up and OVER THE RIGHT
-///   SHOULDER to `throwOrigin` (the release point, "the top point"). Up and to the right of both
-///   endpoints so the quadratic blend (`armPose`'s own `k_throw` case) bulges the swing upward
-///   over the shoulder rather than cutting a straight line between them.
-inline constexpr Vec3<double> k_arm_throw_arc_apex_fraction{0.05, 0.30, 1.05};
+///   length, relative to the root): the apex the sweep passes through on its way from the cocked
+///   windup pose (`k_arm_hand_windup_fraction`) to `throwOrigin` (the release point) -- further up
+///   and no further behind than the windup keyframe, so the quadratic blend (`armPose`'s own
+///   `k_throw` case) carries the hand up past the elbow's own height rather than cutting a
+///   straight line between the two endpoints.
+inline constexpr Vec3<double> k_arm_throw_arc_apex_fraction{0.0, -0.3, 1.0};
 
 /// \brief Elbow bend direction hint in the body frame (normalised by `armPose`) for the windup/
-///   throw/return phases. Round-4 developer correction (2026-09-07 playtest): "the first joint
-///   tilts up, slightly to the right (over the right shoulder)" -- dominant up component, a
-///   secondary right component, forward only enough to keep the bend plane well-defined; held
-///   fixed through the whole `k_throw` phase (unlike windup/return, which blend toward/from
-///   `k_arm_elbow_hint_idle`) so the upper arm stays raised while the forearm alone sweeps the
-///   throw's own half circle (`k_arm_throw_arc_apex_fraction`).
-inline constexpr Vec3<double> k_arm_elbow_hint{0.05, 0.25, 0.95};
+///   throw/return phases: dominant behind (-forward) component, held fixed through the whole
+///   `k_throw` phase (unlike windup/return, which blend toward/from `k_arm_elbow_hint_idle`).
+/// \detail Engineering choice, not a literal read of the developer's own "the first joint tilts
+///   up" wording: an UP hint paired with the DOWN-then-sweeping hand targets the windup/throw/
+///   return phases actually need is close to anti-parallel with the root-to-hand direction for
+///   long stretches of the timeline, which is the two-link solve's own degenerate case (no
+///   well-defined bend plane when the hint and the hand direction are (anti-)parallel) --
+///   verified by construction to be exactly what put both joints inside the capsule for parts of
+///   every phase under the old 600mm/up-hint scheme (the developer's "does not work"/"should not
+///   clip" report). A behind-dominant hint keeps the bend plane close to the vertical plane
+///   `root`'s own offset already lies in, which is verified never to drop either joint's distance
+///   from the capsule axis below `k_arm_segment_radius_mm` short of `root`'s own margin, for every
+///   suit and every phase/progress at the four horizontal cardinal aims (the near-vertical aim
+///   directions are not held to this -- `headingBasis`'s own fallback for them is a fixed default
+///   direction, not a fit to the actual aim, the same carve-out `PoseIsFiniteForAVerticalAim`
+///   already only checks finiteness for).
+inline constexpr Vec3<double> k_arm_elbow_hint{0.0, -1.0, 0.0};
 /// \brief Elbow bend direction hint for the idle phase (and blended toward/from
 ///   `k_arm_elbow_hint` across the windup/return phases, continuously with the hand's own
-///   blend). Round-3 developer correction: almost straight down along the back (the first
-///   segment's own fold direction), a small sideways/behind component only to keep the bend
-///   plane well-defined. `k_arm_hand_idle_fraction`'s hand sits close to the root, so `armPose`'s
-///   two-link IK bends the elbow out by close to a full segment length regardless of which
-///   direction this hint names (a short hand-to-root distance forces a wide bend, the one part of
-///   the fold this data cannot shrink -- see `k_arm_segment_length_mm`'s own doc); pointing that
-///   unavoidable bend straight down rather than sideways is what keeps the idle fold's silhouette
-///   change to almost nothing laterally, at the cost of the elbow dropping well below the root
-///   (round-3: "idle first segment pointing down along the back, second segment pointing up").
-inline constexpr Vec3<double> k_arm_elbow_hint_idle{0.05, -0.05, -0.95};
+///   blend): straight down, so the two-link solve folds the elbow to almost directly below root
+///   ("first segment... almost completely down") rather than swinging out to whichever direction
+///   a non-vertical hint would pick -- see `k_arm_hand_idle_fraction`'s own doc for how this pairs
+///   with the idle hand keyframe to keep the whole fold outside the capsule.
+inline constexpr Vec3<double> k_arm_elbow_hint_idle{0.0, 0.0, -1.0};
 
 /// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
 ///   launch; their sum must stay below `weaponSpec(k_arm_throw).fire_cooldown` (the arm's own

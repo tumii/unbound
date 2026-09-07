@@ -1700,6 +1700,11 @@ void expectThrownSpawnNeverOverlapsTheRealCapsule(Vec3Point<ExactLength> const& 
     Suit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    // throwOrigin/eyePoint (weapon_pose.hpp) read state.suit_type at runtime, not the Suit
+    // template parameter -- without this, every instantiation silently exercised Light's own
+    // (smallest) suitOffsetScale/eye height against Suit's own (correctly larger) capsule below,
+    // never actually testing Medium/Heavy's own throw origin.
+    state.suit_type = suit.suitType();
     state.arm_item = ArmItem::k_grenade;
 
     PlayerInputState input;
@@ -2182,13 +2187,24 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
 
+    // A level aim_target can no longer land behind throwOrigin for any suit: with
+    // k_throw_origin_forward_mm negative (near the shoulder, not far in front -- see its own
+    // doc), a level throwOrigin's own forward reach from the eye is negative and the eye itself
+    // has no horizontal offset from the capsule centre, so throwOrigin's own forward projection
+    // from the capsule centre is negative (behind it) for every level aim -- no point genuinely
+    // "in front" can ever be behind that. A steep-upward aim_direction instead has the eye's own
+    // (positive) height-above-capsule-centre offset dominate that same projection, putting
+    // throwOrigin comfortably ahead of the capsule centre again, so a modest 500mm-above-centre
+    // target (a plausible, unremarkable upward aim, not a contrived edge case) is genuinely
+    // behind it for every suit.
     Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{
-        100 * mm, 0 * mm,
-        static_cast<Millimeters>(std::llround(capsule_center.z.numerical_value_in(mm))) * mm};
+        0 * mm, 0 * mm,
+        static_cast<Millimeters>(std::llround(capsule_center.z.numerical_value_in(mm))) * mm +
+            500 * mm};
 
-    Vec3<double> const aim_direction{1.0, 0.0, 0.0};
+    Vec3<double> const aim_direction{0.0, 0.0, 1.0};
     Vec3<Length> const spawn_position = throwOrigin(state, aim_direction);
     ASSERT_LT(dot(aim_direction, asVec3Length(input.aim_target) - spawn_position), 0.0 * mm)
         << "test setup: aim_target must genuinely be behind the throw origin";

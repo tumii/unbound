@@ -117,26 +117,32 @@ namespace detail {
 ///   radius `2L` (then elbow = midpoint). `k_idle` hand = `root + L * k_arm_hand_idle_fraction`
 ///   (body frame, near-vertical fold: idle elbow below root, idle hand above elbow -- "in idle
 ///   its first joint points down, the second up"). `k_windup` at progress 1 = `root + L *
-///   k_arm_hand_windup_fraction` (cocked down and slightly right of root -- "the first joint
-///   tilts up, slightly to the right", "the second segment rotates first down"). `k_throw` is a
-///   quadratic Bezier in `progress` from the windup keyframe through `root + L *
-///   k_arm_throw_arc_apex_fraction` to `throwOrigin(state, aim_dir)` at progress 1 -- the "half
-///   circle" that carries the hand up and over the right shoulder, releasing exactly at
-///   `throwOrigin` (reachable for every suit and aim) at "the top point"; the elbow hint stays
-///   fixed at `k_arm_elbow_hint` throughout (the upper arm holds its raised pose while the
-///   forearm alone sweeps). Every keyframe is z-clamped before the two-link solve, which only
-///   ever moves a keyframe that would otherwise leave the suit's own height band (round-2
-///   art-critic finding: the windup/return swing put the hand below the feet). `hand.z` and
-///   `elbow.z` both land in `[feet.z + k_arm_pose_z_margin_mm, feet.z + suitHeightMm -
-///   k_arm_pose_z_margin_mm]` for every suit, phase and progress. Round-3 developer correction
-///   (fold tightly, never broaden the silhouette laterally while idle): `hand` and `elbow` stay
-///   within `suitRadiusMm(state.suit_type) + 50 mm` of `root` along the heading's own `right`
-///   axis while `k_idle`. Round-4 developer correction (throw over the shoulder, release at
-///   `throwOrigin`): the active swing (`k_windup`/`k_throw`/`k_return`) legitimately reaches
-///   further, since `throwOrigin` itself (an eye-frame offset, unrelated to `root`) can sit more
-///   than a suit radius off `root`'s own new, more central position -- `arm_pose_test.cc` pins
-///   `suitRadiusMm(state.suit_type) * 2.05` for those three phases, plus that the idle elbow sits
-///   below the root and the idle hand above the elbow.
+///   k_arm_hand_windup_fraction` (cocked behind and above root, the forearm folding back before
+///   the throw). `k_throw` is a quadratic Bezier in `progress` from the windup keyframe through
+///   `root + L * k_arm_throw_arc_apex_fraction` to `throwOrigin(state, aim_dir)` at progress 1,
+///   releasing exactly at `throwOrigin` (reachable for every suit and aim); the elbow hint stays
+///   fixed at `k_arm_elbow_hint` throughout (a behind-dominant direction -- see that constant's
+///   own doc for why this, not the "up" the developer's own description of the visible motion
+///   would suggest, is what the two-link solve needs to stay outside the capsule). Every keyframe
+///   is z-clamped before the two-link solve, which only ever moves a keyframe that would
+///   otherwise leave the suit's own height band (round-2 art-critic finding: the windup/return
+///   swing put the hand below the feet). `hand.z` and `elbow.z` both land in `[feet.z +
+///   k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` for every suit,
+///   phase and progress. Round-3 developer correction (fold tightly, never broaden the
+///   silhouette laterally while idle): `hand` and `elbow` stay within `suitRadiusMm(state.
+///   suit_type) + 50 mm` of `root` along the heading's own `right` axis while `k_idle`, and
+///   within `suitRadiusMm(state.suit_type) * 2.05` of it during the active swing
+///   (`k_windup`/`k_throw`/`k_return`, which legitimately reaches further toward `throwOrigin`).
+///   2026-09-07 developer finding ("the arm should not clip the player", `k_arm_segment_length_mm`
+///   shrunk from 600mm to 400mm alongside this keyframe/hint retune): for every suit and every
+///   aim direction with a well-defined horizontal component (`headingBasis`'s own fallback for a
+///   near-vertical `aim_dir` is a fixed default, not a fit to the actual aim -- the same carve-out
+///   `PoseIsFiniteForAVerticalAim` already only checks finiteness for), `elbow` and `hand` -- and
+///   every point along the `root`-`elbow` and `elbow`-`hand` segments -- stay at least
+///   `suitRadiusMm(state.suit_type) + segment_radius` from the capsule's own axis, for every
+///   phase and progress; verified over the four horizontal cardinal aims, where the tightest case
+///   (the idle fold, which never drifts closer to the axis than `root` itself already sits) still
+///   clears by 30mm for a Light.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);

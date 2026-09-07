@@ -301,8 +301,9 @@ struct WeaponPartPoses {
 }
 
 /// \brief Where a thrown item spawns: `eye + suitOffsetScale * (forward * k_throw_origin_forward_mm
-///   + right * k_throw_origin_right_mm + up * k_throw_origin_up_mm)` in the aim frame -- the
-///   top-right mirror of the shoulder muzzle. At least `suitRadiusMm + 70 mm` from the capsule
+///   + right * k_throw_origin_right_mm + up * k_throw_origin_up_mm)` in the aim frame -- near the
+///   shoulder rather than far out in front (2026-09-07 developer finding, see
+///   `k_throw_origin_forward_mm`'s own doc). At least `suitRadiusMm + 70 mm` from the capsule
 ///   axis in the straight-up/-down worst case (a grenade's own radius clears the body).
 /// \pre `aim_dir` is a unit vector.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
