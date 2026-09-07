@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
@@ -400,6 +401,72 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     EXPECT_TRUE(found_round);
     ASSERT_EQ(next.deployables.size(), 1u);
     EXPECT_GT(next.deployables[0].rounds_fired, 0u);
+}
+
+// Render root cause (2026-09-07 developer playtest, "bullets are NOT visible, even as host"):
+// the 3D tracer (ui/projectile_tracer.hpp's buildTracerStreak) draws nothing for a path shorter
+// than 2 points, and the renderer only ever seeds a NEW projectile's trail history with its own
+// POST-step position (updateTrails, renderer3d_impl.cpp) -- never its PRE-step spawn point. A
+// player's round usually survives several ticks before the trail has 2 points and a streak
+// appears; the protector's round, fired only within its own 10 m track radius at ~833 m/s (well
+// under one tick's own travel distance), typically despawns on the very same tick it spawns, so
+// it never accumulates a second trail point and draws as a bare, easy-to-miss dot with no tracer
+// at all. The fix (renderer3d_impl.cpp's updateTrails) seeds the first trail entry from the
+// round's own `prev_position` -- exactly what this test pins is present and correct: a same-tick
+// spawn-to-impact round's `prev_position` (after its own first stepProjectile) equals the exact
+// muzzle point stepProtector fired it from (the same point FireEvent::position reports), giving
+// the render code a real two-point sweep to draw a tracer from even on the round's only frame.
+TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPositionAfterOneStep) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    DeployableState turret;
+    turret.id = 5;
+    turret.owner = 1;
+    turret.team_id = 0;
+    turret.kind = DeployableKind::k_protector_turret;
+    turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
+    turret.hitpoints = k_protector_hitpoints;
+    turret.hitpoints_max = k_protector_hitpoints;
+    world.deployables.push_back(turret);
+    world.next_deployable_id = 6;
+
+    ProjectileState disc;
+    disc.id = 42;
+    disc.owner = 99;
+    disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
+    disc.kind = ProjectileKind::k_disc;
+    disc.motion = ProjectileMotion::k_free;
+    disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    disc.prev_position = disc.position;
+    world.projectiles.push_back(disc);
+
+    WorldStepEvents events;
+    WorldInput const input;
+    WorldState const next = stepWorld(world, input, map, nullptr, &events);
+
+    std::optional<Vec3Point<ExactLength>> fire_event_position;
+    for (FireEvent const& e : events.fires) {
+        if (e.owner == turret.owner && e.kind == ProjectileKind::k_chaingun_round) {
+            fire_event_position = e.position;
+        }
+    }
+    ASSERT_TRUE(fire_event_position.has_value());
+
+    bool found_round = false;
+    for (ProjectileState const& p : next.projectiles) {
+        if (p.kind != ProjectileKind::k_chaingun_round || p.owner != turret.owner) continue;
+        found_round = true;
+        // The round's own sweep this tick is real (non-degenerate): prev_position is the muzzle
+        // it fired from, exactly matching the fire event's own reported position -- the render's
+        // trail seed and the fire event agree on where the round started.
+        EXPECT_EQ(toMillimeters(p.prev_position.x), toMillimeters(fire_event_position->x));
+        EXPECT_EQ(toMillimeters(p.prev_position.y), toMillimeters(fire_event_position->y));
+        EXPECT_EQ(toMillimeters(p.prev_position.z), toMillimeters(fire_event_position->z));
+        EXPECT_NE(toMillimeters(p.prev_position.x), toMillimeters(p.position.x));
+    }
+    EXPECT_TRUE(found_round);
 }
 
 TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling) {
