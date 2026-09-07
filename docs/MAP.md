@@ -63,6 +63,8 @@ screen);
 The map and everything derived from it, physics-free. `map_data.hpp`
 (`GameMap`, layers, structures, regions, spawn zones, objectives; `.fpsmap` I/O),
 `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp`,
+`play_bounds.hpp` (`PlayBoundsMm`, `BoundsStyle`, `boundsContain`; the optional
+inset play area, `effectivePlayBounds` in `map_data.hpp`),
 `structure_primitive.hpp` (box / wedge / pipe), `volume_sample.hpp`
 (`solidIntervals`, `nearestBoundaries`, `sweepBoundaries`, `regionBoundaryLoop`),
 `structure_contains.hpp` (`structureContainsPoint`, point-in-primitive for
@@ -163,7 +165,9 @@ longer exist):
 - `:common` — what both backends share and `app` used to own: the tuning
   leaves `view_tuning.hpp`, `hud_overlay_tuning.hpp`, `entity_visual_tuning.hpp`,
   `suit_render.hpp`, `hud_common.hpp`, plus the mesh builders `terrain_mesh`,
-  `region_wall_mesh`, `structure_mesh`, `spawn_zone_mesh`, `primitives`.
+  `region_wall_mesh`, `structure_mesh`, `spawn_zone_mesh`, `bounds_grid_mesh` +
+  `bounds_grid_tuning` (the play-area boundary's faces/ring and its fade
+  constants), `primitives`.
   `visuals.hpp` (`:visuals`, the one team/entity palette, `weaponColor`,
   `TrailEntry`). `primitives` has `buildBoxMesh`; `entity_renderer` has
   `addOrientedBox` (either handedness); `entity_effects::addWeaponBoxes` takes
@@ -186,7 +190,8 @@ longer exist):
   the canonical 3D convention: SDL_GPU NDC is y-up on every backend),
   `camera_arm.hpp`, `view_cameras.hpp`, `entity_effects.hpp`,
   `hud_overlays_3d.hpp`, `entity_renderer`, `terrain_renderer`,
-  `structure_renderer`, `spawn_zone_renderer`, `star_renderer`,
+  `structure_renderer`, `spawn_zone_renderer`, `bounds_grid_renderer` (the
+  boundary grid pass, `bounds_grid.frag`), `star_renderer`,
   `heightfield_pick.hpp`, `gpu_context.hpp` (`:gpu_context`), shaders under
   `render/shaders/` (GLSL source plus the checked-in `.spv`; regenerate with
   `tools/shaders/recompile.sh`) embedded via `tools/shaders/shader.bzl`.

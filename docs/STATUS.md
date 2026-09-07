@@ -149,6 +149,25 @@ PLAN-weapon-models-2, viewer-reviewed — PLAYTEST §Z and §AE)
   ride the wire) — cosmetic proxy, ISSUES.
 - `scene_viewer` creates the ImGui context before `drawFrame` (the crash from
   PLAYTEST 127).
+- **Out-of-bounds grid: the play-area boundary** (landed 2026-09-07 `e905a5b`;
+  design in git history of `docs/plans/PLAN-out-of-bounds-grid.md`; PLAYTEST
+  §AZ). `world/play_bounds.hpp` (`PlayBoundsMm`, `BoundsStyle`,
+  `boundsContain`); `GameMap::play_bounds`/`bounds_style` from the manifest's
+  optional `"play_bounds"` (absent = the map extent, `effectivePlayBounds`),
+  written/read by `.fpsmap` (old files load unchanged), transformed by
+  `transformMapOrientation`, validated by `bakeMap`. `step()` clamps suits to
+  the effective bounds (projectiles unchanged); `selectSpawn` refuses picks
+  outside them (`SpawnPickRefusal::k_outside_bounds`, join prompt "OUTSIDE THE
+  PLAY AREA"). 3D: `render/bounds_grid_{tuning,mesh,renderer}` + `bounds_grid.frag`
+  draw the four vertical faces as a 1 m grid in the style colour (default
+  yellow), fading in from 20 m to 10 m of the ego/followed body, soft halo,
+  density fade at grazing angles, faded out within 1.5 m of the camera; the
+  map-select overview draws a flat unfaded ring instead (vertical faces have no
+  projected area from straight above). 2D: the side view draws the crossing
+  line with ticks, the bird's-eye view strokes the rectangle. No shipped
+  manifest sets `play_bounds` yet. Critic 2026-09-07: no artifact, fade
+  confirmed; the third-person camera at the edge still paints grid over the
+  player's own suit and over its thruster plume — ISSUES.
 - **Models v3: weapon parts, disc cylinder, view angles on the wire, throwing
   arm** (landed 2026-09-07 `7b956e5`, night mode; design in git history of
   `docs/plans/PLAN-visual-fidelity-weapons-arm.md`; PLAYTEST §AY).
