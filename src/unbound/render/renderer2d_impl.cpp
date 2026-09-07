@@ -181,6 +181,8 @@ class Renderer2d final : public Renderer {
         SDL_RenderClear(m_renderer);
         if (playing) {
             drawGround(m_renderer, m_camera, *m_map, s.slice, m_width, m_height);
+            drawPlayBounds2D(m_renderer, m_camera, *m_map, s.slice, m_width, m_height,
+                             s.ego_has_body, mmD(snapshot.position.x), mmD(snapshot.position.y));
             drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
