@@ -106,8 +106,8 @@ struct ManifestSpec {
                                    // duplicated, unlike `mirror`)
     int rotate_quarter_turns = 0;  // "rotate_quarter_turns": 0..3 CCW quarter turns seen from +z,
                                    // after the flip
-    std::optional<PlayBoundsMm> play_bounds;  // "play_bounds": absent = the map extent
-    BoundsStyle bounds_style;                 // "play_bounds"'s color/grid_spacing_mm keys
+    std::optional<PlayBoundsMm> play_bounds;  ///< "play_bounds": absent = the map extent
+    BoundsStyle bounds_style;                 ///< "play_bounds"'s color/grid_spacing_mm keys
 };
 
 /// \brief One decoded heightmap image: raw 16-bit samples, row-major with

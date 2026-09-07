@@ -74,6 +74,38 @@ BoundsGridMesh buildBoundsGridMesh(PlayBoundsMm const& bounds, double z_min_mm, 
     return mesh;
 }
 
+BoundsGridMesh buildBoundsRingMesh(PlayBoundsMm const& bounds, double z_mm, double ring_width_mm) {
+    if (!(bounds.min_x_mm < bounds.max_x_mm) || !(bounds.min_y_mm < bounds.max_y_mm)) {
+        throw std::invalid_argument("buildBoundsRingMesh: degenerate bounds");
+    }
+    double const width_x_mm = bounds.max_x_mm - bounds.min_x_mm;
+    double const width_y_mm = bounds.max_y_mm - bounds.min_y_mm;
+    if (!(ring_width_mm > 0.0) || 2.0 * ring_width_mm > std::min(width_x_mm, width_y_mm)) {
+        throw std::invalid_argument("buildBoundsRingMesh: ring_width_mm out of range");
+    }
+
+    float const min_x = static_cast<float>(bounds.min_x_mm);
+    float const max_x = static_cast<float>(bounds.max_x_mm);
+    float const min_y = static_cast<float>(bounds.min_y_mm);
+    float const max_y = static_cast<float>(bounds.max_y_mm);
+    float const z = static_cast<float>(z_mm);
+    float const w = static_cast<float>(ring_width_mm);
+    float const width_x = max_x - min_x;
+    float const width_y = max_y - min_y;
+    std::array<float, 3> const up{0.0f, 0.0f, 1.0f};
+
+    BoundsGridMesh mesh;
+    // Bottom and top strips span the full x width (x cross y = z), so the four corners are
+    // covered without a separate mitered piece.
+    appendFace(&mesh, {min_x, min_y, z}, {width_x, 0.0f, 0.0f}, {0.0f, w, 0.0f}, up);
+    appendFace(&mesh, {min_x, max_y - w, z}, {width_x, 0.0f, 0.0f}, {0.0f, w, 0.0f}, up);
+    // Left and right strips fill the remaining y span between the two strips above.
+    appendFace(&mesh, {min_x, min_y + w, z}, {w, 0.0f, 0.0f}, {0.0f, width_y - 2.0f * w, 0.0f}, up);
+    appendFace(&mesh, {max_x - w, min_y + w, z}, {w, 0.0f, 0.0f}, {0.0f, width_y - 2.0f * w, 0.0f},
+               up);
+    return mesh;
+}
+
 PlayBoundsMm insetBounds(PlayBoundsMm const& bounds, double inset_mm) {
     double const width_mm = bounds.max_x_mm - bounds.min_x_mm;
     double const height_mm = bounds.max_y_mm - bounds.min_y_mm;

@@ -761,7 +761,7 @@ class Renderer3d final : public Renderer {
                 }
                 m_entity->render(cmd, pass);
                 m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,
-                                      bounds_focus_z, map_select);
+                                      bounds_focus_z, map_select, cam_x, cam_y, cam_z);
             },
             want_screenshot ? &screenshot_buf : nullptr);
         if (!screenshot_buf.empty()) {

@@ -110,5 +110,60 @@ TEST(InsetBoundsTest, NegativeInsetThrows) {
     EXPECT_THROW(insetBounds(PlayBoundsMm{0.0, 100.0, 0.0, 50.0}, -1.0), std::invalid_argument);
 }
 
+TEST(BuildBoundsRingMeshTest, HasSixteenVerticesAndTwentyFourIndices) {
+    BoundsGridMesh const mesh = buildBoundsRingMesh(testBounds(), 500.0, 100.0);
+    EXPECT_EQ(mesh.vertices.size(), 16u);
+    EXPECT_EQ(mesh.indices.size(), 24u);
+}
+
+TEST(BuildBoundsRingMeshTest, EveryVertexLiesInThePlaneAndWithinTheOuterRectangle) {
+    BoundsGridMesh const mesh = buildBoundsRingMesh(testBounds(), 500.0, 100.0);
+    for (TerrainVertex const& v : mesh.vertices) {
+        EXPECT_FLOAT_EQ(v.position[2], 500.0f);
+        EXPECT_GE(v.position[0], static_cast<float>(k_min_x));
+        EXPECT_LE(v.position[0], static_cast<float>(k_max_x));
+        EXPECT_GE(v.position[1], static_cast<float>(k_min_y));
+        EXPECT_LE(v.position[1], static_cast<float>(k_max_y));
+    }
+}
+
+TEST(BuildBoundsRingMeshTest, EveryNormalPointsUp) {
+    BoundsGridMesh const mesh = buildBoundsRingMesh(testBounds(), 500.0, 100.0);
+    for (TerrainVertex const& v : mesh.vertices) {
+        EXPECT_FLOAT_EQ(v.normal[0], 0.0f);
+        EXPECT_FLOAT_EQ(v.normal[1], 0.0f);
+        EXPECT_FLOAT_EQ(v.normal[2], 1.0f);
+    }
+}
+
+TEST(BuildBoundsRingMeshTest, OuterEdgeReachesEveryCornerOfBounds) {
+    BoundsGridMesh const mesh = buildBoundsRingMesh(testBounds(), 500.0, 100.0);
+    auto const has = [&](float x, float y) {
+        for (TerrainVertex const& v : mesh.vertices) {
+            if (v.position[0] == x && v.position[1] == y) return true;
+        }
+        return false;
+    };
+    EXPECT_TRUE(has(static_cast<float>(k_min_x), static_cast<float>(k_min_y)));
+    EXPECT_TRUE(has(static_cast<float>(k_max_x), static_cast<float>(k_min_y)));
+    EXPECT_TRUE(has(static_cast<float>(k_max_x), static_cast<float>(k_max_y)));
+    EXPECT_TRUE(has(static_cast<float>(k_min_x), static_cast<float>(k_max_y)));
+}
+
+TEST(BuildBoundsRingMeshTest, RejectsDegenerateBounds) {
+    EXPECT_THROW(buildBoundsRingMesh(PlayBoundsMm{0.0, 0.0, k_min_y, k_max_y}, 500.0, 100.0),
+                 std::invalid_argument);
+}
+
+TEST(BuildBoundsRingMeshTest, RejectsNonPositiveRingWidth) {
+    EXPECT_THROW(buildBoundsRingMesh(testBounds(), 500.0, 0.0), std::invalid_argument);
+    EXPECT_THROW(buildBoundsRingMesh(testBounds(), 500.0, -1.0), std::invalid_argument);
+}
+
+TEST(BuildBoundsRingMeshTest, RejectsRingWidthWiderThanHalfTheSmallerSide) {
+    // k_max_y - k_min_y == 2000, the smaller side; half of it is 1000.
+    EXPECT_THROW(buildBoundsRingMesh(testBounds(), 500.0, 1000.1), std::invalid_argument);
+}
+
 }  // namespace
 }  // namespace unbound::render3d

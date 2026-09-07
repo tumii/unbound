@@ -36,4 +36,20 @@ struct BoundsGridMesh {
 ///   std::invalid_argument.
 [[nodiscard]] PlayBoundsMm insetBounds(PlayBoundsMm const& bounds, double inset_mm);
 
+/// \brief A flat rectangular picture-frame outline of `bounds`, `ring_width_mm` wide, lying
+///   entirely in the world plane `z = z_mm` -- the map-select overview's own boundary geometry.
+/// \detail A vertical wall is exactly edge-on (zero projected area) under the map-select camera's
+///   true top-down orthographic view (render/view_tuning.hpp's k_map_cam_pitch), so it never
+///   rasterizes there (art-critic fix round 1); a horizontal quad facing that camera does. Four
+///   independent quads (bottom, top, left, right), every vertex carrying the +z unit normal, CCW
+///   seen from +z; the top/bottom strips span the full `bounds` width so the four corners are
+///   covered without mitering. `BoundsGridRenderer` draws this only when its `overview` flag is
+///   set, and `bounds_grid.frag` skips the periodic grid line/glow entirely in that case (a solid
+///   fill), so the exact vertex count/winding here is a rendering-only concern -- not pinned by
+///   the same per-triangle-normal test `buildBoundsGridMesh` is.
+/// \pre `bounds.min_x_mm < bounds.max_x_mm`, `bounds.min_y_mm < bounds.max_y_mm`; `ring_width_mm`
+///   in `(0, half the rectangle's smaller side]`; violated -> std::invalid_argument.
+[[nodiscard]] BoundsGridMesh buildBoundsRingMesh(PlayBoundsMm const& bounds, double z_mm,
+                                                 double ring_width_mm);
+
 }  // namespace unbound::render3d
