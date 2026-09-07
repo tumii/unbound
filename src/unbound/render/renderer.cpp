@@ -942,13 +942,17 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 // the melee trail and weapon boxes are -- the two segments as slice-projected rects of half width
 // segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale,
 // colours as the 3D addArm (body_color darkened by render::k_arm_darken_scale, the hand in
-// effect_color). From state alone, so a joined client draws a remote throw identically.
+// effect_color). From state alone, so a joined client draws a remote throw identically. The root
+// joint draws as a filled circle of segment_radius * k_arm_root_joint_radius_scale (matching the
+// 3D backend's larger root sphere), and the first segment's rect is trimmed to start at that
+// circle's own edge rather than at the root point.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
              SDL_FColor const& effect_color) {
     ArmPose const pose = armPose(state, aim_dir);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
+    double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
@@ -961,8 +965,27 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     double const hand_s = slice_coord(pose.hand);
     double const hand_z = pose.hand.z.numerical_value_in(mm);
 
-    drawSegmentRect(renderer, camera, root_s, root_z, elbow_s, elbow_z, segment_radius_mm,
-                    darkened);
+    double const root_to_elbow_ds = elbow_s - root_s;
+    double const root_to_elbow_dz = elbow_z - root_z;
+    double const root_to_elbow_length =
+        std::sqrt(root_to_elbow_ds * root_to_elbow_ds + root_to_elbow_dz * root_to_elbow_dz);
+    double const first_segment_dir_s =
+        root_to_elbow_length > 1e-6 ? root_to_elbow_ds / root_to_elbow_length : 0.0;
+    double const first_segment_dir_z =
+        root_to_elbow_length > 1e-6 ? root_to_elbow_dz / root_to_elbow_length : 1.0;
+    double const first_segment_start_s = root_s + first_segment_dir_s * root_joint_radius_mm;
+    double const first_segment_start_z = root_z + first_segment_dir_z * root_joint_radius_mm;
+
+    std::vector<SDL_Vertex> root_vertices;
+    std::vector<int> root_indices;
+    appendArcFan(&root_vertices, &root_indices, camera, root_s, root_z, root_joint_radius_mm, 0.0,
+                 2.0 * k_pi, darkened);
+    SDL_RenderGeometry(renderer, nullptr, root_vertices.data(),
+                       static_cast<int>(root_vertices.size()), root_indices.data(),
+                       static_cast<int>(root_indices.size()));
+
+    drawSegmentRect(renderer, camera, first_segment_start_s, first_segment_start_z, elbow_s,
+                    elbow_z, segment_radius_mm, darkened);
     drawSegmentRect(renderer, camera, elbow_s, elbow_z, hand_s, hand_z, segment_radius_mm,
                     darkened);
 

@@ -128,8 +128,10 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 [[nodiscard]] Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& slice,
                                                       Vec3d const& aim_world_point);
 
-/// \brief The 2D arm: the two segments of `armPose(state, aim_dir)` as slice-projected rects of
-///   half width `segment_radius`, the hand as a filled circle of `segment_radius *
+/// \brief The 2D arm: a filled circle of `segment_radius * k_arm_root_joint_radius_scale` at the
+///   root (matching the 3D backend's larger root sphere), the two segments of `armPose(state,
+///   aim_dir)` as slice-projected rects of half width `segment_radius` (the first trimmed to
+///   start at the root circle's own edge), the hand as a filled circle of `segment_radius *
 ///   k_arm_hand_radius_scale`; colours as the 3D `addArm` (`body_color` darkened by
 ///   `render::k_arm_darken_scale`, the hand in `effect_color`).
 /// \pre `aim_dir` is a unit vector.

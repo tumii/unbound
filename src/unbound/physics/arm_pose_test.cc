@@ -4,10 +4,12 @@
 
 #include <array>
 #include <cmath>
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/thruster_layout.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -115,8 +117,12 @@ Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
     Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
     Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    return capsule_center + k_world_up * half_segment - heading.horizontal * radius +
-           heading.right * k_arm_root_side_offset_mm;
+    std::span<ThrusterSpec const> const thrusters = thrusterLayout(suit);
+    Vec3<double> const mid_fraction =
+        (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
+    return capsule_center + heading.right * (mid_fraction.x * radius) +
+           heading.horizontal * (mid_fraction.y * radius) +
+           k_world_up * (mid_fraction.z * half_segment);
 }
 
 Vec3<Length> expectedBodyPointUnclamped(SuitType suit, Vec3<double> const& aim_dir,
@@ -285,19 +291,28 @@ TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
 // ground), and the idle elbow sat at ankle height, "a full-height hairpin" reaching well past
 // the suit's own silhouette. Round-3 developer correction tightens the lateral bound further --
 // "fold back TIGHTLY... so the silhouette is barely changed" and "the throw goes OVER the
-// shoulder, never out to the side, never broadening the silhouette laterally": both `hand` and
-// `elbow` now stay within the suit's own RADIUS (plus a small margin) of `root` along the
-// heading's own `right` axis, not merely within a suit height as before. Pins the resulting
-// bound for every phase, at a spread of progress values, for every suit: both `hand` and `elbow`
-// stay within [feet.z, feet.z + suitHeightMm] and within suitRadiusMm(suit) + margin of `root`
-// laterally.
+// shoulder, never out to the side, never broadening the silhouette laterally": the FOLDED idle
+// pose stays within the suit's own RADIUS (plus a small margin) of `root` along the heading's
+// own `right` axis. Round-4 developer correction (2026-09-07 playtest) moved `root` onto the
+// midpoint of the shoulder thrusters ("origin between the shoulder thrusters") rather than the
+// old formula's own flat 400mm sideways nudge, which happened to sit close to `throwOrigin`'s
+// own lateral reach; with the new root, the ACTIVE swing (windup/throw/return, which targets
+// `throwOrigin` -- itself unrelated to any arm constant, scaling with suit size like every other
+// eye-frame offset) legitimately reaches further from `root` than the idle fold does. Pins the
+// resulting bound for every phase, at a spread of progress values, for every suit: both `hand`
+// and `elbow` stay within [feet.z, feet.z + suitHeightMm] always, within suitRadiusMm(suit) +
+// margin of `root` laterally while idle (the tight fold), and within
+// `suitRadiusMm(suit) * k_swing_lateral_scale` laterally while actively winding up, throwing or
+// returning (the swing toward/from `throwOrigin`).
 TEST(ArmPoseTest, HandAndElbowStayWithinTheSuitsOwnBoxInEveryPhase) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     Length const k_lateral_margin = 50.0 * mm;
+    double const k_swing_lateral_scale = 2.05;
     for (SuitType suit : k_suits) {
         Length const feet_z = 0.0 * mm;
         Length const head_z = feet_z + suitHeightMm(suit);
-        Length const lateral_bound = suitRadiusMm(suit) + k_lateral_margin;
+        Length const idle_lateral_bound = suitRadiusMm(suit) + k_lateral_margin;
+        Length const swing_lateral_bound = suitRadiusMm(suit) * k_swing_lateral_scale;
         detail::HeadingBasis const heading = detail::headingBasis(aim);
 
         NanosecondI64 const swing = k_arm_throw_swing_ns;
@@ -345,6 +360,8 @@ TEST(ArmPoseTest, HandAndElbowStayWithinTheSuitsOwnBoxInEveryPhase) {
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
             EXPECT_LE(pose.elbow.z, head_z)
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
+            Length const lateral_bound =
+                motion.phase == ArmPhase::k_idle ? idle_lateral_bound : swing_lateral_bound;
             EXPECT_LE(mp_units::abs(lateral(pose.hand)), lateral_bound)
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
             EXPECT_LE(mp_units::abs(lateral(pose.elbow)), lateral_bound)
