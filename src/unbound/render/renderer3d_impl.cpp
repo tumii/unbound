@@ -484,30 +484,40 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own
-    ///   muzzle, recomputed fresh from the firer's current pose and the round's own fired
-    ///   direction (physics/weapon_pose.hpp's beamMuzzlePoint) rather than trusted from anything
-    ///   recorded on the round itself (2026-09-07 art-critic fix round 1: the previous
-    ///   prev_position/trail-deque based muzzle read a stale/unrelated transform, so the drawn
-    ///   beam ignored the actual aim entirely).
-    /// \detail A firer no longer on the field (left, or this is a remote whose RenderAgent this
-    ///   frame's roster doesn't cover) falls back to the round's own recorded prev_position --
-    ///   the best still-available anchor, matching every other projectile kind's own seedTrail.
-    ///   Every later tick this same round is still live (a miss flying its own full lifetime)
-    ///   only grows `endpoint` to the round's current position; the muzzle, once set, never
-    ///   moves again.
+    /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own muzzle.
+    /// \detail `p.prev_position` is exactly the muzzle for a freshly-fired LOCAL round
+    ///   (`spawnFiredAnySuit`/`spawnProjectileFromWeapon` place a round AT the muzzle, then
+    ///   step() advances it the same tick -- world_step.cpp's own comment, matching every other
+    ///   projectile kind's `seedTrail`), so this is used whenever the round's own age this tick is
+    ///   under one physics tick (`p.spawn_timestamp` is this snapshot's own tick): exact, no
+    ///   reconstruction. A round already several ticks into its flight the first time this
+    ///   renderer sees it (a remote shooter's fire event, delayed by RTT) has no such exact
+    ///   anchor left -- `weapon_pose.hpp`'s `beamMuzzlePoint` recomputes one from the firer's own
+    ///   current pose and the round's own fired direction instead (2026-09-07 art-critic fix
+    ///   round 1), falling back further to `p.prev_position` regardless (the best still-available
+    ///   anchor) when the firer itself is no longer on the field. 2026-09-07 art-critic fix round
+    ///   2: reconstructing on EVERY sighting, including the same-tick local case the previous
+    ///   fix round actually needed to fix, fed `beamMuzzlePoint` the fired direction AFTER
+    ///   projectile.cpp's own muzzle->aim-point correction rather than the raw direction the true
+    ///   muzzle was actually placed with, so the reconstructed point drifted off the fired
+    ///   round's own straight line -- for the near-hitscan rail slug (resolved within its own
+    ///   spawn tick, so `endpoint` is often still close to `muzzle`) that drift's angle reads as
+    ///   grossly exaggerated even though its magnitude is only centimeters. Every later tick this
+    ///   same round is still live (a miss flying its own full lifetime) only grows `endpoint` to
+    ///   the round's current position; the muzzle, once set, never moves again.
     void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
         auto [it, inserted] = m_beam_trails.try_emplace(p.id);
         BeamCache& cache = it->second;
         if (inserted) {
+            std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn_timestamp);
             PlayerState const* const firer = findAgentState(s, p.owner);
-            if (firer != nullptr) {
+            if (age_ns <= k_physics_tick_ns || firer == nullptr) {
+                cache.muzzle = toRenderVec3(p.prev_position);
+            } else {
                 unbound::Vec3<Length> const muzzle_len = beamMuzzlePoint(*firer, p.velocity);
                 cache.muzzle =
                     Vec3{muzzle_len.x.numerical_value_in(mm), muzzle_len.y.numerical_value_in(mm),
                          muzzle_len.z.numerical_value_in(mm)};
-            } else {
-                cache.muzzle = toRenderVec3(p.prev_position);
             }
             cache.spawn_ns = toNanos(p.spawn_timestamp);
             cache.kind = p.kind;

@@ -1918,6 +1918,75 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
               1e-4);
 }
 
+// The arm slot's own railgun (WeaponMount::k_right_shoulder, PLAN-arm-alternatives) still fires
+// through this same generic path (`is_thrown` false -- physics_world.cpp's own doc: "the arm
+// weapon fires through the ordinary fire path... never stepArm"), so the same two contracts above
+// hold for it too: spawn position is `muzzlePoint`, launch direction passes through `aim_target`
+// from that exact point. 2026-09-07 art-critic fix round 2: the render's own beam-trail muzzle
+// reconstruction (`weapon_pose.hpp`'s `beamMuzzlePoint`) fed the POST-correction fired direction
+// into a formula keyed on the PRE-correction one, drifting the drawn beam off the round's own
+// straight line by an angle that reads as grossly exaggerated over the rail slug's typically-short
+// (near-hitscan, resolved within its own spawn tick) travel -- pinning both contracts here (the
+// same building blocks scene_viewer's own `aimTargetFor` uses: a ray from the agent's OWN feet,
+// yaw 0, `pitch_deg` in {-40, 0, 40}, 10 m out) guards the actual physics ground truth the render
+// is supposed to reproduce exactly.
+template <SuitEntityType Suit>
+void expectRailgunMuzzleAndDirectionForPitch(Suit const& suit, SuitType suit_type,
+                                             double pitch_deg) {
+    PlayerState state;
+    state.suit_type = suit_type;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.arm_item = ArmItem::k_weapon;
+
+    double const pitch_rad = pitch_deg * std::numbers::pi / 180.0;
+    double const dx = std::cos(pitch_rad);
+    double const dz = std::sin(pitch_rad);
+    constexpr double k_aim_distance_mm = 10'000.0;
+    PlayerInputState input;
+    input.aim_target = Vec3Point<ExactLength>{
+        exactLengthFromMm(static_cast<std::int64_t>(std::llround(dx * k_aim_distance_mm))), 0 * mm,
+        exactLengthFromMm(static_cast<std::int64_t>(std::llround(dz * k_aim_distance_mm)))};
+
+    ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
+    ASSERT_EQ(fired.kind, ProjectileKind::k_rail_slug);
+
+    Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
+    Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
+    Vec3<double> const capsule_center_dir = normalized(aim_target - capsule_center);
+    Vec3<Length> const expected_muzzle = muzzlePoint(state, capsule_center_dir);
+
+    EXPECT_NEAR(static_cast<double>(toMillimeters(fired.position.x)),
+                expected_muzzle.x.numerical_value_in(mm), 1.0)
+        << "suit=" << static_cast<int>(suit_type) << " pitch_deg=" << pitch_deg;
+    EXPECT_NEAR(static_cast<double>(toMillimeters(fired.position.y)),
+                expected_muzzle.y.numerical_value_in(mm), 1.0)
+        << "suit=" << static_cast<int>(suit_type) << " pitch_deg=" << pitch_deg;
+    EXPECT_NEAR(static_cast<double>(toMillimeters(fired.position.z)),
+                expected_muzzle.z.numerical_value_in(mm), 1.0)
+        << "suit=" << static_cast<int>(suit_type) << " pitch_deg=" << pitch_deg;
+
+    Vec3<double> const expected_dir = normalized(aim_target - expected_muzzle);
+    Vec3<double> const launch_dir =
+        normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity});
+    EXPECT_NEAR(launch_dir.x, expected_dir.x, 1e-3)
+        << "suit=" << static_cast<int>(suit_type) << " pitch_deg=" << pitch_deg;
+    EXPECT_NEAR(launch_dir.y, expected_dir.y, 1e-3)
+        << "suit=" << static_cast<int>(suit_type) << " pitch_deg=" << pitch_deg;
+    EXPECT_NEAR(launch_dir.z, expected_dir.z, 1e-3)
+        << "suit=" << static_cast<int>(suit_type) << " pitch_deg=" << pitch_deg;
+}
+
+TEST(SpawnFiredProjectileTest,
+     RailgunMuzzleAndLaunchDirectionMatchTheDocumentedFormulaForLevelAndFortyDegreeAims) {
+    for (double pitch_deg : {-40.0, 0.0, 40.0}) {
+        expectRailgunMuzzleAndDirectionForPitch(LightSuit{}, SuitType::k_light, pitch_deg);
+        expectRailgunMuzzleAndDirectionForPitch(MediumSuit{}, SuitType::k_medium, pitch_deg);
+        expectRailgunMuzzleAndDirectionForPitch(HeavySuit{}, SuitType::k_heavy, pitch_deg);
+    }
+}
+
 // Doc contract: a shotgun's pellets all leave the SAME single muzzle -- one weapon, one box, one
 // muzzle -- pellet_index only rotates the LAUNCH VELOCITY (see PelletIndexRotatesTheAim... above),
 // never the spawn position; every pellet's spawn point equals muzzlePoint(state, the unrotated
