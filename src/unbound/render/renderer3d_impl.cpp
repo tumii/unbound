@@ -65,15 +65,28 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
-// The protector turret's tower/dome/barrel draw (PLAN-deployables' Render 3D section): half the
-// tower height (the dome sits above it, centred on `center`), the barrel's own radius/half length
-// and its offset from the turret's centre along its aim -- all presentation-only, not tied to the
-// muzzle spawn point k_protector_muzzle_mm (deployable.hpp) uses.
-constexpr double k_protector_tower_half_height_mm = 250.0;
-constexpr double k_protector_dome_radius_mm = 500.0;
-constexpr double k_protector_barrel_offset_mm = 500.0;
-constexpr double k_protector_barrel_radius_mm = 60.0;
-constexpr double k_protector_barrel_half_length_mm = 300.0;
+// The protector turret's tower/dome/barrel draw (PLAN-deployables' Render 3D section): the dome
+// radius and half the tower height (the dome sits above it, centred on `center`) are the same
+// physics numbers deployable.hpp's own DeployableState uses (derived here, not duplicated, per
+// the mine disc's own toMillimetersF64(k_mine_radius_mm) call below). The barrel's own radius/
+// span are presentation-only, not tied to the muzzle spawn point k_protector_muzzle_mm
+// (deployable.hpp) uses for the actual round.
+constexpr double k_protector_dome_radius_mm = toMillimetersF64(k_protector_radius_mm);
+constexpr double k_protector_tower_half_height_mm =
+    toMillimetersF64(k_protector_tower_height_mm) * 0.5;
+// Thick enough to read at 20-30m; sinks k_protector_barrel_embed_mm into the dome for a solid
+// mount and protrudes about one dome radius past the dome's own silhouette (art-critic fix
+// round 1: the previous 60mm/300mm-half-length rod cleared the dome by only 300mm and read as a
+// nub against a 500mm dome).
+constexpr double k_protector_barrel_radius_mm = 90.0;
+constexpr double k_protector_barrel_embed_mm = 200.0;
+constexpr double k_protector_barrel_start_mm =
+    k_protector_dome_radius_mm - k_protector_barrel_embed_mm;
+constexpr double k_protector_barrel_end_mm = 2.0 * k_protector_dome_radius_mm;
+constexpr double k_protector_barrel_offset_mm =
+    (k_protector_barrel_start_mm + k_protector_barrel_end_mm) * 0.5;
+constexpr double k_protector_barrel_half_length_mm =
+    (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
 
 class Renderer3d final : public Renderer {
    public:

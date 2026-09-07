@@ -78,6 +78,26 @@ struct GrenadeSpec {
     return GrenadeChassis::k_bouncy;
 }
 
+/// \brief `chassis`'s capitalized display name ("Impact"/"Bouncy"/"Sticky"/"Mine"/"Ground Mine")
+///   -- what a screen or HUD text shows a player, as opposed to `grenadeChassisToken`'s on-disk
+///   spelling. Unlike capitalizing the token directly, `k_ground_mine` reads as two words instead
+///   of leaking its token's underscore ("Ground_mine").
+[[nodiscard]] constexpr std::string_view grenadeChassisDisplayName(GrenadeChassis chassis) {
+    switch (chassis) {
+        case GrenadeChassis::k_impact:
+            return "Impact";
+        case GrenadeChassis::k_bouncy:
+            return "Bouncy";
+        case GrenadeChassis::k_sticky:
+            return "Sticky";
+        case GrenadeChassis::k_mine:
+            return "Mine";
+        case GrenadeChassis::k_ground_mine:
+            return "Ground Mine";
+    }
+    return "Bouncy";
+}
+
 /// \brief `payload`'s lowercase config token ("explosive"/"kinetic") -- what the `loadouts` config
 ///   domain's `loadout_N_grenade_payload` field stores on disk.
 [[nodiscard]] constexpr std::string_view grenadePayloadToken(GrenadePayload payload) {
