@@ -158,7 +158,16 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(toMillimeters(d.center.z));
         sig.push_back(d.hitpoints);
         sig.push_back(d.shield);
+        sig.push_back(static_cast<std::int64_t>(d.kind));
+        sig.push_back(d.mine_armed ? 1 : 0);
+        sig.push_back(d.mine_nearest_mm);
+        sig.push_back(toNanos(d.lifetime_remaining_ns));
+        sig.push_back(d.aim_yaw);
+        sig.push_back(d.aim_pitch);
+        sig.push_back(toNanos(d.fire_cooldown_remaining_ns));
+        sig.push_back(static_cast<std::int64_t>(d.rounds_fired));
     }
+    sig.push_back(static_cast<std::int64_t>(w.next_deployable_id));
     return sig;
 }
 
@@ -730,6 +739,97 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
                   toMillimeters(b.projectiles[i].position.z))
             << "pellet " << i;
     }
+}
+
+// PLAN-deployables: a world with a protector-placing heavy, a ground_mine-placing light, a
+// pre-existing settled mine near a third agent's path, and a projectile the eventual turret may
+// track -- the whole new tick order (placement, protector pass, mine conversion, mine pass,
+// bounds, mine chain explosions) must replay bit-for-bit exactly like every other stepWorld path.
+TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
+    GameMap const map = makeFlatMap();
+
+    WorldState initial;
+    initial.slice = Slice{};
+    initial.tick = tickFromNanos(0);
+
+    PlayerState protector_placer = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_heavy);
+    protector_placer.arm_item = ArmItem::k_protector_turret;
+    protector_placer.grenades_ready = armCapacity(SuitType::k_heavy, ArmItem::k_protector_turret);
+    initial.agents.push_back(protector_placer);
+
+    PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, SuitType::k_light);
+    mine_placer.grenade.chassis = GrenadeChassis::k_ground_mine;
+    mine_placer.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    initial.agents.push_back(mine_placer);
+
+    PlayerState walker = makeAgent(2, -4000.0, 0.0, 5000.0, SuitType::k_light);
+    initial.agents.push_back(walker);
+
+    DeployableState existing_mine;
+    existing_mine.id = 500;
+    existing_mine.owner = 0;
+    existing_mine.kind = DeployableKind::k_mine;
+    existing_mine.center = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 5050 * mm};
+    existing_mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    existing_mine.hitpoints = k_mine_hitpoints;
+    existing_mine.hitpoints_max = k_mine_hitpoints;
+    existing_mine.lifetime_remaining_ns = chassisProperties(GrenadeChassis::k_mine).lifetime;
+    initial.deployables.push_back(existing_mine);
+    initial.next_deployable_id = 501;
+
+    ProjectileState disc =
+        makeProjectile(ProjectileKind::k_disc, 1'000'003, 6000.0, 0.0, 5000.0, 0.0, 0.0, 0.0);
+    disc.owner_team = 3;  // hostile to any team-0 turret
+    disc.motion = ProjectileMotion::k_free;
+    initial.projectiles.push_back(disc);
+
+    int const ticks = 130;
+    std::vector<WorldInput> out;
+    out.reserve(static_cast<std::size_t>(ticks));
+    for (int t = 0; t < ticks; ++t) {
+        // Both placers hold the arm for 70 ticks (well past the 50-tick spinup), then release --
+        // both placements land on the same tick, exercising the protector cap-replacement scan
+        // (a no-op here, first placement) and deployPlacement side by side.
+        bool const holding = t < 70;
+        PlayerInputState protector_input;
+        protector_input.throw_held = holding;
+        protector_input.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5900 * mm};
+        PlayerInputState mine_input;
+        mine_input.throw_held = holding;
+        mine_input.aim_target = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 5900 * mm};
+        PlayerInputState walker_input;
+        walker_input.move_right = true;  // walks toward the pre-existing mine
+
+        WorldInput wi;
+        wi.agent_inputs = {protector_input, mine_input, walker_input};
+        out.push_back(std::move(wi));
+    }
+    std::vector<WorldInput> const inputs = out;
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(static_cast<std::size_t>(ticks));
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[static_cast<std::size_t>(t)], map);
+        trajectory_a.push_back(signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[static_cast<std::size_t>(t)], map);
+        ASSERT_EQ(signature(b), trajectory_a[static_cast<std::size_t>(t)])
+            << "deployables replay diverged at tick " << t;
+    }
+
+    // Guard against a vacuously-true test: both placements must actually have happened.
+    bool saw_protector = false;
+    bool saw_placed_mine = false;
+    for (DeployableState const& d : a.deployables) {
+        if (d.kind == DeployableKind::k_protector_turret) saw_protector = true;
+        if (d.kind == DeployableKind::k_mine && d.id != existing_mine.id) saw_placed_mine = true;
+    }
+    EXPECT_TRUE(saw_protector) << "test setup: the protector was never placed";
+    EXPECT_TRUE(saw_placed_mine) << "test setup: the ground_mine was never placed";
 }
 
 }  // namespace

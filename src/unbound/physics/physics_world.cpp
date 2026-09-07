@@ -1376,16 +1376,18 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     }
 
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
-    // no refill is currently running (timer == 0) starts a fresh k_grenade_reload_ns countdown;
-    // otherwise the running countdown just decays, granting one grenade back and resetting to 0
-    // when it reaches 0 (the FOLLOWING tick starts the next countdown if still short). Computed
-    // from `prev`'s own count/timer, ahead of the arm's own commit/launch decision below, so a
-    // launch this same tick decrements the freshly-refilled count, not last tick's.
+    // no refill is currently running (timer == 0) starts a fresh armReloadNs(prev.arm_item)
+    // countdown; otherwise the running countdown just decays, granting one item back and
+    // resetting to 0 when it reaches 0 (the FOLLOWING tick starts the next countdown if still
+    // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
+    // decision below, so a launch this same tick decrements the freshly-refilled count, not last
+    // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm_item`, so a protector
+    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would.
     std::uint8_t new_grenades_ready = prev.grenades_ready;
     NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
-    if (new_grenades_ready < Suit::grenadeCount()) {
+    if (new_grenades_ready < armCapacity(Suit::suitType(), prev.arm_item)) {
         if (new_grenade_reload_remaining <= 0 * ns) {
-            new_grenade_reload_remaining = k_grenade_reload_ns;
+            new_grenade_reload_remaining = armReloadNs(prev.arm_item);
         } else {
             new_grenade_reload_remaining =
                 std::max<NanosecondI64>(0 * ns, new_grenade_reload_remaining - tick_dt);
