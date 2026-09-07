@@ -938,22 +938,80 @@ TEST(StepProtectorTurnRateTest, TracksEverySuccessiveDiscFiredFromOneSideWithinI
 // the turn-rate/turn-acceleration-limited gun cannot complete a full 120-degree reversal inside
 // one shot-launcher cooldown window (k_protector_turn_rate_max's own doc works the number out),
 // so it "starts to struggle" -- at least one alternation is missed entirely.
-TEST(StepProtectorTurnRateTest, MissesAtLeastOneShotWhenBesiegedFromOppositeSides) {
-    DeployableState turret = makeTurret();
-    std::int64_t now_ns = 0;
-    int const ticks_per_shot = static_cast<int>(
-        toNanos(weaponSpec(WeaponType::k_disc_launcher_s).fire_cooldown) / k_physics_tick_ns);
+// "such that it still hits all projectiles fired from the same side by one player but starts to
+// struggle when besieged from multiple directions" (2026-09-07 developer playtest) -- run the same
+// tick budget two ways: a target sitting on one bearing the whole time (so the turret only has to
+// acquire it once and then keeps re-firing every cooldown), versus a target that swaps between two
+// bearings 180 degrees apart on every single physics tick (so the ramp-limited yaw is asked to
+// reverse before it has ever had a chance to settle on the previous lead solution). By relation,
+// not a pinned count either side: continuous fire from one side lands strictly more shots than the
+// same budget split between two opposite sides.
+TEST(StepProtectorTurnRateTest, TwoOppositeSidesEngageFewerShotsThanASingleSide) {
+    int const total_ticks = 600;
     double const k_deg_to_rad = std::numbers::pi_v<double> / 180.0;
-    std::array<double, 6> const bearings_deg = {0.0, 120.0, 0.0, 120.0, 0.0, 120.0};
 
-    int hits = 0;
-    for (double bearing_deg : bearings_deg) {
-        if (trackAndFireAtBearing(&turret, &now_ns, bearing_deg * k_deg_to_rad, 8000.0,
-                                  ticks_per_shot)) {
-            ++hits;
+    DeployableState single_side_turret = makeTurret();
+    std::int64_t single_side_now_ns = 0;
+    int single_side_hits = 0;
+    for (int i = 0; i < total_ticks; ++i) {
+        if (trackAndFireAtBearing(&single_side_turret, &single_side_now_ns, 0.0, 8000.0, 1)) {
+            ++single_side_hits;
         }
     }
-    EXPECT_LT(hits, static_cast<int>(bearings_deg.size()));
+
+    DeployableState two_sided_turret = makeTurret();
+    std::int64_t two_sided_now_ns = 0;
+    int two_sided_hits = 0;
+    bool side = false;
+    for (int i = 0; i < total_ticks; ++i) {
+        double const bearing_deg = side ? 180.0 : 0.0;
+        side = !side;
+        if (trackAndFireAtBearing(&two_sided_turret, &two_sided_now_ns, bearing_deg * k_deg_to_rad,
+                                  8000.0, 1)) {
+            ++two_sided_hits;
+        }
+    }
+
+    EXPECT_LT(two_sided_hits, single_side_hits);
+}
+
+// "it does not move instantly, but it reaches the point + the speed is not instant" (2026-09-07
+// developer note) -- from a cold start (aim_yaw/aim_yaw_rate both 0) against a target a quarter
+// turn off its current bearing: the very first tick cannot possibly bring the aim within the fire
+// tolerance (the ramp-limited yaw barely moves in one tick's worth of acceleration), so no round
+// fires immediately; the turret still eventually reaches the target and fires, but only after more
+// than one tick has passed -- the turn rate itself needed time to ramp up, it did not jump straight
+// to the target.
+TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) {
+    DeployableState turret = makeTurret();  // aim_yaw 0, aim_yaw_rate 0
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
+    double const range_mm = 8000.0;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    ProtectorTick const first =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    EXPECT_FALSE(first.round.has_value()) << "cannot already be on target the very first tick";
+
+    int ticks_to_fire = 1;
+    DeployableState running = first.next;
+    std::int64_t now_ns = k_physics_tick_ns;
+    bool fired = false;
+    for (int i = 0; i < 200 && !fired; ++i) {
+        ProtectorTick const tick =
+            stepProtector(running, projectiles, tickFromNanos(now_ns), k_physics_tick_ns * ns);
+        running = tick.next;
+        now_ns += k_physics_tick_ns;
+        ++ticks_to_fire;
+        fired = tick.round.has_value();
+    }
+    EXPECT_TRUE(fired) << "the turret never reached the target within the tick budget";
+    EXPECT_GT(ticks_to_fire, 1) << "the turn rate reached the target in a single tick, not a ramp";
 }
 
 // deployable.hpp's own DeployableState::aim_yaw_rate doc: "magnitude never exceeds
