@@ -87,9 +87,10 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
 /// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` outside
-/// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, or any read past the end of
-/// `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
-/// count, length, or duration.
+/// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, a decoded
+/// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, or any
+/// read past the end of `bytes` -- the decode path assumes hostile/corrupt input and never trusts
+/// a wire-supplied count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.

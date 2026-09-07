@@ -55,8 +55,9 @@ Length distanceToCapsuleAxis(Vec3<Length> const& point, Vec3<Length> const& bott
     return magnitude(point - closest);
 }
 
-// The signed shortest angular distance from `from_rad` to `to_rad`, in (-pi, pi] -- the turn
-// stepYawTowardTarget below needs to know which way (and how far) is the short way around.
+/// \brief The signed shortest angular distance from `from_rad` to `to_rad`, in (-pi, pi] -- the
+///   turn `stepYawTowardTarget` below needs to know which way (and how far) is the short way
+///   around.
 double wrappedAngleDelta(double from_rad, double to_rad) {
     double const two_pi = 2.0 * std::numbers::pi_v<double>;
     double delta = std::fmod(to_rad - from_rad, two_pi);
@@ -65,17 +66,21 @@ double wrappedAngleDelta(double from_rad, double to_rad) {
     return delta;
 }
 
-// One tick of a turn-rate/turn-acceleration-limited yaw chase (stepProtector's own turn-rate
-// limiter): a deterministic trapezoidal profile -- accelerate toward +/-rate_max while the
-// remaining error is longer than the current braking distance (rate^2 / (2*accel_max)), else
-// decelerate toward zero so the yaw settles on the target rather than overshooting and
-// oscillating. Pure; plain doubles throughout (matching protectorAimDirection's own convention),
-// quantized to/from the wire fixed-point representation by the caller.
+/// \brief `stepYawTowardTarget`'s own return: the yaw reached and the turn rate carried into the
+///   next tick.
 struct YawTurn {
     double yaw_rad = 0.0;
     double rate_rad_per_s = 0.0;
 };
 
+/// \brief One tick of a turn-rate/turn-acceleration-limited yaw chase (`stepProtector`'s own
+///   turn-rate limiter).
+/// \detail A deterministic trapezoidal profile -- accelerate toward +/-`rate_max_rad_per_s` while
+///   the remaining error (`wrappedAngleDelta(current_yaw_rad, desired_yaw_rad)`) is longer than
+///   the current braking distance (`rate^2 / (2*accel_max)`), else decelerate toward zero so the
+///   yaw settles on the target rather than overshooting and oscillating. Pure; plain doubles
+///   throughout (matching `protectorAimDirection`'s own convention), quantized to/from the wire
+///   fixed-point representation by the caller.
 YawTurn stepYawTowardTarget(double current_yaw_rad, double current_rate_rad_per_s,
                             double desired_yaw_rad, double dt_s, double rate_max_rad_per_s,
                             double accel_max_rad_per_s2) {
@@ -98,9 +103,12 @@ YawTurn stepYawTowardTarget(double current_yaw_rad, double current_rate_rad_per_
     return {new_yaw, new_rate};
 }
 
-// The projectile a protector's own round becomes, fired from `center` toward the unit direction
-// `dir` -- shared by stepProtector's live-target branch and its burst-fire-at-the-last-hittable-
-// point branch, which build the identical round from two different `dir`/`rounds_fired` sources.
+/// \brief The projectile a protector's own round becomes, fired from `center` toward the unit
+///   direction `dir`.
+/// \detail Shared by `stepProtector`'s live-target branch and its burst-fire-at-the-last-
+///   hittable-point branch, which build the identical round from two different `dir`/
+///   `turret.rounds_fired` sources; `spec` is the chaingun-S catalogue row the round's own
+///   launch speed/damage read from. Pure.
 ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const& center,
                                Vec3<double> const& dir, WeaponSpec const& spec, TickPoint now) {
     double const muzzle_mm = toMillimetersF64(k_protector_muzzle_mm);
