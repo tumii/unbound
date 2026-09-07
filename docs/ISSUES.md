@@ -174,8 +174,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 - **Weapons-balance follow-ups** (PLAN-weapons-balance, landed `2f36e21`,
   design in the plan's git history): (a) flag drop on death / FLAG and BALL as
-  a HUD bar; (b) `emp` and `rubber` grenade payloads; (c) CLOSED 2026-09-07 — the protector turret and ground mine (PLAN-deployables); a sensor chassis is still open; (d) CLOSED 2026-09-07 `9a70d34` (PLAN-arm-alternatives: the arm as a weapon slot, `bind_weapon_slot_arm` selects it);
-  (`bind_weapon_slot_arm` is still a no-op); (e) CLOSED 2026-09-07 (mines detonate on damage);
+  a HUD bar; (b) `emp` and `rubber` grenade payloads; (c) CLOSED 2026-09-07 — the protector turret and ground mine (PLAN-deployables); a sensor chassis is still open; (d) CLOSED 2026-09-07 `9a70d34` (PLAN-arm-alternatives: the arm as a weapon slot, `bind_weapon_slot_arm` selects it); (e) CLOSED 2026-09-07 (mines detonate on damage);
   (f) the browser panel re-reading loadouts live. (g) Sidearm weapons now fit
   every non-melee slot (one capacity ladder) — a medium may carry three
   pistols; if that is not wanted after PLAYTEST §AB 150 the ladder is one
@@ -424,8 +423,7 @@ follow-ups below remain.
 - **Housekeep-config-files follow-ups** (2026-09-03, `0bcea13`): (a) numbered
   slot keys follow inventory order (sidearm, small, medium, large, empties
   skipped); a per-loadout ordering decided in the `loadouts` domain is a
-  follow-up. (b) `bind_weapon_slot_arm` is stored and resolvable but a no-op in
-  `KeyMapper` — "arm as an equippable slot" needs equip state first. (c) Two
+  follow-up. (b) CLOSED 2026-09-07 `9a70d34` — `bind_weapon_slot_arm` selects the arm slot when the arm is a weapon slot (no-op with the utility arm or the grapple). (c) Two
   wheel notches in one frame count as one press per direction (documented).
   (d) Personal `<name>.input.cfg` files still carrying `bind_weapon_1..5` get
   the unknown-key warning, no back-compat reader (GUIDELINES).
