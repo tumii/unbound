@@ -596,7 +596,7 @@ TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
          ++candidate) {
         if (bytes_a[candidate] != std::byte{0}) continue;
         std::vector<std::byte> forged = bytes_a;
-        forged[candidate] = std::byte{1};  // one past k_arm_item_count
+        forged[candidate] = static_cast<std::byte>(k_arm_item_count);  // one past the last value
         bool threw = false;
         try {
             (void)deserializeWorldState(forged);

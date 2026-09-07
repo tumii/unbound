@@ -652,8 +652,8 @@ void GameHost::tick(WorldStepTiming* timing_out) {
         // identical for everyone (no delta compression on it).
         std::vector<std::byte> const full_bytes =
             serializeWorldState(m_server.state(), SnapshotSections::k_full);
-        std::vector<std::byte> const lean_datagram =
-            encodeSnapshot(m_server.state(), SnapshotSections::k_agents_only);
+        std::vector<std::byte> const lean_datagram = encodeSnapshot(
+            m_server.state(), SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
         for (Joiner& joiner : m_joiners) {
             sendSnapshotTo(joiner, full_bytes, lean_datagram);
             // Reliable event batch on the snapshot cadence
