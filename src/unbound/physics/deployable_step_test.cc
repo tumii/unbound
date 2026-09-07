@@ -346,7 +346,6 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.shield_max, 0);
     EXPECT_EQ(d.payload, GrenadePayload::k_kinetic);
     EXPECT_EQ(d.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent / 2);
-    EXPECT_EQ(d.lifetime_remaining_ns, chassisProperties(GrenadeChassis::k_mine).lifetime);
     EXPECT_EQ(d.yaw, 1234);
 }
 
@@ -361,7 +360,6 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.hitpoints, k_protector_hitpoints);
     EXPECT_EQ(d.shield, k_protector_shield);
     EXPECT_EQ(d.shield_max, k_protector_shield);
-    EXPECT_EQ(d.lifetime_remaining_ns, 0 * ns);
 }
 
 TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
@@ -384,7 +382,6 @@ TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
     EXPECT_EQ(toMillimeters(d.center.z), 4000);
     EXPECT_EQ(d.payload, GrenadePayload::k_kinetic);
     EXPECT_EQ(d.damage_percent, 55);
-    EXPECT_EQ(d.lifetime_remaining_ns, chassisProperties(GrenadeChassis::k_mine).lifetime);
 }
 
 // --- stepMine ---
@@ -395,7 +392,6 @@ DeployableState makeMine(double x_mm) {
     mine.hitpoints = k_mine_hitpoints;
     mine.hitpoints_max = k_mine_hitpoints;
     mine.center = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 900 * mm};
-    mine.lifetime_remaining_ns = chassisProperties(GrenadeChassis::k_mine).lifetime;
     return mine;
 }
 
@@ -407,18 +403,17 @@ PlayerState makeAgentAt(double x_mm) {
     return agent;
 }
 
-TEST(StepMineTest, NoAgentsNeverArmsOrDetonatesButLifetimeDecays) {
+TEST(StepMineTest, NoAgentsNeverArmsOrDetonates) {
     DeployableState const mine = makeMine(0.0);
-    MineTick const tick = stepMine(mine, {}, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, {});
     EXPECT_FALSE(tick.detonate);
     EXPECT_FALSE(tick.next.mine_armed);
-    EXPECT_LT(tick.next.lifetime_remaining_ns, mine.lifetime_remaining_ns);
 }
 
 TEST(StepMineTest, ContactDetonatesEvenOnTheArmingTick) {
     DeployableState const mine = makeMine(0.0);
     std::vector<PlayerState> const agents = {makeAgentAt(0.0)};  // standing right on it
-    MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, agents);
     EXPECT_TRUE(tick.detonate);
 }
 
@@ -427,7 +422,7 @@ TEST(StepMineTest, ArmsWithinTheArmRadiusAndDoesNotDetonateWhileApproaching) {
     // Comfortably inside the arm radius (80% of the grenade's 6000mm blast radius = 4800mm) but
     // far outside contact distance.
     std::vector<PlayerState> const agents = {makeAgentAt(3000.0)};
-    MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, agents);
     EXPECT_FALSE(tick.detonate);
     EXPECT_TRUE(tick.next.mine_armed);
     EXPECT_EQ(tick.next.mine_nearest_mm, 3000);
@@ -438,7 +433,7 @@ TEST(StepMineTest, ArmedThenDistanceRisingDetonates) {
     mine.mine_armed = true;
     mine.mine_nearest_mm = 3000;
     std::vector<PlayerState> const agents = {makeAgentAt(3500.0)};  // moved farther away
-    MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, agents);
     EXPECT_TRUE(tick.detonate);
 }
 
@@ -447,25 +442,26 @@ TEST(StepMineTest, ArmedThenAgentStandingStillNeverDetonates) {
     mine.mine_armed = true;
     mine.mine_nearest_mm = 3000;
     std::vector<PlayerState> const agents = {makeAgentAt(3000.0)};  // unchanged distance
-    MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, agents);
     EXPECT_FALSE(tick.detonate);
 }
 
-TEST(StepMineTest, LifetimeReachingZeroDetonates) {
-    DeployableState mine = makeMine(0.0);
-    mine.lifetime_remaining_ns = 5 * ns;
-    std::vector<PlayerState> const agents = {makeAgentAt(10000.0)};  // far away, otherwise inert
-    MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
-    EXPECT_TRUE(tick.detonate);
+// A mine with nothing nearby simply never detonates -- it has no lifetime of its own (2026-09-07
+// developer finding "should stay alive until destroyed").
+TEST(StepMineTest, NeverDetonatesOnItsOwnWithNothingEverNearby) {
+    DeployableState const mine = makeMine(0.0);
+    MineTick tick{mine, false};
+    for (int i = 0; i < 200; ++i) tick = stepMine(tick.next, {});
+    EXPECT_FALSE(tick.detonate);
 }
 
-// \detail: "no agent at all -> mine_armed = false, return (lifetime rule still applies)" -- an
-// armed mine whose only nearby agent leaves the field disarms instead of detonating.
+// \detail: "no agent at all -> mine_armed = false, return" -- an armed mine whose only nearby
+// agent leaves the field disarms instead of detonating.
 TEST(StepMineTest, ArmedThenTheOnlyAgentRemovedDisarmsWithoutDetonating) {
     DeployableState mine = makeMine(0.0);
     mine.mine_armed = true;
     mine.mine_nearest_mm = 3000;
-    MineTick const tick = stepMine(mine, {}, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, {});
     EXPECT_FALSE(tick.detonate);
     EXPECT_FALSE(tick.next.mine_armed);
 }
@@ -477,7 +473,7 @@ TEST(StepMineTest, ArmedThenAgentJumpingPastTheBlastRadiusInOneTickDetonates) {
     mine.mine_armed = true;
     mine.mine_nearest_mm = 3000;
     std::vector<PlayerState> const agents = {makeAgentAt(9000.0)};  // well past R (6000mm)
-    MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, agents);
     EXPECT_TRUE(tick.detonate);
 }
 
@@ -491,7 +487,7 @@ TEST(StepMineTest, ArmsPartwayThroughAMultiTickApproachAndNeverDetonatesWhileClo
     // violation of "never detonates while closing".
     for (double x_mm = 10000.0; x_mm >= 1000.0; x_mm -= 500.0) {
         std::vector<PlayerState> const agents = {makeAgentAt(x_mm)};
-        MineTick const tick = stepMine(mine, agents, k_physics_tick_ns * ns);
+        MineTick const tick = stepMine(mine, agents);
         ASSERT_FALSE(tick.detonate)
             << "must not detonate while the agent keeps closing (x=" << x_mm << ")";
         if (tick.next.mine_armed) armed_at_some_point = true;
@@ -510,7 +506,7 @@ TEST(StepMineTest, PlacerStandingOnTheirOwnMineNeverDetonatesIt) {
     mine.owner = 1;
     mine.team_id = 0;
     std::vector<PlayerState> const placer = {makeAgentAt(0.0)};  // agent_id 1, right on the mine
-    MineTick const tick = stepMine(mine, placer, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, placer);
     EXPECT_FALSE(tick.detonate);
     EXPECT_FALSE(tick.next.mine_armed);
 }
@@ -524,7 +520,7 @@ TEST(StepMineTest, TeammateStandingOnThePlacersMineNeverDetonatesIt) {
     PlayerState teammate = makeAgentAt(0.0);
     teammate.agent_id = 2;
     teammate.team_id = 7;
-    MineTick const tick = stepMine(mine, {teammate}, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, {teammate});
     EXPECT_FALSE(tick.detonate);
     EXPECT_FALSE(tick.next.mine_armed);
 }
@@ -536,7 +532,7 @@ TEST(StepMineTest, AnEnemyStandingOnThePlacersMineDetonatesIt) {
     mine.owner = 1;
     PlayerState enemy = makeAgentAt(0.0);
     enemy.agent_id = 2;
-    MineTick const tick = stepMine(mine, {enemy}, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, {enemy});
     EXPECT_TRUE(tick.detonate);
 }
 
@@ -553,7 +549,7 @@ TEST(StepMineTest, ArmsFromTheNearestEnemyOnlyIgnoringACloserTeammate) {
     PlayerState enemy = makeAgentAt(3000.0);  // within the arm radius, not in contact
     enemy.agent_id = 3;
     enemy.team_id = 8;
-    MineTick const tick = stepMine(mine, {teammate, enemy}, k_physics_tick_ns * ns);
+    MineTick const tick = stepMine(mine, {teammate, enemy});
     EXPECT_FALSE(tick.detonate);
     EXPECT_TRUE(tick.next.mine_armed);
     EXPECT_EQ(tick.next.mine_nearest_mm, 3000);

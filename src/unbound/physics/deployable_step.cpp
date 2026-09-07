@@ -136,6 +136,15 @@ std::vector<StructurePrimitive> worldSolids(GameMap const& map,
     return solids;
 }
 
+std::uint8_t liveMineCountForOwner(std::vector<DeployableState> const& deployables,
+                                   std::uint64_t owner) {
+    std::size_t count = 0;
+    for (DeployableState const& d : deployables) {
+        if (d.kind == DeployableKind::k_mine && d.owner == owner && d.hitpoints > 0) ++count;
+    }
+    return static_cast<std::uint8_t>(std::min<std::size_t>(count, 255));
+}
+
 std::int32_t applyDeployableDamage(DeployableState& deployable, std::int32_t damage,
                                    TickPoint now) {
     if (damage <= 0) return 0;
@@ -249,7 +258,6 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
                 damage_percent = static_cast<std::uint8_t>(damage_percent / 2);
             }
             d.damage_percent = damage_percent;
-            d.lifetime_remaining_ns = chassisProperties(GrenadeChassis::k_mine).lifetime;
             break;
         }
         case DeployableKind::k_protector_turret: {
@@ -257,7 +265,6 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.hitpoints_max = k_protector_hitpoints;
             d.shield = k_protector_shield;
             d.shield_max = k_protector_shield;
-            d.lifetime_remaining_ns = 0 * ns;
             break;
         }
         case DeployableKind::k_box:
@@ -281,15 +288,11 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     d.shield_max = 0;
     d.payload = projectile.payload;
     d.damage_percent = projectile.damage_percent;
-    d.lifetime_remaining_ns = chassisProperties(GrenadeChassis::k_mine).lifetime;
     return d;
 }
 
-MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents,
-                  NanosecondI64 dt) {
+MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents) {
     DeployableState next = mine;
-    next.lifetime_remaining_ns = std::max<NanosecondI64>(0 * ns, mine.lifetime_remaining_ns - dt);
-    bool const lifetime_detonate = next.lifetime_remaining_ns <= 0 * ns;
 
     Vec3<Length> const mine_center = toLengthVec(mine.center);
     std::int32_t nearest_mm = 0;
@@ -318,13 +321,9 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
 
     if (!have_agent) {
         next.mine_armed = false;
-        return {next, lifetime_detonate};
+        return {next, false};
     }
 
-    if (lifetime_detonate) {
-        next.mine_nearest_mm = nearest_mm;
-        return {next, true};
-    }
     if (contact) {
         next.mine_nearest_mm = nearest_mm;
         return {next, true};

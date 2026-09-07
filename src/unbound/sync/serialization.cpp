@@ -486,7 +486,6 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putU8(b, static_cast<std::uint8_t>(d.kind));
     putU8(b, static_cast<std::uint8_t>(d.payload));
     putU8(b, d.damage_percent);
-    putI64(b, toNanos(d.lifetime_remaining_ns));
     putBool(b, d.mine_armed);
     putI32(b, d.mine_nearest_mm);
     putU16(b, d.aim_yaw);
@@ -522,9 +521,6 @@ DeployableState getDeployable(Reader& r) {
     d.kind = checkedDeployableKind(r);
     d.payload = checkedGrenadePayload(r);
     d.damage_percent = r.u8();
-    std::int64_t const lifetime_raw = r.i64();
-    if (lifetime_raw < 0) throw std::runtime_error("deserialize: bad deployable lifetime");
-    d.lifetime_remaining_ns = fromNanos(lifetime_raw);
     std::uint8_t const mine_armed_raw = r.u8();
     if (mine_armed_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_armed");
     d.mine_armed = mine_armed_raw != 0;

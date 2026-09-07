@@ -992,11 +992,13 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // Bumped to v21 (PLAN-protector-arm-mines-findings finding 2) for DeployableState::burst_remaining,
 // the protector's rounds-owed-at-the-last-hittable-point counter. Bumped to v22
 // (PLAN-arm-alternatives, landing after burst_remaining) for the sixth (arm) inventory slot and
-// PlayerState::grapple_anchor/grapple_remaining_ns.
+// PlayerState::grapple_anchor/grapple_remaining_ns. Bumped to v23
+// (PLAN-protector-arm-mines-findings finding 4) for the removal of
+// DeployableState::lifetime_remaining_ns (a mine no longer carries a lifetime).
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, SnapshotFormatVersionIsTwentyTwo) {
-    EXPECT_EQ(k_snapshot_format_version, 22);
+TEST(SerializationTest, SnapshotFormatVersionIsTwentyThree) {
+    EXPECT_EQ(k_snapshot_format_version, 23);
 }
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
@@ -1022,7 +1024,6 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     mine.kind = DeployableKind::k_mine;
     mine.payload = GrenadePayload::k_kinetic;
     mine.damage_percent = 77;
-    mine.lifetime_remaining_ns = 12'000'000'000 * ns;
     mine.mine_armed = true;
     mine.mine_nearest_mm = 1234;
 
@@ -1045,7 +1046,6 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     EXPECT_EQ(r_mine.kind, DeployableKind::k_mine);
     EXPECT_EQ(r_mine.payload, GrenadePayload::k_kinetic);
     EXPECT_EQ(r_mine.damage_percent, 77);
-    EXPECT_EQ(toNanos(r_mine.lifetime_remaining_ns), 12'000'000'000);
     EXPECT_TRUE(r_mine.mine_armed);
     EXPECT_EQ(r_mine.mine_nearest_mm, 1234);
 
@@ -1084,15 +1084,6 @@ TEST(SerializationTest, DeployablePayloadByteAcceptsKineticAndRejectsOnePastIt) 
               GrenadePayload::k_kinetic);
 
     d.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
-    world.deployables = {d};
-    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
-}
-
-TEST(SerializationTest, DeployableLifetimeRemainingNegativeThrows) {
-    WorldState world = makeVariedWorld();
-    DeployableState d = makeDeployableAlpha();
-    d.kind = DeployableKind::k_mine;
-    d.lifetime_remaining_ns = -1 * ns;
     world.deployables = {d};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }

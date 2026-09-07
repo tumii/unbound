@@ -483,7 +483,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint,
-                 std::span<StructurePrimitive const> solids) {
+                 std::span<StructurePrimitive const> solids, std::uint8_t live_owned_mines_count) {
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
     // unchanged either way, so the freeze is one substitution here rather than a condition on
@@ -1397,10 +1397,21 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
     // decision below, so a launch this same tick decrements the freshly-refilled count, not last
     // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm_item`, so a protector
-    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would.
+    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. A mine
+    // loadout (`armCarriesMines`) instead refills toward `armCapacity` minus
+    // `live_owned_mines_count` -- a mine still live on the field counts against the carry capacity
+    // exactly like an unspent pouch slot (2026-09-07 developer finding), so the pouch stops
+    // regenerating once carried + placed reaches the loadout's own cap.
     std::uint8_t new_grenades_ready = prev.grenades_ready;
     NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
-    if (new_grenades_ready < armCapacity(Suit::suitType(), prev.arm_item)) {
+    std::uint8_t const full_capacity = armCapacity(Suit::suitType(), prev.arm_item);
+    std::uint8_t const refill_capacity =
+        armCarriesMines(prev.arm_item, prev.grenade)
+            ? static_cast<std::uint8_t>(full_capacity > live_owned_mines_count
+                                            ? full_capacity - live_owned_mines_count
+                                            : 0)
+            : full_capacity;
+    if (new_grenades_ready < refill_capacity) {
         if (new_grenade_reload_remaining <= 0 * ns) {
             new_grenade_reload_remaining = armReloadNs(prev.arm_item);
         } else {
@@ -1536,12 +1547,12 @@ template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&
 
 template PlayerState step<LightSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
                                      LightSuit const&, MovementConstraint const&,
-                                     std::span<StructurePrimitive const>);
+                                     std::span<StructurePrimitive const>, std::uint8_t);
 template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
                                       MediumSuit const&, MovementConstraint const&,
-                                      std::span<StructurePrimitive const>);
+                                      std::span<StructurePrimitive const>, std::uint8_t);
 template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
                                      HeavySuit const&, MovementConstraint const&,
-                                     std::span<StructurePrimitive const>);
+                                     std::span<StructurePrimitive const>, std::uint8_t);
 
 }  // namespace unbound

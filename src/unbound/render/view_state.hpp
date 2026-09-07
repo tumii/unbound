@@ -221,6 +221,14 @@ struct HudState {
     ///   A bar whose stat is false is skipped, and a grouped `panel` with no visible non-panel
     ///   member is skipped with it. From `HudStateInput::bar_stat_visible`.
     std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
+    /// \brief Count of the ego's own `DeployableKind::k_mine` deployables currently live in the
+    ///   world (2026-09-07 developer finding: "cross out those fields, so the player knows" a
+    ///   placed mine is not being regenerated). The arm row's own pip bar (hud.cpp's
+    ///   `draw_arm_row`) crosses out this many pips counting back from the loadout's full carry
+    ///   capacity, past whatever `grenades_ready` already fills -- 0 (the default) draws every pip
+    ///   past `grenades_ready` as an ordinary empty (still-refilling) pip. From
+    ///   `HudStateInput::live_owned_mines`.
+    std::uint8_t live_owned_mines = 0;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
