@@ -22,8 +22,11 @@ namespace unbound {
 ///   2) for `DeployableState::burst_remaining`, the protector's own rounds-owed-at-the-last-
 ///   hittable-point counter. Bumped to 22 (PLAN-arm-alternatives) for the sixth (arm) inventory
 ///   slot and `PlayerState::grapple_anchor`/`grapple_remaining_ns`, landing after burst_remaining
-///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp).
-inline constexpr std::uint8_t k_snapshot_format_version = 22;
+///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 23
+///   (PLAN-protector-arm-mines-findings finding 4) for the removal of
+///   `DeployableState::lifetime_remaining_ns` -- a mine no longer carries a lifetime at all (see
+///   `stepMine`'s own doc), so the field had no consumer left to serialize.
+inline constexpr std::uint8_t k_snapshot_format_version = 23;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

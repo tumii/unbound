@@ -154,9 +154,6 @@ struct DeployableState {
     /// The mine's blast damage_percent -- k_mine only, `weaponSpec(k_arm_throw).damage_percent`,
     /// halved for a `k_kinetic` payload (see `placedDeployable`/`mineFromProjectile`).
     std::uint8_t damage_percent = 100;
-    /// Countdown to detonation; 0 = unlimited (the protector) -- k_mine counts down from
-    /// `chassisProperties(k_mine).lifetime` (60s), reaching 0 detonates it.
-    NanosecondI64 lifetime_remaining_ns = 0 * ns;
     /// Whether the mine is currently armed -- k_mine only; see `stepMine`.
     bool mine_armed = false;
     /// The nearest HOSTILE agent distance (mm) as of the last tick this mine was armed -- k_mine

@@ -161,7 +161,6 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(static_cast<std::int64_t>(d.kind));
         sig.push_back(d.mine_armed ? 1 : 0);
         sig.push_back(d.mine_nearest_mm);
-        sig.push_back(toNanos(d.lifetime_remaining_ns));
         sig.push_back(d.aim_yaw);
         sig.push_back(d.aim_pitch);
         sig.push_back(toNanos(d.fire_cooldown_remaining_ns));
@@ -844,7 +843,6 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     existing_mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     existing_mine.hitpoints = k_mine_hitpoints;
     existing_mine.hitpoints_max = k_mine_hitpoints;
-    existing_mine.lifetime_remaining_ns = chassisProperties(GrenadeChassis::k_mine).lifetime;
     initial.deployables.push_back(existing_mine);
     initial.next_deployable_id = 501;
 
