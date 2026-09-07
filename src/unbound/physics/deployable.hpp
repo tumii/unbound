@@ -67,11 +67,21 @@ inline constexpr double k_protector_turn_rate_max = 4.0 * std::numbers::pi;  // 
 ///   `k_protector_turn_rate_max`'s own doc for the reasoning; reaches full turn rate in 0.5s.
 inline constexpr double k_protector_turn_accel_max = 8.0 * std::numbers::pi;  // 360 deg/s^2
 /// \brief How close (radians) the turret's current aim yaw must sit to the lead solution before
-///   `stepProtector` fires: small enough that the shot still converges tightly on a slow or
-///   stationary target (~1.15 degrees), large enough that quantized-angle rounding alone never
-///   withholds a shot the turret is genuinely aimed at.
-inline constexpr double k_protector_fire_aim_tolerance_rad =
-    0.4;  // increased so it starts fireing early
+///   `stepProtector` used to fire, and the "converged" notion for the aim state, kept for any
+///   future consumer that needs it (e.g. a HUD lock indicator) even though `stepProtector` itself
+///   no longer gates on it (2026-09-07 developer playtest: "it is really hard to get the bullets
+///   to show" -- see `k_protector_fire_cone_rad`, which replaced this as the fire gate).
+inline constexpr double k_protector_fire_aim_tolerance_rad = 0.4;
+/// \brief The half-angle (radians) of the cone `stepProtector` fires within: as soon as the lead
+///   solution sits within this many radians of the turret's CURRENT aim yaw, it fires, rather than
+///   waiting for the slower, tighter `k_protector_fire_aim_tolerance_rad` convergence -- 2026-09-07
+///   developer playtest: "let the turret fire as soon as a projectile is within a pi/4 cone".
+inline constexpr double k_protector_fire_cone_rad = std::numbers::pi / 4.0;
+/// \brief How many extra rounds `stepProtector` keeps firing at the last hittable point once its
+///   target is destroyed or leaves range, before it goes idle -- 2026-09-07 developer playtest:
+///   "keep it firing even once the projectile is destroyed for like 3 shots... so the next 1 or 2
+///   projectiles can still pass through" is what this closes.
+inline constexpr std::uint8_t k_protector_burst_shots_after_target_lost = 3;
 /// \brief The protector's hitpoints: the medium suit's armor number (engineering choice, csvs/
 ///   unbound - numbers - armors.csv "armor [hitpoints] 500/1500/3500").
 inline constexpr std::int32_t k_protector_hitpoints = 1500;
@@ -170,6 +180,11 @@ struct DeployableState {
     /// The turret's own per-deployable round counter, fed into `deployableProjectileId` -- k_
     /// protector_turret only; never reset, monotonic for the deployable's lifetime.
     std::uint32_t rounds_fired = 0;
+    /// Rounds still owed at the last hittable point (the current `aim_yaw`/`aim_pitch`) after the
+    /// turret's live target disappeared -- k_protector_turret only; topped up to
+    /// `k_protector_burst_shots_after_target_lost` every tick a live target exists, decremented by
+    /// one each tick a burst round fires with none, 0 once the burst is spent. See `stepProtector`.
+    std::uint8_t burst_remaining = 0;
 };
 
 /// \brief The solid a deployable presents to the kernel: a StructureKind::k_box at `center`,

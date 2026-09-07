@@ -481,6 +481,7 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putI32(b, d.aim_yaw_rate);
     putI64(b, toNanos(d.fire_cooldown_remaining_ns));
     putU32(b, d.rounds_fired);
+    putU8(b, d.burst_remaining);
 }
 DeployableState getDeployable(Reader& r) {
     DeployableState d;
@@ -536,6 +537,10 @@ DeployableState getDeployable(Reader& r) {
     if (cooldown_raw < 0) throw std::runtime_error("deserialize: bad deployable fire_cooldown");
     d.fire_cooldown_remaining_ns = fromNanos(cooldown_raw);
     d.rounds_fired = r.u32();
+    d.burst_remaining = r.u8();
+    if (d.burst_remaining > k_protector_burst_shots_after_target_lost) {
+        throw std::runtime_error("deserialize: bad deployable burst_remaining");
+    }
     return d;
 }
 
