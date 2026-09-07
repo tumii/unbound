@@ -103,6 +103,7 @@ inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
     }
     return 300'000'000;
 }
+
 // Jet/ego motion trail window.
 inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
 // History deques must retain at least the longest window above so a trail can
@@ -110,6 +111,39 @@ inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
 // (PLAN-arm-alternatives) to cover the railgun slug's own trail window, the longest one.
 inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;  // 1.5s
 inline constexpr float k_trail_start_alpha = 0.5f;
+
+/// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
+///   impact/despawn point) instead of the general per-kind streak of intermediate samples.
+/// \detail True only for the railgun's near-hitscan slug (2026-09-07 developer finding): its
+///   entire flight resolves within its own spawn tick, so a streak of small samples spaced along
+///   its ~500m straight-line path reads as an invisible dim smudge rather than a visible shot.
+///   `kind` has no gravity/drag (`physicsPropertiesForProjectile`), so its path is exactly
+///   straight for its whole flight and one segment is always correct -- never a chain of them.
+inline constexpr bool isBeamTrailProjectile(ProjectileKind kind) {
+    return kind == ProjectileKind::k_rail_slug;
+}
+
+/// \brief The trail's alpha at age 0 ("head brightness"): full bright (1.0) for a beam trail
+///   (`isBeamTrailProjectile`), the shared muted streak brightness (`k_trail_start_alpha`)
+///   otherwise.
+inline constexpr float trailHeadAlphaForProjectile(ProjectileKind kind) {
+    return isBeamTrailProjectile(kind) ? 1.0f : k_trail_start_alpha;
+}
+
+/// \brief A beam trail's (`isBeamTrailProjectile`) own alpha `age_ns` after its muzzle entry was
+///   recorded: `trailHeadAlphaForProjectile(kind)` at `age_ns <= 0`, linearly down to 0 at
+///   `trailWindowNsForProjectile(kind)`, and exactly 0 at or beyond that window, for a
+///   non-positive window, or for any `kind` that is not a beam trail. Callers only draw the
+///   segment while this is greater than 0.
+[[nodiscard]] inline constexpr float beamTrailAlpha(ProjectileKind kind, std::int64_t age_ns) {
+    if (!isBeamTrailProjectile(kind)) return 0.0f;
+    std::int64_t const window_ns = trailWindowNsForProjectile(kind);
+    if (window_ns <= 0 || age_ns >= window_ns) return 0.0f;
+    float const head_alpha = trailHeadAlphaForProjectile(kind);
+    if (age_ns <= 0) return head_alpha;
+    return head_alpha * (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
+}
+
 // Fallback trail color when no per-player effect color is supplied (drawTrail's
 // default). The ego's trail is normally drawn in the player's configured effect
 // color; this green matches drawPlayer's default body color.

@@ -420,25 +420,7 @@ class Renderer3d final : public Renderer {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 auto& trail = m_projectile_trails[p.id];
-                if (trail.empty()) {
-                    seedTrail(p, s.snapshot_ns);
-                    // seedTrail's back-extrapolation is a no-op for a fresh LOCAL round (age ~0
-                    // ticks, unlike a remote one arriving mid-flight over the wire): without an
-                    // anchor here, this tick's own push_back below would be this round's ONLY
-                    // trail point, and drawProjectiles' path would have exactly one entry --
-                    // ui::buildTracerStreak draws nothing for fewer than two, so the round would
-                    // show only its bare head sphere, no tracer. The protector turret's rounds
-                    // (fired within its own 10m track radius, well under one tick's ~8.3m travel
-                    // at chaingun-S speed) typically despawn on this very same tick, so this is
-                    // their ONLY rendered frame -- seed with the round's own PRE-step muzzle point
-                    // (prev_position) so even a one-tick-lived round gets a real two-point sweep
-                    // and draws exactly like a player's own longer-lived shot (2026-09-07
-                    // developer playtest: "bullets are NOT visible, even as host").
-                    if (trail.empty()) {
-                        trail.push_back(TrailEntry{s.snapshot_ns - k_physics_tick_ns,
-                                                   toTrailVec3i(p.prev_position), p.kind});
-                    }
-                }
+                if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
@@ -457,15 +439,23 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    // A remote projectile appears mid-flight (the fire event arrives with RTT
-    // delay and the reconstructor catches the position up). Back-extrapolate
-    // from prev_position along velocity so the trail is full from frame one.
+    // Seeds a just-first-seen projectile's (empty) trail so its streak always starts at the true
+    // muzzle rather than only from the tick a viewer first draws it (2026-09-07 developer finding
+    // "render projectile trails FROM THE MUZZLE"). `p.prev_position` is the round's own pre-step
+    // position for whichever tick this is the first one rendered on -- exactly the muzzle for a
+    // freshly-fired LOCAL round (spawnFiredAnySuit/spawnThrownAnySuit place a round AT the muzzle,
+    // then step() advances it the same tick; the protector turret's own rounds work the same way),
+    // and the best available anchor for a round that already arrived mid-flight (a remote
+    // shooter's fire event, delayed by RTT) -- so it is always pushed, unconditionally. For the
+    // mid-flight case, back-extrapolating along the round's own (constant) velocity additionally
+    // fills in the ticks between the true muzzle and this first rendered tick, up to this kind's
+    // own trailWindowNsForProjectile, so the streak's fade-in still reads as continuous instead of
+    // snapping in from `prev_position`.
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
         std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
         std::int64_t const window_ns = trailWindowNsForProjectile(p.kind);
         int const seed_ticks =
             std::clamp(static_cast<int>(std::min(age_ns, window_ns) / k_physics_tick_ns), 0, 50);
-        if (seed_ticks <= 0) return;
 
         Vec3i const prev = toTrailVec3i(p.prev_position);
         double const vx = static_cast<double>(p.velocity.x.numerical_value_in(mm / s));
@@ -910,6 +900,39 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    // Draws a beam-trail kind's (isBeamTrailProjectile) own ONE cylinder from its muzzle (the
+    // retained trail's oldest entry) to its current/impact far end (the newest), full bright at
+    // the fire tick and fading to nothing over its own trailWindowNsForProjectile -- instead of
+    // the general dotted streak below, which reads as an invisible smudge along the railgun
+    // slug's long, perfectly straight near-hitscan path (2026-09-07 developer finding, "draw the
+    // shot as one cylinder"). `entries` is chronological (oldest first).
+    /// \returns false (nothing consumed) for a non-beam kind or fewer than two entries, so the
+    ///   caller falls through to the general streak; true otherwise (the beam kind was handled
+    ///   here, whether or not it still had any alpha left to draw).
+    bool drawBeamTrail(std::deque<TrailEntry> const& entries, std::int64_t sim_now_ns) {
+        if (entries.size() < 2) return false;
+        ProjectileKind const kind = entries.back().kind;
+        if (!isBeamTrailProjectile(kind)) return false;
+
+        std::int64_t const age_ns = sim_now_ns - entries.front().timestamp_ns;
+        float const alpha = beamTrailAlpha(kind, age_ns);
+        if (alpha <= 0.0f) return true;
+
+        Vec3 const muzzle = toRenderVec3(entries.front().position);
+        Vec3 const impact = toRenderVec3(entries.back().position);
+        Vec3 const diff = impact - muzzle;
+        double const length_mm = render3d::length(diff);
+        if (length_mm <= 0.0) return true;
+
+        SDL_FColor color = colorForProjectileKind(kind);
+        color.a = alpha;
+        m_entity->addTranslucentOrientedCylinder(
+            muzzle + diff * 0.5, diff * (1.0 / length_mm),
+            physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm), length_mm * 0.5,
+            color);
+        return true;
+    }
+
     void drawProjectiles(FrameScene const& s) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
         // current snapshot spans; the streak fades by age within each kind's window.
@@ -924,6 +947,13 @@ class Renderer3d final : public Renderer {
         live_ids.reserve(s.projectiles.size());
         for (ProjectileState const& p : s.projectiles) {
             live_ids.insert(p.id);
+            if (isBeamTrailProjectile(p.kind)) {
+                if (auto const it = m_projectile_trails.find(p.id);
+                    it != m_projectile_trails.end()) {
+                    drawBeamTrail(it->second, sim_now_ns);
+                }
+                continue;
+            }
             bool const is_disc = p.kind == ProjectileKind::k_disc;
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
@@ -972,6 +1002,7 @@ class Renderer3d final : public Renderer {
         // anchor one, only the frozen last-known trail.
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
+            if (drawBeamTrail(entries, sim_now_ns)) continue;
             ProjectileKind const kind = entries.back().kind;
             double const radius_mm =
                 physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm);
