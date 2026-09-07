@@ -1,9 +1,11 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -192,6 +194,24 @@ struct DeployableState {
     solid.half_y_mm = static_cast<double>(toMillimeters(deployable.half_extents.y));
     solid.half_z_mm = static_cast<double>(toMillimeters(deployable.half_extents.z));
     return solid;
+}
+
+/// \brief Count of live (`hitpoints > 0`) `DeployableKind::k_mine` deployables in `deployables`
+///   owned by `owner`.
+/// \detail Feeds two consumers off the one count: `physics_world.cpp`'s grenade-pouch refill cap
+///   (2026-09-07 developer finding "do not regenerate mines that are placed but cross out those
+///   fields") and the HUD arm row's own crossed-out pips (`app::HudStateInput::live_owned_mines`).
+///   Saturates at 255 rather than wrapping, though no loadout's own carry capacity comes close.
+///   Pure; header-only (`:types`, physics/BUILD.bazel) since it is a plain data query, not part of
+///   the simulation kernel proper -- reviewer nit, 2026-09-07 art-critic fix round 1: the HUD's
+///   own read of it no longer needs `:sim`'s object code just for this one function.
+[[nodiscard]] inline std::uint8_t liveMineCountForOwner(
+    std::vector<DeployableState> const& deployables, std::uint64_t owner) {
+    std::size_t count = 0;
+    for (DeployableState const& d : deployables) {
+        if (d.kind == DeployableKind::k_mine && d.owner == owner && d.hitpoints > 0) ++count;
+    }
+    return static_cast<std::uint8_t>(std::min<std::size_t>(count, 255));
 }
 
 }  // namespace unbound

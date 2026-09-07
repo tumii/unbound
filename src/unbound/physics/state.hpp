@@ -206,8 +206,14 @@ struct PlayerState {
     /// items take n * armReloadNs(arm_item) in total. Authoritative, rides the wire.
     NanosecondI64 grenade_reload_remaining_ns = 0 * ns;
     /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
-    /// exactly when this tick's step() decided a throw should launch, read once by stepWorld to
-    /// spawn the thrown projectile (see projectile.hpp's spawnThrownProjectile).
+    /// exactly on the tick the arm's own throw swing finishes (physics/arm_pose.hpp's
+    /// `ArmPhase::k_throw` reaching progress 1, hand at `throwOrigin`) -- NOT the earlier tick the
+    /// throw was committed (`arm_cooldown_remaining` set to `armFireCooldownNs(arm_item)`); see
+    /// physics_world.cpp's `arm_releases_this_tick` (2026-09-07 art-critic fix round 1: the
+    /// thrown object's departure must coincide with the hand visibly arriving at its release
+    /// pose, not precede it). Read once by stepWorld to spawn the thrown projectile or place the
+    /// deployable (see projectile.hpp's spawnThrownProjectile, world_step.cpp's `armPlaces`
+    /// branch).
     bool throw_requested_this_tick = false;
 
     /// The last grapple cast's attachment point (or its range end on a miss, `grappleCast`) --

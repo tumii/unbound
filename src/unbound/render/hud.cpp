@@ -485,6 +485,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
     // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
     // uses, left of the item name/bar.
+    // \detail The last `crossed_count` pips (counting back from the full carry capacity) are the
+    // ego's own mines currently live on the field, not being regenerated (2026-09-07 developer
+    // finding "do not regenerate mines that are placed but cross out those fields") -- always 0
+    // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
+    // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         WeaponType const arm_weapon = snap.weapons[arm_index];
@@ -527,11 +532,6 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
 
         std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm_item);
         std::array<float, 5> const fills = grenadePipFills(snap);
-        // The last `crossed_count` pips (counting back from the full carry capacity) are the
-        // ego's own mines currently live on the field, not being regenerated (2026-09-07 developer
-        // finding "do not regenerate mines that are placed but cross out those fields") -- always
-        // 0 for a non-mine loadout, since a live mine can only outlive a switch away from mines for
-        // the rest of that life (see GameServer::resetAgent's own detonate-on-switch).
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
         constexpr float k_pip_gap = 3.0f;
         if (pip_count > 0) {

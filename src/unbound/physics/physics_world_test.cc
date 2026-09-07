@@ -237,10 +237,24 @@ TEST(StepWorldTest, FutureAgentTimestampIsSlavedToTheWorldTick) {
 // cases).
 // ---------------------------------------------------------------------------
 
+// Ticks from the commit/release tick (exclusive) to the tick the arm's own throw swing
+// finishes and the thrown object/deployable actually spawns -- see physics_world.cpp's
+// `arm_releases_this_tick`. Ceil-divided from k_arm_throw_swing_ns/k_physics_tick_ns (not a
+// pinned literal); mirrors the StepArmIntegrationTest section's own armSwingTicksAfterCommit()
+// (a distinct symbol, each confined to its own anonymous namespace elsewhere in this file, or in
+// this case none -- kept a different name here purely to avoid a same-scope redefinition).
+std::int64_t deployableArmSwingTicksAfterCommit() {
+    return (k_arm_throw_swing_ns.numerical_value_in(ns) + k_physics_tick_ns - 1) /
+           k_physics_tick_ns;
+}
+
 // Runs `ticks` steps with the arm held (aimed 5m along +x, so any placement lands at the max
-// reach), then one final step with the arm released -- the tick stepArm actually launches on,
-// per its own doc (charge >= spinup && !held). Returns the world right after that release tick,
-// with its events.
+// reach), then one step with the arm released -- the tick stepArm commits the throw, per its own
+// doc (charge >= spinup && !held) -- and enough further steps (still released) for the arm's own
+// throw swing to reach its end, the tick the thrown object/deployable actually spawns. Returns
+// the world right after that tick, with its events (fires/deployable_destroyed accumulate across
+// every step this call makes, unlike a single stepWorld call's own, so a caller reading `fires`
+// sees only the swing-end tick's own in practice since nothing else fires during the hold).
 WorldState stepArmHeldThenReleased(WorldState const& start, GameMap const& map, int ticks,
                                    WorldStepEvents* events_out) {
     PlayerInputState held;
@@ -258,6 +272,10 @@ WorldState stepArmHeldThenReleased(WorldState const& start, GameMap const& map, 
     released.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released};
+    world = stepWorld(world, released_input, map);
+    for (std::int64_t i = 1; i < deployableArmSwingTicksAfterCommit(); ++i) {
+        world = stepWorld(world, released_input, map);
+    }
     return stepWorld(world, released_input, map, nullptr, events_out);
 }
 
@@ -492,7 +510,12 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     released.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released};
-    world = stepWorld(world, released_input, map);  // launches the thrown mine grenade
+    world = stepWorld(world, released_input, map);  // commits the throw
+    // The grenade itself leaves on the tick the arm's own throw swing finishes, not the commit
+    // tick above -- see physics_world.cpp's arm_releases_this_tick.
+    for (std::int64_t i = 0; i < deployableArmSwingTicksAfterCommit(); ++i) {
+        world = stepWorld(world, released_input, map);
+    }
 
     ASSERT_EQ(world.projectiles.size(), 1u);
     bool despawn_seen = false;
@@ -3278,6 +3301,17 @@ PlayerInputState armInput() {
 // live in constants.hpp and either could be retuned independently.
 std::int64_t armSpinupTicks() { return k_arm_spinup_ns.numerical_value_in(ns) / k_physics_tick_ns; }
 
+// Ticks from the commit/release tick (exclusive) to the tick the arm's own throw swing
+// finishes and the thrown object/deployable actually spawns -- see physics_world.cpp's
+// `arm_releases_this_tick` (2026-09-07 art-critic fix round 1: the departure now coincides
+// with the arm reaching its release pose, not the earlier commit tick). Ceil-divided from
+// k_arm_throw_swing_ns/k_physics_tick_ns (not a pinned literal), same derivation style as
+// armSpinupTicks() above.
+std::int64_t armSwingTicksAfterCommit() {
+    return (k_arm_throw_swing_ns.numerical_value_in(ns) + k_physics_tick_ns - 1) /
+           k_physics_tick_ns;
+}
+
 }  // namespace
 
 TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease) {
@@ -3298,16 +3332,27 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
         EXPECT_FALSE(state.throw_requested_this_tick) << "tick " << t;
     }
 
-    input.throw_held = false;  // the release tick
+    input.throw_held = false;  // the release/commit tick -- cooldown starts, but the arm's own
+                               // throw swing has not reached its release pose yet
     state = step(state, input, map, LightSuit{});
-    EXPECT_TRUE(state.throw_requested_this_tick);
+    EXPECT_FALSE(state.throw_requested_this_tick)
+        << "the throw commits on the release tick but the thrown object leaves later, on the "
+           "swing's own end";
     EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+
+    std::int64_t const swing_ticks = armSwingTicksAfterCommit();
+    for (std::int64_t t = 1; t < swing_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        EXPECT_FALSE(state.throw_requested_this_tick) << "tick " << t;
+    }
+    state = step(state, input, map, LightSuit{});  // the swing's own end
+    EXPECT_TRUE(state.throw_requested_this_tick);
 
     state = step(state, input, map, LightSuit{});  // one tick later
     EXPECT_FALSE(state.throw_requested_this_tick);
     EXPECT_EQ(state.arm_charge_ns, 0 * ns);
-    EXPECT_EQ(state.arm_cooldown_remaining,
-              weaponSpec(WeaponType::k_arm_throw).fire_cooldown - k_physics_tick_ns * ns);
+    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown -
+                                                (swing_ticks + 1) * k_physics_tick_ns * ns);
 }
 
 TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarlier) {
@@ -3326,11 +3371,22 @@ TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarli
     ASSERT_GT(spinup_ticks, 5);
     for (std::int64_t t = 5; t < spinup_ticks - 1; ++t) {
         state = step(state, input, map, LightSuit{});
-        EXPECT_FALSE(state.throw_requested_this_tick) << "launched too early at tick " << t;
+        EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns) << "committed too early at tick " << t;
     }
     state = step(state, input, map, LightSuit{});  // the spinup_ticks-th call overall
+    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+        << "never committed on the tick charge reaches spin-up";
+
+    // The thrown object itself leaves later still, on the swing's own end (see
+    // physics_world.cpp's arm_releases_this_tick) -- never on the commit tick above.
+    std::int64_t const swing_ticks = armSwingTicksAfterCommit();
+    for (std::int64_t t = 1; t < swing_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        EXPECT_FALSE(state.throw_requested_this_tick) << "launched too early at tick " << t;
+    }
+    state = step(state, input, map, LightSuit{});
     EXPECT_TRUE(state.throw_requested_this_tick)
-        << "never launched on the tick charge reaches spin-up";
+        << "never launched on the tick the throw swing reaches its own end";
 }
 
 TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldownDoes) {
@@ -3344,6 +3400,12 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     input.throw_held = true;
     for (std::int64_t t = 0; t < spinup_ticks; ++t) state = step(state, input, map, LightSuit{});
     input.throw_held = false;
+    state = step(state, input, map, LightSuit{});
+    ASSERT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+        << "test setup: the first throw never committed";
+    for (std::int64_t t = 1; t < armSwingTicksAfterCommit(); ++t) {
+        state = step(state, input, map, LightSuit{});
+    }
     state = step(state, input, map, LightSuit{});
     ASSERT_TRUE(state.throw_requested_this_tick) << "test setup: the first throw never launched";
 
@@ -3362,14 +3424,17 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     input.throw_held = true;
     for (std::int64_t t = 0; t < spinup_ticks; ++t) state = step(state, input, map, LightSuit{});
     input.throw_held = false;
-    state = step(state, input, map, LightSuit{});
+    for (std::int64_t t = 0; t <= armSwingTicksAfterCommit(); ++t) {
+        state = step(state, input, map, LightSuit{});
+    }
     EXPECT_TRUE(state.throw_requested_this_tick) << "a press after the cooldown ends must launch";
 }
 
 // Independence: the hand weapon keeps firing on its own cooldown while the
-// arm charges, and both produce a FireEvent on the tick the throw launches --
-// with consecutive projectile ids and projectiles_spawned advancing by 2.
-TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireOnTheReleaseTick) {
+// arm charges, and both produce a FireEvent on the tick the throw's own swing
+// ends and the grenade actually leaves the hand -- with consecutive
+// projectile ids and projectiles_spawned advancing by 2.
+TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTheSwingEnds) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
     PlayerState agent;
@@ -3397,24 +3462,41 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireOnTheR
     EXPECT_GT(chaingun_fires, 1) << "the chaingun never kept auto-firing while the arm charged";
 
     std::uint64_t const spawned_before_release = world.agents.front().projectiles_spawned;
-    // Force the chaingun's own cooldown ready on the release tick specifically
-    // (its ~6.67-tick period does not otherwise line up with the arm's 50-tick
-    // spin-up on every run) -- the point under test is that the hand weapon's
-    // cooldown gate is untouched by the arm, not the exact tick their cadences
-    // happen to coincide on.
-    world.agents.front().slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
-        0 * ns;
-    in.throw_held = false;  // the release tick
+    in.throw_held = false;  // the release/commit tick -- the grenade itself leaves later
+    // The chaingun sits idle for the few ticks between commit and the swing's own end (below),
+    // so `spawned_before_release` above stays comparable to a "+2" advance at that end -- the
+    // point under test is the two fires landing on the SAME tick, not the chaingun's own
+    // between-commit-and-release cadence.
+    in.fire_held = false;
     WorldInput release_input;
     release_input.agent_inputs.push_back(in);
     WorldStepEvents release_events;
     world = stepWorld(world, release_input, map, nullptr, &release_events);
 
+    std::int64_t const swing_ticks = armSwingTicksAfterCommit();
+    for (std::int64_t t = 1; t < swing_ticks; ++t) {
+        WorldInput filler_input;
+        filler_input.agent_inputs.push_back(in);
+        WorldStepEvents filler_events;
+        world = stepWorld(world, filler_input, map, nullptr, &filler_events);
+    }
+    // Force the chaingun's own cooldown ready on the tick the throw swing ends specifically
+    // (its ~6.67-tick period does not otherwise line up with the arm's own timing on every
+    // run) -- the point under test is that the hand weapon's cooldown gate is untouched by
+    // the arm, not the exact tick their cadences happen to coincide on.
+    in.fire_held = true;
+    world.agents.front().slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
+        0 * ns;
+    WorldInput swing_end_input;
+    swing_end_input.agent_inputs.push_back(in);
+    WorldStepEvents swing_end_events;
+    world = stepWorld(world, swing_end_input, map, nullptr, &swing_end_events);
+
     bool saw_chaingun = false;
     bool saw_grenade = false;
     std::uint64_t chaingun_id = 0;
     std::uint64_t grenade_id = 0;
-    for (FireEvent const& f : release_events.fires) {
+    for (FireEvent const& f : swing_end_events.fires) {
         if (f.kind == ProjectileKind::k_chaingun_round) {
             saw_chaingun = true;
             chaingun_id = f.projectile_id;
@@ -3424,8 +3506,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireOnTheR
             grenade_id = f.projectile_id;
         }
     }
-    EXPECT_TRUE(saw_chaingun) << "the chaingun paused on the release tick";
-    EXPECT_TRUE(saw_grenade) << "the grenade never launched on the release tick";
+    EXPECT_TRUE(saw_chaingun) << "the chaingun paused on the swing's own end";
+    EXPECT_TRUE(saw_grenade) << "the grenade never launched on the swing's own end";
     if (saw_chaingun && saw_grenade) {
         std::uint64_t const hi = std::max(chaingun_id, grenade_id);
         std::uint64_t const lo = std::min(chaingun_id, grenade_id);
@@ -4162,19 +4244,33 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     EXPECT_FALSE(state.throw_requested_this_tick) << "the commit tick itself must lock the launch";
 
     input.melee_pressed = false;
-    bool launched = false;
-    for (int guard = 0; guard < 200 && !launched; ++guard) {
+    bool committed = false;
+    for (int guard = 0; guard < 200 && !committed; ++guard) {
         state = step(state, input, map, LightSuit{});
         if (state.melee_swing_remaining_ns > 0 * ns) {
             EXPECT_FALSE(state.throw_requested_this_tick)
                 << "the launch must stay locked while the swing is out";
+            EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns)
+                << "the arm must not commit while the melee swing locks it";
         } else {
-            EXPECT_TRUE(state.throw_requested_this_tick)
-                << "the deferred launch must fire the tick the swing ends";
-            launched = true;
+            EXPECT_EQ(state.arm_cooldown_remaining,
+                      weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+                << "the deferred commit must land the tick the melee swing ends";
+            committed = true;
         }
     }
-    ASSERT_TRUE(launched) << "the swing never ended within the loop bound";
+    ASSERT_TRUE(committed) << "the swing never ended within the loop bound";
+
+    // The thrown object itself leaves later still, once the arm's own throw swing (committed
+    // just above) reaches its own end -- see physics_world.cpp's arm_releases_this_tick.
+    std::int64_t const swing_ticks = armSwingTicksAfterCommit();
+    for (std::int64_t t = 1; t < swing_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        EXPECT_FALSE(state.throw_requested_this_tick) << "launched too early at tick " << t;
+    }
+    state = step(state, input, map, LightSuit{});
+    EXPECT_TRUE(state.throw_requested_this_tick)
+        << "the deferred launch must fire on the throw's own swing end";
 }
 
 // ---------------------------------------------------------------------------
@@ -4235,7 +4331,9 @@ TEST(StepArmIntegrationTest,
         for (std::int64_t t = 0; t < spinup_ticks; ++t)
             state = step(state, input, map, LightSuit{});
         input.throw_held = false;
-        state = step(state, input, map, LightSuit{});
+        for (std::int64_t t = 0; t <= armSwingTicksAfterCommit(); ++t) {
+            state = step(state, input, map, LightSuit{});
+        }
     };
 
     std::uint8_t const start = state.grenades_ready;

@@ -1444,11 +1444,29 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
     // spin-up).
     bool const arm_held = input.throw_held && armUsesThrowKey(prev.arm_item);
-    ArmTick const arm_tick = stepArm(
-        prev.arm_charge_ns, prev.arm_cooldown_remaining, arm_held, melee_locks_other_weapons,
-        prev.grenades_ready, armSpinupNs(prev.arm_item), armFireCooldownNs(prev.arm_item), tick_dt);
+    NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm_item);
+    ArmTick const arm_tick = stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, arm_held,
+                                     melee_locks_other_weapons, prev.grenades_ready,
+                                     armSpinupNs(prev.arm_item), arm_reload_ns, tick_dt);
     if (arm_tick.launch && new_grenades_ready > 0) --new_grenades_ready;
     bool const arm_launches_grapple = arm_tick.launch && prev.arm_item == ArmItem::k_grapple;
+    // The thrown object itself spawns not on the COMMIT tick (arm_tick.launch, which still gates
+    // the grenades_ready decrement above and the grapple cast below) but on the tick the arm's own
+    // visible throw swing finishes (arm_pose.hpp's ArmPhase::k_throw reaching progress 1, hand at
+    // throwOrigin/release_hand) -- 2026-09-07 art-critic fix round 1: "the grenade currently leaves
+    // ~250ms before the swing plays; the release must coincide with the arm reaching the top of
+    // the over-the-shoulder swing". `armMotion`'s own `k_throw` window is
+    // `[reload - k_arm_throw_swing_ns, reload)` of `arm_cooldown_remaining` counting down from
+    // `reload`, so `arm_release_threshold` is `arm_cooldown_remaining`'s value at that window's own
+    // close; catching the tick `cooldown` crosses it (strictly above before, at-or-below after)
+    // finds that instant exactly once per throw, the same "did we cross this tick" idiom
+    // `stepArm`'s own `launch` edge uses. Never true for the grapple (no throw-swing curve or
+    // thrown projectile of its own -- see `arm_launches_grapple` above).
+    NanosecondI64 const arm_release_threshold_ns = arm_reload_ns - k_arm_throw_swing_ns;
+    bool const arm_releases_this_tick = prev.arm_item != ArmItem::k_grapple &&
+                                        prev.arm_cooldown_remaining > arm_release_threshold_ns &&
+                                        arm_tick.cooldown <= arm_release_threshold_ns &&
+                                        arm_tick.cooldown > 0 * ns;
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
@@ -1496,7 +1514,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
-    out.throw_requested_this_tick = arm_tick.launch && !arm_launches_grapple;
+    out.throw_requested_this_tick = arm_releases_this_tick;
     out.grapple_anchor = prev.grapple_anchor;
     out.grapple_remaining_ns = std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
     out.grapple_requested_this_tick = arm_launches_grapple;

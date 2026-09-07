@@ -21,15 +21,6 @@ namespace unbound {
 [[nodiscard]] std::vector<StructurePrimitive> worldSolids(
     GameMap const& map, std::vector<DeployableState> const& deployables);
 
-/// \brief Count of live (`hitpoints > 0`) `DeployableKind::k_mine` deployables in `deployables`
-///   owned by `owner`.
-/// \detail Feeds two consumers off the one count: `step()`'s grenade-pouch refill cap (2026-09-07
-///   developer finding "do not regenerate mines that are placed but cross out those fields") and
-///   the HUD arm row's own crossed-out pips (`app::HudStateInput::live_owned_mines`). Saturates at
-///   255 rather than wrapping, though no loadout's own carry capacity comes close. Pure.
-[[nodiscard]] std::uint8_t liveMineCountForOwner(std::vector<DeployableState> const& deployables,
-                                                 std::uint64_t owner);
-
 /// \brief Applies `damage` to `deployable`: shield absorbs first, the overflow reaches
 ///   `hitpoints` (floored at 0); `last_damage` is set to `now` whenever `damage > 0`.
 /// \pre None; every input is answered.

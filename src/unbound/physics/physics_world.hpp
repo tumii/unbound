@@ -71,7 +71,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 ///   `solids` is not defaulted: `stepWorld` always builds and forwards it.
 /// \detail `live_owned_mines_count` (2026-09-07 developer finding "do not regenerate mines that
 ///   are placed") is the count of `prev`'s own `DeployableKind::k_mine` deployables still live on
-///   the field (`deployable_step.hpp`'s `liveMineCountForOwner`, `owner == prev.agent_id`); while
+///   the field (`deployable.hpp`'s `liveMineCountForOwner`, `owner == prev.agent_id`); while
 ///   `armCarriesMines(prev.arm_item, prev.grenade)`, the grenade-pouch refill treats the carry
 ///   capacity as reduced by this many slots (floored at 0), so a mine still on the field counts
 ///   against the pouch exactly like an unspent slot -- ignored (default 0, no effect) for every

@@ -484,16 +484,18 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    // First sight of a beam-kind round (`p`, still live this tick): its own muzzle, recomputed
-    // fresh from the firer's current pose and the round's own fired direction
-    // (physics/weapon_pose.hpp's beamMuzzlePoint) rather than trusted from anything recorded on
-    // the round itself (2026-09-07 art-critic fix round 1: the previous prev_position/trail-deque
-    // based muzzle read a stale/unrelated transform, so the drawn beam ignored the actual aim
-    // entirely). A firer no longer on the field (left, or this is a remote whose RenderAgent this
-    // frame's roster doesn't cover) falls back to the round's own recorded prev_position -- the
-    // best still-available anchor, matching every other projectile kind's own seedTrail. Every
-    // later tick this same round is still live (a miss flying its own full lifetime) only grows
-    // `endpoint` to the round's current position; the muzzle, once set, never moves again.
+    /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own
+    ///   muzzle, recomputed fresh from the firer's current pose and the round's own fired
+    ///   direction (physics/weapon_pose.hpp's beamMuzzlePoint) rather than trusted from anything
+    ///   recorded on the round itself (2026-09-07 art-critic fix round 1: the previous
+    ///   prev_position/trail-deque based muzzle read a stale/unrelated transform, so the drawn
+    ///   beam ignored the actual aim entirely).
+    /// \detail A firer no longer on the field (left, or this is a remote whose RenderAgent this
+    ///   frame's roster doesn't cover) falls back to the round's own recorded prev_position --
+    ///   the best still-available anchor, matching every other projectile kind's own seedTrail.
+    ///   Every later tick this same round is still live (a miss flying its own full lifetime)
+    ///   only grows `endpoint` to the round's current position; the muzzle, once set, never
+    ///   moves again.
     void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
         auto [it, inserted] = m_beam_trails.try_emplace(p.id);
         BeamCache& cache = it->second;
@@ -513,18 +515,19 @@ class Renderer3d final : public Renderer {
         cache.endpoint = toRenderVec3(p.position);
     }
 
-    // Seeds a just-first-seen projectile's (empty) trail so its streak always starts at the true
-    // muzzle rather than only from the tick a viewer first draws it (2026-09-07 developer finding
-    // "render projectile trails FROM THE MUZZLE"). `p.prev_position` is the round's own pre-step
-    // position for whichever tick this is the first one rendered on -- exactly the muzzle for a
-    // freshly-fired LOCAL round (spawnFiredAnySuit/spawnThrownAnySuit place a round AT the muzzle,
-    // then step() advances it the same tick; the protector turret's own rounds work the same way),
-    // and the best available anchor for a round that already arrived mid-flight (a remote
-    // shooter's fire event, delayed by RTT) -- so it is always pushed, unconditionally. For the
-    // mid-flight case, back-extrapolating along the round's own (constant) velocity additionally
-    // fills in the ticks between the true muzzle and this first rendered tick, up to this kind's
-    // own trailWindowNsForProjectile, so the streak's fade-in still reads as continuous instead of
-    // snapping in from `prev_position`.
+    /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
+    ///   the true muzzle rather than only from the tick a viewer first draws it (2026-09-07
+    ///   developer finding "render projectile trails FROM THE MUZZLE").
+    /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
+    ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
+    ///   (spawnFiredAnySuit/spawnThrownAnySuit place a round AT the muzzle, then step() advances
+    ///   it the same tick; the protector turret's own rounds work the same way), and the best
+    ///   available anchor for a round that already arrived mid-flight (a remote shooter's fire
+    ///   event, delayed by RTT) -- so it is always pushed, unconditionally. For the mid-flight
+    ///   case, back-extrapolating along the round's own (constant) velocity additionally fills in
+    ///   the ticks between the true muzzle and this first rendered tick, up to this kind's own
+    ///   trailWindowNsForProjectile, so the streak's fade-in still reads as continuous instead of
+    ///   snapping in from `prev_position`.
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
         std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
         std::int64_t const window_ns = trailWindowNsForProjectile(p.kind);

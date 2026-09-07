@@ -82,51 +82,8 @@ TEST(WorldSolidsTest, NoStructuresYieldsExactlyTheDeployables) {
     EXPECT_EQ(solids[0].center_x_mm, deployableSolid(deployables[0]).center_x_mm);
 }
 
-// --- liveMineCountForOwner (2026-09-07 developer finding "do not regenerate mines that are
-// placed but cross out those fields"): count of `owner`'s own live (hitpoints > 0)
-// DeployableKind::k_mine deployables. ---
-
-DeployableState makeMineOwnedBy(std::uint64_t owner, std::int32_t hitpoints = 1) {
-    DeployableState d;
-    d.kind = DeployableKind::k_mine;
-    d.owner = owner;
-    d.hitpoints = hitpoints;
-    d.hitpoints_max = 1;
-    return d;
-}
-
-TEST(LiveMineCountForOwnerTest, ZeroForAnEmptyDeployablesList) {
-    EXPECT_EQ(liveMineCountForOwner({}, 1), 0);
-}
-
-TEST(LiveMineCountForOwnerTest, CountsOnlyLiveMinesOwnedByTheGivenOwner) {
-    std::vector<DeployableState> const deployables = {makeMineOwnedBy(1), makeMineOwnedBy(1),
-                                                      makeMineOwnedBy(2)};
-    EXPECT_EQ(liveMineCountForOwner(deployables, 1), 2u);
-    EXPECT_EQ(liveMineCountForOwner(deployables, 2), 1u);
-    EXPECT_EQ(liveMineCountForOwner(deployables, 3), 0u);
-}
-
-// A destroyed mine (hitpoints <= 0, still in the vector between the tick it died and the prune)
-// no longer counts as live.
-TEST(LiveMineCountForOwnerTest, ADestroyedMineDoesNotCount) {
-    std::vector<DeployableState> const deployables = {makeMineOwnedBy(1, /*hitpoints=*/0),
-                                                      makeMineOwnedBy(1, /*hitpoints=*/-5)};
-    EXPECT_EQ(liveMineCountForOwner(deployables, 1), 0u);
-}
-
-// Every other DeployableKind, however owned, is excluded even if hitpoints > 0.
-TEST(LiveMineCountForOwnerTest, NonMineKindsNeverCountRegardlessOfOwner) {
-    DeployableState box;
-    box.kind = DeployableKind::k_box;
-    box.owner = 1;
-    box.hitpoints = 100;
-    DeployableState protector;
-    protector.kind = DeployableKind::k_protector_turret;
-    protector.owner = 1;
-    protector.hitpoints = 100;
-    EXPECT_EQ(liveMineCountForOwner({box, protector}, 1), 0u);
-}
+// liveMineCountForOwner's own tests moved to deployable_test.cc (physics/deployable.hpp, :types)
+// alongside the function itself -- 2026-09-07 art-critic fix round 1 reviewer nit.
 
 // --- applyDeployableDamage ---
 // \detail: shield absorbs first, overflow reaches hitpoints (floored at 0);
