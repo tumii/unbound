@@ -4293,6 +4293,111 @@ TEST(StepArmIntegrationTest, RefillGrantsOneGrenadePerKGrenadeReloadNsSequential
 }
 
 // ---------------------------------------------------------------------------
+// physics_world.hpp step()'s live_owned_mines_count parameter (PLAN-protector-arm-mines-findings
+// finding 4, "do not regenerate mines that are placed but cross out those fields"): a mine
+// loadout's pouch refill treats the carry capacity as reduced by the caller's own count of that
+// agent's still-live mines. Uses the 7-argument overload directly, with an empty solids span --
+// this parameter's own contract does not depend on any actual world geometry.
+// ---------------------------------------------------------------------------
+
+TEST(StepLiveOwnedMinesTest, MineLoadoutRefillStopsAtCapacityMinusLiveMinesCount) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<StructurePrimitive> const no_solids;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenade.chassis = GrenadeChassis::k_mine;
+    state.grenades_ready = 0;
+    PlayerInputState const idle;
+
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    ASSERT_GE(capacity, 2) << "test needs room for a live-mine count below full capacity";
+    std::uint8_t const live_mines = static_cast<std::uint8_t>(capacity - 1);
+
+    std::int64_t const ticks_per_reload =
+        k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+    // Comfortably enough ticks to fill every slot the (uncapped) capacity allows several times
+    // over -- if the cap were not honoured this would overfill past capacity - live_mines.
+    for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
+        state = step(state, idle, map, LightSuit{}, MovementConstraint{}, no_solids, live_mines);
+    }
+    EXPECT_EQ(state.grenades_ready, capacity - live_mines);
+}
+
+TEST(StepLiveOwnedMinesTest, MineLoadoutNeverRefillsWhenLiveMinesCountIsAtOrAboveCapacity) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<StructurePrimitive> const no_solids;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenade.chassis = GrenadeChassis::k_ground_mine;
+    state.grenades_ready = 0;
+    PlayerInputState const idle;
+
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::int64_t const ticks_per_reload =
+        k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
+        state = step(state, idle, map, LightSuit{}, MovementConstraint{}, no_solids, capacity);
+    }
+    EXPECT_EQ(state.grenades_ready, 0) << "floored at 0, per step()'s own doc";
+}
+
+TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<StructurePrimitive> const no_solids;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenade.chassis = GrenadeChassis::k_bouncy;  // not a mine loadout
+    state.grenades_ready = 0;
+    PlayerInputState const idle;
+
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::int64_t const ticks_per_reload =
+        k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+    // A live_owned_mines_count as large as the whole capacity must have no effect at all for a
+    // loadout that does not carry mines.
+    for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
+        state = step(state, idle, map, LightSuit{}, MovementConstraint{}, no_solids, capacity);
+    }
+    EXPECT_EQ(state.grenades_ready, capacity);
+}
+
+// "resumes when one is destroyed": a mine loadout capped below full capacity by a nonzero
+// live_owned_mines_count refills further once the caller reports fewer live mines (as it would
+// the tick after one of them is destroyed).
+TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<StructurePrimitive> const no_solids;
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenade.chassis = GrenadeChassis::k_mine;
+    state.grenades_ready = 0;
+    PlayerInputState const idle;
+
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    ASSERT_GE(capacity, 2);
+    std::uint8_t const live_mines = static_cast<std::uint8_t>(capacity - 1);
+    std::int64_t const ticks_per_reload =
+        k_grenade_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+
+    for (std::int64_t t = 0; t < ticks_per_reload * (capacity + 2); ++t) {
+        state = step(state, idle, map, LightSuit{}, MovementConstraint{}, no_solids, live_mines);
+    }
+    ASSERT_EQ(state.grenades_ready, capacity - live_mines) << "test setup: must be capped first";
+
+    // One fewer live mine now (as if the earlier one had just been destroyed): the pouch must be
+    // able to refill one slot further.
+    for (std::int64_t t = 0; t < ticks_per_reload + 4; ++t) {
+        state = step(state, idle, map, LightSuit{}, MovementConstraint{}, no_solids,
+                     static_cast<std::uint8_t>(live_mines - 1));
+    }
+    EXPECT_EQ(state.grenades_ready, capacity - live_mines + 1);
+}
+
+// ---------------------------------------------------------------------------
 // PLAN-melee-slot: stepWorld's own resolveMeleeHits call -- damage, the
 // melee_swings event, and the existing death path all flow through the same
 // step() -> stepWorld() path the app uses.

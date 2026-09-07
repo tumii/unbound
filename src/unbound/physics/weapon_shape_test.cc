@@ -192,6 +192,32 @@ TEST(WeaponPartsTest, BarrelTipsSitExactlyAtTheEnvelopesForwardFace) {
     }
 }
 
+// 2026-09-07 developer finding "increase their size so they would fit the bullets" --
+// k_chaingun_barrel_radius_mm's own doc: the round's own physics radius plus a wall clearance, so
+// the drawn barrel can plausibly contain the round it fires. A relation off the formula's own
+// inputs, not a pinned millimetre figure.
+TEST(ChaingunBarrelRadiusMmTest, ExceedsTheChainGunRoundsOwnPhysicsRadius) {
+    Length const round_radius =
+        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).radius_mm;
+    EXPECT_GT(k_chaingun_barrel_radius_mm, round_radius);
+}
+
+// Every chaingun size fires the same k_chaingun_round, so every one of its spinning barrel parts
+// is drawn at this one shared radius -- never a re-hardcoded, per-size value.
+TEST(ChaingunBarrelRadiusMmTest, EveryChainGunSizesSpinningBarrelsShareThisRadius) {
+    bool found_a_spinning_part = false;
+    for (WeaponType const type :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (!part.spins) continue;
+            found_a_spinning_part = true;
+            EXPECT_EQ(part.half_extents.x, k_chaingun_barrel_radius_mm) << static_cast<int>(type);
+            EXPECT_EQ(part.half_extents.y, k_chaingun_barrel_radius_mm) << static_cast<int>(type);
+        }
+    }
+    EXPECT_TRUE(found_a_spinning_part);
+}
+
 TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWeapon) {
     EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_s), 3);
     EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_m), 5);

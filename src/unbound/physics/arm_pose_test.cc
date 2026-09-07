@@ -534,5 +534,79 @@ TEST(ArmPoseTest, ThrowHandAtInteriorProgressFollowsTheDocumentedQuadraticBezier
     }
 }
 
+// 2026-09-07 developer finding ("the arm should not clip the player", k_arm_segment_length_mm
+// shrunk from 600mm to 400mm alongside the keyframe/hint retune) -- armPose's own \detail: for
+// every suit and every aim direction with a well-defined horizontal component, elbow and hand --
+// and every point along the root-elbow and elbow-hand segments -- stay at least
+// suitRadiusMm(suit) + segment_radius from the capsule's own (vertical) axis, for every phase and
+// progress. Verified over the four horizontal cardinal aims, a spread of phase progress values,
+// for every suit -- a relation off the header's own constants, never a pinned distance.
+TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardinalAim) {
+    std::array<Vec3<double>, 4> const horizontal_aims = {
+        Vec3<double>{1.0, 0.0, 0.0},
+        Vec3<double>{-1.0, 0.0, 0.0},
+        Vec3<double>{0.0, 1.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0},
+    };
+    std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
+    NanosecondI64 const swing = k_arm_throw_swing_ns;
+    NanosecondI64 const ret = k_arm_throw_return_ns;
+
+    auto const scaled_nanos = [](NanosecondI64 total, double fraction) {
+        return static_cast<std::int64_t>(std::llround(toNanos(total) * fraction)) * ns;
+    };
+
+    // feet.x/feet.y are 0 for every default-position state below, so the capsule's own vertical
+    // axis is the world z-axis through the origin -- distance from it ignores z entirely.
+    auto const axis_distance = [](Vec3<Length> const& p) {
+        return magnitude(Vec3<Length>{p.x, p.y, 0.0 * mm});
+    };
+
+    for (SuitType suit : k_suits) {
+        Length const clearance =
+            suitRadiusMm(suit) + k_arm_segment_radius_mm * suitOffsetScale(suit);
+        for (Vec3<double> const& aim : horizontal_aims) {
+            std::vector<PlayerState> states;
+            for (double frac : fractions) {
+                PlayerState idle;
+                idle.suit_type = suit;
+                states.push_back(idle);
+
+                PlayerState windup;
+                windup.suit_type = suit;
+                windup.arm_charge_ns =
+                    std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
+                states.push_back(windup);
+
+                PlayerState throw_state;
+                throw_state.suit_type = suit;
+                throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+                states.push_back(throw_state);
+
+                PlayerState return_state;
+                return_state.suit_type = suit;
+                return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+                states.push_back(return_state);
+            }
+
+            for (PlayerState const& state : states) {
+                ArmPose const pose = armPose(state, aim);
+                ArmMotion const motion = armMotion(state);
+                for (int i = 0; i <= 10; ++i) {
+                    double const t = static_cast<double>(i) / 10.0;
+                    Vec3<Length> const on_first = pose.root + (pose.elbow - pose.root) * t;
+                    Vec3<Length> const on_second = pose.elbow + (pose.hand - pose.elbow) * t;
+                    EXPECT_GE(axis_distance(on_first), clearance)
+                        << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
+                        << ") phase=" << static_cast<int>(motion.phase) << " t=" << t;
+                    EXPECT_GE(axis_distance(on_second), clearance)
+                        << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
+                        << ") phase=" << static_cast<int>(motion.phase) << " t=" << t;
+                }
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

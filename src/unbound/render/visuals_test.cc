@@ -97,6 +97,75 @@ TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
     EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_full_color.b));
 }
 
+// --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
+// PLAN-protector-arm-mines-findings item 0, the railgun's near-hitscan slug drawn as one fading
+// beam segment instead of the general per-kind streak of intermediate samples. ---
+
+TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
+    EXPECT_TRUE(isBeamTrailProjectile(ProjectileKind::k_rail_slug));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_chaingun_round));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_disc));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_test_ball));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_grenade));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_mortar));
+}
+
+// "the railgun's own 1.5s fire_cooldown" -- the beam trail's fade window is exactly the railgun
+// weapon's own cooldown, a relation off the weapon table rather than a re-pinned duration.
+TEST(TrailWindowNsForProjectileTest, RailSlugWindowMatchesTheRailgunsOwnFireCooldown) {
+    EXPECT_EQ(trailWindowNsForProjectile(ProjectileKind::k_rail_slug),
+              toNanos(weaponSpec(WeaponType::k_railgun).fire_cooldown));
+}
+
+TEST(TrailHeadAlphaForProjectileTest, FullBrightForTheBeamTrailMutedStreakForEveryOtherKind) {
+    EXPECT_EQ(trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug), 1.0f);
+    for (ProjectileKind const kind :
+         {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc, ProjectileKind::k_test_ball,
+          ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
+        EXPECT_EQ(trailHeadAlphaForProjectile(kind), k_trail_start_alpha) << static_cast<int>(kind);
+    }
+}
+
+TEST(BeamTrailAlphaTest, IsZeroForEveryNonBeamKindRegardlessOfAge) {
+    for (ProjectileKind const kind :
+         {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc, ProjectileKind::k_test_ball,
+          ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
+        EXPECT_EQ(beamTrailAlpha(kind, 0), 0.0f) << static_cast<int>(kind);
+        EXPECT_EQ(beamTrailAlpha(kind, 1'000'000), 0.0f) << static_cast<int>(kind);
+    }
+}
+
+TEST(BeamTrailAlphaTest, IsFullHeadBrightnessAtOrBeforeAgeZero) {
+    float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, 0), head);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, -1), head);
+}
+
+TEST(BeamTrailAlphaTest, IsPositiveStrictlyBeforeTheWindowEndsAndZeroAtOrBeyondIt) {
+    std::int64_t const window_ns = trailWindowNsForProjectile(ProjectileKind::k_rail_slug);
+    ASSERT_GT(window_ns, 0);
+    EXPECT_GT(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns / 2), 0.0f);
+    // 1% short of the window -- comfortably distinguishable from the window itself once the
+    // nanosecond-scale age/window ratio is narrowed to a `float` (the function's own
+    // implementation), unlike an off-by-one-nanosecond probe at these magnitudes.
+    EXPECT_GT(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns - window_ns / 100), 0.0f);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns), 0.0f);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns + 1), 0.0f);
+}
+
+// "linearly down to 0 at trailWindowNsForProjectile(kind)" -- the exact documented formula, off
+// the header's own head-alpha/window functions rather than a re-derived or pinned number.
+TEST(BeamTrailAlphaTest, DecaysLinearlyFromTheHeadAlphaToZeroOverTheWindow) {
+    std::int64_t const window_ns = trailWindowNsForProjectile(ProjectileKind::k_rail_slug);
+    float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
+    for (std::int64_t const age_ns : {window_ns / 4, window_ns / 2, window_ns * 3 / 4}) {
+        float const expected =
+            head * (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
+        EXPECT_NEAR(beamTrailAlpha(ProjectileKind::k_rail_slug, age_ns), expected, 1e-5f)
+            << "age_ns=" << age_ns;
+    }
+}
+
 TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
     EXPECT_EQ(k_spawn_zone_unbound_color.r, k_no_team_hue.r);
     EXPECT_EQ(k_spawn_zone_unbound_color.g, k_no_team_hue.g);
