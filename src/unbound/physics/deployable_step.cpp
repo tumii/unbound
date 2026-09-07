@@ -222,16 +222,12 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     next.lifetime_remaining_ns = std::max<NanosecondI64>(0 * ns, mine.lifetime_remaining_ns - dt);
     bool const lifetime_detonate = next.lifetime_remaining_ns <= 0 * ns;
 
-    if (agents.empty()) {
-        next.mine_armed = false;
-        return {next, lifetime_detonate};
-    }
-
     Vec3<Length> const mine_center = toLengthVec(mine.center);
     std::int32_t nearest_mm = 0;
     bool contact = false;
     bool have_agent = false;
     for (PlayerState const& agent : agents) {
+        if (!hostileToDeployable(agent, mine)) continue;
         Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
         Vec3<Length> const feet = toLengthVec(agent.position);
         Vec3<Length> const center =
@@ -249,6 +245,11 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
                                                 toMillimetersF64(k_mine_radius_mm);
             contact = static_cast<double>(dist_mm) <= contact_threshold_mm;
         }
+    }
+
+    if (!have_agent) {
+        next.mine_armed = false;
+        return {next, lifetime_detonate};
     }
 
     if (lifetime_detonate) {

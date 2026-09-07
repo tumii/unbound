@@ -119,8 +119,9 @@ struct DeployableState {
     NanosecondI64 lifetime_remaining_ns = 0 * ns;
     /// Whether the mine is currently armed -- k_mine only; see `stepMine`.
     bool mine_armed = false;
-    /// The nearest agent distance (mm) as of the last tick this mine was armed -- k_mine only,
-    /// valid only while `mine_armed`; see `stepMine`.
+    /// The nearest HOSTILE agent distance (mm) as of the last tick this mine was armed -- k_mine
+    /// only, valid only while `mine_armed`; the placer and their teammates never count (see
+    /// `hostileToDeployable`/`stepMine`).
     std::int32_t mine_nearest_mm = 0;
     /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret only.
     std::uint16_t aim_yaw = 0;
