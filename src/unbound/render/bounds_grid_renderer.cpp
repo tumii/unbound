@@ -4,6 +4,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "src/unbound/render/bounds_grid_frag.spv.h"
 #include "src/unbound/render/bounds_grid_mesh.hpp"
@@ -15,8 +16,9 @@ namespace unbound::render3d {
 
 namespace {
 
+/// \brief The vertex uniform block: the MVP matrix, column-major and upload-ready (camera3d.hpp).
 struct VertUniforms {
-    float mvp[16];  // column-major, upload-ready (camera3d.hpp)
+    float mvp[16];
 };
 
 [[noreturn]] void fail(char const* what) {
@@ -41,7 +43,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 
 BoundsGridFragUniforms makeBoundsGridFragUniforms(float focus_x_mm, float focus_y_mm,
                                                   float focus_z_mm, bool overview,
-                                                  BoundsStyle const& style) {
+                                                  BoundsStyle const& style, float camera_x_mm,
+                                                  float camera_y_mm, float camera_z_mm) {
     BoundsGridFragUniforms u = {};
     u.focus_pos_mm[0] = focus_x_mm;
     u.focus_pos_mm[1] = focus_y_mm;
@@ -55,6 +58,10 @@ BoundsGridFragUniforms makeBoundsGridFragUniforms(float focus_x_mm, float focus_
     u.params[1] = static_cast<float>(unbound::render::k_bounds_fade_start_mm);
     u.params[2] = static_cast<float>(unbound::render::k_bounds_fade_full_mm);
     u.params[3] = 0.0f;
+    u.camera_pos_mm[0] = camera_x_mm;
+    u.camera_pos_mm[1] = camera_y_mm;
+    u.camera_pos_mm[2] = camera_z_mm;
+    u.camera_pos_mm[3] = 0.0f;
     return u;
 }
 
@@ -64,15 +71,31 @@ BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureForm
     PlayBoundsMm const inset =
         insetBounds(effectivePlayBounds(map), unbound::render::k_bounds_wall_inset_mm);
     HeightRangeMm const range = heightRangeMm(map);
-    double const z_min_mm = range.min_mm - unbound::render::k_bounds_wall_below_mm;
-    double const z_max_mm = range.max_mm + unbound::render::k_bounds_wall_above_mm;
-    BoundsGridMesh const mesh = buildBoundsGridMesh(inset, z_min_mm, z_max_mm);
-    m_index_count = static_cast<std::uint32_t>(mesh.indices.size());
+    BoundsGridMesh const tall_mesh =
+        buildBoundsGridMesh(inset, range.min_mm - unbound::render::k_bounds_wall_below_mm,
+                            range.max_mm + unbound::render::k_bounds_wall_above_mm);
+    // Flat, not vertical (see the header comment): the map-select camera's own view is exactly
+    // edge-on to a vertical face.
+    BoundsGridMesh const overview_mesh =
+        buildBoundsRingMesh(inset, range.max_mm + unbound::render::k_bounds_overview_ring_height_mm,
+                            unbound::render::k_bounds_overview_ring_width_mm);
+
+    std::vector<TerrainVertex> vertices = tall_mesh.vertices;
+    std::vector<std::uint32_t> indices = tall_mesh.indices;
+    m_tall.first_index = 0;
+    m_tall.num_indices = static_cast<std::uint32_t>(indices.size());
+    m_tall.vertex_offset = 0;
+
+    m_overview.first_index = static_cast<std::uint32_t>(indices.size());
+    m_overview.num_indices = static_cast<std::uint32_t>(overview_mesh.indices.size());
+    m_overview.vertex_offset = static_cast<std::int32_t>(vertices.size());
+    vertices.insert(vertices.end(), overview_mesh.vertices.begin(), overview_mesh.vertices.end());
+    indices.insert(indices.end(), overview_mesh.indices.begin(), overview_mesh.indices.end());
 
     std::uint32_t const vertex_bytes =
-        static_cast<std::uint32_t>(mesh.vertices.size() * sizeof(TerrainVertex));
+        static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
     std::uint32_t const index_bytes =
-        static_cast<std::uint32_t>(mesh.indices.size() * sizeof(std::uint32_t));
+        static_cast<std::uint32_t>(indices.size() * sizeof(std::uint32_t));
 
     SDL_GPUBufferCreateInfo vbuf_info = {};
     vbuf_info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
@@ -94,9 +117,8 @@ BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureForm
 
     void* mapped = SDL_MapGPUTransferBuffer(device, transfer, /*cycle=*/false);
     if (mapped == nullptr) fail("SDL_MapGPUTransferBuffer failed");
-    std::memcpy(mapped, mesh.vertices.data(), vertex_bytes);
-    std::memcpy(static_cast<unsigned char*>(mapped) + vertex_bytes, mesh.indices.data(),
-                index_bytes);
+    std::memcpy(mapped, vertices.data(), vertex_bytes);
+    std::memcpy(static_cast<unsigned char*>(mapped) + vertex_bytes, indices.data(), index_bytes);
     SDL_UnmapGPUTransferBuffer(device, transfer);
 
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
@@ -136,12 +158,14 @@ BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureForm
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
+    // attrs[0] binds in_position, attrs[1] binds in_normal (bounds_grid.frag's vertex stage,
+    // terrain.vert).
     SDL_GPUVertexAttribute attrs[2] = {};
-    attrs[0].location = 0;  // in_position
+    attrs[0].location = 0;
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
     attrs[0].offset = offsetof(TerrainVertex, position);
-    attrs[1].location = 1;  // in_normal
+    attrs[1].location = 1;
     attrs[1].buffer_slot = 0;
     attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
     attrs[1].offset = offsetof(TerrainVertex, normal);
@@ -195,15 +219,18 @@ BoundsGridRenderer::~BoundsGridRenderer() {
 
 void BoundsGridRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                 float const mvp[16], float focus_x_mm, float focus_y_mm,
-                                float focus_z_mm, bool overview) {
-    if (m_pipeline == nullptr || m_index_count == 0) return;
+                                float focus_z_mm, bool overview, float camera_x_mm,
+                                float camera_y_mm, float camera_z_mm) {
+    DrawRange const& range = overview ? m_overview : m_tall;
+    if (m_pipeline == nullptr || range.num_indices == 0) return;
 
     VertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
 
     BoundsGridFragUniforms const frag_uniforms =
-        makeBoundsGridFragUniforms(focus_x_mm, focus_y_mm, focus_z_mm, overview, m_style);
+        makeBoundsGridFragUniforms(focus_x_mm, focus_y_mm, focus_z_mm, overview, m_style,
+                                   camera_x_mm, camera_y_mm, camera_z_mm);
     SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
 
     SDL_GPUBufferBinding vbind = {};
@@ -216,7 +243,8 @@ void BoundsGridRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
-    SDL_DrawGPUIndexedPrimitives(pass, m_index_count, 1, 0, 0, 0);
+    SDL_DrawGPUIndexedPrimitives(pass, range.num_indices, 1, range.first_index, range.vertex_offset,
+                                 0);
 }
 
 }  // namespace unbound::render3d

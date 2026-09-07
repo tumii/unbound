@@ -572,15 +572,18 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 
 namespace {
 
-// The entry and exit slice coordinates of the slice line through `bounds`, or nullopt for both
-// when the line misses the rectangle entirely -- the same ray/AABB slab clip as sliceVisibleRange,
-// generalised to an off-center rectangle.
+/// \brief The entry and exit slice coordinates of the slice line through `bounds`, or nullopt for
+///   both when the line misses the rectangle entirely.
+/// \detail The same ray/AABB slab clip as sliceVisibleRange, generalised to an off-center
+///   rectangle.
 std::array<std::optional<double>, 2> boundsSliceCrossings(Slice const& slice,
                                                           PlayBoundsMm const& bounds) {
     double lo = -std::numeric_limits<double>::max();
     double hi = std::numeric_limits<double>::max();
+    // Clips [lo, hi] against one axis-aligned slab (`min_v`/`max_v` on this axis); a `dir` this
+    // close to zero means the line runs parallel to the axis, so it contributes no constraint.
     auto const clip_axis = [&](double origin, double dir, double min_v, double max_v) {
-        if (std::abs(dir) < 1e-12) return;  // line is constant along this axis; no constraint here
+        if (std::abs(dir) < 1e-12) return;
         double t0 = (min_v - origin) / dir;
         double t1 = (max_v - origin) / dir;
         if (t0 > t1) std::swap(t0, t1);

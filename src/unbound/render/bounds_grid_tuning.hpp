@@ -44,6 +44,21 @@ inline constexpr double k_bounds_wall_inset_mm = 20.0;
 /// \brief Half-length of a 2D side-view tick mark, in world millimetres (engineering choice).
 inline constexpr double k_bounds_2d_tick_mm = 400.0;
 
+/// \brief Width of the map-select overview's flat boundary ring, in world millimetres (art-critic
+///   fix round 1: the in-game vertical faces are exactly edge-on -- zero projected area -- under
+///   the map-select camera's true top-down orthographic view (`k_map_cam_pitch`,
+///   render/view_tuning.hpp), so they never rasterize there; a flat quad facing that camera does).
+inline constexpr double k_bounds_overview_ring_width_mm = 1000.0;
+
+/// \brief How far above the map's highest sample the overview ring sits, in world millimetres, so
+///   it is never occluded by terrain in the map-select camera's depth test (engineering choice).
+inline constexpr double k_bounds_overview_ring_height_mm = 2000.0;
+
+/// \brief Distance from the camera within which the boundary grid fades to zero, in world
+///   millimetres (art-critic fix round 1: a third-person camera standing at or past the boundary
+///   plane otherwise paints the grid over the player's own body between the camera and the suit).
+inline constexpr double k_bounds_camera_clear_mm = 1500.0;
+
 /// \brief Distance fade of the boundary grid: 1 at or inside `k_bounds_fade_full_mm`, 0 at or
 ///   beyond `k_bounds_fade_start_mm`, smoothstep between (the exact curve the shader applies, so
 ///   the 2D side view and the 3D faces agree).
