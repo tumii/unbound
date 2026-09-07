@@ -399,7 +399,8 @@ int main(int argc, char** argv) {
     } catch (std::exception const& e) {
         std::printf("Failed to load map '%s': %s\n", map_path.c_str(), e.what());
         std::printf(
-            "Run ./bazel-bin/src/unbound/world/gen_rolling_hills from the repo root first.\n");
+            "Run `bazel build //...` (the maps are baked into the binary's runfiles) and check "
+            "`map_path` in the config.\n");
         return 1;
     }
     // The HUD minimap / 2D bird's-eye / browser watch view's one shared terrain grid -- built

@@ -34,6 +34,7 @@ cc_binary(
     name = "scene_viewer",
     srcs = ["scene_viewer.cpp"],
     testonly = True,
+    data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
         ":scene_script",
