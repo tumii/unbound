@@ -270,6 +270,18 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             } else {
                 return "unknown --menu '" + std::string(value) + "'";
             }
+        } else if (flag == "--arm-item") {
+            if (value == "grenade") {
+                script.arm_item = ArmItem::k_grenade;
+            } else if (value == "protector") {
+                script.arm_item = ArmItem::k_protector_turret;
+            } else if (value == "weapon") {
+                script.arm_item = ArmItem::k_weapon;
+            } else if (value == "grapple") {
+                script.arm_item = ArmItem::k_grapple;
+            } else {
+                return "unknown --arm-item '" + std::string(value) + "'";
+            }
         } else if (flag == "--weapons") {
             std::vector<std::string_view> const tokens = splitOnChar(value, ',');
             if (tokens.size() > k_inventory_slot_count) {
@@ -286,6 +298,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 weapons[i] = weapon;
             }
             script.weapons = weapons;
+        } else if (flag == "--box") {
+            auto const d = parseF64(std::string(value));
+            if (!d || *d <= 0.0) return "invalid --box '" + std::string(value) + "'";
+            script.box_ahead_mm = *d;
         } else if (flag == "--do") {
             auto parsed = parseDoValue(value);
             if (std::holds_alternative<std::string>(parsed)) return std::get<std::string>(parsed);
@@ -298,7 +314,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
 
     if (!have_out) return std::string("--out is required");
-    if (script.weapons.has_value() && !validateLoadout(Loadout{script.suit, *script.weapons})) {
+    if (script.weapons.has_value() &&
+        !validateLoadout(Loadout{script.suit, *script.weapons, GrenadeSpec{}, script.arm_item})) {
         return "--weapons do not fit suit " + std::string(suitDisplayName(script.suit));
     }
     std::sort(script.shots_ms.begin(), script.shots_ms.end());
