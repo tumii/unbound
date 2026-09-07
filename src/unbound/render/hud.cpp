@@ -67,14 +67,14 @@ ImU32 imColorForWeapon(WeaponType weapon_type) {
 
 std::array<float, 5> grenadePipFills(PlayerState const& state) {
     std::array<float, 5> fills{};
-    std::uint8_t const capacity = grenadeCountForSuit(state.suit_type);
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
     for (std::size_t i = 0; i < fills.size(); ++i) {
         if (i < state.grenades_ready) {
             fills[i] = 1.0f;
         } else if (i == state.grenades_ready && state.grenades_ready < capacity) {
             double const remaining_ns =
                 static_cast<double>(toNanos(state.grenade_reload_remaining_ns));
-            double const total_ns = static_cast<double>(toNanos(k_grenade_reload_ns));
+            double const total_ns = static_cast<double>(toNanos(armReloadNs(state.arm_item)));
             fills[i] = total_ns > 0.0 ? static_cast<float>(1.0 - remaining_ns / total_ns) : 0.0f;
         }
     }
@@ -470,21 +470,24 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
     };
 
-    // The grenade row: grenadeCountForSuit(snap.suit_type) equal pips (k_pip_gap apart) instead
-    // of a single reload bar, each filled per grenadePipFills(snap), plus a translucent
-    // "cooking" overlay spanning the whole row while the arm is charging -- the hook for the
-    // future FLAG/BALL bar is the `arm_item != k_grenade` fallback below, which still draws
-    // today's single armFillFraction bar (dead code today: ArmItem has only one value). The arm's
-    // key label draws in the same reserved key column draw_row uses, left of the item name/bar.
+    // The grenade row: armCapacity(snap.suit_type, snap.arm_item) equal pips (k_pip_gap apart)
+    // instead of a single reload bar, each filled per grenadePipFills(snap), plus a translucent
+    // "cooking" overlay spanning the whole row while the arm is charging. The same row draws for
+    // every arm_item (a protector's single pip is this row too, not the separate armFillFraction
+    // fallback the FLAG/BALL items will eventually want) -- only the item-name text and the pip
+    // count/refill (armCapacity/armReloadNs) vary. The arm's key label draws in the same reserved
+    // key column draw_row uses, left of the item name/bar.
     auto const draw_grenade_row = [&](std::size_t row_index) {
         float const row_top = (rect.y + rect.h) - static_cast<float>(row_count - row_index) * row_h;
         if (e.keys) {
             drawWeaponKeyCap(draw_list, ImVec2(rect.x, row_top), key_column_w, row_h,
                              IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm);
         }
-        std::string const item_name = capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) +
-                                      " " +
-                                      capitalizedToken(grenadePayloadToken(snap.grenade.payload));
+        std::string const item_name =
+            snap.arm_item != ArmItem::k_grenade
+                ? std::string(armItemName(snap.arm_item))
+                : capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) + " " +
+                      capitalizedToken(grenadePayloadToken(snap.grenade.payload));
         ImVec2 const name_size =
             calcTextSizeAt(item_name.c_str(), render::k_hud_row_caption_font_px);
         float const bar_x = rect.x + key_column_w;
@@ -496,7 +499,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
 
-        std::uint8_t const pip_count = grenadeCountForSuit(snap.suit_type);
+        std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm_item);
         std::array<float, 5> const fills = grenadePipFills(snap);
         constexpr float k_pip_gap = 3.0f;
         if (pip_count > 0) {
@@ -549,12 +552,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                  imColorForWeapon(weapon_type), key_label);
     }
     if (hud_state.hide_arm_slot) return;
-    if (snap.arm_item == ArmItem::k_grenade) {
-        draw_grenade_row(occupied_count);
-    } else {
-        draw_row(occupied_count, armItemName(snap.arm_item), false, render::armFillFraction(snap),
-                 imColorForWeapon(WeaponType::k_arm_throw), hud_state.weapon_keys.arm);
-    }
+    draw_grenade_row(occupied_count);
 }
 
 /// \brief Grows a `panel` element's resolved `rect` upward, keeping its BOTTOM edge fixed, to at
