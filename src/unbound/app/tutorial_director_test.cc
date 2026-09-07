@@ -254,6 +254,29 @@ TEST(TutorialDirectorTest, FirstBeforeTickSpawnsTheEgoAtTheNameSectionOnTeamZero
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
 }
 
+// -- takeFreshEgoSlot: arms runPhysicsThread's ego_slot_override for the spawns the director
+// writes directly (session.cpp's RespawnRequest path never sees these) ---------------------------
+
+TEST(TutorialDirectorTest, FirstBeforeTickArmsFreshEgoSlotToTheSpawnedCurrentSlot) {
+    Harness h;
+    h.tick();
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    std::optional<std::uint8_t> const fresh_slot = h.director.takeFreshEgoSlot();
+    ASSERT_TRUE(fresh_slot.has_value());
+    EXPECT_EQ(*fresh_slot, ego->current_slot);
+    EXPECT_FALSE(h.director.takeFreshEgoSlot().has_value()) << "must drain, not repeat";
+}
+
+TEST(TutorialDirectorTest, ATickThatDoesNotRespawnTheEgoLeavesFreshEgoSlotUnset) {
+    Harness h;
+    h.tick();
+    ASSERT_TRUE(h.director.takeFreshEgoSlot().has_value());  // drain the initial spawn
+    h.answerName("Ben");
+    h.tick();  // an ordinary tick: no spawn/respawn
+    EXPECT_FALSE(h.director.takeFreshEgoSlot().has_value());
+}
+
 TEST(TutorialDirectorTest, FirstBeforeTickPlacesFiveDeployablesInCourseDeployablesOrder) {
     Harness h;
     h.tick();
@@ -448,6 +471,41 @@ TEST(TutorialDirectorTest, DeathRespawnsAtSectionSpawnZmmForTheCurrentPhase) {
     ASSERT_TRUE(ego().has_value());
     EXPECT_NEAR(zMm(*ego()),
                 tutorial::sectionSpawnZmm(director.phase()) + k_spawn_height_above_ground_mm, 5.0);
+}
+
+TEST(TutorialDirectorTest, DeathRespawnArmsFreshEgoSlotAgainAtTheNewPhasesDefaultSlot) {
+    GameMap const& map = tutorialMap();
+    GameServer server(map, Slice{}, 64);
+    TutorialDirector director(/*respawn_delay_s=*/0.0);
+    TutorialAppState app_state;
+    app_state.name_answered = true;
+    auto const tick = [&](PlayerInputState const& in = {}) {
+        director.beforeTick(server, app_state);
+        server.setInput(k_ego_agent_id, in);
+        server.tick();
+        director.afterTick(server, server.events());
+    };
+    auto const ego = [&]() -> std::optional<PlayerState> {
+        for (PlayerState const& a : server.state().agents) {
+            if (a.agent_id == k_ego_agent_id) return a;
+        }
+        return std::nullopt;
+    };
+
+    tick();
+    ASSERT_EQ(director.phase(), tutorial::Phase::k_move);
+    ASSERT_TRUE(director.takeFreshEgoSlot().has_value());  // drain the initial spawn
+    ASSERT_TRUE(server.killAgent(k_ego_agent_id));
+    tick();  // this tick's stepWorld kills it (armor drained)
+    ASSERT_FALSE(ego().has_value()) << "test setup: the ego must actually be dead here";
+    EXPECT_FALSE(director.takeFreshEgoSlot().has_value()) << "dying is not a fresh spawn";
+
+    tick();  // respawn_delay_s == 0: this tick's beforeTick respawns the ego
+    ASSERT_TRUE(ego().has_value()) << "test setup: never respawned";
+    std::optional<std::uint8_t> const fresh_slot = director.takeFreshEgoSlot();
+    ASSERT_TRUE(fresh_slot.has_value())
+        << "the post-death respawn must arm the same fresh-slot signal the initial spawn does";
+    EXPECT_EQ(*fresh_slot, ego()->current_slot);
 }
 
 // Death mid-k_gap respawns on the building roof (24000 mm), never the valley floor or the ledge

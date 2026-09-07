@@ -98,8 +98,12 @@ namespace detail {
 ///   -- both before the z-clamp, which only ever moves a keyframe that would otherwise leave the
 ///   suit's own height band (round-2 art-critic finding: the windup/return swing put the hand
 ///   below the feet). `hand.z` and `elbow.z` both land in `[feet.z + k_arm_pose_z_margin_mm,
-///   feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` for every suit, phase and progress, and
-///   both stay within `suitHeightMm` of the root laterally (`arm_pose_test.cc` pins both). Pure.
+///   feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` for every suit, phase and progress. Round-3
+///   developer correction (fold tightly, throw over the shoulder, never broaden the silhouette
+///   laterally): both `hand` and `elbow` stay within `suitRadiusMm(state.suit_type)` of the root
+///   along the heading's own `right` axis, for every suit and phase (`arm_pose_test.cc` pins
+///   both, plus that the idle elbow sits below the root and the idle hand above the elbow -- the
+///   near-vertical fold `k_arm_hand_idle_fraction`/`k_arm_elbow_hint_idle` describe).
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);

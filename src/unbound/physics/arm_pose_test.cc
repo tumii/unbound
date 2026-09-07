@@ -283,16 +283,21 @@ TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
 
 // Round-2 art-critic finding: the windup/return swing put the hand below the feet (into the
 // ground), and the idle elbow sat at ankle height, "a full-height hairpin" reaching well past
-// the suit's own silhouette. Pins the resulting bound for every phase, at a spread of progress
-// values, for every suit and (for idle, whose target does not depend on aim) a spread of aims:
-// both `hand` and `elbow` stay within [feet.z, feet.z + suitHeightMm] and within one suit height
-// of `root` along the heading's own `right` axis.
+// the suit's own silhouette. Round-3 developer correction tightens the lateral bound further --
+// "fold back TIGHTLY... so the silhouette is barely changed" and "the throw goes OVER the
+// shoulder, never out to the side, never broadening the silhouette laterally": both `hand` and
+// `elbow` now stay within the suit's own RADIUS (plus a small margin) of `root` along the
+// heading's own `right` axis, not merely within a suit height as before. Pins the resulting
+// bound for every phase, at a spread of progress values, for every suit: both `hand` and `elbow`
+// stay within [feet.z, feet.z + suitHeightMm] and within suitRadiusMm(suit) + margin of `root`
+// laterally.
 TEST(ArmPoseTest, HandAndElbowStayWithinTheSuitsOwnBoxInEveryPhase) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
+    Length const k_lateral_margin = 50.0 * mm;
     for (SuitType suit : k_suits) {
         Length const feet_z = 0.0 * mm;
         Length const head_z = feet_z + suitHeightMm(suit);
-        Length const lateral_bound = suitHeightMm(suit);
+        Length const lateral_bound = suitRadiusMm(suit) + k_lateral_margin;
         detail::HeadingBasis const heading = detail::headingBasis(aim);
 
         NanosecondI64 const swing = k_arm_throw_swing_ns;
@@ -345,6 +350,22 @@ TEST(ArmPoseTest, HandAndElbowStayWithinTheSuitsOwnBoxInEveryPhase) {
             EXPECT_LE(mp_units::abs(lateral(pose.elbow)), lateral_bound)
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
         }
+    }
+}
+
+// Round-3 developer correction: "idle first segment pointing down along the back, second segment
+// pointing up" -- the idle fold's own elbow sits below the root (the root-to-elbow segment points
+// down) and the idle hand sits above the elbow (the elbow-to-hand segment points back up), for
+// every suit.
+TEST(ArmPoseTest, IdleElbowIsBelowTheRootAndIdleHandIsAboveTheElbow) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    for (SuitType suit : k_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        ASSERT_EQ(armMotion(state).phase, ArmPhase::k_idle);
+        ArmPose const pose = armPose(state, aim);
+        EXPECT_LT(pose.elbow.z, pose.root.z) << static_cast<int>(suit);
+        EXPECT_GT(pose.hand.z, pose.elbow.z) << static_cast<int>(suit);
     }
 }
 

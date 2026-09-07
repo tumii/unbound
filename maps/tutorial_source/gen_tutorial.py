@@ -207,11 +207,11 @@ def main():
     SHORE_PLATE_OVERLAP_M = 0.5
 
     structures = [
-        # step: top face fixed at 20.8 m (unchanged), base sunk to 16.5 m so it stays seated
-        # across the plateau's own full-amplitude hills.
-        boxFromTopBottomZ(
-            -164000, 0, 1000, 40000, 20800.0, (PLATEAU_Z_M - TERRAIN_SEAT_MARGIN_M) * 1000.0
-        ),
+        # step: developer playtest correction (2026-09-07) -- shorter than the original
+        # TERRAIN_SEAT_MARGIN_M derivation (top face lowered from 20.8 m to 19.65 m, base raised
+        # from 16.5 m to 17.65 m, same 18.65 m centre), still low enough at y = 0 that the base
+        # stays clear of the plateau's full-amplitude hills.
+        boxFromTopBottomZ(-164000, 0, 1000, 40000, 19650.0, 17650.0),
         # house: roof fixed at 24 m (pinned by k_gap's sectionSpawnZmm/spawnSurfaceHeight tests),
         # base sunk to 14.5 m so it stays seated across its own footprint's full-amplitude hills.
         boxFromTopBottomZ(

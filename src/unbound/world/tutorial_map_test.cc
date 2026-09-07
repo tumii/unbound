@@ -1,13 +1,23 @@
 // The baked maps/tutorial.fpsmap checked against the numbers
 // PLAN-tutorial-playtest-findings finding 7's overhaul and the follow-up rolling-hills pass
-// (gen_tutorial.py) document: the eleven course structures, the two-scale undulating terrain
-// profile (applied everywhere -- no flat spans anywhere, full amplitude/wavelength (3 m over
-// 80/60 m) except a reduced ripple (0.5 m over 24 m, the original small amplitude) kept across
-// the ramp/kicker/cliff chain the ski/jet physics invariants are tuned against), the deep valley
-// floor, and the five course deployables' resting height. Unlike cave_map_test.cc's from-scratch
-// rebuild, this queries the baked map directly against the plan's own documented numbers -- the
-// terrain profile is fully specified in gen_tutorial.py's own knots, there is nothing to
-// independently reconstruct.
+// (gen_tutorial.py) document: the two-scale undulating terrain profile (applied everywhere -- no
+// flat spans anywhere, full amplitude/wavelength (3 m over 80/60 m) except a reduced ripple
+// (0.5 m over 24 m, the original small amplitude) kept across the ramp/kicker/cliff chain the
+// ski/jet physics invariants are tuned against), the deep valley floor, and the five course
+// deployables' resting height. Unlike cave_map_test.cc's from-scratch rebuild, this queries the
+// baked map directly against the plan's own documented numbers -- the terrain profile is fully
+// specified in gen_tutorial.py's own knots, there is nothing to independently reconstruct.
+//
+// The eleven course structures are checked by BEHAVIOUR, never by exact centre/half extent
+// (developer correction 2026-09-07, after a hand-edit to the step's own height moved its half_z
+// without moving anything else -- pinning raw geometry makes every future retune a broken test):
+// that a step, a house and the two shore wall pylons exist, in that order along x, each seating
+// its own base below the terrain under it with its top poking above it (no light under any of
+// them); that a ledge and the wider shore plate exist between the house and the pylons/beyond
+// them, the ledge floating clear of the terrain by a wide margin (the deliberate overhang) and
+// the plate's own top face at the course's own named shore height, overhanging both pylons; and
+// that wall-shaped structures exist east of the far pylon, resting on the plate.
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -29,20 +39,6 @@ GameMap const& tutorialMap() {
 
 double layer0HeightMm(double x_mm, double y_mm = 0.0) {
     return layerSurfaceAt(tutorialMap(), 0, x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
-}
-
-// shore_plate itself (center 119000, 0, 12000, half 65000, 40000, 2000) -- looked up by shape
-// rather than index, so a reorder of the manifest's structure list never breaks this.
-StructurePrimitive const& shorePlate() {
-    for (StructurePrimitive const& s : tutorialMap().structures) {
-        if (s.kind == StructureKind::k_box && std::abs(s.center_x_mm - 119000.0) < 1.0 &&
-            std::abs(s.half_x_mm - 65000.0) < 1.0) {
-            return s;
-        }
-    }
-    ADD_FAILURE() << "shore_plate not found in the baked map";
-    static StructurePrimitive const k_missing;
-    return k_missing;
 }
 
 // -- Terrain profile knots: full-amplitude knots (outside the ramp/kicker/cliff chain) are
@@ -85,98 +81,163 @@ TEST(TutorialMapTest, UndulationVariesOffTheSliceEverywhereNowNoMaskedSpans) {
     EXPECT_GT(std::abs(layer0HeightMm(3000.0, 0.0) - layer0HeightMm(3000.0, 12000.0)), 100.0);
 }
 
-// -- Structures: exactly the plan's eleven ------------------------------------------------------
+// -- Structures: behaviour, never raw centre/half extent -----------------------------------------
 
-struct ExpectedStructure {
-    StructureKind kind;
-    double cx_mm, cy_mm, cz_mm;
-    double hx_mm, hy_mm, hz_mm;
-    double yaw_rad = 0.0;
-};
+double topZmm(StructurePrimitive const& s) { return s.center_z_mm + s.half_z_mm; }
+double bottomZmm(StructurePrimitive const& s) { return s.center_z_mm - s.half_z_mm; }
 
-bool matches(StructurePrimitive const& s, ExpectedStructure const& e) {
-    constexpr double k_tol_mm = 1.0;
-    constexpr double k_tol_rad = 0.01;
-    return s.kind == e.kind && std::abs(s.center_x_mm - e.cx_mm) < k_tol_mm &&
-           std::abs(s.center_y_mm - e.cy_mm) < k_tol_mm &&
-           std::abs(s.center_z_mm - e.cz_mm) < k_tol_mm &&
-           std::abs(s.half_x_mm - e.hx_mm) < k_tol_mm &&
-           std::abs(s.half_y_mm - e.hy_mm) < k_tol_mm &&
-           std::abs(s.half_z_mm - e.hz_mm) < k_tol_mm &&
-           std::abs(s.yaw_rad - e.yaw_rad) < k_tol_rad;
+// A structure "seats" on the terrain layer when its own solid volume straddles the ground
+// directly under its centre (y = 0, the course line): base below ground, top above -- exactly
+// what "no light under it" and "visibly standing proud of the ground" mean, without naming any
+// raw centre/half value.
+bool restsOnTerrain(StructurePrimitive const& s) {
+    double const ground_mm = layer0HeightMm(s.center_x_mm);
+    return bottomZmm(s) < ground_mm && topZmm(s) > ground_mm;
 }
 
-TEST(TutorialMapTest, HasExactlyTheElevenStructuresTheTableNames) {
+// The structures that seat their own base on the terrain layer -- the step, the house and the
+// two shore wall pylons -- sorted west to east. The ledge is a deliberate overhang and the room/
+// arena walls and roofs rest on the shore plate, not the terrain, so neither belongs here.
+std::vector<StructurePrimitive> terrainSeatedStructuresByX() {
+    std::vector<StructurePrimitive> seated;
+    for (StructurePrimitive const& s : tutorialMap().structures) {
+        if (s.kind == StructureKind::k_box && restsOnTerrain(s)) seated.push_back(s);
+    }
+    std::sort(seated.begin(), seated.end(),
+              [](StructurePrimitive const& a, StructurePrimitive const& b) {
+                  return a.center_x_mm < b.center_x_mm;
+              });
+    return seated;
+}
+
+// The floating (non-terrain-seated) structures whose own top face sits at the course's named
+// shore height (tutorial::sectionSpawnZmm at Phase::k_fire..k_lessons) -- the ledge and the wider
+// shore plate -- sorted by half_x_mm ascending (the ledge is by far the narrower of the two).
+std::vector<StructurePrimitive> shoreHeightPlatformsByHalfXAscending() {
+    double const shore_top_mm = tutorial::sectionSpawnZmm(tutorial::Phase::k_fire);
+    std::vector<StructurePrimitive> platforms;
+    for (StructurePrimitive const& s : tutorialMap().structures) {
+        if (s.kind == StructureKind::k_box && !restsOnTerrain(s) &&
+            std::abs(topZmm(s) - shore_top_mm) < 1.0) {
+            platforms.push_back(s);
+        }
+    }
+    std::sort(platforms.begin(), platforms.end(),
+              [](StructurePrimitive const& a, StructurePrimitive const& b) {
+                  return a.half_x_mm < b.half_x_mm;
+              });
+    return platforms;
+}
+
+// The floating structures taller than they are wide (half_z_mm > half_x_mm) -- the room/arena
+// walls, as opposed to the roofs and plates (wider than tall) -- sorted west to east.
+std::vector<StructurePrimitive> wallShapedStructuresByX() {
+    std::vector<StructurePrimitive> walls;
+    for (StructurePrimitive const& s : tutorialMap().structures) {
+        if (s.kind == StructureKind::k_box && !restsOnTerrain(s) && s.half_z_mm > s.half_x_mm) {
+            walls.push_back(s);
+        }
+    }
+    std::sort(walls.begin(), walls.end(),
+              [](StructurePrimitive const& a, StructurePrimitive const& b) {
+                  return a.center_x_mm < b.center_x_mm;
+              });
+    return walls;
+}
+
+TEST(TutorialMapTest, HasExactlyElevenBoxStructures) {
     GameMap const& map = tutorialMap();
     EXPECT_EQ(map.structures.size(), 11u);
-
-    std::vector<ExpectedStructure> const expected = {
-        // step, house and the two shore wall pylons are the structures that actually rest their
-        // own base on the terrain layer (the ledge is a deliberate overhang; the room walls/
-        // roofs/arena wall rest on shore_plate) -- their centre/half now differ from the plan's
-        // original numbers because gen_tutorial.py's TERRAIN_SEAT_MARGIN_M sinks each one's base
-        // (top face unchanged) below the full-amplitude hills' worst-case dip; the pylons'
-        // SHORE_PLATE_OVERLAP_M additionally raises the top 0.5 m into the shore plate.
-        {StructureKind::k_box, -164000, 0, 18650, 1000, 40000, 2150},   // step
-        {StructureKind::k_box, -40000, 0, 19250, 10000, 40000, 4750},   // house
-        {StructureKind::k_box, 50000, 0, 12000, 4000, 40000, 2000},     // ledge
-        {StructureKind::k_box, 100000, 0, -17000, 4000, 40000, 27500},  // shore_wall_near
-        {StructureKind::k_box, 176000, 0, -17000, 4000, 40000, 27500},  // shore_wall_far
-        {StructureKind::k_box, 119000, 0, 12000, 65000, 40000, 2000},   // shore_plate
-        {StructureKind::k_box, 84000, 0, 17200, 16000, 40000, 1000},    // corridor_roof
-        {StructureKind::k_box, 67000, 0, 42100, 1000, 40000, 23900},    // tunnel_wall
-        {StructureKind::k_box, 99000, 0, 39100, 1000, 40000, 20900},    // corridor_barrier
-        {StructureKind::k_box, 140000, 0, 35000, 40000, 40000, 1000},   // arena_roof
-        {StructureKind::k_box, 182000, 0, 24000, 2000, 40000, 10000},   // arena_wall
-    };
-    for (ExpectedStructure const& e : expected) {
-        bool found = false;
-        for (StructurePrimitive const& s : map.structures) {
-            if (matches(s, e)) {
-                found = true;
-                break;
-            }
-        }
-        EXPECT_TRUE(found) << "no structure matching centre (" << e.cx_mm << ", " << e.cy_mm << ", "
-                           << e.cz_mm << ")";
+    for (StructurePrimitive const& s : map.structures) {
+        EXPECT_EQ(s.kind, StructureKind::k_box);
     }
 }
 
-// The shore plate overhangs both wall pylons: neither pylon's own x-span reaches either edge of
-// the plate it holds up.
-TEST(TutorialMapTest, ShorePlateOverhangsBothWallPylons) {
-    StructurePrimitive const& plate = shorePlate();
-    double const plate_min_x = plate.center_x_mm - plate.half_x_mm;
-    double const plate_max_x = plate.center_x_mm + plate.half_x_mm;
-    EXPECT_LT(plate_min_x, 100000.0 - 4000.0) << "plate does not overhang the near pylon";
-    EXPECT_GT(plate_max_x, 176000.0 + 4000.0) << "plate does not overhang the far pylon";
-}
-
-// shore_wall_near/far by centre x (100000/176000, half_x 4000) -- the two tall wall pylons.
-StructurePrimitive const& wallPylon(double center_x_mm) {
-    for (StructurePrimitive const& s : tutorialMap().structures) {
-        if (s.kind == StructureKind::k_box && std::abs(s.center_x_mm - center_x_mm) < 1.0 &&
-            std::abs(s.half_x_mm - 4000.0) < 1.0) {
-            return s;
+// (b) Step, house and both shore wall pylons exist in course order (west to east) and each seats
+// its own base below the terrain under its footprint with its top above it -- no light under any
+// of them, sampled across each structure's own x footprint along the course line.
+TEST(TutorialMapTest, StepHouseAndBothWallPylonsSeatOnTheTerrainInCourseOrderWithNoGapUnderneath) {
+    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
+    ASSERT_EQ(seated.size(), 4u) << "expected the step, the house and the two shore wall pylons "
+                                    "to seat their own base on the terrain layer";
+    EXPECT_LT(seated[0].center_x_mm, seated[1].center_x_mm) << "step before house";
+    EXPECT_LT(seated[1].center_x_mm, seated[2].center_x_mm) << "house before the near pylon";
+    EXPECT_LT(seated[2].center_x_mm, seated[3].center_x_mm) << "near pylon before the far pylon";
+    for (StructurePrimitive const& s : seated) {
+        for (double const frac : {-1.0, -0.5, 0.0, 0.5, 1.0}) {
+            double const x_mm = s.center_x_mm + frac * s.half_x_mm;
+            double const ground_mm = layer0HeightMm(x_mm);
+            EXPECT_LT(bottomZmm(s), ground_mm)
+                << "gap under the structure at centre x=" << s.center_x_mm << ", sample x=" << x_mm;
+            EXPECT_GT(topZmm(s), ground_mm)
+                << "structure buried at centre x=" << s.center_x_mm << ", sample x=" << x_mm;
         }
     }
-    ADD_FAILURE() << "wall pylon at x=" << center_x_mm << " not found in the baked map";
-    static StructurePrimitive const k_missing;
-    return k_missing;
 }
 
-// The pylons' own top face used to sit exactly coplanar with the shore plate's underside (both
-// at 10 m) -- a z-fighting join (coordinator follow-up). Both now extend at least half a metre
-// up into the plate's solid volume instead.
+// (c) The ledge sits between the house and the near pylon and overhangs the terrain by a wide
+// margin (a deliberate floating platform, not seated on the ground beneath it).
+TEST(TutorialMapTest, LedgeSitsBetweenTheHouseAndTheNearPylonAndOverhangsTheTerrain) {
+    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
+    ASSERT_EQ(seated.size(), 4u);
+    std::vector<StructurePrimitive> const platforms = shoreHeightPlatformsByHalfXAscending();
+    ASSERT_EQ(platforms.size(), 2u) << "expected exactly the ledge and the shore plate at the "
+                                       "course's named shore height";
+    StructurePrimitive const& ledge = platforms[0];
+    EXPECT_GT(ledge.center_x_mm, seated[1].center_x_mm) << "ledge is not east of the house";
+    EXPECT_LT(ledge.center_x_mm, seated[2].center_x_mm) << "ledge is not west of the near pylon";
+    double const gap_mm = bottomZmm(ledge) - layer0HeightMm(ledge.center_x_mm);
+    EXPECT_GT(gap_mm, 20000.0) << "ledge does not overhang the terrain beneath it";
+}
+
+// (d) The shore plate's own top face is exactly the course's named shore height, and it overhangs
+// both wall pylons: neither pylon's own x-span reaches either edge of the plate it holds up.
+TEST(TutorialMapTest, ShorePlateTopIsTheNamedShoreHeightAndOverhangsBothPylons) {
+    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
+    ASSERT_EQ(seated.size(), 4u);
+    std::vector<StructurePrimitive> const platforms = shoreHeightPlatformsByHalfXAscending();
+    ASSERT_EQ(platforms.size(), 2u);
+    StructurePrimitive const& plate = platforms[1];
+    StructurePrimitive const& near_pylon = seated[2];
+    StructurePrimitive const& far_pylon = seated[3];
+    EXPECT_NEAR(topZmm(plate), tutorial::sectionSpawnZmm(tutorial::Phase::k_fire), 1.0);
+    EXPECT_LT(plate.center_x_mm - plate.half_x_mm, near_pylon.center_x_mm - near_pylon.half_x_mm)
+        << "plate does not overhang the near pylon";
+    EXPECT_GT(plate.center_x_mm + plate.half_x_mm, far_pylon.center_x_mm + far_pylon.half_x_mm)
+        << "plate does not overhang the far pylon";
+}
+
+// The pylons' own top face used to sit exactly coplanar with the shore plate's underside -- a
+// z-fighting join (coordinator follow-up). Both now extend at least half a metre up into the
+// plate's solid volume instead.
 TEST(TutorialMapTest, WallPylonsOverlapTheShorePlateByAtLeastHalfAMetre) {
-    StructurePrimitive const& plate = shorePlate();
-    double const plate_bottom_mm = plate.center_z_mm - plate.half_z_mm;
-    for (double const cx_mm : {100000.0, 176000.0}) {
-        StructurePrimitive const& pylon = wallPylon(cx_mm);
-        double const pylon_top_mm = pylon.center_z_mm + pylon.half_z_mm;
-        EXPECT_GE(pylon_top_mm - plate_bottom_mm, 500.0 - 1.0)
-            << "pylon at x=" << cx_mm << " does not overlap the shore plate by >= 0.5 m";
+    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
+    ASSERT_EQ(seated.size(), 4u);
+    std::vector<StructurePrimitive> const platforms = shoreHeightPlatformsByHalfXAscending();
+    ASSERT_EQ(platforms.size(), 2u);
+    StructurePrimitive const& plate = platforms[1];
+    for (StructurePrimitive const& pylon : {seated[2], seated[3]}) {
+        EXPECT_GE(topZmm(pylon) - bottomZmm(plate), 500.0 - 1.0)
+            << "pylon at x=" << pylon.center_x_mm
+            << " does not overlap the shore plate by >= 0.5 m";
     }
+}
+
+// Wall-shaped structures (the room/arena walls) exist east of the far pylon and the shore plate,
+// each resting its own base on the plate's top face rather than the terrain.
+TEST(TutorialMapTest, WallsExistEastOfTheFarPylonRestingOnTheShorePlate) {
+    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
+    ASSERT_EQ(seated.size(), 4u);
+    std::vector<StructurePrimitive> const platforms = shoreHeightPlatformsByHalfXAscending();
+    ASSERT_EQ(platforms.size(), 2u);
+    StructurePrimitive const& plate = platforms[1];
+    std::vector<StructurePrimitive> const walls = wallShapedStructuresByX();
+    ASSERT_FALSE(walls.empty()) << "no wall-shaped structures found";
+    StructurePrimitive const& easternmost_wall = walls.back();
+    EXPECT_GT(easternmost_wall.center_x_mm, seated[3].center_x_mm)
+        << "no wall east of the far pylon";
+    EXPECT_NEAR(bottomZmm(easternmost_wall), topZmm(plate), 1.0)
+        << "the easternmost wall does not rest its base on the shore plate";
 }
 
 // -- sectionSpawnXmm/sectionSpawnZmm agree with the baked map -----------------------------------
@@ -278,7 +339,9 @@ TEST(TutorialMapTest, SectionSpawnZmmStaysBelowSpawnSurfaceHeightFromKBossOnTheR
 
 TEST(TutorialMapTest, CourseDeployablesBottomFacesSitOnTheFourteenMetreShorePlateTop) {
     std::array<DeployableState, 5> const deployables = tutorial::courseDeployables();
-    StructurePrimitive const& plate = shorePlate();
+    std::vector<StructurePrimitive> const platforms = shoreHeightPlatformsByHalfXAscending();
+    ASSERT_EQ(platforms.size(), 2u);
+    StructurePrimitive const& plate = platforms[1];
     for (DeployableState const& d : deployables) {
         double const x_mm = static_cast<double>(toMillimeters(d.center.x));
         double const bottom_mm = static_cast<double>(toMillimeters(d.center.z)) -

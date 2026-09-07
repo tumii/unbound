@@ -66,6 +66,7 @@ class TutorialDirector final : public TutorialDirectorInterface {
     [[nodiscard]] std::span<std::uint64_t const> deployableIds() const { return m_deployable_ids; }
 
     [[nodiscard]] std::vector<std::string> takeTutorLines() override;
+    [[nodiscard]] std::optional<std::uint8_t> takeFreshEgoSlot() override;
 
    private:
     void applyPhaseEntry(GameServer& server);
@@ -93,6 +94,9 @@ class TutorialDirector final : public TutorialDirectorInterface {
     std::optional<PlayerState> m_prev_ego;
     TutorialAppState m_last_app_state;
     std::vector<std::string> m_tutor_lines;
+    /// \brief See takeFreshEgoSlot: the current_slot of a fresh ego body beforeTick just wrote via
+    ///   resetAgent, until takeFreshEgoSlot drains it.
+    std::optional<std::uint8_t> m_fresh_ego_slot;
 
     bool m_seen_move_left = false;
     bool m_seen_move_right = false;
