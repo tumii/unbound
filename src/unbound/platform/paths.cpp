@@ -1,5 +1,6 @@
 #include "src/unbound/platform/paths.hpp"
 
+#include <cstdlib>
 #include <filesystem>
 
 #include "src/unbound/platform/process.hpp"
@@ -12,6 +13,26 @@
 
 namespace unbound::platform {
 
+namespace {
+
+/// \brief The bazel-baked runfiles tree of the running binary, or empty when
+/// it cannot be determined.
+/// \detail Bazel sets $RUNFILES_DIR to the `<binary>.runfiles` directory when
+/// it launches a binary or test itself; when unset (a directly-invoked
+/// executable, e.g. via the `./play` symlink), the runfiles tree still sits
+/// beside the binary at `<exe path>.runfiles`. Either way the repo's own
+/// files live one level down, under the bzlmod main-repository name `_main`.
+std::string runfilesRoot() {
+    if (char const* const env = std::getenv("RUNFILES_DIR"); env != nullptr && env[0] != '\0') {
+        return (std::filesystem::path(env) / "_main").string();
+    }
+    std::string const exe = executablePath();
+    if (exe.empty()) return {};
+    return exe + ".runfiles/_main";
+}
+
+}  // namespace
+
 std::string executableDir() {
     std::string const exe = executablePath();
     if (exe.empty()) return {};
@@ -22,6 +43,8 @@ std::vector<std::string> runtimeSearchRoots() {
     constexpr std::string_view k_install_prefix = UNBOUND_INSTALL_PREFIX;
     std::vector<std::string> roots;
     if (std::string dir = executableDir(); !dir.empty()) roots.push_back(std::move(dir));
+    if (std::string runfiles = runfilesRoot(); !runfiles.empty())
+        roots.push_back(std::move(runfiles));
     roots.emplace_back(".");
     if (!k_install_prefix.empty()) roots.emplace_back(k_install_prefix);
     return roots;

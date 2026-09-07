@@ -13,9 +13,12 @@ namespace unbound::platform {
 /// The directory holding the running executable, or empty if unresolvable.
 [[nodiscard]] std::string executableDir();
 
-/// The roots resolveRuntimePath searches, in order: <exe dir>, ".", and the
-/// compiled-in install prefix (UNBOUND_INSTALL_PREFIX, empty by default).
-/// Empty roots are omitted.
+/// The roots resolveRuntimePath searches, in order: <exe dir>, the Bazel
+/// runfiles tree ($RUNFILES_DIR/_main if set, else <exe path>.runfiles/_main),
+/// ".", and the compiled-in install prefix (UNBOUND_INSTALL_PREFIX, empty by
+/// default). The runfiles root comes before "." so a fresh `bazel build //...`
+/// bake is never shadowed by a stale hand-copied maps/ in the working
+/// directory. Empty roots are omitted.
 [[nodiscard]] std::vector<std::string> runtimeSearchRoots();
 
 /// First root under which `relative_path` exists, joined; `relative_path`
