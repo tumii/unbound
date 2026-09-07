@@ -478,6 +478,7 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putI32(b, d.mine_nearest_mm);
     putU16(b, d.aim_yaw);
     putI16(b, d.aim_pitch);
+    putI32(b, d.aim_yaw_rate);
     putI64(b, toNanos(d.fire_cooldown_remaining_ns));
     putU32(b, d.rounds_fired);
 }
@@ -521,6 +522,15 @@ DeployableState getDeployable(Reader& r) {
     d.aim_pitch = r.i16();
     if (d.aim_pitch < -k_pitch_quarter_turn_units || d.aim_pitch > k_pitch_quarter_turn_units) {
         throw std::runtime_error("deserialize: bad deployable aim_pitch");
+    }
+    d.aim_yaw_rate = r.i32();
+    // A generous (2x) margin over the turret's own documented turn-rate limit -- the wire value
+    // is a deterministic sim output, never hand-authored, so this is a corruption guard, not a
+    // tight bound.
+    double const max_aim_yaw_rate_units =
+        2.0 * angleUnitsPerSecondFromRadians(k_protector_turn_rate_max);
+    if (static_cast<double>(std::abs(d.aim_yaw_rate)) > max_aim_yaw_rate_units) {
+        throw std::runtime_error("deserialize: bad deployable aim_yaw_rate");
     }
     std::int64_t const cooldown_raw = r.i64();
     if (cooldown_raw < 0) throw std::runtime_error("deserialize: bad deployable fire_cooldown");

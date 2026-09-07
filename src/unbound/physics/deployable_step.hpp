@@ -74,12 +74,18 @@ namespace unbound {
 
 /// \brief One mine tick: `next` with lifetime/arming advanced, `detonate` when it must explode.
 /// \pre `mine.kind == k_mine`; `dt > 0`.
-/// \detail d = nearest agent distance from the centre to any agent's capsule axis segment, int
-///   mm; R = grenade blast radius (6000 mm), arm radius = R * k_mine_arm_fraction_percent / 100.
-///   Rules in order: lifetime reaching 0 this tick detonates; no agent at all disarms (no other
-///   change); contact (`d <= suitRadiusMm + k_mine_radius_mm`) detonates; `mine_armed && d >
-///   mine_nearest_mm` detonates; then `mine_armed = (mine_armed || d <= arm radius) && d <= R`,
-///   `mine_nearest_mm = d`. The arming tick never detonates. Pure.
+/// \detail Only agents `hostileToDeployable(agent, mine)` (a different team when both are
+///   numbered, otherwise a different owner -- so the placer and their own teammates never arm,
+///   approach/retreat-detonate or contact-detonate the mine; 2026-09-07 developer playtest:
+///   "mines go into the placer's team, not triggering on any teammate") count toward `d` = nearest
+///   hostile-agent distance from the centre to that agent's capsule axis segment, int mm; R =
+///   grenade blast radius (6000 mm), arm radius = R * k_mine_arm_fraction_percent / 100. Rules in
+///   order: lifetime reaching 0 this tick detonates; no hostile agent at all disarms (no other
+///   change, even with friendly agents present); contact (`d <= suitRadiusMm +
+///   k_mine_radius_mm`) detonates; `mine_armed && d > mine_nearest_mm` detonates; then
+///   `mine_armed = (mine_armed || d <= arm radius) && d <= R`, `mine_nearest_mm = d`. The arming
+///   tick never detonates. Damage from a teammate still cannot destroy the mine
+///   (`applyDeployableDamage`/`damageLands`'s own rule, unchanged). Pure.
 struct MineTick {
     DeployableState next;
     bool detonate = false;
@@ -87,12 +93,35 @@ struct MineTick {
 [[nodiscard]] MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents,
                                 NanosecondI64 dt);
 
+namespace detail {
+
+/// \brief The owner/team hostility rule both `hostileToDeployable` overloads share: with both
+///   teams numbered (non-zero), a different team; otherwise (FFA, or either side world-owned) a
+///   different owner id.
+[[nodiscard]] constexpr bool hostileToDeployableByOwnerTeam(std::uint64_t owner,
+                                                            std::uint8_t team_id,
+                                                            DeployableState const& d) {
+    if (team_id != 0 && d.team_id != 0) return team_id != d.team_id;
+    return owner != d.owner;
+}
+
+}  // namespace detail
+
 /// \brief Whether projectile `p` is a target for deployable `d`: with both teams numbered, a
 ///   different team; otherwise (FFA / world-owned) a different owner.
 [[nodiscard]] constexpr bool hostileToDeployable(ProjectileState const& p,
                                                  DeployableState const& d) {
-    if (p.owner_team != 0 && d.team_id != 0) return p.owner_team != d.team_id;
-    return p.owner != d.owner;
+    return detail::hostileToDeployableByOwnerTeam(p.owner, p.owner_team, d);
+}
+
+/// \brief Whether agent `agent` is hostile to deployable `d` -- the same owner/team rule as the
+///   projectile overload (`detail::hostileToDeployableByOwnerTeam`), applied to
+///   `PlayerState::agent_id`/`team_id` instead of a projectile's `owner`/`owner_team`. `stepMine`
+///   uses this so a mine never arms, approaches/retreats or contact-detonates on its own placer or
+///   their teammates.
+[[nodiscard]] constexpr bool hostileToDeployable(PlayerState const& agent,
+                                                 DeployableState const& d) {
+    return detail::hostileToDeployableByOwnerTeam(agent.agent_id, agent.team_id, d);
 }
 
 /// \brief The linear-extrapolation lead: the unit direction from `origin` that meets a target at
@@ -105,16 +134,31 @@ struct MineTick {
                                                  Vec3<double> const& target_vel,
                                                  double round_speed);
 
-/// \brief One protector tick: cooldown decayed, aim turned at the closest hostile large projectile
-///   within k_protector_track_radius_mm, and -- when the cooldown is spent and a target exists --
-///   one chaingun-S round from `center + dir * k_protector_muzzle_mm`.
+/// \brief One protector tick: cooldown decayed, aim yaw turned -- under
+/// `k_protector_turn_rate_max`/
+///   `k_protector_turn_accel_max` (deployable.hpp) -- toward the closest hostile large projectile
+///   within k_protector_track_radius_mm, aim pitch snapped straight to it (unlimited), and --
+///   when the cooldown is spent, a target exists, AND the aim yaw is within
+///   `k_protector_fire_aim_tolerance_rad` of the lead solution -- one chaingun-S round from
+///   `center + dir * k_protector_muzzle_mm`.
 /// \pre `turret.kind == k_protector_turret`; `dt > 0`.
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
-///   hostileToDeployable`; ties by lowest index. Without a target the aim is left as it was.
-///   The round: kind k_chaingun_round, weapon k_chaingun_s, owner = turret.owner, owner_team =
-///   turret.team_id, id = deployableProjectileId(turret.id, rounds_fired), velocity = dir *
-///   muzzle speed (int mm/s), spawn_timestamp = now; `rounds_fired` increments and the cooldown
-///   restarts at weaponSpec(k_chaingun_s).fire_cooldown. Pure.
+///   hostileToDeployable`; ties by lowest index. Without a target the aim (yaw, pitch AND
+///   `aim_yaw_rate`) is left exactly as it was. With one, the yaw turn is a deterministic
+///   trapezoidal profile (`stepYawTowardTarget`, deployable_step.cpp): accelerates at up to
+///   `k_protector_turn_accel_max` toward `+/- k_protector_turn_rate_max` while the shortest signed
+///   angular error to the lead solution exceeds the current braking distance (`rate^2 /
+///   (2*accel_max)`), else decelerates toward zero so the yaw settles on target instead of
+///   overshooting -- `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized
+///   angle units/second, `core/angle.hpp`'s `angleUnitsPerSecondFromRadians`). Reaching the
+///   cooldown with the yaw still outside the fire tolerance withholds the shot WITHOUT spending
+///   the cooldown (it stays clamped at 0, so the very next tick the aim is within tolerance fires
+///   immediately) -- this is what lets a fast-moving or reversing target cost the turret a shot
+///   it would otherwise have made. The round: kind k_chaingun_round, weapon k_chaingun_s, owner =
+///   turret.owner, owner_team = turret.team_id, id = deployableProjectileId(turret.id,
+///   rounds_fired), velocity = dir * muzzle speed (int mm/s), spawn_timestamp = now;
+///   `rounds_fired` increments and the cooldown restarts at weaponSpec(k_chaingun_s).fire_cooldown.
+///   Pure.
 struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;

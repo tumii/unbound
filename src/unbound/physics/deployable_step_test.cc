@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <numbers>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -499,6 +501,64 @@ TEST(StepMineTest, ArmsPartwayThroughAMultiTickApproachAndNeverDetonatesWhileClo
     EXPECT_TRUE(mine.mine_armed) << "well inside the arm radius by the end of the approach";
 }
 
+// 2026-09-07 developer playtest: "mines go into the placer's team, not triggering on any
+// teammate; ... trigger on self when placing next to oneself -- both are circumvented by the
+// friend-or-foe mechanism". The placer standing directly on their own mine never arms, contacts
+// or detonates it, on the arming tick or any later one.
+TEST(StepMineTest, PlacerStandingOnTheirOwnMineNeverDetonatesIt) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    mine.team_id = 0;
+    std::vector<PlayerState> const placer = {makeAgentAt(0.0)};  // agent_id 1, right on the mine
+    MineTick const tick = stepMine(mine, placer, k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_armed);
+}
+
+// The same scene with a teammate (same numbered team, different agent) standing on the mine:
+// still no trigger.
+TEST(StepMineTest, TeammateStandingOnThePlacersMineNeverDetonatesIt) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    mine.team_id = 7;
+    PlayerState teammate = makeAgentAt(0.0);
+    teammate.agent_id = 2;
+    teammate.team_id = 7;
+    MineTick const tick = stepMine(mine, {teammate}, k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_armed);
+}
+
+// An enemy (different owner, no teams numbered) standing on the same mine detonates it exactly
+// like the pre-existing ContactDetonatesEvenOnTheArmingTick case.
+TEST(StepMineTest, AnEnemyStandingOnThePlacersMineDetonatesIt) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    PlayerState enemy = makeAgentAt(0.0);
+    enemy.agent_id = 2;
+    MineTick const tick = stepMine(mine, {enemy}, k_physics_tick_ns * ns);
+    EXPECT_TRUE(tick.detonate);
+}
+
+// An enemy on the placer's own numbered team's mine (different numbered team) also detonates it,
+// while a friendly agent standing right beside the enemy is not what arms it -- only the enemy's
+// own distance is ever considered.
+TEST(StepMineTest, ArmsFromTheNearestEnemyOnlyIgnoringACloserTeammate) {
+    DeployableState mine = makeMine(0.0);
+    mine.owner = 1;
+    mine.team_id = 7;
+    PlayerState teammate = makeAgentAt(0.0);  // standing right on it, but on the placer's team
+    teammate.agent_id = 2;
+    teammate.team_id = 7;
+    PlayerState enemy = makeAgentAt(3000.0);  // within the arm radius, not in contact
+    enemy.agent_id = 3;
+    enemy.team_id = 8;
+    MineTick const tick = stepMine(mine, {teammate, enemy}, k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_TRUE(tick.next.mine_armed);
+    EXPECT_EQ(tick.next.mine_nearest_mm, 3000);
+}
+
 // --- hostileToDeployable ---
 
 TEST(HostileToDeployableTest, DifferentNumberedTeamsAreHostile) {
@@ -531,6 +591,41 @@ TEST(HostileToDeployableTest, FfaSameOwnerIsNotHostile) {
     DeployableState d;
     d.owner = 5;
     EXPECT_FALSE(hostileToDeployable(p, d));
+}
+
+// The PlayerState overload applies the identical owner/team rule.
+TEST(HostileToDeployableTest, AgentOverloadDifferentNumberedTeamsAreHostile) {
+    PlayerState agent;
+    agent.team_id = 1;
+    DeployableState d;
+    d.team_id = 2;
+    EXPECT_TRUE(hostileToDeployable(agent, d));
+}
+
+TEST(HostileToDeployableTest, AgentOverloadSameNumberedTeamIsNotHostile) {
+    PlayerState agent;
+    agent.agent_id = 9;
+    agent.team_id = 1;
+    DeployableState d;
+    d.owner = 1;
+    d.team_id = 1;
+    EXPECT_FALSE(hostileToDeployable(agent, d));
+}
+
+TEST(HostileToDeployableTest, AgentOverloadFfaDifferentOwnerIsHostile) {
+    PlayerState agent;
+    agent.agent_id = 5;
+    DeployableState d;
+    d.owner = 6;
+    EXPECT_TRUE(hostileToDeployable(agent, d));
+}
+
+TEST(HostileToDeployableTest, AgentOverloadFfaSameOwnerIsNotHostile) {
+    PlayerState agent;
+    agent.agent_id = 5;
+    DeployableState d;
+    d.owner = 5;
+    EXPECT_FALSE(hostileToDeployable(agent, d));
 }
 
 // --- protectorAimDirection ---
@@ -787,6 +882,214 @@ TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyO
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     EXPECT_LE(tick.next.aim_pitch, k_pitch_quarter_turn_units);
     EXPECT_GE(tick.next.aim_pitch, -k_pitch_quarter_turn_units);
+}
+
+// --- stepProtector turn-rate/turn-acceleration limiting (2026-09-07 developer playtest) ---
+
+// Runs the turret for up to `max_ticks` physics ticks against a single stationary target at
+// `bearing_rad`, returning true the tick it actually fires (or false if it never catches up).
+// `turret`/`now_ns` are advanced in place, mirroring one shot's worth of tracking time.
+bool trackAndFireAtBearing(DeployableState* turret, std::int64_t* now_ns, double bearing_rad,
+                           double range_mm, int max_ticks) {
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    for (int i = 0; i < max_ticks; ++i) {
+        ProtectorTick const tick =
+            stepProtector(*turret, projectiles, tickFromNanos(*now_ns), k_physics_tick_ns * ns);
+        *turret = tick.next;
+        *now_ns += k_physics_tick_ns;
+        if (tick.round.has_value()) return true;
+    }
+    return false;
+}
+
+// "add a maximum turn rate plus maximum turn acceleration to the gun, ... such that it still
+// hits all projectiles fired from the same side by one player but starts to struggle when
+// besieged from multiple directions" -- a single player at 15m, successive disc-launcher shots
+// (weaponSpec(k_disc_launcher_s).fire_cooldown apart) drifting by a "few tens of degrees" each
+// time, all from the same side: the turret catches every one within that shot's own cooldown
+// window.
+TEST(StepProtectorTurnRateTest, TracksEverySuccessiveDiscFiredFromOneSideWithinItsOwnCooldown) {
+    DeployableState turret = makeTurret();  // aim_yaw starts at 0
+    std::int64_t now_ns = 0;
+    int const ticks_per_shot = static_cast<int>(
+        toNanos(weaponSpec(WeaponType::k_disc_launcher_s).fire_cooldown) / k_physics_tick_ns);
+    std::array<double, 4> const bearings_deg = {0.0, 22.0, 44.0,
+                                                66.0};  // one side, tens of degrees
+
+    int hits = 0;
+    for (double bearing_deg : bearings_deg) {
+        bool const fired = trackAndFireAtBearing(&turret, &now_ns,
+                                                 bearing_deg * std::numbers::pi_v<double> / 180.0,
+                                                 8000.0, ticks_per_shot);
+        EXPECT_TRUE(fired) << "bearing_deg=" << bearing_deg;
+        if (fired) ++hits;
+    }
+    EXPECT_EQ(hits, static_cast<int>(bearings_deg.size()));
+}
+
+// The same cadence, but two hostile discs 120 degrees apart, alternating which one is present:
+// the turn-rate/turn-acceleration-limited gun cannot complete a full 120-degree reversal inside
+// one shot-launcher cooldown window (k_protector_turn_rate_max's own doc works the number out),
+// so it "starts to struggle" -- at least one alternation is missed entirely.
+TEST(StepProtectorTurnRateTest, MissesAtLeastOneShotWhenBesiegedFromOppositeSides) {
+    DeployableState turret = makeTurret();
+    std::int64_t now_ns = 0;
+    int const ticks_per_shot = static_cast<int>(
+        toNanos(weaponSpec(WeaponType::k_disc_launcher_s).fire_cooldown) / k_physics_tick_ns);
+    double const k_deg_to_rad = std::numbers::pi_v<double> / 180.0;
+    std::array<double, 6> const bearings_deg = {0.0, 120.0, 0.0, 120.0, 0.0, 120.0};
+
+    int hits = 0;
+    for (double bearing_deg : bearings_deg) {
+        if (trackAndFireAtBearing(&turret, &now_ns, bearing_deg * k_deg_to_rad, 8000.0,
+                                  ticks_per_shot)) {
+            ++hits;
+        }
+    }
+    EXPECT_LT(hits, static_cast<int>(bearings_deg.size()));
+}
+
+// deployable.hpp's own DeployableState::aim_yaw_rate doc: "magnitude never exceeds
+// angleUnitsPerSecondFromRadians(k_protector_turn_rate_max)". Driven hard by a target requiring
+// close to a full reversal, so the trapezoidal profile spends most of the run cruising at (or
+// ramping toward) the cap.
+TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
+    DeployableState turret = makeTurret();  // aim_yaw/aim_yaw_rate start at 0
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;  // near-full reversal
+    double const range_mm = 8000.0;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    double const rate_cap_units = angleUnitsPerSecondFromRadians(k_protector_turn_rate_max);
+    double const k_quantization_tolerance_units = 2.0;
+
+    for (int i = 0; i < 200; ++i) {
+        ProtectorTick const tick = stepProtector(
+            turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
+        turret = tick.next;
+        ASSERT_LE(std::abs(turret.aim_yaw_rate), rate_cap_units + k_quantization_tolerance_units)
+            << "tick " << i << " aim_yaw_rate=" << turret.aim_yaw_rate;
+    }
+}
+
+// stepProtector's own \detail: "accelerates at up to k_protector_turn_accel_max toward
+// +/- k_protector_turn_rate_max ... else decelerates toward zero" -- aim_yaw_rate's own tick-to-
+// tick change never exceeds the accel cap integrated over one physics tick, same drive as above.
+TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAccelCapPerTick) {
+    DeployableState turret = makeTurret();
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
+    double const range_mm = 8000.0;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    double const accel_cap_units = angleUnitsPerSecondFromRadians(k_protector_turn_accel_max);
+    double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
+    double const max_rate_delta_per_tick = accel_cap_units * dt_s;
+    double const k_quantization_tolerance_units = 2.0;
+
+    std::int32_t prev_rate = turret.aim_yaw_rate;
+    for (int i = 0; i < 200; ++i) {
+        ProtectorTick const tick = stepProtector(
+            turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
+        turret = tick.next;
+        double const rate_delta =
+            std::abs(static_cast<double>(turret.aim_yaw_rate) - static_cast<double>(prev_rate));
+        ASSERT_LE(rate_delta, max_rate_delta_per_tick + k_quantization_tolerance_units)
+            << "tick " << i << " prev=" << prev_rate << " next=" << turret.aim_yaw_rate;
+        prev_rate = turret.aim_yaw_rate;
+    }
+}
+
+// The turn RATE cap bounds how far `aim_yaw` itself (the quantized barrel bearing, not the rate
+// field) can move in a single tick: since `|aim_yaw_rate| <= rate_cap` at every instant
+// (previous test), the tick's own yaw change can never exceed `rate_cap * dt` either, same drive.
+TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
+    DeployableState turret = makeTurret();
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
+    double const range_mm = 8000.0;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    double const rate_cap_units = angleUnitsPerSecondFromRadians(k_protector_turn_rate_max);
+    double const dt_s = static_cast<double>(k_physics_tick_ns) / 1e9;
+    double const max_yaw_delta_per_tick = rate_cap_units * dt_s;
+    double const k_quantization_tolerance_units = 2.0;
+
+    std::uint16_t prev_yaw = turret.aim_yaw;
+    for (int i = 0; i < 200; ++i) {
+        ProtectorTick const tick = stepProtector(
+            turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
+        turret = tick.next;
+
+        // Shortest signed distance between consecutive quantized yaws, wrapping at the circle.
+        std::int32_t raw_diff =
+            static_cast<std::int32_t>(turret.aim_yaw) - static_cast<std::int32_t>(prev_yaw);
+        if (raw_diff > 32768) raw_diff -= 65536;
+        if (raw_diff < -32768) raw_diff += 65536;
+        ASSERT_LE(std::abs(raw_diff), max_yaw_delta_per_tick + k_quantization_tolerance_units)
+            << "tick " << i << " prev_yaw=" << prev_yaw << " next_yaw=" << turret.aim_yaw;
+        prev_yaw = turret.aim_yaw;
+    }
+}
+
+// stepProtector's own \detail: "Reaching the cooldown with the yaw still outside the fire
+// tolerance withholds the shot WITHOUT spending the cooldown (it stays clamped at 0, so the very
+// next tick the aim is within tolerance fires immediately)". A target requiring the turret to
+// turn from a cold start (yaw 0, cooldown already 0, so it is otherwise ready) cannot be within
+// the fire tolerance on tick 0; the cooldown must stay at 0 -- never jump to a full reload --
+// until the ramp-limited yaw actually catches up, and the very first tick it does, a round fires.
+TEST(StepProtectorTurnRateTest,
+     CooldownStaysZeroWhileYawCatchesUpThenFiresTheInstantItIsInTolerance) {
+    DeployableState turret = makeTurret();  // aim_yaw 0, fire_cooldown_remaining_ns 0
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
+    double const range_mm = 8000.0;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    bool fired = false;
+    for (int i = 0; i < 200 && !fired; ++i) {
+        ProtectorTick const tick = stepProtector(
+            turret, projectiles, tickFromNanos(i * k_physics_tick_ns), k_physics_tick_ns * ns);
+        if (tick.round.has_value()) {
+            fired = true;
+            turret = tick.next;
+            break;
+        }
+        // No round this tick: the cooldown must stay clamped at 0, never a full reload, while the
+        // turret is still turning to catch up.
+        ASSERT_EQ(tick.next.fire_cooldown_remaining_ns, 0 * ns) << "tick " << i;
+        turret = tick.next;
+    }
+    ASSERT_TRUE(fired) << "turret never caught up to the target within 200 ticks";
+    EXPECT_EQ(turret.fire_cooldown_remaining_ns,
+              weaponSpec(WeaponType::k_chaingun_s).fire_cooldown);
 }
 
 }  // namespace

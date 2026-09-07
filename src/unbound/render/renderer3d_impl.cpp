@@ -394,7 +394,25 @@ class Renderer3d final : public Renderer {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 auto& trail = m_projectile_trails[p.id];
-                if (trail.empty()) seedTrail(p, s.snapshot_ns);
+                if (trail.empty()) {
+                    seedTrail(p, s.snapshot_ns);
+                    // seedTrail's back-extrapolation is a no-op for a fresh LOCAL round (age ~0
+                    // ticks, unlike a remote one arriving mid-flight over the wire): without an
+                    // anchor here, this tick's own push_back below would be this round's ONLY
+                    // trail point, and drawProjectiles' path would have exactly one entry --
+                    // ui::buildTracerStreak draws nothing for fewer than two, so the round would
+                    // show only its bare head sphere, no tracer. The protector turret's rounds
+                    // (fired within its own 10m track radius, well under one tick's ~8.3m travel
+                    // at chaingun-S speed) typically despawn on this very same tick, so this is
+                    // their ONLY rendered frame -- seed with the round's own PRE-step muzzle point
+                    // (prev_position) so even a one-tick-lived round gets a real two-point sweep
+                    // and draws exactly like a player's own longer-lived shot (2026-09-07
+                    // developer playtest: "bullets are NOT visible, even as host").
+                    if (trail.empty()) {
+                        trail.push_back(TrailEntry{s.snapshot_ns - k_physics_tick_ns,
+                                                   toTrailVec3i(p.prev_position), p.kind});
+                    }
+                }
                 trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
@@ -720,14 +738,31 @@ class Renderer3d final : public Renderer {
                 if (deployable.shield > 0 &&
                     render::shieldDrawBorder(deployable.shield, deployable.shield_max,
                                              deployable.last_damage, deployable_now)) {
-                    render3d::Vec3 const shell_half_extents{
-                        half_extents.x + k_deployable_shield_shell_inflate_mm,
-                        half_extents.y + k_deployable_shield_shell_inflate_mm,
-                        half_extents.z + k_deployable_shield_shell_inflate_mm};
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
-                    m_entity->addTranslucentOrientedBox(center, shell_half_extents, forward, right,
-                                                        up, shell_color);
+                    if (deployable.kind == DeployableKind::k_protector_turret) {
+                        // The agent's own shell is the pattern (addTranslucentCapsule: a shell
+                        // hugging its capsule) -- the protector's silhouette is a cylinder tower
+                        // plus a dome hemisphere, so its shell is the same pair inflated by the
+                        // shared deployable margin instead of a box that floats clear of both.
+                        Vec3 const tower_center{center.x, center.y,
+                                                center.z - k_protector_tower_half_height_mm};
+                        m_entity->addTranslucentOrientedCylinder(
+                            tower_center, Vec3{0.0, 0.0, 1.0},
+                            k_protector_dome_radius_mm + k_deployable_shield_shell_inflate_mm,
+                            k_protector_tower_half_height_mm, shell_color);
+                        m_entity->addTranslucentSphere(
+                            center,
+                            k_protector_dome_radius_mm + k_deployable_shield_shell_inflate_mm,
+                            shell_color);
+                    } else {
+                        render3d::Vec3 const shell_half_extents{
+                            half_extents.x + k_deployable_shield_shell_inflate_mm,
+                            half_extents.y + k_deployable_shield_shell_inflate_mm,
+                            half_extents.z + k_deployable_shield_shell_inflate_mm};
+                        m_entity->addTranslucentOrientedBox(center, shell_half_extents, forward,
+                                                            right, up, shell_color);
+                    }
                 }
             }
             for (RenderAgent const& agent : s.agents) {
