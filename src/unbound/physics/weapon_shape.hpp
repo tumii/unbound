@@ -347,14 +347,15 @@ inline constexpr double k_arm_hand_radius_scale = 1.4;
 
 /// \brief The root joint's drawn sphere radius, as a multiple of the segment radius
 ///   (`k_arm_segment_radius_mm`) -- 2026-09-07 developer playtest: "origin between the shoulder
-///   thrusters" moved the root down onto the capsule surface (see `armPose`'s own root formula),
-///   right where the idle fold's first segment now runs close beside the raised back-mounted
-///   weapon stack (`k_back_mount_offset_extra_mm`); a plain elbow-sized joint (scale 1) reads as
-///   embedded in the capsule there. Larger than the elbow joint (which stays at scale 1, i.e.
-///   `k_arm_segment_radius_mm` itself) so the first segment's drawn start sits proud of the
-///   capsule surface -- both render backends trim the first cylinder's drawn start to this
-///   sphere's own surface (`k_arm_pose_test.cc` does not pin this: it is a render-only stand-off,
-///   `armPose` itself still returns the untrimmed `root` point).
+///   thrusters" moved the root onto the capsule's own back surface (see `armPose`'s own root
+///   formula, round-5 re-shoot correction: `armPose` itself pushes `root` out by `radius +
+///   this * segment_radius` so the sphere sits ON the surface, never inside it), right where the
+///   idle fold's first segment now runs close beside the raised back-mounted weapon stack
+///   (`k_back_mount_offset_extra_mm`); a plain elbow-sized joint (scale 1) would read as flush
+///   with the stack rather than standing proud of it. Larger than the elbow joint (which stays at
+///   scale 1, i.e. `k_arm_segment_radius_mm` itself) so the first segment's drawn start -- both
+///   render backends trim the first cylinder's drawn start to this sphere's own surface -- clears
+///   the stack with margin.
 inline constexpr double k_arm_root_joint_radius_scale = 1.75;
 
 /// \brief `armPose`'s own clearance above the feet and below the head for both `hand` and
