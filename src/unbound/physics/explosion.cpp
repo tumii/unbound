@@ -144,6 +144,9 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
     // takes full peak damage even though its centre may be far away.
     if (deployables == nullptr) return;
     for (DeployableState& deployable : *deployables) {
+        // A deployable already at 0 hitpoints this tick (e.g. a chain-reacting mine another
+        // explosion in this same pass already zeroed) takes no further damage and emits no event.
+        if (deployable.hitpoints <= 0) continue;
         std::array<StructurePrimitive, 1> const solid{deployableSolid(deployable)};
         NearestSurface const nearest =
             nearestStructureSurface(solid, toLengthVec(explosion.position), explosion.radius_mm);

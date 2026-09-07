@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -74,16 +76,18 @@ inline constexpr std::size_t k_inventory_slot_count = 5;
 }
 
 /// \brief A player's suit plus what sits in each of its five inventory slots
-///   (`WeaponType::k_none` = empty), plus the modular grenade the arm throws. The one source of
-///   truth for "what can this player fire" -- `PlayerState` carries a copy of `weapons` and
-///   `grenade` (see `state.hpp`), the wire carries it in `SpawnRequestData`, and the loadout
-///   screen is the only place a player edits one. `grenade` defaults to `{k_bouncy, k_explosive}`
-///   -- today's plain grenade -- so a positional-initialized `Loadout{suit, weapons}` (existing
-///   call sites) still gets a valid default.
+///   (`WeaponType::k_none` = empty), plus the modular grenade the arm throws, plus what the arm
+///   currently holds (`arm_item`). The one source of truth for "what can this player fire" --
+///   `PlayerState` carries a copy of `weapons`/`grenade`/`arm_item` (see `state.hpp`), the wire
+///   carries it in `SpawnRequestData`, and the loadout screen is the only place a player edits
+///   one. `grenade` defaults to `{k_bouncy, k_explosive}` -- today's plain grenade -- and
+///   `arm_item` defaults to `k_grenade`, so a positional-initialized `Loadout{suit, weapons}`
+///   (existing call sites) still gets a valid default.
 struct Loadout {
     SuitType suit = SuitType::k_light;
     std::array<WeaponType, k_inventory_slot_count> weapons{};
     GrenadeSpec grenade;
+    ArmItem arm_item = ArmItem::k_grenade;
 };
 
 /// \brief The server's admission rule for a loadout: whether `loadout` may be spawned as-is.
@@ -95,7 +99,10 @@ struct Loadout {
 ///   k_arm_throw` for every slot. The melee slot (`k_melee`) may never be empty. Additionally,
 ///   `grenade.chassis` must be `< k_grenade_chassis_count` and `grenade.payload` must be
 ///   `< k_grenade_payload_count` (both range checks against the raw enum byte, the same "an
-///   out-of-range wire byte is invalid" rule as a weapon slot). Pure.
+///   out-of-range wire byte is invalid" rule as a weapon slot); `arm_item` must be `<
+///   k_arm_item_count`, and `arm_item == k_protector_turret` additionally requires
+///   `grenadeCountForSuit(suit) >= k_protector_min_grenade_slots` (heavy only, CSV "needs at
+///   least 5 gren slots"). Pure.
 [[nodiscard]] constexpr bool validateLoadout(Loadout const& loadout) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
@@ -113,6 +120,11 @@ struct Loadout {
     }
     if (static_cast<std::size_t>(loadout.grenade.chassis) >= k_grenade_chassis_count) return false;
     if (static_cast<std::size_t>(loadout.grenade.payload) >= k_grenade_payload_count) return false;
+    if (static_cast<std::size_t>(loadout.arm_item) >= k_arm_item_count) return false;
+    if (loadout.arm_item == ArmItem::k_protector_turret &&
+        grenadeCountForSuit(loadout.suit) < k_protector_min_grenade_slots) {
+        return false;
+    }
     return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] != WeaponType::k_none;
 }
 
@@ -123,6 +135,8 @@ struct Loadout {
 ///   stays `k_none`. After every slot is fixed, an empty melee slot (always present -- every suit
 ///   has it) becomes `k_melee`. An out-of-range `grenade.chassis`/`grenade.payload` byte resets
 ///   just that one field to its default (`k_bouncy`/`k_explosive`), independently of the other.
+///   An out-of-range `arm_item` byte, or `k_protector_turret` on a suit with fewer than
+///   `k_protector_min_grenade_slots` grenade slots, resets `arm_item` to `k_grenade`.
 [[nodiscard]] constexpr Loadout sanitizeLoadout(Loadout const& loadout) {
     Loadout result = loadout;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
@@ -154,6 +168,13 @@ struct Loadout {
     }
     if (static_cast<std::size_t>(result.grenade.payload) >= k_grenade_payload_count) {
         result.grenade.payload = GrenadePayload::k_explosive;
+    }
+    if (static_cast<std::size_t>(result.arm_item) >= k_arm_item_count) {
+        result.arm_item = ArmItem::k_grenade;
+    }
+    if (result.arm_item == ArmItem::k_protector_turret &&
+        grenadeCountForSuit(result.suit) < k_protector_min_grenade_slots) {
+        result.arm_item = ArmItem::k_grenade;
     }
     return result;
 }

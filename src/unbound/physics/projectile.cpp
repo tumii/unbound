@@ -609,17 +609,19 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // mortar spawns within the spawn-clearance margin of its firer (inside the proximity
         // radius), so checking from spawn would detonate every one on its first tick (the bug
         // this guards against); past the window it applies to any agent (including the firer,
-        // whose own window has by then elapsed). A mine instead gates it on having already
-        // settled (motion == k_hover, set by stepProjectile) -- the same "not immediately next
-        // to its own placer" grace, expressed as a state rather than a timer. Impact and sticky
-        // grenades have no proximity check at all: impact explodes via the generic non-bouncing
-        // contact despawn above, and sticky explodes via its own armed_remaining_ns countdown
-        // (or an agent's direct contact before it sticks, also the generic path below). Skipped
-        // entirely once should_despawn[i] is already true (stepProjectile's own ground/structure/
-        // fuse contact this tick) -- it is a soft "got close enough" check for a projectile that is
-        // still deciding whether this tick detonates it, moot for one that already has; the direct
-        // hit sweep just below still runs for it regardless, unlike before this fix (see ISSUES.md
-        // "Fast projectiles can tunnel past an agent above a ground hit").
+        // whose own window has by then elapsed). Impact and sticky grenades have no proximity
+        // check at all: impact explodes via the generic non-bouncing contact despawn above, and
+        // sticky explodes via its own armed_remaining_ns countdown (or an agent's direct contact
+        // before it sticks, also the generic path below). A mine has none either -- stepWorld
+        // converts a k_hover mine into a DeployableKind::k_mine deployable
+        // (physics/deployable_step.hpp's mineFromProjectile) before this function ever runs that
+        // tick, so no k_hover mine projectile reaches here; its actual arm/detonate rule lives in
+        // stepMine instead. Skipped entirely once should_despawn[i] is already true
+        // (stepProjectile's own ground/structure/fuse contact this tick) -- it is a soft "got
+        // close enough" check for a projectile that is still deciding whether this tick detonates
+        // it, moot for one that already has; the direct hit sweep just below still runs for it
+        // regardless, unlike before this fix (see ISSUES.md "Fast projectiles can tunnel past an
+        // agent above a ground hit").
         if (!should_despawn[i]) {
             MilliMeterF64 proximity_radius_mm = 0.0 * mm;
             bool proximity_active = false;
@@ -633,10 +635,6 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 GrenadeChassis const chassis = (*projectiles)[i].chassis;
                 ChassisProperties const chassis_props = chassisProperties(chassis);
                 if (chassis == GrenadeChassis::k_bouncy && age >= chassis_props.bounce_window) {
-                    proximity_active = true;
-                    proximity_radius_mm = chassis_props.proximity_radius_mm;
-                } else if (chassis == GrenadeChassis::k_mine &&
-                           (*projectiles)[i].motion == ProjectileMotion::k_hover) {
                     proximity_active = true;
                     proximity_radius_mm = chassis_props.proximity_radius_mm;
                 }
@@ -764,6 +762,22 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                      &hit_t, &normal, &penetration)) {
             positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
             positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
+            // A bullet (isSmall) striking an explosive projectile detonates it: both despawn at
+            // the hit point (the explosion pass then spawns the blast, world_step.cpp), no
+            // velocity exchange -- this is a general rule (a hand chaingun round gets it too, not
+            // just the protector's rounds). Exactly one of the pair must be small; two smalls
+            // never reach here (skipped above) and two explosive larges keep today's bounce.
+            bool const i_small = isSmall((*projectiles)[i].kind);
+            bool const j_small = isSmall((*projectiles)[j].kind);
+            bool const i_explosive =
+                yieldPropertiesForProjectile((*projectiles)[i].kind).has_explosion;
+            bool const j_explosive =
+                yieldPropertiesForProjectile((*projectiles)[j].kind).has_explosion;
+            if ((i_small && j_explosive) || (j_small && i_explosive)) {
+                should_despawn[i] = true;
+                should_despawn[j] = true;
+                continue;
+            }
             double const combined_restitution =
                 std::min(properties[i].restitution, properties[j].restitution);
             resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],

@@ -415,7 +415,10 @@ struct ChassisProperties {
 /// \brief `chassis`'s ChassisProperties, per the Design numbers (PLAN-weapons-balance): impact
 ///   {hard_fuse 5s, never bounces}; bouncy {bounce_window 1s, hard_fuse 2s, proximity 500mm,
 ///   bounces}; sticky {fuse_after_impact 2s, hard_fuse 5s, never bounces}; mine {settle 1s,
-///   lifetime 60s, proximity 500mm, never bounces}.
+///   lifetime 60s, never bounces -- `proximity_radius_mm` is 0/unused, PLAN-deployables' 80%-of-
+///   blast-radius arming rule (physics/deployable_step.hpp's `stepMine`) replaces it once the mine
+///   has become a deployable}; ground_mine `{}` (never flies -- placed directly as a deployable,
+///   see `armPlaces`).
 [[nodiscard]] constexpr ChassisProperties chassisProperties(GrenadeChassis chassis) {
     switch (chassis) {
         case GrenadeChassis::k_impact:
@@ -427,8 +430,10 @@ struct ChassisProperties {
             return {0 * ns, 2'000'000'000 * ns, 5'000'000'000 * ns, 0 * ns, 0 * ns, 0.0 * mm,
                     false};
         case GrenadeChassis::k_mine:
-            return {0 * ns,     0 * ns, 0 * ns, 1'000'000'000 * ns, 60'000'000'000 * ns,
-                    500.0 * mm, false};
+            return {0 * ns,   0 * ns, 0 * ns, 1'000'000'000 * ns, 60'000'000'000 * ns,
+                    0.0 * mm, false};
+        case GrenadeChassis::k_ground_mine:
+            return {};
     }
     return {};
 }
@@ -571,6 +576,14 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   (world_step.cpp reads this function's own `position` output) was wherever the pre-fix
 ///   end-of-tick clamp had left it, not the true crossing (ISSUES.md "Fast projectiles can tunnel
 ///   past an agent above a ground hit").
+/// \detail Ball-vs-ball pair rule addition (PLAN-deployables): of a hitting pair (the swept-sphere
+///   overlap the ball-vs-ball loop already finds), if exactly one is `isSmall` (a bullet) and the
+///   OTHER's `yieldPropertiesForProjectile(kind).has_explosion` is true, both move to the hit point
+///   and both get `should_despawn = true` -- no velocity exchange, no separation nudge. This is a
+///   general rule, not special-cased to the protector turret's own rounds: any hand-fired chaingun
+///   round detonates a grenade/disc/mortar it sweeps through the same way. Every other hitting pair
+///   (two larges, or a small against a non-exploding large) keeps today's `resolveBodyCollision`
+///   bounce.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,

@@ -1,23 +1,100 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
 namespace unbound {
 
-/// \brief One placed, static, destructible box: the element type of WorldState::deployables.
+/// \brief What a deployable is: `k_box` (a plain destructible block, the tutorial's), `k_mine`
+///   (a settled hover mine or a placed ground mine: explodes with the grenade yield), or
+///   `k_protector_turret` (tracks and shoots hostile large projectiles within 10 m).
+enum class DeployableKind : std::uint8_t { k_box, k_mine, k_protector_turret };
+
+/// \brief Number of `DeployableKind` values -- the wire-decode range check (sync/serialization)
+///   rejects any raw byte at/past this.
+inline constexpr std::size_t k_deployable_kind_count = 3;
+
+/// \brief A 30cm-radius, 10cm-thick disc for a mine (engineering choice): CSV "model es 30cm
+///   Radius disc".
+inline constexpr MilliMeterF64 k_mine_radius_mm = 300.0 * mm;
+/// \brief Half the mine disc's thickness -- see `k_mine_radius_mm`.
+inline constexpr MilliMeterF64 k_mine_half_thickness_mm = 50.0 * mm;
+/// \brief The protector turret's tower/hemisphere radius: CSV "50cm radius ... tower".
+inline constexpr MilliMeterF64 k_protector_radius_mm = 500.0 * mm;
+/// \brief The protector turret's tower height (the hemisphere on top adds another
+///   `k_protector_radius_mm`, so the solid the kernel sees is a 1 m cube): CSV "50cm height
+///   tower".
+inline constexpr MilliMeterF64 k_protector_tower_height_mm = 500.0 * mm;
+
+/// \brief Mine arm threshold, as a percent of the grenade blast radius (draft: "once they were in
+///   80% of its blast radius").
+inline constexpr int k_mine_arm_fraction_percent = 80;
+/// \brief The protector's target-tracking radius (draft: "within 10m radius").
+inline constexpr MilliMeterF64 k_protector_track_radius_mm = 10000.0 * mm;
+/// \brief The protector's muzzle offset from its centre: outside the 1m cube's 866mm half-diagonal
+///   plus the chaingun round's 60mm radius, so a round never spawns inside its own turret
+///   (engineering choice).
+inline constexpr MilliMeterF64 k_protector_muzzle_mm = 1100.0 * mm;
+/// \brief The protector's hitpoints: the medium suit's armor number (engineering choice, csvs/
+///   unbound - numbers - armors.csv "armor [hitpoints] 500/1500/3500").
+inline constexpr std::int32_t k_protector_hitpoints = 1500;
+/// \brief The protector's shield: the medium suit's shield number (engineering choice, same CSV
+///   row, "shield [hitpoints] 500/500/500").
+inline constexpr std::int32_t k_protector_shield = 500;
+/// \brief A mine's hitpoints: CSV "explodes on ... damage" -- any hit destroys it.
+inline constexpr std::int32_t k_mine_hitpoints = 1;
+/// \brief High bit of a deployable-minted projectile id (`deployableProjectileId`), keeping that
+///   id space disjoint from every agent-minted `(agent_id << 32) | n` id (agent ids stay `< 2^31`
+///   in practice).
+inline constexpr std::uint64_t k_deployable_projectile_id_flag = 1ull << 63;
+
+/// \brief The solid half extents each kind is created with: mine {300, 300, 50} mm (a 30 cm disc
+///   10 cm thick), protector {500, 500, 500} mm (50 cm tower + 50 cm hemisphere, 1 m cube),
+///   box {0, 0, 0} (the caller decides). Pure.
+[[nodiscard]] constexpr Vec3<ExactLength> deployableHalfExtents(DeployableKind kind) {
+    switch (kind) {
+        case DeployableKind::k_mine:
+            return Vec3<ExactLength>{exactLengthFromMm(300), exactLengthFromMm(300),
+                                     exactLengthFromMm(50)};
+        case DeployableKind::k_protector_turret:
+            return Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500),
+                                     exactLengthFromMm(500)};
+        case DeployableKind::k_box:
+            return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0),
+                                     exactLengthFromMm(0)};
+    }
+    return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0), exactLengthFromMm(0)};
+}
+
+/// \brief The stable id of the `counter`-th round deployable `deployable_id` fires:
+///   `k_deployable_projectile_id_flag | (deployable_id << 32) | counter`, disjoint from every
+///   agent-minted `(agent_id << 32) | n` id.
+/// \pre `deployable_id < 2^31`.
+[[nodiscard]] constexpr std::uint64_t deployableProjectileId(std::uint64_t deployable_id,
+                                                             std::uint32_t counter) {
+    return k_deployable_projectile_id_flag | (deployable_id << 32) | counter;
+}
+
+/// \brief One placed, static, destructible object: the element type of WorldState::deployables --
+///   today's plain box (`k_box`), a mine (`k_mine`), or the protector turret
+///   (`k_protector_turret`).
 /// \detail Fixed-point like PlayerState: `center` is an exact-mm affine point, `half_extents`
 ///   exact mm (> 0 on every axis), `yaw` a quantized turn (core/angle.hpp, 65536 units per
 ///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
 ///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
 ///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows
 ///   world/game_mode.hpp (0 = no team). `owner` is the agent that placed it, 0 for a world-owned
-///   one. `id` is server-minted (GameServer::addDeployable), stable, never 0 inside a world.
+///   one. `id` is server-minted (GameServer::addDeployable) or minted from
+///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
+///   below `last_damage` are meaningful only for the kind named in their own comment; every other
+///   kind leaves them at their default.
 struct DeployableState {
     std::uint64_t id = 0;
     std::uint64_t owner = 0;
@@ -30,6 +107,31 @@ struct DeployableState {
     std::int32_t shield = 0;
     std::int32_t shield_max = 0;
     std::optional<TickPoint> last_damage;
+    DeployableKind kind = DeployableKind::k_box;
+    /// The mine's blast payload -- k_mine only, copied from the placer's/thrower's own grenade at
+    /// creation.
+    GrenadePayload payload = GrenadePayload::k_explosive;
+    /// The mine's blast damage_percent -- k_mine only, `weaponSpec(k_arm_throw).damage_percent`,
+    /// halved for a `k_kinetic` payload (see `placedDeployable`/`mineFromProjectile`).
+    std::uint8_t damage_percent = 100;
+    /// Countdown to detonation; 0 = unlimited (the protector) -- k_mine counts down from
+    /// `chassisProperties(k_mine).lifetime` (60s), reaching 0 detonates it.
+    NanosecondI64 lifetime_remaining_ns = 0 * ns;
+    /// Whether the mine is currently armed -- k_mine only; see `stepMine`.
+    bool mine_armed = false;
+    /// The nearest agent distance (mm) as of the last tick this mine was armed -- k_mine only,
+    /// valid only while `mine_armed`; see `stepMine`.
+    std::int32_t mine_nearest_mm = 0;
+    /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret only.
+    std::uint16_t aim_yaw = 0;
+    /// The turret's barrel pitch, quantized, clamped to `+/- k_pitch_quarter_turn_units` --
+    /// k_protector_turret only.
+    std::int16_t aim_pitch = 0;
+    /// Countdown to the turret's next round -- k_protector_turret only; see `stepProtector`.
+    NanosecondI64 fire_cooldown_remaining_ns = 0 * ns;
+    /// The turret's own per-deployable round counter, fed into `deployableProjectileId` -- k_
+    /// protector_turret only; never reset, monotonic for the deployable's lifetime.
+    std::uint32_t rounds_fired = 0;
 };
 
 /// \brief The solid a deployable presents to the kernel: a StructureKind::k_box at `center`,

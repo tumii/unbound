@@ -70,6 +70,9 @@ struct Explosion {
 ///   letting a dead firer's splash damage its own teammates (ISSUES.md "A dead firer's splash
 ///   ignores friendly fire"). The caller passes it straight through; `agents` is consulted only for
 ///   each target's own `team_id`.
+/// \detail A deployable already at `hitpoints <= 0` (e.g. zeroed by an earlier explosion in the
+///   same chain-reaction sweep) is skipped entirely by the deployable pass: no damage, no
+///   DeployableDamageEvent -- a dead mine neither absorbs further blast nor emits a second event.
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
                          std::uint64_t source_owner, std::uint8_t source_team,
                          std::vector<PlayerState>* agents,
