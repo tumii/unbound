@@ -24,11 +24,14 @@ enum class ProjectileKind {
     k_disc,
     k_grenade,
     k_mortar,
+    /// PLAN-arm-alternatives: the railgun's slug -- a 5000 m/s, 100ms-lifetime, no-gravity/no-drag
+    /// bullet (isSmall, projectile.hpp).
+    k_rail_slug,
 };
 
 /// \brief Number of ProjectileKind values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_projectile_kind_count = 5;
+inline constexpr std::size_t k_projectile_kind_count = 6;
 static_assert(k_projectile_kind_count == k_projectile_hue_count,
               "world/projectile_palette.hpp's palette must cover every ProjectileKind");
 

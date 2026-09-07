@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 
 #include "src/unbound/core/angle.hpp"
@@ -814,6 +815,7 @@ class Renderer3d final : public Renderer {
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArm(*m_entity, agent.state, remote_aim, color, effect);
+                render::addGrappleLine(*m_entity, agent.state, remote_aim);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
                 if (toNanos(agent.state.spawn_hold_remaining_ns) > 0) {
@@ -866,6 +868,7 @@ class Renderer3d final : public Renderer {
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
+                render::addGrappleLine(*m_entity, s.ego, ego_aim);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.
@@ -917,7 +920,10 @@ class Renderer3d final : public Renderer {
                                              0.0, 1.0);
         std::int64_t const sim_now_ns =
             s.snapshot_ns + static_cast<std::int64_t>(frac * k_physics_tick_ns);
+        std::unordered_set<std::uint64_t> live_ids;
+        live_ids.reserve(s.projectiles.size());
         for (ProjectileState const& p : s.projectiles) {
+            live_ids.insert(p.id);
             bool const is_disc = p.kind == ProjectileKind::k_disc;
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
@@ -953,6 +959,40 @@ class Renderer3d final : public Renderer {
                                               color);
             } else {
                 m_entity->addSphere(head, radius_mm, color);
+            }
+        }
+
+        // visuals.hpp's TrailEntry is explicitly documented to outlive its source projectile
+        // (carries its own `kind` for exactly this reason) -- a projectile gone from
+        // s.projectiles (despawned, or a one-tick-lived round, e.g. the railgun's slug, whose
+        // entire flight/impact resolves within its own spawn tick and so is never live for more
+        // than a single snapshot) must still fade here over its own trailWindowNsForProjectile, or
+        // its streak vanishes the instant it stops being live instead of over its documented
+        // window. No head sphere/disc is drawn for these -- there is no live position left to
+        // anchor one, only the frozen last-known trail.
+        for (auto const& [id, entries] : m_projectile_trails) {
+            if (live_ids.contains(id) || entries.empty()) continue;
+            ProjectileKind const kind = entries.back().kind;
+            double const radius_mm =
+                physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm);
+            SDL_FColor const color = colorForProjectileKind(kind);
+
+            std::vector<ui::TracerPathPoint> path;
+            path.reserve(entries.size());
+            for (std::size_t n = entries.size(); n > 0; --n) {
+                path.push_back(
+                    {toRenderVec3(entries[n - 1].position), entries[n - 1].timestamp_ns});
+            }
+
+            ui::TracerParams const params{
+                radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
+                render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
+                render::tracerTailRadiusScaleForProjectile(kind)};
+            for (ui::TracerSample const& sample : ui::buildTracerStreak(
+                     path, params, trailWindowNsForProjectile(kind), sim_now_ns)) {
+                SDL_FColor streak_color = color;
+                streak_color.a = sample.alpha;
+                m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
             }
         }
     }

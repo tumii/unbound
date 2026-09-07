@@ -13,8 +13,10 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
@@ -123,11 +125,27 @@ TEST(InstallLoadoutChoicesTest, CallingTwiceLeavesTheChoicesUnchanged) {
 // (game_config.hpp's own doc comment: "unlike the suit/weapon-slot fields, their choices are the
 // fixed literal tokens... config stays physics-free without needing installLoadoutChoices for
 // these three") -- present without ever calling installLoadoutChoices.
+// PLAN-arm-alternatives: the arm weapon's own choices are "none" plus every row that fits
+// InventorySlot::k_arm (weaponFitsSlot) -- the railgun (arm_only), plus every sidearm/small
+// weapon, but never a medium-or-larger one.
+TEST(InstallLoadoutChoicesTest,
+     ArmWeaponChoicesIncludeRailgunPistolAndChaingunSNotChaingunMOrMortar) {
+    installLoadoutChoices();
+    std::vector<std::string_view> const& arm_weapon = choicesFor("loadout_1_arm_weapon");
+    EXPECT_TRUE(contains(arm_weapon, "none"));
+    EXPECT_TRUE(contains(arm_weapon, "railgun"));
+    EXPECT_TRUE(contains(arm_weapon, "pistol"));
+    EXPECT_TRUE(contains(arm_weapon, "chaingun_s"));
+    EXPECT_FALSE(contains(arm_weapon, "chaingun_m"));
+    EXPECT_FALSE(contains(arm_weapon, "mortar"));
+}
+
 TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens) {
     std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine",
                                                             "ground_mine"};
     std::vector<std::string_view> const expected_payload = {"explosive", "kinetic"};
-    std::vector<std::string_view> const expected_arm_item = {"grenade", "protector"};
+    std::vector<std::string_view> const expected_arm_item = {"grenade", "protector", "weapon",
+                                                             "grapple"};
     EXPECT_EQ(choicesFor("loadout_1_grenade_chassis"), expected_chassis);
     EXPECT_EQ(choicesFor("loadout_1_grenade_payload"), expected_payload);
     EXPECT_EQ(choicesFor("loadout_1_arm_item"), expected_arm_item);
@@ -278,6 +296,47 @@ TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
     EXPECT_EQ(round.arm_item, ArmItem::k_protector_turret);
 }
 
+// PLAN-arm-alternatives: loadout_N_arm_weapon round-trips through loadoutFromConfig/
+// loadoutToConfig the same way the four hand-slot weapon fields do.
+TEST(LoadoutFromConfigTest, ArmItemWeaponWithArmWeaponRailgunRoundTrips) {
+    GameConfig config;
+    config.loadout_1_arm_item = "weapon";
+    config.loadout_1_arm_weapon = "railgun";
+    Loadout const loadout = loadoutFromConfig(config, 1);
+    EXPECT_EQ(loadout.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              WeaponType::k_railgun);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
+// An arm_weapon token naming a row that does not fit the arm slot at all (a large-category
+// weapon) is sanitized away -- since arm_item == "weapon" then sees an empty arm slot, it lands
+// on the railgun, not "none" or the mortar itself, per sanitizeLoadout's own arm reconciliation.
+TEST(LoadoutFromConfigTest, ArmWeaponMortarIsRepairedToTheRailgun) {
+    GameConfig config;
+    config.loadout_1_suit = "heavy";
+    config.loadout_1_arm_item = "weapon";
+    config.loadout_1_arm_weapon = "mortar";
+    Loadout const loadout = loadoutFromConfig(config, 1);
+    EXPECT_EQ(loadout.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              WeaponType::k_railgun);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
+TEST(LoadoutToConfigTest, RoundTripsTheArmWeaponRailgun) {
+    GameConfig config;
+    Loadout original = defaultLoadout(SuitType::k_light);
+    original.arm_item = ArmItem::k_weapon;
+    original.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    loadoutToConfig(config, 5, "Round Trip", original);
+    EXPECT_EQ(config.loadout_5_arm_item, "weapon");
+    EXPECT_EQ(config.loadout_5_arm_weapon, "railgun");
+    Loadout const round = loadoutFromConfig(config, 5);
+    EXPECT_EQ(round.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], WeaponType::k_railgun);
+}
+
 // --- loadoutName ---
 
 TEST(LoadoutNameTest, EmptyNameFieldReadsAsLoadoutIndex) {
@@ -347,6 +406,108 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
                   WeaponType::k_mortar);
     }
     EXPECT_TRUE(found) << "the joiner's agent never showed up in the host's world";
+}
+
+// PLAN-arm-alternatives smoke: two joiners over a real host/client/link session. The first spawns
+// with {arm_item: weapon, arm weapon: railgun}, equips the arm slot (desired_slot 5) and fires --
+// the resulting k_rail_slug must show up both on the host's own authoritative world and on that
+// same client's received snapshot (the wire round trip, not just local prediction). The second
+// spawns with {arm_item: grapple}; a throw-then-release cast's grapple_remaining_ns must reach the
+// host's authoritative world on the exact release tick.
+TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachTheHost) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+
+    PlayerState railgunner = makeAgent(0.0, 5000.0);
+    railgunner.suit_type = SuitType::k_light;
+    railgunner.arm_item = ArmItem::k_weapon;
+    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    railgunner.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_weapon);
+    std::uint64_t const joiner_railgun = server.addAgent(railgunner);
+
+    PlayerState grappler = makeAgent(-3000.0, 5000.0);
+    grappler.suit_type = SuitType::k_light;
+    grappler.arm_item = ArmItem::k_grapple;
+    grappler.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
+    std::uint64_t const joiner_grapple = server.addAgent(grappler);
+
+    GameClient railgun_client(map, joiner_railgun, server.state(), 512);
+    GameClient grapple_client(map, joiner_grapple, server.state(), 512);
+
+    LoopbackLink link;  // client(0): the railgunner
+    link.addClient();   // client(1): the grappler
+
+    std::int64_t last_applied_railgun = -1;
+    std::int64_t last_applied_grapple = -1;
+    bool release_tick_ran = false;
+    bool host_saw_rail_slug = false;
+    bool client_saw_rail_slug = false;
+
+    for (int t = 1; t <= 30; ++t) {
+        link.advance();
+
+        for (auto const& [from, dg] : link.client(0).receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied_railgun) {
+                railgun_client.applySnapshot(snap);
+                last_applied_railgun = toNanos(snap.tick);
+            }
+        }
+        for (auto const& [from, dg] : link.client(1).receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied_grapple) {
+                grapple_client.applySnapshot(snap);
+                last_applied_grapple = toNanos(snap.tick);
+            }
+        }
+        for (ProjectileState const& p : railgun_client.state().projectiles) {
+            if (p.kind == ProjectileKind::k_rail_slug) client_saw_rail_slug = true;
+        }
+
+        PlayerInputState railgun_in;
+        railgun_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+        railgun_in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        if (t >= 5) railgun_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        if (t >= 15) {
+            railgun_in.fire_held = true;
+            railgun_in.fire_pressed = (t == 15);
+        }
+        PlayerInputState const railgun_stamped = railgun_client.predict(railgun_in);
+        link.client(0).send(serializePlayerInput(railgun_stamped));
+
+        PlayerInputState grapple_in;
+        grapple_in.timestamp = railgun_in.timestamp;
+        grapple_in.aim_target = Vec3Point<ExactLength>{-3000 * mm, 0 * mm, 900 * mm};
+        grapple_in.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
+        PlayerInputState const grapple_stamped = grapple_client.predict(grapple_in);
+        link.client(1).send(serializePlayerInput(grapple_stamped));
+
+        for (auto const& [from, dg] : link.server().receive()) {
+            if (from == link.peerOf(0)) {
+                server.setInput(joiner_railgun, deserializePlayerInput(dg));
+            } else {
+                server.setInput(joiner_grapple, deserializePlayerInput(dg));
+            }
+        }
+        server.tick();
+        for (ProjectileState const& p : server.state().projectiles) {
+            if (p.kind == ProjectileKind::k_rail_slug) host_saw_rail_slug = true;
+        }
+        if (t == 10) {
+            for (PlayerState const& a : server.state().agents) {
+                if (a.agent_id != joiner_grapple) continue;
+                EXPECT_EQ(a.grapple_remaining_ns, k_grapple_line_ns)
+                    << "the host's own world must carry the cast on the exact release tick";
+                release_tick_ran = true;
+            }
+        }
+        link.server().send(server.snapshot());
+    }
+
+    EXPECT_TRUE(release_tick_ran) << "test setup: the grapple release tick never ran";
+    EXPECT_TRUE(host_saw_rail_slug) << "the host's world never carried a k_rail_slug projectile";
+    EXPECT_TRUE(client_saw_rail_slug)
+        << "the firing client's own received snapshot never carried a k_rail_slug projectile";
 }
 
 }  // namespace

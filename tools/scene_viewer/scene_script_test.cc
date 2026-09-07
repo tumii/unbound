@@ -12,6 +12,8 @@
 
 namespace {
 
+using unbound::ArmItem;
+using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
 using unbound::SuitType;
 using unbound::WeaponType;
@@ -327,11 +329,15 @@ TEST(ParseSceneArgsTest, WeaponsSetsTheGivenSlotsAndFillsTheRestWithNone) {
     EXPECT_EQ((*weapons)[4], WeaponType::k_none);
 }
 
-TEST(ParseSceneArgsTest, MoreThanFiveWeaponsIsAnError) {
-    std::variant<SceneScript, std::string> const result = parseSceneArgs(
-        {"--out", "/tmp/s", "--weapons", "melee,pistol,pistol,pistol,pistol,pistol"});
+TEST(ParseSceneArgsTest, MoreThanTheInventorySlotCountWeaponsIsAnError) {
+    std::string tokens = "melee";
+    for (std::size_t i = 1; i <= k_inventory_slot_count; ++i) tokens += ",pistol";
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--weapons", tokens});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
-    EXPECT_NE(std::get<std::string>(result).find("at most 5"), std::string::npos);
+    EXPECT_NE(
+        std::get<std::string>(result).find("at most " + std::to_string(k_inventory_slot_count)),
+        std::string::npos);
 }
 
 // The plan's own worked example: a large-slot weapon (mortar) in a slot too small for it fails
@@ -348,6 +354,70 @@ TEST(ParseSceneArgsTest, UnknownWeaponTokenNamesTheToken) {
         parseSceneArgs({"--out", "/tmp/s", "--weapons", "melee,ray_gun"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("ray_gun"), std::string::npos);
+}
+
+// -- --arm-item (PLAN-arm-alternatives) --------------------------------------------------------
+
+TEST(ParseSceneArgsTest, ArmItemDefaultsToGrenade) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).arm_item, ArmItem::k_grenade);
+}
+
+TEST(ParseSceneArgsTest, ArmItemAcceptsAllFourTokens) {
+    for (auto const& [token, expected] :
+         {std::pair{"grenade", ArmItem::k_grenade},
+          std::pair{"protector", ArmItem::k_protector_turret},
+          std::pair{"weapon", ArmItem::k_weapon}, std::pair{"grapple", ArmItem::k_grapple}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--arm-item", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).arm_item, expected) << token;
+    }
+}
+
+TEST(ParseSceneArgsTest, UnknownArmItemIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--arm-item", "flag"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("arm-item"), std::string::npos);
+}
+
+// A railgun in the sixth (arm) --weapons slot together with --arm-item weapon is a valid
+// loadout: the fit check reads script.arm_item, not the Loadout default (k_grenade), so this
+// combination -- the one the checked-in railgun scenes use -- must parse.
+TEST(ParseSceneArgsTest, ArmItemWeaponWithRailgunInTheArmSlotParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--arm-item", "weapon", "--weapons",
+                        "melee,pistol,none,none,none,railgun"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    auto const& weapons = std::get<SceneScript>(result).weapons;
+    ASSERT_TRUE(weapons.has_value());
+    EXPECT_EQ((*weapons)[static_cast<std::size_t>(unbound::InventorySlot::k_arm)],
+              WeaponType::k_railgun);
+}
+
+// -- --box (PLAN-arm-alternatives) -------------------------------------------------------------
+
+TEST(ParseSceneArgsTest, BoxDefaultsToNullopt) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).box_ahead_mm.has_value());
+}
+
+TEST(ParseSceneArgsTest, BoxSetsTheDistance) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--box", "10000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    ASSERT_TRUE(std::get<SceneScript>(result).box_ahead_mm.has_value());
+    EXPECT_DOUBLE_EQ(*std::get<SceneScript>(result).box_ahead_mm, 10000.0);
+}
+
+TEST(ParseSceneArgsTest, NonPositiveBoxIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--box", "0"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--box"), std::string::npos);
 }
 
 // -- inputForTick ---------------------------------------------------------

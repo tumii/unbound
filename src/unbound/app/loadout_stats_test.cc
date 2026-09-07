@@ -1,11 +1,13 @@
 #include "src/unbound/app/loadout_stats.hpp"
 
 #include <cstddef>
+#include <string>
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 // loadoutStats reads straight off suit.hpp/k_weapon_table -- no duplicated
@@ -85,6 +87,60 @@ TEST(LoadoutStatsTest, GrenadeLineNamesTheProtectorTurretWhenArmItemIsProtector)
     loadout.arm_item = ArmItem::k_protector_turret;
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.grenade_line, "1 x Protector turret");
+}
+
+// PLAN-arm-alternatives: k_weapon with the railgun gets its own "<n> shots (middle dot) Railgun"
+// line, per the struct's own field doc.
+TEST(LoadoutStatsTest, GrenadeLineNamesTheRailgunAndItsPouchCountWhenArmItemIsWeapon) {
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.arm_item = ArmItem::k_weapon;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    LoadoutStats const stats = loadoutStats(loadout);
+    std::string const expected_count = std::to_string(grenadeCountForSuit(SuitType::k_light));
+    EXPECT_NE(stats.grenade_line.find(expected_count), std::string::npos);
+    EXPECT_NE(stats.grenade_line.find("Railgun"), std::string::npos);
+}
+
+// k_weapon with any OTHER arm weapon (not the railgun) instead reads "Arm: <weapon name>", per the
+// struct's own field doc -- distinct wording from the railgun's own dedicated line above.
+TEST(LoadoutStatsTest, GrenadeLineNamesTheArmWeaponWhenArmItemIsWeaponWithANonRailgunRow) {
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.arm_item = ArmItem::k_weapon;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_pistol;
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.grenade_line, "Arm: " + std::string(weaponSpec(WeaponType::k_pistol).name));
+}
+
+// The grapple gets its own "<n> x Grapple" line, mirroring the plain grenade's own
+// "<n> x <chassis> <payload>" shape but naming the item instead of a chassis/payload pair.
+TEST(LoadoutStatsTest, GrenadeLineNamesTheGrappleAndItsPouchCountWhenArmItemIsGrapple) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.arm_item = ArmItem::k_grapple;
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.grenade_line,
+              std::to_string(grenadeCountForSuit(SuitType::k_heavy)) + " x Grapple");
+}
+
+// grenade_count itself is armCapacity(suit, arm_item) for every item, not just the plain grenade
+// -- the railgun/grapple pouches share the same grenadeCountForSuit ladder.
+TEST(LoadoutStatsTest, GrenadeCountForTheArmWeaponMatchesArmCapacity) {
+    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    loadout.arm_item = ArmItem::k_weapon;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.grenade_count, armCapacity(SuitType::k_medium, ArmItem::k_weapon));
+}
+
+// dps_estimate covers InventorySlot::k_arm automatically, the same relative-dps formula every
+// other firing slot uses (per loadoutStats' own \detail).
+TEST(LoadoutStatsTest, DpsEstimateCoversTheArmSlotForARealFiringWeapon) {
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.arm_item = ArmItem::k_weapon;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    LoadoutStats const stats = loadoutStats(loadout);
+    std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
+    EXPECT_GT(stats.dps_estimate[arm_index], 0.0);
+    EXPECT_EQ(stats.weapon_names[arm_index], weaponSpec(WeaponType::k_railgun).name);
 }
 
 }  // namespace

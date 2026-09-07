@@ -998,6 +998,28 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        static_cast<int>(hand_indices.size()));
 }
 
+// The grapple cord (2D, PLAN-arm-alternatives): a single line from the arm's hand
+// (physics/arm_pose.hpp's armPose(state, aim_dir).hand) to state.grapple_anchor, projected the
+// same way drawArm's segments are (sliceCoordinate for the horizontal axis, z as-is), while
+// state.grapple_remaining_ns > 0 -- the same gate the 3D backend's addGrappleLine uses.
+void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                     PlayerState const& state, Vec3<double> const& aim_dir) {
+    if (state.grapple_remaining_ns <= 0 * ns) return;
+    ArmPose const pose = armPose(state, aim_dir);
+    double const hand_s = sliceCoordinate(slice, pose.hand.x.numerical_value_in(mm),
+                                          pose.hand.y.numerical_value_in(mm));
+    double const hand_z = pose.hand.z.numerical_value_in(mm);
+    double const anchor_s =
+        sliceCoordinate(slice, static_cast<double>(state.grapple_anchor.x.numerical_value_in(mm)),
+                        static_cast<double>(state.grapple_anchor.y.numerical_value_in(mm)));
+    double const anchor_z = static_cast<double>(state.grapple_anchor.z.numerical_value_in(mm));
+    SDL_FPoint const from = worldToScreen(camera, hand_s, hand_z);
+    SDL_FPoint const to = worldToScreen(camera, anchor_s, anchor_z);
+    SDL_SetRenderDrawColorFloat(renderer, k_grapple_line_color.r, k_grapple_line_color.g,
+                                k_grapple_line_color.b, k_grapple_line_color.a);
+    SDL_RenderLine(renderer, from.x, from.y, to.x, to.y);
+}
+
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& color,
                 char const* name, SDL_FColor const& effect_color) {
@@ -1047,6 +1069,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim_dir);
     drawArm(renderer, camera, slice, state, aim_dir, color, effect_color);
+    drawGrappleLine(renderer, camera, slice, state, aim_dir);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }
 

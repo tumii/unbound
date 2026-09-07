@@ -11,6 +11,7 @@ EgoContext egoContextFrom(LocalPlayerView const& view, std::optional<Vec3d> near
     ego.jetting = view.state.jetting;
     ego.weapons = view.state.weapons;
     ego.current_slot = view.state.current_slot;
+    ego.arm_item = view.state.arm_item;
     ego.suit_type = view.state.suit_type;
     ego.facing_face_normal = nearest_face_normal;
     return ego;

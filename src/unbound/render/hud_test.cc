@@ -102,5 +102,39 @@ TEST(GrenadePipFillsTest, ProtectorHalfwayThroughItsFiftySecondReloadShowsFiftyP
     EXPECT_FLOAT_EQ(fills[4], 0.0f);
 }
 
+// PLAN-arm-alternatives: the arm-weapon (railgun) and grapple pouches read through the same
+// armCapacity/armReloadNs indirection as the protector above -- a Light's 3-shot pouch, 1/3
+// ready, 15s into the 30s k_railgun_reload_ns refill -> pip 1 at 1 - 15/30 = 0.5.
+TEST(GrenadePipFillsTest,
+     ArmWeaponOneReadyFifteenSecondsIntoTheThirtySecondReloadShowsHalfOnPipOne) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.arm_item = ArmItem::k_weapon;
+    state.grenades_ready = 1;
+    state.grenade_reload_remaining_ns =
+        (armReloadNs(ArmItem::k_weapon).numerical_value_in(ns) / 2) * ns;
+
+    std::array<float, 5> const fills = grenadePipFills(state);
+    EXPECT_FLOAT_EQ(fills[0], 1.0f);
+    EXPECT_NEAR(fills[1], 0.5f, 1e-6f);
+    EXPECT_FLOAT_EQ(fills[2], 0.0f);
+    EXPECT_FLOAT_EQ(fills[3], 0.0f);
+    EXPECT_FLOAT_EQ(fills[4], 0.0f);
+}
+
+// The grapple's own pouch shares the same 3/4/5-shot ladder and 30s reload as the arm weapon
+// (both read grenadeCountForSuit/k_grapple_reload_ns through the same indirection) -- a full
+// Heavy pouch (5) fills every meaningful pip.
+TEST(GrenadePipFillsTest, GrappleFullHeavyPouchFillsAllFivePips) {
+    PlayerState state;
+    state.suit_type = SuitType::k_heavy;
+    state.arm_item = ArmItem::k_grapple;
+    state.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
+    ASSERT_EQ(grenadeCountForSuit(SuitType::k_heavy), 5);
+
+    std::array<float, 5> const fills = grenadePipFills(state);
+    for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
+}
+
 }  // namespace
 }  // namespace unbound

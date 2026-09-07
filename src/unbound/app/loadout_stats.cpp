@@ -65,11 +65,20 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
         stats.dps_estimate[i] = dpsEstimate(spec);
     }
     stats.grenade_count = armCapacity(loadout.suit, loadout.arm_item);
-    stats.grenade_line = loadout.arm_item == ArmItem::k_protector_turret
-                             ? std::to_string(stats.grenade_count) + " x Protector turret"
-                             : std::to_string(stats.grenade_count) + " x " +
-                                   capitalized(grenadeChassisToken(loadout.grenade.chassis)) + " " +
-                                   capitalized(grenadePayloadToken(loadout.grenade.payload));
+    WeaponType const arm_weapon = loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    if (loadout.arm_item == ArmItem::k_protector_turret) {
+        stats.grenade_line = std::to_string(stats.grenade_count) + " x Protector turret";
+    } else if (loadout.arm_item == ArmItem::k_weapon && arm_weapon == WeaponType::k_railgun) {
+        stats.grenade_line = std::to_string(stats.grenade_count) + " shots \xC2\xB7 Railgun";
+    } else if (loadout.arm_item == ArmItem::k_weapon) {
+        stats.grenade_line = "Arm: " + std::string(weaponSpec(arm_weapon).name);
+    } else if (loadout.arm_item == ArmItem::k_grapple) {
+        stats.grenade_line = std::to_string(stats.grenade_count) + " x Grapple";
+    } else {
+        stats.grenade_line = std::to_string(stats.grenade_count) + " x " +
+                             capitalized(grenadeChassisToken(loadout.grenade.chassis)) + " " +
+                             capitalized(grenadePayloadToken(loadout.grenade.payload));
+    }
     return stats;
 }
 

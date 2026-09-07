@@ -1354,8 +1354,8 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
 // --- setAgentWeapons (PLAN-tutorial-map's weapon grants) -----------------
 
 std::array<WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {
-    WeaponType::k_melee, WeaponType::k_ball_launcher, WeaponType::k_chaingun_s, WeaponType::k_none,
-    WeaponType::k_none};
+    WeaponType::k_melee, WeaponType::k_ball_launcher, WeaponType::k_chaingun_s,
+    WeaponType::k_none,  WeaponType::k_none,          WeaponType::k_none};
 
 TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEverythingElse) {
     GameServer server(makeFlatMap(), Slice{}, 16);

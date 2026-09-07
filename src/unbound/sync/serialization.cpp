@@ -179,6 +179,15 @@ NanosecondI64 checkedNonNegativeNanos(Reader& r) {
     return fromNanos(raw);
 }
 
+// PlayerState::grapple_remaining_ns (PLAN-arm-alternatives) is counted down by step() and never
+// negative on any legitimately produced state -- reject a forged/corrupt negative value here,
+// same spirit as checkedNonNegativeNanos above.
+NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
+    std::int64_t const raw = r.i64();
+    if (raw < 0) throw std::runtime_error("deserialize: bad grapple_remaining_ns");
+    return fromNanos(raw);
+}
+
 // PlayerState::view_pitch mirrors PlayerInputState::view_pitch's own CLAMPED convention
 // (core/angle.hpp) -- a forged/corrupt value outside the clamp bound is rejected here, same
 // spirit as the checked* enum readers above.
@@ -354,6 +363,8 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, p.grenades_ready);
     putNanos(b, p.grenade_reload_remaining_ns);
     putBool(b, p.throw_requested_this_tick);
+    putPoint(b, p.grapple_anchor);
+    putNanos(b, p.grapple_remaining_ns);
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
@@ -400,6 +411,8 @@ PlayerState getPlayer(Reader& r) {
     p.grenades_ready = r.u8();
     p.grenade_reload_remaining_ns = getNanos(r);
     p.throw_requested_this_tick = r.boolean();
+    p.grapple_anchor = getPoint(r);
+    p.grapple_remaining_ns = checkedGrappleRemainingNs(r);
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();

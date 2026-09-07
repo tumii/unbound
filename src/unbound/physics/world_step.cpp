@@ -1,16 +1,20 @@
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 
+#include "src/unbound/physics/arm_pose.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
@@ -23,6 +27,16 @@ namespace {
 // applied on its spawn tick; this is purely how long the *visual* keeps
 // being published for the render thread to fade it out smoothly).
 constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
+
+// State<->math boundary conversions for the grapple cast below -- same local per-TU copy
+// convention as projectile.cpp/physics_world.cpp/grapple.cpp's own.
+Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
+
+Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
+    return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm))) * mm,
+            static_cast<std::int64_t>(std::llround(v.y.numerical_value_in(mm))) * mm,
+            static_cast<std::int64_t>(std::llround(v.z.numerical_value_in(mm))) * mm};
+}
 
 // Runtime SuitType -> the right monomorphic step<Suit>/spawnFiredProjectile
 // instantiation. Value dispatch (no vtable), per the CRTP PhysicsEntity
@@ -226,6 +240,32 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                   thrown.position, thrown.velocity});
         }
         next.projectiles.push_back(thrown);
+    }
+
+    // The grapple's own cast (PLAN-arm-alternatives), beside the throw loop above: independent of
+    // it (agent.grapple_requested_this_tick, set by step() on an ArmItem::k_grapple launch, never
+    // agent.throw_requested_this_tick), no projectile, no event, no force -- just the anchor point
+    // and line-visible timer both renderers draw from. `origin` is the arm's own hand pose
+    // (physics/arm_pose.hpp's armPose) at a first approximation of the aim (the agent's own view
+    // angles), refined to the direction that actually passes through `aim_target` from that hand
+    // position -- the same "correct the muzzle offset" idea projectile.cpp's spawn path uses,
+    // falling back to the view-angle direction when the aim point is degenerate relative to the
+    // hand (within 1mm).
+    for (std::size_t i = 0; i < next.agents.size(); ++i) {
+        PlayerState& agent = next.agents[i];
+        if (!agent.grapple_requested_this_tick) continue;
+        PlayerInputState const& in =
+            i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
+        Vec3<double> const view_aim_dir = aimDirFromViewAngles(agent);
+        Vec3<Length> const origin = armPose(agent, view_aim_dir).hand;
+        Vec3<Length> const to_aim = toLengthVec(in.aim_target) - origin;
+        Vec3<double> const aim_dir =
+            magnitude(to_aim) < 1.0 * mm ? view_aim_dir : normalized(to_aim);
+        Vec3Point<ExactLength> const anchor =
+            grappleCast(toExactLengthPoint(origin), aim_dir, k_grapple_range_mm, solids,
+                        next.agents, agent.agent_id);
+        agent.grapple_anchor = anchor;
+        agent.grapple_remaining_ns = k_grapple_line_ns;
     }
 
     // The protector pass: every alive turret tracks and, on its own cooldown, fires at the

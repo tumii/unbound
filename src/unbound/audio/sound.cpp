@@ -56,6 +56,8 @@ ToneSpec fireTone(ProjectileKind kind) {
             return {160.0, 120, 0.30, 4, 0.25, 0.0};  // heavy artillery cough
         case ProjectileKind::k_test_ball:
             return {880.0, 55, 0.25, 2, 0.0, 0.0};  // neutral blip
+        case ProjectileKind::k_rail_slug:
+            return {1600.0, 120, 0.32, 2, 0.05, 0.10};  // sharp high crack, short tail
     }
     return {880.0, 55, 0.25, 2, 0.0, 0.0};
 }

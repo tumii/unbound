@@ -61,12 +61,12 @@ double speedKph(PlayerState const& snap) {
 float armFillFraction(PlayerState const& snap) {
     std::int64_t const arm_charge = toNanos(snap.arm_charge_ns);
     if (arm_charge > 0) {
-        std::int64_t const spinup = toNanos(k_arm_spinup_ns);
+        std::int64_t const spinup = toNanos(armSpinupNs(snap.arm_item));
         float const fraction =
             spinup > 0 ? static_cast<float>(arm_charge) / static_cast<float>(spinup) : 1.0f;
         return std::clamp(fraction, 0.0f, 1.0f);
     }
-    std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+    std::int64_t const cooldown = toNanos(armFireCooldownNs(snap.arm_item));
     std::int64_t const remaining = toNanos(snap.arm_cooldown_remaining);
     float const fraction =
         cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown) : 1.0f;

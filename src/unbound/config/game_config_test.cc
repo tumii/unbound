@@ -38,6 +38,7 @@ bool const k_g_loadout_test_choices_installed = [] {
         setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_arm_weapon", weapon_choices);
     }
     return true;
 }();

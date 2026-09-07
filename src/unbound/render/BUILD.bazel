@@ -1076,6 +1076,7 @@ cc_library(
         ":entity_visual_tuning",
         ":melee_trail",
         ":suit_render",
+        ":visuals",
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:jet_clearance",

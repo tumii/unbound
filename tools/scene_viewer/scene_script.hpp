@@ -120,13 +120,27 @@ struct SceneScript {
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     SceneMenu menu = SceneMenu::k_none;
-    /// `--weapons a,b,c[,d[,e]]`: `weaponConfigToken`s in `InventorySlot` order, the rest `k_none`,
-    /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
-    /// `validateLoadout(Loadout{suit, weapons})`. `nullopt` = the loadout's own weapons.
+    /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weaponConfigToken`s in
+    /// `InventorySlot` order (the sixth is the arm slot, PLAN-arm-alternatives), the rest
+    /// `k_none`, replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
+    /// `validateLoadout(Loadout{suit, weapons, GrenadeSpec{}, arm_item})`. `nullopt` = the
+    /// loadout's own weapons.
     std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
+    /// `--arm-item grenade|protector|weapon|grapple` (PLAN-arm-alternatives): replaces the
+    /// loadout's `arm_item` after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout`
+    /// then runs `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of
+    /// what `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no
+    /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
+    /// `ArmItem::k_grenade`, the loadout's own default arm.
+    ArmItem arm_item = ArmItem::k_grenade;
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
     /// default -- most scenes have no use for either).
     bool deployables = false;
+    /// `--box <mm>` (PLAN-arm-alternatives): scene_viewer.cpp seeds one 2m-cube map structure
+    /// directly ahead of the spawn (the agent's default +x facing, view_yaw 0, unless a scripted
+    /// `look` action turns it), this many mm out, resting on the ground -- an aim target for
+    /// e.g. the grapple's own scenes. `nullopt` (the default) seeds nothing.
+    std::optional<double> box_ahead_mm;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
