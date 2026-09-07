@@ -77,115 +77,6 @@ unconfirmed.
     reconnect after dropping out, and a rejoin after the host restarts all
     still succeed. A silent failure to join is the symptom to watch for.
 
-## AA. Default configs, wheel bindings, slot keys (PLAN-housekeep-config-files, merged 2026-09-03, not yet playtested)
-
-Settings: the shipped `configs/default.input.cfg`, no personal input config
-(rename yours away for steps 142–146). Any map, medium suit unless stated.
-
-142. **Wheel cycles weapons, not the camera** — SUPERSEDED by §AJ 190: since
-    PLAN-add-fov the wheel is unbound from weapons by default (bind it to see
-    this). Original: In play, third person: wheel
-    down cycles pistol → chaingun → disc_m and wraps; wheel up cycles back.
-    Correct: exactly one weapon change per notch and the camera distance does
-    not move. Wrong: two changes per notch, or the camera dollies as well.
-    Over-corrected: the wheel does nothing at all (notch consumed but no
-    weapon change).
-143. **In-game capture.** Escape → input tab → click `bind_weapon_next`
-    primary → roll the wheel down: the slot reads "Mouse Wheel Down". Backspace
-    on the slot clears it; back in play, wheel down now dollies the camera (2D:
-    zooms) and no longer changes weapons. Wrong: the slot stays in capture on a
-    wheel event, or reads "Mouse Wheel Up" for a downward roll.
-144. **Browser capture.** `./play --configure` → input tab → click any binding
-    slot → roll the wheel: the field shows "Mouse Wheel Up"/"Down"; save; after
-    a restart the game honours it. Wrong: the page scrolls instead, or the
-    field shows nothing.
-145. **Slot keys by loadout position.** Light suit: 1 equips pistol, 2 the
-    disc launcher, 3 and 4 do nothing (no weapon change, no error). Heavy:
-    1–4 equip shotgun/chaingun/disc_m/mortar. E still swings without changing
-    the equipped slot. Wrong: 1 equips the melee blade, or 3 on a light suit
-    changes the slot.
-146. **Seeded default file.** With your personal `<name>.input.cfg` renamed
-    away, start once: the seeded `default.input.cfg` has 41 key lines
-    (`bind_up_jump = Up, Left Ctrl`, `bind_ski_down = Down, Space`, `bind_jump =`
-    and `bind_ski =` empty) and the log shows no unknown-key or bad-value
-    warning. Wrong: any warning, or fewer keys.
-
-## AB. Weapons balance and modular grenades (PLAN-weapons-balance, merged 2026-09-03 `2f36e21`, not yet playtested)
-
-Settings: default constants, `configs/default.loadouts.cfg` as shipped, one
-stationary Light bot where a target is needed.
-
-147. **Bullet yield.** Light with chaingun S vs. a stationary Light bot: a
-    continuous burst kills in ~2 s (was 13 s); pistol in ~10 s (was 50 s).
-    Wrong: bullets still tickle. Over-corrected: the chaingun out-duels a disc
-    at close range.
-148. **Radii.** Disc splash visibly reaches ~4.5 m; a mortar's ~9 m — an
-    indirect hit that missed by 4 m still hurts. Wrong: old radii; over-
-    corrected: you hurt yourself from further than feels fair.
-149. **Thumper.** Fires a grenade that explodes where it lands (no bounce),
-    hits like a grenade launcher, 2 s reload bar. Wrong: it bounces, or the
-    bar is the pistol's.
-150. **Loadout ladder.** Loadout screen (N): a medium row with sidearm/small/
-    medium combos; put a pistol in all three and spawn — three pistols on the
-    HUD, keys 1–3 switch between them. Choose `mine`/`kinetic`: throw one into
-    the air — it stops and hovers; walk into it — you are launched hard, damage
-    modest. Wrong: the third pistol is refused, or the mine drops.
-151. **Chassis.** Sticky: throw at a wall, it sticks and blows after 2 s;
-    impact: explodes on the wall at once; bouncy as before.
-152. **Pouch.** Throw three grenades as a Light in rapid succession
-    (hold-release ×3): the three pips empty left to right, then refill one at
-    a time, ~10 s each; while holding F the translucent cooking overlay fills
-    across the row. Wrong: a fourth throw, or all pips refilling at once.
-153. **Melee never throws.** E repeatedly: no grenade is ever thrown.
-154. **Live loadout.** Edit a row in the screen, Select, die, respawn: the new
-    loadout is in hand; no restart, no menu reload.
-
-## AC. HUD editor v2 — panel + bars, names and groups, a preview that draws (PLAN-hud-editor, merged 2026-09-04 `1bf5071`, not yet playtested)
-
-Settings: fresh `configs/` (so the new `default.hud.cfg` seeds) or delete your
-`.hud.cfg`; 3D backend, then 2D (X). Reference: §W 119's picture from before.
-
-155. **Split looks like the block.** Launch, spawn: shield/health/energy bars
-    sit bottom-left exactly where the old three rows were, labels
-    `Shield 500/500` etc. inside each bar at its top-left, a translucent dark
-    panel behind them with an 8 px margin. Wrong: bars shifted, labels above
-    the bars, no panel, the panel over the bars (line order broken).
-156. **Bars are independent.** In the in-game HUD tab set the health line's
-    `color=#FF4040` and `offset=24,-140`: only the health bar recolours and
-    moves; the panel and the others stay. Set the panel's `border=2`: a white
-    outline. `enabled=0` on the panel: bars stay, backdrop gone.
-157. **Vertical label.** The speed bar still shows its label above the bar
-    (`Speed 0 km/h`, growing as you move; full at 360 km/h). Wrong: label
-    inside the 28 px bar, cut off.
-158. **Preview draws.** Escape → HUD → Edit in browser: the four crosshair
-    lines are short strokes at the centre (not four boxes), labelled
-    `crosshair_left` etc.; the panel a dark box with three coloured bars,
-    labelled `status_box`, `shield`, `health`, `energy`. Add `type=circle
-    name=ring anchor=center offset=0,0 radius=30 border=2 color=#FFFFFF80
-    fill=#FF000030`: a translucent red disc with a half-transparent white
-    ring. Add `type=text name=hi anchor=top offset=0,40 text="hello" font=32
-    color=#00FF00`: green 32 px text top-centre, box sized to the text.
-    Wrong: placeholder boxes; alpha ignored; a line drawn from the box corner
-    instead of its `from`/`to`.
-159. **Selection both ways.** Click the shield bar in the preview: its row
-    (`hud_element_4`) gets an outline and scrolls into view; the bar is
-    outlined yellow, the other three `status` members faint yellow. Click
-    into the `hud_element_8` (weapons) text field: the weapons box becomes
-    the highlighted one. Click empty canvas: no highlight.
-160. **Group drag.** Drag the health bar 300 px right: panel, shield, health
-    and energy move together, all four `offset=` tokens change by the same
-    delta; the speed bar does not move. Save; in game (within a second) the
-    block sits 300 px further right with the panel still framing the bars.
-161. **Undo.** After two separate drags the button reads `undo drag (2)`;
-    click: the last drag's lines (all group members) revert to their exact
-    previous text and the preview snaps back; click again: `(0)`, disabled.
-    A mousedown without moving adds no entry. Reload: the stack is empty.
-162. **Errors still local.** Type `name=has space` into a row and Save: the
-    game logs the line's error, keeps the last good layout, the in-game tab
-    names the line; the browser preview skips that line (no crash). Fix it →
-    it comes back.
-163. **2D backend (X)**: steps 155–157.
-
 ## AD. Modelled thrusters (PLAN-jetpack-blast Phase B, merged 2026-09-04 `72bccec`; viewer-reviewed, not yet seen in game)
 
 Settings: 3D backend, any map, Heavy for the most thrusters (16 flames), then
@@ -624,7 +515,7 @@ Viewer evidence 2026-09-07 under `/tmp/unbound_sv/visual-fidelity3/` (regenerate
 291. **2D slice view.** `render_mode = 2d`, side view along x, ski toward the edge: a vertical yellow line with 1 m ticks fades in at the crossing; you stop at it. Bird's-eye/map select shows the yellow rectangle. (Not viewer-checkable.)
 292. **Spectator.** Spectate a bot near the edge: the grid fades relative to the followed bot, not the camera.
 293. **Jetting high at an edge.** Jet 50+ m up next to a boundary: does the wall top fade out against the sky or stay a bright column? (The viewer's agent never gained altitude.)
-294. **3D side view ego** — STILL BROKEN 2026-09-07 (developer); second fix in flight. Was: `render_mode = 3d`, X for the side view: your own model's weapon parts, arm and thrusters follow your aim and animate (throw, jet). Wrong: frozen at the slice direction.
+294. **3D side view ego** — second fix 2026-09-07 (the wire angles were the frozen slice direction; the ego's parts/arm/thrusters now aim at the mouse's world point like the 2D backend): RE-TEST. Was: `render_mode = 3d`, X for the side view: your own model's weapon parts, arm and thrusters follow your aim and animate (throw, jet). Wrong: frozen at the slice direction.
 
 ## BA. Deployables — ground mines and the protector turret (PLAN-deployables, merged 2026-09-07 `f440adf`; viewer: shapes, scale, HUD rows and the unburied turret confirmed; not yet playtested)
 
