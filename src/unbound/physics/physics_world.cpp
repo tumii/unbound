@@ -447,7 +447,16 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
     } else {
         next_charge = next_charge + dt;
     }
-    bool const launch = next_charge >= spinup && !held && !release_locked;
+    // PLAN-arm-alternatives fix round 1: `next_charge > 0` is required in addition to `>= spinup`
+    // -- for a positive spinup (grenade/protector) this changes nothing (charge is always > 0
+    // once it reaches a positive spinup), but for a ZERO spinup (the grapple's "fire on release,
+    // no spin-up") `0 >= 0` used to be trivially true on every tick charge was still 0, launching
+    // every tick `!held` held regardless of whether the arm was ever committed at all (k_weapon's
+    // `held` is permanently false, so this fired every single tick the moment the arm slot
+    // existed -- the whole grenade pouch launched itself with no input). Charge only ever becomes
+    // positive via a genuine held tick (the commit branch above), so this now requires the same
+    // held-then-released edge the positive-spinup case already needed.
+    bool const launch = next_charge > 0 * ns && next_charge >= spinup && !held && !release_locked;
     if (launch) {
         next_charge = 0 * ns;
         next_cooldown = reload;

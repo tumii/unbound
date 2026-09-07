@@ -1047,7 +1047,7 @@ TEST(GameHostTest, InvalidLoadoutSpawnsSanitizedInstead) {
     Loadout invalid;
     invalid.suit = SuitType::k_light;
     invalid.weapons = {WeaponType::k_melee, WeaponType::k_shotgun, WeaponType::k_chaingun_s,
-                       WeaponType::k_none, WeaponType::k_mortar};
+                       WeaponType::k_none,  WeaponType::k_mortar,  WeaponType::k_none};
     ASSERT_FALSE(validateLoadout(invalid));
     Loadout const expected = sanitizeLoadout(invalid);
     ASSERT_TRUE(validateLoadout(expected));

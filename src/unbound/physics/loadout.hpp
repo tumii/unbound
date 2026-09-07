@@ -81,9 +81,11 @@ inline constexpr std::size_t k_inventory_slot_count = 6;
     return slotMeetsCapacity(weapon_category, inventory_category);
 }
 
-/// \brief A player's suit plus what sits in each of its five inventory slots
-///   (`WeaponType::k_none` = empty), plus the modular grenade the arm throws, plus what the arm
-///   currently holds (`arm_item`). The one source of truth for "what can this player fire" --
+/// \brief A player's suit plus what sits in each of its six inventory slots (the sixth,
+///   `InventorySlot::k_arm`, is occupied iff `arm_item == ArmItem::k_weapon` -- PLAN-arm-
+///   alternatives) (`WeaponType::k_none` = empty), plus the modular grenade the arm throws, plus
+///   what the arm currently holds (`arm_item`). The one source of truth for "what can this player
+///   fire" --
 ///   `PlayerState` carries a copy of `weapons`/`grenade`/`arm_item` (see `state.hpp`), the wire
 ///   carries it in `SpawnRequestData`, and the loadout screen is the only place a player edits
 ///   one. `grenade` defaults to `{k_bouncy, k_explosive}` -- today's plain grenade -- and

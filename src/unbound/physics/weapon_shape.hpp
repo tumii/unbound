@@ -38,8 +38,11 @@ enum class WeaponMount : std::uint8_t {
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
 ///   grenade launcher) every component strictly increases with size; the pistol is longer and
 ///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin"). The
-///   railgun (PLAN-arm-alternatives) is a plain 40/40/300mm cylinder envelope (draft "cylinder as
-///   mock").
+///   railgun (PLAN-arm-alternatives) is a plain 22/22/170mm cylinder envelope (draft "cylinder as
+///   mock") -- deliberately compact (smaller than every other weapon's own envelope): fix round 1
+///   (art-critic) shrinks it so the shoulder-mounted mock's first-person footprint clears the
+///   HUD's own top-right ping/fps corner text without touching the shared muzzle-offset
+///   constants (`k_shoulder_muzzle_left_mm`/`up_mm`) other weapons and `throwOrigin` depend on.
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
         case WeaponType::k_melee:
@@ -73,7 +76,7 @@ enum class WeaponMount : std::uint8_t {
         case WeaponType::k_mortar:
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
         case WeaponType::k_railgun:
-            return {40.0 * mm, 40.0 * mm, 300.0 * mm};
+            return {22.0 * mm, 22.0 * mm, 170.0 * mm};
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             break;
@@ -147,10 +150,19 @@ inline constexpr MilliMeterF64 k_hand_muzzle_down_mm = 260.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset ahead of the eye.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_forward_mm = 700.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset to the left of the eye (top-left of the
-///   first-person view; 26.6 degrees left of centre at the forward offset above).
+///   first-person view; 26.6 degrees left of centre at the forward offset above). Shared with
+///   `k_right_shoulder`'s own mirrored (right-of-eye) offset and with `throwOrigin`'s own
+///   constants (`k_throw_origin_right_mm`/`up_mm`, chosen to equal these) -- do not retune this
+///   in isolation: `MuzzleIsOutsideTheCapsuleForEverySuitEveryDefaultLoadoutWeaponAndEveryAim`
+///   (weapon_pose_test.cc) pins that this stays large enough to clear a heavy suit's capsule for
+///   every aim, and `ThrowOriginTest.MatchesTheFormulaAndIsTheMirrorOfTheShoulderMuzzle` pins the
+///   `throwOrigin` mirror. The right-shoulder mock's own on-screen footprint (not this offset) is
+///   what PLAN-arm-alternatives fix round 1 shrinks for the first-person HUD-corner overlap --
+///   see `weaponBoxHalfExtents(k_railgun)`.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_left_mm = 350.0 * mm;
 /// \brief `weaponPose`'s shoulder-mount muzzle offset above the eye (top-left of the first-person
-///   view; 16 degrees up at the forward offset above).
+///   view; 16 degrees up at the forward offset above). See `k_shoulder_muzzle_left_mm`'s own
+///   doc for why this is shared, load-bearing, and not the fix round 1 retuned in isolation.
 inline constexpr MilliMeterF64 k_shoulder_muzzle_up_mm = 200.0 * mm;
 
 /// \brief `throwOrigin`'s offset ahead of the eye -- mirrors the shoulder muzzle (draft: "throws
@@ -216,7 +228,7 @@ inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
 inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
     {WeaponPartShape::k_cylinder,
      {0.0 * mm, 0.0 * mm, 0.0 * mm},
-     {40.0 * mm, 40.0 * mm, 300.0 * mm}},
+     {22.0 * mm, 22.0 * mm, 170.0 * mm}},
 }};
 
 // Ring offsets (right, up) for each family's barrel angles, precomputed (CSV barrel counts;
