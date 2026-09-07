@@ -345,14 +345,17 @@ inline constexpr MilliMeterF64 k_arm_segment_radius_mm = 40.0 * mm;
 /// \brief Hand sphere radius as a multiple of the segment radius.
 inline constexpr double k_arm_hand_radius_scale = 1.4;
 
-/// \brief The idle/folded root's own sideways offset from the spine centreline, along the
-///   heading's `right` axis -- flat mm, not suit-scaled (the raised back stack's own lateral
-///   spacing, `k_back_mount_spacing_mm`, is not suit-scaled either). Round-1 art-critic finding:
-///   the root used to sit exactly where the raised back stack (weapon_pose.hpp's `k_back` mount)
-///   now stands, so the idle upper segment passed straight through it; every back-mounted
-///   weapon's lateral reach from the centreline is under 200mm (the widest, `disc_launcher_l` in
-///   the large slot, reaches 220mm), so this clears it with margin on every suit.
-inline constexpr MilliMeterF64 k_arm_root_side_offset_mm = 400.0 * mm;
+/// \brief The root joint's drawn sphere radius, as a multiple of the segment radius
+///   (`k_arm_segment_radius_mm`) -- 2026-09-07 developer playtest: "origin between the shoulder
+///   thrusters" moved the root down onto the capsule surface (see `armPose`'s own root formula),
+///   right where the idle fold's first segment now runs close beside the raised back-mounted
+///   weapon stack (`k_back_mount_offset_extra_mm`); a plain elbow-sized joint (scale 1) reads as
+///   embedded in the capsule there. Larger than the elbow joint (which stays at scale 1, i.e.
+///   `k_arm_segment_radius_mm` itself) so the first segment's drawn start sits proud of the
+///   capsule surface -- both render backends trim the first cylinder's drawn start to this
+///   sphere's own surface (`k_arm_pose_test.cc` does not pin this: it is a render-only stand-off,
+///   `armPose` itself still returns the untrimmed `root` point).
+inline constexpr double k_arm_root_joint_radius_scale = 1.75;
 
 /// \brief `armPose`'s own clearance above the feet and below the head for both `hand` and
 ///   `elbow` (round-2 art-critic finding: the windup/return swing put the forearm's hand below
@@ -368,23 +371,30 @@ inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 ///   below the root, never coincident with it (`armPose`'s two-link IK needs a nonzero hand-root
 ///   distance to pick a bend plane).
 inline constexpr Vec3<double> k_arm_hand_idle_fraction{0.05, -0.15, -0.05};
-/// \brief Hand keyframe fully wound up. Round-3 developer correction: the throw winds up and
-///   releases OVER THE SHOULDER, never out to the side -- almost no sideways (right) component.
-///   `armPose`'s own `k_throw` phase lerps the hand straight from this keyframe to
-///   `throwOrigin` (mostly forward and a little up, from the root -- see `throwOrigin`'s own
-///   doc), with a FIXED elbow hint (`k_arm_elbow_hint`, unlike windup/return, which blend); this
-///   keyframe's own direction (forward-leaning, moderate up, almost no sideways) is chosen close
-///   to `throwOrigin`'s so the hand-root vector barely changes direction across the whole throw
-///   swing, keeping the fixed-hint elbow bend's own lateral reach small throughout the swing
-///   instead of just at its two endpoints.
-inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.05, 0.80, 0.30};
+/// \brief Hand keyframe at the end of windup, held (down and slightly right of root, the forearm
+///   "cocked" beneath the raised first segment). Round-4 developer correction (2026-09-07
+///   playtest): "the second segment rotates first down" during windup, before the throw phase's
+///   own half circle carries it up and over -- so this keyframe sits BELOW the root rather than
+///   above it (round-3's `{0.05, 0.80, 0.30}` reach). `armPose`'s `k_throw` phase starts its
+///   Bezier arc here (continuous with windup's own end pose) and ends at `throwOrigin`, passing
+///   through `k_arm_throw_arc_apex_fraction`.
+inline constexpr Vec3<double> k_arm_hand_windup_fraction{0.05, -0.20, -0.65};
+/// \brief The `k_throw` phase's own Bezier control point (body frame, in units of the segment
+///   length, relative to the root): the apex the "half circle" swings the forearm through on its
+///   way from the cocked-down windup pose (`k_arm_hand_windup_fraction`) up and OVER THE RIGHT
+///   SHOULDER to `throwOrigin` (the release point, "the top point"). Up and to the right of both
+///   endpoints so the quadratic blend (`armPose`'s own `k_throw` case) bulges the swing upward
+///   over the shoulder rather than cutting a straight line between them.
+inline constexpr Vec3<double> k_arm_throw_arc_apex_fraction{0.05, 0.30, 1.05};
 
 /// \brief Elbow bend direction hint in the body frame (normalised by `armPose`) for the windup/
-///   throw/return phases. Round-3 developer correction: over the shoulder, not out to the side --
-///   almost no sideways (right) component, matching `k_arm_hand_windup_fraction`'s own
-///   forward-leaning direction (see that constant's own doc for why the fixed-hint throw phase
-///   needs this alignment) so the bend and the hand target agree on which way the limb winds.
-inline constexpr Vec3<double> k_arm_elbow_hint{0.05, 1.50, 0.30};
+///   throw/return phases. Round-4 developer correction (2026-09-07 playtest): "the first joint
+///   tilts up, slightly to the right (over the right shoulder)" -- dominant up component, a
+///   secondary right component, forward only enough to keep the bend plane well-defined; held
+///   fixed through the whole `k_throw` phase (unlike windup/return, which blend toward/from
+///   `k_arm_elbow_hint_idle`) so the upper arm stays raised while the forearm alone sweeps the
+///   throw's own half circle (`k_arm_throw_arc_apex_fraction`).
+inline constexpr Vec3<double> k_arm_elbow_hint{0.05, 0.25, 0.95};
 /// \brief Elbow bend direction hint for the idle phase (and blended toward/from
 ///   `k_arm_elbow_hint` across the windup/return phases, continuously with the hand's own
 ///   blend). Round-3 developer correction: almost straight down along the back (the first
