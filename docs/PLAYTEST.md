@@ -529,3 +529,15 @@ Viewer evidence 2026-09-07 under `/tmp/unbound_sv/visual-fidelity3/` (regenerate
 302. **Networked.** Join a hosted session as a second client: the host's turret is visible with its barrel tracking your shots; its rounds and the mine blasts are audible and visible on the client.
 303. **2D slice view** (`render_mode = 2d`): the mine is a low box cross-section, the turret a 1 m box — acceptable.
 304. **At range.** From 40 m+: is the mine visible (it is a bright orange dash at 22 m — too visible for a trap?) and does the turret read as a turret or a lump (ISSUES "Deployables leftovers" (a)/(b))?
+
+## BB. Arm alternatives — railgun arm and the grapple dummy (PLAN-arm-alternatives, merged 2026-09-07 `9a70d34`; viewer: mount, pouch/HUD, grapple cord and endpoint confirmed; the rail shot's visibility is NOT confirmed — phase-2 fix in flight)
+
+305. **Railgun equip.** Loadout: light, arm = Weapon, arm weapon = Railgun. Spawn on `testbed`: a cyan cylinder sits in the back stack right of the large slot. Press F: it swings up above the **right** shoulder (mirror of a mortar's top-left), the HUD arm row highlights "Railgun" with 3 pips. Correct: swap animation, key cap shows F.
+306. **Railgun fire.** Fire at a wall 100 m away: one pip empties and refills over 30 s; the row's overlay refills over 1.5 s. Whether you SEE the shot is the open item — say what you see (nothing / a dim smudge / a streak) until phase 2 lands.
+307. **Damage.** Hit a bot light: it should die on the fourth hit (≈ 250 each). Over-tuned if two kill it.
+308. **Pouch.** Three shots 1.5 s apart, then the fourth press does nothing until a pip returns.
+309. **Pistol in the arm slot.** F equips it above the right shoulder; the row shows a normal reload bar; unlimited ammo.
+310. **Grapple.** Loadout: arm = Grapple. Aim at a structure 20 m away, tap F: a bright pink line from the arm's hand to the structure face for 1 s, the arm throws and returns. Aim at a bot: the line ends on its body. Aim at open ground: the line runs 40 m into the air and ends there. Three shots, then 30 s per shot. Wrong: a cast while F is still held; a line that starts inside the torso.
+311. **Utility arm unchanged.** Throwing, placing and `bind_weapon_slot_arm` (bind it first) behave exactly as before; nothing launches on its own when you select or hold F with a weapon arm.
+312. **Networked.** Join a hosted session: the host's railgun streaks, right-shoulder cylinder and pink cords are visible on the client; the client's own shots reach the host.
+313. **2D slice view.** The railgun box and the grapple line show as a cylinder cross-section / a line where the slice crosses them.
