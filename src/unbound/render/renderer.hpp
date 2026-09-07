@@ -78,6 +78,17 @@ void followCamera(Camera* camera, double target_slice_coord, double target_world
 void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                 Slice const& slice, int window_width, int window_height);
 
+/// \brief Draws a vertical yellow (map.bounds_style) line with grid ticks at every crossing of
+///   `slice` with `effectivePlayBounds(map)`, faded by distance from the ego (or the camera's own
+///   centre when it has no body) the same way the 3D faces fade.
+/// \detail Up to two crossings (entry/exit); each independently faded and skipped once its alpha
+///   drops to/below 0.01. A tick is drawn at every multiple of `map.bounds_style.grid_spacing_mm`
+///   in world z within the window's visible z range, `k_bounds_2d_tick_mm` half-length. Call after
+///   `drawGround`, before structures.
+void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
+                      Slice const& slice, int window_width, int window_height, bool ego_has_body,
+                      double ego_x_mm, double ego_y_mm);
+
 /// \brief Draws each of `structures`'s intersection with the vertical slice plane as a filled,
 ///   outlined cross-section (2D is a horizontal cut, so this is all it can honestly show of a
 ///   structure), in `fill_color`/`outline_color` at `outline_thickness_px`.
@@ -207,7 +218,10 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 ///   crosshair -- see drawSpawnZonesBirdsEye. No ground sampling happens here any more -- the
 ///   caller builds `terrain` once, at construction (the same grid the HUD minimap and the
 ///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
-///   connection before the first snapshot) -- then only terrain/zones/pick draw, as before.
+///   connection before the first snapshot) -- then only terrain/zones/pick draw, as before. After
+///   the map extent's own border, strokes `effectivePlayBounds(map)` in `map.bounds_style.color`
+///   (full alpha, 1px) -- absent play_bounds draws exactly over the extent border. The overview
+///   camera still frames the map's own extent, not the (possibly inset) play area.
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       float mouse_x, float mouse_y,
