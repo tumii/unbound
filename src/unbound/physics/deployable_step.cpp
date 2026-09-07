@@ -98,6 +98,31 @@ YawTurn stepYawTowardTarget(double current_yaw_rad, double current_rate_rad_per_
     return {new_yaw, new_rate};
 }
 
+// The projectile a protector's own round becomes, fired from `center` toward the unit direction
+// `dir` -- shared by stepProtector's live-target branch and its burst-fire-at-the-last-hittable-
+// point branch, which build the identical round from two different `dir`/`rounds_fired` sources.
+ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const& center,
+                               Vec3<double> const& dir, WeaponSpec const& spec, TickPoint now) {
+    double const muzzle_mm = toMillimetersF64(k_protector_muzzle_mm);
+    ProjectileState fired;
+    fired.id = deployableProjectileId(turret.id, turret.rounds_fired);
+    fired.owner = turret.owner;
+    fired.owner_team = turret.team_id;
+    fired.spawn_timestamp = now;
+    fired.position = toExactPointMm(center.x + dir.x * muzzle_mm, center.y + dir.y * muzzle_mm,
+                                    center.z + dir.z * muzzle_mm);
+    fired.prev_position = fired.position;
+    Vec3<double> const velocity_mm_s = dir * spec.launch_speed_mm_per_second;
+    fired.velocity =
+        Vec3<ExactSpeed>{static_cast<Millimeters>(std::llround(velocity_mm_s.x)) * (mm / s),
+                         static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
+                         static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
+    fired.kind = ProjectileKind::k_chaingun_round;
+    fired.weapon = WeaponType::k_chaingun_s;
+    fired.damage_percent = spec.damage_percent;
+    return fired;
+}
+
 }  // namespace
 
 std::vector<StructurePrimitive> worldSolids(GameMap const& map,
@@ -388,6 +413,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
     }
 
     std::optional<ProjectileState> round;
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
     if (best_index != projectiles.size()) {
         ProjectileState const& target = projectiles[best_index];
         Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.position.x)),
@@ -397,7 +423,6 @@ ProtectorTick stepProtector(DeployableState const& turret,
             static_cast<double>(target.velocity.x.numerical_value_in(mm / s)),
             static_cast<double>(target.velocity.y.numerical_value_in(mm / s)),
             static_cast<double>(target.velocity.z.numerical_value_in(mm / s))};
-        WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
         Vec3<double> const dir =
             protectorAimDirection(center, target_pos, target_vel, spec.launch_speed_mm_per_second);
 
@@ -410,33 +435,24 @@ ProtectorTick stepProtector(DeployableState const& turret,
         next.aim_yaw_rate = static_cast<std::int32_t>(
             std::llround(angleUnitsPerSecondFromRadians(turn.rate_rad_per_s)));
         next.aim_pitch = pitchToQuantum(std::asin(std::clamp(dir.z, -1.0, 1.0)));
+        next.burst_remaining = k_protector_burst_shots_after_target_lost;
 
-        bool const aimed_at_target = std::abs(wrappedAngleDelta(turn.yaw_rad, desired_yaw)) <=
-                                     k_protector_fire_aim_tolerance_rad;
+        bool const aimed_at_target =
+            std::abs(wrappedAngleDelta(turn.yaw_rad, desired_yaw)) <= k_protector_fire_cone_rad;
         if (aimed_at_target && next.fire_cooldown_remaining_ns <= 0 * ns) {
-            double const muzzle_mm = toMillimetersF64(k_protector_muzzle_mm);
-            ProjectileState fired;
-            fired.id = deployableProjectileId(turret.id, turret.rounds_fired);
-            fired.owner = turret.owner;
-            fired.owner_team = turret.team_id;
-            fired.spawn_timestamp = now;
-            fired.position =
-                toExactPointMm(center.x + dir.x * muzzle_mm, center.y + dir.y * muzzle_mm,
-                               center.z + dir.z * muzzle_mm);
-            fired.prev_position = fired.position;
-            Vec3<double> const velocity_mm_s = dir * spec.launch_speed_mm_per_second;
-            fired.velocity = Vec3<ExactSpeed>{
-                static_cast<Millimeters>(std::llround(velocity_mm_s.x)) * (mm / s),
-                static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
-                static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
-            fired.kind = ProjectileKind::k_chaingun_round;
-            fired.weapon = WeaponType::k_chaingun_s;
-            fired.damage_percent = spec.damage_percent;
-            round = fired;
-
+            round = protectorRound(turret, center, dir, spec, now);
             next.rounds_fired = turret.rounds_fired + 1;
             next.fire_cooldown_remaining_ns = spec.fire_cooldown;
         }
+    } else if (turret.burst_remaining > 0 && next.fire_cooldown_remaining_ns <= 0 * ns) {
+        double const yaw_rad = yawFromQuantum(turret.aim_yaw);
+        double const pitch_rad = pitchFromQuantum(turret.aim_pitch);
+        Vec3<double> const dir{std::cos(pitch_rad) * std::cos(yaw_rad),
+                               std::cos(pitch_rad) * std::sin(yaw_rad), std::sin(pitch_rad)};
+        round = protectorRound(turret, center, dir, spec, now);
+        next.rounds_fired = turret.rounds_fired + 1;
+        next.fire_cooldown_remaining_ns = spec.fire_cooldown;
+        next.burst_remaining = static_cast<std::uint8_t>(turret.burst_remaining - 1);
     }
 
     return {next, round};
