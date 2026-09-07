@@ -749,6 +749,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":api",
+        ":bounds_grid_renderer",
         ":camera3d",
         ":disc_pose",
         ":entity_effects",
@@ -844,6 +845,43 @@ cc_library(
         ":terrain_vert",
         "//src/unbound/world",
         "//third_party/sdl3",
+    ],
+)
+
+# Play-area boundary grid fragment shader (PLAN-out-of-bounds-grid): a yellow 1m grid on each
+# vertical face, faded by distance from the fade focus, glowing near it. Reuses terrain.vert.
+glsl_shader(
+    name = "bounds_grid_frag",
+    spv = "shaders/bounds_grid.frag.spv",
+    visibility = ["//visibility:public"],
+)
+
+# Boundary-grid draw pass: uploads the four faces of insetBounds(effectivePlayBounds(map)) once,
+# owns a translucent pipeline (terrain vertex layout, depth test on/write off, straight-alpha
+# blend), drawn after every opaque pass.
+cc_library(
+    name = "bounds_grid_renderer",
+    srcs = ["bounds_grid_renderer.cpp"],
+    hdrs = ["bounds_grid_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bounds_grid_frag",
+        ":bounds_grid_mesh",
+        ":bounds_grid_tuning",
+        ":terrain_mesh",
+        ":terrain_vert",
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "bounds_grid_renderer_test",
+    srcs = ["bounds_grid_renderer_test.cc"],
+    deps = [
+        ":bounds_grid_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
