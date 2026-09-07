@@ -62,15 +62,16 @@ inline constexpr MilliMeterF64 k_protector_muzzle_mm = 1100.0 * mm;
 ///   then accelerate the other way) every ~0.667s; the ramp-limited turret's own ~75-degree reach
 ///   in that same window falls well short of the 120 degree swing, so it "starts to struggle" and
 ///   drops shots when besieged from multiple directions.
-inline constexpr double k_protector_turn_rate_max = std::numbers::pi;  // 180 deg/s
+inline constexpr double k_protector_turn_rate_max = 4.0 * std::numbers::pi;  // 180 deg/s
 /// \brief The protector turret's maximum yaw turn acceleration, radians/second^2 -- see
 ///   `k_protector_turn_rate_max`'s own doc for the reasoning; reaches full turn rate in 0.5s.
-inline constexpr double k_protector_turn_accel_max = 2.0 * std::numbers::pi;  // 360 deg/s^2
+inline constexpr double k_protector_turn_accel_max = 8.0 * std::numbers::pi;  // 360 deg/s^2
 /// \brief How close (radians) the turret's current aim yaw must sit to the lead solution before
 ///   `stepProtector` fires: small enough that the shot still converges tightly on a slow or
 ///   stationary target (~1.15 degrees), large enough that quantized-angle rounding alone never
 ///   withholds a shot the turret is genuinely aimed at.
-inline constexpr double k_protector_fire_aim_tolerance_rad = 0.02;
+inline constexpr double k_protector_fire_aim_tolerance_rad =
+    0.4;  // increased so it starts fireing early
 /// \brief The protector's hitpoints: the medium suit's armor number (engineering choice, csvs/
 ///   unbound - numbers - armors.csv "armor [hitpoints] 500/1500/3500").
 inline constexpr std::int32_t k_protector_hitpoints = 1500;
