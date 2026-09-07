@@ -57,6 +57,7 @@ render:backend_2d -> core
 render:backend_2d -> overview
 render:backend_2d -> physics
 render:backend_2d -> render:api
+render:backend_2d -> render:bounds_grid_tuning
 # PLAN-visual-fidelity-weapons-arm: the 2D arm reuses the 3D addArm's own darken constant
 # (k_arm_darken_scale) instead of duplicating the literal.
 render:backend_2d -> render:entity_visual_tuning
@@ -105,12 +106,17 @@ render:backend_3d -> render:visuals
 render:backend_3d -> ui
 render:backend_3d -> world
 
+render:bounds_grid_mesh -> render:terrain_mesh
+render:bounds_grid_mesh -> world
+
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
 
 # :common is the umbrella re-export (Design section); its "edges" are just
 # its own member list, kept here so --check doesn't flag them.
 render:common -> render:api
+render:common -> render:bounds_grid_mesh
+render:common -> render:bounds_grid_tuning
 render:common -> render:disc_pose
 render:common -> render:entity_visual_tuning
 render:common -> render:hud
