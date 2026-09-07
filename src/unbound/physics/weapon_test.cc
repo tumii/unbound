@@ -221,5 +221,90 @@ TEST(WeaponFitsSlotTest, NoneFitsExactlyTheSlotsTheSuitHas) {
     }
 }
 
+// --- PLAN-arm-alternatives: the railgun (arm_only) and the arm slot's own capacity table -------
+
+TEST(WeaponFitsSlotTest, RailgunFitsOnlyTheArmSlotOnEverySuit) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        EXPECT_TRUE(weaponFitsSlot(WeaponType::k_railgun, suit, InventorySlot::k_arm))
+            << static_cast<int>(suit);
+        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_railgun, suit, InventorySlot::k_sidearm))
+            << static_cast<int>(suit);
+        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_railgun, suit, InventorySlot::k_small))
+            << static_cast<int>(suit);
+        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_railgun, suit, InventorySlot::k_medium))
+            << static_cast<int>(suit);
+        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_railgun, suit, InventorySlot::k_large))
+            << static_cast<int>(suit);
+        EXPECT_FALSE(weaponFitsSlot(WeaponType::k_railgun, suit, InventorySlot::k_melee))
+            << static_cast<int>(suit);
+    }
+}
+
+TEST(WeaponFitsSlotTest, RailgunRowIsMarkedArmOnly) {
+    EXPECT_TRUE(weaponSpec(WeaponType::k_railgun).arm_only);
+}
+
+// The arm slot's own capacity is small -- a chaingun S (small category) fits it, a chaingun M
+// (medium) does not, and melee never fits any slot but its own.
+TEST(WeaponFitsSlotTest, ArmSlotAcceptsSidearmAndSmallCategoryWeaponsNotMediumOrMelee) {
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_pistol, SuitType::k_light, InventorySlot::k_arm));
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_chaingun_s, SuitType::k_light, InventorySlot::k_arm));
+    EXPECT_FALSE(weaponFitsSlot(WeaponType::k_chaingun_m, SuitType::k_light, InventorySlot::k_arm));
+    EXPECT_FALSE(weaponFitsSlot(WeaponType::k_melee, SuitType::k_light, InventorySlot::k_arm));
+}
+
+// --- PLAN-arm-alternatives: armSpinupNs/armFireCooldownNs/armUsesThrowKey/armCapacity/
+// armReloadNs, across all four ArmItem values. ---
+
+TEST(ArmSpinupNsTest, GrenadeAndProtectorSpinUpTheSharedArmSpinup) {
+    EXPECT_EQ(armSpinupNs(ArmItem::k_grenade), k_arm_spinup_ns);
+    EXPECT_EQ(armSpinupNs(ArmItem::k_protector_turret), k_arm_spinup_ns);
+}
+
+TEST(ArmSpinupNsTest, GrappleAndWeaponHaveNoSpinup) {
+    EXPECT_EQ(armSpinupNs(ArmItem::k_grapple), 0 * ns);
+    EXPECT_EQ(armSpinupNs(ArmItem::k_weapon), 0 * ns);
+}
+
+TEST(ArmFireCooldownNsTest, GrenadeAndProtectorShareTheArmThrowsOwnFireCooldown) {
+    NanosecondI64 const throw_cooldown = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_grenade), throw_cooldown);
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_protector_turret), throw_cooldown);
+}
+
+TEST(ArmFireCooldownNsTest, GrappleUsesItsOwnDedicatedFireCooldown) {
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_grapple), k_grapple_fire_cooldown_ns);
+    // Distinct from the grenade/protector throw cooldown -- a real per-item value, not an alias.
+    EXPECT_NE(armFireCooldownNs(ArmItem::k_grapple),
+              weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+}
+
+TEST(ArmFireCooldownNsTest, WeaponIsZero) {
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_weapon), 0 * ns);
+}
+
+TEST(ArmUsesThrowKeyTest, FalseOnlyForWeaponTrueForEveryOtherItem) {
+    EXPECT_FALSE(armUsesThrowKey(ArmItem::k_weapon));
+    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_grenade));
+    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_protector_turret));
+    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_grapple));
+}
+
+TEST(ArmCapacityTest, WeaponAndGrappleShareTheGrenadePouchSizeLadder) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_weapon), grenadeCountForSuit(suit))
+            << static_cast<int>(suit);
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_grapple), grenadeCountForSuit(suit))
+            << static_cast<int>(suit);
+    }
+}
+
+TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedThirtySecondReload) {
+    EXPECT_EQ(armReloadNs(ArmItem::k_weapon), k_railgun_reload_ns);
+    EXPECT_EQ(armReloadNs(ArmItem::k_grapple), k_grapple_reload_ns);
+    // Distinct from the grenade's own (much shorter) reload -- a real per-item value.
+    EXPECT_NE(armReloadNs(ArmItem::k_weapon), armReloadNs(ArmItem::k_grenade));
+}
+
 }  // namespace
 }  // namespace unbound

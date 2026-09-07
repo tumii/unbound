@@ -687,6 +687,97 @@ TEST(ResolveWallImpactTest, TwoArgOverloadMatchesThreeArgWithTheDefaultBounceFra
     }
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-arm-alternatives, fix round 1: the stepArm launch-edge fix (a zero-spinup item, k_weapon
+// or k_grapple, must never launch on a tick it was never held) and the grapple's cast end to end
+// through stepWorld (sanity coverage for the coder's own steps -- the tester's contract covers
+// the exhaustive cases).
+// ---------------------------------------------------------------------------
+
+TEST(StepWorldArmWeaponTest, NoInputNeverThrowsOrGrapplesAndThePouchStaysFull) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.arm_item = ArmItem::k_weapon;
+    agent.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_weapon);
+    std::uint8_t const initial_ready = agent.grenades_ready;
+    world.agents.push_back(agent);
+
+    WorldInput const idle_input;
+    WorldState w = world;
+    for (int i = 0; i < 100; ++i) {
+        w = stepWorld(w, idle_input, map);
+        ASSERT_FALSE(w.agents[0].throw_requested_this_tick) << "tick " << i;
+        ASSERT_FALSE(w.agents[0].grapple_requested_this_tick) << "tick " << i;
+    }
+    EXPECT_EQ(w.agents[0].grenades_ready, initial_ready);
+}
+
+TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.arm_item = ArmItem::k_grapple;
+    agent.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
+    world.agents.push_back(agent);
+
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held};
+
+    WorldState const after_press = stepWorld(world, held_input, map);
+    EXPECT_FALSE(after_press.agents[0].grapple_requested_this_tick);
+    EXPECT_EQ(after_press.agents[0].grapple_remaining_ns, 0 * ns);
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released};
+    WorldState const after_release = stepWorld(after_press, released_input, map);
+
+    EXPECT_TRUE(after_release.agents[0].grapple_requested_this_tick);
+    EXPECT_EQ(after_release.agents[0].grapple_remaining_ns, k_grapple_line_ns);
+    // Open map, nothing in solids: a miss still lands the anchor well out along the aim (+x).
+    EXPECT_GT(after_release.agents[0].grapple_anchor.x, 30000.0 * mm);
+    EXPECT_EQ(after_release.agents[0].grenades_ready, agent.grenades_ready - 1);
+}
+
+TEST(StepWorldGrappleTest, HeldFiftyTicksLaunchesOnlyOnTheReleaseTick) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.arm_item = ArmItem::k_grapple;
+    agent.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_grapple);
+    world.agents.push_back(agent);
+
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held};
+
+    WorldState w = world;
+    for (int i = 0; i < 50; ++i) {
+        w = stepWorld(w, held_input, map);
+        ASSERT_FALSE(w.agents[0].grapple_requested_this_tick) << "tick " << i;
+    }
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released};
+    WorldState const after_release = stepWorld(w, released_input, map);
+    EXPECT_TRUE(after_release.agents[0].grapple_requested_this_tick);
+}
+
 // --- step(): play_bounds confines the body, projectiles are untouched -------
 // PLAN-out-of-bounds-grid: the extent clamp now reads effectivePlayBounds(map)
 // instead of the map's own width_m/depth_m directly.
@@ -2998,6 +3089,18 @@ TEST(StepArmTest, IdleNotHeldStaysIdle) {
     EXPECT_FALSE(t.launch);
 }
 
+// PLAN-arm-alternatives fix round 1: a zero spinup (the grapple's own "fire on release, no
+// spin-up") must NOT launch on every idle (never-held) tick just because charge (0) already
+// reads as ">= spinup" (0) -- launch also requires a genuinely POSITIVE charge, i.e. a real
+// held-then-released edge, per stepArm's own doc comment.
+TEST(StepArmTest, ZeroSpinupNeverLaunchesOnAnIdleTickWithNoCommittedCharge) {
+    ArmTick const t =
+        stepArm(0 * ns, 0 * ns, /*held=*/false, /*release_locked=*/false,
+                /*grenades_ready=*/3, /*spinup=*/0 * ns, 1'500'000'000 * ns, 10'000'000 * ns);
+    EXPECT_EQ(t.charge, 0 * ns);
+    EXPECT_FALSE(t.launch);
+}
+
 TEST(StepArmTest, IdleHeldCommitsTheCharge) {
     ArmTick const t =
         stepArm(0 * ns, 0 * ns, /*held=*/true, /*release_locked=*/false, /*grenades_ready=*/3,
@@ -4600,6 +4703,294 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndRoughlyDoublesKnockbac
         << "test setup: the explosive fixture must have knocked the target back";
     EXPECT_NEAR(kinetic.velocity_after_mm_s, explosive.velocity_after_mm_s * 2.0,
                 explosive.velocity_after_mm_s * 0.25);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-arm-alternatives: the arm slot as a sixth weapon slot (the railgun) and
+// as the grappling hook -- step()'s own doc deltas (physics_world.hpp).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+PlayerState makeRailgunnerAtOrigin() {
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_weapon;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    return state;
+}
+
+PlayerInputState railgunAimInput() {
+    PlayerInputState in;
+    in.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 0 * mm};
+    return in;
+}
+
+PlayerState makeGrapplerAtOrigin() {
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grapple;
+    return state;
+}
+
+}  // namespace
+
+TEST(ArmWeaponSlotTest, DesiredSlotFiveEquipsTheArmSlotAndStartsTheSwapAnimation) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeRailgunnerAtOrigin();
+    ASSERT_EQ(state.current_slot, 0);
+
+    PlayerInputState input = railgunAimInput();
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_arm));
+    EXPECT_EQ(state.slot_switch_ticks, k_slot_switch_ticks);
+}
+
+TEST(ArmWeaponSlotTest, FiringWithThreeShotsReadyConsumesOneAndSetsTheRailgunsOwnCooldown) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeRailgunnerAtOrigin();
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    ASSERT_EQ(state.grenades_ready, 3);  // PlayerState's own default pouch
+
+    PlayerInputState input = railgunAimInput();
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_TRUE(state.fire_requested_this_tick);
+    EXPECT_EQ(state.fired_weapon, WeaponType::k_railgun);
+    EXPECT_EQ(state.grenades_ready, 2);
+    EXPECT_EQ(state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_arm)],
+              weaponSpec(WeaponType::k_railgun).fire_cooldown);
+}
+
+TEST(ArmWeaponSlotTest, FiringWithAnEmptyPouchNeverFires) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeRailgunnerAtOrigin();
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.grenades_ready = 0;
+
+    PlayerInputState input = railgunAimInput();
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_FALSE(state.fire_requested_this_tick);
+    EXPECT_EQ(state.grenades_ready, 0);
+}
+
+// armUsesThrowKey(k_weapon) is false, so `throw_held` never drives stepArm at all while the arm is
+// a weapon slot -- arm_charge_ns must stay exactly 0 no matter how long the (would-be throw) key
+// is held.
+TEST(ArmWeaponSlotTest, ThrowHeldNeverChargesTheArmWhileItIsAWeaponSlot) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeRailgunnerAtOrigin();
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+
+    PlayerInputState input = railgunAimInput();
+    input.desired_slot = state.current_slot;
+    input.throw_held = true;
+    for (int t = 0; t < 60; ++t) {
+        state = step(state, input, map, LightSuit{});
+        ASSERT_EQ(state.arm_charge_ns, 0 * ns) << "tick " << t;
+    }
+    EXPECT_FALSE(state.throw_requested_this_tick);
+}
+
+TEST(ArmWeaponSlotTest, RefillGrantsOneRailgunPouchShotAfterKRailgunReloadNs) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeRailgunnerAtOrigin();
+    state.grenades_ready = 2;  // one shot missing out of Light's own 3
+
+    PlayerInputState const idle;  // the pouch refill rule runs regardless of the equipped slot
+    std::int64_t const ticks_per_reload =
+        k_railgun_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_per_reload + 4; ++t) {
+        state = step(state, idle, map, LightSuit{});
+    }
+
+    EXPECT_EQ(state.grenades_ready, 3);
+}
+
+// Release after a single held tick: armSpinupNs(k_grapple) is 0, so the very next tick (already
+// past "spin-up") launches on release -- consumes the pouch and sets the grapple's own 1.5s
+// cooldown (armFireCooldownNs(k_grapple)), never the grenade/protector arm-throw cooldown.
+TEST(ArmGrappleTest, ReleaseAfterOneHeldTickLaunchesConsumesThePouchAndSetsTheGrappleCooldown) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeGrapplerAtOrigin();
+    ASSERT_EQ(state.grenades_ready, 3);
+
+    PlayerInputState held = armInput();  // aim_target 10m ahead (StepArm section's own helper)
+    held.throw_held = true;
+    state = step(state, held, map, LightSuit{});
+    EXPECT_FALSE(state.grapple_requested_this_tick) << "still held -- must not launch yet";
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    state = step(state, released, map, LightSuit{});
+
+    EXPECT_TRUE(state.grapple_requested_this_tick);
+    EXPECT_EQ(state.grenades_ready, 2);
+    EXPECT_EQ(state.arm_cooldown_remaining, k_grapple_fire_cooldown_ns);
+}
+
+TEST(ArmGrappleTest, HoldingFiftyTicksNeverLaunchesUntilRelease) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeGrapplerAtOrigin();
+
+    PlayerInputState held = armInput();
+    held.throw_held = true;
+    for (int t = 0; t < 50; ++t) {
+        state = step(state, held, map, LightSuit{});
+        ASSERT_FALSE(state.grapple_requested_this_tick) << "tick " << t;
+    }
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    state = step(state, released, map, LightSuit{});
+    EXPECT_TRUE(state.grapple_requested_this_tick);
+}
+
+TEST(ArmGrappleTest, GrappleRemainingDecaysToZeroAndNeverBelow) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeGrapplerAtOrigin();
+    state.grapple_remaining_ns = k_grapple_line_ns;
+
+    PlayerInputState const idle;  // never touches the arm
+    std::int64_t const ticks_to_expire =
+        k_grapple_line_ns.numerical_value_in(ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_to_expire; ++t) {
+        ASSERT_GE(state.grapple_remaining_ns, 0 * ns) << "tick " << t;
+        state = step(state, idle, map, LightSuit{});
+    }
+    EXPECT_EQ(state.grapple_remaining_ns, 0 * ns);
+
+    state = step(state, idle, map, LightSuit{});  // one more tick past expiry
+    EXPECT_EQ(state.grapple_remaining_ns, 0 * ns) << "must floor at 0, never negative";
+}
+
+TEST(ArmGrappleTest, RefillGrantsOneGrapplePouchShotAfterKGrappleReloadNs) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeGrapplerAtOrigin();
+    state.grenades_ready = 2;
+
+    PlayerInputState const idle;
+    std::int64_t const ticks_per_reload =
+        k_grapple_reload_ns.numerical_value_in(ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_per_reload + 4; ++t) {
+        state = step(state, idle, map, LightSuit{});
+    }
+
+    EXPECT_EQ(state.grenades_ready, 3);
+}
+
+// stepWorld level: a grapple cast's own line duration (independent of hit/miss) and a railgun
+// fire's own event/muzzle/speed.
+TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDuration) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent = makeGrapplerAtOrigin();
+    agent.agent_id = 5;
+    world.agents = {agent};
+
+    PlayerInputState held = armInput();
+    held.throw_held = true;
+    WorldInput held_msg;
+    held_msg.agent_inputs = {held};
+    world = stepWorld(world, held_msg, map);
+    ASSERT_EQ(world.agents.front().grapple_remaining_ns, 0 * ns)
+        << "test setup: still held, must not have cast yet";
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_msg;
+    released_msg.agent_inputs = {released};
+    world = stepWorld(world, released_msg, map);
+
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_EQ(world.agents.front().grapple_remaining_ns, k_grapple_line_ns);
+}
+
+TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTheTablesOwnSpeed) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState agent = makeRailgunnerAtOrigin();
+    agent.agent_id = 3;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    world.agents = {agent};
+
+    PlayerInputState input = railgunAimInput();
+    input.desired_slot = agent.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+    WorldInput input_msg;
+    input_msg.agent_inputs = {input};
+
+    WorldStepEvents events;
+    world = stepWorld(world, input_msg, map, nullptr, &events);
+
+    ASSERT_EQ(events.fires.size(), 1u);
+    FireEvent const& fire = events.fires.front();
+    EXPECT_EQ(fire.kind, ProjectileKind::k_rail_slug);
+    EXPECT_EQ(fire.owner, agent.agent_id);
+
+    double const speed_mm_s =
+        magnitude(Vec3<double>{static_cast<double>(fire.velocity.x.numerical_value_in(mm / s)),
+                               static_cast<double>(fire.velocity.y.numerical_value_in(mm / s)),
+                               static_cast<double>(fire.velocity.z.numerical_value_in(mm / s))});
+    EXPECT_NEAR(speed_mm_s, weaponSpec(WeaponType::k_railgun).launch_speed_mm_per_second, 1.0);
+
+    // The right-shoulder mount sits ABOVE eye height (mirrors the shoulder mount's own "+up"
+    // offset) -- unlike the hand mount, which sits below it -- so the muzzle the slug left from
+    // must read higher than the firer's own eye.
+    double const fire_z_mm = static_cast<double>(toMillimeters(fire.position.z));
+    EXPECT_GT(fire_z_mm, eyeHeightMm(agent.suit_type).numerical_value_in(mm));
+}
+
+// Acceptance criteria: "a direct hit on a light removes ~= 250 hp (shield first)" -- decision 1's
+// own finisher-tier figure, checked as a documented band [240, 265] rather than the exact number
+// (which is itself derived from the kinetic term plus flat_hit_damage, both retunable).
+TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierDamage) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    PlayerState shooter = makeRailgunnerAtOrigin();
+    shooter.agent_id = 1;
+    shooter.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+
+    PlayerState target;
+    target.agent_id = 2;
+    target.suit_type = SuitType::k_light;
+    target.position = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 0 * mm};
+    target.prev_position = target.position;
+    world.agents = {shooter, target};
+
+    PlayerInputState input;
+    // Aim at chest height, not the target's own feet -- an aim_target exactly at ground level
+    // would let the (re-derived, straight-line) shot graze the flat terrain just short of the
+    // capsule instead of actually entering its body.
+    input.aim_target = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 900 * mm};
+    input.desired_slot = shooter.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+    WorldInput input_msg;
+    input_msg.agent_inputs = {input, PlayerInputState{}};
+
+    WorldStepEvents events;
+    world = stepWorld(world, input_msg, map, nullptr, &events);
+    // At 5000 m/s the slug crosses 20m in well under one 10ms tick's worth of travel distance, so
+    // the swept collision test should already catch it the very next tick or two.
+    for (int t = 0; t < 4 && events.damage.empty(); ++t) {
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+    }
+
+    ASSERT_FALSE(events.damage.empty()) << "the slug never registered a hit on the target";
+    std::int32_t const amount = events.damage.front().amount;
+    EXPECT_GE(amount, 240);
+    EXPECT_LE(amount, 265);
 }
 
 }  // namespace

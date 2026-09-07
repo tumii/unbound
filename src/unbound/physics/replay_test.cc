@@ -196,6 +196,77 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
     EXPECT_LT(toMillimeters(a.agents.front().position.z), 5000);
 }
 
+// PLAN-arm-alternatives: a railgun-armed agent (equipping and firing the arm slot on a duty cycle)
+// and a grapple-armed agent (throw held/released on a duty cycle) replay bit-for-bit identically,
+// including the fields the general signature()/appendAgent() above do not themselves fingerprint
+// (current_slot, grenades_ready, arm_item, grapple_anchor/grapple_remaining_ns).
+TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.slice = Slice{};
+
+    PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    railgunner.arm_item = ArmItem::k_weapon;
+    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+
+    PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, SuitType::k_light);
+    grappler.arm_item = ArmItem::k_grapple;
+
+    initial.agents = {railgunner, grappler};
+
+    int const ticks = 200;
+    std::vector<WorldInput> inputs;
+    inputs.reserve(ticks);
+    for (int t = 0; t < ticks; ++t) {
+        WorldInput wi;
+
+        PlayerInputState railgun_in;
+        railgun_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        railgun_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        railgun_in.fire_held = (t % 40) < 2;
+        railgun_in.fire_pressed = (t % 40) == 0;
+        railgun_in.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 5000 * mm};
+        wi.agent_inputs.push_back(railgun_in);
+
+        PlayerInputState grapple_in;
+        grapple_in.timestamp = railgun_in.timestamp;
+        grapple_in.throw_held = (t % 60) < 30;  // pressed then released periodically
+        grapple_in.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+        wi.agent_inputs.push_back(grapple_in);
+
+        inputs.push_back(std::move(wi));
+    }
+
+    auto const arm_signature = [](WorldState const& w) {
+        std::vector<std::int64_t> sig = signature(w);
+        for (PlayerState const& a : w.agents) {
+            sig.push_back(a.current_slot);
+            sig.push_back(a.grenades_ready);
+            sig.push_back(static_cast<std::int64_t>(a.arm_item));
+            sig.push_back(toMillimeters(a.grapple_anchor.x));
+            sig.push_back(toMillimeters(a.grapple_anchor.y));
+            sig.push_back(toMillimeters(a.grapple_anchor.z));
+            sig.push_back(toNanos(a.grapple_remaining_ns));
+        }
+        return sig;
+    };
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(arm_signature(a));
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(arm_signature(b), trajectory_a[t])
+            << "arm-alternatives replay diverged at tick " << t;
+    }
+}
+
 // PLAN-spawn-funnel: a held agent (spawn_hold_remaining_ns > 0) replays bit-for-bit exactly like
 // any other -- the freeze itself is deterministic sim state (folded into signature() above via
 // appendAgent), not an out-of-band special case. Spans the hold's own boundary and runs on well

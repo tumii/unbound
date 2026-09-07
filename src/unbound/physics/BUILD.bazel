@@ -313,6 +313,16 @@ cc_test(
 )
 
 cc_test(
+    name = "grapple_test",
+    srcs = ["grapple_test.cc"],
+    deps = [
+        ":sim",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "replay_test",
     srcs = ["replay_test.cc"],
     deps = [
