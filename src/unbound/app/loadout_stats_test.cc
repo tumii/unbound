@@ -78,5 +78,14 @@ TEST(LoadoutStatsTest, GrenadeLineReflectsANonDefaultChassisAndPayload) {
     EXPECT_EQ(stats.grenade_line, "5 x Mine Kinetic");
 }
 
+// PLAN-deployables acceptance criteria: the arm row names the protector turret, not a
+// chassis/payload pair, when arm_item selects it.
+TEST(LoadoutStatsTest, GrenadeLineNamesTheProtectorTurretWhenArmItemIsProtector) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.arm_item = ArmItem::k_protector_turret;
+    LoadoutStats const stats = loadoutStats(loadout);
+    EXPECT_EQ(stats.grenade_line, "1 x Protector turret");
+}
+
 }  // namespace
 }  // namespace unbound::app

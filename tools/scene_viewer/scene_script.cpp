@@ -182,6 +182,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.debug_overlay = true;
             continue;
         }
+        if (flag == "--deployables") {
+            script.deployables = true;
+            continue;
+        }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 

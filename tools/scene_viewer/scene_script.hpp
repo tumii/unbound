@@ -124,6 +124,9 @@ struct SceneScript {
     /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
     /// `validateLoadout(Loadout{suit, weapons})`. `nullopt` = the loadout's own weapons.
     std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
+    /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
+    /// default -- most scenes have no use for either).
+    bool deployables = false;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.

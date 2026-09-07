@@ -230,6 +230,222 @@ TEST(StepWorldTest, FutureAgentTimestampIsSlavedToTheWorldTick) {
     EXPECT_EQ(next.tick, world.tick + k_physics_tick_ns * ns);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-deployables: the arm's placement path end to end through stepWorld
+// (sanity coverage for the coder's own steps -- the tester's contract covers the exhaustive
+// cases).
+// ---------------------------------------------------------------------------
+
+// Runs `ticks` steps with the arm held (aimed 5m along +x, so any placement lands at the max
+// reach), then one final step with the arm released -- the tick stepArm actually launches on,
+// per its own doc (charge >= spinup && !held). Returns the world right after that release tick,
+// with its events.
+WorldState stepArmHeldThenReleased(WorldState const& start, GameMap const& map, int ticks,
+                                   WorldStepEvents* events_out) {
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held};
+
+    WorldState world = start;
+    for (int i = 0; i < ticks; ++i) {
+        world = stepWorld(world, held_input, map);
+    }
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released};
+    return stepWorld(world, released_input, map, nullptr, events_out);
+}
+
+TEST(StepWorldDeployablesTest, HeavyWithProtectorPlacesOneTurretAndCapReplacesOnASecondPlacement) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_heavy;
+    agent.arm_item = ArmItem::k_protector_turret;
+    agent.grenades_ready = armCapacity(SuitType::k_heavy, ArmItem::k_protector_turret);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldStepEvents events;
+    WorldState const after_first = stepArmHeldThenReleased(world, map, 60, &events);
+
+    ASSERT_EQ(after_first.deployables.size(), 1u);
+    EXPECT_EQ(after_first.deployables[0].kind, DeployableKind::k_protector_turret);
+    ASSERT_EQ(after_first.agents.size(), 1u);
+    EXPECT_EQ(after_first.agents[0].grenades_ready, 0);
+    EXPECT_EQ(after_first.next_deployable_id, world.next_deployable_id + 1);
+    std::uint64_t const first_id = after_first.deployables[0].id;
+
+    // Wait out the 50s (5000-tick) refill with the arm idle (a held charge never commits with an
+    // empty pouch -- stepArm's own commit gate), then place again: the first is destroyed (no
+    // explosion), a new one exists. One extra tick starts the countdown itself before it begins
+    // decrementing, so the grant lands on the 5001st tick.
+    WorldState refilled = after_first;
+    WorldInput const idle_input;
+    for (int i = 0; i < 5001 && refilled.agents[0].grenades_ready == 0; ++i) {
+        refilled = stepWorld(refilled, idle_input, map);
+    }
+    ASSERT_EQ(refilled.agents[0].grenades_ready, 1);
+
+    WorldStepEvents refill_events;
+    WorldState const after_refill = stepArmHeldThenReleased(refilled, map, 60, &refill_events);
+    ASSERT_EQ(after_refill.deployables.size(), 1u);
+    EXPECT_NE(after_refill.deployables[0].id, first_id);
+    bool found_cap_replace_event = false;
+    for (DeployableDestroyedEvent const& e : refill_events.deployable_destroyed) {
+        if (e.deployable_id == first_id) {
+            EXPECT_EQ(e.killer, agent.agent_id);
+            found_cap_replace_event = true;
+        }
+    }
+    EXPECT_TRUE(found_cap_replace_event);
+    EXPECT_TRUE(refill_events.explosions.empty());
+}
+
+TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOneGrenade) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.grenade.chassis = GrenadeChassis::k_ground_mine;
+    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldState const after = stepArmHeldThenReleased(world, map, 60, nullptr);
+
+    ASSERT_EQ(after.deployables.size(), 1u);
+    EXPECT_EQ(after.deployables[0].kind, DeployableKind::k_mine);
+    ASSERT_EQ(after.agents.size(), 1u);
+    EXPECT_EQ(after.agents[0].grenades_ready, grenadeCountForSuit(SuitType::k_light) - 1);
+}
+
+TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnExplosion) {
+    GameMap map = makeFlatTestMap();
+    map.play_bounds = PlayBoundsMm{-500.0, 500.0, -500.0, 500.0};  // a light's ground_mine
+                                                                   // reach (700mm) lands outside
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.grenade.chassis = GrenadeChassis::k_ground_mine;
+    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldStepEvents events;
+    WorldState const after = stepArmHeldThenReleased(world, map, 60, &events);
+
+    EXPECT_TRUE(after.deployables.empty());
+    EXPECT_TRUE(events.explosions.empty());
+    bool found_bounds_event = false;
+    for (DeployableDestroyedEvent const& e : events.deployable_destroyed) {
+        if (e.killer == 0) found_bounds_event = true;
+    }
+    EXPECT_TRUE(found_bounds_event);
+}
+
+TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    DeployableState turret;
+    turret.id = 5;
+    turret.owner = 1;
+    turret.team_id = 0;
+    turret.kind = DeployableKind::k_protector_turret;
+    turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
+    turret.hitpoints = k_protector_hitpoints;
+    turret.hitpoints_max = k_protector_hitpoints;
+    world.deployables.push_back(turret);
+    world.next_deployable_id = 6;
+
+    ProjectileState disc;
+    disc.id = 42;
+    disc.owner = 99;
+    disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
+    disc.kind = ProjectileKind::k_disc;
+    disc.motion = ProjectileMotion::k_free;
+    disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    disc.prev_position = disc.position;
+    world.projectiles.push_back(disc);
+
+    WorldStepEvents events;
+    WorldInput const input;
+    WorldState const next = stepWorld(world, input, map, nullptr, &events);
+
+    bool found_turret_fire = false;
+    for (FireEvent const& e : events.fires) {
+        if (e.owner == turret.owner && e.kind == ProjectileKind::k_chaingun_round) {
+            found_turret_fire = true;
+        }
+    }
+    EXPECT_TRUE(found_turret_fire);
+    bool found_round = false;
+    for (ProjectileState const& p : next.projectiles) {
+        if (p.kind == ProjectileKind::k_chaingun_round && p.owner == turret.owner) {
+            found_round = true;
+        }
+    }
+    EXPECT_TRUE(found_round);
+    ASSERT_EQ(next.deployables.size(), 1u);
+    EXPECT_GT(next.deployables[0].rounds_fired, 0u);
+}
+
+TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.grenade.chassis = GrenadeChassis::k_mine;
+    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
+    world.agents.push_back(agent);
+
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held};
+    for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released};
+    world = stepWorld(world, released_input, map);  // launches the thrown mine grenade
+
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    bool despawn_seen = false;
+    WorldInput const idle_input;
+    for (int i = 0; i < 200 && !despawn_seen; ++i) {
+        WorldStepEvents events;
+        world = stepWorld(world, idle_input, map, nullptr, &events);
+        for (DespawnEvent const& e : events.despawns) {
+            if (e.kind == ProjectileKind::k_grenade) despawn_seen = true;
+        }
+    }
+    EXPECT_TRUE(despawn_seen);
+    EXPECT_TRUE(world.projectiles.empty());
+    ASSERT_EQ(world.deployables.size(), 1u);
+    EXPECT_EQ(world.deployables[0].kind, DeployableKind::k_mine);
+    for (ProjectileState const& p : world.projectiles) {
+        EXPECT_NE(p.motion, ProjectileMotion::k_hover) << "no k_hover projectile should survive";
+    }
+}
+
 // The bug this guards against: summing speed deltas directly across
 // orthogonal velocity components can produce a resultant speed *larger*
 // than the incoming speed at intermediate impact angles -- i.e. landing
@@ -4163,6 +4379,89 @@ TEST(StepWorldDeployablesTest, FriendlyFireRuleAppliesWithNoOwnerSelfExemption) 
     EXPECT_LT(hitpoints_after_one_shot(1, 0, /*friendly_fire=*/false),
               100);  // team 0: always lands
     EXPECT_LT(hitpoints_after_one_shot(1, 2, /*friendly_fire=*/false), 100);  // different teams
+}
+
+// A mine driven to 0 hitpoints by ordinary direct-hit damage (a chaingun round, exactly like the
+// plain-box case above) explodes with the grenade yield: an ExplosionEvent flagged with the
+// deployable id space, splash damage on a nearby agent, and the mine itself pruned -- all within
+// the SAME tick the round lands.
+TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAgentsAndIsPruned) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+
+    DeployableState mine;
+    mine.id = 7;
+    mine.kind = DeployableKind::k_mine;
+    mine.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    world.deployables = {mine};
+    world.projectiles = {makeChainguRoundInto(mine, /*owner=*/42)};
+
+    // Off the round's own flight line (which runs along y = mine.center.y), so any damage it takes
+    // can only be the mine's splash, never a direct hit from the round itself.
+    PlayerState nearby;
+    nearby.agent_id = 1;
+    nearby.position = Vec3Point<ExactLength>{3000 * mm, 2000 * mm, 0 * mm};
+    nearby.prev_position = nearby.position;
+    world.agents = {nearby};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    ASSERT_EQ(events.explosions.size(), 1u);
+    EXPECT_EQ(events.explosions.front().kind, ProjectileKind::k_grenade);
+    EXPECT_EQ(events.explosions.front().projectile_id, deployableProjectileId(mine.id, 0));
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_LT(next.agents[0].shield + next.agents[0].armor, nearby.shield + nearby.armor)
+        << "the nearby agent must take splash damage from the mine's blast";
+
+    EXPECT_TRUE(next.deployables.empty()) << "the mine must be pruned the same tick it explodes";
+}
+
+// \detail: "Chain reactions (a mine's blast zeroing another mine) resolve within the tick" -- one
+// mine already at 0 hitpoints (as if just hit) sits 1m from a second, still-alive mine well within
+// blast range; both must explode in the SAME stepWorld call, exactly once each.
+TEST(StepWorldDeployablesTest, TwoMinesOneMeterApartChainReactInTheSameTick) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+
+    DeployableState mine_a;
+    mine_a.id = 1;
+    mine_a.kind = DeployableKind::k_mine;
+    mine_a.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    mine_a.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine_a.hitpoints = 0;  // already detonating this tick
+    mine_a.hitpoints_max = k_mine_hitpoints;
+
+    DeployableState mine_b;
+    mine_b.id = 2;
+    mine_b.kind = DeployableKind::k_mine;
+    mine_b.center = Vec3Point<ExactLength>{1000 * mm, 0 * mm, 1000 * mm};  // 1m away, well within R
+    mine_b.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine_b.hitpoints = k_mine_hitpoints;  // still alive, but inside mine_a's blast
+    mine_b.hitpoints_max = k_mine_hitpoints;
+
+    world.deployables = {mine_a, mine_b};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    EXPECT_TRUE(next.deployables.empty()) << "both mines must be pruned within the same tick";
+
+    std::uint64_t const expected_a = deployableProjectileId(mine_a.id, 0);
+    std::uint64_t const expected_b = deployableProjectileId(mine_b.id, 0);
+    int count_a = 0;
+    int count_b = 0;
+    for (ExplosionEvent const& e : events.explosions) {
+        if (e.projectile_id == expected_a) ++count_a;
+        if (e.projectile_id == expected_b) ++count_b;
+    }
+    EXPECT_EQ(count_a, 1) << "mine_a must explode exactly once";
+    EXPECT_EQ(count_b, 1) << "mine_b's chain-reaction explosion must fire exactly once";
+    EXPECT_EQ(events.explosions.size(), 2u);
 }
 
 // ---------------------------------------------------------------------------

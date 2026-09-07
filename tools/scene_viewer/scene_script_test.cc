@@ -148,6 +148,21 @@ TEST(ParseSceneArgsTest, DebugOverlayFlagEnablesIt) {
     EXPECT_TRUE(std::get<SceneScript>(result).debug_overlay);
 }
 
+// PLAN-deployables: --deployables seeds a protector + a mine near the agent; off by default (per
+// SceneScript's own default member initializer) since most scenes have no use for either.
+TEST(ParseSceneArgsTest, DeployablesDefaultsToFalse) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).deployables);
+}
+
+TEST(ParseSceneArgsTest, DeployablesFlagEnablesIt) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--deployables"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).deployables);
+}
+
 TEST(ParseSceneArgsTest, MissingOutIsAnError) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--suit", "light"});
     EXPECT_TRUE(std::holds_alternative<std::string>(result));

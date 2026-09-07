@@ -6,8 +6,10 @@
 #include <string_view>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 namespace unbound::app {
@@ -62,10 +64,12 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
         stats.weapon_names[i] = std::string(spec.name);
         stats.dps_estimate[i] = dpsEstimate(spec);
     }
-    stats.grenade_count = grenadeCountForSuit(loadout.suit);
-    stats.grenade_line = std::to_string(stats.grenade_count) + " x " +
-                         capitalized(grenadeChassisToken(loadout.grenade.chassis)) + " " +
-                         capitalized(grenadePayloadToken(loadout.grenade.payload));
+    stats.grenade_count = armCapacity(loadout.suit, loadout.arm_item);
+    stats.grenade_line = loadout.arm_item == ArmItem::k_protector_turret
+                             ? std::to_string(stats.grenade_count) + " x Protector turret"
+                             : std::to_string(stats.grenade_count) + " x " +
+                                   capitalized(grenadeChassisToken(loadout.grenade.chassis)) + " " +
+                                   capitalized(grenadePayloadToken(loadout.grenade.payload));
     return stats;
 }
 

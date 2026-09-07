@@ -432,11 +432,16 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallConservesMomentumAndSeparatesThe
 // parameter actually works per-pair: a chaingun round and a grenade
 // (different radius/mass/restitution) overlapping in the *same* vector
 // must each use their own properties, not one cached/shared value.
+// A grenade (has_explosion) is no longer a fit fixture for "two different projectiles bounce off
+// each other" -- PLAN-deployables' pair rule now detonates any small-vs-explosive hit instead of
+// bouncing it (see the dedicated Bullet*Explosive tests below). Uses a chaingun round against a
+// non-exploding TestBall instead, which still exercises the same "each element's own
+// radius/mass/restitution, not a shared value" contract this test is actually about.
 TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnPropertiesIndependently) {
     ChaingunRound const round;
-    GrenadeProjectile const grenade;
+    TestBall const ball;
     double const combined_radius =
-        asMm(round.collisionVolume().radius_mm + grenade.collisionVolume().radius_mm);
+        asMm(round.collisionVolume().radius_mm + ball.collisionVolume().radius_mm);
 
     std::vector<ProjectileState> projectiles(2);
     projectiles[0].kind = ProjectileKind::k_chaingun_round;
@@ -444,7 +449,7 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
         static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
-    projectiles[1].kind = ProjectileKind::k_grenade;
+    projectiles[1].kind = ProjectileKind::k_test_ball;
     projectiles[1].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[1].prev_position = projectiles[1].position;
@@ -460,14 +465,14 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
     // detected and resolved using each one's own (different) radius --
     // using either one's radius for both would still detect *some*
     // overlap here, so the real check is in the next assertion: the
-    // masses used must be each weapon's own (chaingun 1.0kg, grenade
-    // 1.2kg), not a single shared value, which the momentum split below
+    // masses used must be each weapon's own (chaingun 0.25kg, ball
+    // 5.0kg), not a single shared value, which the momentum split below
     // confirms.
     EXPECT_GE(projectiles[1].velocity.x - projectiles[0].velocity.x, -1.0 * mm / s);
-    // Lighter chaingun round (1.0kg) should come away with a larger
-    // *signed* velocity change than the heavier grenade (1.2kg) from the
+    // Lighter chaingun round (0.25kg) should come away with a larger
+    // *signed* velocity change than the heavier ball (5.0kg) from the
     // same impulse -- only true if each element's own mass was actually
-    // used. (Combined restitution here is min(0.0, 0.5) = 0.0, a fully
+    // used. (Combined restitution here is min(0.0, 0.9) = 0.0, a fully
     // inelastic collision, so both end up at the *same* final velocity
     // -- comparing post-collision speed *magnitude* against a shared
     // baseline would wrongly read as "equal" for both; the actual,
@@ -475,9 +480,72 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
     // signed velocity moved from where it started.)
     double const round_velocity_change = std::abs(
         static_cast<double>(projectiles[0].velocity.x.numerical_value_in(mm / s)) - 2000.0);
-    double const grenade_velocity_change = std::abs(
+    double const ball_velocity_change = std::abs(
         static_cast<double>(projectiles[1].velocity.x.numerical_value_in(mm / s)) - (-2000.0));
-    EXPECT_GT(round_velocity_change, grenade_velocity_change);
+    EXPECT_GT(round_velocity_change, ball_velocity_change);
+}
+
+// --- The bullet-detonates-explosive pair rule (PLAN-deployables) ---
+
+// A chaingun round (isSmall) sweeping through a grenade (has_explosion) detonates it: both
+// despawn, no velocity exchange -- the general "a bullet detonates an explosive projectile" rule,
+// not special-cased to the protector turret.
+TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughAnExplosiveDetonatesBoth) {
+    ChaingunRound const round;
+    GrenadeProjectile const grenade;
+    double const combined_radius =
+        asMm(round.collisionVolume().radius_mm + grenade.collisionVolume().radius_mm);
+
+    std::vector<ProjectileState> projectiles(2);
+    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[0].prev_position = projectiles[0].position;
+    projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    projectiles[1].kind = ProjectileKind::k_grenade;
+    projectiles[1].chassis = GrenadeChassis::k_bouncy;
+    projectiles[1].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[1].prev_position = projectiles[1].position;
+    projectiles[1].velocity = Vec3<ExactSpeed>{-2000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+
+    resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    EXPECT_TRUE(projectiles[1].should_despawn);
+}
+
+// A chaingun round sweeping through a non-exploding large (a TestBall) keeps today's bounce --
+// only an explosive kind is detonated by a bullet hit.
+TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargeStillDeflects) {
+    ChaingunRound const round;
+    TestBall const ball;
+    double const combined_radius =
+        asMm(round.collisionVolume().radius_mm + ball.collisionVolume().radius_mm);
+
+    std::vector<ProjectileState> projectiles(2);
+    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[0].prev_position = projectiles[0].position;
+    projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[1].prev_position = projectiles[1].position;
+    projectiles[1].velocity = Vec3<ExactSpeed>{-500 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+
+    resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
+
+    EXPECT_FALSE(projectiles[0].should_despawn);
+    EXPECT_FALSE(projectiles[1].should_despawn);
+    EXPECT_NE(projectiles[1].velocity.x, -500 * mm / s);
 }
 
 // Two small rounds (chaingun) on a head-on collision course pass straight
@@ -2355,39 +2423,12 @@ TEST(StepProjectileChassisTest, MineExplodesAtSixtySecondsAloneViaItsOwnLifetime
     EXPECT_TRUE(after.should_despawn);
 }
 
-// --- resolveProjectileCollisions: a settled mine detonates via proximity to
-// ANY agent (owner included, past the same owner grace every kind gets). ---
-
-TEST(ResolveProjectileCollisionsChassisTest,
-     SettledMineDetonatesWhenAnAgentEntersItsProximityRadius) {
-    LightSuit const suit;
-    MilliMeterF64 const mine_proximity_mm =
-        chassisProperties(GrenadeChassis::k_mine).proximity_radius_mm;
-    double const contact_distance =
-        asMm(suit.radiusMm() + GrenadeProjectile{}.collisionVolume().radius_mm);
-    double const proximity_distance = asMm(suit.radiusMm()) + asMm(mine_proximity_mm);
-    ASSERT_LT(contact_distance, proximity_distance);
-    double const placement_distance = (contact_distance + proximity_distance) / 2.0;
-
-    std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_grenade;
-    projectiles[0].chassis = GrenadeChassis::k_mine;
-    projectiles[0].motion = ProjectileMotion::k_hover;
-    projectiles[0].owner = 5;  // NOT the agent below -- no owner grace involved
-    projectiles[0].spawn_timestamp = tickFromNanos(0);
-    projectiles[0].position =
-        Vec3Point<ExactLength>{static_cast<Millimeters>(placement_distance) * mm, 0 * mm,
-                               static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
-    projectiles[0].prev_position = projectiles[0].position;
-
-    PlayerState ego;
-    ego.agent_id = 2;
-    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-
-    resolveEgoCollisions(ego, tickFromNanos(200'000'000), projectiles);
-
-    EXPECT_TRUE(projectiles[0].should_despawn);
-}
+// A settled (k_hover) mine no longer detonates via resolveProjectileCollisions proximity --
+// PLAN-deployables deletes that path entirely: stepWorld converts a k_hover mine into a
+// DeployableKind::k_mine deployable (physics/deployable_step.hpp's mineFromProjectile) before
+// resolveProjectileCollisions ever runs that tick, so no k_hover projectile reaches this
+// function in practice. chassisProperties(k_mine).proximity_radius_mm is correspondingly 0/unused
+// now (see its own doc comment); the mine's actual arm/detonate rule lives in stepMine instead.
 
 // The owner grace (k_owner_collision_grace) applies to a grenade's AGENT
 // CONTACT regardless of chassis: an impact grenade (which, per its own doc

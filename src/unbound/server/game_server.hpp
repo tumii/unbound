@@ -210,11 +210,13 @@ class GameServer {
     /// \pre Call between ticks (setConstraint's discipline). `state.half_extents` > 0 on every
     ///   axis, `state.hitpoints >= 1`, `0 <= state.shield <= state.shield_max`,
     ///   `state.hitpoints <= state.hitpoints_max`, `state.team_id` is 0 or in [1, k_max_teams]
-    ///   (never k_spectator_team) -- a violation returns 0 and adds nothing.
-    /// \detail `state.id == 0` mints the next id (starting at 1, continuing past the highest id in
-    ///   a pre-composed world); a nonzero `state.id` is kept, and replaces an existing deployable
-    ///   with that id in place (same vector position). The returned id is what
-    ///   DeployableDamageEvent/DeployableDestroyedEvent name.
+    ///   (never k_spectator_team), `state.kind < k_deployable_kind_count` -- a violation returns 0
+    ///   and adds nothing.
+    /// \detail `state.id == 0` mints the next id from `state().next_deployable_id` (starting at 1,
+    ///   continuing past the highest id in a pre-composed world -- the constructor raises it above
+    ///   the highest id already present) and increments that counter; a nonzero `state.id` is
+    ///   kept, and replaces an existing deployable with that id in place (same vector position).
+    ///   The returned id is what DeployableDamageEvent/DeployableDestroyedEvent name.
     [[nodiscard]] std::uint64_t addDeployable(DeployableState state);
 
     /// \brief Removes deployable `id` without an event. Returns false when no such id exists.
@@ -340,9 +342,6 @@ class GameServer {
     std::unordered_map<std::uint64_t, PlayerStats> m_uid_archive;
     WorldStepEvents m_last_events;  // events from the most recent tick() (see events())
     std::uint64_t m_next_agent_id = 1;
-    // Next id addDeployable mints for a state.id == 0 request -- set from max(id) + 1 by the
-    // pre-composed-world constructor, same convention as m_next_agent_id.
-    std::uint64_t m_next_deployable_id = 1;
 
     // Match state: the phase clock, driven by tick count only (see
     // advanceMatchPhase in game_server.cpp) -- no wall-clock, no RNG.

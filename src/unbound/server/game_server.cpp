@@ -50,7 +50,7 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
         if (agent.team_id != 0) m_teams[agent.agent_id] = agent.team_id;
     }
     for (DeployableState const& deployable : m_world.deployables) {
-        m_next_deployable_id = std::max(m_next_deployable_id, deployable.id + 1);
+        m_world.next_deployable_id = std::max(m_world.next_deployable_id, deployable.id + 1);
     }
     m_history.record(m_world, WorldInput{});
 }
@@ -64,10 +64,11 @@ std::uint64_t GameServer::addDeployable(DeployableState state) {
     if (state.shield_max < 0) return 0;
     if (state.shield < 0 || state.shield > state.shield_max) return 0;
     if (state.team_id != 0 && state.team_id > k_max_teams) return 0;
+    if (static_cast<std::size_t>(state.kind) >= k_deployable_kind_count) return 0;
 
-    std::uint64_t const id = state.id != 0 ? state.id : m_next_deployable_id;
+    std::uint64_t const id = state.id != 0 ? state.id : m_world.next_deployable_id;
     state.id = id;
-    m_next_deployable_id = std::max(m_next_deployable_id, id + 1);
+    m_world.next_deployable_id = std::max(m_world.next_deployable_id, id + 1);
 
     for (DeployableState& existing : m_world.deployables) {
         if (existing.id == id) {

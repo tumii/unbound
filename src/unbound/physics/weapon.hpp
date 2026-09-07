@@ -1,9 +1,12 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 
 #include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/slot.hpp"
@@ -13,9 +16,14 @@
 namespace unbound {
 
 /// \brief The projectile body an arm item becomes when thrown.
+/// \detail `k_protector_turret` never actually reaches this: `armPlaces(k_protector_turret, ...)`
+///   is always true, so `stepWorld` places it instead of calling `spawnThrownProjectile` at all --
+///   the `k_grenade` return here is unread in that case, documented rather than left undefined.
 [[nodiscard]] constexpr ProjectileKind projectileKindFor(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
+            return ProjectileKind::k_grenade;
+        case ArmItem::k_protector_turret:
             return ProjectileKind::k_grenade;
     }
     return ProjectileKind::k_grenade;
@@ -28,8 +36,41 @@ namespace unbound {
     switch (item) {
         case ArmItem::k_grenade:
             return "Grenade";
+        case ArmItem::k_protector_turret:
+            return "Protector";
     }
     return "Grenade";
+}
+
+/// \brief How many of `item` a `suit` carries when full: `grenadeCountForSuit(suit)` for
+///   `k_grenade` (3/4/5), 1 for `k_protector_turret` (CSV: a deployable takes every grenade slot).
+[[nodiscard]] constexpr std::uint8_t armCapacity(SuitType suit, ArmItem item) {
+    switch (item) {
+        case ArmItem::k_grenade:
+            return grenadeCountForSuit(suit);
+        case ArmItem::k_protector_turret:
+            return 1;
+    }
+    return grenadeCountForSuit(suit);
+}
+
+/// \brief The refill time of one `item`: `k_grenade_reload_ns` (10 s) for a grenade,
+///   `k_protector_reload_ns` (50 s) for the protector.
+[[nodiscard]] constexpr NanosecondI64 armReloadNs(ArmItem item) {
+    switch (item) {
+        case ArmItem::k_grenade:
+            return k_grenade_reload_ns;
+        case ArmItem::k_protector_turret:
+            return k_protector_reload_ns;
+    }
+    return k_grenade_reload_ns;
+}
+
+/// \brief True when a launch of `item` with `grenade` PLACES a deployable (protector, or a
+///   grenade with `chassis == k_ground_mine`) instead of throwing a projectile.
+[[nodiscard]] constexpr bool armPlaces(ArmItem item, GrenadeSpec grenade) {
+    if (item == ArmItem::k_protector_turret) return true;
+    return grenade.chassis == GrenadeChassis::k_ground_mine;
 }
 
 /// \brief The display name for `weapon_type`, read straight from the catalogue

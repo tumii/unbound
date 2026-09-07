@@ -64,6 +64,10 @@ struct WorldState {
     // impact it) -- see physics/deployable_step.hpp's worldSolids, which is what stitches
     // map.structures and this vector into the one span every kernel call of a tick shares.
     std::vector<DeployableState> deployables;
+    /// The next id `stepWorld` (placements, mine conversions) and `GameServer::addDeployable`
+    /// mint from -- starts at 1, never 0, monotonic, incremented by every mint, and rides every
+    /// snapshot (so a joined client's own predicted placements never collide with the host's).
+    std::uint64_t next_deployable_id = 1;
 };
 
 /// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
