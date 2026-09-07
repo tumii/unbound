@@ -29,6 +29,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -360,7 +361,8 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.current_slot = defaultSpawnSlot(loadout.weapons);
     state.slot_cooldown_remaining.fill(0 * ns);
     state.grenade = loadout.grenade;
-    state.grenades_ready = grenadeCountForSuit(loadout.suit);
+    state.arm_item = loadout.arm_item;
+    state.grenades_ready = armCapacity(loadout.suit, loadout.arm_item);
     state.grenade_reload_remaining_ns = 0 * ns;
     state.spawn_hold_remaining_ns = spawn_hold;
     return state;
