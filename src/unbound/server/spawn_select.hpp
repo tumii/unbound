@@ -44,12 +44,12 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
                                      std::span<SpawnPoint const> reservations,
                                      double min_separation_mm);
 
-/// \brief Where `team_id` actually spawns: the request clamped to the map extent, held to a zone
-///   the team may use (kept when already inside one, else pulled to the nearest matching zone's
-///   anchor), then relocated only if reservationBlocks it.
+/// \brief Where `team_id` actually spawns: the request clamped to effectivePlayBounds(map), held
+///   to a zone the team may use (kept when already inside one, else pulled to the nearest matching
+///   zone's anchor), then relocated only if reservationBlocks it.
 /// \detail Relocation is a deterministic outward walk, no RNG, returning the FIRST point that is
-///   legal (inside the same zone footprint, or the map extent when no zone applied) and not
-///   blocked. When no visited point is unblocked it returns the legal visited point (candidate
+///   legal (inside the same zone footprint, or effectivePlayBounds(map) when no zone applied) and
+///   not blocked. When no visited point is unblocked it returns the legal visited point (candidate
 ///   included) FARTHEST from the nearest same-side reservation. Same inputs, same answer, bit for
 ///   bit. Live bodies play no part any more: the spawn orb (PlayerState::spawn_hold_remaining_ns)
 ///   is what protects a fresh spawn.
@@ -70,14 +70,16 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
                                      std::optional<Slice> const& clamp_plane);
 
 /// \brief The picker's refusal rule, the client half of selectSpawn: false when the point lies
-///   outside every zone this team may use (when the map declares any), or when reservationBlocks
-///   it. A point this accepts is returned unchanged by selectSpawn up to the extent clamp.
+///   outside effectivePlayBounds(map), outside every zone this team may use (when the map declares
+///   any), or when reservationBlocks it. A point this accepts is returned unchanged by selectSpawn.
 [[nodiscard]] bool spawnPickAllowed(GameMap const& map, std::uint8_t team_id, double x_mm,
                                     double y_mm, std::span<SpawnPoint const> reservations,
                                     double min_separation_mm);
 
-/// \brief The refusal reason for (x, y): zone first (a point outside the zone is refused even if
-///   also reserved), then reservation, else k_none. spawnPickAllowed == (this == k_none).
+/// \brief The refusal reason for (x, y): bounds first (a point outside effectivePlayBounds(map),
+///   edges inclusive, is k_outside_bounds regardless of zones or reservations), then zone (a point
+///   outside the zone is refused even if also reserved), then reservation, else k_none.
+///   spawnPickAllowed == (this == k_none).
 [[nodiscard]] SpawnPickRefusal spawnPickRefusal(GameMap const& map, std::uint8_t team_id,
                                                 double x_mm, double y_mm,
                                                 std::span<SpawnPoint const> reservations,
