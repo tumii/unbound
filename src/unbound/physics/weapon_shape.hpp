@@ -38,11 +38,14 @@ enum class WeaponMount : std::uint8_t {
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
 ///   grenade launcher) every component strictly increases with size; the pistol is longer and
 ///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin"). The
-///   railgun (PLAN-arm-alternatives) is a plain 22/22/170mm cylinder envelope (draft "cylinder as
-///   mock") -- deliberately compact (smaller than every other weapon's own envelope): fix round 1
-///   (art-critic) shrinks it so the shoulder-mounted mock's first-person footprint clears the
-///   HUD's own top-right ping/fps corner text without touching the shared muzzle-offset
-///   constants (`k_shoulder_muzzle_left_mm`/`up_mm`) other weapons and `throwOrigin` depend on.
+///   railgun (PLAN-arm-alternatives) is a plain cylinder envelope (draft "cylinder as mock") --
+///   deliberately compact (smaller than every other weapon's own envelope): fix round 1
+///   (art-critic) shrank it from 40/40/300mm to 22/22/170mm and fix round 2 shrinks it again to
+///   16/16/130mm, so the shoulder-mounted mock's first-person footprint clears the HUD's own
+///   top-right ping/fps corner text without touching the shared muzzle-offset constants
+///   (`k_shoulder_muzzle_left_mm`/`up_mm`) other weapons, the pinned right-shoulder/shoulder
+///   mirror (`WeaponPoseTest.RightShoulderMirrorsTheShoulderMountForALevelAimOnEverySuit`), and
+///   `throwOrigin` all depend on.
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
         case WeaponType::k_melee:
@@ -76,7 +79,7 @@ enum class WeaponMount : std::uint8_t {
         case WeaponType::k_mortar:
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
         case WeaponType::k_railgun:
-            return {22.0 * mm, 22.0 * mm, 170.0 * mm};
+            return {16.0 * mm, 16.0 * mm, 130.0 * mm};
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             break;
@@ -228,7 +231,7 @@ inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
 inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
     {WeaponPartShape::k_cylinder,
      {0.0 * mm, 0.0 * mm, 0.0 * mm},
-     {22.0 * mm, 22.0 * mm, 170.0 * mm}},
+     {16.0 * mm, 16.0 * mm, 130.0 * mm}},
 }};
 
 // Ring offsets (right, up) for each family's barrel angles, precomputed (CSV barrel counts;
