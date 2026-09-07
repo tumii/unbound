@@ -1037,6 +1037,14 @@ void runPhysicsThread(
 
         if (tutorial.director != nullptr) {
             tutorial.director->beforeTick(server, tutorial.app_in->read());
+            // The director writes the ego's PlayerState directly (never through
+            // respawn_buffer), so nothing above armed ego_slot_override for it -- arm it here
+            // instead, exactly like a RespawnRequest would (see ego_slot_override's own
+            // declaration comment).
+            if (std::optional<std::uint8_t> const fresh_slot =
+                    tutorial.director->takeFreshEgoSlot()) {
+                ego_slot_override = *fresh_slot;
+            }
         }
 
         PlayerInputState ego_input = input_buffer->consume();
