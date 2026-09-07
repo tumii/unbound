@@ -25,7 +25,12 @@ namespace unbound {
 ///   own sweep) wins: `origin + dir * range_mm * hit_t`, rounded to int mm. Terrain and region
 ///   walls are never hit (they are not in `solids`) -- decision 2: "terrain and region walls are
 ///   'ground' and ignored". No hit at all (open air, or an unreachable target) returns the full
-///   range end, `origin + dir * range_mm`. Pure.
+///   range end, `origin + dir * range_mm`. The sweep is internally split into fixed ~1m segments
+///   (nearest first) before each is handed to the swept collision primitives, so the reported hit
+///   position's resolution (roughly half the swept sphere/capsule radii's sum, the same bound a
+///   single short sweep gets) does not degrade as `range_mm` grows -- a naive single whole-range
+///   sweep would have `chooseSweepSubstepCount`'s cost clamp coarsen the substep spacing to
+///   several metres at `k_grapple_range_mm` (40m). Pure.
 [[nodiscard]] Vec3Point<ExactLength> grappleCast(Vec3Point<ExactLength> const& origin,
                                                  Vec3<double> const& dir, MilliMeterF64 range_mm,
                                                  std::span<StructurePrimitive const> solids,
