@@ -157,6 +157,16 @@ TEST(SpawnSelect, NoZonesReproducesTheClampedRequestExactly) {
     }
 }
 
+// A map-authored play_bounds narrower than the map extent takes over the clamp entirely -- no
+// zones, so the legal region is effectivePlayBounds(map), not width_m/depth_m.
+TEST(SpawnSelect, NoZonesClampsToPlayBoundsInsteadOfTheMapExtent) {
+    GameMap map = flatSlabWithShaft();  // 16m square, extent +-8000mm
+    map.play_bounds = PlayBoundsMm{-3000.0, 3000.0, -3000.0, 3000.0};
+
+    SpawnPoint const point = selectSpawn(map, 1, 7000.0, 0.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(point.x_mm, 3000.0);
+}
+
 // A wall-shaped zone resolves to its segment midpoint, a polygon to its vertex
 // average -- both inside their own footprint, which is what the bake enforces.
 TEST(SpawnSelect, WallAndPolygonZonesResolveInsideTheirFootprint) {
@@ -277,6 +287,19 @@ TEST(SpawnSelect, NoZonesPlusReservationStaysInsideTheMapExtent) {
     EXPECT_LE(point.x_mm, half_w);
     EXPECT_GE(point.y_mm, -half_d);
     EXPECT_LE(point.y_mm, half_d);
+}
+
+// Relocation with a narrowed play_bounds and a reservation exactly at the clamped point still
+// keeps the resolved pick inside the authored rectangle -- the legality lambda searchOutward
+// walks against is effectivePlayBounds(map), not the map's own extent.
+TEST(SpawnSelect, RelocationWithAReservationStaysInsidePlayBounds) {
+    GameMap map = flatSlabWithShaft();
+    map.play_bounds = PlayBoundsMm{-3000.0, 3000.0, -3000.0, 3000.0};
+    std::vector<SpawnPoint> const reservations = {{3000.0, 0.0, /*team_id=*/1}};
+
+    SpawnPoint const point =
+        selectSpawn(map, 1, 7000.0, 0.0, reservations, k_separation_mm, std::nullopt);
+    EXPECT_TRUE(boundsContain(*map.play_bounds, point.x_mm, point.y_mm));
 }
 
 // A batch of picks feeds each earlier placement back in as a reservation (the
@@ -455,6 +478,29 @@ TEST(SpawnPickRefusalTest, InsideZoneAndFreeReadsAsNone) {
     EXPECT_EQ(spawnPickRefusal(map, 1, -6000.0, 0.0, {}, k_separation_mm),
               SpawnPickRefusal::k_none);
     EXPECT_TRUE(spawnPickAllowed(map, 1, -6000.0, 0.0, {}, k_separation_mm));
+}
+
+// Bounds outrank everything: a point outside effectivePlayBounds(map) that still lies inside a
+// team zone whose own anchor (the zone's center) is inside the bounds reads as k_outside_bounds,
+// not k_none/k_outside_zone.
+TEST(SpawnPickRefusalTest, OutsideBoundsButInsideAZoneReadsAsOutsideBounds) {
+    GameMap map = twoTeamZoneMap();  // west zone: center (-6000, 0), radius 1500
+    map.play_bounds = PlayBoundsMm{-6500.0, 6500.0, -8000.0, 8000.0};  // the zone's anchor is in
+
+    EXPECT_EQ(spawnPickRefusal(map, 1, -7000.0, 0.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_bounds);
+    EXPECT_FALSE(spawnPickAllowed(map, 1, -7000.0, 0.0, {}, k_separation_mm));
+}
+
+// Inside the bounds but outside every zone this team may use still reads as k_outside_zone -- the
+// bounds check does not shadow the zone check for a point that is legally inside the rectangle.
+TEST(SpawnPickRefusalTest, InsideBoundsButOutsideEveryZoneReadsAsOutsideZone) {
+    GameMap map = twoTeamZoneMap();
+    map.play_bounds = PlayBoundsMm{-6500.0, 6500.0, -8000.0, 8000.0};
+
+    EXPECT_EQ(spawnPickRefusal(map, 1, 0.0, 0.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    EXPECT_FALSE(spawnPickAllowed(map, 1, 0.0, 0.0, {}, k_separation_mm));
 }
 
 // The refusal a player actually sees: exactly the invalid pick raises the
