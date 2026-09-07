@@ -8,16 +8,17 @@ namespace {
 // --- Cardinalities: the wire-decode range check every consumer of these
 // enums (sync/serialization) rejects a raw byte at/past. ---
 
-TEST(GrenadeCardinalityTest, ChassisCountIsFour) { EXPECT_EQ(k_grenade_chassis_count, 4u); }
+TEST(GrenadeCardinalityTest, ChassisCountIsFive) { EXPECT_EQ(k_grenade_chassis_count, 5u); }
 
 TEST(GrenadeCardinalityTest, PayloadCountIsTwo) { EXPECT_EQ(k_grenade_payload_count, 2u); }
 
 // --- grenadeChassisToken / grenadeChassisFromToken: round trip every value,
-// per the CSV's four chassis rows. ---
+// per the CSV's five chassis rows. ---
 
 TEST(GrenadeChassisTokenTest, EveryChassisRoundTripsThroughItsToken) {
-    for (GrenadeChassis const chassis : {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy,
-                                         GrenadeChassis::k_sticky, GrenadeChassis::k_mine}) {
+    for (GrenadeChassis const chassis :
+         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
+          GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine}) {
         EXPECT_EQ(grenadeChassisFromToken(grenadeChassisToken(chassis)), chassis);
     }
 }
@@ -30,6 +31,7 @@ TEST(GrenadeChassisTokenTest, TokensAreTheDocumentedLowercaseSpellings) {
     EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_bouncy), "bouncy");
     EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_sticky), "sticky");
     EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_mine), "mine");
+    EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_ground_mine), "ground_mine");
 }
 
 TEST(GrenadeChassisTokenTest, UnrecognizedTokenReadsAsTheDefaultBouncy) {
