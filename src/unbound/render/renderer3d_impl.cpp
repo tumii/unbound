@@ -65,6 +65,31 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
+// The 3D backend's own copy of renderer.cpp's weaponAimDirFromWorldPoint (backend_2d/backend_3d
+// are separate cc_library targets, each gated by its own UNBOUND_HAVE_2D/3D define and linked
+// independently, so this is duplicated rather than shared across that boundary) -- see finding 7,
+// PLAN-protector-arm-mines-findings, PLAYTEST 294: the side view's own ego weapon/arm/thruster
+// pose used to read PlayerState::view_yaw/view_pitch (aimDirFromViewAngles), which main.cpp
+// freezes at the slice direction for the whole time k_side is active (MouseLookAngles' own "slice-
+// direction placeholder" doc) -- so the pose never actually followed the mouse. Mirrors
+// physics/projectile.cpp's own spawnProjectileFromWeapon fire-direction rule instead: the
+// direction from `state`'s capsule center (feet lifted by `render::capsuleCenterUpMm`) to
+// `aim_world_point`, normalized; falls back to `slice.direction` when that point is
+// (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
+// from. Pure.
+[[nodiscard]] unbound::Vec3<double> weaponAimDirFromWorldPoint3d(PlayerState const& state,
+                                                                 Slice const& slice,
+                                                                 Vec3d const& aim_world_point) {
+    double const capsule_center_up_mm = render::capsuleCenterUpMm(state.suit_type);
+    Vec3d const capsule_center{
+        static_cast<double>(state.position.x.numerical_value_in(mm)),
+        static_cast<double>(state.position.y.numerical_value_in(mm)),
+        static_cast<double>(state.position.z.numerical_value_in(mm)) + capsule_center_up_mm};
+    Vec3d const to_aim = aim_world_point - capsule_center;
+    Vec3d const dir = dot(to_aim, to_aim) > 1e-9 ? normalized(to_aim) : slice.direction;
+    return unbound::Vec3<double>{dir.x, dir.y, dir.z};
+}
+
 // The protector turret's tower/dome/barrel draw (PLAN-deployables' Render 3D section): the dome
 // radius and half the tower height (the dome sits above it, centred on `center`) are the same
 // physics numbers deployable.hpp's own DeployableState uses (derived here, not duplicated, per
@@ -808,13 +833,16 @@ class Renderer3d final : public Renderer {
                 }
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
                 // Side view: the mouselook heading (look_heading_yaw) is frozen at the slice's
-                // own direction while this view is active (main.cpp never overrides it there,
-                // see MouseLookAngles' own "slice-direction placeholder" doc) -- read the ego's
-                // own authoritative view_yaw off PlayerState instead, exactly like a remote
-                // agent's thrusters do above (yawFromQuantum(agent.state.view_yaw)), so the ego
-                // is never a special case a stale render-thread variable can leave un-oriented.
+                // own direction while this view is active (main.cpp never overrides it there, see
+                // MouseLookAngles' own "slice-direction placeholder" doc), and so is the ego's own
+                // authoritative view_yaw on PlayerState (it is copied straight from the same
+                // frozen input field) -- neither is the aim (PLAYTEST 294). `m_last_aim` is this
+                // very frame's mouse-aim world point (aimWorldPosition, called once per frame
+                // before drawFrame), the same source PlayerInputState::aim_target is built from.
+                unbound::Vec3<double> const ego_side_aim =
+                    weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim);
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
-                                                    ? yawFromQuantum(s.ego.view_yaw)
+                                                    ? std::atan2(ego_side_aim.y, ego_side_aim.x)
                                                     : s.look_heading_yaw;
                 render::addThrusters(*m_entity, *m_map, s.ego, ego_thruster_yaw, player_color,
                                      player_effect_color);
@@ -827,14 +855,14 @@ class Renderer3d final : public Renderer {
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides. Side view reads
-            // the aim off PlayerState (aimDirFromViewAngles), exactly like a remote agent's own
-            // weapon parts/arm above -- look_heading_yaw/look_view_pitch are the mouselook-view
-            // heading, frozen at the slice direction while side view is active, so they are never
-            // the right source for this view mode's own pose.
+            // this frame's mouse-aim world point (weaponAimDirFromWorldPoint3d, see its own doc
+            // and PLAYTEST 294) instead of PlayerState::view_yaw/view_pitch -- those, like
+            // look_heading_yaw/look_view_pitch, are frozen at the slice direction while side view
+            // is active, so neither is the right source for this view mode's own pose.
             if (s.ego_has_body) {
                 unbound::Vec3<double> const ego_aim =
                     s.view_mode == ViewMode::k_side
-                        ? aimDirFromViewAngles(s.ego)
+                        ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
