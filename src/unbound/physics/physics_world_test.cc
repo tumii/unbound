@@ -460,6 +460,27 @@ TEST(PlayBoundsClampTest, AbsentPlayBoundsStillClampsAtTheLegacyMapExtent) {
     EXPECT_LT(result.velocity.x, 0 * mm / s);
 }
 
+// A clamped (2D) session -- the slice along x, through the origin -- confines the body to
+// play_bounds exactly like the free-heading case above: the clamp reads effectivePlayBounds(map)
+// regardless of which movement mode is stepping the body.
+TEST(PlayBoundsClampTest, ClampedSessionAlsoConfinesToPlayBounds) {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};
+
+    PlayerState start;
+    start.position = Vec3Point<ExactLength>{19900 * mm, 0 * mm, 5000 * mm};
+    start.velocity = Vec3<ExactSpeed>{20000 * mm / s, 0 * mm / s, 0 * mm / s};
+    PlayerInputState const input;
+
+    Slice const slice{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};  // along x, through the origin
+    PlayerState const bounded = step(start, input, map, LightSuit{}, slice);
+    EXPECT_EQ(bounded.position.x, 20000 * mm);
+    EXPECT_EQ(bounded.position.y, 0 * mm);
+    EXPECT_LT(bounded.velocity.x, 0 * mm / s);  // resolveWallImpact bounced it back inward
+}
+
 // Regression test: kZeroVelocityThreshold must stay well
 // below gravity's per-tick contribution (kGravity *
 // kPhysicsTickSeconds = 98.1 mm/s), or free-fall starting from rest gets
