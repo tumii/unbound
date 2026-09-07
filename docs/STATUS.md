@@ -536,6 +536,35 @@ history of `docs/plans/PLAN-keymapping.md`)
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
   = 200 ms of thrust at the suit's own drain rate, a burn in progress runs
   to 0 (`PlayerState::jetting` doubles as the latch). Wire format 14.
+- **Deployables: ground mines and the protector turret** (landed 2026-09-07
+  `f440adf`; design in git history of `docs/plans/PLAN-deployables.md`;
+  PLAYTEST §BA). The arm slot's item (`ArmItem`, `physics/arm_item.hpp`:
+  grenade | `k_protector_turret`; `Loadout::arm_item`, the protector needs a
+  suit with ≥ 5 grenade slots — heavy) and a new grenade chassis
+  `GrenadeChassis::k_ground_mine`. F (`bind_throw`) places instead of throws
+  when the arm holds a deployable: `deployPlacement` (2 m along the crosshair,
+  probed down onto the terrain, clearance-checked) → `placedDeployable`.
+  `DeployableKind` on `DeployableState` (`physics/deployable.hpp`); ids from
+  `WorldState::next_deployable_id` (replay-deterministic; `GameServer::addDeployable`
+  mints from it). Mines: hover mines convert on settling (`mineFromProjectile`),
+  ground mines are placed; `stepMine` arms on approach and detonates when the
+  nearest agent's distance rises again, on contact, or on damage, chain-reacting
+  in the same tick; nothing distinguishes friend from foe; a mine outside the
+  play bounds vanishes without a blast. Protector: tower + dome + barrel
+  (`deployableHalfExtents`), `stepProtector` tracks the nearest hostile
+  large/slow projectile within its radius and fires chaingun rounds with lead
+  aim at 1/s — never at players, but its rounds hurt whoever they hit (CSV "no
+  automation" is honoured, "your own fault" rule by developer decision); a
+  second protector replaces the first without a blast. Tick order and the
+  pair rule in `world_step.cpp`; wire format 18 (`next_deployable_id`, per-kind
+  fields, `SpawnRequestData.arm_item`, all range-checked). Config
+  `loadout_N_arm_item`, loadout screen/stats, HUD arm row from
+  `armCapacity`/`armReloadNs` (1 pip / 50 s for the protector; "Ground Mine"
+  display name). 3D: mine as an orange disc, protector as a blue-grey tower+dome
+  with a 90 mm barrel protruding a dome radius; `scene_viewer --deployables`,
+  scene `deployables.sh`. Critic 2026-09-07: mergeable; barrel still reads as
+  a nub at eye level, no team colour on deployables, shield shell boxes a
+  round object — ISSUES.
 - **Deployables: destructible placed boxes** (landed 2026-09-05, `78f14a6`; design
   in git history of `docs/plans/PLAN-deployables.md`; playtest folded into
   PLAN-tutorial-map). `physics/deployable.hpp` `DeployableState{id, center,

@@ -85,7 +85,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 
 ### physics
 `deployable.hpp` (`:types`, `DeployableState` data leaf + `deployableSolid`),
-`deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`,
+`deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
 `stepDeployableShield`; implementation in `:sim`);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
