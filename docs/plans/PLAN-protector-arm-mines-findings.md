@@ -16,6 +16,15 @@ Phase 2 (after PLAN-arm-alternatives has merged, because it shares `physics_worl
 6. **Chaingun barrels too small.** "Increase their size so they would fit the bullets" — barrel cylinder radius ≥ the chaingun round's physics radius (plus wall), `weapon_shape.hpp` parts, envelope grown to fit.
 7. **3D side view aim tracking still broken.** The previous fix (aim from `view_yaw/view_pitch`) did not work in play. Find out what the side view actually feeds: in `ViewMode::k_side` the ego's `view_yaw/view_pitch` on the wire may themselves be frozen (main.cpp writes the slice direction into the input while in side view), so the state fix was a no-op; the aim must come from the mouse aim target (`aim_target` / the crosshair's world position) in the side view. Pin with whatever pure seam exists; otherwise PLAYTEST 294 stays.
 
+## Phase 2 add-ons (reviewer 2026-09-07 on the landed phase 1, all nits)
+
+- `static_assert` that `k_protector_radius_mm` equals `MediumSuit::radiusMm()` next to the capsule-shell reuse (or derive the shell from the turret's own constants).
+- `k_protector_fire_aim_tolerance_rad` is dead — delete it or give it a consumer.
+- `\brief` on `protectorRound`, `wrappedAngleDelta`, `stepYawTowardTarget` (deployable_step.cpp) and `weaponAimDirFromWorldPoint3d` (renderer3d_impl.cpp); the inline comment blocks in `renderer3d_impl.cpp`'s shell/side-view branches become `\detail`s.
+- `deserializeWorldState`'s `@throws` list names the `burst_remaining` cap (tester).
+- Side view on the wire: a remote client watching a side-view player still sees the frozen slice yaw (`view_yaw` is written by main.cpp); the local fix reads the mouse aim. Either write the mouse aim's yaw/pitch into the input in side view too (movement keeps using the slice; only the view angles change) or accept and note in PLAYTEST 283.
+- The turret's round leaves along the lead solution while the barrel shows the current yaw — with a π/4 cone the two can differ visibly (cosmetic; developer decides).
+
 ## Acceptance
 
 Per finding above; `bazel test //...` green; tests assert relations, never numbers (tester/coder rule).
