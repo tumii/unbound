@@ -625,3 +625,16 @@ Viewer evidence 2026-09-07 under `/tmp/unbound_sv/visual-fidelity3/` (regenerate
 292. **Spectator.** Spectate a bot near the edge: the grid fades relative to the followed bot, not the camera.
 293. **Jetting high at an edge.** Jet 50+ m up next to a boundary: does the wall top fade out against the sky or stay a bright column? (The viewer's agent never gained altitude.)
 294. **3D side view ego** (fixed 2026-09-07): `render_mode = 3d`, X for the side view: your own model's weapon parts, arm and thrusters follow your aim and animate (throw, jet). Wrong: frozen at the slice direction.
+
+## BA. Deployables — ground mines and the protector turret (PLAN-deployables, merged 2026-09-07 `f440adf`; viewer: shapes, scale, HUD rows and the unburied turret confirmed; not yet playtested)
+
+295. **Place a protector.** Heavy, arm = Protector (loadout screen or `loadout_N_arm_item = protector`). Spawn on `testbed`, hold F 0.5 s, release: a blue-grey tower with a dome and a barrel appears ~2 m ahead on the ground; the arm plays the throw; the HUD F row shows one bar refilling over 50 s. Wrong: floating, embedded, at your feet.
+296. **It shoots down slow rounds.** A bot with a disc or grenade launcher (or a second client) lobbing at the turret from 15 m: the turret fires chaingun rounds when the projectile is within 10 m; discs explode mid-air; some grenades get through (lead on a curved path). Over-corrected: nothing ever reaches it.
+297. **Its rounds hurt whoever stands in them.** Stand between turret and incoming shot: an enemy standee takes chaingun hits; a teammate does not with friendly fire off.
+298. **Second protector replaces the first**, no blast.
+299. **Ground mine.** Light, grenade chassis = ground_mine, F: an orange disc ~0.7 m ahead. Walk in, then back out: it detonates the moment you step back, not while approaching. Stand on it: detonates on contact. Shoot one with the pistol: detonates. Two mines 1 m apart: one blast chains the other in the same tick.
+300. **Hover mine.** Chassis = mine: it arcs, hangs after 1 s as the same disc; jet past and away: explodes as you leave. Thrown over the yellow bounds grid: vanishes on settling, no blast.
+301. **Chaingun a bouncing grenade in flight**: it detonates on the hit.
+302. **Networked.** Join a hosted session as a second client: the host's turret is visible with its barrel tracking your shots; its rounds and the mine blasts are audible and visible on the client.
+303. **2D slice view** (`render_mode = 2d`): the mine is a low box cross-section, the turret a 1 m box — acceptable.
+304. **At range.** From 40 m+: is the mine visible (it is a bright orange dash at 22 m — too visible for a trap?) and does the turret read as a turret or a lump (ISSUES "Deployables leftovers" (a)/(b))?
