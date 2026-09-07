@@ -355,14 +355,14 @@ class MortarShell : public ProjectileEntity<MortarShell> {
 // these two lookups depends on physics:types without pulling in this
 // header's algorithms.
 
-/// \brief Whether `kind` is a "small" projectile -- a fast, low-mass round (the chaingun's) whose
-///   ball-vs-ball collisions against another small round are cut entirely (see
-///   resolveProjectileCollisions): two smalls pass through each other, while small-vs-large still
-///   deflects and large-vs-large is unchanged.
+/// \brief Whether `kind` is a "small" projectile -- a fast, low-mass round (the chaingun's, and
+///   PLAN-arm-alternatives' railgun slug) whose ball-vs-ball collisions against another small
+///   round are cut entirely (see resolveProjectileCollisions): two smalls pass through each
+///   other, while small-vs-large still deflects and large-vs-large is unchanged.
 /// \detail Trims the O(n^2) pair work fast bullet swarms dominate and drops the least predictable
 ///   interaction from the look-ahead sound lead.
 inline constexpr bool isSmall(ProjectileKind kind) {
-    return kind == ProjectileKind::k_chaingun_round;
+    return kind == ProjectileKind::k_chaingun_round || kind == ProjectileKind::k_rail_slug;
 }
 
 /// \brief "Time to prime"/impact-behavior timing -- shared only by grenade and mortar (every other

@@ -6,6 +6,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
@@ -17,16 +18,28 @@
 namespace unbound {
 
 /// \brief Where a weapon box hangs on the capsule: in the hand (lower right of the first-person
-///   view), on the shoulder (top left), standing at the left or right side, or standing in the
-///   back stack. Which one applies is `heldMount`/`idleMount` of the weapon's own category.
-enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right_side, k_back };
+///   view), on the shoulder (top left), standing at the left or right side, standing in the back
+///   stack, or on the right shoulder (top right, PLAN-arm-alternatives: the arm-slot weapon's own
+///   held mount, mirroring the large slot's `k_shoulder`). Which one applies is
+///   `heldMount`/`idleMount` of the weapon's own category for slots `k_sidearm`..`k_large`, or
+///   `heldMountForSlot`/`idleMountForSlot` for `InventorySlot::k_arm`.
+enum class WeaponMount : std::uint8_t {
+    k_hand,
+    k_shoulder,
+    k_left_side,
+    k_right_side,
+    k_back,
+    k_right_shoulder
+};
 
 /// \brief Box half extents per `WeaponType` -- (half width along `right`, half height along `up`,
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
 /// \detail `k_arm_throw` and `k_none` are never drawn and return (0, 0, 0); every other row is
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
 ///   grenade launcher) every component strictly increases with size; the pistol is longer and
-///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin").
+///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin"). The
+///   railgun (PLAN-arm-alternatives) is a plain 40/40/300mm cylinder envelope (draft "cylinder as
+///   mock").
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
         case WeaponType::k_melee:
@@ -59,6 +72,8 @@ enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right
             return {85.0 * mm, 90.0 * mm, 270.0 * mm};
         case WeaponType::k_mortar:
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
+        case WeaponType::k_railgun:
+            return {40.0 * mm, 40.0 * mm, 300.0 * mm};
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             break;
@@ -97,6 +112,22 @@ enum class WeaponMount : std::uint8_t { k_hand, k_shoulder, k_left_side, k_right
             return WeaponMount::k_back;
     }
     return WeaponMount::k_back;
+}
+
+/// \brief `heldMount(category)`, except `slot == InventorySlot::k_arm` -> `k_right_shoulder`
+///   (PLAN-arm-alternatives, draft: "weapon is drawn above right shoulder -- mirror large weapon
+///   slot") regardless of the arm weapon's own category.
+[[nodiscard]] constexpr WeaponMount heldMountForSlot(InventorySlot slot, SlotCategory category) {
+    if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
+    return heldMount(category);
+}
+
+/// \brief `idleMount(category)`, except `slot == InventorySlot::k_arm` -> `k_back` (the arm
+///   weapon idles in the back stack at its own lateral index, `InventorySlot::k_arm`'s wire
+///   index).
+[[nodiscard]] constexpr WeaponMount idleMountForSlot(InventorySlot slot, SlotCategory category) {
+    if (slot == InventorySlot::k_arm) return WeaponMount::k_back;
+    return idleMount(category);
 }
 
 /// \brief Ticks `PlayerState::slot_switch_ticks` starts at on a slot change (15 = 150 ms) -- CSV
@@ -177,6 +208,15 @@ namespace detail {
 inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
     {WeaponPartShape::k_box, {32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
     {WeaponPartShape::k_box, {-32.0 * mm, 0.0 * mm, 0.0 * mm}, {25.0 * mm, 45.0 * mm, 110.0 * mm}},
+}};
+
+// The railgun's mock body (PLAN-arm-alternatives, draft "cylinder as mock"): one cylinder filling
+// the envelope exactly (weaponBoxHalfExtents(k_railgun)), so it draws as a cyan tube rather than
+// weaponPartPoses' default box fallback.
+inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
+    {WeaponPartShape::k_cylinder,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     {40.0 * mm, 40.0 * mm, 300.0 * mm}},
 }};
 
 // Ring offsets (right, up) for each family's barrel angles, precomputed (CSV barrel counts;
@@ -292,6 +332,8 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
             return detail::k_chaingun_m_parts;
         case WeaponType::k_chaingun_l:
             return detail::k_chaingun_l_parts;
+        case WeaponType::k_railgun:
+            return detail::k_railgun_parts;
         default:
             return {};
     }

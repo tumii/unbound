@@ -10,6 +10,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -34,10 +35,14 @@ struct ArmMotion {
 
 /// \brief The arm's phase from `state` alone: `arm_charge_ns > 0` -> `k_windup` with
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
-///   `arm_cooldown_remaining > 0` -> with `elapsed = weaponSpec(k_arm_throw).fire_cooldown -
+///   `arm_cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.arm_item)` (weapon.hpp
+///   -- `weaponSpec(k_arm_throw).fire_cooldown` for a grenade/protector, the grapple's own 1.5s
+///   cycle for `k_grapple`; PLAN-arm-alternatives) and `elapsed = reload -
 ///   arm_cooldown_remaining`: `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed <
 ///   swing`, `k_return` (`(elapsed - swing) / k_arm_throw_return_ns`) while `elapsed < swing +
-///   return`, else `k_idle`; else `k_idle`. Pure.
+///   return`, else `k_idle`; else `k_idle`. For `state.arm_item == ArmItem::k_weapon` the arm is
+///   never charging/cooling (the arm weapon fires through the ordinary hand-weapon path, never
+///   `stepArm`), so this always reads `k_idle`. Pure.
 [[nodiscard]] inline ArmMotion armMotion(PlayerState const& state) {
     if (state.arm_charge_ns > 0 * ns) {
         double const progress = std::clamp(static_cast<double>(toNanos(state.arm_charge_ns)) /
@@ -46,7 +51,7 @@ struct ArmMotion {
         return {ArmPhase::k_windup, progress};
     }
     if (state.arm_cooldown_remaining > 0 * ns) {
-        NanosecondI64 const reload = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+        NanosecondI64 const reload = armFireCooldownNs(state.arm_item);
         NanosecondI64 const elapsed = reload - state.arm_cooldown_remaining;
         if (elapsed < k_arm_throw_swing_ns) {
             double const progress = static_cast<double>(toNanos(elapsed)) /

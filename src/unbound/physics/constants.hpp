@@ -257,4 +257,26 @@ inline constexpr MilliMeterF64 k_deploy_probe_range_mm = 4000.0 * mm;  // 4m
 /// \brief Marching step of the ground-clearance cast for `deployPlacement` (engineering choice).
 inline constexpr MilliMeterF64 k_deploy_probe_step_mm = 50.0 * mm;
 
+/// \brief Refill time of one railgun pouch shot (`ArmItem::k_weapon`) -- draft "a shot takes 30s
+///   to regenerate".
+inline constexpr NanosecondI64 k_railgun_reload_ns = 30'000'000'000 * ns;  // 30s
+
+/// \brief Refill time of one grapple pouch shot (`ArmItem::k_grapple`) -- draft: "reload
+///   characteristics are as railgun".
+inline constexpr NanosecondI64 k_grapple_reload_ns = 30'000'000'000 * ns;  // 30s
+
+/// \brief The grapple's own reload after a cast, mirroring the railgun's slot cooldown -- draft
+///   "reload characteristics are as railgun" (the railgun's 1.5s `fire_cooldown`).
+inline constexpr NanosecondI64 k_grapple_fire_cooldown_ns = 1'500'000'000 * ns;  // 1.5s
+
+/// \brief Maximum reach of a grapple cast (engineering choice, decision 2: "a miss still draws
+///   the line to its full 40m range").
+inline constexpr MilliMeterF64 k_grapple_range_mm = 40'000.0 * mm;  // 40m
+
+/// \brief Radius of the sphere `grappleCast` sweeps along the aim ray (engineering choice).
+inline constexpr MilliMeterF64 k_grapple_hook_radius_mm = 50.0 * mm;
+
+/// \brief How long the grapple line stays drawn after a cast -- draft "despawns after 1s".
+inline constexpr NanosecondI64 k_grapple_line_ns = 1'000'000'000 * ns;  // 1s
+
 }  // namespace unbound

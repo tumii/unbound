@@ -210,6 +210,20 @@ struct PlayerState {
     /// spawn the thrown projectile (see projectile.hpp's spawnThrownProjectile).
     bool throw_requested_this_tick = false;
 
+    /// The last grapple cast's attachment point (or its range end on a miss, `grappleCast`) --
+    /// PLAN-arm-alternatives. Meaningful only while `grapple_remaining_ns > 0`; both renderers
+    /// draw the cord to it while it is. Authoritative, rides the wire.
+    Vec3Point<ExactLength> grapple_anchor;
+    /// Time the grapple line stays drawn: set to `k_grapple_line_ns` (1s) by stepWorld on a cast
+    /// (world_step.cpp), decayed by dt to 0 every tick in step() otherwise. Authoritative, rides
+    /// the wire.
+    NanosecondI64 grapple_remaining_ns = 0 * ns;
+    /// Transient, recomputed fresh every tick (same spirit as throw_requested_this_tick): true
+    /// exactly when this tick's step() launched the grapple (`arm_item == ArmItem::k_grapple`),
+    /// read once by stepWorld to cast the hook (see physics/grapple.hpp's grappleCast). Never
+    /// serialised.
+    bool grapple_requested_this_tick = false;
+
     // Transient, recomputed fresh every tick (same spirit as
     // fire_requested_this_tick): true when this tick's structure contact
     // refused a ski grab because the rebound was too hard to hold. Cosmetic

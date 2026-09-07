@@ -19,11 +19,19 @@ namespace unbound {
 /// \detail `k_protector_turret` never actually reaches this: `armPlaces(k_protector_turret, ...)`
 ///   is always true, so `stepWorld` places it instead of calling `spawnThrownProjectile` at all --
 ///   the `k_grenade` return here is unread in that case, documented rather than left undefined.
+///   `k_weapon`/`k_grapple` never reach this either -- `stepWorld` branches on `arm_item` before
+///   ever calling this (`k_weapon` fires as an ordinary hand weapon through the fire path, not the
+///   throw path; `k_grapple`'s cast is its own function, `grappleCast`) -- the `k_grenade` return
+///   for them is likewise unread, documented rather than left undefined.
 [[nodiscard]] constexpr ProjectileKind projectileKindFor(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
             return ProjectileKind::k_grenade;
         case ArmItem::k_protector_turret:
+            return ProjectileKind::k_grenade;
+        case ArmItem::k_weapon:
+            return ProjectileKind::k_grenade;
+        case ArmItem::k_grapple:
             return ProjectileKind::k_grenade;
     }
     return ProjectileKind::k_grenade;
@@ -38,33 +46,88 @@ namespace unbound {
             return "Grenade";
         case ArmItem::k_protector_turret:
             return "Protector";
+        case ArmItem::k_weapon:
+            return "Arm weapon";
+        case ArmItem::k_grapple:
+            return "Grapple";
     }
     return "Grenade";
 }
 
 /// \brief How many of `item` a `suit` carries when full: `grenadeCountForSuit(suit)` for
-///   `k_grenade` (3/4/5), 1 for `k_protector_turret` (CSV: a deployable takes every grenade slot).
+///   `k_grenade` (3/4/5), 1 for `k_protector_turret` (CSV: a deployable takes every grenade
+///   slot), `grenadeCountForSuit(suit)` for `k_weapon`/`k_grapple` too (draft: railgun/grapple
+///   carry "3/4/5" shots, the same pouch-sized ladder as grenades).
 [[nodiscard]] constexpr std::uint8_t armCapacity(SuitType suit, ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
             return grenadeCountForSuit(suit);
         case ArmItem::k_protector_turret:
             return 1;
+        case ArmItem::k_weapon:
+            return grenadeCountForSuit(suit);
+        case ArmItem::k_grapple:
+            return grenadeCountForSuit(suit);
     }
     return grenadeCountForSuit(suit);
 }
 
 /// \brief The refill time of one `item`: `k_grenade_reload_ns` (10 s) for a grenade,
-///   `k_protector_reload_ns` (50 s) for the protector.
+///   `k_protector_reload_ns` (50 s) for the protector, `k_railgun_reload_ns` (30 s) for the arm
+///   weapon's pouch, `k_grapple_reload_ns` (30 s) for the grapple's pouch.
 [[nodiscard]] constexpr NanosecondI64 armReloadNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
             return k_grenade_reload_ns;
         case ArmItem::k_protector_turret:
             return k_protector_reload_ns;
+        case ArmItem::k_weapon:
+            return k_railgun_reload_ns;
+        case ArmItem::k_grapple:
+            return k_grapple_reload_ns;
     }
     return k_grenade_reload_ns;
 }
+
+/// \brief Spin-up before the arm launches `item`: `k_arm_spinup_ns` (0.5s) for a grenade or the
+///   protector, 0 for the grapple (fires on release, no spin-up -- draft) and for `k_weapon`
+///   (never spun up -- the arm weapon fires through the ordinary hand-weapon fire path, not
+///   `stepArm`, so this value is unread for it, documented rather than left undefined).
+[[nodiscard]] constexpr NanosecondI64 armSpinupNs(ArmItem item) {
+    switch (item) {
+        case ArmItem::k_grenade:
+        case ArmItem::k_protector_turret:
+            return k_arm_spinup_ns;
+        case ArmItem::k_grapple:
+        case ArmItem::k_weapon:
+            return 0 * ns;
+    }
+    return k_arm_spinup_ns;
+}
+
+/// \brief The arm's own reload after launching `item`: `weaponSpec(k_arm_throw).fire_cooldown`
+///   for a grenade or the protector, `k_grapple_fire_cooldown_ns` (1.5s, draft "as railgun") for
+///   the grapple, 0 for `k_weapon` (the arm weapon reloads through
+///   `PlayerState::slot_cooldown_remaining[k_arm]` like any other weapon slot, not this value --
+///   unread for it, documented rather than left undefined).
+[[nodiscard]] constexpr NanosecondI64 armFireCooldownNs(ArmItem item) {
+    switch (item) {
+        case ArmItem::k_grenade:
+        case ArmItem::k_protector_turret:
+            return weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+        case ArmItem::k_grapple:
+            return k_grapple_fire_cooldown_ns;
+        case ArmItem::k_weapon:
+            return 0 * ns;
+    }
+    return weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+}
+
+/// \brief Whether launching `item` is driven by the throw key (`PlayerInputState::throw_held`)
+///   through `stepArm`: false for `k_weapon` (F instead selects `InventorySlot::k_arm`, and fire
+///   fires it through the ordinary weapon-slot path), true for every other item (grenade,
+///   protector, grapple).
+[[nodiscard]] constexpr bool armUsesThrowKey(ArmItem item) { return item != ArmItem::k_weapon; }
 
 /// \brief True when a launch of `item` with `grenade` PLACES a deployable (protector, or a
 ///   grenade with `chassis == k_ground_mine`) instead of throwing a projectile.
@@ -107,12 +170,17 @@ struct WeaponFiringProperties {
 /// \brief Whether `t` may sit in inventory slot `s` of `suit`.
 /// \detail True iff `suit` has slot `s` (`suitHasSlot`) and either `t == k_none` (an empty slot is
 ///   always allowed where the suit has one) or `t`'s own catalogue slot category fits `s`
-///   (`weaponCategoryFitsInventoryCategory`). `k_arm_throw` never fits any slot -- it is never
-///   carried in hand.
+///   (`weaponCategoryFitsInventoryCategory`), AND -- PLAN-arm-alternatives -- `t` is not an
+///   `arm_only` row (the railgun) outside `s == InventorySlot::k_arm`. `k_arm_throw` never fits
+///   any slot -- it is never carried in hand. For `s == InventorySlot::k_arm` specifically this
+///   reduces to: `k_none`, the railgun (`arm_only`, category fits by construction), or any row
+///   whose own category is `k_sidearm` or `k_small` (the arm slot's own capacity, `categoryOfSlot`
+///   -- so a pistol or a chaingun S also fit there, a chaingun M/L or anything larger does not).
 [[nodiscard]] constexpr bool weaponFitsSlot(WeaponType t, SuitType suit, InventorySlot s) {
     if (!suitHasSlot(suit, s)) return false;
     if (t == WeaponType::k_none) return true;
     if (t == WeaponType::k_arm_throw) return false;
+    if (weaponSpec(t).arm_only && s != InventorySlot::k_arm) return false;
     return weaponCategoryFitsInventoryCategory(weaponSpec(t).slot, categoryOfSlot(s));
 }
 

@@ -32,6 +32,9 @@ enum class WeaponType : std::uint8_t {
     k_grenade_launcher_m,
     k_grenade_launcher_l,
     k_mortar,
+    /// PLAN-arm-alternatives: the arm-slot-exclusive railgun (`arm_only` below) -- a near-hitscan
+    /// slug fired from `InventorySlot::k_arm`, never from any other slot.
+    k_railgun,
     k_arm_throw,
     /// An empty inventory slot: never fired, never a table row a weapon-select rule may switch
     /// to. Last in the enum so it rides the wire as the sentinel past every real weapon.
@@ -40,7 +43,7 @@ enum class WeaponType : std::uint8_t {
 
 /// \brief Number of `WeaponType` values, `k_none` included (a `Loadout` slot rides it on the
 ///   wire) -- the range check every wire decoder of a `WeaponType` byte rejects at or past.
-inline constexpr std::size_t k_weapon_type_count = 17;
+inline constexpr std::size_t k_weapon_type_count = 18;
 
 /// \brief One catalogue row: everything `firingPropertiesForWeapon`/`weaponName`/
 ///   `slotCategoryForWeapon`/`projectileKindForWeapon` used to hold per-CRTP-class, now plain
@@ -53,7 +56,10 @@ inline constexpr std::size_t k_weapon_type_count = 17;
 ///   kinetic-energy damage BEFORE `damage_percent` scales the sum (see
 ///   `resolveProjectileCollisions`) -- 0 for every exploding kind (their yield is splash-driven);
 ///   nonzero for the bullet-firing rows (pistol/shotgun/chaingun), which otherwise deal only a
-///   few hitpoints per hit at their muzzle speeds.
+///   few hitpoints per hit at their muzzle speeds. `arm_only` (PLAN-arm-alternatives) marks a row
+///   that fits ONLY `InventorySlot::k_arm` and nothing else (the railgun) -- `false` for every
+///   other row, including every weapon that also happens to fit the arm slot by its own
+///   `slot`/category (a sidearm/small weapon carried there).
 struct WeaponSpec {
     WeaponType type = WeaponType::k_none;
     std::string_view name;
@@ -65,6 +71,7 @@ struct WeaponSpec {
     std::uint8_t damage_percent = 100;
     std::uint8_t pellets = 1;
     double flat_hit_damage = 0.0;
+    bool arm_only = false;
 };
 
 /// \brief The weapon catalogue: one `WeaponSpec` row per `WeaponType` enumerator, in that same
@@ -127,6 +134,12 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // mortar: as today -- heavy/large only.
     {WeaponType::k_mortar, "Mortar", SlotCategory::k_large, ProjectileKind::k_mortar,
      1'500'000'000 * ns, 55'555.56, false, 100, 1},
+    // railgun (PLAN-arm-alternatives): arm-slot-exclusive (arm_only) -- cooldown 1.5s (draft
+    // "1.5s with active reload"), speed 5000 m/s (draft "ultra fast": 50m/tick, nigh-hitscan).
+    // flat_hit_damage 180: decision 1, 0.5 * 0.1kg * (5000 m/s)^2 * k_damage_per_joule ~= 72
+    // kinetic + 180 flat ~= 252 hp, a four-hits-per-full-light finisher tier.
+    {WeaponType::k_railgun, "Railgun", SlotCategory::k_small, ProjectileKind::k_rail_slug,
+     1'500'000'000 * ns, 5'000'000.0, false, 100, 1, 180.0, true},
     // arm_throw: files under the melee slot category since every suit already satisfies k_melee
     // (the arm needs no slot of its own). fire_cooldown 300ms (PLAN-weapons-balance, draft: "throw
     // 3 grenades in rapid succession" -- spin-up k_arm_spinup_ns still applies per throw).
@@ -182,6 +195,8 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
             return "grenade_launcher_l";
         case WeaponType::k_mortar:
             return "mortar";
+        case WeaponType::k_railgun:
+            return "railgun";
         case WeaponType::k_arm_throw:
             return "arm_throw";
         case WeaponType::k_none:

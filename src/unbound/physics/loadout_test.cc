@@ -146,6 +146,7 @@ TEST(ValidateLoadoutTest, AMediumSuitCarryingThreePistolsAcrossSidearmSmallAndMe
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_pistol;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_pistol;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_none;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_none;
     EXPECT_TRUE(validateLoadout(loadout));
 }
 

@@ -204,16 +204,16 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_bowl_exit:
         case Phase::k_building:
         case Phase::k_gap:
-            return {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none, WeaponType::k_none,
-                    WeaponType::k_none};
+            return {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none,
+                    WeaponType::k_none,  WeaponType::k_none, WeaponType::k_none};
         case Phase::k_fire:
         case Phase::k_blocks:
         case Phase::k_room:
             return {WeaponType::k_melee, WeaponType::k_ball_launcher, WeaponType::k_none,
-                    WeaponType::k_none, WeaponType::k_none};
+                    WeaponType::k_none,  WeaponType::k_none,          WeaponType::k_none};
         case Phase::k_shielded:
             return {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_none,
-                    WeaponType::k_none, WeaponType::k_none};
+                    WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
         case Phase::k_disc:
         case Phase::k_grenades:
         case Phase::k_lessons:
@@ -223,10 +223,10 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_view_first:
         case Phase::k_done:
             return {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-                    WeaponType::k_none, WeaponType::k_none};
+                    WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     }
-    return {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none, WeaponType::k_none,
-            WeaponType::k_none};
+    return {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none,
+            WeaponType::k_none,  WeaponType::k_none, WeaponType::k_none};
 }
 
 /// \brief The equipped slot a grant or spawn selects for `phase`: 0 (melee) before k_fire, 1
@@ -289,7 +289,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 [[nodiscard]] constexpr Loadout bossLoadout() {
     return Loadout{SuitType::k_heavy,
                    {WeaponType::k_melee, WeaponType::k_shotgun, WeaponType::k_grenade_launcher_s,
-                    WeaponType::k_disc_launcher_m, WeaponType::k_mortar},
+                    WeaponType::k_disc_launcher_m, WeaponType::k_mortar, WeaponType::k_none},
                    GrenadeSpec{GrenadeChassis::k_sticky, GrenadePayload::k_kinetic}};
 }
 
