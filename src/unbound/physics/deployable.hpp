@@ -66,15 +66,8 @@ inline constexpr double k_protector_turn_rate_max = 4.0 * std::numbers::pi;  // 
 /// \brief The protector turret's maximum yaw turn acceleration, radians/second^2 -- see
 ///   `k_protector_turn_rate_max`'s own doc for the reasoning; reaches full turn rate in 0.5s.
 inline constexpr double k_protector_turn_accel_max = 8.0 * std::numbers::pi;  // 360 deg/s^2
-/// \brief How close (radians) the turret's current aim yaw must sit to the lead solution before
-///   `stepProtector` used to fire, and the "converged" notion for the aim state, kept for any
-///   future consumer that needs it (e.g. a HUD lock indicator) even though `stepProtector` itself
-///   no longer gates on it (2026-09-07 developer playtest: "it is really hard to get the bullets
-///   to show" -- see `k_protector_fire_cone_rad`, which replaced this as the fire gate).
-inline constexpr double k_protector_fire_aim_tolerance_rad = 0.4;
 /// \brief The half-angle (radians) of the cone `stepProtector` fires within: as soon as the lead
-///   solution sits within this many radians of the turret's CURRENT aim yaw, it fires, rather than
-///   waiting for the slower, tighter `k_protector_fire_aim_tolerance_rad` convergence -- 2026-09-07
+///   solution sits within this many radians of the turret's CURRENT aim yaw, it fires -- 2026-09-07
 ///   developer playtest: "let the turret fire as soon as a projectile is within a pi/4 cone".
 inline constexpr double k_protector_fire_cone_rad = std::numbers::pi / 4.0;
 /// \brief How many extra rounds `stepProtector` keeps firing at the last hittable point once its

@@ -66,18 +66,21 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
-// The 3D backend's own copy of renderer.cpp's weaponAimDirFromWorldPoint (backend_2d/backend_3d
-// are separate cc_library targets, each gated by its own UNBOUND_HAVE_2D/3D define and linked
-// independently, so this is duplicated rather than shared across that boundary) -- see finding 7,
-// PLAN-protector-arm-mines-findings, PLAYTEST 294: the side view's own ego weapon/arm/thruster
-// pose used to read PlayerState::view_yaw/view_pitch (aimDirFromViewAngles), which main.cpp
-// freezes at the slice direction for the whole time k_side is active (MouseLookAngles' own "slice-
-// direction placeholder" doc) -- so the pose never actually followed the mouse. Mirrors
-// physics/projectile.cpp's own spawnProjectileFromWeapon fire-direction rule instead: the
-// direction from `state`'s capsule center (feet lifted by `render::capsuleCenterUpMm`) to
-// `aim_world_point`, normalized; falls back to `slice.direction` when that point is
-// (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
-// from. Pure.
+/// \brief The ego's own weapon/arm/thruster aim direction toward `aim_world_point` (a mouse-aim
+///   world point) from `state`'s capsule center, for `ViewMode::k_side`.
+/// \detail The 3D backend's own copy of renderer.cpp's `weaponAimDirFromWorldPoint`
+///   (backend_2d/backend_3d are separate cc_library targets, each gated by its own
+///   UNBOUND_HAVE_2D/3D define and linked independently, so this is duplicated rather than shared
+///   across that boundary) -- see finding 7, PLAN-protector-arm-mines-findings, PLAYTEST 294: the
+///   side view's own ego weapon/arm/thruster pose used to read
+///   `PlayerState::view_yaw`/`view_pitch` (`aimDirFromViewAngles`), which main.cpp freezes at the
+///   slice direction for the whole time `k_side` is active (`MouseLookAngles`' own "slice-
+///   direction placeholder" doc) -- so the pose never actually followed the mouse. Mirrors
+///   physics/projectile.cpp's own `spawnProjectileFromWeapon` fire-direction rule instead: the
+///   direction from `state`'s capsule center (feet lifted by `render::capsuleCenterUpMm`) to
+///   `aim_world_point`, normalized; falls back to `slice.direction` when that point is
+///   (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
+///   from. Pure.
 [[nodiscard]] unbound::Vec3<double> weaponAimDirFromWorldPoint3d(PlayerState const& state,
                                                                  Slice const& slice,
                                                                  Vec3d const& aim_world_point) {
@@ -98,6 +101,12 @@ using render3d::Vec3;
 // span are presentation-only, not tied to the muzzle spawn point k_protector_muzzle_mm
 // (deployable.hpp) uses for the actual round.
 constexpr double k_protector_dome_radius_mm = toMillimetersF64(k_protector_radius_mm);
+// The protector's own shield shell (below) reuses the medium suit's capsule mesh outright rather
+// than deriving its own -- only exact because the two radii happen to agree; catches either one
+// being retuned in isolation before the shell silently stops matching the tower/dome silhouette.
+static_assert(
+    k_protector_radius_mm == MediumSuit::radiusMm(),
+    "the protector shield shell reuses MediumSuit's own capsule mesh -- see its call site");
 constexpr double k_protector_tower_half_height_mm =
     toMillimetersF64(k_protector_tower_height_mm) * 0.5;
 // Thick enough to read at 20-30m; sinks k_protector_barrel_embed_mm into the dome for a solid
@@ -757,17 +766,13 @@ class Renderer3d final : public Renderer {
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
                     if (deployable.kind == DeployableKind::k_protector_turret) {
-                        // 2026-09-07 developer playtest ("the shield is not a nice capsule like
-                        // for the suits but the bottom half of the orb shows -- reuse the suit's
-                        // drawer, we do not see the shield in the ground anyway"): the previous
-                        // cylinder + full-sphere pair double-drew the dome's lower hemisphere as
-                        // two separate translucent surfaces, showing as a visible orb bulge at
-                        // the tower/dome seam. The protector's own radius (tower AND dome both
-                        // k_protector_dome_radius_mm) exactly matches MediumSuit's, so its own
-                        // capsule mesh -- ONE seamless shell, the same drawer a suit's own shield
-                        // uses -- reproduces the tower+dome silhouette exactly if anchored so its
-                        // top pole lands on the dome's own top; the capsule's excess length below
-                        // that sinks well underground, never seen.
+                        // 2026-09-07 developer playtest ("reuse the suit's drawer, we do not see
+                        // the shield in the ground anyway"): the previous cylinder + full-sphere
+                        // pair double-drew the dome's lower hemisphere, showing as a visible orb
+                        // bulge at the tower/dome seam. MediumSuit's own capsule mesh (see the
+                        // static_assert above) is ONE seamless shell reproducing the tower+dome
+                        // silhouette exactly, anchored so its top pole lands on the dome's own
+                        // top; its excess length below that sinks well underground, never seen.
                         double const capsule_top_mm = center.z + k_protector_dome_radius_mm;
                         double const capsule_feet_z_mm =
                             capsule_top_mm - 2.0 * render::capsuleCenterUpMm(SuitType::k_medium);
@@ -824,13 +829,11 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
-                // Side view: the mouselook heading (look_heading_yaw) is frozen at the slice's
-                // own direction while this view is active (main.cpp never overrides it there, see
-                // MouseLookAngles' own "slice-direction placeholder" doc), and so is the ego's own
-                // authoritative view_yaw on PlayerState (it is copied straight from the same
-                // frozen input field) -- neither is the aim (PLAYTEST 294). `m_last_aim` is this
-                // very frame's mouse-aim world point (aimWorldPosition, called once per frame
-                // before drawFrame), the same source PlayerInputState::aim_target is built from.
+                // Side view: see weaponAimDirFromWorldPoint3d's own doc (PLAYTEST 294) for why
+                // this, not look_heading_yaw/PlayerState::view_yaw, is the ego's own aim here.
+                // m_last_aim is this very frame's mouse-aim world point (aimWorldPosition, called
+                // once per frame before drawFrame), the same source PlayerInputState::aim_target
+                // is built from.
                 unbound::Vec3<double> const ego_side_aim =
                     weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim);
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
@@ -847,10 +850,8 @@ class Renderer3d final : public Renderer {
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides. Side view reads
-            // this frame's mouse-aim world point (weaponAimDirFromWorldPoint3d, see its own doc
-            // and PLAYTEST 294) instead of PlayerState::view_yaw/view_pitch -- those, like
-            // look_heading_yaw/look_view_pitch, are frozen at the slice direction while side view
-            // is active, so neither is the right source for this view mode's own pose.
+            // weaponAimDirFromWorldPoint3d instead of look_heading_yaw/look_view_pitch -- see that
+            // function's own doc (PLAYTEST 294) for why.
             if (s.ego_has_body) {
                 unbound::Vec3<double> const ego_aim =
                     s.view_mode == ViewMode::k_side
