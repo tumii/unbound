@@ -486,7 +486,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::string const item_name =
             snap.arm_item != ArmItem::k_grenade
                 ? std::string(armItemName(snap.arm_item))
-                : capitalizedToken(grenadeChassisToken(snap.grenade.chassis)) + " " +
+                : std::string(grenadeChassisDisplayName(snap.grenade.chassis)) + " " +
                       capitalizedToken(grenadePayloadToken(snap.grenade.payload));
         ImVec2 const name_size =
             calcTextSizeAt(item_name.c_str(), render::k_hud_row_caption_font_px);

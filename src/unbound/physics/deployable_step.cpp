@@ -135,16 +135,18 @@ Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, PlayerInputSta
     Vec3<ExactLength> const half_extents = deployableHalfExtents(kind);
     double const reach_min = toMillimetersF64(suitRadiusMm(placer.suit_type)) +
                              static_cast<double>(toMillimeters(half_extents.x)) +
-                             k_deploy_clearance_mm;
-    double const reach = std::clamp(horizontal_len, reach_min, k_deploy_reach_max_mm);
+                             toMillimetersF64(k_deploy_clearance_mm);
+    double const reach =
+        std::clamp(horizontal_len, reach_min, toMillimetersF64(k_deploy_reach_max_mm));
 
     double const spot_x = feet_x + dir_x * reach;
     double const spot_y = feet_y + dir_y * reach;
 
-    Vec3<double> const probe_start{spot_x, spot_y, feet_z + k_deploy_probe_up_mm};
+    Vec3<double> const probe_start{spot_x, spot_y, feet_z + toMillimetersF64(k_deploy_probe_up_mm)};
     Vec3<double> const probe_dir{0.0, 0.0, -1.0};
-    ClearanceHit const hit = clearanceAlong(map, probe_start, probe_dir, k_deploy_probe_range_mm,
-                                            k_deploy_probe_step_mm, 0.0);
+    ClearanceHit const hit =
+        clearanceAlong(map, probe_start, probe_dir, toMillimetersF64(k_deploy_probe_range_mm),
+                       toMillimetersF64(k_deploy_probe_step_mm), 0.0);
     double const ground_z =
         (hit.hit && hit.distance_mm > 0.0) ? probe_start.z - hit.distance_mm : feet_z;
 
