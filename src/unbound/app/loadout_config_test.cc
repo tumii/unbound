@@ -119,17 +119,21 @@ TEST(InstallLoadoutChoicesTest, CallingTwiceLeavesTheChoicesUnchanged) {
     EXPECT_EQ(choicesFor("loadout_9_large"), first_large);
 }
 
-// The grenade chassis/payload EnumFields' choices are the fixed literal tokens (game_config.hpp's
-// own doc comment: "unlike the suit/weapon-slot fields, their choices are the fixed literal
-// tokens... config stays physics-free without needing installLoadoutChoices for these two") --
-// present without ever calling installLoadoutChoices.
+// The grenade chassis/payload/arm_item EnumFields' choices are the fixed literal tokens
+// (game_config.hpp's own doc comment: "unlike the suit/weapon-slot fields, their choices are the
+// fixed literal tokens... config stays physics-free without needing installLoadoutChoices for
+// these three") -- present without ever calling installLoadoutChoices.
 TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens) {
-    std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine"};
+    std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine",
+                                                            "ground_mine"};
     std::vector<std::string_view> const expected_payload = {"explosive", "kinetic"};
+    std::vector<std::string_view> const expected_arm_item = {"grenade", "protector"};
     EXPECT_EQ(choicesFor("loadout_1_grenade_chassis"), expected_chassis);
     EXPECT_EQ(choicesFor("loadout_1_grenade_payload"), expected_payload);
+    EXPECT_EQ(choicesFor("loadout_1_arm_item"), expected_arm_item);
     EXPECT_EQ(choicesFor("loadout_9_grenade_chassis"), expected_chassis);
     EXPECT_EQ(choicesFor("loadout_9_grenade_payload"), expected_payload);
+    EXPECT_EQ(choicesFor("loadout_9_arm_item"), expected_arm_item);
 }
 
 // --- loadoutFromConfig ---
