@@ -26,7 +26,7 @@ Two mechanisms exist:
 | Up + jump (composite) | `bind_up_jump` | Up, Left Ctrl |
 | Up + jump + jet (composite) | `bind_up_jump_jet` | unbound |
 | Fire | `bind_fire` | Mouse Left |
-| Throw (arm slot: hold ≥ 0.5 s spins up, release throws) | `bind_throw` | F |
+| Throw (arm slot: hold ≥ 0.5 s spins up, release throws; with a deployable in the arm slot, places it — mine or protector turret) | `bind_throw` | F |
 | Melee attack (0.25 s swing, ~0.7 s cooldown; locks fire and throw for the swing) | `bind_melee` | E |
 | Jump (elemental) | `bind_jump` | unbound |
 | Ski (elemental) | `bind_ski` | unbound |
