@@ -18,7 +18,12 @@ namespace unbound {
 ///   Exposed here (not a `serialization.cpp`-local anonymous-namespace constant) so a caller --
 ///   e.g. a test forging a stale/future buffer -- can name the current value without duplicating
 ///   it or reaching into the .cpp.
-inline constexpr std::uint8_t k_snapshot_format_version = 20;
+/// \detail Bumped to 21 (2026-09-07 developer playtest, PLAN-protector-arm-mines-findings finding
+///   2) for `DeployableState::burst_remaining`, the protector's own rounds-owed-at-the-last-
+///   hittable-point counter. Bumped to 22 (PLAN-arm-alternatives) for the sixth (arm) inventory
+///   slot and `PlayerState::grapple_anchor`/`grapple_remaining_ns`, landing after burst_remaining
+///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp).
+inline constexpr std::uint8_t k_snapshot_format_version = 22;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
