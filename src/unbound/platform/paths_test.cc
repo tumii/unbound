@@ -77,13 +77,40 @@ TEST(PathsTest, AbsolutePathIsNeverSearched) {
               "/opt/unbound/maps/decoy.fpsmap");
 }
 
-// The shipped order: beside the executable first, then the working directory
-// (which is what keeps a repo-root `./play` finding the checked-in maps/).
-TEST(PathsTest, SearchRootsPutTheExecutableDirAheadOfTheWorkingDir) {
+// The shipped order: beside the executable, then the bazel runfiles tree,
+// then the working directory (which is what keeps a repo-root `./play`
+// finding a checked-in maps/ when nothing was baked, without a stale
+// hand-copied maps/*.fpsmap ever shadowing a fresh runfiles bake).
+TEST(PathsTest, SearchRootsPutTheExecutableDirAndRunfilesAheadOfTheWorkingDir) {
     std::vector<std::string> const roots = unbound::platform::runtimeSearchRoots();
-    ASSERT_GE(roots.size(), 2u);
+    ASSERT_GE(roots.size(), 3u);
     EXPECT_EQ(roots[0], unbound::platform::executableDir());
-    EXPECT_EQ(roots[1], ".");
+    EXPECT_FALSE(roots[1].empty());
+    EXPECT_EQ(roots[2], ".");
+}
+
+// `bazel test` always sets $RUNFILES_DIR for the test binary itself, so this
+// is the path exercised on every CI run; the direct-invocation fallback below
+// covers the branch bazel does not exercise for us.
+TEST(PathsTest, RunfilesRootHonoursRunfilesDirEnvWhenSet) {
+    char const* const env = std::getenv("RUNFILES_DIR");
+    ASSERT_NE(env, nullptr) << "bazel test is expected to set RUNFILES_DIR";
+    std::vector<std::string> const roots = unbound::platform::runtimeSearchRoots();
+    ASSERT_GE(roots.size(), 3u);
+    EXPECT_EQ(roots[1], (std::filesystem::path(env) / "_main").string());
+}
+
+// With $RUNFILES_DIR unset, the runfiles root falls back to a path derived
+// from the executable itself -- the layout of a directly-invoked binary
+// (e.g. via the `./play` symlink) rather than one launched by `bazel test`.
+TEST(PathsTest, RunfilesRootFallsBackToExecutablePathWhenEnvUnset) {
+    std::string const saved =
+        std::getenv("RUNFILES_DIR") != nullptr ? std::getenv("RUNFILES_DIR") : "";
+    unsetenv("RUNFILES_DIR");
+    std::vector<std::string> const roots = unbound::platform::runtimeSearchRoots();
+    setenv("RUNFILES_DIR", saved.c_str(), 1);
+    ASSERT_GE(roots.size(), 3u);
+    EXPECT_EQ(roots[1], unbound::platform::executablePath() + ".runfiles/_main");
 }
 
 TEST(PathsTest, ExecutableDirIsTheDirectoryOfAnExistingExecutable) {

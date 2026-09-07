@@ -3,9 +3,10 @@
 # bakes it, so the geometry tests and the game run against is always what the
 # source describes.
 #
-# `./play` reads these at a relative path, so materialize them first (they are
-# gitignored):
-#   bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/
+# `//src/unbound/app:main` and `:server_main` carry `data = [":all_fpsmaps"]`,
+# so `bazel build //...` bakes every map straight into the binaries'
+# runfiles -- platform/paths.cpp's runtimeSearchRoots() finds them there with
+# no manual copy step.
 
 genrule(
     name = "cave_fpsmap_gen",
@@ -269,5 +270,14 @@ filegroup(
         ":testbed.fpsmap",
         ":tutorial.fpsmap",
     ],
+    visibility = ["//visibility:public"],
+)
+
+# Every baked map, as `data` for a binary that must be able to load any of
+# them by name (config.map_path, --map) without a maps/ directory checked
+# into the run tree -- see the file header note above.
+filegroup(
+    name = "all_fpsmaps",
+    srcs = [":all"],
     visibility = ["//visibility:public"],
 )

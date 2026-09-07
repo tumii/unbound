@@ -612,6 +612,7 @@ cc_test(
 cc_binary(
     name = "main",
     srcs = ["main.cpp"],
+    data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
         ":binding_resolve",
@@ -685,6 +686,7 @@ cc_binary(
 cc_binary(
     name = "server_main",
     srcs = ["server_main.cpp"],
+    data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
         ":cli_args",
