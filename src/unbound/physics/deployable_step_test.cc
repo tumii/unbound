@@ -727,6 +727,27 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     EXPECT_GT(toMillimeters(tick.round->position.x), 0);
 }
 
+// 2026-09-07 developer playtest, finding 2a ("let the turret fire as soon as a projectile is
+// within a pi/4 cone"): a lead solution 30 degrees off the turret's still-cold aim (inside the
+// pi/4 == 45 degree fire cone, but well outside the old, much tighter 0.4 rad ~= 22.9 degree
+// convergence tolerance the fire gate used to require) fires on the very first tick.
+TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
+    DeployableState const turret = makeTurret();  // aim_yaw 0
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    double const bearing_rad = 30.0 * std::numbers::pi_v<double> / 180.0;
+    double const range_mm = 8000.0;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(std::llround(range_mm * std::cos(bearing_rad))) * mm,
+        static_cast<Millimeters>(std::llround(range_mm * std::sin(bearing_rad))) * mm, 1000 * mm};
+
+    ProtectorTick const tick =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    EXPECT_TRUE(tick.round.has_value());
+}
+
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
@@ -1116,10 +1137,10 @@ TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
 // tolerance withholds the shot WITHOUT spending the cooldown (it stays clamped at 0, so the very
 // next tick the aim is within tolerance fires immediately)". A target requiring the turret to
 // turn from a cold start (yaw 0, cooldown already 0, so it is otherwise ready) cannot be within
-// the fire tolerance on tick 0; the cooldown must stay at 0 -- never jump to a full reload --
-// until the ramp-limited yaw actually catches up, and the very first tick it does, a round fires.
+// the fire cone on tick 0; the cooldown must stay at 0 -- never jump to a full reload -- until
+// the ramp-limited yaw actually catches up, and the very first tick it does, a round fires.
 TEST(StepProtectorTurnRateTest,
-     CooldownStaysZeroWhileYawCatchesUpThenFiresTheInstantItIsInTolerance) {
+     CooldownStaysZeroWhileYawCatchesUpThenFiresTheInstantItIsInTheCone) {
     DeployableState turret = makeTurret();  // aim_yaw 0, fire_cooldown_remaining_ns 0
     std::vector<ProjectileState> projectiles(1);
     projectiles[0].kind = ProjectileKind::k_disc;
@@ -1148,6 +1169,109 @@ TEST(StepProtectorTurnRateTest,
     ASSERT_TRUE(fired) << "turret never caught up to the target within 200 ticks";
     EXPECT_EQ(turret.fire_cooldown_remaining_ns,
               weaponSpec(WeaponType::k_chaingun_s).fire_cooldown);
+}
+
+// --- stepProtector burst-after-target-lost (2026-09-07 developer playtest, finding 2b) ---
+// "keep it firing even once the projectile is destroyed for like 3 shots ... target the last
+// location where a projectile could have been hit."
+
+// A live target directly ahead fires immediately (bearing 0 is already inside the fire cone),
+// keeping burst_remaining topped up; once the target disappears entirely, the turret keeps firing
+// at the frozen last-known aim -- exactly `k_protector_burst_shots_after_target_lost` more rounds,
+// with the aim itself never moving -- and then goes fully idle.
+TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurstCountThenStops) {
+    DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+
+    int const ticks_per_shot = static_cast<int>(
+        toNanos(weaponSpec(WeaponType::k_chaingun_s).fire_cooldown) / k_physics_tick_ns);
+    std::int64_t now_ns = 0;
+    int live_fires = 0;
+    for (int i = 0; i < ticks_per_shot * 3; ++i) {
+        ProtectorTick const tick =
+            stepProtector(turret, projectiles, tickFromNanos(now_ns), k_physics_tick_ns * ns);
+        turret = tick.next;
+        now_ns += k_physics_tick_ns;
+        if (tick.round.has_value()) ++live_fires;
+    }
+    ASSERT_GT(live_fires, 0);
+    ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost);
+
+    std::uint16_t const frozen_yaw = turret.aim_yaw;
+    std::int16_t const frozen_pitch = turret.aim_pitch;
+    std::int32_t const frozen_rate = turret.aim_yaw_rate;
+
+    int burst_fires = 0;
+    for (int i = 0; i < ticks_per_shot * (k_protector_burst_shots_after_target_lost + 2); ++i) {
+        ProtectorTick const tick =
+            stepProtector(turret, {}, tickFromNanos(now_ns), k_physics_tick_ns * ns);
+        turret = tick.next;
+        now_ns += k_physics_tick_ns;
+        if (tick.round.has_value()) ++burst_fires;
+        EXPECT_EQ(turret.aim_yaw, frozen_yaw);
+        EXPECT_EQ(turret.aim_pitch, frozen_pitch);
+        EXPECT_EQ(turret.aim_yaw_rate, frozen_rate);
+    }
+    EXPECT_EQ(burst_fires, static_cast<int>(k_protector_burst_shots_after_target_lost));
+    EXPECT_EQ(turret.burst_remaining, 0);
+}
+
+// A brand-new hostile target appearing partway through the burst is re-acquired immediately: the
+// turret resumes turning toward it (the frozen rate does not stay frozen) and the burst allowance
+// is topped back up rather than staying at its partially-spent count.
+TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingImmediately) {
+    DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].owner_team = 2;
+    projectiles[0].motion = ProjectileMotion::k_free;
+    projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+
+    ProtectorTick const first =
+        stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
+    ASSERT_TRUE(first.round.has_value());
+    turret = first.next;
+    ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost);
+
+    int const ticks_per_shot = static_cast<int>(
+        toNanos(weaponSpec(WeaponType::k_chaingun_s).fire_cooldown) / k_physics_tick_ns);
+    std::int64_t now_ns = k_physics_tick_ns;
+    bool burst_fired = false;
+    for (int i = 0; i < ticks_per_shot + 2 && !burst_fired; ++i) {
+        ProtectorTick const tick =
+            stepProtector(turret, {}, tickFromNanos(now_ns), k_physics_tick_ns * ns);
+        turret = tick.next;
+        now_ns += k_physics_tick_ns;
+        burst_fired = tick.round.has_value();
+    }
+    ASSERT_TRUE(burst_fired);
+    ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost - 1);
+
+    std::vector<ProjectileState> new_target(1);
+    new_target[0].kind = ProjectileKind::k_disc;
+    new_target[0].owner_team = 2;
+    new_target[0].motion = ProjectileMotion::k_free;
+    new_target[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};  // 90 deg away
+
+    ProtectorTick const reacquired =
+        stepProtector(turret, new_target, tickFromNanos(now_ns), k_physics_tick_ns * ns);
+    EXPECT_EQ(reacquired.next.burst_remaining, k_protector_burst_shots_after_target_lost);
+    EXPECT_NE(reacquired.next.aim_yaw_rate, 0)
+        << "resumes turning toward the new target instead of staying frozen";
+}
+
+// Without ever having had a live target, there is no burst allowance to spend: the turret stays
+// fully idle (matches the pre-existing NoProjectilesDecaysCooldownAndFiresNothing contract, now
+// also asserting burst_remaining specifically).
+TEST(StepProtectorBurstTest, NeverHavingATargetLeavesTheBurstAllowanceAtZero) {
+    DeployableState const turret = makeTurret();
+    ProtectorTick const tick = stepProtector(turret, {}, tickFromNanos(0), k_physics_tick_ns * ns);
+    EXPECT_FALSE(tick.round.has_value());
+    EXPECT_EQ(tick.next.burst_remaining, 0);
 }
 
 }  // namespace
