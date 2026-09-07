@@ -12,6 +12,7 @@
 
 namespace {
 
+using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
 using unbound::SuitType;
 using unbound::WeaponType;
@@ -327,11 +328,15 @@ TEST(ParseSceneArgsTest, WeaponsSetsTheGivenSlotsAndFillsTheRestWithNone) {
     EXPECT_EQ((*weapons)[4], WeaponType::k_none);
 }
 
-TEST(ParseSceneArgsTest, MoreThanFiveWeaponsIsAnError) {
-    std::variant<SceneScript, std::string> const result = parseSceneArgs(
-        {"--out", "/tmp/s", "--weapons", "melee,pistol,pistol,pistol,pistol,pistol"});
+TEST(ParseSceneArgsTest, MoreThanTheInventorySlotCountWeaponsIsAnError) {
+    std::string tokens = "melee";
+    for (std::size_t i = 1; i <= k_inventory_slot_count; ++i) tokens += ",pistol";
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--weapons", tokens});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
-    EXPECT_NE(std::get<std::string>(result).find("at most 5"), std::string::npos);
+    EXPECT_NE(
+        std::get<std::string>(result).find("at most " + std::to_string(k_inventory_slot_count)),
+        std::string::npos);
 }
 
 // The plan's own worked example: a large-slot weapon (mortar) in a slot too small for it fails
