@@ -741,20 +741,24 @@ class Renderer3d final : public Renderer {
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
                     if (deployable.kind == DeployableKind::k_protector_turret) {
-                        // The agent's own shell is the pattern (addTranslucentCapsule: a shell
-                        // hugging its capsule) -- the protector's silhouette is a cylinder tower
-                        // plus a dome hemisphere, so its shell is the same pair inflated by the
-                        // shared deployable margin instead of a box that floats clear of both.
-                        Vec3 const tower_center{center.x, center.y,
-                                                center.z - k_protector_tower_half_height_mm};
-                        m_entity->addTranslucentOrientedCylinder(
-                            tower_center, Vec3{0.0, 0.0, 1.0},
-                            k_protector_dome_radius_mm + k_deployable_shield_shell_inflate_mm,
-                            k_protector_tower_half_height_mm, shell_color);
-                        m_entity->addTranslucentSphere(
-                            center,
-                            k_protector_dome_radius_mm + k_deployable_shield_shell_inflate_mm,
-                            shell_color);
+                        // 2026-09-07 developer playtest ("the shield is not a nice capsule like
+                        // for the suits but the bottom half of the orb shows -- reuse the suit's
+                        // drawer, we do not see the shield in the ground anyway"): the previous
+                        // cylinder + full-sphere pair double-drew the dome's lower hemisphere as
+                        // two separate translucent surfaces, showing as a visible orb bulge at
+                        // the tower/dome seam. The protector's own radius (tower AND dome both
+                        // k_protector_dome_radius_mm) exactly matches MediumSuit's, so its own
+                        // capsule mesh -- ONE seamless shell, the same drawer a suit's own shield
+                        // uses -- reproduces the tower+dome silhouette exactly if anchored so its
+                        // top pole lands on the dome's own top; the capsule's excess length below
+                        // that sinks well underground, never seen.
+                        double const capsule_top_mm = center.z + k_protector_dome_radius_mm;
+                        double const capsule_feet_z_mm =
+                            capsule_top_mm - 2.0 * render::capsuleCenterUpMm(SuitType::k_medium);
+                        Vec3 const capsule_feet{center.x, center.y, capsule_feet_z_mm};
+                        m_entity->addTranslucentCapsule(
+                            render::suitMeshIndex(SuitType::k_medium), capsule_feet,
+                            render::k_shield_shell_inflate_scale, shell_color);
                     } else {
                         render3d::Vec3 const shell_half_extents{
                             half_extents.x + k_deployable_shield_shell_inflate_mm,
