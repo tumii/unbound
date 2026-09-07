@@ -218,6 +218,9 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     unbound::Length const root_joint_radius =
         pose.segment_radius * unbound::k_arm_root_joint_radius_scale;
     double const root_joint_radius_mm = root_joint_radius.numerical_value_in(unbound::mm);
+    unbound::Length const elbow_joint_radius =
+        pose.segment_radius * unbound::k_arm_elbow_joint_radius_scale;
+    double const elbow_joint_radius_mm = elbow_joint_radius.numerical_value_in(unbound::mm);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
 
     unbound::render3d::Vec3 const root = toRenderVec3(pose.root);
@@ -225,7 +228,7 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     unbound::render3d::Vec3 const hand = toRenderVec3(pose.hand);
 
     entity_renderer.addSphere(root, root_joint_radius_mm, darkened);
-    entity_renderer.addSphere(elbow, segment_radius_mm, darkened);
+    entity_renderer.addSphere(elbow, elbow_joint_radius_mm, darkened);
 
     unbound::Vec3<unbound::Length> const root_to_elbow = pose.elbow - pose.root;
     double const root_to_elbow_length_mm =
@@ -234,9 +237,11 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
                                                         ? unbound::normalized(root_to_elbow)
                                                         : unbound::Vec3<double>{0.0, 0.0, 1.0};
     unbound::Vec3<double> const elbow_to_hand_dir = unbound::normalized(pose.hand - pose.elbow);
+    double const elbow_to_hand_length_mm =
+        unbound::magnitude(pose.hand - pose.elbow).numerical_value_in(unbound::mm);
 
     double const first_segment_length_mm =
-        std::max(0.0, root_to_elbow_length_mm - root_joint_radius_mm);
+        std::max(0.0, root_to_elbow_length_mm - root_joint_radius_mm - elbow_joint_radius_mm);
     double const first_segment_half_length_mm = 0.5 * first_segment_length_mm;
     unbound::render3d::Vec3 const first_segment_start = {
         root.x + root_to_elbow_dir.x * root_joint_radius_mm,
@@ -246,10 +251,17 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
         first_segment_start.x + root_to_elbow_dir.x * first_segment_half_length_mm,
         first_segment_start.y + root_to_elbow_dir.y * first_segment_half_length_mm,
         first_segment_start.z + root_to_elbow_dir.z * first_segment_half_length_mm};
-    double const elbow_to_hand_half_length_mm =
-        0.5 * unbound::magnitude(pose.hand - pose.elbow).numerical_value_in(unbound::mm);
-    unbound::render3d::Vec3 const elbow_hand_mid =
-        toRenderVec3(pose.elbow + (pose.hand - pose.elbow) * 0.5);
+    double const second_segment_length_mm =
+        std::max(0.0, elbow_to_hand_length_mm - elbow_joint_radius_mm);
+    double const elbow_to_hand_half_length_mm = 0.5 * second_segment_length_mm;
+    unbound::render3d::Vec3 const second_segment_start = {
+        elbow.x + elbow_to_hand_dir.x * elbow_joint_radius_mm,
+        elbow.y + elbow_to_hand_dir.y * elbow_joint_radius_mm,
+        elbow.z + elbow_to_hand_dir.z * elbow_joint_radius_mm};
+    unbound::render3d::Vec3 const elbow_hand_mid = {
+        second_segment_start.x + elbow_to_hand_dir.x * elbow_to_hand_half_length_mm,
+        second_segment_start.y + elbow_to_hand_dir.y * elbow_to_hand_half_length_mm,
+        second_segment_start.z + elbow_to_hand_dir.z * elbow_to_hand_half_length_mm};
 
     entity_renderer.addOrientedCylinder(first_segment_mid, toRenderDir(root_to_elbow_dir),
                                         segment_radius_mm, first_segment_half_length_mm, darkened);

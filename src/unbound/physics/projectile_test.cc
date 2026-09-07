@@ -2194,15 +2194,16 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
     // from the capsule centre is negative (behind it) for every level aim -- no point genuinely
     // "in front" can ever be behind that. A steep-upward aim_direction instead has the eye's own
     // (positive) height-above-capsule-centre offset dominate that same projection, putting
-    // throwOrigin comfortably ahead of the capsule centre again, so a modest 500mm-above-centre
-    // target (a plausible, unremarkable upward aim, not a contrived edge case) is genuinely
-    // behind it for every suit.
+    // throwOrigin comfortably ahead of the capsule centre again, so a modest 400mm-above-centre
+    // target (a plausible, unremarkable upward aim, not a contrived edge case, and comfortably
+    // under a Heavy's own smallest margin here -- suitHeightMm/2 - k_first_eye_offset_mm -
+    // suitOffsetScale * -k_throw_origin_forward_mm, ~483mm) is genuinely behind it for every suit.
     Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{
         0 * mm, 0 * mm,
         static_cast<Millimeters>(std::llround(capsule_center.z.numerical_value_in(mm))) * mm +
-            500 * mm};
+            400 * mm};
 
     Vec3<double> const aim_direction{0.0, 0.0, 1.0};
     Vec3<Length> const spawn_position = throwOrigin(state, aim_direction);

@@ -953,6 +953,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
+    double const elbow_joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
@@ -975,6 +976,19 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
         root_to_elbow_length > 1e-6 ? root_to_elbow_dz / root_to_elbow_length : 1.0;
     double const first_segment_start_s = root_s + first_segment_dir_s * root_joint_radius_mm;
     double const first_segment_start_z = root_z + first_segment_dir_z * root_joint_radius_mm;
+    double const first_segment_end_s = elbow_s - first_segment_dir_s * elbow_joint_radius_mm;
+    double const first_segment_end_z = elbow_z - first_segment_dir_z * elbow_joint_radius_mm;
+
+    double const elbow_to_hand_ds = hand_s - elbow_s;
+    double const elbow_to_hand_dz = hand_z - elbow_z;
+    double const elbow_to_hand_length =
+        std::sqrt(elbow_to_hand_ds * elbow_to_hand_ds + elbow_to_hand_dz * elbow_to_hand_dz);
+    double const second_segment_dir_s =
+        elbow_to_hand_length > 1e-6 ? elbow_to_hand_ds / elbow_to_hand_length : 0.0;
+    double const second_segment_dir_z =
+        elbow_to_hand_length > 1e-6 ? elbow_to_hand_dz / elbow_to_hand_length : 1.0;
+    double const second_segment_start_s = elbow_s + second_segment_dir_s * elbow_joint_radius_mm;
+    double const second_segment_start_z = elbow_z + second_segment_dir_z * elbow_joint_radius_mm;
 
     std::vector<SDL_Vertex> root_vertices;
     std::vector<int> root_indices;
@@ -984,10 +998,18 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        static_cast<int>(root_vertices.size()), root_indices.data(),
                        static_cast<int>(root_indices.size()));
 
-    drawSegmentRect(renderer, camera, first_segment_start_s, first_segment_start_z, elbow_s,
-                    elbow_z, segment_radius_mm, darkened);
-    drawSegmentRect(renderer, camera, elbow_s, elbow_z, hand_s, hand_z, segment_radius_mm,
-                    darkened);
+    std::vector<SDL_Vertex> elbow_vertices;
+    std::vector<int> elbow_indices;
+    appendArcFan(&elbow_vertices, &elbow_indices, camera, elbow_s, elbow_z, elbow_joint_radius_mm,
+                 0.0, 2.0 * k_pi, darkened);
+    SDL_RenderGeometry(renderer, nullptr, elbow_vertices.data(),
+                       static_cast<int>(elbow_vertices.size()), elbow_indices.data(),
+                       static_cast<int>(elbow_indices.size()));
+
+    drawSegmentRect(renderer, camera, first_segment_start_s, first_segment_start_z,
+                    first_segment_end_s, first_segment_end_z, segment_radius_mm, darkened);
+    drawSegmentRect(renderer, camera, second_segment_start_s, second_segment_start_z, hand_s,
+                    hand_z, segment_radius_mm, darkened);
 
     std::vector<SDL_Vertex> hand_vertices;
     std::vector<int> hand_indices;

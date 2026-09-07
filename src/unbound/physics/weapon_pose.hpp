@@ -300,6 +300,22 @@ struct WeaponPartPoses {
     return pose.center + pose.forward * pose.half_extents.z;
 }
 
+/// \brief `muzzlePoint(firer, normalized(velocity))` -- the muzzle a beam-style round (the
+///   railgun's slug) actually left from, recomputed fresh from `firer`'s own current pose and the
+///   round's own fired direction rather than trusted from anything recorded on the round itself.
+/// \detail A beam kind never bounces or gains gravity/drag (`physicsPropertiesForProjectile`), so
+///   `velocity` at ANY tick of its flight is already its fired direction, unchanged since spawn --
+///   callers (the render backends' own beam-trail draw) may read it off the round's last-live
+///   `ProjectileState::velocity` even long after it has despawned. `firer` is the owner agent's
+///   PlayerState for whichever tick the caller is drawing (its position may have moved since the
+///   round was actually fired; the mount's own translation follows, same as any other held-weapon
+///   draw). Pure.
+/// \pre `velocity` is nonzero.
+[[nodiscard]] inline Vec3<Length> beamMuzzlePoint(PlayerState const& firer,
+                                                  Vec3<ExactSpeed> const& velocity) {
+    return muzzlePoint(firer, normalized(velocity));
+}
+
 /// \brief Where a thrown item spawns: `eye + suitOffsetScale * (forward * k_throw_origin_forward_mm
 ///   + right * k_throw_origin_right_mm + up * k_throw_origin_up_mm)` in the aim frame -- near the
 ///   shoulder rather than far out in front (2026-09-07 developer finding, see
