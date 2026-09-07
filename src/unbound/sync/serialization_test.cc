@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -986,11 +987,12 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 
 // ---------------------------------------------------------------------------
 // PLAN-deployables: DeployableKind and the mine/protector per-kind fields,
-// WorldState::next_deployable_id, wire format v18.
+// WorldState::next_deployable_id, wire format v18. Bumped to v19 (2026-09-07 developer playtest)
+// for DeployableState::aim_yaw_rate, the protector's turn-rate-limited yaw's own carried rate.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, SnapshotFormatVersionIsEighteen) {
-    EXPECT_EQ(k_snapshot_format_version, 18);
+TEST(SerializationTest, SnapshotFormatVersionIsNineteen) {
+    EXPECT_EQ(k_snapshot_format_version, 19);
 }
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
@@ -1024,6 +1026,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     protector.kind = DeployableKind::k_protector_turret;
     protector.aim_yaw = 12345;
     protector.aim_pitch = -2000;
+    protector.aim_yaw_rate = -4321;
     protector.fire_cooldown_remaining_ns = 33'000'000 * ns;
     protector.rounds_fired = 7;
 
@@ -1045,6 +1048,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     EXPECT_EQ(r_protector.kind, DeployableKind::k_protector_turret);
     EXPECT_EQ(r_protector.aim_yaw, 12345);
     EXPECT_EQ(r_protector.aim_pitch, -2000);
+    EXPECT_EQ(r_protector.aim_yaw_rate, -4321);
     EXPECT_EQ(toNanos(r_protector.fire_cooldown_remaining_ns), 33'000'000);
     EXPECT_EQ(r_protector.rounds_fired, 7u);
 
@@ -1102,6 +1106,15 @@ TEST(SerializationTest, DeployableAimPitchOutOfRangeThrows) {
     DeployableState d = makeDeployableAlpha();
     d.kind = DeployableKind::k_protector_turret;
     d.aim_pitch = static_cast<std::int16_t>(k_pitch_quarter_turn_units + 1);
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployableAimYawRateOutOfRangeThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_protector_turret;
+    d.aim_yaw_rate = std::numeric_limits<std::int32_t>::max();
     world.deployables = {d};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }

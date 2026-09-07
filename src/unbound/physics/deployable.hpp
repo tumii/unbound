@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 
 #include "src/unbound/core/angle.hpp"
@@ -42,6 +43,34 @@ inline constexpr MilliMeterF64 k_protector_track_radius_mm = 10000.0 * mm;
 ///   plus the chaingun round's 60mm radius, so a round never spawns inside its own turret
 ///   (engineering choice).
 inline constexpr MilliMeterF64 k_protector_muzzle_mm = 1100.0 * mm;
+
+/// \brief The protector turret's maximum yaw turn rate, radians/second -- an educated choice
+///   (2026-09-07 developer playtest: "add a maximum turn rate plus maximum turn acceleration to
+///   the gun, ... such that it still hits all projectiles fired from the same side by one player
+///   but starts to struggle when besieged from multiple directions"). Computed from the disc
+///   launcher's own fire_cooldown (CSV "medium+/high-/high dps at equal rate of fire": every
+///   size fires every ~0.667s): a single player at 8m (well inside `k_protector_track_radius_mm`)
+///   strafing at the shared run top speed (10 m/s, suit.hpp's
+///   `k_shared_run_top_speed_mm_per_second`) between two shots displaces the turret's own bearing
+///   by `atan(10 * 0.667 / 8)` ~= 40 degrees, "a few tens of degrees". With
+///   `k_protector_turn_accel_max` below, the turret reaches this full rate in `rate_max /
+///   accel_max` = 0.5s, covering `0.5 * accel_max * 0.5^2` = 45 degrees during the ramp alone,
+///   plus a further `(0.667 - 0.5) * rate_max` ~= 30 degrees cruising at the top rate for the
+///   window's remainder -- comfortably ahead of the ~40 degrees a single strafing player ever
+///   asks for inside one fire_cooldown window, so a lone attacker is "always tracked in time".
+///   Two players 120 degrees apart, alternating, demand a full reversal (decelerate through zero,
+///   then accelerate the other way) every ~0.667s; the ramp-limited turret's own ~75-degree reach
+///   in that same window falls well short of the 120 degree swing, so it "starts to struggle" and
+///   drops shots when besieged from multiple directions.
+inline constexpr double k_protector_turn_rate_max = std::numbers::pi;  // 180 deg/s
+/// \brief The protector turret's maximum yaw turn acceleration, radians/second^2 -- see
+///   `k_protector_turn_rate_max`'s own doc for the reasoning; reaches full turn rate in 0.5s.
+inline constexpr double k_protector_turn_accel_max = 2.0 * std::numbers::pi;  // 360 deg/s^2
+/// \brief How close (radians) the turret's current aim yaw must sit to the lead solution before
+///   `stepProtector` fires: small enough that the shot still converges tightly on a slow or
+///   stationary target (~1.15 degrees), large enough that quantized-angle rounding alone never
+///   withholds a shot the turret is genuinely aimed at.
+inline constexpr double k_protector_fire_aim_tolerance_rad = 0.02;
 /// \brief The protector's hitpoints: the medium suit's armor number (engineering choice, csvs/
 ///   unbound - numbers - armors.csv "armor [hitpoints] 500/1500/3500").
 inline constexpr std::int32_t k_protector_hitpoints = 1500;
@@ -128,6 +157,13 @@ struct DeployableState {
     /// The turret's barrel pitch, quantized, clamped to `+/- k_pitch_quarter_turn_units` --
     /// k_protector_turret only.
     std::int16_t aim_pitch = 0;
+    /// The turret's current YAW turn rate, signed quantized angle units/second
+    /// (`core/angle.hpp`'s `angleUnitsPerSecondFromRadians`, the same unit family `aim_yaw`
+    /// itself is quantized in) -- k_protector_turret only; magnitude never exceeds
+    /// `angleUnitsPerSecondFromRadians(k_protector_turn_rate_max)`. Only yaw is turn-rate/
+    /// turn-acceleration limited; `aim_pitch` still tracks its target instantly. See
+    /// `stepProtector`.
+    std::int32_t aim_yaw_rate = 0;
     /// Countdown to the turret's next round -- k_protector_turret only; see `stepProtector`.
     NanosecondI64 fire_cooldown_remaining_ns = 0 * ns;
     /// The turret's own per-deployable round counter, fed into `deployableProjectileId` -- k_
