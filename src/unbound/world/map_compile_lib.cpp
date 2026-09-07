@@ -109,6 +109,45 @@ LayerStyle parseLayerStyle(json const& layer) {
     return style;
 }
 
+// The top-level "play_bounds" object (optional): the play-area rectangle plus its style.
+// x_mm/y_mm are given together or not at all; either given alone is rejected so an author can
+// never end up with a rectangle unbounded on one axis by a typo.
+void parsePlayBounds(json const& doc, ManifestSpec* spec) {
+    if (!doc.contains("play_bounds")) return;
+    json const& b = doc.at("play_bounds");
+    if (!b.is_object()) fail("manifest.play_bounds must be an object");
+
+    bool const has_x = b.contains("x_mm");
+    bool const has_y = b.contains("y_mm");
+    if (has_x != has_y) {
+        fail("manifest.play_bounds: x_mm and y_mm must be given together");
+    }
+    if (has_x && has_y) {
+        auto const read_axis = [](json const& arr, char const* ctx) {
+            if (!arr.is_array() || arr.size() != 2 || !arr[0].is_number() || !arr[1].is_number()) {
+                fail(std::string(ctx) + ": expected [min, max] with min < max");
+            }
+            double const lo = arr[0].get<double>();
+            double const hi = arr[1].get<double>();
+            if (!(lo < hi)) fail(std::string(ctx) + ": expected [min, max] with min < max");
+            return std::pair<double, double>{lo, hi};
+        };
+        auto const [min_x, max_x] = read_axis(b.at("x_mm"), "manifest.play_bounds.x_mm");
+        auto const [min_y, max_y] = read_axis(b.at("y_mm"), "manifest.play_bounds.y_mm");
+        spec->play_bounds = PlayBoundsMm{min_x, max_x, min_y, max_y};
+    }
+
+    if (b.contains("color")) {
+        spec->bounds_style.color = parseLayerRgba(b.at("color"), "manifest.play_bounds.color");
+    }
+    if (b.contains("grid_spacing_mm")) {
+        double const spacing =
+            readNumber(b.at("grid_spacing_mm"), "manifest.play_bounds.grid_spacing_mm");
+        if (!(spacing > 0.0)) fail("manifest.play_bounds.grid_spacing_mm must be > 0");
+        spec->bounds_style.grid_spacing_mm = spacing;
+    }
+}
+
 // manifest.rotate_quarter_turns: an integer in [0, 3], default 0.
 int parseRotateQuarterTurns(json const& doc) {
     if (!doc.contains("rotate_quarter_turns")) return 0;
@@ -753,6 +792,34 @@ void validateSpawnZones(GameMap const& map) {
     }
 }
 
+// The play-area rectangle (optional): must lie within the (mirror-expanded) map extent, and every
+// spawn-zone anchor and objective must lie inside it, so a placement never sits somewhere a suit
+// cannot reach. Runs in the authored (pre-flip/rotate) frame, on the already mirror-expanded map.
+void validatePlayBounds(GameMap const& map) {
+    if (!map.play_bounds.has_value()) return;
+    PlayBoundsMm const& b = *map.play_bounds;
+    double const half_w_mm = map.width_m * 1000.0 / 2.0;
+    double const half_h_mm = map.depth_m * 1000.0 / 2.0;
+    if (b.min_x_mm < -half_w_mm || b.max_x_mm > half_w_mm || b.min_y_mm < -half_h_mm ||
+        b.max_y_mm > half_h_mm) {
+        fail("bake: play_bounds lies outside the map extent");
+    }
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        RegionPoint const anchor =
+            planShapeAnchorMm(map.spawn_zones[i].footprint, map.region_points);
+        if (!boundsContain(b, anchor.x_mm, anchor.y_mm)) {
+            fail("bake: spawn_zone " + std::to_string(i) +
+                 " has its anchor outside the play bounds");
+        }
+    }
+    for (std::size_t i = 0; i < map.objectives.size(); ++i) {
+        MapObjective const& o = map.objectives[i];
+        if (!boundsContain(b, o.x_mm, o.y_mm)) {
+            fail("bake: objective " + std::to_string(i) + " stands outside the play bounds");
+        }
+    }
+}
+
 // PNG (16-bit grayscale) encode + manifest serialize helpers (export path) ---
 
 std::array<std::uint32_t, 256> const& crcTable() {
@@ -970,6 +1037,26 @@ void layerStyleToJson(LayerStyle const& style, json* j) {
     }
 }
 
+// The "play_bounds" object -- the inverse of parsePlayBounds/parseLayerRgba for BoundsStyle.
+// Absent entirely unless either the rectangle or the style differs from the defaults; within it,
+// only the keys that differ from BoundsStyle{} (x_mm/y_mm are always emitted together when the
+// rectangle is set, since parsePlayBounds requires both or neither).
+std::optional<json> playBoundsToJson(std::optional<PlayBoundsMm> const& bounds,
+                                     BoundsStyle const& style) {
+    BoundsStyle const default_style;
+    if (!bounds.has_value() && style == default_style) return std::nullopt;
+    json j;
+    if (bounds.has_value()) {
+        j["x_mm"] = {bounds->min_x_mm, bounds->max_x_mm};
+        j["y_mm"] = {bounds->min_y_mm, bounds->max_y_mm};
+    }
+    if (!(style.color == default_style.color)) j["color"] = layerRgbaToJson(style.color);
+    if (style.grid_spacing_mm != default_style.grid_spacing_mm) {
+        j["grid_spacing_mm"] = style.grid_spacing_mm;
+    }
+    return j;
+}
+
 json regionToJson(Region const& r, std::vector<RegionPoint> const& points,
                   RegionPlacement const& placement) {
     json j;
@@ -1069,6 +1156,7 @@ ManifestSpec parseManifest(std::string const& json_text) {
     spec.skybox = parseSkybox(doc);
     spec.flip_x = optBool(doc, "flip_x", false, "manifest.flip_x");
     spec.rotate_quarter_turns = parseRotateQuarterTurns(doc);
+    parsePlayBounds(doc, &spec);
 
     return spec;
 }
@@ -1410,6 +1498,21 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
         o.y_mm = p.y_mm;
     }
 
+    if (map.play_bounds.has_value()) {
+        PlayBoundsMm const& b = *map.play_bounds;
+        RegionPoint lo{b.min_x_mm, b.min_y_mm};
+        RegionPoint hi{b.max_x_mm, b.max_y_mm};
+        if (flip_x) {
+            lo.x_mm = -lo.x_mm;
+            hi.x_mm = -hi.x_mm;
+        }
+        lo = rotatePointQuarterTurns(lo, quarter_turns);
+        hi = rotatePointQuarterTurns(hi, quarter_turns);
+        auto const [min_x, max_x] = std::minmax(lo.x_mm, hi.x_mm);
+        auto const [min_y, max_y] = std::minmax(lo.y_mm, hi.y_mm);
+        map.play_bounds = PlayBoundsMm{min_x, max_x, min_y, max_y};
+    }
+
     buildRegionIndex(&map);
     return map;
 }
@@ -1593,6 +1696,9 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;
     validateSpawnZones(map);
+    map.play_bounds = spec.play_bounds;
+    map.bounds_style = spec.bounds_style;
+    validatePlayBounds(map);
     map = transformMapOrientation(std::move(map), spec.flip_x, spec.rotate_quarter_turns);
 
     if (spec.skybox.has_value()) {
@@ -1773,6 +1879,10 @@ std::string serializeManifest(ManifestSpec const& spec) {
     }
     if (spec.flip_x) doc["flip_x"] = true;
     if (spec.rotate_quarter_turns != 0) doc["rotate_quarter_turns"] = spec.rotate_quarter_turns;
+    if (std::optional<json> const pb = playBoundsToJson(spec.play_bounds, spec.bounds_style);
+        pb.has_value()) {
+        doc["play_bounds"] = *pb;
+    }
     return doc.dump(2);
 }
 
@@ -1817,6 +1927,8 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.zone_placements.assign(map.spawn_zones.size(), ZonePlacement{});
     spec.objectives = map.objectives;
     spec.region_points = map.region_points;
+    spec.play_bounds = map.play_bounds;
+    spec.bounds_style = map.bounds_style;
 
     std::ofstream file((std::filesystem::path(out_dir) / (name + ".json")).string(),
                        std::ios::binary);
