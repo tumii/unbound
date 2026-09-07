@@ -227,6 +227,51 @@ TEST(WeaponPoseTest, EmptySlotStillReturnsAFinitePoseWithZeroHalfExtents) {
     EXPECT_TRUE(std::isfinite(pose.center.z.numerical_value_in(mm)));
 }
 
+// --- PLAN-arm-alternatives: weaponPose at WeaponMount::k_right_shoulder -- the k_shoulder
+// formula mirrored about the aim plane (the lateral/"right" component negated, forward/up kept)
+// ---
+
+// Mirrors HeldMortarMuzzleForHeavyAtOriginAimingPositiveXIsAheadLeftAndAbove above, but for the
+// arm slot's own mount: ahead, RIGHT (not left) and above the eye -- the "+" sign on the right
+// offset where the shoulder mount uses "-".
+void expectRightShoulderMirrorsShoulder(SuitType suit, Vec3<double> const& aim_dir) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+
+    WeaponBoxPose const arm_pose =
+        weaponPose(state, aim_dir, InventorySlot::k_arm, WeaponMount::k_right_shoulder);
+    Vec3<Length> const arm_muzzle = arm_pose.center + arm_pose.forward * arm_pose.half_extents.z;
+
+    WeaponBoxPose const shoulder_pose =
+        weaponPose(state, aim_dir, InventorySlot::k_medium, WeaponMount::k_shoulder);
+    Vec3<Length> const shoulder_muzzle =
+        shoulder_pose.center + shoulder_pose.forward * shoulder_pose.half_extents.z;
+
+    Vec3<Length> const eye = eyePoint(state);
+    Length const arm_forward = dot(arm_muzzle - eye, shoulder_pose.forward);
+    Length const arm_right = dot(arm_muzzle - eye, shoulder_pose.right);
+    Length const arm_up = dot(arm_muzzle - eye, shoulder_pose.up);
+    Length const shoulder_forward = dot(shoulder_muzzle - eye, shoulder_pose.forward);
+    Length const shoulder_right = dot(shoulder_muzzle - eye, shoulder_pose.right);
+    Length const shoulder_up = dot(shoulder_muzzle - eye, shoulder_pose.up);
+
+    EXPECT_QUANTITY_NEAR(shoulder_forward, arm_forward, k_tol);
+    EXPECT_QUANTITY_NEAR(-shoulder_right, arm_right, k_tol);
+    EXPECT_QUANTITY_NEAR(shoulder_up, arm_up, k_tol);
+}
+
+TEST(WeaponPoseTest, RightShoulderMirrorsTheShoulderMountForALevelAimOnEverySuit) {
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+    expectRightShoulderMirrorsShoulder(SuitType::k_light, aim_dir);
+    expectRightShoulderMirrorsShoulder(SuitType::k_medium, aim_dir);
+    expectRightShoulderMirrorsShoulder(SuitType::k_heavy, aim_dir);
+}
+
+TEST(WeaponPoseTest, RightShoulderMirrorsTheShoulderMountForAVerticalAim) {
+    expectRightShoulderMirrorsShoulder(SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0});
+}
+
 // --- weaponPose: left/right side mounts and the back stack ---
 
 TEST(WeaponPoseTest, SideMountsStandWithForwardEqualToWorldUp) {

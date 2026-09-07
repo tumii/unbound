@@ -142,6 +142,23 @@ TEST(MessagesTest, SpawnRequestDecodeRejectsAnOutOfRangeArmItemByte) {
     EXPECT_THROW(decodeSpawnRequest(dg), std::runtime_error);
 }
 
+// PLAN-arm-alternatives: the sixth (arm) weapon byte rides the same six-weapon SpawnRequestData
+// payload as the other five -- a railgun in InventorySlot::k_arm with arm_item == k_weapon.
+TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.arm_item = ArmItem::k_weapon;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    ASSERT_TRUE(validateLoadout(loadout));
+
+    std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
+    SpawnRequestData const got = decodeSpawnRequest(dg);
+
+    EXPECT_EQ(got.loadout.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(got.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              WeaponType::k_railgun);
+    EXPECT_EQ(got.loadout.weapons, loadout.weapons);
+}
+
 TEST(MessagesTest, RejectsEmptyAndWrongType) {
     EXPECT_THROW(messageType(std::vector<std::byte>{}), std::runtime_error);
     std::vector<std::byte> const hello = encodeHello();
