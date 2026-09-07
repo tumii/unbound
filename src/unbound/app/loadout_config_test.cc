@@ -156,6 +156,36 @@ TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
     EXPECT_EQ(loadout.grenade.payload, GrenadePayload::k_explosive);
 }
 
+// PLAN-deployables: loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
+// a heavy has enough grenade slots for "protector" to survive sanitation.
+TEST(LoadoutFromConfigTest, ReadsTheProtectorArmItemTokenOnAnEligibleSuit) {
+    GameConfig config;
+    config.loadout_2_suit = "heavy";
+    config.loadout_2_arm_item = "protector";
+    Loadout const loadout = loadoutFromConfig(config, 2);
+    EXPECT_EQ(loadout.arm_item, ArmItem::k_protector_turret);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
+TEST(LoadoutFromConfigTest, UnrecognizedArmItemTokenReadsAsGrenade) {
+    GameConfig config;
+    config.loadout_2_arm_item = "not_an_arm_item";
+    Loadout const loadout = loadoutFromConfig(config, 2);
+    EXPECT_EQ(loadout.arm_item, ArmItem::k_grenade);
+}
+
+// sanitizeLoadout resets a protector pick that the suit can't carry (fewer than
+// k_protector_min_grenade_slots grenade slots) back to grenade -- a light reading "protector" from
+// a hand-edited file must not survive loadoutFromConfig's bridge.
+TEST(LoadoutFromConfigTest, ProtectorOnALightSuitIsSanitizedBackToGrenade) {
+    GameConfig config;
+    config.loadout_2_suit = "light";
+    config.loadout_2_arm_item = "protector";
+    Loadout const loadout = loadoutFromConfig(config, 2);
+    EXPECT_EQ(loadout.arm_item, ArmItem::k_grenade);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
 TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     GameConfig config;
     config.loadout_1_suit = "heavy";
@@ -236,6 +266,16 @@ TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     Loadout const round = loadoutFromConfig(config, 4);
     EXPECT_EQ(round.grenade.chassis, GrenadeChassis::k_mine);
     EXPECT_EQ(round.grenade.payload, GrenadePayload::k_kinetic);
+}
+
+TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
+    GameConfig config;
+    Loadout original = defaultLoadout(SuitType::k_heavy);
+    original.arm_item = ArmItem::k_protector_turret;
+    loadoutToConfig(config, 4, "Round Trip", original);
+    EXPECT_EQ(config.loadout_4_arm_item, "protector");
+    Loadout const round = loadoutFromConfig(config, 4);
+    EXPECT_EQ(round.arm_item, ArmItem::k_protector_turret);
 }
 
 // --- loadoutName ---
