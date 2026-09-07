@@ -306,5 +306,40 @@ TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedThirtySecondReload) 
     EXPECT_NE(armReloadNs(ArmItem::k_weapon), armReloadNs(ArmItem::k_grenade));
 }
 
+// --- armCarriesMines (PLAN-protector-arm-mines-findings finding 4): true exactly for a grenade
+// arm item whose chassis is k_mine or k_ground_mine -- the pouch items that outlive their own
+// throw as DeployableKind::k_mine deployables. ---
+
+TEST(ArmCarriesMinesTest, TrueForAGrenadeItemWithMineOrGroundMineChassisOnly) {
+    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade,
+                                GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_explosive}));
+    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{GrenadeChassis::k_ground_mine,
+                                                                GrenadePayload::k_explosive}));
+}
+
+TEST(ArmCarriesMinesTest, FalseForAGrenadeItemWithEveryOtherChassis) {
+    for (GrenadeChassis const chassis :
+         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky}) {
+        EXPECT_FALSE(
+            armCarriesMines(ArmItem::k_grenade, GrenadeSpec{chassis, GrenadePayload::k_explosive}))
+            << static_cast<int>(chassis);
+    }
+}
+
+TEST(ArmCarriesMinesTest, FalseForEveryNonGrenadeItemEvenWithAMineChassis) {
+    GrenadeSpec const mine_spec{GrenadeChassis::k_mine, GrenadePayload::k_explosive};
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_protector_turret, mine_spec));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_weapon, mine_spec));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_grapple, mine_spec));
+}
+
+// The payload never matters, only the chassis.
+TEST(ArmCarriesMinesTest, PayloadDoesNotAffectTheResult) {
+    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade,
+                                GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic}));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade,
+                                 GrenadeSpec{GrenadeChassis::k_bouncy, GrenadePayload::k_kinetic}));
+}
+
 }  // namespace
 }  // namespace unbound
