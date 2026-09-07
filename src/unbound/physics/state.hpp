@@ -193,18 +193,17 @@ struct PlayerState {
     /// the player's own Loadout (server/game_host.hpp validates/sanitizes it), never mutated by
     /// step() itself. Read by projectile.hpp's spawnThrownProjectile.
     GrenadeSpec grenade;
-    /// How many grenades are ready to throw right now, out of `grenadeCountForSuit(suit_type)`
-    /// (suit.hpp) -- spawns at that count, decremented by a launch (stepArm's commit rule below
-    /// requires this > 0 to commit a charge at all), refilled sequentially by
+    /// How many of `arm_item` are ready to launch right now, out of `armCapacity(suit_type,
+    /// arm_item)` (weapon.hpp) -- spawns at that count, decremented by a launch (stepArm's
+    /// commit rule below requires this > 0 to commit a charge at all), refilled sequentially by
     /// `grenade_reload_remaining_ns`. Authoritative, rides the wire.
     std::uint8_t grenades_ready = 3;
-    /// Countdown to the next grenade's refill, 0 = not currently refilling -- see step()'s own
-    /// per-tick refill rule (physics_world.cpp): starts at k_grenade_reload_ns
-    /// (constants.hpp) the tick `grenades_ready < grenadeCountForSuit(suit_type)` and this reads
-    /// 0; decays by dt otherwise; reaching 0 both grants the grenade (`grenades_ready += 1`) and
-    /// leaves this at 0, so the very next tick starts the next refill if the pouch is still
-    /// short -- n missing grenades take n * k_grenade_reload_ns in total. Authoritative, rides
-    /// the wire.
+    /// Countdown to the next item's refill, 0 = not currently refilling -- see step()'s own
+    /// per-tick refill rule (physics_world.cpp): starts at `armReloadNs(arm_item)` (weapon.hpp)
+    /// the tick `grenades_ready < armCapacity(suit_type, arm_item)` and this reads 0; decays by
+    /// dt otherwise; reaching 0 both grants the item (`grenades_ready += 1`) and leaves this at
+    /// 0, so the very next tick starts the next refill if the pouch is still short -- n missing
+    /// items take n * armReloadNs(arm_item) in total. Authoritative, rides the wire.
     NanosecondI64 grenade_reload_remaining_ns = 0 * ns;
     /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
     /// exactly when this tick's step() decided a throw should launch, read once by stepWorld to

@@ -230,6 +230,222 @@ TEST(StepWorldTest, FutureAgentTimestampIsSlavedToTheWorldTick) {
     EXPECT_EQ(next.tick, world.tick + k_physics_tick_ns * ns);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-deployables: the arm's placement path end to end through stepWorld
+// (sanity coverage for the coder's own steps -- the tester's contract covers the exhaustive
+// cases).
+// ---------------------------------------------------------------------------
+
+// Runs `ticks` steps with the arm held (aimed 5m along +x, so any placement lands at the max
+// reach), then one final step with the arm released -- the tick stepArm actually launches on,
+// per its own doc (charge >= spinup && !held). Returns the world right after that release tick,
+// with its events.
+WorldState stepArmHeldThenReleased(WorldState const& start, GameMap const& map, int ticks,
+                                   WorldStepEvents* events_out) {
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held};
+
+    WorldState world = start;
+    for (int i = 0; i < ticks; ++i) {
+        world = stepWorld(world, held_input, map);
+    }
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released};
+    return stepWorld(world, released_input, map, nullptr, events_out);
+}
+
+TEST(StepWorldDeployablesTest, HeavyWithProtectorPlacesOneTurretAndCapReplacesOnASecondPlacement) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_heavy;
+    agent.arm_item = ArmItem::k_protector_turret;
+    agent.grenades_ready = armCapacity(SuitType::k_heavy, ArmItem::k_protector_turret);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldStepEvents events;
+    WorldState const after_first = stepArmHeldThenReleased(world, map, 60, &events);
+
+    ASSERT_EQ(after_first.deployables.size(), 1u);
+    EXPECT_EQ(after_first.deployables[0].kind, DeployableKind::k_protector_turret);
+    ASSERT_EQ(after_first.agents.size(), 1u);
+    EXPECT_EQ(after_first.agents[0].grenades_ready, 0);
+    EXPECT_EQ(after_first.next_deployable_id, world.next_deployable_id + 1);
+    std::uint64_t const first_id = after_first.deployables[0].id;
+
+    // Wait out the 50s (5000-tick) refill with the arm idle (a held charge never commits with an
+    // empty pouch -- stepArm's own commit gate), then place again: the first is destroyed (no
+    // explosion), a new one exists. One extra tick starts the countdown itself before it begins
+    // decrementing, so the grant lands on the 5001st tick.
+    WorldState refilled = after_first;
+    WorldInput const idle_input;
+    for (int i = 0; i < 5001 && refilled.agents[0].grenades_ready == 0; ++i) {
+        refilled = stepWorld(refilled, idle_input, map);
+    }
+    ASSERT_EQ(refilled.agents[0].grenades_ready, 1);
+
+    WorldStepEvents refill_events;
+    WorldState const after_refill = stepArmHeldThenReleased(refilled, map, 60, &refill_events);
+    ASSERT_EQ(after_refill.deployables.size(), 1u);
+    EXPECT_NE(after_refill.deployables[0].id, first_id);
+    bool found_cap_replace_event = false;
+    for (DeployableDestroyedEvent const& e : refill_events.deployable_destroyed) {
+        if (e.deployable_id == first_id) {
+            EXPECT_EQ(e.killer, agent.agent_id);
+            found_cap_replace_event = true;
+        }
+    }
+    EXPECT_TRUE(found_cap_replace_event);
+    EXPECT_TRUE(refill_events.explosions.empty());
+}
+
+TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOneGrenade) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.grenade.chassis = GrenadeChassis::k_ground_mine;
+    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldState const after = stepArmHeldThenReleased(world, map, 60, nullptr);
+
+    ASSERT_EQ(after.deployables.size(), 1u);
+    EXPECT_EQ(after.deployables[0].kind, DeployableKind::k_mine);
+    ASSERT_EQ(after.agents.size(), 1u);
+    EXPECT_EQ(after.agents[0].grenades_ready, grenadeCountForSuit(SuitType::k_light) - 1);
+}
+
+TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnExplosion) {
+    GameMap map = makeFlatTestMap();
+    map.play_bounds = PlayBoundsMm{-500.0, 500.0, -500.0, 500.0};  // a light's ground_mine
+                                                                   // reach (700mm) lands outside
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.grenade.chassis = GrenadeChassis::k_ground_mine;
+    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents.push_back(agent);
+
+    WorldStepEvents events;
+    WorldState const after = stepArmHeldThenReleased(world, map, 60, &events);
+
+    EXPECT_TRUE(after.deployables.empty());
+    EXPECT_TRUE(events.explosions.empty());
+    bool found_bounds_event = false;
+    for (DeployableDestroyedEvent const& e : events.deployable_destroyed) {
+        if (e.killer == 0) found_bounds_event = true;
+    }
+    EXPECT_TRUE(found_bounds_event);
+}
+
+TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    DeployableState turret;
+    turret.id = 5;
+    turret.owner = 1;
+    turret.team_id = 0;
+    turret.kind = DeployableKind::k_protector_turret;
+    turret.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
+    turret.hitpoints = k_protector_hitpoints;
+    turret.hitpoints_max = k_protector_hitpoints;
+    world.deployables.push_back(turret);
+    world.next_deployable_id = 6;
+
+    ProjectileState disc;
+    disc.id = 42;
+    disc.owner = 99;
+    disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
+    disc.kind = ProjectileKind::k_disc;
+    disc.motion = ProjectileMotion::k_free;
+    disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    disc.prev_position = disc.position;
+    world.projectiles.push_back(disc);
+
+    WorldStepEvents events;
+    WorldInput const input;
+    WorldState const next = stepWorld(world, input, map, nullptr, &events);
+
+    bool found_turret_fire = false;
+    for (FireEvent const& e : events.fires) {
+        if (e.owner == turret.owner && e.kind == ProjectileKind::k_chaingun_round) {
+            found_turret_fire = true;
+        }
+    }
+    EXPECT_TRUE(found_turret_fire);
+    bool found_round = false;
+    for (ProjectileState const& p : next.projectiles) {
+        if (p.kind == ProjectileKind::k_chaingun_round && p.owner == turret.owner) {
+            found_round = true;
+        }
+    }
+    EXPECT_TRUE(found_round);
+    ASSERT_EQ(next.deployables.size(), 1u);
+    EXPECT_GT(next.deployables[0].rounds_fired, 0u);
+}
+
+TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling) {
+    GameMap const map = makeFlatTestMap();
+
+    WorldState world;
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = SuitType::k_light;
+    agent.grenade.chassis = GrenadeChassis::k_mine;
+    agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
+    world.agents.push_back(agent);
+
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held};
+    for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released};
+    world = stepWorld(world, released_input, map);  // launches the thrown mine grenade
+
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    bool despawn_seen = false;
+    WorldInput const idle_input;
+    for (int i = 0; i < 200 && !despawn_seen; ++i) {
+        WorldStepEvents events;
+        world = stepWorld(world, idle_input, map, nullptr, &events);
+        for (DespawnEvent const& e : events.despawns) {
+            if (e.kind == ProjectileKind::k_grenade) despawn_seen = true;
+        }
+    }
+    EXPECT_TRUE(despawn_seen);
+    EXPECT_TRUE(world.projectiles.empty());
+    ASSERT_EQ(world.deployables.size(), 1u);
+    EXPECT_EQ(world.deployables[0].kind, DeployableKind::k_mine);
+    for (ProjectileState const& p : world.projectiles) {
+        EXPECT_NE(p.motion, ProjectileMotion::k_hover) << "no k_hover projectile should survive";
+    }
+}
+
 // The bug this guards against: summing speed deltas directly across
 // orthogonal velocity components can produce a resultant speed *larger*
 // than the incoming speed at intermediate impact angles -- i.e. landing

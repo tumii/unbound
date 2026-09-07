@@ -109,7 +109,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // every alive one is a solid the kernel treats exactly like a map structure this tick (see
     // worldSolids's own doc: map structures first, then one entry per deployable, in order).
     next.deployables = prev.deployables;
+    next.next_deployable_id = prev.next_deployable_id;
     std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
+    NanosecondI64 const dt = k_physics_tick_ns * ns;
 
     // Step every agent by its own input (missing input => default/no-keys, the
     // uncontrolled bots).
@@ -177,15 +179,43 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             next.projectiles.push_back(fired);
         }
     }
-    // The arm's throw: independent of the fire loop above, so a chaingun burst
-    // and a grenade throw on the same tick get consecutive ids (both draw from
-    // the same per-agent projectiles_spawned counter) and each its own
-    // FireEvent -- see PlayerState::throw_requested_this_tick.
+    // The arm's launch: independent of the fire loop above, so a chaingun burst and an arm
+    // launch on the same tick get consecutive projectile ids (both draw from the same per-agent
+    // projectiles_spawned counter) and each its own FireEvent -- see
+    // PlayerState::throw_requested_this_tick. armPlaces (weapon.hpp) decides whether this is a
+    // PLACEMENT (the protector, or a grenade with chassis == k_ground_mine) instead of today's
+    // throw: a protector placement first destroys the placer's own previous protector, if any
+    // (cap replacement, "placing a new one destroys the owner's previous one") -- its own
+    // DeployableDestroyedEvent is pushed here, before any later pass this tick, since it is
+    // skipped by every one of them once hitpoints <= 0.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
         if (!agent.throw_requested_this_tick) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
+        if (armPlaces(agent.arm_item, agent.grenade)) {
+            DeployableKind const kind = agent.arm_item == ArmItem::k_protector_turret
+                                            ? DeployableKind::k_protector_turret
+                                            : DeployableKind::k_mine;
+            if (kind == DeployableKind::k_protector_turret) {
+                for (DeployableState& existing : next.deployables) {
+                    if (existing.kind != DeployableKind::k_protector_turret ||
+                        existing.owner != agent.agent_id || existing.hitpoints <= 0) {
+                        continue;
+                    }
+                    existing.hitpoints = 0;
+                    if (events_out != nullptr) {
+                        events_out->deployable_destroyed.push_back(
+                            DeployableDestroyedEvent{agent.agent_id, existing.id});
+                    }
+                }
+            }
+            Vec3Point<ExactLength> const center = deployPlacement(agent, in, map, kind);
+            next.deployables.push_back(
+                placedDeployable(kind, agent, in, center, next.next_deployable_id));
+            ++next.next_deployable_id;
+            continue;
+        }
         ProjectileState thrown = spawnThrownAnySuit(agent, in, constraint);
         thrown.owner = agent.agent_id;
         thrown.owner_team = agent.team_id;
@@ -197,6 +227,23 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
         next.projectiles.push_back(thrown);
     }
+
+    // The protector pass: every alive turret tracks and, on its own cooldown, fires at the
+    // closest hostile large projectile within range -- before the projectile step below, so a
+    // round fired this tick takes its own first stepProjectile the same as an agent's shot does.
+    for (DeployableState& turret : next.deployables) {
+        if (turret.kind != DeployableKind::k_protector_turret || turret.hitpoints <= 0) continue;
+        ProtectorTick const tick = stepProtector(turret, next.projectiles, next.tick, dt);
+        turret = tick.next;
+        if (!tick.round.has_value()) continue;
+        ProjectileState const& round = *tick.round;
+        if (events_out != nullptr) {
+            events_out->fires.push_back(FireEvent{next.tick, round.owner, round.id, round.kind,
+                                                  round.position, round.velocity});
+        }
+        next.projectiles.push_back(round);
+    }
+
     for (ProjectileState& projectile : next.projectiles) {
         Vec3<ExactSpeed> const v0 = projectile.velocity;
         projectile = stepProjectile(projectile, map, next.tick, constraint, solids);
@@ -225,6 +272,27 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 
+    // Mine conversion: a thrown k_mine grenade that just settled (stepProjectile set motion to
+    // k_hover this tick) becomes a mine deployable instead of ever surviving as a projectile --
+    // no k_hover projectile is left standing past this point. Vector order, so minted ids ascend
+    // in that same order.
+    for (ProjectileState const& p : next.projectiles) {
+        if (p.kind != ProjectileKind::k_grenade || p.chassis != GrenadeChassis::k_mine ||
+            p.motion != ProjectileMotion::k_hover) {
+            continue;
+        }
+        if (events_out != nullptr) {
+            events_out->despawns.push_back(
+                DespawnEvent{next.tick, p.owner, p.id, p.kind, p.position});
+        }
+        next.deployables.push_back(mineFromProjectile(p, next.next_deployable_id));
+        ++next.next_deployable_id;
+    }
+    std::erase_if(next.projectiles, [](ProjectileState const& p) {
+        return p.kind == ProjectileKind::k_grenade && p.chassis == GrenadeChassis::k_mine &&
+               p.motion == ProjectileMotion::k_hover;
+    });
+
     auto const collision_start = std::chrono::steady_clock::now();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
     // simultaneous shot both land on the same tick they're each requested.
@@ -235,6 +303,39 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                 next.friendly_fire);
     resolveAgentCollisions(&next.agents);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
+
+    // Mine pass: every live mine arms/detonates against this tick's final agent positions (after
+    // melee/projectile/agent collisions above have all resolved). A detonating mine is only
+    // zeroed here -- the actual blast is the mine-chain sub-pass of the explosion pass below, so
+    // a mine zeroed by direct damage earlier this tick (the structure-impact pass, or a
+    // protector's own round) explodes through that exact same path.
+    for (DeployableState& mine : next.deployables) {
+        if (mine.kind != DeployableKind::k_mine || mine.hitpoints <= 0) continue;
+        MineTick const tick = stepMine(mine, next.agents, dt);
+        mine = tick.next;
+        if (tick.detonate) mine.hitpoints = 0;
+    }
+
+    // Bounds: a deployable placed/settled/found outside the map's effective play bounds this
+    // tick is destroyed without a blast (killer 0 -- environmental, not attributable to any
+    // agent) and marked suppressed so the mine-chain sub-pass below never detonates it. Already-
+    // dead deployables (an earlier pass this tick, e.g. the protector cap-replacement above)
+    // are skipped so they don't get a second DeployableDestroyedEvent.
+    std::vector<bool> deployable_suppressed(next.deployables.size(), false);
+    PlayBoundsMm const play_bounds = effectivePlayBounds(map);
+    for (std::size_t i = 0; i < next.deployables.size(); ++i) {
+        DeployableState& deployable = next.deployables[i];
+        if (deployable.hitpoints <= 0) continue;
+        if (boundsContain(play_bounds, static_cast<double>(toMillimeters(deployable.center.x)),
+                          static_cast<double>(toMillimeters(deployable.center.y)))) {
+            continue;
+        }
+        deployable.hitpoints = 0;
+        deployable_suppressed[i] = true;
+        if (events_out != nullptr) {
+            events_out->deployable_destroyed.push_back(DeployableDestroyedEvent{0, deployable.id});
+        }
+    }
 
     // Any projectile flagged for despawn this tick spawns its explosion (if its
     // kind has one) and applies the one-shot blast to every agent before it's
@@ -273,6 +374,49 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                             deployable_damage_out);
         next.explosions.push_back(explosion);
     }
+
+    // Mine chain reactions: repeat over next.deployables until a full sweep finds nothing new --
+    // a mine at hitpoints <= 0 (from any source this tick: a direct structure-impact hit above,
+    // its own stepMine detonation just above, or another mine's blast in this very loop), not
+    // suppressed (the bounds pass above) and not yet detonated, explodes with the grenade yield
+    // and its own stored payload/damage_percent. applyExplosionForce's deployable pass skips any
+    // deployable already at hitpoints <= 0, so a chain reaction can zero but never re-damage a
+    // mine that has already gone off.
+    ProjectileYieldProperties const grenade_yield =
+        yieldPropertiesForProjectile(ProjectileKind::k_grenade);
+    std::vector<bool> mine_detonated(next.deployables.size(), false);
+    bool mine_chain_progressed = true;
+    while (mine_chain_progressed) {
+        mine_chain_progressed = false;
+        for (std::size_t i = 0; i < next.deployables.size(); ++i) {
+            DeployableState const& mine = next.deployables[i];
+            if (mine.kind != DeployableKind::k_mine || mine.hitpoints > 0) continue;
+            if (deployable_suppressed[i] || mine_detonated[i]) continue;
+            mine_detonated[i] = true;
+            mine_chain_progressed = true;
+
+            Explosion explosion;
+            explosion.position = mine.center;
+            explosion.radius_mm = grenade_yield.explosion_radius_mm;
+            explosion.source_projectile_kind = ProjectileKind::k_grenade;
+            explosion.spawn_timestamp = next.tick;
+            explosion.damage_percent = mine.damage_percent;
+            explosion.impulse_percent = mine.payload == GrenadePayload::k_kinetic ? 200 : 100;
+            if (events_out != nullptr) {
+                events_out->explosions.push_back(
+                    ExplosionEvent{next.tick, mine.owner, deployableProjectileId(mine.id, 0),
+                                   ProjectileKind::k_grenade, explosion.position});
+            }
+            std::vector<DeployableDamageEvent>* deployable_damage_out =
+                events_out != nullptr ? &events_out->deployable_damage : nullptr;
+            applyExplosionForce(explosion, grenade_yield.explosion_peak_impulse,
+                                grenade_yield.explosion_peak_damage, mine.owner, mine.team_id,
+                                &next.agents, &next.projectiles, damage_out, next.friendly_fire,
+                                &next.deployables, deployable_damage_out);
+            next.explosions.push_back(explosion);
+        }
+    }
+
     std::erase_if(next.explosions, [&](Explosion const& e) {
         return toNanos(next.tick - e.spawn_timestamp) >= k_explosion_visual_lifetime_ns;
     });
@@ -287,10 +431,20 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // DeployableDamageEvent this tick naming it, or 0 if none landed this tick (e.g. it was
     // already at 0 from an earlier tick's rounding, though applyDeployableDamage floors at 0 so
     // that cannot actually happen today -- kept for symmetry with the agent death attribution
-    // above).
+    // above). Skips any id already named in events_out->deployable_destroyed this tick -- the
+    // protector cap-replacement pass and the bounds pass each push their own event immediately,
+    // ahead of every later pass this tick, so this loop must not double-report them.
     if (events_out != nullptr) {
         for (DeployableState const& deployable : next.deployables) {
             if (deployable.hitpoints > 0) continue;
+            bool already_named = false;
+            for (DeployableDestroyedEvent const& e : events_out->deployable_destroyed) {
+                if (e.deployable_id == deployable.id) {
+                    already_named = true;
+                    break;
+                }
+            }
+            if (already_named) continue;
             std::uint64_t killer = 0;
             for (auto it = events_out->deployable_damage.rbegin();
                  it != events_out->deployable_damage.rend(); ++it) {
