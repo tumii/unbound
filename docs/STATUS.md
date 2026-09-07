@@ -562,9 +562,16 @@ history of `docs/plans/PLAN-keymapping.md`)
   `armCapacity`/`armReloadNs` (1 pip / 50 s for the protector; "Ground Mine"
   display name). 3D: mine as an orange disc, protector as a blue-grey tower+dome
   with a 90 mm barrel protruding a dome radius; `scene_viewer --deployables`,
-  scene `deployables.sh`. Critic 2026-09-07: mergeable; barrel still reads as
-  a nub at eye level, no team colour on deployables, shield shell boxes a
-  round object — ISSUES.
+  scene `deployables.sh`. Findings merge 2026-09-07 (wire format 19): mines are team-owned —
+  `stepMine` counts only agents hostile to the mine (`hostileToDeployable`
+  for `PlayerState`), so the placer and teammates never trigger it; the
+  protector's yaw is rate- and acceleration-limited (`k_protector_turn_rate_max`
+  π rad/s, `k_protector_turn_accel_max` 2π rad/s², fires only within
+  `k_protector_fire_aim_tolerance_rad`; `DeployableState::aim_yaw_rate`) so one
+  player's volleys from one side are all tracked while a siege from two sides
+  loses shots; its rounds draw a tracer on their first frame; its shield shell
+  hugs tower+dome. Critic: barrel still reads as a nub at eye level, no team
+  colour on deployables — ISSUES.
 - **Deployables: destructible placed boxes** (landed 2026-09-05, `78f14a6`; design
   in git history of `docs/plans/PLAN-deployables.md`; playtest folded into
   PLAN-tutorial-map). `physics/deployable.hpp` `DeployableState{id, center,
