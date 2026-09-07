@@ -144,15 +144,6 @@ std::vector<StructurePrimitive> worldSolids(GameMap const& map,
     return solids;
 }
 
-std::uint8_t liveMineCountForOwner(std::vector<DeployableState> const& deployables,
-                                   std::uint64_t owner) {
-    std::size_t count = 0;
-    for (DeployableState const& d : deployables) {
-        if (d.kind == DeployableKind::k_mine && d.owner == owner && d.hitpoints > 0) ++count;
-    }
-    return static_cast<std::uint8_t>(std::min<std::size_t>(count, 255));
-}
-
 std::int32_t applyDeployableDamage(DeployableState& deployable, std::int32_t damage,
                                    TickPoint now) {
     if (damage <= 0) return 0;
