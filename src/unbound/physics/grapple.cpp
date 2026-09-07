@@ -38,6 +38,18 @@ Capsule collisionVolumeForSuitType(SuitType suit_type) {
     return LightSuit::collisionVolume();
 }
 
+// The whole cast is one swept-sphere query over up to k_grapple_range_mm (40m); the underlying
+// primitives (sweptStructureContacts/sweptSphereCapsuleOverlap) pick their own substep count from
+// chooseSweepSubstepCount(displacement, combined_radius), which is clamped to 64 substeps for
+// cost -- fine for a single tick's own (short) displacement, but over a full 40m sweep that clamp
+// makes each substep multiple metres long, so the reported hit position drifts by up to that
+// stride past the true surface. Splitting the cast into fixed k_segment_length_mm segments and
+// testing each in turn (nearest first, stopping at the first hit) keeps each call's own
+// displacement small regardless of range_mm, so chooseSweepSubstepCount never hits its clamp and
+// the resolution stays the same short-range value (about half the swept radii's sum) no matter how
+// far the cast reaches.
+MilliMeterF64 const k_segment_length_mm = 1000.0 * mm;
+
 }  // namespace
 
 Vec3Point<ExactLength> grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
@@ -47,30 +59,45 @@ Vec3Point<ExactLength> grappleCast(Vec3Point<ExactLength> const& origin, Vec3<do
     Vec3<Length> const p0 = toLengthVec(origin);
     Vec3<Length> const p1 = p0 + dir * range_mm;
 
+    int const segment_count = std::max(
+        1, static_cast<int>(
+               std::ceil((range_mm / k_segment_length_mm).numerical_value_in(mp_units::one))));
+
     std::optional<double> best_hit_t;
+    for (int segment = 0; segment < segment_count && !best_hit_t.has_value(); ++segment) {
+        double const t_start = static_cast<double>(segment) / segment_count;
+        double const t_end = static_cast<double>(segment + 1) / segment_count;
+        Vec3<Length> const seg_start = p0 + (p1 - p0) * t_start;
+        Vec3<Length> const seg_end = p0 + (p1 - p0) * t_end;
 
-    if (!solids.empty()) {
-        double struct_hit_t = 0.0;
-        std::vector<SurfaceContact> const contacts =
-            sweptStructureContacts(solids, p0, p0, p1, p1, k_grapple_hook_radius_mm, &struct_hit_t);
-        if (!contacts.empty()) best_hit_t = struct_hit_t;
-    }
+        std::optional<double> local_hit_t;
 
-    for (PlayerState const& agent : agents) {
-        if (agent.agent_id == self) continue;
-        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
-        Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        Vec3<Length> bottom{};
-        Vec3<Length> top{};
-        capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume, bottom, top);
+        if (!solids.empty()) {
+            double struct_hit_t = 0.0;
+            std::vector<SurfaceContact> const contacts =
+                sweptStructureContacts(solids, seg_start, seg_start, seg_end, seg_end,
+                                       k_grapple_hook_radius_mm, &struct_hit_t);
+            if (!contacts.empty()) local_hit_t = struct_hit_t;
+        }
 
-        double hit_t = 0.0;
-        Vec3<double> normal{};
-        Length penetration{};
-        bool const hit =
-            sweptSphereCapsuleOverlap(p0, p1, k_grapple_hook_radius_mm, bottom, bottom, top, top,
-                                      volume.radius_mm, &hit_t, &normal, &penetration);
-        if (hit && (!best_hit_t.has_value() || hit_t < *best_hit_t)) best_hit_t = hit_t;
+        for (PlayerState const& agent : agents) {
+            if (agent.agent_id == self) continue;
+            Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+            Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+            Vec3<Length> bottom{};
+            Vec3<Length> top{};
+            capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume, bottom, top);
+
+            double hit_t = 0.0;
+            Vec3<double> normal{};
+            Length penetration{};
+            bool const hit = sweptSphereCapsuleOverlap(seg_start, seg_end, k_grapple_hook_radius_mm,
+                                                       bottom, bottom, top, top, volume.radius_mm,
+                                                       &hit_t, &normal, &penetration);
+            if (hit && (!local_hit_t.has_value() || hit_t < *local_hit_t)) local_hit_t = hit_t;
+        }
+
+        if (local_hit_t.has_value()) best_hit_t = t_start + (t_end - t_start) * (*local_hit_t);
     }
 
     double const t = best_hit_t.value_or(1.0);
