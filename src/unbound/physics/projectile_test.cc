@@ -245,6 +245,46 @@ TEST(StepProjectileTest, WallBounceMatchesRestitution) {
     FAIL() << "ball never bounced off the wall";
 }
 
+// --- stepProjectile: play_bounds confines suits only, never a projectile ----
+// PLAN-out-of-bounds-grid: projectiles keep clamping at the map's own extent
+// and never see GameMap::play_bounds.
+
+TEST(StepProjectileTest, PlayBoundsNeverClampsAProjectileInFlight) {
+    GameMap map = makeFlatGroundMap();  // 200m wide: the true wall is at x=+-100000mm
+    map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};
+    TestBall const ball;
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{
+        19000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
+    // 150 m/s: crosses the +-20000mm inset bound within this one tick.
+    state.velocity = Vec3<ExactSpeed>{150'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+
+    EXPECT_GT(next.position.x, 20000 * mm);  // sailed straight through the inset boundary
+    EXPECT_GT(next.velocity.x, 0 * mm / s);  // no bounce -- the inset bound is invisible to it
+}
+
+TEST(StepProjectileTest, PlayBoundsSetStillLetsTheRealMapExtentStopIt) {
+    GameMap map = makeFlatGroundMap();  // the true wall is at x=+-100000mm
+    map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};  // far inside the extent
+    TestBall const ball;
+    ProjectileState state;
+    state.position = Vec3Point<ExactLength>{
+        99000 * mm, 0 * mm, static_cast<Millimeters>(asMm(ball.collisionVolume().radius_mm)) * mm};
+    state.velocity = Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    for (int i = 0; i < 50; ++i) {
+        ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+        if (state.velocity.x > 0 * mm / s && next.velocity.x < 0 * mm / s) {
+            SUCCEED();
+            return;
+        }
+        state = next;
+    }
+    FAIL() << "ball never bounced off the true map extent, even with play_bounds set";
+}
+
 // --- stepProjectile: non-bouncing weapons despawn on impact instead ---
 
 TEST(StepProjectileTest, ChaingunRoundDespawnsWithoutBouncingOnGroundImpact) {

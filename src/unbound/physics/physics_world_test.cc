@@ -404,6 +404,62 @@ TEST(ResolveWallImpactTest, TwoArgOverloadMatchesThreeArgWithTheDefaultBounceFra
     }
 }
 
+// --- step(): play_bounds confines the body, projectiles are untouched -------
+// PLAN-out-of-bounds-grid: the extent clamp now reads effectivePlayBounds(map)
+// instead of the map's own width_m/depth_m directly.
+
+TEST(PlayBoundsClampTest, StepClampsAtInsetMaxXAndBouncesTheNormalVelocityInward) {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};
+
+    PlayerState start;
+    start.position = Vec3Point<ExactLength>{19900 * mm, 0 * mm, 5000 * mm};
+    start.velocity = Vec3<ExactSpeed>{20000 * mm / s, 0 * mm / s, 0 * mm / s};
+    PlayerInputState const input;
+
+    PlayerState const bounded = step(start, input, map, LightSuit{}, freeHeading());
+    EXPECT_EQ(bounded.position.x, 20000 * mm);
+    EXPECT_EQ(bounded.position.y, 0 * mm);
+    EXPECT_LT(bounded.velocity.x, 0 * mm / s);  // resolveWallImpact bounced it back inward
+
+    GameMap unbounded_map = map;
+    unbounded_map.play_bounds.reset();
+    PlayerState const unbounded = step(start, input, unbounded_map, LightSuit{}, freeHeading());
+    EXPECT_GT(unbounded.position.x, 20000 * mm);  // the 200m extent (+-100000mm) is far off
+    EXPECT_QUANTITY_EQ(bounded.velocity.z, unbounded.velocity.z);  // the clamp never touches z
+}
+
+TEST(PlayBoundsClampTest, StepClampsAtInsetMinXMirrored) {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -20000.0, 20000.0};
+
+    PlayerState start;
+    start.position = Vec3Point<ExactLength>{-19900 * mm, 0 * mm, 5000 * mm};
+    start.velocity = Vec3<ExactSpeed>{-20000 * mm / s, 0 * mm / s, 0 * mm / s};
+    PlayerInputState const input;
+
+    PlayerState const bounded = step(start, input, map, LightSuit{}, freeHeading());
+    EXPECT_EQ(bounded.position.x, -20000 * mm);
+    EXPECT_GT(bounded.velocity.x, 0 * mm / s);  // bounced back inward, toward +x
+}
+
+TEST(PlayBoundsClampTest, AbsentPlayBoundsStillClampsAtTheLegacyMapExtent) {
+    GameMap const map = makeFlatTestMap();  // play_bounds absent; width_m/depth_m == 100
+
+    PlayerState start;
+    start.position = Vec3Point<ExactLength>{49900 * mm, 0 * mm, 5000 * mm};
+    start.velocity = Vec3<ExactSpeed>{20000 * mm / s, 0 * mm / s, 0 * mm / s};
+    PlayerInputState const input;
+
+    PlayerState const result = step(start, input, map, LightSuit{}, freeHeading());
+    EXPECT_EQ(result.position.x, 50000 * mm);  // half of width_m == 100
+    EXPECT_LT(result.velocity.x, 0 * mm / s);
+}
+
 // Regression test: kZeroVelocityThreshold must stay well
 // below gravity's per-tick contribution (kGravity *
 // kPhysicsTickSeconds = 98.1 mm/s), or free-fall starting from rest gets
