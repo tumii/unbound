@@ -168,10 +168,11 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         m_started = true;
         server.assignSpectator(tutorial::k_tutor_agent_id);
         (void)server.assignTeam(0, 0);
-        server.resetAgent(
-            0, makeSpawnStateOnSurface(
-                   tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
-                   Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns));
+        PlayerState const spawn = makeSpawnStateOnSurface(
+            tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
+            Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
+        server.resetAgent(0, spawn);
+        m_fresh_ego_slot = spawn.current_slot;
         for (DeployableState const& d : tutorial::courseDeployables()) {
             m_deployable_ids.push_back(server.addDeployable(d));
         }
@@ -188,10 +189,11 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
     if (m_ego_dead) {
         if (m_respawn_ticks_remaining > 0) --m_respawn_ticks_remaining;
         if (m_respawn_ticks_remaining <= 0) {
-            server.resetAgent(
-                0, makeSpawnStateOnSurface(
-                       tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
-                       Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns));
+            PlayerState const spawn = makeSpawnStateOnSurface(
+                tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
+                Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
+            server.resetAgent(0, spawn);
+            m_fresh_ego_slot = spawn.current_slot;
             m_ego_dead = false;
         }
     }
@@ -362,6 +364,10 @@ std::vector<std::string> TutorialDirector::takeTutorLines() {
     std::vector<std::string> lines = std::move(m_tutor_lines);
     m_tutor_lines.clear();
     return lines;
+}
+
+std::optional<std::uint8_t> TutorialDirector::takeFreshEgoSlot() {
+    return std::exchange(m_fresh_ego_slot, std::nullopt);
 }
 
 void TutorialDirector::rebuildView() {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -56,6 +57,16 @@ class TutorialDirectorInterface {
     ///   already substituted (no `{placeholder}` left). Empty when nothing happened. The caller
     ///   posts them as k_tutor_agent_id, scope k_all, in order.
     [[nodiscard]] virtual std::vector<std::string> takeTutorLines() = 0;
+    /// \brief The `current_slot` of a fresh ego body the last `beforeTick` call wrote via
+    ///   `GameServer::resetAgent` (the course's first spawn or a post-death respawn), or
+    ///   `std::nullopt` if it wrote none. Consumes the value: a second call before the next
+    ///   `beforeTick` returns `std::nullopt`.
+    /// \detail The director writes the ego's `PlayerState` directly, never through the app's
+    ///   `RespawnRequest` channel, so nothing else arms `runPhysicsThread`'s `ego_slot_override`
+    ///   for these spawns; the caller must arm it from this instead, or the render thread's still-
+    ///   stale mirror of the ego's previous-life `current_slot` reads as an explicit switch away
+    ///   from the fresh loadout's own default slot the instant the next input is latched.
+    [[nodiscard]] virtual std::optional<std::uint8_t> takeFreshEgoSlot() = 0;
 };
 
 /// \brief The three channels the local physics thread needs when a tutorial runs: null
