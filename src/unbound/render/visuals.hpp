@@ -96,19 +96,30 @@ inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
             return 500'000'000;
         case ProjectileKind::k_mortar:
             return 800'000'000;
+        // rail_slug (PLAN-arm-alternatives): draft "visible until next shot could be fired
+        // (1.5s with active reload)" -- the railgun's own 1.5s fire_cooldown.
+        case ProjectileKind::k_rail_slug:
+            return 1'500'000'000;
     }
     return 300'000'000;
 }
 // Jet/ego motion trail window.
 inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
 // History deques must retain at least the longest window above so a trail can
-// always fade smoothly to its oldest edge; entries beyond this are pruned.
-inline constexpr std::int64_t k_trail_history_retention_ns = 500'000'000;  // 500ms
+// always fade smoothly to its oldest edge; entries beyond this are pruned. Bumped to 1.5s
+// (PLAN-arm-alternatives) to cover the railgun slug's own trail window, the longest one.
+inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;  // 1.5s
 inline constexpr float k_trail_start_alpha = 0.5f;
 // Fallback trail color when no per-player effect color is supplied (drawTrail's
 // default). The ego's trail is normally drawn in the player's configured effect
 // color; this green matches drawPlayer's default body color.
 inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
+
+// --- Grapple line (PLAN-arm-alternatives) ---------------------------------
+// The dummy grappling hook's cord: one cylinder from the arm's hand to
+// PlayerState::grapple_anchor while grapple_remaining_ns > 0, in both render paths.
+inline constexpr SDL_FColor k_grapple_line_color{1.0f, 0.2f, 0.8f, 1.0f};  // draft "bright pink"
+inline constexpr double k_grapple_line_radius_mm = 20.0;
 
 // --- Skiing / jet "effect color" glow -------------------------------------
 // When an agent is skiing, its capsule's bottom cap glows in the player's

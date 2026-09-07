@@ -16,6 +16,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -255,6 +256,25 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     entity_renderer.addOrientedCylinder(elbow_hand_mid, toRenderDir(elbow_to_hand_dir),
                                         segment_radius_mm, elbow_to_hand_half_length_mm, darkened);
     entity_renderer.addSphere(hand, hand_radius_mm, effect_color);
+}
+
+void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
+                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir) {
+    if (state.grapple_remaining_ns <= 0 * unbound::ns) return;
+    unbound::ArmPose const pose = unbound::armPose(state, aim_dir);
+    unbound::render3d::Vec3 const hand = toRenderVec3(pose.hand);
+    unbound::render3d::Vec3 const anchor = {
+        static_cast<double>(state.grapple_anchor.x.numerical_value_in(unbound::mm)),
+        static_cast<double>(state.grapple_anchor.y.numerical_value_in(unbound::mm)),
+        static_cast<double>(state.grapple_anchor.z.numerical_value_in(unbound::mm))};
+    unbound::render3d::Vec3 const delta = {anchor.x - hand.x, anchor.y - hand.y, anchor.z - hand.z};
+    double const length = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+    if (length < 1e-6) return;
+    unbound::render3d::Vec3 const dir = {delta.x / length, delta.y / length, delta.z / length};
+    unbound::render3d::Vec3 const midpoint = {(hand.x + anchor.x) * 0.5, (hand.y + anchor.y) * 0.5,
+                                              (hand.z + anchor.z) * 0.5};
+    entity_renderer.addOrientedCylinder(midpoint, dir, k_grapple_line_radius_mm, length * 0.5,
+                                        k_grapple_line_color);
 }
 
 }  // namespace unbound::render

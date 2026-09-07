@@ -61,7 +61,7 @@ double speedKph(PlayerState const& snap) {
 float armFillFraction(PlayerState const& snap) {
     std::int64_t const arm_charge = toNanos(snap.arm_charge_ns);
     if (arm_charge > 0) {
-        std::int64_t const spinup = toNanos(k_arm_spinup_ns);
+        std::int64_t const spinup = toNanos(armSpinupNs(snap.arm_item));
         float const fraction =
             spinup > 0 ? static_cast<float>(arm_charge) / static_cast<float>(spinup) : 1.0f;
         return std::clamp(fraction, 0.0f, 1.0f);
