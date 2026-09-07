@@ -84,6 +84,9 @@ struct EgoContext {
     std::array<WeaponType, k_inventory_slot_count> weapons{};
     /// The ego's own equipped slot (PlayerState::current_slot).
     std::uint8_t current_slot = 0;
+    /// The ego's own arm item (PlayerState::arm_item) -- PLAN-arm-alternatives: when this is
+    /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.
+    ArmItem arm_item = ArmItem::k_grenade;
     SuitType suit_type = SuitType::k_light;
     std::optional<Vec3d> facing_face_normal;
 };
@@ -115,18 +118,24 @@ struct MouseLookAngles {
 ///   when the melee slot is equipped, so this is the ADDITIONAL always-ready key, not the only
 ///   way to swing). `desired_slot` follows `k_weapon_slot_1..4`'s rising edge via
 ///   `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- a no-op when that returns nullopt (no n-th
-///   occupied non-melee slot) -- `k_weapon_slot_melee`'s rising edge setting it to 0
-///   unconditionally (the melee slot is never empty), `k_weapon_slot_arm`'s rising edge changing
-///   nothing (reserved, no equip state yet), `k_weapon_next`/`k_weapon_prev` cycling to the
-///   next/previous slot `ego.weapons` has occupied (wrapping, skipping empty slots),
-///   `k_weapon_last` recalling the slot equipped just before the most recent change to
-///   `ego.current_slot`, and otherwise equals `ego.current_slot`. `throw_held` is `levels[k_throw]`
-///   passed straight through, with no edge of its own: the arm's charge/ cooldown state
-///   (PlayerState, see physics_world.hpp's stepArm) is the edge detector, so this is unaffected by
-///   `reset()` -- a still-held throw key reads `throw_held == true` on the very next `map()` after
-///   a `reset()`. `aim_target` rounds `aim_world_target` to the nearest millimetre;
-///   `view_yaw`/`view_pitch` are `view` quantized the same way the SDL sampler used to. Pure with
-///   respect to its arguments and its own state; never reads devices, clocks or config.
+///   occupied non-melee, non-arm slot) -- `k_weapon_slot_melee`'s rising edge setting it to 0
+///   unconditionally (the melee slot is never empty), `k_weapon_next`/`k_weapon_prev` cycling to
+///   the next/previous slot `ego.weapons` has occupied (wrapping, skipping empty slots -- this
+///   can land on the arm slot too, when it holds a weapon), `k_weapon_last` recalling the slot
+///   equipped just before the most recent change to `ego.current_slot`, and otherwise equals
+///   `ego.current_slot`. PLAN-arm-alternatives: with `bool const arm_is_weapon = ego.arm_item ==
+///   ArmItem::k_weapon && ego.weapons[InventorySlot::k_arm] != WeaponType::k_none`, a rising edge
+///   of EITHER `k_throw` or `k_weapon_slot_arm` additionally sets `desired_slot =
+///   InventorySlot::k_arm` (a weapon-select event) when `arm_is_weapon`; otherwise (the utility
+///   arm) `k_weapon_slot_arm`'s rising edge changes nothing, as before. `throw_held` is
+///   `levels[k_throw] && !arm_is_weapon` -- with the arm a weapon slot, F never drives `stepArm`
+///   (the throw key instead only selects the slot; fire fires it), with no edge of its own
+///   otherwise: the arm's charge/cooldown state (PlayerState, see physics_world.hpp's stepArm) is
+///   the edge detector, so this is unaffected by `reset()` -- a still-held throw key reads
+///   `throw_held == true` on the very next `map()` after a `reset()`. `aim_target` rounds
+///   `aim_world_target` to the nearest millimetre; `view_yaw`/`view_pitch` are `view` quantized
+///   the same way the SDL sampler used to. Pure with respect to its arguments and its own state;
+///   never reads devices, clocks or config.
 class KeyMapper {
    public:
     [[nodiscard]] PlayerInputState map(ActionLevels const& levels, EgoContext const& ego,

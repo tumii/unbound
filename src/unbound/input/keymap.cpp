@@ -94,7 +94,10 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     out.fire_held = at(InputAction::k_fire);
     out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);
     out.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
-    out.throw_held = at(InputAction::k_throw);
+    bool const arm_is_weapon =
+        ego.arm_item == ArmItem::k_weapon &&
+        ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] != WeaponType::k_none;
+    out.throw_held = at(InputAction::k_throw) && !arm_is_weapon;
 
     if (m_seen_ego_slot && ego.current_slot != m_prev_ego_slot) {
         m_last_slot = m_prev_ego_slot;
@@ -119,6 +122,14 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     if (risingEdge(at(InputAction::k_weapon_slot_melee),
                    m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_slot_melee)])) {
         desired_slot = 0;
+        weapon_event = true;
+    }
+    if (arm_is_weapon &&
+        (risingEdge(at(InputAction::k_throw),
+                    m_prev_levels[static_cast<std::size_t>(InputAction::k_throw)]) ||
+         risingEdge(at(InputAction::k_weapon_slot_arm),
+                    m_prev_levels[static_cast<std::size_t>(InputAction::k_weapon_slot_arm)]))) {
+        desired_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         weapon_event = true;
     }
     if (risingEdge(at(InputAction::k_weapon_next),

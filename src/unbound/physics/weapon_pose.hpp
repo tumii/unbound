@@ -128,12 +128,15 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   pose is meaningless -- callers skip it; the function still returns a finite pose with zero
 ///   half extents).
 /// \detail Hand and shoulder: muzzle-anchored in the aim frame per the "Eye-frame poses" section
-///   (`center = muzzle - forward * half_extents.z`, `forward = aim_dir`). Left/right side and
-///   back: standing (`forward = world_up`) in the heading frame of `aim_dir`'s horizontal
-///   component (world +x when that is degenerate); `slot` only matters for `k_back` (its lateral
-///   index). `k_back`'s box stands behind the spine at `radius + k_back_mount_offset_extra_mm`,
-///   laterally at `(slot_index - 3) * k_back_mount_spacing_mm` along `right`, and its LOWEST face
-///   sits `k_back_mount_thruster_gap_mm` above the back thruster sphere's top: `center.z =
+///   (`center = muzzle - forward * half_extents.z`, `forward = aim_dir`). `k_right_shoulder`
+///   (PLAN-arm-alternatives, the arm-slot weapon's held mount) is the `k_shoulder` formula
+///   mirrored about the aim plane: `+ basis.right * k_shoulder_muzzle_left_mm` instead of `-`
+///   (top-RIGHT instead of top-left). Left/right side and back: standing (`forward = world_up`)
+///   in the heading frame of `aim_dir`'s horizontal component (world +x when that is degenerate);
+///   `slot` only matters for `k_back` (its lateral index). `k_back`'s box stands behind the spine
+///   at `radius + k_back_mount_offset_extra_mm`, laterally at `(slot_index - 3) *
+///   k_back_mount_spacing_mm` along `right`, and its LOWEST face sits
+///   `k_back_mount_thruster_gap_mm` above the back thruster sphere's top: `center.z =
 ///   capsule_center.z + back.offset_fraction.z * half_segment + back.radius_fraction * radius +
 ///   gap + half_extents.z`, with `back = thrusterLayout(suit)[0]` and `half_segment =
 ///   (suitHeightMm(suit) - 2 * radius) / 2`. For every suit and every weapon `validateLoadout`
@@ -145,16 +148,24 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
     double const f = suitOffsetScale(state.suit_type);
 
-    if (mount == WeaponMount::k_hand || mount == WeaponMount::k_shoulder) {
+    if (mount == WeaponMount::k_hand || mount == WeaponMount::k_shoulder ||
+        mount == WeaponMount::k_right_shoulder) {
         Vec3<Length> const eye = eyePoint(state);
         detail::AimBasis const basis = detail::aimBasis(aim_dir);
-        Vec3<Length> const muzzle = mount == WeaponMount::k_hand
-                                        ? eye + f * (basis.forward * k_hand_muzzle_forward_mm +
-                                                     basis.right * k_hand_muzzle_right_mm -
-                                                     basis.up * k_hand_muzzle_down_mm)
-                                        : eye + f * (basis.forward * k_shoulder_muzzle_forward_mm -
-                                                     basis.right * k_shoulder_muzzle_left_mm +
-                                                     basis.up * k_shoulder_muzzle_up_mm);
+        Vec3<Length> muzzle;
+        if (mount == WeaponMount::k_hand) {
+            muzzle =
+                eye + f * (basis.forward * k_hand_muzzle_forward_mm +
+                           basis.right * k_hand_muzzle_right_mm - basis.up * k_hand_muzzle_down_mm);
+        } else if (mount == WeaponMount::k_shoulder) {
+            muzzle = eye + f * (basis.forward * k_shoulder_muzzle_forward_mm -
+                                basis.right * k_shoulder_muzzle_left_mm +
+                                basis.up * k_shoulder_muzzle_up_mm);
+        } else {
+            muzzle = eye + f * (basis.forward * k_shoulder_muzzle_forward_mm +
+                                basis.right * k_shoulder_muzzle_left_mm +
+                                basis.up * k_shoulder_muzzle_up_mm);
+        }
         Vec3<Length> const center = muzzle - basis.forward * half_extents.z;
         return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
     }
@@ -256,22 +267,24 @@ struct WeaponPartPoses {
     return 2.0 * std::numbers::pi_v<double> * fraction;
 }
 
-/// \brief `weaponPose` of the equipped weapon at `heldMount(weaponSpec(currentWeapon(state)).slot)`
-///   -- the pose the muzzle is read from, unaffected by any swap in flight.
+/// \brief `weaponPose` of the equipped weapon at
+///   `heldMountForSlot(slot, weaponSpec(currentWeapon(state)).slot)` -- the pose the muzzle is
+///   read from, unaffected by any swap in flight. For `state.current_slot == InventorySlot::k_arm`
+///   this is the right-shoulder mount (PLAN-arm-alternatives).
 /// \pre `aim_dir` is a unit vector; `state.current_slot < k_inventory_slot_count`.
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir) {
     auto const slot = static_cast<InventorySlot>(state.current_slot);
-    WeaponMount const mount = heldMount(weaponSpec(currentWeapon(state)).slot);
+    WeaponMount const mount = heldMountForSlot(slot, weaponSpec(currentWeapon(state)).slot);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
-/// \brief `weaponPose` of `slot` at its `idleMount`.
+/// \brief `weaponPose` of `slot` at its `idleMountForSlot`.
 /// \pre As `weaponPose`.
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir, InventorySlot slot) {
     WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
-    WeaponMount const mount = idleMount(weaponSpec(weapon).slot);
+    WeaponMount const mount = idleMountForSlot(slot, weaponSpec(weapon).slot);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
@@ -411,7 +424,8 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
 
         if (state.previous_slot != state.current_slot && i == state.previous_slot &&
             state.slot_switch_ticks > 0) {
-            WeaponMount const held_mount = heldMount(weaponSpec(state.weapons[i]).slot);
+            WeaponMount const held_mount =
+                heldMountForSlot(slot, weaponSpec(state.weapons[i]).slot);
             WeaponBoxPose const held_as_if_current = weaponPose(state, aim_dir, slot, held_mount);
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
             result[i] = blendWeaponPose(held_as_if_current, idle, progress);
