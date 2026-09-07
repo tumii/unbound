@@ -273,7 +273,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         } else if (flag == "--weapons") {
             std::vector<std::string_view> const tokens = splitOnChar(value, ',');
             if (tokens.size() > k_inventory_slot_count) {
-                return std::string("--weapons: at most 5 slots");
+                return "--weapons: at most " + std::to_string(k_inventory_slot_count) + " slots";
             }
             std::array<WeaponType, k_inventory_slot_count> weapons{};
             weapons.fill(WeaponType::k_none);
