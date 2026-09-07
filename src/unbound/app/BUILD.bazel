@@ -210,8 +210,10 @@ cc_test(
     srcs = ["tutorial_boss_test.cc"],
     deps = [
         ":tutorial_boss",
+        "//src/unbound/physics:sim",
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
