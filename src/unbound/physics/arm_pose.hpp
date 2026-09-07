@@ -64,9 +64,9 @@ struct ArmMotion {
     return {ArmPhase::k_idle, 0.0};
 }
 
-/// \brief The two-segment arm in world space: `root` at the midpoint of the suit's own two
-///   shoulder thrusters, `elbow`, `hand`, and the segment radius (`k_arm_segment_radius_mm *
-///   suitOffsetScale`).
+/// \brief The two-segment arm in world space: `root` on the capsule's own back surface, between
+///   the suit's two shoulder thrusters and at their height, `elbow`, `hand`, and the segment
+///   radius (`k_arm_segment_radius_mm * suitOffsetScale`).
 struct ArmPose {
     Vec3<Length> root;
     Vec3<Length> elbow;
@@ -82,13 +82,17 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The arm's pose for `state` at aim `aim_dir` (Design "Arm body frame" / "Arm IK" / "Arm
-///   timeline"; root formula and throw timeline per the 2026-09-07 developer playtest, round 4):
-///   root = the midpoint of the suit's own two shoulder thrusters
-///   (`thrusterLayout(state.suit_type)[1]`/`[2]`, physics/thruster_layout.hpp -- "origin between
-///   the shoulder thrusters"), each converted from its own `offset_fraction` the same way
-///   `render/entity_effects.cpp`'s `addThrusters` does (x/y fractions of the capsule radius along
-///   `heading.right`/`heading.horizontal`, z a fraction of the half segment length along world
-///   up); hand from the phase's keyframes (idle/windup fractions in the body frame,
+///   timeline"; root formula and throw timeline per the 2026-09-07 developer playtest, round 4;
+///   root re-shoot correction, round 5): root sits on the capsule's own back surface --
+///   `heading.right * shoulder_mid_fraction.x * radius` (between the suit's two shoulder
+///   thrusters, `thrusterLayout(state.suit_type)[1]`/`[2]`, physics/thruster_layout.hpp;
+///   `shoulder_mid_fraction` is their averaged `offset_fraction`, whose x cancels to 0 by
+///   construction since the pair is mirrored) plus `-heading.horizontal * (radius +
+///   root_joint_radius)` (pushed straight back out of the body, past the surface, by the capsule
+///   radius plus the root joint sphere's own radius -- `k_arm_root_joint_radius_scale *
+///   segment_radius`, weapon_shape.hpp -- so that sphere sits ON the surface instead of inside
+///   it) plus `world_up * shoulder_mid_fraction.z * half_segment` (the thrusters' own height);
+///   hand from the phase's keyframes (idle/windup fractions in the body frame,
 ///   `throwOrigin(state, aim_dir)` at release), z-clamped into `[feet.z + k_arm_pose_z_margin_mm,
 ///   feet.z + suitHeightMm - k_arm_pose_z_margin_mm]`; elbow by two-link IK with `L =
 ///   k_arm_segment_length_mm * suitOffsetScale`, bent toward `k_arm_elbow_hint_idle` at idle and
@@ -97,7 +101,13 @@ namespace detail {
 ///   (preserving both segment lengths exactly) just far enough to bring its own z into the same
 ///   clamp.
 /// \pre `aim_dir` is a unit vector.
-/// \detail Invariants: `|elbow - root| == L` and `|hand - elbow| == L` (1e-6 relative) whenever
+/// \detail Round-5 developer re-shoot correction: `root` sits strictly outside the capsule --
+///   `dot(root - capsule_center, -heading.horizontal) == radius + root_joint_radius` exactly (on
+///   the back surface plus the joint sphere's own radius, never inside it), at
+///   `shoulder_mid_fraction.y`'s own lateral position between the two shoulder thrusters and
+///   `shoulder_mid_fraction.z`'s own height, so the drawn joint sphere and the folded idle arm
+///   both sit visibly clear of the body from every camera angle, including dead astern.
+///   Invariants: `|elbow - root| == L` and `|hand - elbow| == L` (1e-6 relative) whenever
 ///   the target hand is within `2L` of the root; a farther target is pulled onto the sphere of
 ///   radius `2L` (then elbow = midpoint). `k_idle` hand = `root + L * k_arm_hand_idle_fraction`
 ///   (body frame, near-vertical fold: idle elbow below root, idle hand above elbow -- "in idle
@@ -134,19 +144,28 @@ namespace detail {
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
 
+    double const f = suitOffsetScale(state.suit_type);
+    Length const segment_length = k_arm_segment_length_mm * f;
+    Length const segment_radius = k_arm_segment_radius_mm * f;
+    Length const root_joint_radius = segment_radius * k_arm_root_joint_radius_scale;
+
     std::span<ThrusterSpec const> const thrusters = thrusterLayout(state.suit_type);
     Vec3<double> const shoulder_mid_fraction =
         (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
-    Vec3<Length> const root = capsule_center + heading.right * (shoulder_mid_fraction.x * radius) +
-                              heading.horizontal * (shoulder_mid_fraction.y * radius) +
+    // 2026-09-07 developer re-shoot finding: the two shoulder thrusters are mirrored left/right,
+    // so their raw midpoint's own lateral (x) component cancels to 0 -- landing ON the capsule's
+    // central axis, deep inside the body, not on its surface. The root -- and the stand-off
+    // sphere drawn at it (k_arm_root_joint_radius_scale) -- must sit OUTSIDE the capsule: keep
+    // the midpoint's lateral (between the two thrusters) and height (at the thrusters' own z),
+    // but push the depth (along -heading.horizontal, "behind") out to the capsule radius plus
+    // the stand-off sphere's own radius, so the sphere sits on the back surface and the folded
+    // arm hangs visibly clear of the body and the back-mounted weapon stack.
+    Vec3<Length> const root = capsule_center + heading.right * (shoulder_mid_fraction.x * radius) -
+                              heading.horizontal * (radius + root_joint_radius) +
                               world_up * (shoulder_mid_fraction.z * half_segment);
 
     Length const z_floor = feet.z + k_arm_pose_z_margin_mm;
     Length const z_ceiling = feet.z + suitHeightMm(state.suit_type) - k_arm_pose_z_margin_mm;
-
-    double const f = suitOffsetScale(state.suit_type);
-    Length const segment_length = k_arm_segment_length_mm * f;
-    Length const segment_radius = k_arm_segment_radius_mm * f;
 
     auto const body_point = [&](Vec3<double> const& fraction) {
         return root + segment_length * (arm_right * fraction.x + arm_forward * fraction.y +
