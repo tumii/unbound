@@ -394,7 +394,25 @@ class Renderer3d final : public Renderer {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 auto& trail = m_projectile_trails[p.id];
-                if (trail.empty()) seedTrail(p, s.snapshot_ns);
+                if (trail.empty()) {
+                    seedTrail(p, s.snapshot_ns);
+                    // seedTrail's back-extrapolation is a no-op for a fresh LOCAL round (age ~0
+                    // ticks, unlike a remote one arriving mid-flight over the wire): without an
+                    // anchor here, this tick's own push_back below would be this round's ONLY
+                    // trail point, and drawProjectiles' path would have exactly one entry --
+                    // ui::buildTracerStreak draws nothing for fewer than two, so the round would
+                    // show only its bare head sphere, no tracer. The protector turret's rounds
+                    // (fired within its own 10m track radius, well under one tick's ~8.3m travel
+                    // at chaingun-S speed) typically despawn on this very same tick, so this is
+                    // their ONLY rendered frame -- seed with the round's own PRE-step muzzle point
+                    // (prev_position) so even a one-tick-lived round gets a real two-point sweep
+                    // and draws exactly like a player's own longer-lived shot (2026-09-07
+                    // developer playtest: "bullets are NOT visible, even as host").
+                    if (trail.empty()) {
+                        trail.push_back(TrailEntry{s.snapshot_ns - k_physics_tick_ns,
+                                                   toTrailVec3i(p.prev_position), p.kind});
+                    }
+                }
                 trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
