@@ -1142,5 +1142,19 @@ TEST(SerializationTest, DeployableBurstRemainingAboveTheDocumentedCapThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// Boundary: exactly the documented cap (the value `stepProtector` itself tops `burst_remaining`
+// up to, deployable.hpp's own field doc) is legal and survives the round trip -- only one past it
+// is rejected (previous test).
+TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_protector_turret;
+    d.burst_remaining = k_protector_burst_shots_after_target_lost;
+    world.deployables = {d};
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.deployables.size(), 1u);
+    EXPECT_EQ(restored.deployables[0].burst_remaining, k_protector_burst_shots_after_target_lost);
+}
+
 }  // namespace
 }  // namespace unbound
