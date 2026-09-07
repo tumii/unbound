@@ -596,7 +596,7 @@ TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
          ++candidate) {
         if (bytes_a[candidate] != std::byte{0}) continue;
         std::vector<std::byte> forged = bytes_a;
-        forged[candidate] = std::byte{1};  // one past k_arm_item_count
+        forged[candidate] = static_cast<std::byte>(k_arm_item_count);  // one past the last value
         bool threw = false;
         try {
             (void)deserializeWorldState(forged);
@@ -982,6 +982,137 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
     WorldState const negative = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(negative.agents.empty());
     EXPECT_EQ(negative.agents[0].view_pitch, -k_pitch_quarter_turn_units);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-deployables: DeployableKind and the mine/protector per-kind fields,
+// WorldState::next_deployable_id, wire format v18.
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, SnapshotFormatVersionIsEighteen) {
+    EXPECT_EQ(k_snapshot_format_version, 18);
+}
+
+TEST(SerializationTest, NextDeployableIdRoundTrips) {
+    WorldState world = makeVariedWorld();
+    world.next_deployable_id = 9;
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    EXPECT_EQ(restored.next_deployable_id, 9u);
+}
+
+// world_state.hpp's own doc comment: "starts at 1, never 0" -- a forged 0 must be rejected.
+TEST(SerializationTest, NextDeployableIdBelowOneThrows) {
+    WorldState world = makeVariedWorld();
+    world.next_deployable_id = 0;
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// The Test contract's own fixture: a mine (armed, nearest 1234) and a protector (aim, cooldown,
+// rounds_fired 7) round-trip every one of their per-kind fields.
+TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+
+    DeployableState mine = makeDeployableAlpha();
+    mine.kind = DeployableKind::k_mine;
+    mine.payload = GrenadePayload::k_kinetic;
+    mine.damage_percent = 77;
+    mine.lifetime_remaining_ns = 12'000'000'000 * ns;
+    mine.mine_armed = true;
+    mine.mine_nearest_mm = 1234;
+
+    DeployableState protector = makeDeployableBeta();
+    protector.kind = DeployableKind::k_protector_turret;
+    protector.aim_yaw = 12345;
+    protector.aim_pitch = -2000;
+    protector.fire_cooldown_remaining_ns = 33'000'000 * ns;
+    protector.rounds_fired = 7;
+
+    world.deployables = {mine, protector};
+    world.next_deployable_id = 9;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.deployables.size(), 2u);
+
+    DeployableState const& r_mine = restored.deployables[0];
+    EXPECT_EQ(r_mine.kind, DeployableKind::k_mine);
+    EXPECT_EQ(r_mine.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(r_mine.damage_percent, 77);
+    EXPECT_EQ(toNanos(r_mine.lifetime_remaining_ns), 12'000'000'000);
+    EXPECT_TRUE(r_mine.mine_armed);
+    EXPECT_EQ(r_mine.mine_nearest_mm, 1234);
+
+    DeployableState const& r_protector = restored.deployables[1];
+    EXPECT_EQ(r_protector.kind, DeployableKind::k_protector_turret);
+    EXPECT_EQ(r_protector.aim_yaw, 12345);
+    EXPECT_EQ(r_protector.aim_pitch, -2000);
+    EXPECT_EQ(toNanos(r_protector.fire_cooldown_remaining_ns), 33'000'000);
+    EXPECT_EQ(r_protector.rounds_fired, 7u);
+
+    EXPECT_EQ(restored.next_deployable_id, 9u);
+}
+
+TEST(SerializationTest, DeployableKindByteAcceptsProtectorAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_protector_turret;
+    world.deployables = {d};
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).deployables[0].kind,
+              DeployableKind::k_protector_turret);
+
+    d.kind = static_cast<DeployableKind>(k_deployable_kind_count);
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployablePayloadByteAcceptsKineticAndRejectsOnePastIt) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_mine;
+    d.payload = GrenadePayload::k_kinetic;
+    world.deployables = {d};
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).deployables[0].payload,
+              GrenadePayload::k_kinetic);
+
+    d.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployableLifetimeRemainingNegativeThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_mine;
+    d.lifetime_remaining_ns = -1 * ns;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployableMineNearestMmNegativeThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_mine;
+    d.mine_armed = true;
+    d.mine_nearest_mm = -1;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployableAimPitchOutOfRangeThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_protector_turret;
+    d.aim_pitch = static_cast<std::int16_t>(k_pitch_quarter_turn_units + 1);
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, DeployableFireCooldownRemainingNegativeThrows) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_protector_turret;
+    d.fire_cooldown_remaining_ns = -1 * ns;
+    world.deployables = {d};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 }  // namespace

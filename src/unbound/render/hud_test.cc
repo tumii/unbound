@@ -5,6 +5,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon.hpp"
 
 // grenadePipFills only -- drawHudLayout/drawPlayerDebugPanel are ImGui drawers exercised by
 // playtest instead (see the plan's Test contract).
@@ -81,6 +82,24 @@ TEST(GrenadePipFillsTest, HeavysFivePipsAreAllMeaningfulWhenReady) {
 
     std::array<float, 5> const fills = grenadePipFills(state);
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
+}
+
+// PLAN-deployables: grenadePipFills reads armCapacity/armReloadNs by arm_item, not a fixed
+// grenade-only formula -- the protector's own 1-pip, 50s pouch.
+TEST(GrenadePipFillsTest, ProtectorHalfwayThroughItsFiftySecondReloadShowsFiftyPercentOnPipZero) {
+    PlayerState state;
+    state.suit_type = SuitType::k_heavy;
+    state.arm_item = ArmItem::k_protector_turret;
+    state.grenades_ready = 0;
+    state.grenade_reload_remaining_ns =
+        (armReloadNs(ArmItem::k_protector_turret).numerical_value_in(ns) / 2) * ns;
+
+    std::array<float, 5> const fills = grenadePipFills(state);
+    EXPECT_NEAR(fills[0], 0.5f, 1e-6f);
+    EXPECT_FLOAT_EQ(fills[1], 0.0f);
+    EXPECT_FLOAT_EQ(fills[2], 0.0f);
+    EXPECT_FLOAT_EQ(fills[3], 0.0f);
+    EXPECT_FLOAT_EQ(fills[4], 0.0f);
 }
 
 }  // namespace

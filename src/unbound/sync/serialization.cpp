@@ -154,6 +154,13 @@ ProjectileMotion checkedProjectileMotion(Reader& r) {
     }
     return static_cast<ProjectileMotion>(raw);
 }
+DeployableKind checkedDeployableKind(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_deployable_kind_count) {
+        throw std::runtime_error("deserialize: bad DeployableKind");
+    }
+    return static_cast<DeployableKind>(raw);
+}
 
 // --- Typed sim-quantity helpers (canonical units: mm, mm/s, ns) ---
 
@@ -463,6 +470,16 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putI32(b, d.shield);
     putI32(b, d.shield_max);
     putOptTick(b, d.last_damage);
+    putU8(b, static_cast<std::uint8_t>(d.kind));
+    putU8(b, static_cast<std::uint8_t>(d.payload));
+    putU8(b, d.damage_percent);
+    putI64(b, toNanos(d.lifetime_remaining_ns));
+    putBool(b, d.mine_armed);
+    putI32(b, d.mine_nearest_mm);
+    putU16(b, d.aim_yaw);
+    putI16(b, d.aim_pitch);
+    putI64(b, toNanos(d.fire_cooldown_remaining_ns));
+    putU32(b, d.rounds_fired);
 }
 DeployableState getDeployable(Reader& r) {
     DeployableState d;
@@ -487,6 +504,28 @@ DeployableState getDeployable(Reader& r) {
         throw std::runtime_error("deserialize: bad deployable shield");
     }
     d.last_damage = getOptTick(r);
+    d.kind = checkedDeployableKind(r);
+    d.payload = checkedGrenadePayload(r);
+    d.damage_percent = r.u8();
+    std::int64_t const lifetime_raw = r.i64();
+    if (lifetime_raw < 0) throw std::runtime_error("deserialize: bad deployable lifetime");
+    d.lifetime_remaining_ns = fromNanos(lifetime_raw);
+    std::uint8_t const mine_armed_raw = r.u8();
+    if (mine_armed_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_armed");
+    d.mine_armed = mine_armed_raw != 0;
+    d.mine_nearest_mm = r.i32();
+    if (d.mine_nearest_mm < 0) {
+        throw std::runtime_error("deserialize: bad deployable mine_nearest_mm");
+    }
+    d.aim_yaw = r.u16();
+    d.aim_pitch = r.i16();
+    if (d.aim_pitch < -k_pitch_quarter_turn_units || d.aim_pitch > k_pitch_quarter_turn_units) {
+        throw std::runtime_error("deserialize: bad deployable aim_pitch");
+    }
+    std::int64_t const cooldown_raw = r.i64();
+    if (cooldown_raw < 0) throw std::runtime_error("deserialize: bad deployable fire_cooldown");
+    d.fire_cooldown_remaining_ns = fromNanos(cooldown_raw);
+    d.rounds_fired = r.u32();
     return d;
 }
 
@@ -519,6 +558,7 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     putU8(b, k_snapshot_format_version);
     putU8(b, static_cast<std::uint8_t>(sections));
     putTick(b, state.tick);
+    putU64(b, state.next_deployable_id);
     putSlice(b, state.slice);
     putU32(b, static_cast<std::uint32_t>(state.agents.size()));
     for (PlayerState const& a : state.agents) putPlayer(b, a);
@@ -554,6 +594,10 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     if (sections_out) *sections_out = sections;
     WorldState state;
     state.tick = getTick(r);
+    state.next_deployable_id = r.u64();
+    if (state.next_deployable_id < 1) {
+        throw std::runtime_error("deserialize: bad next_deployable_id");
+    }
     state.slice = getSlice(r);
     std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);

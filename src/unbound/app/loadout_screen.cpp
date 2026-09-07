@@ -15,6 +15,8 @@
 
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_stats.hpp"
+#include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -129,9 +131,9 @@ bool drawWeaponCombo(char const* imgui_id, SuitType suit, InventorySlot slot, We
 }
 
 bool drawGrenadeChassisCombo(GrenadeChassis* chassis) {
-    static constexpr std::array<GrenadeChassis, 4> k_chassis_options = {
+    static constexpr std::array<GrenadeChassis, 5> k_chassis_options = {
         GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
-        GrenadeChassis::k_mine};
+        GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine};
     bool changed = false;
     ImGui::PushID("chassis");
     ImGui::SetNextItemWidth(110.0f);
@@ -167,6 +169,39 @@ bool drawGrenadePayloadCombo(GrenadePayload* payload) {
                 *payload = option;
                 changed = true;
             }
+            if (selected) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+// The arm's item combo: "Grenade" (always selectable) and "Protector" (CSV: heavy-only, at
+// least k_protector_min_grenade_slots grenade slots -- selectable and labelled plain "Protector"
+// on a suit that qualifies, disabled and labelled "Protector (heavy)" otherwise).
+bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
+    static constexpr std::array<ArmItem, 2> k_arm_item_options = {ArmItem::k_grenade,
+                                                                  ArmItem::k_protector_turret};
+    bool const protector_available = grenadeCountForSuit(suit) >= k_protector_min_grenade_slots;
+    bool changed = false;
+    ImGui::PushID("arm");
+    ImGui::SetNextItemWidth(120.0f);
+    std::string const current = capitalizedToken(armItemToken(*arm_item));
+    if (ImGui::BeginCombo("##arm", current.c_str())) {
+        for (ArmItem const option : k_arm_item_options) {
+            bool const selected = option == *arm_item;
+            bool const is_protector = option == ArmItem::k_protector_turret;
+            bool const disabled = is_protector && !protector_available;
+            std::string const label = is_protector && !protector_available
+                                          ? "Protector (heavy)"
+                                          : capitalizedToken(armItemToken(option));
+            ImGui::BeginDisabled(disabled);
+            if (ImGui::Selectable(label.c_str(), selected)) {
+                *arm_item = option;
+                changed = true;
+            }
+            ImGui::EndDisabled();
             if (selected) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
@@ -229,13 +264,23 @@ void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_selec
                                    &row.loadout.weapons[static_cast<std::size_t>(slot)]);
     }
     // The grenade combos likewise start their own line rather than risk being the pair that
-    // overflows the last weapon-slot line.
+    // overflows the last weapon-slot line. The arm combo comes first: switching to the protector
+    // makes the chassis/payload combos moot (a placed deployable, not a thrown grenade), so they
+    // are disabled rather than hidden -- the row keeps its own last-chosen chassis/payload ready
+    // for when the arm switches back.
     ImGui::NewLine();
+    ImGui::TextUnformatted("arm");
+    ImGui::SameLine();
+    changed |= drawArmItemCombo(row.loadout.suit, &row.loadout.arm_item);
+    bool const arm_places = row.loadout.arm_item == ArmItem::k_protector_turret;
+    ImGui::SameLine();
     ImGui::TextUnformatted("grenade");
     ImGui::SameLine();
+    ImGui::BeginDisabled(arm_places);
     changed |= drawGrenadeChassisCombo(&row.loadout.grenade.chassis);
     ImGui::SameLine();
     changed |= drawGrenadePayloadCombo(&row.loadout.grenade.payload);
+    ImGui::EndDisabled();
     if (changed) {
         row.loadout = sanitizeLoadout(row.loadout);
         screen->dirty = true;

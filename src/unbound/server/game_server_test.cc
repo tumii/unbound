@@ -1265,6 +1265,10 @@ TEST(GameServerTest, AddDeployablePreconditionViolationsReturnZeroAndAddNothing)
     DeployableState team_past_max = validDeployable();
     team_past_max.team_id = static_cast<std::uint8_t>(k_max_teams + 1);
     expect_rejected(team_past_max);
+
+    DeployableState bad_kind = validDeployable();
+    bad_kind.kind = static_cast<DeployableKind>(k_deployable_kind_count);
+    expect_rejected(bad_kind);
 }
 
 TEST(GameServerTest, RemoveDeployableReturnsFalseForAnUnknownIdAndTrueOnRemoval) {

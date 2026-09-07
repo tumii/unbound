@@ -125,6 +125,23 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
     EXPECT_EQ(got.loadout.grenade.payload, GrenadePayload::k_kinetic);
 }
 
+// PLAN-deployables: Loadout::arm_item rides the same SpawnRequestData payload.
+TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
+    Loadout loadout =
+        defaultLoadout(SuitType::k_heavy);  // >= 5 grenade slots -- protector-eligible
+    loadout.arm_item = ArmItem::k_protector_turret;
+    std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
+    SpawnRequestData const got = decodeSpawnRequest(dg);
+    EXPECT_EQ(got.loadout.arm_item, ArmItem::k_protector_turret);
+}
+
+TEST(MessagesTest, SpawnRequestDecodeRejectsAnOutOfRangeArmItemByte) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.arm_item = static_cast<ArmItem>(k_arm_item_count);
+    std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
+    EXPECT_THROW(decodeSpawnRequest(dg), std::runtime_error);
+}
+
 TEST(MessagesTest, RejectsEmptyAndWrongType) {
     EXPECT_THROW(messageType(std::vector<std::byte>{}), std::runtime_error);
     std::vector<std::byte> const hello = encodeHello();

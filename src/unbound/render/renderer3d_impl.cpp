@@ -65,6 +65,29 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
+// The protector turret's tower/dome/barrel draw (PLAN-deployables' Render 3D section): the dome
+// radius and half the tower height (the dome sits above it, centred on `center`) are the same
+// physics numbers deployable.hpp's own DeployableState uses (derived here, not duplicated, per
+// the mine disc's own toMillimetersF64(k_mine_radius_mm) call below). The barrel's own radius/
+// span are presentation-only, not tied to the muzzle spawn point k_protector_muzzle_mm
+// (deployable.hpp) uses for the actual round.
+constexpr double k_protector_dome_radius_mm = toMillimetersF64(k_protector_radius_mm);
+constexpr double k_protector_tower_half_height_mm =
+    toMillimetersF64(k_protector_tower_height_mm) * 0.5;
+// Thick enough to read at 20-30m; sinks k_protector_barrel_embed_mm into the dome for a solid
+// mount and protrudes about one dome radius past the dome's own silhouette (art-critic fix
+// round 1: the previous 60mm/300mm-half-length rod cleared the dome by only 300mm and read as a
+// nub against a 500mm dome).
+constexpr double k_protector_barrel_radius_mm = 90.0;
+constexpr double k_protector_barrel_embed_mm = 200.0;
+constexpr double k_protector_barrel_start_mm =
+    k_protector_dome_radius_mm - k_protector_barrel_embed_mm;
+constexpr double k_protector_barrel_end_mm = 2.0 * k_protector_dome_radius_mm;
+constexpr double k_protector_barrel_offset_mm =
+    (k_protector_barrel_start_mm + k_protector_barrel_end_mm) * 0.5;
+constexpr double k_protector_barrel_half_length_mm =
+    (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
+
 class Renderer3d final : public Renderer {
    public:
     Renderer3d(SDL_Window* window, GameMap const& map, int width, int height)
@@ -660,8 +683,40 @@ class Renderer3d final : public Renderer {
                     deployable.hitpoints_max > 0
                         ? static_cast<double>(deployable.hitpoints) / deployable.hitpoints_max
                         : 0.0;
-                m_entity->addOrientedBox(center, half_extents, forward, right, up,
-                                         deployableColor(hitpoint_fraction));
+                switch (deployable.kind) {
+                    case DeployableKind::k_box:
+                        m_entity->addOrientedBox(center, half_extents, forward, right, up,
+                                                 deployableColor(hitpoint_fraction));
+                        break;
+                    case DeployableKind::k_mine:
+                        m_entity->addOrientedCylinder(
+                            center, Vec3{0.0, 0.0, 1.0}, toMillimetersF64(k_mine_radius_mm),
+                            toMillimetersF64(k_mine_half_thickness_mm),
+                            colorForProjectileKind(ProjectileKind::k_grenade));
+                        break;
+                    case DeployableKind::k_protector_turret: {
+                        Vec3 const tower_center{center.x, center.y,
+                                                center.z - k_protector_tower_half_height_mm};
+                        m_entity->addOrientedCylinder(
+                            tower_center, Vec3{0.0, 0.0, 1.0}, k_protector_dome_radius_mm,
+                            k_protector_tower_half_height_mm, deployableColor(hitpoint_fraction));
+                        m_entity->addSphere(center, k_protector_dome_radius_mm,
+                                            deployableColor(hitpoint_fraction));
+                        unbound::Vec3<double> const aim_dir =
+                            aimDirFromYawPitch(yawFromQuantum(deployable.aim_yaw),
+                                               pitchFromQuantum(deployable.aim_pitch));
+                        Vec3 const barrel_axis{aim_dir.x, aim_dir.y, aim_dir.z};
+                        Vec3 const barrel_center{
+                            center.x + aim_dir.x * k_protector_barrel_offset_mm,
+                            center.y + aim_dir.y * k_protector_barrel_offset_mm,
+                            center.z + aim_dir.z * k_protector_barrel_offset_mm};
+                        m_entity->addOrientedCylinder(barrel_center, barrel_axis,
+                                                      k_protector_barrel_radius_mm,
+                                                      k_protector_barrel_half_length_mm,
+                                                      weaponColor(WeaponType::k_chaingun_s));
+                        break;
+                    }
+                }
                 if (deployable.shield > 0 &&
                     render::shieldDrawBorder(deployable.shield, deployable.shield_max,
                                              deployable.last_damage, deployable_now)) {

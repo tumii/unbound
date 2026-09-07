@@ -6,19 +6,23 @@
 
 namespace unbound {
 
-/// \brief The four grenade chassis behaviors, per "csvs/unbound - numbers - weapons.csv"'s grenade
+/// \brief The five grenade chassis behaviors, per "csvs/unbound - numbers - weapons.csv"'s grenade
 ///   chassis rows: `k_impact` explodes on its first surface or agent contact and never bounces;
 ///   `k_bouncy` bounces normally for a window, then detonates on its next impact (today's
 ///   behaviour, unchanged); `k_sticky` sticks to the first surface it touches and detonates a fixed
-///   time after that; `k_mine` settles (in flight or on contact) and hovers in place, detonating
-///   only when an agent comes within its proximity radius or touches it, or its lifetime elapses.
-///   See `chassisProperties` (projectile.hpp) for each chassis's timing, and
-///   `stepProjectile`/`resolveProjectileCollisions` for where the behaviour itself lives.
+///   time after that; `k_mine` settles (in flight or on contact -- CSV "also mid-air") and converts
+///   into a `DeployableKind::k_mine` deployable the tick it settles (physics/deployable_step.hpp's
+///   `mineFromProjectile`); `k_ground_mine` is placed by the arm within reach, never flies (see
+///   `armPlaces`, physics/weapon.hpp) -- it becomes the same `k_mine` deployable directly, without
+///   ever existing as a projectile. See `chassisProperties` (projectile.hpp) for each flying
+///   chassis's timing, and `stepProjectile`/`resolveProjectileCollisions` for where the behaviour
+///   itself lives.
 enum class GrenadeChassis : std::uint8_t {
     k_impact,
     k_bouncy,
     k_sticky,
     k_mine,
+    k_ground_mine,
 };
 
 /// \brief The two grenade payloads, per the CSV's grenade payload rows: `k_explosive` is pure
@@ -32,7 +36,7 @@ enum class GrenadePayload : std::uint8_t {
 
 /// \brief Number of `GrenadeChassis` values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_grenade_chassis_count = 4;
+inline constexpr std::size_t k_grenade_chassis_count = 5;
 /// \brief Number of `GrenadePayload` values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
 inline constexpr std::size_t k_grenade_payload_count = 2;
@@ -58,6 +62,8 @@ struct GrenadeSpec {
             return "sticky";
         case GrenadeChassis::k_mine:
             return "mine";
+        case GrenadeChassis::k_ground_mine:
+            return "ground_mine";
     }
     return "bouncy";
 }
@@ -68,7 +74,28 @@ struct GrenadeSpec {
     if (token == "impact") return GrenadeChassis::k_impact;
     if (token == "sticky") return GrenadeChassis::k_sticky;
     if (token == "mine") return GrenadeChassis::k_mine;
+    if (token == "ground_mine") return GrenadeChassis::k_ground_mine;
     return GrenadeChassis::k_bouncy;
+}
+
+/// \brief `chassis`'s capitalized display name ("Impact"/"Bouncy"/"Sticky"/"Mine"/"Ground Mine")
+///   -- what a screen or HUD text shows a player, as opposed to `grenadeChassisToken`'s on-disk
+///   spelling. Unlike capitalizing the token directly, `k_ground_mine` reads as two words instead
+///   of leaking its token's underscore ("Ground_mine").
+[[nodiscard]] constexpr std::string_view grenadeChassisDisplayName(GrenadeChassis chassis) {
+    switch (chassis) {
+        case GrenadeChassis::k_impact:
+            return "Impact";
+        case GrenadeChassis::k_bouncy:
+            return "Bouncy";
+        case GrenadeChassis::k_sticky:
+            return "Sticky";
+        case GrenadeChassis::k_mine:
+            return "Mine";
+        case GrenadeChassis::k_ground_mine:
+            return "Ground Mine";
+    }
+    return "Bouncy";
 }
 
 /// \brief `payload`'s lowercase config token ("explosive"/"kinetic") -- what the `loadouts` config
@@ -92,8 +119,10 @@ struct GrenadeSpec {
 
 /// \brief The motion regime of a projectile: `k_free` is ordinary flight (gravity/drag/bounce);
 ///   `k_stuck` is a sticky grenade after it has stuck to a surface (no motion, no gravity, counting
-///   down `ProjectileState::armed_remaining_ns` to detonation); `k_hover` is a mine after settling
-///   (no motion, no gravity, detonated only by proximity/contact/lifetime).
+///   down `ProjectileState::armed_remaining_ns` to detonation); `k_hover` is a mine the tick it
+///   settles (no motion, no gravity) -- transient: `stepWorld` converts any such projectile into a
+///   `k_mine` deployable before the tick ends (physics/deployable_step.hpp's `mineFromProjectile`),
+///   so no `k_hover` projectile ever survives a `stepWorld` call or rides the wire.
 enum class ProjectileMotion : std::uint8_t {
     k_free,
     k_stuck,
