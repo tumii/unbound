@@ -69,7 +69,7 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   against the geometry the source describes. Both binaries resolve the map
   through the run-tree search below, so materialize them once after a source
   change:
-  `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`
+  `bazel build //...`
   (`/maps/*.fpsmap` is gitignored). `map_compile`'s visibility is limited to
   `//maps` so its stb/json deps stay out of the game graph.
 - Modes: `./play` (local), `--host`, `--connect IP [--port N]`, `--serve`
@@ -303,6 +303,15 @@ PLAYTEST §AD; design in git history of `docs/plans/PLAN-jetpack-blast.md`)
   geometry contract. Viewer-checked 2026-09-04: all three render with their
   skies.
 - `scene_viewer --map` also accepts a path to any `.fpsmap`.
+
+**Maps are baked into the binaries' runfiles** (2026-09-07, merge after
+`47e4797`): `//maps:all_fpsmaps` is a `data` dep of `app:main`, `app:server_main`
+and `tools/scene_viewer`, so `bazel build //...` bakes every `.fpsmap` and
+`platform::runtimeSearchRoots()` finds them under `<exe>.runfiles/_main` (or
+`$RUNFILES_DIR/_main`) — searched after the exe dir and BEFORE `.`, so a stale
+hand-copied `maps/*.fpsmap` can no longer shadow a fresh bake. The old
+`cp -f bazel-bin/maps/*.fpsmap maps/` step is gone; the load-failure hint says
+so. `maps/*.fpsmap` in the working tree is now dead weight (still gitignored).
 
 **Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
 landed 2026-09-03, PLAN-weapon-models Phase A; first pictures 2026-09-03 after
