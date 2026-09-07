@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/world/layer_style.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -69,6 +71,10 @@ struct GameMap {
     std::vector<StructurePrimitive> structures;
     Skybox skybox;
 
+    // Absent = the whole extent (see effectivePlayBounds); bounds_style is read by render only.
+    std::optional<PlayBoundsMm> play_bounds;
+    BoundsStyle bounds_style;
+
     std::vector<Region> regions;
     std::vector<RegionPoint> region_points;  // shared vertex pool for polygon footprints
 
@@ -86,6 +92,13 @@ struct GameMap {
     std::vector<std::uint32_t> region_index_offsets;
     std::vector<std::uint32_t> region_index_ids;
 };
+
+/// \brief The rectangle suits are confined to: `map.play_bounds` when set, else the map's own
+///   extent `[-width_m*500, +width_m*500] x [-depth_m*500, +depth_m*500]` (mm).
+/// \detail Pure. A map with width_m == depth_m == 0 (a bare default GameMap) yields the
+///   degenerate {0, 0, 0, 0}; callers that step such a map already clamp every body to the origin
+///   today, so nothing new happens.
+[[nodiscard]] PlayBoundsMm effectivePlayBounds(GameMap const& map);
 
 /// \brief Axis-aligned bounding box (world millimetres) of a region's
 /// plan-view shape.

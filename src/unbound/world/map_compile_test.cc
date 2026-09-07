@@ -663,6 +663,104 @@ TEST(MapCompileParse, RejectsColourComponentOutOfRangeOrNonNumber) {
     EXPECT_THROW(parseManifest(k_nonnum), std::runtime_error);
 }
 
+// --- parse: play bounds -------------------------------------------------------
+
+TEST(MapCompileParse, PlayBoundsAbsentByDefault) {
+    ManifestSpec const spec = parseManifest(k_manifest);  // k_manifest has no "play_bounds" key
+    EXPECT_FALSE(spec.play_bounds.has_value());
+    EXPECT_TRUE(spec.bounds_style == BoundsStyle{});
+}
+
+TEST(MapCompileParse, ParsesFullPlayBoundsObject) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "x_mm": [-300000, 300000], "y_mm": [-250000, 250000],
+                       "color": [1, 0.85, 0, 1], "grid_spacing_mm": 1000 } })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_TRUE(spec.play_bounds.has_value());
+    EXPECT_DOUBLE_EQ(spec.play_bounds->min_x_mm, -300000.0);
+    EXPECT_DOUBLE_EQ(spec.play_bounds->max_x_mm, 300000.0);
+    EXPECT_DOUBLE_EQ(spec.play_bounds->min_y_mm, -250000.0);
+    EXPECT_DOUBLE_EQ(spec.play_bounds->max_y_mm, 250000.0);
+    EXPECT_FLOAT_EQ(spec.bounds_style.color.r, 1.0f);
+    EXPECT_FLOAT_EQ(spec.bounds_style.color.g, 0.85f);
+    EXPECT_DOUBLE_EQ(spec.bounds_style.grid_spacing_mm, 1000.0);
+}
+
+TEST(MapCompileParse, RejectsPlayBoundsXWithoutY) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "x_mm": [-1000, 1000] } })json";
+    try {
+        parseManifest(k_text);
+        FAIL() << "expected a rejection for x_mm given without y_mm";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("x_mm and y_mm must be given together"),
+                  std::string::npos)
+            << e.what();
+    }
+}
+
+TEST(MapCompileParse, RejectsPlayBoundsMinNotLessThanMax) {
+    constexpr char const* k_equal = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "x_mm": [5, 5], "y_mm": [-1000, 1000] } })json";
+    try {
+        parseManifest(k_equal);
+        FAIL() << "expected a rejection for x_mm min == max";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("min < max"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_reversed = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "x_mm": [5, 1], "y_mm": [-1000, 1000] } })json";
+    EXPECT_THROW(parseManifest(k_reversed), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsPlayBoundsAxisWithWrongElementCount) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "x_mm": [1, 2, 3], "y_mm": [-1000, 1000] } })json";
+    try {
+        parseManifest(k_text);
+        FAIL() << "expected a rejection for a 3-element x_mm";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("expected [min, max]"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileParse, RejectsPlayBoundsColorOutOfRange) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "color": [2, 0, 0, 0] } })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, RejectsPlayBoundsNonPositiveGridSpacing) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "grid_spacing_mm": 0 } })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+TEST(MapCompileParse, PlayBoundsOnlyColorLeavesRectangleAbsent) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "play_bounds": { "color": [0.2, 0.9, 1.0, 0.8] } })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    EXPECT_FALSE(spec.play_bounds.has_value());
+    EXPECT_FLOAT_EQ(spec.bounds_style.color.g, 0.9f);
+}
+
 TEST(MapCompileParse, OrientationKeysDefaultWhenAbsent) {
     ManifestSpec const spec = parseManifest(k_manifest);  // k_manifest has neither key
     EXPECT_FALSE(spec.flip_x);
@@ -1733,6 +1831,50 @@ TEST(MapCompileOrientation, RejectsMismatchedLayerGridSizes) {
     EXPECT_THROW(transformMapOrientation(map, false, 1), std::invalid_argument);
 }
 
+TEST(MapCompileOrientation, FlipXNegatesPlayBoundsX) {
+    GameMap map = minimalMapWithLayer();
+    map.play_bounds = PlayBoundsMm{-10000.0, 20000.0, -5000.0, 5000.0};
+    GameMap const result = transformMapOrientation(std::move(map), true, 0);
+    ASSERT_TRUE(result.play_bounds.has_value());
+    EXPECT_DOUBLE_EQ(result.play_bounds->min_x_mm, -20000.0);
+    EXPECT_DOUBLE_EQ(result.play_bounds->max_x_mm, 10000.0);
+    EXPECT_DOUBLE_EQ(result.play_bounds->min_y_mm, -5000.0);
+    EXPECT_DOUBLE_EQ(result.play_bounds->max_y_mm, 5000.0);
+}
+
+TEST(MapCompileOrientation, OneQuarterTurnSwapsPlayBoundsAxes) {
+    GameMap map = minimalMapWithLayer();
+    map.play_bounds = PlayBoundsMm{-10000.0, 20000.0, -5000.0, 5000.0};
+    GameMap const result = transformMapOrientation(std::move(map), false, 1);
+    ASSERT_TRUE(result.play_bounds.has_value());
+    EXPECT_DOUBLE_EQ(result.play_bounds->min_x_mm, -5000.0);
+    EXPECT_DOUBLE_EQ(result.play_bounds->max_x_mm, 5000.0);
+    EXPECT_DOUBLE_EQ(result.play_bounds->min_y_mm, -10000.0);
+    EXPECT_DOUBLE_EQ(result.play_bounds->max_y_mm, 20000.0);
+}
+
+TEST(MapCompileOrientation, FullExtentPlayBoundsOnNonSquareMapTracksTheNewExtentAfterOneTurn) {
+    GameMap map;
+    map.cell_size_m = 1.0;
+    map.width_m = 8.0;
+    map.depth_m = 4.0;
+    MapLayer layer;
+    layer.grid_width = 9;
+    layer.grid_height = 5;
+    layer.heights_m.assign(45, 0.0f);
+    layer.normals_xyz_m.assign(45 * 3, 0.0f);
+    for (std::size_t i = 0; i < 45; ++i) layer.normals_xyz_m[i * 3 + 2] = 1.0f;
+    map.layers.push_back(std::move(layer));
+    buildRegionIndex(&map);
+    map.play_bounds = PlayBoundsMm{-4000.0, 4000.0, -2000.0, 2000.0};  // the map's own extent
+
+    GameMap const result = transformMapOrientation(std::move(map), false, 1);
+    EXPECT_DOUBLE_EQ(result.width_m, 4.0);
+    EXPECT_DOUBLE_EQ(result.depth_m, 8.0);
+    ASSERT_TRUE(result.play_bounds.has_value());
+    EXPECT_EQ(*result.play_bounds, (PlayBoundsMm{-2000.0, 2000.0, -4000.0, 4000.0}));
+}
+
 // --- bake: orientation wiring (bakeMap applies transformMapOrientation) ------
 
 TEST(MapCompileBake, RotateQuarterTurnsAppliesToStructuresZonesAndExtent) {
@@ -1938,10 +2080,22 @@ TEST(MapCompileExport, SerializeRoundTripsThroughParse) {
 TEST(MapCompileExport, SerializeOmitsDefaultStyleAndOrientationKeys) {
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
     std::string const json = serializeManifest(spec);
-    for (char const* key :
-         {"fill_color", "grid_color", "height_line_color", "flip_x", "rotate_quarter_turns"}) {
+    for (char const* key : {"fill_color", "grid_color", "height_line_color", "flip_x",
+                            "rotate_quarter_turns", "play_bounds"}) {
         EXPECT_EQ(json.find(key), std::string::npos) << "unexpected key " << key;
     }
+}
+
+TEST(MapCompileExport, SerializeRoundTripsPlayBoundsAndStyle) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -15000.0, 15000.0};
+    spec.bounds_style.color = LayerRgba{0.2f, 0.9f, 1.0f, 0.8f};
+    spec.bounds_style.grid_spacing_mm = 2000.0;
+
+    ManifestSpec const p = parseManifest(serializeManifest(spec));
+    ASSERT_TRUE(p.play_bounds.has_value());
+    EXPECT_EQ(*p.play_bounds, *spec.play_bounds);
+    EXPECT_EQ(p.bounds_style, spec.bounds_style);
 }
 
 TEST(MapCompileExport, SerializeRoundTripsStyleAndOrientation) {
@@ -2080,6 +2234,22 @@ TEST(MapCompileExport, ExportCompileRoundTripsMap) {
     EXPECT_NEAR(re.structures[0].yaw_rad, 0.4, 1e-9);
 }
 
+TEST(MapCompileExport, ExportCompileRoundTripsInsetPlayBoundsAndStyle) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.play_bounds = PlayBoundsMm{-6000.0, 6000.0, -5000.0, 5000.0};
+    spec.bounds_style.color = LayerRgba{0.2f, 0.9f, 1.0f, 0.8f};
+    spec.bounds_style.grid_spacing_mm = 2000.0;
+    GameMap const src = bakeMap(spec, {makeImage(5, 5, std::vector<std::uint16_t>(25, 0))});
+
+    std::string const dir = tempDir() + "/exp_bounds";
+    exportMap(src, dir, "b");
+    GameMap const re = compileMap(dir + "/b.json");
+
+    ASSERT_TRUE(re.play_bounds.has_value());
+    EXPECT_EQ(*re.play_bounds, *src.play_bounds);
+    EXPECT_EQ(re.bounds_style, src.bounds_style);
+}
+
 // The full disk pipeline (compileMap): a manifest naming a skybox loads that
 // equirect image (resolved relative to the manifest's directory) and bakes
 // it, exactly as it loads a heightmap layer.
@@ -2205,6 +2375,57 @@ TEST(MapCompileZones, BakeRejectsMismatchedZonePlacementCount) {
     ManifestSpec spec = flatSlabSpec();
     spec.spawn_zones.push_back(makeCircleZone(0.0, 0.0, 1500.0, 1));  // no matching placement
     EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+// --- bake: play bounds ---------------------------------------------------------
+
+TEST(MapCompilePlayBounds, RejectsBoundsOneMmBeyondTheExtent) {
+    ManifestSpec spec = flatSlabSpec();  // extent is +-8000mm on both axes
+    spec.play_bounds = PlayBoundsMm{-8000.1, 8000.0, -8000.0, 8000.0};
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompilePlayBounds, AcceptsBoundsExactlyOnTheExtent) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.play_bounds = PlayBoundsMm{-8000.0, 8000.0, -8000.0, 8000.0};
+    EXPECT_NO_THROW(bakeMap(spec, flatSlabImages()));
+}
+
+TEST(MapCompilePlayBounds, RejectsZoneAnchorOutsideTheBounds) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.play_bounds = PlayBoundsMm{-3000.0, 3000.0, -3000.0, 3000.0};
+    addZone(&spec, makeCircleZone(5000.0, 0.0, 1000.0, 1));
+    try {
+        bakeMap(spec, flatSlabImages());
+        FAIL() << "expected the zone anchor outside play_bounds to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("spawn_zone 0 has its anchor outside the play bounds"),
+                  std::string::npos)
+            << e.what();
+    }
+}
+
+TEST(MapCompilePlayBounds, RejectsObjectiveOutsideTheBounds) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.play_bounds = PlayBoundsMm{-3000.0, 3000.0, -3000.0, 3000.0};
+    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 5000.0, 0.0, 0.0});
+    try {
+        bakeMap(spec, flatSlabImages());
+        FAIL() << "expected the objective outside play_bounds to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("objective 0 stands outside the play bounds"),
+                  std::string::npos)
+            << e.what();
+    }
+}
+
+// mirror: "e" doubles the x extent to +-16000mm before validation runs -- bounds authored beyond
+// the UNMIRRORED half (+-8000mm) but inside the mirror-expanded one must still bake.
+TEST(MapCompilePlayBounds, BoundsInsideMirrorExpandedExtentBakes) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_e;
+    spec.play_bounds = PlayBoundsMm{-12000.0, 12000.0, -5000.0, 5000.0};
+    EXPECT_NO_THROW(bakeMap(spec, flatSlabImages()));
 }
 
 TEST(MapCompileZones, MirroredZoneIsCopiedOnlyWhenOptedIn) {

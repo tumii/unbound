@@ -17,6 +17,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/disc_pose.hpp"
 #include "src/unbound/render/entity_effects.hpp"
@@ -90,6 +91,9 @@ class Renderer3d final : public Renderer {
         // Zones are static map data: tessellated + uploaded once, here.
         m_spawn_zones.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
                               map);
+        // The play-area boundary is static map data too: built + uploaded once, here.
+        m_bounds_grid.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
+                              map);
 
         // Debug free-fly camera defaults (south of + above center, tilted down).
         m_fly.position = {0.0, -200'000.0, 300'000.0};
@@ -114,6 +118,7 @@ class Renderer3d final : public Renderer {
         // + platform backends; reset the passes first (order mirrors teardown).
         m_skybox.reset();
         m_star.reset();
+        m_bounds_grid.reset();
         m_spawn_zones.reset();
         m_entity.reset();
         m_structure.reset();
@@ -629,6 +634,14 @@ class Renderer3d final : public Renderer {
         float const cam_x = static_cast<float>(cam.position.x);
         float const cam_y = static_cast<float>(cam.position.y);
         float const cam_z = static_cast<float>(cam.position.z);
+        // The boundary grid's fade centre: the ego when it has a body, else the followed agent
+        // (today's spectator rule), else the camera itself.
+        Vec3 const bounds_focus = s.ego_has_body    ? ego_pos
+                                  : s.follow_active ? toRenderVec3(s.follow_state.position)
+                                                    : cam.position;
+        float const bounds_focus_x = static_cast<float>(bounds_focus.x);
+        float const bounds_focus_y = static_cast<float>(bounds_focus.y);
+        float const bounds_focus_z = static_cast<float>(bounds_focus.z);
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward);
         if (playing) {
@@ -747,6 +760,8 @@ class Renderer3d final : public Renderer {
                     m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team);
                 }
                 m_entity->render(cmd, pass);
+                m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,
+                                      bounds_focus_z, map_select, cam_x, cam_y, cam_z);
             },
             want_screenshot ? &screenshot_buf : nullptr);
         if (!screenshot_buf.empty()) {
@@ -831,6 +846,7 @@ class Renderer3d final : public Renderer {
     std::optional<render3d::StarRenderer> m_star;
     std::optional<render3d::SkyboxRenderer> m_skybox;
     std::optional<render3d::SpawnZoneRenderer> m_spawn_zones;
+    std::optional<render3d::BoundsGridRenderer> m_bounds_grid;
 
     Camera3D m_chase;
     Camera3D m_third;

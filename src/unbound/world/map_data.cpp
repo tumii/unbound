@@ -19,6 +19,11 @@ namespace {
 //   double    width_m
 //   double    depth_m
 //   double    cell_size_m
+//   uint8     has_play_bounds
+//   4x double play_bounds min_x/max_x/min_y/max_y_mm (written always, ignored
+//             on read when has_play_bounds is 0)
+//   4x float  bounds_style colour r/g/b/a
+//   double    bounds_style.grid_spacing_mm
 //   uint32    layer_count
 //   per layer:
 //     uint32  grid_width
@@ -104,6 +109,19 @@ void saveMap(GameMap const& map, std::string const& path) {
     writeRaw(out, map.width_m);
     writeRaw(out, map.depth_m);
     writeRaw(out, map.cell_size_m);
+
+    PlayBoundsMm const bounds_to_write = map.play_bounds.value_or(PlayBoundsMm{});
+    writeRaw(out, static_cast<std::uint8_t>(map.play_bounds.has_value() ? 1 : 0));
+    writeRaw(out, bounds_to_write.min_x_mm);
+    writeRaw(out, bounds_to_write.max_x_mm);
+    writeRaw(out, bounds_to_write.min_y_mm);
+    writeRaw(out, bounds_to_write.max_y_mm);
+    writeRaw(out, map.bounds_style.color.r);
+    writeRaw(out, map.bounds_style.color.g);
+    writeRaw(out, map.bounds_style.color.b);
+    writeRaw(out, map.bounds_style.color.a);
+    writeRaw(out, map.bounds_style.grid_spacing_mm);
+
     writeRaw(out, static_cast<std::uint32_t>(map.layers.size()));
 
     for (MapLayer const& layer : map.layers) {
@@ -236,6 +254,20 @@ GameMap loadMap(std::string const& path) {
     readRaw(in, map.width_m);
     readRaw(in, map.depth_m);
     readRaw(in, map.cell_size_m);
+
+    std::uint8_t has_play_bounds = 0;
+    readRaw(in, has_play_bounds);
+    PlayBoundsMm bounds_read;
+    readRaw(in, bounds_read.min_x_mm);
+    readRaw(in, bounds_read.max_x_mm);
+    readRaw(in, bounds_read.min_y_mm);
+    readRaw(in, bounds_read.max_y_mm);
+    if (has_play_bounds != 0) map.play_bounds = bounds_read;
+    readRaw(in, map.bounds_style.color.r);
+    readRaw(in, map.bounds_style.color.g);
+    readRaw(in, map.bounds_style.color.b);
+    readRaw(in, map.bounds_style.color.a);
+    readRaw(in, map.bounds_style.grid_spacing_mm);
 
     std::uint32_t layer_count = 0;
     readRaw(in, layer_count);
@@ -498,6 +530,13 @@ MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMe
         }
     }
     return best_mm * mm;
+}
+
+PlayBoundsMm effectivePlayBounds(GameMap const& map) {
+    if (map.play_bounds.has_value()) return *map.play_bounds;
+    double const half_width_mm = map.width_m * 1000.0 / 2.0;
+    double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
+    return PlayBoundsMm{-half_width_mm, half_width_mm, -half_depth_mm, half_depth_mm};
 }
 
 RegionAabbMm planShapeAabbMm(PlanShape const& shape, std::vector<RegionPoint> const& points) {

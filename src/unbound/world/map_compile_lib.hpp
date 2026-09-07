@@ -106,6 +106,8 @@ struct ManifestSpec {
                                    // duplicated, unlike `mirror`)
     int rotate_quarter_turns = 0;  // "rotate_quarter_turns": 0..3 CCW quarter turns seen from +z,
                                    // after the flip
+    std::optional<PlayBoundsMm> play_bounds;  ///< "play_bounds": absent = the map extent
+    BoundsStyle bounds_style;                 ///< "play_bounds"'s color/grid_spacing_mm keys
 };
 
 /// \brief One decoded heightmap image: raw 16-bit samples, row-major with
@@ -128,7 +130,13 @@ struct LayerImage {
 /// (boolean) and `rotate_quarter_turns` (integer in [0, 3]; `manifest.rotate_quarter_turns:
 /// expected an integer in [0, 3]` otherwise).
 /// \throws std::runtime_error with a descriptive message on any schema
-/// error.
+/// error. An optional top-level "play_bounds" object carries the play-area rectangle and its
+/// style: `x_mm`/`y_mm` (each `[min, max]`, two numbers, min < max --
+/// `manifest.play_bounds.x_mm: expected [min, max] with min < max` otherwise; given together or
+/// not at all -- `manifest.play_bounds: x_mm and y_mm must be given together`), `color`
+/// (parseLayerRgba rules, `manifest.play_bounds.color: ...`) and `grid_spacing_mm` (a number
+/// > 0, else `manifest.play_bounds.grid_spacing_mm must be > 0`). An absent object leaves
+/// `spec.play_bounds` nullopt and `spec.bounds_style` at its default.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -198,8 +206,10 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
 ///   std::remainder(yaw, 2*pi) into [-pi, pi]), regions and spawn zones (footprints; polygon
 ///   points rewritten in place, a flip
-///   reversing each polygon's own vertex order), objectives (x, y). Skybox, cell_size_m and every
-///   z/height field are untouched; the region index is rebuilt.
+///   reversing each polygon's own vertex order), objectives (x, y), play_bounds (when set: its two
+///   corners (min, min) and (max, max) transformed the same way and re-normalised per axis with
+///   std::minmax). Skybox, cell_size_m, bounds_style and every z/height field are untouched; the
+///   region index is rebuilt.
 /// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
 ///   new[iy'][ix'] = old[h-1-ix'][iy'], normal (nx, ny) -> (-ny, nx); a flip is
 ///   new[iy][ix] = old[iy][w-1-ix], nx -> -nx. Rigid: sampleGround(result, T(p)) equals
@@ -228,7 +238,12 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
 /// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world
 /// (a flip leaves the sky as authored). Layer styles are copied from spec.layers[i].style.
-/// Pure -- no file I/O.
+/// `spec.play_bounds`/`spec.bounds_style` are copied onto the map (bounds_style verbatim); when
+/// play_bounds is set it must lie within the mirror-expanded extent, inclusive (else "bake:
+/// play_bounds lies outside the map extent"), and every spawn-zone anchor (planShapeAnchorMm) and
+/// objective must lie inside it, inclusive (else "bake: spawn_zone N has its anchor outside the
+/// play bounds" / "bake: objective N stands outside the play bounds") -- checked before
+/// transformMapOrientation, in the authored (pre-flip/rotate) frame. Pure -- no file I/O.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
@@ -258,7 +273,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 
 /// \brief Serialize a manifest to JSON text -- the inverse of
 /// parseManifest (angles in degrees, lengths in millimetres).
-/// \detail Pure.
+/// \detail Pure. "play_bounds" is emitted only when `spec.play_bounds` is set or
+///   `spec.bounds_style != BoundsStyle{}`, and inside it only the keys (`x_mm`/`y_mm`, `color`,
+///   `grid_spacing_mm`) that differ from the defaults.
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse
@@ -272,7 +289,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// "<name>_layerN_kind.png" mask -- heights are total, so the mask is the
 /// only carrier).
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
-/// mirror none).
+/// mirror none). `map.play_bounds`/`map.bounds_style` round-trip through the manifest's
+/// "play_bounds" (see serializeManifest).
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 
