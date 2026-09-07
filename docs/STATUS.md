@@ -525,7 +525,8 @@ history of `docs/plans/PLAN-keymapping.md`)
   weapons box; caps show the bound key, clipped/abbreviated); UP/DOWN caps read
   the composite `up_jump`/`ski_down` actions. F3 toggles 2D force arrows.
 - **Spawn selects the loadout's default slot, never melee** (2026-09-06
-  `0ed675e`): every sim thread in `app/session.cpp` (local, listen host,
+  `0ed675e`; the tutorial director's own spawns arm the same guard through
+  `takeFreshEgoSlot()` since the 2026-09-07 findings merge): every sim thread in `app/session.cpp` (local, listen host,
   joining client) arms a self-disarming `ego_slot_override` on each fresh
   spawn so the latched pre-spawn input's stale `desired_slot` is not read by
   `stepWorld` as a switch to melee; it disarms when the render thread's value
