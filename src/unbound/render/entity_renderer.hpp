@@ -186,6 +186,13 @@ class EntityRenderer {
     void addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                              double half_length_mm, SDL_FColor const& color);
 
+    /// \brief `addOrientedCylinder`'s translucent twin (the protector turret's shield shell's own
+    ///   tower-hugging half): same placement/validity rules, submitted to the translucent pass
+    ///   (alpha-blended, depth-sorted back-to-front with the other translucent draws) instead of
+    ///   the opaque one.
+    void addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
+                                        double half_length_mm, SDL_FColor const& color);
+
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the

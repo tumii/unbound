@@ -720,14 +720,31 @@ class Renderer3d final : public Renderer {
                 if (deployable.shield > 0 &&
                     render::shieldDrawBorder(deployable.shield, deployable.shield_max,
                                              deployable.last_damage, deployable_now)) {
-                    render3d::Vec3 const shell_half_extents{
-                        half_extents.x + k_deployable_shield_shell_inflate_mm,
-                        half_extents.y + k_deployable_shield_shell_inflate_mm,
-                        half_extents.z + k_deployable_shield_shell_inflate_mm};
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
-                    m_entity->addTranslucentOrientedBox(center, shell_half_extents, forward, right,
-                                                        up, shell_color);
+                    if (deployable.kind == DeployableKind::k_protector_turret) {
+                        // The agent's own shell is the pattern (addTranslucentCapsule: a shell
+                        // hugging its capsule) -- the protector's silhouette is a cylinder tower
+                        // plus a dome hemisphere, so its shell is the same pair inflated by the
+                        // shared deployable margin instead of a box that floats clear of both.
+                        Vec3 const tower_center{center.x, center.y,
+                                                center.z - k_protector_tower_half_height_mm};
+                        m_entity->addTranslucentOrientedCylinder(
+                            tower_center, Vec3{0.0, 0.0, 1.0},
+                            k_protector_dome_radius_mm + k_deployable_shield_shell_inflate_mm,
+                            k_protector_tower_half_height_mm, shell_color);
+                        m_entity->addTranslucentSphere(
+                            center,
+                            k_protector_dome_radius_mm + k_deployable_shield_shell_inflate_mm,
+                            shell_color);
+                    } else {
+                        render3d::Vec3 const shell_half_extents{
+                            half_extents.x + k_deployable_shield_shell_inflate_mm,
+                            half_extents.y + k_deployable_shield_shell_inflate_mm,
+                            half_extents.z + k_deployable_shield_shell_inflate_mm};
+                        m_entity->addTranslucentOrientedBox(center, shell_half_extents, forward,
+                                                            right, up, shell_color);
+                    }
                 }
             }
             for (RenderAgent const& agent : s.agents) {
