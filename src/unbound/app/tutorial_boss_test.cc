@@ -9,6 +9,8 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 
 // app/tutorial_boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
 // shot timing/order and target-behind alternation, aim (including that aim_target itself is set,
@@ -215,6 +217,41 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
     EXPECT_TRUE(relaunch.jump_pressed);
     EXPECT_TRUE(relaunch.jet_held);
     EXPECT_EQ(script.stage, BossStage::k_launch);
+}
+
+// Integration check (real stepWorld, not just bossInput in isolation): the behind-target branch's
+// sidearm action actually fires the shotgun bossLoadout() carries in InventorySlot::k_sidearm --
+// a six-pellet volley, all ProjectileKind::k_chaingun_round (the shotgun's own catalogue row,
+// physics/weapon_table.hpp), the unique signature six simultaneous same-kind projectiles from one
+// fire_requested tick gives among every weapon in bossLoadout().
+TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
+    GameMap const map = flatFloor();
+    PlayerState boss = makeBoss();
+    boss.agent_id = 1;
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    driveToGroundedVolley(&boss, &script, now);
+
+    WorldState world;
+    world.agents = {boss};
+    Vec3Point<ExactLength> const target_behind{5000 * mm, 0 * mm, 0 * mm};  // +x: behind
+
+    bool found_shotgun_volley = false;
+    for (int t = 0; t < 400 && !found_shotgun_volley; ++t) {
+        PlayerInputState const in = bossInput(world.agents[0], target_behind, now, &script);
+        WorldInput input;
+        input.agent_inputs = {in};
+        world = stepWorld(world, input, map);
+        int chaingun_round_count = 0;
+        for (ProjectileState const& p : world.projectiles) {
+            if (p.kind == ProjectileKind::k_chaingun_round) ++chaingun_round_count;
+        }
+        if (chaingun_round_count == weaponSpec(WeaponType::k_shotgun).pellets) {
+            found_shotgun_volley = true;
+        }
+    }
+    EXPECT_TRUE(found_shotgun_volley)
+        << "the boss's behind-target branch never fired a six-pellet shotgun volley";
 }
 
 // Finding 6's own contract: a target in front keeps running the ORIGINAL four-weapon volley,
