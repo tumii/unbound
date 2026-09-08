@@ -533,7 +533,7 @@ Viewer evidence 2026-09-07 under `/tmp/unbound_sv/visual-fidelity3/` (regenerate
 ## BB. Arm alternatives — railgun arm and the grapple dummy (PLAN-arm-alternatives, merged 2026-09-07 `9a70d34`; viewer: mount, pouch/HUD, grapple cord and endpoint confirmed; the rail shot's visibility is NOT confirmed — phase-2 fix in flight)
 
 305. **Railgun equip.** Loadout: light, arm = Weapon, arm weapon = Railgun. Spawn on `testbed`: a cyan cylinder sits in the back stack right of the large slot. Press F: it swings up above the **right** shoulder (mirror of a mortar's top-left), the HUD arm row highlights "Railgun" with 3 pips. Correct: swap animation, key cap shows F.
-306. **Railgun fire.** Fire at a wall 100 m away: one pip empties and refills over 30 s; the row's overlay refills over 1.5 s. Whether you SEE the shot is the open item — say what you see (nothing / a dim smudge / a streak) until phase 2 lands.
+306. **Railgun fire** (beam landed 2026-09-08). Fire at a wall 100 m away: a bright cyan beam from the right-shoulder muzzle to the wall at the fire tick, fading over ~1.5 s; one pip empties and refills over 30 s; the row's overlay refills over 1.5 s. Known: in first person the beam starts close to the camera and reads as a cone for its lifetime (ISSUES (a2)) — say how bad that is in play; from directly behind (third person) it is edge-on and may be invisible.
 307. **Damage.** Hit a bot light: it should die on the fourth hit (≈ 250 each). Over-tuned if two kill it.
 308. **Pouch.** Three shots 1.5 s apart, then the fourth press does nothing until a pip returns.
 309. **Pistol in the arm slot.** F equips it above the right shoulder; the row shows a normal reload bar; unlimited ammo.
@@ -541,3 +541,11 @@ Viewer evidence 2026-09-07 under `/tmp/unbound_sv/visual-fidelity3/` (regenerate
 311. **Utility arm unchanged.** Throwing, placing and `bind_weapon_slot_arm` (bind it first) behave exactly as before; nothing launches on its own when you select or hold F with a weapon arm.
 312. **Networked.** Join a hosted session: the host's railgun streaks, right-shoulder cylinder and pink cords are visible on the client; the client's own shots reach the host.
 313. **2D slice view.** The railgun box and the grapple line show as a cylinder cross-section / a line where the slice crosses them.
+
+## BC. Findings pass 2 — mines, arm, barrels, tracers (PLAN-protector-arm-mines-findings, merged 2026-09-07/08; viewer: arm keyframes, elbow, throw timing, chaingun M barrels, railgun beam on `rolling_hills` confirmed)
+
+314. **Mines persist and are capped.** Light with ground mines: place all three; they stay until destroyed (wait a minute); the arm row shows three crossed-out pips and nothing regenerates; shoot one: its pip un-crosses and refills after the reload; die and respawn into a loadout without mines: every mine you placed detonates on the spawn, a teammate's do not.
+315. **Trails from the muzzle.** Chaingun in first person: the tracer starts at the barrel cluster, not a bead floating at the muzzle; from a second client, a remote shooter's first segment is present.
+316. **Throw timing.** Throw a grenade in third person: it leaves the hand as the arm reaches the top of the over-the-shoulder swing (~60 ms after the commit), not before; windup is a tall Z beside the pack (first segment straight up, forearm folded down); idle is first segment down, second up. Heavy: say whether the arm reads as a limb or as a chain of balls (ISSUES "Models v3 leftovers").
+317. **Chaingun barrels.** Chaingun S/M/L from the side: barrels as thick as the rounds they fire; L still reads as a single blob (known).
+318. **Map-edge crossings.** Fire any weapon toward a map edge from close by: rounds stop at the edge along their own line (no sideways bend); replays recorded before 2026-09-08 that crossed an edge will not resimulate identically (one-way determinism change, dev formats unversioned).

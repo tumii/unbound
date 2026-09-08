@@ -614,6 +614,40 @@ history of `docs/plans/PLAN-keymapping.md`)
   grenades_ready)` is the melee-throws-grenade fix. Loadout capacity is one
   ladder sidearm ≤ small ≤ medium ≤ large. Wire: new `ProjectileState`/
   `PlayerState`/`Explosion`/`SpawnRequestData` fields with range checks.
+- **Findings pass 2026-09-07/08 (protector, mines, arm, barrels, railgun beam)**
+  (landed 2026-09-08, merge of `worktree-agent-af452b4a8838731d8`; design in
+  git history of `docs/plans/PLAN-protector-arm-mines-findings.md`; PLAYTEST
+  §BC). Wire format 23. Projectile trails are seeded from the muzzle for every
+  kind (`seedTrail` in both backends uses the round's pre-step position); the
+  railgun's shot is one beam from the muzzle along the fired velocity to the
+  impact/despawn point (`render/visuals.hpp` `beamSegment`, `isBeamTrailProjectile`,
+  `beamTrailAlpha`), full at the fire tick, fading over its 1.5 s window, drawn
+  in every camera. Two real defects surfaced by it: `projectile.cpp`'s map-edge
+  clamp clipped one axis and left the others at full-tick travel (bending any
+  round that crossed an edge within a tick — only the 49 m/tick slug ever did;
+  now the whole segment scales to the first crossing, a one-way determinism
+  change for edge crossings), and `core/vec3.hpp`'s `normalized()` does integer
+  division on integer-rep quantities (the two railgun callers normalise as
+  doubles; the template hazard is ISSUES). Mines: no lifetime — a placed or
+  settled mine lives until destroyed; the pouch refills only up to capacity
+  minus the owner's live mines (`liveMineCountForOwner`, `step()`'s defaulted
+  live-mine count), the HUD crosses those pips out (`HudState::live_owned_mines`);
+  `GameServer::resetAgent` detonates the agent's own mines when the new loadout
+  carries none (`armCarriesMines`). Arm: 400 mm segments on every suit (no suit
+  scaling), idle first segment down / second up, windup a tall Z beside the
+  pack (seg1 exactly up, seg2 down), the throw sweeps below → behind → over the
+  right shoulder; elbow joint sphere in both backends; the thrown/placed object
+  now spawns on the tick the swing ends (`k_arm_throw_swing_ns` after the
+  commit) so departure matches the hand; pinned: every arm point ≥ capsule
+  radius + segment radius from the axis in every phase. Chaingun barrels sized
+  from the round's radius (`k_chaingun_barrel_radius_mm`), envelopes regrown.
+  Add-ons: `static_assert` protector radius == medium suit radius, dead
+  tolerance constant removed, `\brief`s, `@throws` for `burst_remaining`.
+  Critic (three rounds): item 0 verified on `rolling_hills` (the default 16 m
+  viewer floor stops the slug at its wall); should-fix: the ego's own beam
+  starts 0.3 m from the camera and reads as a cone in first person, a shot
+  fired dead away from the chase camera is edge-on and invisible, the Heavy's
+  joints scale with the suit while the segments do not (a bead chain) — ISSUES.
 - **Arm alternatives: the arm as a weapon slot (railgun) and the grappling-hook
   dummy** (landed 2026-09-07 `9a70d34`; design in git history of
   `docs/plans/PLAN-arm-alternatives.md`; PLAYTEST §BB). `ArmItem` gains
