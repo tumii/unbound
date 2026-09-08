@@ -953,6 +953,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
+    double const elbow_joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
@@ -975,6 +976,19 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
         root_to_elbow_length > 1e-6 ? root_to_elbow_dz / root_to_elbow_length : 1.0;
     double const first_segment_start_s = root_s + first_segment_dir_s * root_joint_radius_mm;
     double const first_segment_start_z = root_z + first_segment_dir_z * root_joint_radius_mm;
+    double const first_segment_end_s = elbow_s - first_segment_dir_s * elbow_joint_radius_mm;
+    double const first_segment_end_z = elbow_z - first_segment_dir_z * elbow_joint_radius_mm;
+
+    double const elbow_to_hand_ds = hand_s - elbow_s;
+    double const elbow_to_hand_dz = hand_z - elbow_z;
+    double const elbow_to_hand_length =
+        std::sqrt(elbow_to_hand_ds * elbow_to_hand_ds + elbow_to_hand_dz * elbow_to_hand_dz);
+    double const second_segment_dir_s =
+        elbow_to_hand_length > 1e-6 ? elbow_to_hand_ds / elbow_to_hand_length : 0.0;
+    double const second_segment_dir_z =
+        elbow_to_hand_length > 1e-6 ? elbow_to_hand_dz / elbow_to_hand_length : 1.0;
+    double const second_segment_start_s = elbow_s + second_segment_dir_s * elbow_joint_radius_mm;
+    double const second_segment_start_z = elbow_z + second_segment_dir_z * elbow_joint_radius_mm;
 
     std::vector<SDL_Vertex> root_vertices;
     std::vector<int> root_indices;
@@ -984,10 +998,18 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        static_cast<int>(root_vertices.size()), root_indices.data(),
                        static_cast<int>(root_indices.size()));
 
-    drawSegmentRect(renderer, camera, first_segment_start_s, first_segment_start_z, elbow_s,
-                    elbow_z, segment_radius_mm, darkened);
-    drawSegmentRect(renderer, camera, elbow_s, elbow_z, hand_s, hand_z, segment_radius_mm,
-                    darkened);
+    std::vector<SDL_Vertex> elbow_vertices;
+    std::vector<int> elbow_indices;
+    appendArcFan(&elbow_vertices, &elbow_indices, camera, elbow_s, elbow_z, elbow_joint_radius_mm,
+                 0.0, 2.0 * k_pi, darkened);
+    SDL_RenderGeometry(renderer, nullptr, elbow_vertices.data(),
+                       static_cast<int>(elbow_vertices.size()), elbow_indices.data(),
+                       static_cast<int>(elbow_indices.size()));
+
+    drawSegmentRect(renderer, camera, first_segment_start_s, first_segment_start_z,
+                    first_segment_end_s, first_segment_end_z, segment_radius_mm, darkened);
+    drawSegmentRect(renderer, camera, second_segment_start_s, second_segment_start_z, hand_s,
+                    hand_z, segment_radius_mm, darkened);
 
     std::vector<SDL_Vertex> hand_vertices;
     std::vector<int> hand_indices;
@@ -1077,16 +1099,20 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 // into one continuous fading tube -- the shared logic behind both the ego and
 // projectile 2D trails (and matching the 3D streaks). `trail` is chronological
 // (oldest first); each segment is colored/faded by its older (trailing)
-// endpoint's age, so the path fades from head (newest, k_trail_start_alpha) to
-// the window's oldest edge (0). `radius_of`/`color_of` derive the swept-capsule
+// endpoint's age, so the path fades from head (newest, `head_alpha_of`) to the
+// window's oldest edge (0). `radius_of`/`color_of` derive the swept-capsule
 // width and tint per segment; `z_offset_mm` lifts the tube off the entry's
 // stored point (the ego anchors at the capsule center, projectiles at 0).
 // `window_of` gives the per-entry time window (per projectile kind, or a fixed
-// ego window).
-template <typename RadiusOf, typename ColorOf, typename WindowOf>
+// ego window); `head_alpha_of` its own head brightness (the shared muted
+// k_trail_start_alpha for the ego and every projectile kind but the railgun's
+// beam, full bright for that one -- render/visuals.hpp's
+// trailHeadAlphaForProjectile).
+template <typename RadiusOf, typename ColorOf, typename WindowOf, typename HeadAlphaOf>
 void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                    std::deque<TrailEntry> const& trail, std::int64_t now_ns, double z_offset_mm,
-                   RadiusOf radius_of, ColorOf color_of, WindowOf window_of) {
+                   RadiusOf radius_of, ColorOf color_of, WindowOf window_of,
+                   HeadAlphaOf head_alpha_of) {
     for (std::size_t i = 0; i + 1 < trail.size(); ++i) {
         TrailEntry const& from_entry = trail[i];
         TrailEntry const& to_entry = trail[i + 1];
@@ -1094,7 +1120,7 @@ void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& sl
         std::int64_t const age_ns = now_ns - from_entry.timestamp_ns;
         if (age_ns < 0 || age_ns >= window_ns) continue;
 
-        float const alpha = k_trail_start_alpha *
+        float const alpha = head_alpha_of(from_entry) *
                             (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
         double const from_s = sliceCoordinate(slice, static_cast<double>(from_entry.position.x),
                                               static_cast<double>(from_entry.position.y));
@@ -1119,7 +1145,8 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
         renderer, camera, slice, trail, now_ns, capsule.heightMm().numerical_value_in(mm) * 0.5,
         [&](TrailEntry const&) { return capsule.radiusMm().numerical_value_in(mm); },
         [&](TrailEntry const&) { return color; },
-        [](TrailEntry const&) { return k_ego_trail_window_ns; });
+        [](TrailEntry const&) { return k_ego_trail_window_ns; },
+        [](TrailEntry const&) { return k_trail_start_alpha; });
 }
 
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
@@ -1130,7 +1157,8 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
             return physicsPropertiesForProjectile(e.kind).radius_mm.numerical_value_in(mm);
         },
         [](TrailEntry const& e) { return colorForProjectileKind(e.kind); },
-        [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); });
+        [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); },
+        [](TrailEntry const& e) { return trailHeadAlphaForProjectile(e.kind); });
 }
 
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state) {

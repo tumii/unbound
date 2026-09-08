@@ -1351,6 +1351,84 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// resetAgent's own mine-detonation clause (PLAN-protector-arm-mines-findings finding 4,
+// 2026-09-07 developer finding "to stop abuse"): switching to a non-mine loadout on respawn
+// detonates only the respawning agent's own live mines.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Far from every agent placed in these tests, so stepMine's own arm/contact rules never fire on
+// their own -- the only thing that can destroy this mine here is resetAgent's own
+// detonate-on-switch clause.
+DeployableState farAwayOwnedMine(std::uint64_t owner, double x_mm) {
+    DeployableState mine;
+    mine.kind = DeployableKind::k_mine;
+    mine.owner = owner;
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    mine.center = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 900 * mm};
+    return mine;
+}
+
+}  // namespace
+
+TEST(GameServerTest, ResetAgentToANonMineLoadoutDetonatesOnlyThatAgentsOwnLiveMines) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const owner_id = server.addAgent(makeAgent(0.0, 0.0));
+    std::uint64_t const other_id = server.addAgent(makeAgent(2000.0, 0.0));
+
+    std::uint64_t const owner_mine_id = server.addDeployable(farAwayOwnedMine(owner_id, 80'000.0));
+    std::uint64_t const other_mine_id = server.addDeployable(farAwayOwnedMine(other_id, 90'000.0));
+
+    PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
+    respawned.arm_item = ArmItem::k_grenade;
+    respawned.grenade.chassis = GrenadeChassis::k_bouncy;  // not a mine loadout
+    server.resetAgent(owner_id, respawned);
+
+    // resetAgent's own doc: "every one of agent_id's own live DeployableKind::k_mine deployables
+    // is zeroed (hitpoints = 0) here" -- immediately, before the next tick prunes it.
+    bool found_owner_mine_zeroed = false;
+    for (DeployableState const& d : server.state().deployables) {
+        if (d.id == owner_mine_id) found_owner_mine_zeroed = (d.hitpoints == 0);
+        if (d.id == other_mine_id) EXPECT_GT(d.hitpoints, 0) << "another agent's mine must be safe";
+    }
+    EXPECT_TRUE(found_owner_mine_zeroed);
+
+    server.tick();  // the ordinary mine-chain pass prunes the zeroed mine like any other
+
+    bool owner_mine_still_present = false;
+    bool other_mine_still_present = false;
+    for (DeployableState const& d : server.state().deployables) {
+        if (d.id == owner_mine_id) owner_mine_still_present = true;
+        if (d.id == other_mine_id) other_mine_still_present = true;
+    }
+    EXPECT_FALSE(owner_mine_still_present);
+    EXPECT_TRUE(other_mine_still_present);
+}
+
+TEST(GameServerTest, ResetAgentToAnotherMineLoadoutLeavesLiveMinesUntouched) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const owner_id = server.addAgent(makeAgent(0.0, 0.0));
+    std::uint64_t const mine_id = server.addDeployable(farAwayOwnedMine(owner_id, 80'000.0));
+
+    PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
+    respawned.arm_item = ArmItem::k_grenade;
+    respawned.grenade.chassis = GrenadeChassis::k_ground_mine;  // still a mine loadout
+    server.resetAgent(owner_id, respawned);
+
+    bool found = false;
+    for (DeployableState const& d : server.state().deployables) {
+        if (d.id == mine_id) {
+            found = true;
+            EXPECT_GT(d.hitpoints, 0);
+        }
+    }
+    EXPECT_TRUE(found);
+}
+
 // --- setAgentWeapons (PLAN-tutorial-map's weapon grants) -----------------
 
 std::array<WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {

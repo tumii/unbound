@@ -3,10 +3,16 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/team_palette.hpp"
 
 namespace unbound {
@@ -95,6 +101,206 @@ TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
     EXPECT_TRUE(between(half.r, k_deployable_empty_color.r, k_deployable_full_color.r));
     EXPECT_TRUE(between(half.g, k_deployable_empty_color.g, k_deployable_full_color.g));
     EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_full_color.b));
+}
+
+// --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
+// PLAN-protector-arm-mines-findings item 0, the railgun's near-hitscan slug drawn as one fading
+// beam segment instead of the general per-kind streak of intermediate samples. ---
+
+TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
+    EXPECT_TRUE(isBeamTrailProjectile(ProjectileKind::k_rail_slug));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_chaingun_round));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_disc));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_test_ball));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_grenade));
+    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_mortar));
+}
+
+// "the railgun's own 1.5s fire_cooldown" -- the beam trail's fade window is exactly the railgun
+// weapon's own cooldown, a relation off the weapon table rather than a re-pinned duration.
+TEST(TrailWindowNsForProjectileTest, RailSlugWindowMatchesTheRailgunsOwnFireCooldown) {
+    EXPECT_EQ(trailWindowNsForProjectile(ProjectileKind::k_rail_slug),
+              toNanos(weaponSpec(WeaponType::k_railgun).fire_cooldown));
+}
+
+TEST(TrailHeadAlphaForProjectileTest, FullBrightForTheBeamTrailMutedStreakForEveryOtherKind) {
+    EXPECT_EQ(trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug), 1.0f);
+    for (ProjectileKind const kind :
+         {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc, ProjectileKind::k_test_ball,
+          ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
+        EXPECT_EQ(trailHeadAlphaForProjectile(kind), k_trail_start_alpha) << static_cast<int>(kind);
+    }
+}
+
+TEST(BeamTrailAlphaTest, IsZeroForEveryNonBeamKindRegardlessOfAge) {
+    for (ProjectileKind const kind :
+         {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc, ProjectileKind::k_test_ball,
+          ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
+        EXPECT_EQ(beamTrailAlpha(kind, 0), 0.0f) << static_cast<int>(kind);
+        EXPECT_EQ(beamTrailAlpha(kind, 1'000'000), 0.0f) << static_cast<int>(kind);
+    }
+}
+
+TEST(BeamTrailAlphaTest, IsFullHeadBrightnessAtOrBeforeAgeZero) {
+    float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, 0), head);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, -1), head);
+}
+
+TEST(BeamTrailAlphaTest, IsPositiveStrictlyBeforeTheWindowEndsAndZeroAtOrBeyondIt) {
+    std::int64_t const window_ns = trailWindowNsForProjectile(ProjectileKind::k_rail_slug);
+    ASSERT_GT(window_ns, 0);
+    EXPECT_GT(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns / 2), 0.0f);
+    // 1% short of the window -- comfortably distinguishable from the window itself once the
+    // nanosecond-scale age/window ratio is narrowed to a `float` (the function's own
+    // implementation), unlike an off-by-one-nanosecond probe at these magnitudes.
+    EXPECT_GT(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns - window_ns / 100), 0.0f);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns), 0.0f);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns + 1), 0.0f);
+}
+
+// "linearly down to 0 at trailWindowNsForProjectile(kind)" -- the exact documented formula, off
+// the header's own head-alpha/window functions rather than a re-derived or pinned number.
+TEST(BeamTrailAlphaTest, DecaysLinearlyFromTheHeadAlphaToZeroOverTheWindow) {
+    std::int64_t const window_ns = trailWindowNsForProjectile(ProjectileKind::k_rail_slug);
+    float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
+    for (std::int64_t const age_ns : {window_ns / 4, window_ns / 2, window_ns * 3 / 4}) {
+        float const expected =
+            head * (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
+        EXPECT_NEAR(beamTrailAlpha(ProjectileKind::k_rail_slug, age_ns), expected, 1e-5f)
+            << "age_ns=" << age_ns;
+    }
+}
+
+// --- beamSegment (2026-09-08 art-critic fix round 3): builds a beam trail's own drawn segment
+// purely in world mm, both endpoints in the SAME frame -- start is the round's own muzzle
+// (prev_position), end is start moved along normalize(velocity) by the round's own actual path
+// length, never trusting position_at_despawn's own DIRECTION (round 2's own finding: a beam
+// kind's collision resolution -- physics/projectile.cpp's map-edge wall clamp -- could leave the
+// recorded position off the round's own straight line for a "nigh-hitscan" round; fixed at the
+// source, but this builder stays defensive regardless).
+
+TEST(BeamSegmentTest, EndEqualsStartPlusNormalizedVelocityTimesTheActualDistanceTravelled) {
+    Vec3<Length> const start{1000.0 * mm, -500.0 * mm, 2000.0 * mm};
+    Vec3<ExactSpeed> const velocity{4906584 * (mm / s), 184957 * (mm / s), -944046 * (mm / s)};
+    // Deliberately NOT on the true line through `start` along `velocity` -- as a buggy collision
+    // resolution might produce -- so this test also proves beamSegment reads only its scalar
+    // DISTANCE from `start`, never its own direction.
+    Vec3<Length> const position_at_despawn{start.x + 1340.0 * mm, start.y + 2000.0 * mm,
+                                           start.z - 500.0 * mm};
+
+    BeamSegment const segment = beamSegment(start, position_at_despawn, velocity);
+
+    EXPECT_EQ(segment.start.x, start.x);
+    EXPECT_EQ(segment.start.y, start.y);
+    EXPECT_EQ(segment.start.z, start.z);
+
+    Vec3<double> const velocity_mm_per_s{
+        static_cast<double>(velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(velocity.y.numerical_value_in(mm / s)),
+        static_cast<double>(velocity.z.numerical_value_in(mm / s))};
+    Vec3<double> const expected_dir = normalized(velocity_mm_per_s);
+    Length const expected_distance = magnitude(position_at_despawn - start);
+    Vec3<Length> const expected_end = start + expected_dir * expected_distance;
+    EXPECT_NEAR(segment.end.x.numerical_value_in(mm), expected_end.x.numerical_value_in(mm), 1e-6);
+    EXPECT_NEAR(segment.end.y.numerical_value_in(mm), expected_end.y.numerical_value_in(mm), 1e-6);
+    EXPECT_NEAR(segment.end.z.numerical_value_in(mm), expected_end.z.numerical_value_in(mm), 1e-6);
+
+    // Not vacuous: the built end genuinely differs from the (bent, off-line) despawn position.
+    EXPECT_GT(std::abs(segment.end.y.numerical_value_in(mm) -
+                       position_at_despawn.y.numerical_value_in(mm)),
+              1.0);
+}
+
+// The coordinator's own numeric pin: for a level aim, end.z - start.z is within 1% of the fired
+// velocity's own vertical/horizontal ratio times the segment's horizontal run.
+TEST(BeamSegmentTest, VerticalOverHorizontalRatioMatchesTheFiredVelocitysOwnRatioWithinOnePercent) {
+    Vec3<Length> const start{715.0 * mm, -350.0 * mm, 1786.0 * mm};
+    Vec3<ExactSpeed> const velocity{4906584 * (mm / s), 184957 * (mm / s), -944046 * (mm / s)};
+    Vec3<Length> const position_at_despawn{8000.0 * mm, 0.0 * mm, 500.0 * mm};
+
+    BeamSegment const segment = beamSegment(start, position_at_despawn, velocity);
+
+    double const dx = (segment.end.x - segment.start.x).numerical_value_in(mm);
+    double const dy = (segment.end.y - segment.start.y).numerical_value_in(mm);
+    double const dz = (segment.end.z - segment.start.z).numerical_value_in(mm);
+    double const horizontal_run = std::sqrt(dx * dx + dy * dy);
+
+    double const vx = velocity.x.numerical_value_in(mm / s);
+    double const vy = velocity.y.numerical_value_in(mm / s);
+    double const vz = velocity.z.numerical_value_in(mm / s);
+    double const expected_ratio = vz / std::sqrt(vx * vx + vy * vy);
+    double const actual_ratio = dz / horizontal_run;
+
+    EXPECT_NEAR(actual_ratio, expected_ratio, std::abs(expected_ratio) * 0.01);
+}
+
+// End-to-end: a railgun fired dead level at a 40m box through a real stepWorld tick lands within
+// one grapple hook's own radius (the nearest "small tolerance" concept this codebase names,
+// PLAN-arm-alternatives' own k_grapple_hook_radius_mm) of the box's near face -- the physical
+// ground truth beamSegment's own `position_at_despawn` argument is supposed to reproduce almost
+// exactly (a structure hit is a clean swept-sphere stop, not the wall-clamp case above).
+TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStepWorldFixture) {
+    GameMap map;
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.cell_size_m = 100.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0f, 0.0f, 0.0f, 0.0f};
+    layer.normals_xyz_m = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+    map.layers.push_back(layer);
+
+    PlayerState agent;
+    agent.suit_type = SuitType::k_light;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    agent.arm_item = ArmItem::k_weapon;
+
+    Length const eye_height = eyePoint(agent).z;
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 40'000.0;
+    box.center_y_mm = 0.0;
+    box.center_z_mm = eye_height.numerical_value_in(mm);
+    box.half_x_mm = 500.0;
+    box.half_y_mm = 500.0;
+    box.half_z_mm = 500.0;
+    map.structures.push_back(box);
+
+    WorldState world;
+    world.constraint = freeHeading();
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.desired_slot = agent.current_slot;
+    in.aim_target = Vec3Point<ExactLength>{40'000 * mm, 0 * mm,
+                                           exactLengthFromMm(static_cast<std::int64_t>(
+                                               std::llround(eye_height.numerical_value_in(mm))))};
+    in.fire_held = true;
+    in.fire_pressed = true;
+
+    WorldInput input;
+    input.agent_inputs.push_back(in);
+    WorldStepEvents events;
+    world = stepWorld(world, input, map, nullptr, &events);
+
+    ASSERT_EQ(events.fires.size(), 1u);
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    ProjectileState const& round = world.projectiles.front();
+    ASSERT_EQ(round.kind, ProjectileKind::k_rail_slug);
+
+    Vec3<Length> const start{round.prev_position.x, round.prev_position.y, round.prev_position.z};
+    Vec3<Length> const despawn_position{round.position.x, round.position.y, round.position.z};
+    BeamSegment const segment = beamSegment(start, despawn_position, round.velocity);
+
+    double const box_face_x_mm = box.center_x_mm - box.half_x_mm;
+    double const tolerance_mm = k_grapple_hook_radius_mm.numerical_value_in(mm);
+    EXPECT_NEAR(segment.end.x.numerical_value_in(mm), box_face_x_mm, tolerance_mm);
+    EXPECT_NEAR(segment.end.y.numerical_value_in(mm), box.center_y_mm, tolerance_mm);
+    EXPECT_NEAR(segment.end.z.numerical_value_in(mm), box.center_z_mm, tolerance_mm);
 }
 
 TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {

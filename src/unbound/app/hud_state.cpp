@@ -73,6 +73,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.modal_open = input.modal_open;
     hud_state.speed_unit = input.speed_unit;
     hud_state.bar_stat_visible = input.bar_stat_visible;
+    hud_state.live_owned_mines = input.live_owned_mines;
     return hud_state;
 }
 

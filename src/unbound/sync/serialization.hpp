@@ -22,8 +22,11 @@ namespace unbound {
 ///   2) for `DeployableState::burst_remaining`, the protector's own rounds-owed-at-the-last-
 ///   hittable-point counter. Bumped to 22 (PLAN-arm-alternatives) for the sixth (arm) inventory
 ///   slot and `PlayerState::grapple_anchor`/`grapple_remaining_ns`, landing after burst_remaining
-///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp).
-inline constexpr std::uint8_t k_snapshot_format_version = 22;
+///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 23
+///   (PLAN-protector-arm-mines-findings finding 4) for the removal of
+///   `DeployableState::lifetime_remaining_ns` -- a mine no longer carries a lifetime at all (see
+///   `stepMine`'s own doc), so the field had no consumer left to serialize.
+inline constexpr std::uint8_t k_snapshot_format_version = 23;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -84,9 +87,10 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
 /// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` outside
-/// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, or any read past the end of
-/// `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
-/// count, length, or duration.
+/// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, a decoded
+/// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, or any
+/// read past the end of `bytes` -- the decode path assumes hostile/corrupt input and never trusts
+/// a wire-supplied count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.

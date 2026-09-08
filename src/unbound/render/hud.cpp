@@ -485,6 +485,11 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
     // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
     // uses, left of the item name/bar.
+    // \detail The last `crossed_count` pips (counting back from the full carry capacity) are the
+    // ego's own mines currently live on the field, not being regenerated (2026-09-07 developer
+    // finding "do not regenerate mines that are placed but cross out those fields") -- always 0
+    // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
+    // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         WeaponType const arm_weapon = snap.weapons[arm_index];
@@ -527,6 +532,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
 
         std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm_item);
         std::array<float, 5> const fills = grenadePipFills(snap);
+        std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
         constexpr float k_pip_gap = 3.0f;
         if (pip_count > 0) {
             float const pip_w = (bar_w - k_pip_gap * static_cast<float>(pip_count - 1)) /
@@ -535,10 +541,18 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 float const pip_x = bar_origin.x + static_cast<float>(p) * (pip_w + k_pip_gap);
                 ImVec2 const pip_origin(pip_x, bar_origin.y);
                 ImVec2 const pip_end(pip_x + pip_w, bar_end.y);
+                bool const crossed_out = p >= pip_count - crossed_count;
                 draw_list->AddRectFilled(pip_origin,
                                          ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
-                                         imColorForWeapon(WeaponType::k_arm_throw));
+                                         crossed_out ? IM_COL32(90, 90, 90, 255)
+                                                     : imColorForWeapon(WeaponType::k_arm_throw));
                 if (e.box) draw_list->AddRect(pip_origin, pip_end, IM_COL32(200, 200, 200, 255));
+                if (crossed_out) {
+                    draw_list->AddLine(pip_origin, pip_end, IM_COL32(220, 60, 60, 255), 2.0f);
+                    draw_list->AddLine(ImVec2(pip_origin.x, pip_end.y),
+                                       ImVec2(pip_end.x, pip_origin.y), IM_COL32(220, 60, 60, 255),
+                                       2.0f);
+                }
             }
         }
         if (snap.arm_item == ArmItem::k_weapon) {

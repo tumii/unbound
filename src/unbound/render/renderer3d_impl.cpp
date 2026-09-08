@@ -66,18 +66,21 @@ using render3d::Vec3;
     return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
 }
 
-// The 3D backend's own copy of renderer.cpp's weaponAimDirFromWorldPoint (backend_2d/backend_3d
-// are separate cc_library targets, each gated by its own UNBOUND_HAVE_2D/3D define and linked
-// independently, so this is duplicated rather than shared across that boundary) -- see finding 7,
-// PLAN-protector-arm-mines-findings, PLAYTEST 294: the side view's own ego weapon/arm/thruster
-// pose used to read PlayerState::view_yaw/view_pitch (aimDirFromViewAngles), which main.cpp
-// freezes at the slice direction for the whole time k_side is active (MouseLookAngles' own "slice-
-// direction placeholder" doc) -- so the pose never actually followed the mouse. Mirrors
-// physics/projectile.cpp's own spawnProjectileFromWeapon fire-direction rule instead: the
-// direction from `state`'s capsule center (feet lifted by `render::capsuleCenterUpMm`) to
-// `aim_world_point`, normalized; falls back to `slice.direction` when that point is
-// (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
-// from. Pure.
+/// \brief The ego's own weapon/arm/thruster aim direction toward `aim_world_point` (a mouse-aim
+///   world point) from `state`'s capsule center, for `ViewMode::k_side`.
+/// \detail The 3D backend's own copy of renderer.cpp's `weaponAimDirFromWorldPoint`
+///   (backend_2d/backend_3d are separate cc_library targets, each gated by its own
+///   UNBOUND_HAVE_2D/3D define and linked independently, so this is duplicated rather than shared
+///   across that boundary) -- see finding 7, PLAN-protector-arm-mines-findings, PLAYTEST 294: the
+///   side view's own ego weapon/arm/thruster pose used to read
+///   `PlayerState::view_yaw`/`view_pitch` (`aimDirFromViewAngles`), which main.cpp freezes at the
+///   slice direction for the whole time `k_side` is active (`MouseLookAngles`' own "slice-
+///   direction placeholder" doc) -- so the pose never actually followed the mouse. Mirrors
+///   physics/projectile.cpp's own `spawnProjectileFromWeapon` fire-direction rule instead: the
+///   direction from `state`'s capsule center (feet lifted by `render::capsuleCenterUpMm`) to
+///   `aim_world_point`, normalized; falls back to `slice.direction` when that point is
+///   (near-)coincident with the capsule center, the same degenerate case projectile.cpp falls back
+///   from. Pure.
 [[nodiscard]] unbound::Vec3<double> weaponAimDirFromWorldPoint3d(PlayerState const& state,
                                                                  Slice const& slice,
                                                                  Vec3d const& aim_world_point) {
@@ -98,6 +101,12 @@ using render3d::Vec3;
 // span are presentation-only, not tied to the muzzle spawn point k_protector_muzzle_mm
 // (deployable.hpp) uses for the actual round.
 constexpr double k_protector_dome_radius_mm = toMillimetersF64(k_protector_radius_mm);
+// The protector's own shield shell (below) reuses the medium suit's capsule mesh outright rather
+// than deriving its own -- only exact because the two radii happen to agree; catches either one
+// being retuned in isolation before the shell silently stops matching the tower/dome silhouette.
+static_assert(
+    k_protector_radius_mm == MediumSuit::radiusMm(),
+    "the protector shield shell reuses MediumSuit's own capsule mesh -- see its call site");
 constexpr double k_protector_tower_half_height_mm =
     toMillimetersF64(k_protector_tower_height_mm) * 0.5;
 // Thick enough to read at 20-30m; sinks k_protector_barrel_embed_mm into the dome for a solid
@@ -416,29 +425,43 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    // One beam-kind round's (the railgun's slug) own drawn segment, both endpoints purely in world
+    // mm (`render/visuals.hpp`'s `beamSegment`, 2026-09-08 art-critic fix round 3): `muzzle` is
+    // fixed the tick the round is first seen (see updateBeamTrail's own doc) and never moves again;
+    // `start`/`end` are rebuilt from it every tick this round is live (and once more, frozen, the
+    // tick it despawns) rather than drawing straight to the round's own recorded `position` --
+    // entirely independent of the general per-kind trail deque (m_projectile_trails), which a
+    // beam-kind round never enters at all.
+    struct BeamCache {
+        unbound::Vec3<Length> muzzle{};
+        Vec3 start{};
+        Vec3 end{};
+        std::int64_t spawn_ns = 0;
+        ProjectileKind kind = ProjectileKind::k_rail_slug;
+    };
+
+    // The owner agent's own PlayerState for this frame -- the ego's, or whichever RenderAgent
+    // carries a matching agent_id -- or nullptr when neither does (the firer left the field since
+    // firing). Used only to recompute a beam trail's own muzzle (see BeamCache/updateTrails);
+    // every other projectile draw stays agent-independent.
+    [[nodiscard]] PlayerState const* findAgentState(FrameScene const& s,
+                                                    std::uint64_t agent_id) const {
+        if (s.ego_has_body && s.ego.agent_id == agent_id) return &s.ego;
+        for (RenderAgent const& agent : s.agents) {
+            if (agent.state.agent_id == agent_id) return &agent.state;
+        }
+        return nullptr;
+    }
+
     void updateTrails(FrameScene const& s) {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
-                auto& trail = m_projectile_trails[p.id];
-                if (trail.empty()) {
-                    seedTrail(p, s.snapshot_ns);
-                    // seedTrail's back-extrapolation is a no-op for a fresh LOCAL round (age ~0
-                    // ticks, unlike a remote one arriving mid-flight over the wire): without an
-                    // anchor here, this tick's own push_back below would be this round's ONLY
-                    // trail point, and drawProjectiles' path would have exactly one entry --
-                    // ui::buildTracerStreak draws nothing for fewer than two, so the round would
-                    // show only its bare head sphere, no tracer. The protector turret's rounds
-                    // (fired within its own 10m track radius, well under one tick's ~8.3m travel
-                    // at chaingun-S speed) typically despawn on this very same tick, so this is
-                    // their ONLY rendered frame -- seed with the round's own PRE-step muzzle point
-                    // (prev_position) so even a one-tick-lived round gets a real two-point sweep
-                    // and draws exactly like a player's own longer-lived shot (2026-09-07
-                    // developer playtest: "bullets are NOT visible, even as host").
-                    if (trail.empty()) {
-                        trail.push_back(TrailEntry{s.snapshot_ns - k_physics_tick_ns,
-                                                   toTrailVec3i(p.prev_position), p.kind});
-                    }
+                if (isBeamTrailProjectile(p.kind)) {
+                    updateBeamTrail(s, p);
+                    continue;
                 }
+                auto& trail = m_projectile_trails[p.id];
+                if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
@@ -455,17 +478,88 @@ class Renderer3d final : public Renderer {
                 ++it;
             }
         }
+        for (auto it = m_beam_trails.begin(); it != m_beam_trails.end();) {
+            if (s.snapshot_ns - it->second.spawn_ns >= k_trail_history_retention_ns) {
+                it = m_beam_trails.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
 
-    // A remote projectile appears mid-flight (the fire event arrives with RTT
-    // delay and the reconstructor catches the position up). Back-extrapolate
-    // from prev_position along velocity so the trail is full from frame one.
+    /// \brief `Vec3Point<ExactLength>` (the wire-authoritative fixed-point position) -> the plain
+    ///   double-mm `Vec3<Length>` `render/visuals.hpp`'s `beamSegment` takes.
+    [[nodiscard]] static unbound::Vec3<Length> toPhysicsVec3(Vec3Point<ExactLength> const& p) {
+        return {p.x.numerical_value_in(mm) * mm, p.y.numerical_value_in(mm) * mm,
+                p.z.numerical_value_in(mm) * mm};
+    }
+
+    /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own muzzle,
+    ///   then (every tick, first sight or not) rebuilds `start`/`end` purely in world mm via
+    ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.position, p.velocity)`.
+    /// \detail `p.prev_position` is exactly the muzzle for a freshly-fired LOCAL round
+    ///   (`spawnFiredAnySuit`/`spawnProjectileFromWeapon` place a round AT the muzzle, then
+    ///   step() advances it the same tick -- world_step.cpp's own comment, matching every other
+    ///   projectile kind's `seedTrail`), so this is used whenever the round's own age this tick is
+    ///   under one physics tick (`p.spawn_timestamp` is this snapshot's own tick): exact, no
+    ///   reconstruction. A round already several ticks into its flight the first time this
+    ///   renderer sees it (a remote shooter's fire event, delayed by RTT) has no such exact
+    ///   anchor left -- `weapon_pose.hpp`'s `beamMuzzlePoint` recomputes one from the firer's own
+    ///   current pose and the round's own fired direction instead (2026-09-07 art-critic fix
+    ///   round 1), falling back further to `p.prev_position` regardless (the best still-available
+    ///   anchor) when the firer itself is no longer on the field. 2026-09-08 art-critic fix round
+    ///   3: `beamSegment` itself, not this cache, is what now guarantees the DRAWN direction is
+    ///   always exactly `normalize(p.velocity)` -- rebuilding `end` from `muzzle + direction *
+    ///   distance` every tick instead of drawing straight to `p.position` means a round whose own
+    ///   collision resolution left its recorded position off the true fired line (round 2's own
+    ///   finding: `projectile.cpp`'s map-edge wall clamp used to clip one axis while leaving the
+    ///   other two at their full, unclamped travel, which a "nigh-hitscan" round could overshoot
+    ///   far enough to bend the segment noticeably -- fixed at the source, but this stays
+    ///   defensive) never shows up as a drawn pitch/drift error, only ever as a (correct) length
+    ///   one. Every later tick this same round is still live (a miss flying its own full lifetime)
+    ///   only grows `end` further along that same fixed direction; the muzzle, once set, never
+    ///   moves again.
+    void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
+        auto [it, inserted] = m_beam_trails.try_emplace(p.id);
+        BeamCache& cache = it->second;
+        if (inserted) {
+            std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn_timestamp);
+            PlayerState const* const firer = findAgentState(s, p.owner);
+            if (age_ns <= k_physics_tick_ns || firer == nullptr) {
+                cache.muzzle = toPhysicsVec3(p.prev_position);
+            } else {
+                cache.muzzle = beamMuzzlePoint(*firer, p.velocity);
+            }
+            cache.spawn_ns = toNanos(p.spawn_timestamp);
+            cache.kind = p.kind;
+        }
+        BeamSegment const segment =
+            beamSegment(cache.muzzle, toPhysicsVec3(p.position), p.velocity);
+        cache.start =
+            Vec3{segment.start.x.numerical_value_in(mm), segment.start.y.numerical_value_in(mm),
+                 segment.start.z.numerical_value_in(mm)};
+        cache.end = Vec3{segment.end.x.numerical_value_in(mm), segment.end.y.numerical_value_in(mm),
+                         segment.end.z.numerical_value_in(mm)};
+    }
+
+    /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
+    ///   the true muzzle rather than only from the tick a viewer first draws it (2026-09-07
+    ///   developer finding "render projectile trails FROM THE MUZZLE").
+    /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
+    ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
+    ///   (spawnFiredAnySuit/spawnThrownAnySuit place a round AT the muzzle, then step() advances
+    ///   it the same tick; the protector turret's own rounds work the same way), and the best
+    ///   available anchor for a round that already arrived mid-flight (a remote shooter's fire
+    ///   event, delayed by RTT) -- so it is always pushed, unconditionally. For the mid-flight
+    ///   case, back-extrapolating along the round's own (constant) velocity additionally fills in
+    ///   the ticks between the true muzzle and this first rendered tick, up to this kind's own
+    ///   trailWindowNsForProjectile, so the streak's fade-in still reads as continuous instead of
+    ///   snapping in from `prev_position`.
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
         std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
         std::int64_t const window_ns = trailWindowNsForProjectile(p.kind);
         int const seed_ticks =
             std::clamp(static_cast<int>(std::min(age_ns, window_ns) / k_physics_tick_ns), 0, 50);
-        if (seed_ticks <= 0) return;
 
         Vec3i const prev = toTrailVec3i(p.prev_position);
         double const vx = static_cast<double>(p.velocity.x.numerical_value_in(mm / s));
@@ -767,17 +861,13 @@ class Renderer3d final : public Renderer {
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
                     if (deployable.kind == DeployableKind::k_protector_turret) {
-                        // 2026-09-07 developer playtest ("the shield is not a nice capsule like
-                        // for the suits but the bottom half of the orb shows -- reuse the suit's
-                        // drawer, we do not see the shield in the ground anyway"): the previous
-                        // cylinder + full-sphere pair double-drew the dome's lower hemisphere as
-                        // two separate translucent surfaces, showing as a visible orb bulge at
-                        // the tower/dome seam. The protector's own radius (tower AND dome both
-                        // k_protector_dome_radius_mm) exactly matches MediumSuit's, so its own
-                        // capsule mesh -- ONE seamless shell, the same drawer a suit's own shield
-                        // uses -- reproduces the tower+dome silhouette exactly if anchored so its
-                        // top pole lands on the dome's own top; the capsule's excess length below
-                        // that sinks well underground, never seen.
+                        // 2026-09-07 developer playtest ("reuse the suit's drawer, we do not see
+                        // the shield in the ground anyway"): the previous cylinder + full-sphere
+                        // pair double-drew the dome's lower hemisphere, showing as a visible orb
+                        // bulge at the tower/dome seam. MediumSuit's own capsule mesh (see the
+                        // static_assert above) is ONE seamless shell reproducing the tower+dome
+                        // silhouette exactly, anchored so its top pole lands on the dome's own
+                        // top; its excess length below that sinks well underground, never seen.
                         double const capsule_top_mm = center.z + k_protector_dome_radius_mm;
                         double const capsule_feet_z_mm =
                             capsule_top_mm - 2.0 * render::capsuleCenterUpMm(SuitType::k_medium);
@@ -834,13 +924,11 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
-                // Side view: the mouselook heading (look_heading_yaw) is frozen at the slice's
-                // own direction while this view is active (main.cpp never overrides it there, see
-                // MouseLookAngles' own "slice-direction placeholder" doc), and so is the ego's own
-                // authoritative view_yaw on PlayerState (it is copied straight from the same
-                // frozen input field) -- neither is the aim (PLAYTEST 294). `m_last_aim` is this
-                // very frame's mouse-aim world point (aimWorldPosition, called once per frame
-                // before drawFrame), the same source PlayerInputState::aim_target is built from.
+                // Side view: see weaponAimDirFromWorldPoint3d's own doc (PLAYTEST 294) for why
+                // this, not look_heading_yaw/PlayerState::view_yaw, is the ego's own aim here.
+                // m_last_aim is this very frame's mouse-aim world point (aimWorldPosition, called
+                // once per frame before drawFrame), the same source PlayerInputState::aim_target
+                // is built from.
                 unbound::Vec3<double> const ego_side_aim =
                     weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim);
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
@@ -857,10 +945,8 @@ class Renderer3d final : public Renderer {
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides. Side view reads
-            // this frame's mouse-aim world point (weaponAimDirFromWorldPoint3d, see its own doc
-            // and PLAYTEST 294) instead of PlayerState::view_yaw/view_pitch -- those, like
-            // look_heading_yaw/look_view_pitch, are frozen at the slice direction while side view
-            // is active, so neither is the right source for this view mode's own pose.
+            // weaponAimDirFromWorldPoint3d instead of look_heading_yaw/look_view_pitch -- see that
+            // function's own doc (PLAYTEST 294) for why.
             if (s.ego_has_body) {
                 unbound::Vec3<double> const ego_aim =
                     s.view_mode == ViewMode::k_side
@@ -910,6 +996,31 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    /// \brief Draws a beam-trail kind's (`isBeamTrailProjectile`) own ONE cylinder from
+    ///   `cache.start` to `cache.end` (both already `render/visuals.hpp`'s `beamSegment`, pure
+    ///   world mm, in every camera through this same call -- no eye-frame transform), full bright
+    ///   at the fire tick and fading to nothing over its own `trailWindowNsForProjectile` --
+    ///   instead of the general dotted streak `drawProjectiles` otherwise builds, which reads as an
+    ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path
+    ///   (2026-09-07 developer finding, "draw the shot as one cylinder"). A no-op once its own
+    ///   alpha has reached 0 or its two endpoints coincide.
+    void drawBeamTrail(BeamCache const& cache, std::int64_t sim_now_ns) {
+        std::int64_t const age_ns = sim_now_ns - cache.spawn_ns;
+        float const alpha = beamTrailAlpha(cache.kind, age_ns);
+        if (alpha <= 0.0f) return;
+
+        Vec3 const diff = cache.end - cache.start;
+        double const length_mm = render3d::length(diff);
+        if (length_mm <= 0.0) return;
+
+        SDL_FColor color = colorForProjectileKind(cache.kind);
+        color.a = alpha;
+        m_entity->addTranslucentOrientedCylinder(
+            cache.start + diff * 0.5, diff * (1.0 / length_mm),
+            physicsPropertiesForProjectile(cache.kind).radius_mm.numerical_value_in(mm),
+            length_mm * 0.5, color);
+    }
+
     void drawProjectiles(FrameScene const& s) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
         // current snapshot spans; the streak fades by age within each kind's window.
@@ -924,6 +1035,12 @@ class Renderer3d final : public Renderer {
         live_ids.reserve(s.projectiles.size());
         for (ProjectileState const& p : s.projectiles) {
             live_ids.insert(p.id);
+            if (isBeamTrailProjectile(p.kind)) {
+                if (auto const it = m_beam_trails.find(p.id); it != m_beam_trails.end()) {
+                    drawBeamTrail(it->second, sim_now_ns);
+                }
+                continue;
+            }
             bool const is_disc = p.kind == ProjectileKind::k_disc;
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
@@ -995,6 +1112,14 @@ class Renderer3d final : public Renderer {
                 m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
             }
         }
+
+        // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-
+        // lived round whose entire flight/impact resolved within its own spawn tick) still fades
+        // here over its own trailWindowNsForProjectile, from its own frozen BeamCache.
+        for (auto const& [id, cache] : m_beam_trails) {
+            if (live_ids.contains(id)) continue;
+            drawBeamTrail(cache, sim_now_ns);
+        }
     }
 
     void drawExplosions(FrameScene const& s) {
@@ -1038,6 +1163,7 @@ class Renderer3d final : public Renderer {
 
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;
+    std::map<std::uint64_t, BeamCache> m_beam_trails;
 };
 
 }  // namespace

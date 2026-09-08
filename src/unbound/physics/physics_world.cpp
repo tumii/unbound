@@ -483,7 +483,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint,
-                 std::span<StructurePrimitive const> solids) {
+                 std::span<StructurePrimitive const> solids, std::uint8_t live_owned_mines_count) {
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
     // unchanged either way, so the freeze is one substitution here rather than a condition on
@@ -1397,10 +1397,21 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // short). Computed from `prev`'s own count/timer, ahead of the arm's own commit/launch
     // decision below, so a launch this same tick decrements the freshly-refilled count, not last
     // tick's. `armCapacity`/`armReloadNs` (weapon.hpp) read `prev.arm_item`, so a protector
-    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would.
+    // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. A mine
+    // loadout (`armCarriesMines`) instead refills toward `armCapacity` minus
+    // `live_owned_mines_count` -- a mine still live on the field counts against the carry capacity
+    // exactly like an unspent pouch slot (2026-09-07 developer finding), so the pouch stops
+    // regenerating once carried + placed reaches the loadout's own cap.
     std::uint8_t new_grenades_ready = prev.grenades_ready;
     NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
-    if (new_grenades_ready < armCapacity(Suit::suitType(), prev.arm_item)) {
+    std::uint8_t const full_capacity = armCapacity(Suit::suitType(), prev.arm_item);
+    std::uint8_t const refill_capacity =
+        armCarriesMines(prev.arm_item, prev.grenade)
+            ? static_cast<std::uint8_t>(full_capacity > live_owned_mines_count
+                                            ? full_capacity - live_owned_mines_count
+                                            : 0)
+            : full_capacity;
+    if (new_grenades_ready < refill_capacity) {
         if (new_grenade_reload_remaining <= 0 * ns) {
             new_grenade_reload_remaining = armReloadNs(prev.arm_item);
         } else {
@@ -1433,11 +1444,29 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
     // spin-up).
     bool const arm_held = input.throw_held && armUsesThrowKey(prev.arm_item);
-    ArmTick const arm_tick = stepArm(
-        prev.arm_charge_ns, prev.arm_cooldown_remaining, arm_held, melee_locks_other_weapons,
-        prev.grenades_ready, armSpinupNs(prev.arm_item), armFireCooldownNs(prev.arm_item), tick_dt);
+    NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm_item);
+    ArmTick const arm_tick = stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, arm_held,
+                                     melee_locks_other_weapons, prev.grenades_ready,
+                                     armSpinupNs(prev.arm_item), arm_reload_ns, tick_dt);
     if (arm_tick.launch && new_grenades_ready > 0) --new_grenades_ready;
     bool const arm_launches_grapple = arm_tick.launch && prev.arm_item == ArmItem::k_grapple;
+    // The thrown object itself spawns not on the COMMIT tick (arm_tick.launch, which still gates
+    // the grenades_ready decrement above and the grapple cast below) but on the tick the arm's own
+    // visible throw swing finishes (arm_pose.hpp's ArmPhase::k_throw reaching progress 1, hand at
+    // throwOrigin/release_hand) -- 2026-09-07 art-critic fix round 1: "the grenade currently leaves
+    // ~250ms before the swing plays; the release must coincide with the arm reaching the top of
+    // the over-the-shoulder swing". `armMotion`'s own `k_throw` window is
+    // `[reload - k_arm_throw_swing_ns, reload)` of `arm_cooldown_remaining` counting down from
+    // `reload`, so `arm_release_threshold` is `arm_cooldown_remaining`'s value at that window's own
+    // close; catching the tick `cooldown` crosses it (strictly above before, at-or-below after)
+    // finds that instant exactly once per throw, the same "did we cross this tick" idiom
+    // `stepArm`'s own `launch` edge uses. Never true for the grapple (no throw-swing curve or
+    // thrown projectile of its own -- see `arm_launches_grapple` above).
+    NanosecondI64 const arm_release_threshold_ns = arm_reload_ns - k_arm_throw_swing_ns;
+    bool const arm_releases_this_tick = prev.arm_item != ArmItem::k_grapple &&
+                                        prev.arm_cooldown_remaining > arm_release_threshold_ns &&
+                                        arm_tick.cooldown <= arm_release_threshold_ns &&
+                                        arm_tick.cooldown > 0 * ns;
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
@@ -1485,7 +1514,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
-    out.throw_requested_this_tick = arm_tick.launch && !arm_launches_grapple;
+    out.throw_requested_this_tick = arm_releases_this_tick;
     out.grapple_anchor = prev.grapple_anchor;
     out.grapple_remaining_ns = std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
     out.grapple_requested_this_tick = arm_launches_grapple;
@@ -1536,12 +1565,12 @@ template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&
 
 template PlayerState step<LightSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
                                      LightSuit const&, MovementConstraint const&,
-                                     std::span<StructurePrimitive const>);
+                                     std::span<StructurePrimitive const>, std::uint8_t);
 template PlayerState step<MediumSuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
                                       MediumSuit const&, MovementConstraint const&,
-                                      std::span<StructurePrimitive const>);
+                                      std::span<StructurePrimitive const>, std::uint8_t);
 template PlayerState step<HeavySuit>(PlayerState const&, PlayerInputState const&, GameMap const&,
                                      HeavySuit const&, MovementConstraint const&,
-                                     std::span<StructurePrimitive const>);
+                                     std::span<StructurePrimitive const>, std::uint8_t);
 
 }  // namespace unbound

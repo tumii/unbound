@@ -136,6 +136,15 @@ namespace unbound {
     return grenade.chassis == GrenadeChassis::k_ground_mine;
 }
 
+/// \brief True when `item`/`grenade` is a mine loadout: `item == k_grenade` and `grenade.chassis`
+///   is `k_mine` (settles mid-air/on contact) or `k_ground_mine` (placed directly) -- either way
+///   the grenade pouch's items become `DeployableKind::k_mine` deployables that outlive their own
+///   throw (2026-09-07 developer finding), unlike every other chassis.
+[[nodiscard]] constexpr bool armCarriesMines(ArmItem item, GrenadeSpec grenade) {
+    return item == ArmItem::k_grenade && (grenade.chassis == GrenadeChassis::k_mine ||
+                                          grenade.chassis == GrenadeChassis::k_ground_mine);
+}
+
 /// \brief The display name for `weapon_type`, read straight from the catalogue
 ///   (`weapon_table.hpp`) -- the loadout screen and every HUD text read this, never a duplicated
 ///   string.

@@ -59,39 +59,42 @@ namespace unbound {
 /// \pre `kind != k_box`; `id != 0`.
 /// \detail owner/team from the placer; `yaw`/`aim_yaw` = `input.view_yaw`; mine: hitpoints 1, no
 ///   shield, payload = placer.grenade.payload, damage_percent = weaponSpec(k_arm_throw).
-///   damage_percent halved for k_kinetic, lifetime = chassisProperties(k_mine).lifetime;
-///   protector: k_protector_hitpoints / k_protector_shield, unlimited lifetime. Pure.
+///   damage_percent halved for k_kinetic; protector: k_protector_hitpoints / k_protector_shield.
+///   Neither kind carries a lifetime any more (2026-09-07 developer finding: a mine "should stay
+///   alive until destroyed") -- a mine is pruned only by damage, a chain-reaction blast, leaving
+///   the map's play bounds, or `GameServer::resetAgent`'s own detonate-on-switch. Pure.
 [[nodiscard]] DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
                                                PlayerInputState const& input,
                                                Vec3Point<ExactLength> center, std::uint64_t id);
 
 /// \brief The mine deployable a settling hover-mine projectile becomes: centre = its position
 ///   (mid-air allowed), owner/team/payload/damage_percent copied, yaw 0, mine numbers as
-///   placedDeployable, lifetime = chassisProperties(k_mine).lifetime.
+///   placedDeployable (no lifetime, see its own doc).
 /// \pre `projectile.kind == k_grenade && projectile.chassis == k_mine`; `id != 0`.
 [[nodiscard]] DeployableState mineFromProjectile(ProjectileState const& projectile,
                                                  std::uint64_t id);
 
-/// \brief One mine tick: `next` with lifetime/arming advanced, `detonate` when it must explode.
-/// \pre `mine.kind == k_mine`; `dt > 0`.
+/// \brief One mine tick: `next` with arming advanced, `detonate` when it must explode.
+/// \pre `mine.kind == k_mine`.
 /// \detail Only agents `hostileToDeployable(agent, mine)` (a different team when both are
 ///   numbered, otherwise a different owner -- so the placer and their own teammates never arm,
 ///   approach/retreat-detonate or contact-detonate the mine; 2026-09-07 developer playtest:
 ///   "mines go into the placer's team, not triggering on any teammate") count toward `d` = nearest
 ///   hostile-agent distance from the centre to that agent's capsule axis segment, int mm; R =
 ///   grenade blast radius (6000 mm), arm radius = R * k_mine_arm_fraction_percent / 100. Rules in
-///   order: lifetime reaching 0 this tick detonates; no hostile agent at all disarms (no other
-///   change, even with friendly agents present); contact (`d <= suitRadiusMm +
-///   k_mine_radius_mm`) detonates; `mine_armed && d > mine_nearest_mm` detonates; then
-///   `mine_armed = (mine_armed || d <= arm radius) && d <= R`, `mine_nearest_mm = d`. The arming
-///   tick never detonates. Damage from a teammate still cannot destroy the mine
-///   (`applyDeployableDamage`/`damageLands`'s own rule, unchanged). Pure.
+///   order: no hostile agent at all disarms (no other change, even with friendly agents present);
+///   contact (`d <= suitRadiusMm + k_mine_radius_mm`) detonates; `mine_armed && d >
+///   mine_nearest_mm` detonates; then `mine_armed = (mine_armed || d <= arm radius) && d <= R`,
+///   `mine_nearest_mm = d`. The arming tick never detonates. A mine with nothing nearby simply
+///   never detonates -- it has no lifetime of its own (2026-09-07 developer finding). Damage from
+///   a teammate still cannot destroy the mine (`applyDeployableDamage`/`damageLands`'s own rule,
+///   unchanged). Pure.
 struct MineTick {
     DeployableState next;
     bool detonate = false;
 };
-[[nodiscard]] MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents,
-                                NanosecondI64 dt);
+[[nodiscard]] MineTick stepMine(DeployableState const& mine,
+                                std::vector<PlayerState> const& agents);
 
 namespace detail {
 

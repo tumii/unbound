@@ -161,7 +161,7 @@ Vec3<Length> expectedBodyPointUnclamped(SuitType suit, Vec3<double> const& aim_d
                                         Vec3<double> const& fraction) {
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
     Vec3<Length> const root = expectedRoot(suit, aim_dir);
-    Length const l = k_arm_segment_length_mm * suitOffsetScale(suit);
+    Length const l = k_arm_segment_length_mm;  // NOT suit-scaled, see its own doc
     return root + l * (heading.right * fraction.x + heading.horizontal * fraction.y +
                        k_world_up * fraction.z);
 }
@@ -254,14 +254,24 @@ TEST(ArmPoseTest, WindupHandAtFullChargeMatchesTheWindupFractionFormula) {
 // same instant (elapsed == swing) and the same formula value (release_hand); testing the
 // return-side boundary (progress exactly 0, an exact equality) exercises the identical
 // "k_throw at progress 1 == throwOrigin, z-clamped" invariant the header documents. throwOrigin
-// itself is not suit-height-bounded (it is an independent eye-frame offset), so the release hand
-// only matches it exactly on x/y; z goes through the same clamp as every other keyframe (round-2
-// art-critic finding: an unclamped release could put the hand above the head for a steep aim).
-TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryEqualsThrowOriginXyAndClampedZ) {
+// itself is not suit-height-bounded (it is an independent eye-frame offset), so a REACHABLE
+// release hand only matches it exactly on x/y; z goes through the same clamp as every other
+// keyframe (round-2 art-critic finding: an unclamped release could put the hand above the head
+// for a steep aim). `k_arm_segment_length_mm` no longer scales with the suit (2026-09-07
+// art-critic fix round 1), so whether `throwOrigin` is within `2L` of `root` now depends on the
+// suit (a bigger suit's own throwOrigin reaches proportionally further while `L` stays fixed) as
+// well as the aim (`root_pos`/`throwOrigin` use unrelated fallback bases for a near-vertical aim,
+// per each one's own doc, the same carve-out `PoseIsFiniteForAVerticalAim` already only checks
+// finiteness for) -- so this checks reachability itself, per suit and aim, rather than assuming
+// which combinations are reachable: a reachable target pins the exact formula above; an
+// unreachable one instead pins `armPose`'s own documented far-target invariant (pulled onto the
+// sphere of radius `2L` around `root`, in the raw z-clamped target's own direction).
+TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumentedReachSphere) {
     std::array<Vec3<double>, 6> const aims = {
         Vec3<double>{1.0, 0.0, 0.0},  Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
         Vec3<double>{0.0, -1.0, 0.0}, Vec3<double>{0.0, 0.0, 1.0},  Vec3<double>{0.0, 0.0, -1.0},
     };
+    Length const l = k_arm_segment_length_mm;  // NOT suit-scaled, see its own doc
     for (SuitType suit : k_suits) {
         for (Vec3<double> const& aim : aims) {
             PlayerState state;
@@ -271,12 +281,31 @@ TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryEqualsThrowOriginXyAndClampedZ) {
             ASSERT_NEAR(armMotion(state).progress, 0.0, 1e-9);
 
             ArmPose const pose = armPose(state, aim);
-            Vec3<Length> const expected = throwOrigin(state, aim);
-            EXPECT_QUANTITY_NEAR(expected.x, pose.hand.x, k_tol)
-                << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y << "," << aim.z
-                << ")";
-            EXPECT_QUANTITY_NEAR(expected.y, pose.hand.y, k_tol);
-            EXPECT_QUANTITY_NEAR(clampedZ(suit, expected.z), pose.hand.z, k_tol);
+            Vec3<Length> const root = expectedRoot(suit, aim);
+            Vec3<Length> const raw_target = throwOrigin(state, aim);
+            // armPose's own z-clamp runs before the 2L reach clamp -- reachability, and the
+            // direction the hand is pulled onto the reach sphere along when it is not reachable,
+            // are both off the z-clamped target, not the fully raw one.
+            Vec3<Length> const z_clamped_target{raw_target.x, raw_target.y,
+                                                clampedZ(suit, raw_target.z)};
+            Length const target_distance = magnitude(z_clamped_target - root);
+
+            if (target_distance <= 2.0 * l) {
+                EXPECT_QUANTITY_NEAR(raw_target.x, pose.hand.x, k_tol)
+                    << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y << "," << aim.z
+                    << ")";
+                EXPECT_QUANTITY_NEAR(raw_target.y, pose.hand.y, k_tol);
+                EXPECT_QUANTITY_NEAR(z_clamped_target.z, pose.hand.z, k_tol);
+            } else {
+                EXPECT_QUANTITY_NEAR(2.0 * l, magnitude(pose.hand - root), 1e-3 * mm)
+                    << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y << "," << aim.z
+                    << ")";
+                Vec3<double> const expected_dir = normalized(z_clamped_target - root);
+                Vec3<double> const actual_dir = normalized(pose.hand - root);
+                EXPECT_NEAR(expected_dir.x, actual_dir.x, 1e-6) << static_cast<int>(suit);
+                EXPECT_NEAR(expected_dir.y, actual_dir.y, 1e-6) << static_cast<int>(suit);
+                EXPECT_NEAR(expected_dir.z, actual_dir.z, 1e-6) << static_cast<int>(suit);
+            }
         }
     }
 }
@@ -289,7 +318,7 @@ TEST(ArmPoseTest, BothSegmentLengthsHoldInEveryPhase) {
     for (SuitType suit : k_suits) {
         PlayerState base;
         base.suit_type = suit;
-        Length const l = k_arm_segment_length_mm * suitOffsetScale(suit);
+        Length const l = k_arm_segment_length_mm;  // NOT suit-scaled, see its own doc
 
         std::array<PlayerState, 5> states;
         states[0] = base;  // idle
@@ -487,6 +516,80 @@ TEST(ArmPoseTest, ThrowHandAtInteriorProgressFollowsTheDocumentedQuadraticBezier
                 << ")";
             EXPECT_QUANTITY_NEAR(expected_unclamped.y, pose.hand.y, k_tol);
             EXPECT_QUANTITY_NEAR(expected_z, pose.hand.z, k_tol);
+        }
+    }
+}
+
+// 2026-09-07 developer finding ("the arm should not clip the player", k_arm_segment_length_mm
+// shrunk from 600mm to 400mm alongside the keyframe/hint retune) -- armPose's own \detail: for
+// every suit and every aim direction with a well-defined horizontal component, elbow and hand --
+// and every point along the root-elbow and elbow-hand segments -- stay at least
+// suitRadiusMm(suit) + segment_radius from the capsule's own (vertical) axis, for every phase and
+// progress. Verified over the four horizontal cardinal aims, a spread of phase progress values,
+// for every suit -- a relation off the header's own constants, never a pinned distance.
+TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardinalAim) {
+    std::array<Vec3<double>, 4> const horizontal_aims = {
+        Vec3<double>{1.0, 0.0, 0.0},
+        Vec3<double>{-1.0, 0.0, 0.0},
+        Vec3<double>{0.0, 1.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0},
+    };
+    std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
+    NanosecondI64 const swing = k_arm_throw_swing_ns;
+    NanosecondI64 const ret = k_arm_throw_return_ns;
+
+    auto const scaled_nanos = [](NanosecondI64 total, double fraction) {
+        return static_cast<std::int64_t>(std::llround(toNanos(total) * fraction)) * ns;
+    };
+
+    // feet.x/feet.y are 0 for every default-position state below, so the capsule's own vertical
+    // axis is the world z-axis through the origin -- distance from it ignores z entirely.
+    auto const axis_distance = [](Vec3<Length> const& p) {
+        return magnitude(Vec3<Length>{p.x, p.y, 0.0 * mm});
+    };
+
+    for (SuitType suit : k_suits) {
+        Length const clearance =
+            suitRadiusMm(suit) + k_arm_segment_radius_mm * suitOffsetScale(suit);
+        for (Vec3<double> const& aim : horizontal_aims) {
+            std::vector<PlayerState> states;
+            for (double frac : fractions) {
+                PlayerState idle;
+                idle.suit_type = suit;
+                states.push_back(idle);
+
+                PlayerState windup;
+                windup.suit_type = suit;
+                windup.arm_charge_ns =
+                    std::max<NanosecondI64>(scaled_nanos(k_arm_spinup_ns, frac), 1 * ns);
+                states.push_back(windup);
+
+                PlayerState throw_state;
+                throw_state.suit_type = suit;
+                throw_state.arm_cooldown_remaining = k_reload - scaled_nanos(swing, frac);
+                states.push_back(throw_state);
+
+                PlayerState return_state;
+                return_state.suit_type = suit;
+                return_state.arm_cooldown_remaining = k_reload - swing - scaled_nanos(ret, frac);
+                states.push_back(return_state);
+            }
+
+            for (PlayerState const& state : states) {
+                ArmPose const pose = armPose(state, aim);
+                ArmMotion const motion = armMotion(state);
+                for (int i = 0; i <= 10; ++i) {
+                    double const t = static_cast<double>(i) / 10.0;
+                    Vec3<Length> const on_first = pose.root + (pose.elbow - pose.root) * t;
+                    Vec3<Length> const on_second = pose.elbow + (pose.hand - pose.elbow) * t;
+                    EXPECT_GE(axis_distance(on_first), clearance)
+                        << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
+                        << ") phase=" << static_cast<int>(motion.phase) << " t=" << t;
+                    EXPECT_GE(axis_distance(on_second), clearance)
+                        << static_cast<int>(suit) << " aim=(" << aim.x << "," << aim.y
+                        << ") phase=" << static_cast<int>(motion.phase) << " t=" << t;
+                }
+            }
         }
     }
 }
