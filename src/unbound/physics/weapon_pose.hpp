@@ -311,9 +311,22 @@ struct WeaponPartPoses {
 ///   round was actually fired; the mount's own translation follows, same as any other held-weapon
 ///   draw). Pure.
 /// \pre `velocity` is nonzero.
+/// \detail `velocity` is converted to a plain double `Vec3` (mm/s) before normalizing rather than
+///   calling `normalized` on the `Vec3<ExactSpeed>` directly: `core/vec3.hpp`'s generic
+///   `normalized` divides component-by-component (`v.x / len`), and for an INTEGER-rep quantity
+///   like `ExactSpeed` that division truncates in C++'s own integer-division sense -- almost any
+///   real fired velocity's own component ends up smaller in magnitude than the vector's own total
+///   magnitude, so `component / magnitude` truncates to exactly `0` for every axis but the (rare)
+///   single dominant one, collapsing the whole direction to `{0,0,0}` (2026-09-08 art-critic fix
+///   round 3; `render/visuals.hpp`'s `beamSegment` had the identical latent bug, fixed alongside
+///   this one).
 [[nodiscard]] inline Vec3<Length> beamMuzzlePoint(PlayerState const& firer,
                                                   Vec3<ExactSpeed> const& velocity) {
-    return muzzlePoint(firer, normalized(velocity));
+    Vec3<double> const velocity_mm_per_s{
+        static_cast<double>(velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(velocity.y.numerical_value_in(mm / s)),
+        static_cast<double>(velocity.z.numerical_value_in(mm / s))};
+    return muzzlePoint(firer, normalized(velocity_mm_per_s));
 }
 
 /// \brief Where a thrown item spawns: `eye + suitOffsetScale * (forward * k_throw_origin_forward_mm
