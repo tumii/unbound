@@ -44,16 +44,18 @@ Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
 // copies of (collisionVolumeForSuitType, etc.).
 PlayerState stepAnySuit(PlayerState const& state, PlayerInputState const& input, GameMap const& map,
                         MovementConstraint const& constraint,
-                        std::span<StructurePrimitive const> solids) {
+                        std::span<StructurePrimitive const> solids,
+                        std::uint8_t live_owned_mines_count) {
     switch (state.suit_type) {
         case SuitType::k_light:
-            return step(state, input, map, LightSuit{}, constraint, solids);
+            return step(state, input, map, LightSuit{}, constraint, solids, live_owned_mines_count);
         case SuitType::k_medium:
-            return step(state, input, map, MediumSuit{}, constraint, solids);
+            return step(state, input, map, MediumSuit{}, constraint, solids,
+                        live_owned_mines_count);
         case SuitType::k_heavy:
-            return step(state, input, map, HeavySuit{}, constraint, solids);
+            return step(state, input, map, HeavySuit{}, constraint, solids, live_owned_mines_count);
     }
-    return step(state, input, map, LightSuit{}, constraint, solids);
+    return step(state, input, map, LightSuit{}, constraint, solids, live_owned_mines_count);
 }
 
 ProjectileState spawnFiredAnySuit(PlayerState const& state, PlayerInputState const& input,
@@ -134,7 +136,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        PlayerState stepped = stepAnySuit(prev.agents[i], in, map, constraint, solids);
+        std::uint8_t const live_owned_mines_count =
+            liveMineCountForOwner(next.deployables, prev.agents[i].agent_id);
+        PlayerState stepped =
+            stepAnySuit(prev.agents[i], in, map, constraint, solids, live_owned_mines_count);
         // Agent clocks are slaved to the world clock: a freshly (re)spawned
         // agent whose stamp disagrees is snapped into lockstep on its first
         // step, so per-agent time can never drift from the world tick again.
@@ -351,7 +356,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // protector's own round) explodes through that exact same path.
     for (DeployableState& mine : next.deployables) {
         if (mine.kind != DeployableKind::k_mine || mine.hitpoints <= 0) continue;
-        MineTick const tick = stepMine(mine, next.agents, dt);
+        MineTick const tick = stepMine(mine, next.agents);
         mine = tick.next;
         if (tick.detonate) mine.hitpoints = 0;
     }

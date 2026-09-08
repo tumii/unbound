@@ -55,6 +55,7 @@
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -2327,6 +2328,14 @@ int main(int argc, char** argv) {
                                                   tutorial_view.show_health_bars,
                                                   tutorial_view.show_energy_bar, true, true}
                             : std::array<bool, 5>{true, true, true, true, true};
+        // The arm row's own crossed-out pips (HudState::live_owned_mines): whichever agent the
+        // HUD ends up showing (the followed agent for a spectator, the ego otherwise -- the same
+        // choice buildHudState itself makes for `snapshot`).
+        {
+            unbound::PlayerState const& hud_subject = followed != nullptr ? *followed : snapshot;
+            hud_input.live_owned_mines =
+                unbound::liveMineCountForOwner(deployables, hud_subject.agent_id);
+        }
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the

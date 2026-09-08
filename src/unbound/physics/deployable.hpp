@@ -1,9 +1,11 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -66,15 +68,8 @@ inline constexpr double k_protector_turn_rate_max = 4.0 * std::numbers::pi;  // 
 /// \brief The protector turret's maximum yaw turn acceleration, radians/second^2 -- see
 ///   `k_protector_turn_rate_max`'s own doc for the reasoning; reaches full turn rate in 0.5s.
 inline constexpr double k_protector_turn_accel_max = 8.0 * std::numbers::pi;  // 360 deg/s^2
-/// \brief How close (radians) the turret's current aim yaw must sit to the lead solution before
-///   `stepProtector` used to fire, and the "converged" notion for the aim state, kept for any
-///   future consumer that needs it (e.g. a HUD lock indicator) even though `stepProtector` itself
-///   no longer gates on it (2026-09-07 developer playtest: "it is really hard to get the bullets
-///   to show" -- see `k_protector_fire_cone_rad`, which replaced this as the fire gate).
-inline constexpr double k_protector_fire_aim_tolerance_rad = 0.4;
 /// \brief The half-angle (radians) of the cone `stepProtector` fires within: as soon as the lead
-///   solution sits within this many radians of the turret's CURRENT aim yaw, it fires, rather than
-///   waiting for the slower, tighter `k_protector_fire_aim_tolerance_rad` convergence -- 2026-09-07
+///   solution sits within this many radians of the turret's CURRENT aim yaw, it fires -- 2026-09-07
 ///   developer playtest: "let the turret fire as soon as a projectile is within a pi/4 cone".
 inline constexpr double k_protector_fire_cone_rad = std::numbers::pi / 4.0;
 /// \brief How many extra rounds `stepProtector` keeps firing at the last hittable point once its
@@ -154,9 +149,6 @@ struct DeployableState {
     /// The mine's blast damage_percent -- k_mine only, `weaponSpec(k_arm_throw).damage_percent`,
     /// halved for a `k_kinetic` payload (see `placedDeployable`/`mineFromProjectile`).
     std::uint8_t damage_percent = 100;
-    /// Countdown to detonation; 0 = unlimited (the protector) -- k_mine counts down from
-    /// `chassisProperties(k_mine).lifetime` (60s), reaching 0 detonates it.
-    NanosecondI64 lifetime_remaining_ns = 0 * ns;
     /// Whether the mine is currently armed -- k_mine only; see `stepMine`.
     bool mine_armed = false;
     /// The nearest HOSTILE agent distance (mm) as of the last tick this mine was armed -- k_mine
@@ -202,6 +194,24 @@ struct DeployableState {
     solid.half_y_mm = static_cast<double>(toMillimeters(deployable.half_extents.y));
     solid.half_z_mm = static_cast<double>(toMillimeters(deployable.half_extents.z));
     return solid;
+}
+
+/// \brief Count of live (`hitpoints > 0`) `DeployableKind::k_mine` deployables in `deployables`
+///   owned by `owner`.
+/// \detail Feeds two consumers off the one count: `physics_world.cpp`'s grenade-pouch refill cap
+///   (2026-09-07 developer finding "do not regenerate mines that are placed but cross out those
+///   fields") and the HUD arm row's own crossed-out pips (`app::HudStateInput::live_owned_mines`).
+///   Saturates at 255 rather than wrapping, though no loadout's own carry capacity comes close.
+///   Pure; header-only (`:types`, physics/BUILD.bazel) since it is a plain data query, not part of
+///   the simulation kernel proper -- reviewer nit, 2026-09-07 art-critic fix round 1: the HUD's
+///   own read of it no longer needs `:sim`'s object code just for this one function.
+[[nodiscard]] inline std::uint8_t liveMineCountForOwner(
+    std::vector<DeployableState> const& deployables, std::uint64_t owner) {
+    std::size_t count = 0;
+    for (DeployableState const& d : deployables) {
+        if (d.kind == DeployableKind::k_mine && d.owner == owner && d.hitpoints > 0) ++count;
+    }
+    return static_cast<std::uint8_t>(std::min<std::size_t>(count, 255));
 }
 
 }  // namespace unbound

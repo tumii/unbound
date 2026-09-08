@@ -229,6 +229,7 @@ cc_test(
     srcs = ["visuals_test.cc"],
     deps = [
         ":visuals",
+        "//src/unbound/physics:sim",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",
         "@googletest//:gtest",

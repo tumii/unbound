@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <string>
 
 #include "src/unbound/config/game_config.hpp"
@@ -75,6 +76,11 @@ struct HudStateInput {
     /// Per-stat `bar` visibility (see `HudState::bar_stat_visible`); default all true. Copied
     /// through by `buildHudState` unchanged.
     std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
+    /// Count of the ego's own live placed mines this frame (see `HudState::live_owned_mines`);
+    /// the caller (main.cpp/session.cpp) counts `WorldState::deployables` for
+    /// `kind == DeployableKind::k_mine && owner == snapshot.agent_id && hitpoints > 0`. Copied
+    /// through by `buildHudState` unchanged.
+    std::uint8_t live_owned_mines = 0;
 };
 
 /// \brief Builds a frame's `HudState` from `input`.

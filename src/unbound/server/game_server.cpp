@@ -8,6 +8,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/sync/serialization.hpp"
 
 namespace unbound {
@@ -320,6 +321,13 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
     if (teamOf(agent_id) == k_spectator_team) return;  // a spectator is never spawned
     if (isEliminated(agent_id)) return;                // out for the rest of the round
+    if (!armCarriesMines(state.arm_item, state.grenade)) {
+        for (DeployableState& d : m_world.deployables) {
+            if (d.kind == DeployableKind::k_mine && d.owner == agent_id && d.hitpoints > 0) {
+                d.hitpoints = 0;
+            }
+        }
+    }
     state.agent_id = agent_id;
     state.timestamp = m_world.tick;  // same clock discipline as addAgent
     state.prev_position = state.position;
