@@ -425,14 +425,17 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    // One beam-kind round's (the railgun's slug) own drawn segment: `muzzle` is fixed the tick
-    // the round is first seen (see updateBeamTrail's own doc) and never moves again; `endpoint`
-    // keeps tracking the round's own current position for as long as it stays live, then freezes
-    // once it despawns -- entirely independent of the general per-kind trail deque
-    // (m_projectile_trails), which a beam-kind round never enters at all.
+    // One beam-kind round's (the railgun's slug) own drawn segment, both endpoints purely in world
+    // mm (`render/visuals.hpp`'s `beamSegment`, 2026-09-08 art-critic fix round 3): `muzzle` is
+    // fixed the tick the round is first seen (see updateBeamTrail's own doc) and never moves again;
+    // `start`/`end` are rebuilt from it every tick this round is live (and once more, frozen, the
+    // tick it despawns) rather than drawing straight to the round's own recorded `position` --
+    // entirely independent of the general per-kind trail deque (m_projectile_trails), which a
+    // beam-kind round never enters at all.
     struct BeamCache {
-        Vec3 muzzle{};
-        Vec3 endpoint{};
+        unbound::Vec3<Length> muzzle{};
+        Vec3 start{};
+        Vec3 end{};
         std::int64_t spawn_ns = 0;
         ProjectileKind kind = ProjectileKind::k_rail_slug;
     };
@@ -484,7 +487,16 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own muzzle.
+    /// \brief `Vec3Point<ExactLength>` (the wire-authoritative fixed-point position) -> the plain
+    ///   double-mm `Vec3<Length>` `render/visuals.hpp`'s `beamSegment` takes.
+    [[nodiscard]] static unbound::Vec3<Length> toPhysicsVec3(Vec3Point<ExactLength> const& p) {
+        return {p.x.numerical_value_in(mm) * mm, p.y.numerical_value_in(mm) * mm,
+                p.z.numerical_value_in(mm) * mm};
+    }
+
+    /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own muzzle,
+    ///   then (every tick, first sight or not) rebuilds `start`/`end` purely in world mm via
+    ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.position, p.velocity)`.
     /// \detail `p.prev_position` is exactly the muzzle for a freshly-fired LOCAL round
     ///   (`spawnFiredAnySuit`/`spawnProjectileFromWeapon` place a round AT the muzzle, then
     ///   step() advances it the same tick -- world_step.cpp's own comment, matching every other
@@ -495,16 +507,18 @@ class Renderer3d final : public Renderer {
     ///   anchor left -- `weapon_pose.hpp`'s `beamMuzzlePoint` recomputes one from the firer's own
     ///   current pose and the round's own fired direction instead (2026-09-07 art-critic fix
     ///   round 1), falling back further to `p.prev_position` regardless (the best still-available
-    ///   anchor) when the firer itself is no longer on the field. 2026-09-07 art-critic fix round
-    ///   2: reconstructing on EVERY sighting, including the same-tick local case the previous
-    ///   fix round actually needed to fix, fed `beamMuzzlePoint` the fired direction AFTER
-    ///   projectile.cpp's own muzzle->aim-point correction rather than the raw direction the true
-    ///   muzzle was actually placed with, so the reconstructed point drifted off the fired
-    ///   round's own straight line -- for the near-hitscan rail slug (resolved within its own
-    ///   spawn tick, so `endpoint` is often still close to `muzzle`) that drift's angle reads as
-    ///   grossly exaggerated even though its magnitude is only centimeters. Every later tick this
-    ///   same round is still live (a miss flying its own full lifetime) only grows `endpoint` to
-    ///   the round's current position; the muzzle, once set, never moves again.
+    ///   anchor) when the firer itself is no longer on the field. 2026-09-08 art-critic fix round
+    ///   3: `beamSegment` itself, not this cache, is what now guarantees the DRAWN direction is
+    ///   always exactly `normalize(p.velocity)` -- rebuilding `end` from `muzzle + direction *
+    ///   distance` every tick instead of drawing straight to `p.position` means a round whose own
+    ///   collision resolution left its recorded position off the true fired line (round 2's own
+    ///   finding: `projectile.cpp`'s map-edge wall clamp used to clip one axis while leaving the
+    ///   other two at their full, unclamped travel, which a "nigh-hitscan" round could overshoot
+    ///   far enough to bend the segment noticeably -- fixed at the source, but this stays
+    ///   defensive) never shows up as a drawn pitch/drift error, only ever as a (correct) length
+    ///   one. Every later tick this same round is still live (a miss flying its own full lifetime)
+    ///   only grows `end` further along that same fixed direction; the muzzle, once set, never
+    ///   moves again.
     void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
         auto [it, inserted] = m_beam_trails.try_emplace(p.id);
         BeamCache& cache = it->second;
@@ -512,17 +526,20 @@ class Renderer3d final : public Renderer {
             std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn_timestamp);
             PlayerState const* const firer = findAgentState(s, p.owner);
             if (age_ns <= k_physics_tick_ns || firer == nullptr) {
-                cache.muzzle = toRenderVec3(p.prev_position);
+                cache.muzzle = toPhysicsVec3(p.prev_position);
             } else {
-                unbound::Vec3<Length> const muzzle_len = beamMuzzlePoint(*firer, p.velocity);
-                cache.muzzle =
-                    Vec3{muzzle_len.x.numerical_value_in(mm), muzzle_len.y.numerical_value_in(mm),
-                         muzzle_len.z.numerical_value_in(mm)};
+                cache.muzzle = beamMuzzlePoint(*firer, p.velocity);
             }
             cache.spawn_ns = toNanos(p.spawn_timestamp);
             cache.kind = p.kind;
         }
-        cache.endpoint = toRenderVec3(p.position);
+        BeamSegment const segment =
+            beamSegment(cache.muzzle, toPhysicsVec3(p.position), p.velocity);
+        cache.start =
+            Vec3{segment.start.x.numerical_value_in(mm), segment.start.y.numerical_value_in(mm),
+                 segment.start.z.numerical_value_in(mm)};
+        cache.end = Vec3{segment.end.x.numerical_value_in(mm), segment.end.y.numerical_value_in(mm),
+                         segment.end.z.numerical_value_in(mm)};
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
@@ -980,25 +997,26 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Draws a beam-trail kind's (`isBeamTrailProjectile`) own ONE cylinder from
-    ///   `cache.muzzle` to `cache.endpoint`, full bright at the fire tick and fading to nothing
-    ///   over its own `trailWindowNsForProjectile` -- instead of the general dotted streak
-    ///   `drawProjectiles` otherwise builds, which reads as an invisible smudge along the
-    ///   railgun slug's long, perfectly straight near-hitscan path (2026-09-07 developer
-    ///   finding, "draw the shot as one cylinder"). A no-op once its own alpha has reached 0 or
-    ///   its two endpoints coincide.
+    ///   `cache.start` to `cache.end` (both already `render/visuals.hpp`'s `beamSegment`, pure
+    ///   world mm, in every camera through this same call -- no eye-frame transform), full bright
+    ///   at the fire tick and fading to nothing over its own `trailWindowNsForProjectile` --
+    ///   instead of the general dotted streak `drawProjectiles` otherwise builds, which reads as an
+    ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path
+    ///   (2026-09-07 developer finding, "draw the shot as one cylinder"). A no-op once its own
+    ///   alpha has reached 0 or its two endpoints coincide.
     void drawBeamTrail(BeamCache const& cache, std::int64_t sim_now_ns) {
         std::int64_t const age_ns = sim_now_ns - cache.spawn_ns;
         float const alpha = beamTrailAlpha(cache.kind, age_ns);
         if (alpha <= 0.0f) return;
 
-        Vec3 const diff = cache.endpoint - cache.muzzle;
+        Vec3 const diff = cache.end - cache.start;
         double const length_mm = render3d::length(diff);
         if (length_mm <= 0.0) return;
 
         SDL_FColor color = colorForProjectileKind(cache.kind);
         color.a = alpha;
         m_entity->addTranslucentOrientedCylinder(
-            cache.muzzle + diff * 0.5, diff * (1.0 / length_mm),
+            cache.start + diff * 0.5, diff * (1.0 / length_mm),
             physicsPropertiesForProjectile(cache.kind).radius_mm.numerical_value_in(mm),
             length_mm * 0.5, color);
     }

@@ -239,29 +239,59 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // *surface*, not its center, is what should touch the wall.
     Length const half_width = map.width_m * 1000.0 / 2.0 * mm;
     Length const half_depth = map.depth_m * 1000.0 / 2.0 * mm;
+    Length const min_x = -half_width + radius;
+    Length const max_x = half_width - radius;
+    Length const min_y = -half_depth + radius;
+    Length const max_y = half_depth - radius;
     bool hit_something = false;
-    if (new_pos.x < -half_width + radius) {
-        new_pos.x = -half_width + radius;
-        hit_something = true;
-        if (should_bounce)
-            new_v = resolveWallImpact(new_v, Vec3<double>{1.0, 0.0, 0.0}, physics.restitution);
-    } else if (new_pos.x > half_width - radius) {
-        new_pos.x = half_width - radius;
-        hit_something = true;
-        if (should_bounce) {
-            new_v = resolveWallImpact(new_v, Vec3<double>{-1.0, 0.0, 0.0}, physics.restitution);
+    // Scales the WHOLE segment back to the fraction where it first crosses a map edge, rather
+    // than clamping only the one out-of-bounds axis while leaving the other two at their full-tick
+    // (unclamped) values -- 2026-09-08 art-critic fix round 3 (railgun beam builder): a
+    // "nigh-hitscan" round covering tens of metres in one tick can land far outside even a
+    // generously-sized map on a single step; clamping X alone (say) then left Y/Z at their full,
+    // unclamped travel, bending the post-clamp segment off the round's own straight fired line --
+    // and the ground-crossing bisection just below searches along THAT bent segment instead of the
+    // real trajectory, badly distorting the round's own recorded impact point (hence its drawn
+    // pitch/drift once rendered). A slow projectile's own per-tick displacement is negligible next
+    // to the map extent, so this never visibly mattered before the railgun. `axis_t` mirrors
+    // `sweepBoundaries`'s own "first crossing of the segment" contract (world/volume_sample.cpp).
+    {
+        double t = 1.0;
+        Vec3<double> wall_normal{};
+        bool any_wall_hit = false;
+        auto const consider = [&](double axis_t, Vec3<double> const& normal) {
+            if (axis_t < t) {
+                t = axis_t;
+                wall_normal = normal;
+            }
+            any_wall_hit = true;
+        };
+        auto const axis_t = [](Length prev_axis, Length new_axis, Length bound) {
+            return static_cast<double>(
+                ((bound - prev_axis) / (new_axis - prev_axis)).numerical_value_in(mp_units::one));
+        };
+        if (new_pos.x < min_x) {
+            consider(axis_t(prev_pos.x, new_pos.x, min_x), Vec3<double>{1.0, 0.0, 0.0});
+        } else if (new_pos.x > max_x) {
+            consider(axis_t(prev_pos.x, new_pos.x, max_x), Vec3<double>{-1.0, 0.0, 0.0});
         }
-    }
-    if (new_pos.y < -half_depth + radius) {
-        new_pos.y = -half_depth + radius;
-        hit_something = true;
-        if (should_bounce)
-            new_v = resolveWallImpact(new_v, Vec3<double>{0.0, 1.0, 0.0}, physics.restitution);
-    } else if (new_pos.y > half_depth - radius) {
-        new_pos.y = half_depth - radius;
-        hit_something = true;
-        if (should_bounce) {
-            new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0}, physics.restitution);
+        if (new_pos.y < min_y) {
+            consider(axis_t(prev_pos.y, new_pos.y, min_y), Vec3<double>{0.0, 1.0, 0.0});
+        } else if (new_pos.y > max_y) {
+            consider(axis_t(prev_pos.y, new_pos.y, max_y), Vec3<double>{0.0, -1.0, 0.0});
+        }
+        if (any_wall_hit) {
+            t = std::clamp(t, 0.0, 1.0);
+            new_pos = prev_pos + (new_pos - prev_pos) * t;
+            // The interpolation above lands ON the crossing axis in exact arithmetic, but re-clamp
+            // both anyway (the other axis may still poke out by a sub-millimetre residual, and a
+            // corner crossing needs both bounds enforced regardless of which one picked `t`).
+            new_pos.x = std::clamp(new_pos.x, min_x, max_x);
+            new_pos.y = std::clamp(new_pos.y, min_y, max_y);
+            hit_something = true;
+            if (should_bounce) {
+                new_v = resolveWallImpact(new_v, wall_normal, physics.restitution);
+            }
         }
     }
 

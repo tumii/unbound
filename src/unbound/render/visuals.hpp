@@ -6,6 +6,8 @@
 #include <optional>
 
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -142,6 +144,64 @@ inline constexpr float trailHeadAlphaForProjectile(ProjectileKind kind) {
     float const head_alpha = trailHeadAlphaForProjectile(kind);
     if (age_ns <= 0) return head_alpha;
     return head_alpha * (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
+}
+
+/// \brief The two world-space (mm) endpoints of a beam trail's (`isBeamTrailProjectile`) own
+///   drawn cylinder.
+struct BeamSegment {
+    Vec3<Length> start;
+    Vec3<Length> end;
+};
+
+/// \brief Builds a beam trail's own straight segment purely in world mm, both endpoints and the
+///   direction between them taken from the SAME frame: `start` is `prev_position` (the round's own
+///   muzzle for a freshly-fired LOCAL round -- see `renderer3d_impl.cpp`'s own `updateBeamTrail`),
+///   `end` is `start` moved along `normalize(velocity)` by the round's own actual path length
+///   (`magnitude(position_at_despawn - prev_position)`), NOT `position_at_despawn` itself.
+/// \detail 2026-09-08 art-critic fix round 3: a beam kind's own collision resolution can leave
+///   `position_at_despawn` off the round's true straight line -- `physics/projectile.cpp`'s
+///   map-edge wall clamp used to clip only the one out-of-bounds axis while leaving the other two
+///   at their full-tick (unclamped) values, which a "nigh-hitscan" round (tens of metres per tick)
+///   could overshoot far enough to bend the recorded impact point noticeably off `velocity`'s own
+///   direction (fixed at the source, but this builder stays defensive: it never trusts
+///   `position_at_despawn`'s own DIRECTION, only its scalar distance from `start`) -- so the drawn
+///   beam's direction is always exactly `normalize(velocity)`, never whatever direction the two raw
+///   endpoints happen to imply. `distance_travelled_mm` on a genuine miss (the round survived its
+///   own full lifetime with no `position_at_despawn` recorded, e.g. a caller that only has the
+///   fired velocity and the projectile kind's own lifetime) is `speed * lifetime` -- see
+///   `distanceForMiss` below.
+/// \pre `velocity` is nonzero.
+/// \detail `velocity` is converted to a plain double `Vec3` (mm/s) before normalizing rather than
+///   calling `normalized`/`magnitude` on the `Vec3<ExactSpeed>` directly: `core/vec3.hpp`'s generic
+///   `normalized`/`magnitude` divide component-by-component (`v.x / len`), and for an INTEGER-rep
+///   quantity like `ExactSpeed` that division truncates in C++'s own integer-division sense --
+///   `4906584 / 4999999` (a real fired velocity's own x-component over its own magnitude) is `0`,
+///   not `~0.98`, so every component but the (rare) single dominant axis lands on exactly `0`,
+///   collapsing the whole direction to `{0,0,0}` for almost any real velocity (2026-09-08
+///   art-critic fix round 3, found while pinning this very function's own test).
+///   `weapon_pose.hpp`'s `beamMuzzlePoint` had the identical latent bug -- fixed alongside this
+///   one; see its own doc.
+[[nodiscard]] inline BeamSegment beamSegment(Vec3<Length> const& prev_position,
+                                             Vec3<Length> const& position_at_despawn,
+                                             Vec3<ExactSpeed> const& velocity) {
+    Vec3<double> const velocity_mm_per_s{
+        static_cast<double>(velocity.x.numerical_value_in(mm / s)),
+        static_cast<double>(velocity.y.numerical_value_in(mm / s)),
+        static_cast<double>(velocity.z.numerical_value_in(mm / s))};
+    Vec3<double> const direction = normalized(velocity_mm_per_s);
+    Length const distance = magnitude(position_at_despawn - prev_position);
+    return {prev_position, prev_position + direction * distance};
+}
+
+/// \brief The path length a beam-kind round travels before its own hard lifetime ends, on a miss
+///   (nothing recorded a `position_at_despawn` -- it simply expired mid-flight):
+///   `magnitude(velocity)
+///   * lifetime` -- the distance form of `beamSegment`'s own doc ("lifetime x speed on a miss").
+[[nodiscard]] inline Length distanceForMiss(Vec3<ExactSpeed> const& velocity,
+                                            NanosecondI64 lifetime) {
+    Speed const speed = magnitude(velocity);
+    double const lifetime_s = static_cast<double>(lifetime.numerical_value_in(ns)) * 1e-9;
+    return speed * (lifetime_s * s);
 }
 
 // Fallback trail color when no per-player effect color is supplied (drawTrail's
