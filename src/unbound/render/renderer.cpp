@@ -828,6 +828,33 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
     }
 }
 
+// A course marker's own alpha (out of 255) for the outline, matching the fill's own alpha scale
+// (40/255) in the doc comment's own ratio -- the outline reads at the marker colour's own alpha.
+constexpr float k_course_marker_fill_alpha = 40.0f / 255.0f;
+constexpr float k_course_marker_outline_thickness_px = 2.0f;
+
+void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
+                            std::vector<CourseMarker> const& markers, Slice const& slice) {
+    for (CourseMarker const& marker : markers) {
+        StructurePrimitive solid;
+        solid.kind = StructureKind::k_box;
+        solid.center_x_mm = marker.center_mm.x;
+        solid.center_y_mm = marker.center_mm.y;
+        solid.center_z_mm = marker.center_mm.z;
+        solid.half_x_mm = marker.half_extents_mm.x;
+        solid.half_y_mm = marker.half_extents_mm.y;
+        solid.half_z_mm = marker.half_extents_mm.z;
+
+        SDL_FColor fill_color{marker.color.r, marker.color.g, marker.color.b,
+                              k_course_marker_fill_alpha};
+        SDL_FColor const outline_color{marker.color.r, marker.color.g, marker.color.b,
+                                       marker.color.a};
+        std::array<StructurePrimitive, 1> const one_solid{solid};
+        drawStructureSlices(renderer, camera, one_solid, slice, fill_color, outline_color,
+                            k_course_marker_outline_thickness_px);
+    }
+}
+
 // Skiing "effect color" glow: a filled overlay on the capsule's bottom cap,
 // drawn over the body at partial opacity (k_effect_glow_alpha) so the base
 // color still reads through. `base_z` is the ground-contact point, matching

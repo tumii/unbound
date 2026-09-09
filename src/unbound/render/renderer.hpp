@@ -14,6 +14,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -116,6 +117,14 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                           std::vector<DeployableState> const& deployables, Slice const& slice,
                           TickPoint now);
+
+/// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
+///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline
+///   at the colour's own alpha.
+/// \detail A marker whose footprint the slice line misses is skipped entirely, same as a map
+///   structure. Call after drawDeployableSlices, before agents. An empty `markers` draws nothing.
+void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
+                            std::vector<CourseMarker> const& markers, Slice const& slice);
 /// \brief The 2D backend's weapon-aim direction toward a world-space aim point, for the ego (whose
 ///   mouse gives one every frame).
 /// \detail Mirrors physics/projectile.cpp's spawnProjectileFromWeapon fire-direction rule: the

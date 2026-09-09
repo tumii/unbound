@@ -2521,6 +2521,23 @@ int main(int argc, char** argv) {
             }
         }
 
+        // The tutorial's active checkpoint marker (PLAN-tutorial-3d-parcours), main.cpp-owned
+        // like spawn_markers: one target on screen at a time, the same colour in both backends.
+        // {0.35, 0.85, 1.0} is an engineering choice -- unused by the team palette, the spawn
+        // zones or deployableColor, so it never reads as either. tools/scene_viewer leaves this
+        // empty (no tutorial session).
+        if (tutorial_active && tutorial_view.marker.has_value()) {
+            unbound::CourseMarker marker;
+            marker.center_mm =
+                unbound::Vec3d{tutorial_view.marker->center_x_mm, tutorial_view.marker->center_y_mm,
+                               tutorial_view.marker->center_z_mm};
+            marker.half_extents_mm =
+                unbound::Vec3d{tutorial_view.marker->half_x_mm, tutorial_view.marker->half_y_mm,
+                               tutorial_view.marker->half_z_mm};
+            marker.color = unbound::RenderColor{0.35f, 0.85f, 1.0f, 1.0f};
+            scene.course_markers.push_back(marker);
+        }
+
         // Hit-confirmation marker: drawn (by the backend, at the aim point) for
         // k_hitmarker_duration_ns after a confirmed hit. hit_at_ns is a
         // steady_clock epoch timestamp (session.cpp's nowNs() convention) --
