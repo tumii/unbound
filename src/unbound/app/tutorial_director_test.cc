@@ -63,6 +63,18 @@ PlayerState groundedEgoOnTheHighestSurfaceAt(double x_mm, tutorial::Phase phase)
     return groundedEgoAtZ(x_mm, surface_mm, phase);
 }
 
+// A body well clear of any surface at `x_mm` (5 m above the highest one), not grounded -- for
+// PLAN-tutorial-key-setup's full-slice position triggers, which must complete from an airborne
+// crossing exactly as they do from a grounded one. One real GameServer::tick() (10 ms of fall)
+// still leaves it clear of the ground, so afterTick observes a freshly-computed grounded == false.
+PlayerState airborneEgoAt(double x_mm, tutorial::Phase phase) {
+    double const surface_mm =
+        spawnSurfaceHeight(tutorialMap(), x_mm * mm, 0.0 * mm).numerical_value_in(mm);
+    PlayerState s = groundedEgoAtZ(x_mm, surface_mm + 5000.0, phase);
+    s.grounded = false;
+    return s;
+}
+
 // Drives the director/server one tick, in the documented order: beforeTick, apply the ego's
 // input, server.tick(), afterTick.
 struct Harness {
@@ -125,13 +137,15 @@ void advanceToBuildingPhase(Harness& h) {
     for (int t = 0; t < 50 && h.director.phase() == tutorial::Phase::k_jump; ++t) h.tick();
     ASSERT_NE(h.director.phase(), tutorial::Phase::k_jump) << "test setup: jump never registered";
 
-    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_slope_x_mm,
-                                                                         h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(
+                                            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_step),
+                                            h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_ski);
 
-    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_slope_x_mm,
-                                                                         h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(
+                                            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_step),
+                                            h.director.phase()));
     for (int t = 0; t < 1500 && h.director.phase() == tutorial::Phase::k_ski; ++t) {
         PlayerInputState in;
         in.move_right = true;
@@ -141,45 +155,49 @@ void advanceToBuildingPhase(Harness& h) {
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_bowl_exit)
         << "test setup: never accumulated 100 skiing ticks";
 
-    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_bowl_exit_x_mm,
-                                                                         h.director.phase()));
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheHighestSurfaceAt(*tutorial::phaseAdvanceXMm(tutorial::Phase::k_bowl_exit),
+                                         h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_building);
 }
 
-// advanceToBuildingPhase, then lands on the roof at its midpoint and confirms k_gap -- so a
-// caller can then probe k_gap's own completion rule from a clean, freshly-entered state without
-// re-deriving this whole sequence.
+// advanceToBuildingPhase, then lands on the house's mid-plane (phaseAdvanceXMm(k_building)) and
+// confirms k_gap -- so a caller can then probe k_gap's own completion rule from a clean,
+// freshly-entered state without re-deriving this whole sequence.
 void advanceToGapPhase(Harness& h) {
     advanceToBuildingPhase(h);
-    h.server.resetAgent(
-        k_ego_agent_id,
-        groundedEgoOnTheHighestSurfaceAt(
-            (tutorial::k_roof_x_min_mm + tutorial::k_roof_x_max_mm) / 2.0, h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(
+                                            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_building),
+                                            h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap) << "test setup: never reached k_gap";
 }
 
 // -- Zone-scoped checklist + proceed hint (PLAN-tutorial-playtest-findings finding 2) -----------
 
-// Landing on the roof away from the gap zone's own sectionSpawnXmm (-40000) completes k_building
-// (a single-phase zone) but must NOT switch the checklist to k_gap's zone yet: the view keeps
-// showing k_building's own zone, done, with the proceed hint, until the ego's x actually reaches
-// -40000.
+// Crossing phaseAdvanceXMm(k_gap) (56000, well short of the fire zone's own sectionSpawnXmm
+// 58000) completes k_gap (a single-phase zone) but must NOT switch the checklist to k_fire's
+// zone yet: the view keeps showing k_gap's own zone, done, with the proceed hint, until the
+// ego's x actually reaches 58000. (k_building's own trigger, -40000, now coincides with k_gap's
+// own sectionSpawnXmm, so that pair no longer has a lag window to demonstrate this with -- see
+// PLAN-tutorial-key-setup's phaseAdvanceXMm.)
 TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoReachesTheNextZonesSpawnX) {
     Harness h;
-    advanceToBuildingPhase(h);
-    constexpr double k_roof_landing_short_of_gap_zone_mm = -46000.0;
-    ASSERT_LT(k_roof_landing_short_of_gap_zone_mm,
-              tutorial::sectionSpawnXmm(tutorial::Phase::k_gap));
+    advanceToGapPhase(h);
+    double const k_gap_landing_short_of_fire_zone_mm =
+        *tutorial::phaseAdvanceXMm(tutorial::Phase::k_gap) + 1000.0;
+    ASSERT_LT(k_gap_landing_short_of_fire_zone_mm,
+              tutorial::sectionSpawnXmm(tutorial::Phase::k_fire));
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheHighestSurfaceAt(k_roof_landing_short_of_gap_zone_mm, h.director.phase()));
+        groundedEgoOnTheHighestSurfaceAt(k_gap_landing_short_of_fire_zone_mm, h.director.phase()));
     h.tick();
-    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap) << "test setup: never left k_building";
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire) << "test setup: never left k_gap";
 
     ui::TutorialView const& lagging = h.director.view();
-    ASSERT_EQ(lagging.tasks.size(), 1u) << "k_building is a singleton zone";
+    ASSERT_EQ(lagging.tasks.size(), 1u) << "k_gap is a singleton zone";
     EXPECT_TRUE(lagging.tasks[0].done);
     EXPECT_FALSE(lagging.tasks[0].active);
     EXPECT_EQ(lagging.hint, "You may proceed to the next task (move right).");
@@ -190,11 +208,11 @@ TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoReachesTheNextZones
     EXPECT_EQ(h.director.view().hint, "You may proceed to the next task (move right).");
 
     h.server.resetAgent(k_ego_agent_id,
-                        groundedEgoOnTheHighestSurfaceAt(
-                            tutorial::sectionSpawnXmm(tutorial::Phase::k_gap), h.director.phase()));
+                        groundedEgoOnTheFloorAt(tutorial::sectionSpawnXmm(tutorial::Phase::k_fire),
+                                                h.director.phase()));
     h.tick();
     ui::TutorialView const& switched = h.director.view();
-    ASSERT_EQ(switched.tasks.size(), 1u) << "k_gap is also a singleton zone";
+    ASSERT_EQ(switched.tasks.size(), 1u) << "k_fire is the first task of its own zone";
     EXPECT_TRUE(switched.tasks[0].active);
     EXPECT_FALSE(switched.tasks[0].done);
     EXPECT_NE(switched.hint, "You may proceed to the next task (move right).");
@@ -522,13 +540,16 @@ TEST(TutorialDirectorTest, DeathDuringKGapRespawnsAtTheBuildingRoofsSectionHeigh
     EXPECT_NEAR(zMm(*h.ego()), 24000.0 + k_spawn_height_above_ground_mm, 5.0);
 }
 
-// -- k_gap completion: grounded with x in [k_far_shore_x_mm, k_tunnel_wall_x_min_mm) -----------
+// -- k_gap completion: a FULL SLICE at phaseAdvanceXMm(k_gap) (56000), bounded only in x --------
 
-// The valley floor and the corridor floor (past the tunnel wall) must NOT complete k_gap, even
-// though both are ordinary grounded positions -- only the ledge/shore band does.
-TEST(TutorialDirectorTest, GapDoesNotCompleteOnTheValleyFloorOrPastTheTunnelWallButDoesOnTheLedge) {
+// Short of the trigger -- the valley floor, or airborne 1 mm short of it -- must NOT complete
+// k_gap; reaching or passing it, even airborne (never landing), does (PLAN-tutorial-key-setup:
+// the roof/gap triggers used to require `grounded`, which a jetting player could fly straight
+// past).
+TEST(TutorialDirectorTest, GapCompletesAtPhaseAdvanceXMmEvenAirborneNotBeforeIt) {
     Harness h;
     advanceToGapPhase(h);
+    double const advance_x_mm = *tutorial::phaseAdvanceXMm(tutorial::Phase::k_gap);
 
     h.server.resetAgent(k_ego_agent_id,
                         groundedEgoOnTheHighestSurfaceAt(30000.0, h.director.phase()));
@@ -536,20 +557,15 @@ TEST(TutorialDirectorTest, GapDoesNotCompleteOnTheValleyFloorOrPastTheTunnelWall
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_gap)
         << "the valley floor (x 30000) must not complete k_gap";
 
-    // x 70000 sits under the corridor roof, so spawnSurfaceHeight there resolves to the ROOF's
-    // top, not the corridor floor -- placed directly on the shore/corridor floor (14000 mm, the
-    // same floor k_fire..k_lessons spawn on) instead, per this file's own groundedEgoOnTheFloorAt
-    // rationale above.
-    h.server.resetAgent(k_ego_agent_id, groundedEgoAtZ(70000.0, 14000.0, h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, airborneEgoAt(advance_x_mm - 1.0, h.director.phase()));
     h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_gap)
-        << "the corridor floor past the tunnel wall (x 70000) must not complete k_gap";
+        << "1 mm short of phaseAdvanceXMm(k_gap), airborne, must not complete k_gap";
 
-    h.server.resetAgent(k_ego_agent_id,
-                        groundedEgoOnTheHighestSurfaceAt(48000.0, h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, airborneEgoAt(advance_x_mm, h.director.phase()));
     h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_fire)
-        << "the ledge (x 48000) must complete k_gap";
+        << "phaseAdvanceXMm(k_gap), airborne and never grounded, must complete k_gap";
 }
 
 TEST(TutorialDirectorTest, GapCompletesOnTheShoreToo) {
@@ -577,7 +593,8 @@ TEST(TutorialDirectorTest, PistolHitOnShieldedBlockBeforeKShieldedDoesNotAutoCom
     advanceToGapPhase(h);
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheHighestSurfaceAt(tutorial::k_far_shore_x_mm + 3000.0, h.director.phase()));
+        groundedEgoOnTheHighestSurfaceAt(
+            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_gap) + 1000.0, h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
     std::uint64_t const shielded_block_0_id = h.director.deployableIds()[3];
@@ -620,7 +637,8 @@ TEST(TutorialDirectorTest, PistolHitOnShieldedBlockBeforeKShieldedDoesNotAutoCom
 
     // k_room -> k_shielded: a pure position check.
     h.server.resetAgent(k_ego_agent_id,
-                        groundedEgoOnTheFloorAt(tutorial::k_room_entry_x_mm, h.director.phase()));
+                        groundedEgoOnTheFloorAt(*tutorial::phaseAdvanceXMm(tutorial::Phase::k_room),
+                                                h.director.phase()));
     tick_with_events(WorldStepEvents{});
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded)
         << "the stray hit earlier must not have completed k_shielded before it was even reached";
@@ -678,16 +696,18 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     ASSERT_NE(h.director.phase(), tutorial::Phase::k_jump) << "jump never registered";
 
     // k_step: a pure position check -- teleport past it.
-    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_slope_x_mm,
-                                                                         h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(
+                                            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_step),
+                                            h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_ski);
 
     // k_ski: skiing == true on 100 CUMULATIVE ticks -- real ski physics down the slope (the same
     // script physics/tutorial_course_test.cc's (a) uses), since `skiing` is recomputed fresh from
     // physics every tick and cannot be teleported.
-    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_slope_x_mm,
-                                                                         h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(
+                                            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_step),
+                                            h.director.phase()));
     for (int t = 0; t < 1500 && h.director.phase() == tutorial::Phase::k_ski; ++t) {
         PlayerInputState in;
         in.move_right = true;
@@ -699,17 +719,18 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_FALSE(h.director.view().show_energy_bar) << "energy bar hidden before k_building";
 
     // k_bowl_exit: a pure position check.
-    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(tutorial::k_bowl_exit_x_mm,
-                                                                         h.director.phase()));
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheHighestSurfaceAt(*tutorial::phaseAdvanceXMm(tutorial::Phase::k_bowl_exit),
+                                         h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_building);
     EXPECT_FALSE(h.director.view().show_health_bars) << "health bars still hidden";
 
     // k_building: grounded with x in [roof_min, roof_max] -- teleport straight onto the roof.
-    h.server.resetAgent(
-        k_ego_agent_id,
-        groundedEgoOnTheHighestSurfaceAt(
-            (tutorial::k_roof_x_min_mm + tutorial::k_roof_x_max_mm) / 2.0, h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheHighestSurfaceAt(
+                                            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_building),
+                                            h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap);
     EXPECT_TRUE(h.director.view().show_energy_bar) << "energy bar shown from k_building on";
@@ -725,7 +746,8 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // k_gap completes: grounded with x in [far_shore, tunnel_wall_x_min).
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheHighestSurfaceAt(tutorial::k_far_shore_x_mm + 3000.0, h.director.phase()));
+        groundedEgoOnTheHighestSurfaceAt(
+            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_gap) + 1000.0, h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
     EXPECT_TRUE(h.director.view().show_health_bars) << "health bars shown from k_fire on";
@@ -766,7 +788,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_blocks);
     // Note: the checklist itself still lags on k_gap's own (finished) zone here -- the ego's x
-    // (still ~k_far_shore_x_mm + 3000, well short of the fire zone's own 58000) has not yet
+    // (still ~phaseAdvanceXMm(k_gap) + 1000, well short of the fire zone's own 58000) has not yet
     // crossed into the fire zone, even though the active phase already has. The very first
     // teleport in the loop below (to a block x, all > 58000) is what catches the display up.
 
@@ -804,9 +826,11 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
 
     // k_room: a pure position check -- walk (teleport) into the room.
     h.server.resetAgent(k_ego_agent_id,
-                        groundedEgoOnTheFloorAt(tutorial::k_room_entry_x_mm, h.director.phase()));
+                        groundedEgoOnTheFloorAt(*tutorial::phaseAdvanceXMm(tutorial::Phase::k_room),
+                                                h.director.phase()));
     h.tick();
-    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded) << "never crossed k_room_entry_x_mm";
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded)
+        << "never crossed phaseAdvanceXMm(k_room)";
 
     // The pistol grant lands on the NEXT beforeTick, same one-tick-grant discipline as k_fire's
     // own ball-launcher grant above.
@@ -880,7 +904,8 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // k_lessons: a pure position check.
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheFloorAt(tutorial::k_arena_entry_x_mm + 1000.0, h.director.phase()));
+        groundedEgoOnTheFloorAt(*tutorial::phaseAdvanceXMm(tutorial::Phase::k_lessons) + 1000.0,
+                                h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_boss);
 
@@ -915,10 +940,22 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_first);
     h.app_state.view = TutorialViewKind::k_first;
     h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_keys);
+    EXPECT_TRUE(h.director.view().awaiting_keys) << "awaiting_keys true while k_keys is active";
+    EXPECT_FALSE(h.director.view().completed);
+
+    // k_keys stays put until the shell reports the walkthrough finished AND the config was
+    // written -- a few idle ticks with keys_configured still false must not advance it.
+    for (int t = 0; t < 100; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_keys);
+
+    h.app_state.keys_configured = true;
+    h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_FALSE(h.director.view().awaiting_keys) << "awaiting_keys false once k_done";
 
     EXPECT_TRUE(h.director.view().completed);
-    ASSERT_EQ(h.director.view().tasks.size(), 19u);
+    ASSERT_EQ(h.director.view().tasks.size(), 20u);
     for (ui::TutorialTask const& task : h.director.view().tasks) EXPECT_TRUE(task.done);
     ui::TutorialGates const& gates = h.director.view().gates;
     EXPECT_TRUE(gates.move);
