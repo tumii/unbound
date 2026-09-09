@@ -48,6 +48,7 @@ bool const k_g_loadout_test_choices_installed = [] {
 // One request against 127.0.0.1:port; returns the full response (or nullopt).
 std::optional<std::string> httpRequest(std::uint16_t port, std::string const& method,
                                        std::string const& target, std::string const& body = {}) {
+    platform::initSockets();
     platform::SocketHandle const fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (!platform::isValidSocket(fd)) return std::nullopt;
     sockaddr_in addr{};

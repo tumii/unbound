@@ -18,9 +18,6 @@ void initSockets() {
         ::WSAStartup(MAKEWORD(2, 2), &data);
         return true;
     }();
-    // No WSACleanup: the stack is torn down when the process exits, and a
-    // WSACleanup racing a live socket in another thread is a worse bug than
-    // leaking a refcount at exit.
 }
 
 void closeSocket(SocketHandle socket) {
