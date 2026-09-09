@@ -134,13 +134,31 @@ TEST(ApplyTutorialGatesTest, WeaponSelectGateControlsEverySlotAndCycleAction) {
     }
 }
 
-TEST(ApplyTutorialGatesTest, MeleeAndAttachAreAlwaysMaskedWhileNotCompletedEvenWithEveryGateOn) {
+// k_melee_attack follows gates.weapon_select (PLAN-tutorial-3d-parcours: melee becomes visible
+// from k_view_3d on, the same phase weapon_select opens); k_attach follows gates.attach on its
+// own (true from k_p_grind on).
+TEST(ApplyTutorialGatesTest, MeleeAttackFollowsWeaponSelectAndAttachFollowsItsOwnGate) {
     ui::TutorialGates gates;
-    gates.move = gates.jump = gates.ski = gates.jet = gates.fire = gates.weapon_select = true;
-    gates.view_toggle = gates.throw_grenade = true;
-    ActionLevels const masked = applyTutorialGates(allTrue(), gates, /*completed=*/false);
-    EXPECT_FALSE(at(masked, InputAction::k_melee_attack));
-    EXPECT_FALSE(at(masked, InputAction::k_attach));
+    ActionLevels const all_other_gates_on = [&] {
+        ui::TutorialGates g;
+        g.move = g.jump = g.ski = g.jet = g.fire = g.view_toggle = g.throw_grenade = true;
+        return applyTutorialGates(allTrue(), g, /*completed=*/false);
+    }();
+    EXPECT_FALSE(at(all_other_gates_on, InputAction::k_melee_attack))
+        << "weapon_select off must still mask melee_attack";
+    EXPECT_FALSE(at(all_other_gates_on, InputAction::k_attach))
+        << "attach off must still mask k_attach";
+
+    gates.weapon_select = true;
+    ActionLevels const melee_open = applyTutorialGates(allTrue(), gates, /*completed=*/false);
+    EXPECT_TRUE(at(melee_open, InputAction::k_melee_attack));
+    EXPECT_FALSE(at(melee_open, InputAction::k_attach));
+
+    gates = ui::TutorialGates{};
+    gates.attach = true;
+    ActionLevels const attach_open = applyTutorialGates(allTrue(), gates, /*completed=*/false);
+    EXPECT_TRUE(at(attach_open, InputAction::k_attach));
+    EXPECT_FALSE(at(attach_open, InputAction::k_melee_attack));
 }
 
 // throw_grenade (PLAN-tutorial-playtest-findings finding 4: true from k_grenades on) gates

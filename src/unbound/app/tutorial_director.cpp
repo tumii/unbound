@@ -1,6 +1,7 @@
 #include "src/unbound/app/tutorial_director.hpp"
 
 #include <array>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -15,6 +16,12 @@ namespace unbound::app {
 namespace {
 
 double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
+double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.y)); }
+double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
+
+tutorial::CoursePoint coursePointFromEgo(PlayerState const& s) {
+    return tutorial::CoursePoint{xMm(s), yMm(s), zMm(s)};
+}
 
 struct PhaseInfo {
     std::string_view task_text;
@@ -107,6 +114,31 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
             return {"Set up your keys",
                     "Last thing: your controls. Keep the recommended keys, or press your own -- "
                     "{chat} still opens chat if you want to say something."};
+        case Phase::k_p_leave:
+            return {"Leave the base",
+                    "The way home is a half circle around the valley. Head north out of the "
+                    "arena and fly through the marker."};
+        case Phase::k_p_ski:
+            return {"Ski the hills",
+                    "Hold {down} going downhill -- gravity is your engine out here. Follow the "
+                    "markers."};
+        case Phase::k_p_dash:
+            return {"Dash over the wall",
+                    "That wall is too tall to jump. Tap a direction twice and hold {jet} to dash "
+                    "over it."};
+        case Phase::k_p_grind:
+            return {"Grind the wall",
+                    "Ski into the long wall and keep {down} held to ride its face. Let go and "
+                    "you drop."};
+        case Phase::k_p_pipe:
+            return {"Ride the pipe", "Drop into the pipe and ride the walls. Keep your speed."};
+        case Phase::k_p_speed:
+            return {"Hit the speed gate", "Use the whole hill: you need 90 km/h through this one."};
+        case Phase::k_p_height:
+            return {"Reach the beacon", "The last marker is up in the air. Jet."};
+        case Phase::k_p_exit:
+            return {"Get home",
+                    "There is your spawn. Fly through the last marker and the tutorial is done."};
         case Phase::k_done:
             return {"",
                     "Part 1 complete -- free play is unlocked. Explore, or press Escape for "
@@ -117,7 +149,7 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
 
 ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
     if (completed) {
-        return ui::TutorialGates{true, true, true, true, true, true, true, true, true};
+        return ui::TutorialGates{true, true, true, true, true, true, true, true, true, true, true};
     }
     using tutorial::Phase;
     auto const p = static_cast<std::uint8_t>(phase);
@@ -131,13 +163,26 @@ ui::TutorialGates gatesForPhase(tutorial::Phase phase, bool completed) {
     gates.weapon_select = p >= static_cast<std::uint8_t>(Phase::k_disc);
     gates.view_toggle = p >= static_cast<std::uint8_t>(Phase::k_view_3d);
     gates.throw_grenade = p >= static_cast<std::uint8_t>(Phase::k_grenades);
+    gates.side_view = p >= static_cast<std::uint8_t>(Phase::k_view_3d) &&
+                      p < static_cast<std::uint8_t>(Phase::k_p_leave);
+    gates.attach = p >= static_cast<std::uint8_t>(Phase::k_p_grind);
     return gates;
 }
 
 }  // namespace
 
-TutorialDirector::TutorialDirector(double respawn_delay_s) : m_respawn_delay_s(respawn_delay_s) {
+TutorialDirector::TutorialDirector(double respawn_delay_s, GameMap const* map)
+    : m_respawn_delay_s(respawn_delay_s), m_map(map) {
     rebuildView();
+}
+
+PlayerState TutorialDirector::spawnBodyForPhase(Loadout const& loadout,
+                                                NanosecondI64 spawn_hold) const {
+    tutorial::CoursePoint const p = tutorial::sectionSpawn(m_phase);
+    if (tutorial::sectionSpawnUsesMapSurface(m_phase)) {
+        return makeSpawnState(*m_map, p.x_mm, p.y_mm, loadout, spawn_hold);
+    }
+    return makeSpawnStateOnSurface(p.x_mm, p.y_mm, p.z_mm, loadout, spawn_hold);
 }
 
 void TutorialDirector::applyPhaseEntry(GameServer& server) {
@@ -172,8 +217,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         m_started = true;
         server.assignSpectator(tutorial::k_tutor_agent_id);
         (void)server.assignTeam(0, 0);
-        PlayerState const spawn = makeSpawnStateOnSurface(
-            tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
+        PlayerState const spawn = spawnBodyForPhase(
             Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
         server.resetAgent(0, spawn);
         m_fresh_ego_slot = spawn.current_slot;
@@ -193,8 +237,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
     if (m_ego_dead) {
         if (m_respawn_ticks_remaining > 0) --m_respawn_ticks_remaining;
         if (m_respawn_ticks_remaining <= 0) {
-            PlayerState const spawn = makeSpawnStateOnSurface(
-                tutorial::sectionSpawnXmm(m_phase), 0.0, tutorial::sectionSpawnZmm(m_phase),
+            PlayerState const spawn = spawnBodyForPhase(
                 Loadout{SuitType::k_light, tutorial::weaponsForPhase(m_phase)}, 0 * ns);
             server.resetAgent(0, spawn);
             m_fresh_ego_slot = spawn.current_slot;
@@ -222,6 +265,17 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
     using tutorial::Phase;
     if (auto const advance_x = tutorial::phaseAdvanceXMm(m_phase)) {
         return ego.has_value() && xMm(*ego) >= *advance_x;
+    }
+    if (auto const checkpoint = tutorial::checkpointForPhase(m_phase)) {
+        if (!ego.has_value()) return false;
+        if (!tutorial::checkpointContains(*checkpoint, coursePointFromEgo(*ego))) return false;
+        if (m_phase == Phase::k_p_dash) return m_dashed_this_phase;
+        if (m_phase == Phase::k_p_grind) return m_wall_ridden_this_phase;
+        if (checkpoint->min_speed_mm_s > 0.0) {
+            double const speed_mm_s = magnitude(ego->velocity).numerical_value_in(mm / s);
+            return speed_mm_s >= checkpoint->min_speed_mm_s;
+        }
+        return true;
     }
     switch (m_phase) {
         case Phase::k_name:
@@ -258,6 +312,14 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         case Phase::k_gap:
         case Phase::k_room:
         case Phase::k_lessons:
+        case Phase::k_p_leave:
+        case Phase::k_p_ski:
+        case Phase::k_p_dash:
+        case Phase::k_p_grind:
+        case Phase::k_p_pipe:
+        case Phase::k_p_speed:
+        case Phase::k_p_height:
+        case Phase::k_p_exit:
         case Phase::k_done:
             return false;
     }
@@ -266,7 +328,9 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
 
 void TutorialDirector::advancePhase() {
     using tutorial::Phase;
-    if (m_phase == Phase::k_keys) {
+    m_dashed_this_phase = false;
+    m_wall_ridden_this_phase = false;
+    if (m_phase == Phase::k_p_exit) {
         m_completed = true;
         m_phase = Phase::k_done;
         queueEntryLines(m_phase);
@@ -313,6 +377,9 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
             if (vz >= 3000.0) m_jumped = true;
         }
         if (ego->skiing) ++m_ski_ticks;
+        if (m_phase == Phase::k_p_dash && ego->dash_flash_ticks > 0) m_dashed_this_phase = true;
+        if (m_phase == Phase::k_p_grind && ego->structure_supported)
+            m_wall_ridden_this_phase = true;
         if (m_phase == Phase::k_gap) {
             bool const in_valley = ego->grounded && x >= tutorial::k_valley_x_min_mm &&
                                    x <= tutorial::k_valley_x_max_mm;
@@ -352,9 +419,13 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     if (phaseComplete(ego)) advancePhase();
 
     Phase const active_zone = tutorial::zoneStartPhase(m_phase);
-    if (active_zone != m_displayed_zone_start && ego.has_value() &&
-        xMm(*ego) >= tutorial::sectionSpawnXmm(active_zone)) {
-        m_displayed_zone_start = active_zone;
+    if (active_zone != m_displayed_zone_start && ego.has_value()) {
+        tutorial::CoursePoint const zone_spawn = tutorial::sectionSpawn(active_zone);
+        double const dx = xMm(*ego) - zone_spawn.x_mm;
+        double const dy = yMm(*ego) - zone_spawn.y_mm;
+        if (std::hypot(dx, dy) <= tutorial::k_zone_arrival_radius_mm) {
+            m_displayed_zone_start = active_zone;
+        }
     }
 
     m_prev_ego = ego;
@@ -414,6 +485,14 @@ void TutorialDirector::rebuildView() {
     m_view.awaiting_keys = m_phase == Phase::k_keys;
     m_view.show_energy_bar = tutorial::energyBarVisibleForPhase(m_phase);
     m_view.show_health_bars = tutorial::healthBarsVisibleForPhase(m_phase);
+    if (auto const checkpoint = tutorial::checkpointForPhase(m_phase)) {
+        m_view.marker =
+            ui::TutorialMarker{checkpoint->center.x_mm,       checkpoint->center.y_mm,
+                               checkpoint->center.z_mm,       checkpoint->half_extents.x_mm,
+                               checkpoint->half_extents.y_mm, checkpoint->half_extents.z_mm};
+    } else {
+        m_view.marker = std::nullopt;
+    }
 }
 
 }  // namespace unbound::app
