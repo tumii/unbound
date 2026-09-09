@@ -12,4 +12,7 @@ py_test(
     ],
     legacy_create_init = False,
     main = "ter_to_source_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
 )

@@ -12,6 +12,13 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "socket_types",
     hdrs = ["socket_types.hpp"],
+    # socket_types.hpp pulls in <winsock2.h> (and thus <windows.h>) on the
+    # Windows arm; these defines propagate to every dependent so min/max stay
+    # functions rather than macros and the header does not drag in GDI etc.
+    defines = select({
+        "@platforms//os:windows": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
 )
 
@@ -19,8 +26,13 @@ cc_library(
     name = "socket",
     srcs = select({
         "@platforms//os:linux": ["socket_posix.cpp"],
+        "@platforms//os:windows": ["socket_windows.cpp"],
     }),
     hdrs = ["socket.hpp"],
+    linkopts = select({
+        "@platforms//os:windows": ["-DEFAULTLIB:ws2_32.lib"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
     deps = [":socket_types"],
 )
@@ -29,9 +41,18 @@ cc_library(
     name = "process",
     srcs = select({
         "@platforms//os:linux": ["process_posix.cpp"],
+        "@platforms//os:windows": ["process_windows.cpp"],
     }),
     hdrs = ["process.hpp"],
+    linkopts = select({
+        "@platforms//os:windows": ["-DEFAULTLIB:shell32.lib", "-DEFAULTLIB:ole32.lib"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:windows": [":windows_command_line"],
+        "//conditions:default": [],
+    }),
 )
 
 # Run-tree data resolution: portable std::filesystem on top of :process, since
@@ -50,6 +71,26 @@ cc_test(
     deps = [
         ":paths",
         ":process",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# CreateProcessW argument quoting: pure text manipulation, no Windows header,
+# no select() -- it builds and is tested on every platform so the one piece of
+# the Windows port with real logic gets covered from the Linux dev box.
+cc_library(
+    name = "windows_command_line",
+    srcs = ["windows_command_line.cpp"],
+    hdrs = ["windows_command_line.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "windows_command_line_test",
+    srcs = ["windows_command_line_test.cc"],
+    deps = [
+        ":windows_command_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

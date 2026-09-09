@@ -53,3 +53,10 @@ bazel build //src/unbound/world:map_compile
 ```
 
 The `gen_rolling_hills` generator is **deprecated** and no longer part of the map pipeline (the source was exported from it once via `map_export`).
+
+## Windows
+
+Never used a compiler before and just want to build and play `unbound` on a
+Windows PC? Follow **[WINDOWS.md](WINDOWS.md)** — one document, four scripts
+(`tools/windows/setup.ps1`, `build.ps1`, `play.ps1`, `test.ps1`), no prior
+setup assumed.
