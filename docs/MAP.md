@@ -238,7 +238,7 @@ both binaries), `launch.hpp` (child-process spawner for the panel),
 `ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge),
 `loadout_stats` (pure readout), `loadout_screen` (the ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`,
-`mouse_sensitivity`, `config_menu`, `screenshot_writer`; `hud_state` (`buildHudState`,
+`mouse_sensitivity`, `config_menu`, `binding_capture` (SDL event → binding name, shared by the settings menu and the tutorial walkthrough), `key_picker` (the walkthrough's step table and stage machine), `player_config` (name → config slug, uniquing, six-domain install), `screenshot_writer`; `hud_state` (`buildHudState`,
 the HUD builder both `main.cpp` and the scene viewer use). The tutorial lives
 in `app:tutorial`: `tutorial_channels.hpp` (the director's virtual seam and the
 main↔physics channels), `tutorial_director` (phase machine on the physics

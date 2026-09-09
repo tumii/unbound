@@ -501,6 +501,26 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **Tutorial key setup, per-player config, full-slice task zones** (landed
+  2026-09-10 `70dc5eb`, design in git history of
+  `docs/plans/PLAN-tutorial-key-setup.md`; PLAYTEST §BE). After the three
+  view steps a new `Phase::k_keys` (`k_phase_count` 21) opens the CONTROLS
+  walkthrough (`app/key_picker`, stage machine over `GameConfig` + one SDL
+  event; `app/binding_capture` is the event→binding reader it shares with the
+  settings menu; `app/shell_panels` `drawKeyPickerPanel`; `simInputLive` gains
+  `key_picker_open`). On finishing, `app/player_config::installPlayerConfig`
+  writes all six domains to `<slug>.<domain>.cfg` (`configNameFromPlayerName`
+  + `uniqueConfigName`), mints `player_uid` there and makes it active, so the
+  tutorial no longer writes `default.*.cfg`. `FieldDescriptor::hidden` hides
+  `player_uid` in both editors while `serializeDomain` still round-trips it;
+  `generatePlayerUid` is exported. Position triggers are `phaseAdvanceXMm`
+  (x-only slabs: step −150 m, bowl exit −70 m, house mid-plane −40 m, shore
+  56 m, room 86 m, lessons 110 m); the eight landmark constants are gone.
+  `maps/tutorial`: the two shore pylons are one `shore_bank` with the plate's
+  footprint (10 structures), so the valley is a closed pit ending at x 54 m.
+  KEYS.md "Tutorial" has the key list. Follow-ups in ISSUES: the uid is still
+  also minted by `loadGameConfigFromDomains` for non-tutorial launches; the
+  settings menu does not enforce key uniqueness.
 - **Tutorial course (part 1)** (landed 2026-09-05 `89c9345`; second pass
   2026-09-06 `cd01cae`; playtest-findings pass 2026-09-06 `0ed675e` + `d35a0d1`,
   design in git history of `docs/plans/PLAN-improve-first-half-of-tutorial.md`
