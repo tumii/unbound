@@ -521,6 +521,19 @@ cc_test(
     ],
 )
 
+# The event-to-binding-name half of a keybind capture: one SDL event in,
+# assign/clear/cancel/none out. Shared by config_menu's capture widget and
+# the tutorial's key_picker walkthrough.
+cc_library(
+    name = "binding_capture",
+    srcs = ["binding_capture.cpp"],
+    hdrs = ["binding_capture.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+    ],
+)
+
 # Schema-driven ImGui config menu: walks the game_config_fields.hpp
 # descriptor table into widgets, the two-slot keybind capture (fed raw SDL
 # key/mouse-button events), and per-domain load/save-as controls.
@@ -530,6 +543,7 @@ cc_library(
     hdrs = ["config_menu.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":binding_capture",
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
         "//third_party/sdl3",
