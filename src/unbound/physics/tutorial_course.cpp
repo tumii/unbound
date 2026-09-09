@@ -9,7 +9,7 @@ namespace {
 DeployableState block(double x_mm, std::int32_t hitpoints, std::int32_t shield_max) {
     DeployableState state;
     state.center = Vec3Point<ExactLength>{exactLengthFromMm(static_cast<std::int64_t>(x_mm)),
-                                          exactLengthFromMm(0), exactLengthFromMm(15000)};
+                                          exactLengthFromMm(0), exactLengthFromMm(8000)};
     state.half_extents = Vec3<ExactLength>{exactLengthFromMm(1000), exactLengthFromMm(40000),
                                            exactLengthFromMm(1000)};
     state.yaw = 0;

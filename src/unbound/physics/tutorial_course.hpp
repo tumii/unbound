@@ -62,14 +62,14 @@ inline constexpr std::size_t k_phase_count = 21;
 ///   copy of the text.
 inline constexpr std::string_view k_boss_name = "BOSS_2D";
 
-inline constexpr double k_boss_x_mm = 172000.0;
-inline constexpr double k_boss_z_mm = 14000.0;
-inline constexpr double k_valley_x_min_mm = 16000.0;
-inline constexpr double k_valley_x_max_mm = 50000.0;
+inline constexpr double k_boss_x_mm = 244000.0;
+inline constexpr double k_boss_z_mm = 7000.0;
+inline constexpr double k_valley_x_min_mm = 18000.0;
+inline constexpr double k_valley_x_max_mm = 66000.0;
 inline constexpr double k_move_left_x_mm = -195000.0;
 inline constexpr double k_move_right_x_mm = -185000.0;
-inline constexpr std::array<double, 3> k_block_x_mm = {74000.0, 78000.0, 82000.0};
-inline constexpr std::array<double, 2> k_shielded_block_x_mm = {92000.0, 96000.0};
+inline constexpr std::array<double, 3> k_block_x_mm = {82000.0, 86000.0, 90000.0};
+inline constexpr std::array<double, 2> k_shielded_block_x_mm = {98000.0, 120000.0};
 inline constexpr std::int32_t k_shielded_block_hitpoints = 60;
 inline constexpr std::int32_t k_ski_ticks_to_advance = 100;
 inline constexpr std::int32_t k_valley_stuck_ticks = 100;
@@ -82,7 +82,8 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 
 /// \brief Where the ego (re)spawns while `phase` is active (x, mm): the start of the phase's
 ///   section. k_name..k_step: -190000; k_ski, k_bowl_exit: -150000; k_building: -70000; k_gap:
-///   -40000; k_fire..k_lessons: 58000; k_boss..k_keys..k_done: 106000. y is always 0. Pure.
+///   -40000; k_fire..k_lessons: 70000 (4 m past the shore plate's west edge); k_boss..k_keys..
+///   k_done: 174000 (6 m inside the arena). y is always 0. Pure.
 [[nodiscard]] constexpr double sectionSpawnXmm(Phase phase) {
     switch (phase) {
         case Phase::k_name:
@@ -104,14 +105,14 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_disc:
         case Phase::k_grenades:
         case Phase::k_lessons:
-            return 58000.0;
+            return 70000.0;
         case Phase::k_boss:
         case Phase::k_view_3d:
         case Phase::k_view_third:
         case Phase::k_view_first:
         case Phase::k_keys:
         case Phase::k_done:
-            return 106000.0;
+            return 174000.0;
     }
     return -190000.0;
 }
@@ -124,9 +125,10 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 ///   straight past. Values, in phase order: k_step -150000 (the slope's foot), k_bowl_exit -70000
 ///   (the bowl's east lip), k_building -40000 (the house's mid-plane: the house is solid from
 ///   14.5 m to its 24 m roof over x -50000..-30000, so the roof is the only way through that x),
-///   k_gap 56000 (2 m past the shore plate's west edge at 54000, so the task ticks just after the
-///   landing rather than in mid-air over it), k_room 86000, k_lessons 110000. Every other phase
-///   returns nullopt. Pure.
+///   k_gap 68000 (2 m past the shore plate's west edge at 66000, so the task ticks just after the
+///   landing rather than in mid-air over it), k_room 94000, k_lessons 178000. Every parcours
+///   phase (k_p_leave..k_p_exit) returns nullopt -- they complete on a checkpoint instead (see
+///   checkpointForPhase). Every other phase returns nullopt. Pure.
 [[nodiscard]] constexpr std::optional<double> phaseAdvanceXMm(Phase phase) {
     switch (phase) {
         case Phase::k_step:
@@ -136,11 +138,11 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_building:
             return -40000.0;
         case Phase::k_gap:
-            return 56000.0;
+            return 68000.0;
         case Phase::k_room:
-            return 86000.0;
+            return 94000.0;
         case Phase::k_lessons:
-            return 110000.0;
+            return 178000.0;
         default:
             return std::nullopt;
     }
@@ -170,7 +172,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 /// \brief The surface height (z, mm) the ego stands on at sectionSpawnXmm(phase): the walkable
 ///   surface there, NOT the highest one (the arena and corridor sit under roofs, so
 ///   spawnSurfaceHeight would resolve to the roof top). k_name..k_bowl_exit: 20000 (plateau);
-///   k_building: 18000; k_gap: 24000 (building roof); k_fire..k_keys..k_done: 14000 (shore_plate
+///   k_building: 18000; k_gap: 24000 (building roof); k_fire..k_keys..k_done: 7000 (shore_plate
 ///   top). Pure.
 [[nodiscard]] constexpr double sectionSpawnZmm(Phase phase) {
     switch (phase) {
@@ -198,7 +200,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_view_first:
         case Phase::k_keys:
         case Phase::k_done:
-            return 14000.0;
+            return 7000.0;
     }
     return 20000.0;
 }
@@ -321,9 +323,10 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 
 /// \brief The five blocks in placement order (the plan's course table), as DeployableState
 ///   values with `id == 0` (GameServer::addDeployable mints the ids).
-/// \detail Every one has `half_extents (1000, 40000, 1000)` mm, `center.z 15000` mm, yaw 0,
-///   team 0, owner 0. Blocks 1-3 (x 74000, 78000, 82000 mm) have hitpoints 1/1 and no shield;
-///   shielded 1-2 (x 92000, 96000 mm) have hitpoints 60/60 and shield 500/500.
+/// \detail Every one has `half_extents (1000, 40000, 1000)` mm, `center.z 8000` mm (0.2 m under
+///   room1_ceiling's own bottom face), yaw 0, team 0, owner 0. Blocks 1-3 (x 82000, 86000, 90000
+///   mm) have hitpoints 1/1 and no shield; shielded 1-2 (x 98000, 120000 mm) have hitpoints 60/60
+///   and shield 500/500.
 [[nodiscard]] std::array<DeployableState, 5> courseDeployables();
 
 }  // namespace unbound::tutorial

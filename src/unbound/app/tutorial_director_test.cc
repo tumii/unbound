@@ -208,10 +208,10 @@ void advanceToGapPhase(Harness& h) {
 
 // -- Zone-scoped checklist + proceed hint (PLAN-tutorial-playtest-findings finding 2) -----------
 
-// Crossing phaseAdvanceXMm(k_gap) (56000, well short of the fire zone's own sectionSpawnXmm
-// 58000) completes k_gap (a single-phase zone) but must NOT switch the checklist to k_fire's
+// Crossing phaseAdvanceXMm(k_gap) (68000, well short of the fire zone's own sectionSpawnXmm
+// 70000) completes k_gap (a single-phase zone) but must NOT switch the checklist to k_fire's
 // zone yet: the view keeps showing k_gap's own zone, done, with the proceed hint, until the
-// ego's x actually reaches 58000. (k_building's own trigger, -40000, now coincides with k_gap's
+// ego's x actually reaches 70000. (k_building's own trigger, -40000, now coincides with k_gap's
 // own sectionSpawnXmm, so that pair no longer has a lag window to demonstrate this with -- see
 // PLAN-tutorial-key-setup's phaseAdvanceXMm.)
 TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoReachesTheNextZonesSpawnX) {
@@ -331,7 +331,7 @@ TEST(TutorialDirectorTest, FirstBeforeTickPlacesFiveDeployablesInCourseDeployabl
     h.tick();
     std::span<std::uint64_t const> const ids = h.director.deployableIds();
     ASSERT_EQ(ids.size(), 5u);
-    std::array<double, 5> const expected_x = {74000.0, 78000.0, 82000.0, 92000.0, 96000.0};
+    std::array<double, 5> const expected_x = {82000.0, 86000.0, 90000.0, 98000.0, 120000.0};
     for (std::size_t i = 0; i < ids.size(); ++i) {
         DeployableState const* found = nullptr;
         for (DeployableState const& d : h.server.state().deployables) {
@@ -571,7 +571,7 @@ TEST(TutorialDirectorTest, DeathDuringKGapRespawnsAtTheBuildingRoofsSectionHeigh
     EXPECT_NEAR(zMm(*h.ego()), 24000.0 + k_spawn_height_above_ground_mm, 5.0);
 }
 
-// -- k_gap completion: a FULL SLICE at phaseAdvanceXMm(k_gap) (56000), bounded only in x --------
+// -- k_gap completion: a FULL SLICE at phaseAdvanceXMm(k_gap) (68000), bounded only in x --------
 
 // Short of the trigger -- the valley floor, or airborne 1 mm short of it -- must NOT complete
 // k_gap; reaching or passing it, even airborne (never landing), does (PLAN-tutorial-key-setup:
@@ -623,10 +623,10 @@ TEST(TutorialDirectorTest, GapCompletesOnTheShoreToo) {
     advanceToGapPhase(h);
 
     h.server.resetAgent(k_ego_agent_id,
-                        groundedEgoOnTheHighestSurfaceAt(65000.0, h.director.phase()));
+                        groundedEgoOnTheHighestSurfaceAt(70000.0, h.director.phase()));
     h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_fire)
-        << "the shore (x 65000) must complete k_gap";
+        << "the shore (x 70000) must complete k_gap";
 }
 
 // -- k_shielded's own completion is phase-aware (PLAN-improve-first-half-of-tutorial finding
@@ -840,7 +840,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // Note: the checklist itself still lags on k_gap's own (finished) zone here -- the ego's x
     // (still ~phaseAdvanceXMm(k_gap) + 1000, well short of the fire zone's own 58000) has not yet
     // crossed into the fire zone, even though the active phase already has. The very first
-    // teleport in the loop below (to a block x, all > 58000) is what catches the display up.
+    // teleport in the loop below (to a block x, all > 70000) is what catches the display up.
 
     // k_blocks: destroy the three 1-hp blocks with the (granted) ball launcher, one at a time,
     // repositioning close before each shot (real projectile flight and impact).
@@ -892,14 +892,14 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // cooldown, semi-auto) aimed at its own centre.
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1500.0, h.director.phase()));
+        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1100.0, h.director.phase()));
     for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_shielded; ++t) {
         PlayerInputState in;
         in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
         in.fire_pressed = (t % 20 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
-            exactLengthFromMm(15000)};
+            exactLengthFromMm(8000)};
         h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_disc) << "the pistol shot never landed a hit";
@@ -915,16 +915,16 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
 
     // k_disc: destroy the first (already-hit) shielded block with the disc launcher S (small
     // slot, 667 ms cooldown, semi-auto). Aimed at the block's own centre (its z-span is
-    // 14..16 m) rather than the ego's own floor-level z, same rationale the old chaingun test
+    // 7..9 m) rather than the ego's own floor-level z, same rationale the old chaingun test
     // used: a level shot exactly at floor height can graze the shore plate's own top face over
-    // the 1.5 m gap and self-collide with the environment before it ever reaches the block.
+    // the gap and self-collide with the environment before it ever reaches the block.
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_disc; ++t) {
         PlayerInputState in;
         in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
-            exactLengthFromMm(15000)};
+            exactLengthFromMm(8000)};
         h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grenades)
@@ -935,14 +935,14 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // k_grenades: destroy the second shielded block, same disc-launcher pattern, repositioned.
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1500.0, h.director.phase()));
+        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1100.0, h.director.phase()));
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_grenades; ++t) {
         PlayerInputState in;
         in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[1])), 0 * mm,
-            exactLengthFromMm(15000)};
+            exactLengthFromMm(8000)};
         h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_lessons)
@@ -965,7 +965,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     h.tick();
     EXPECT_TRUE(h.director.view().hide_melee) << "melee row still hidden during k_boss";
 
-    // Death mid-k_boss respawns on the shore platform's own floor (14000 mm), NOT the arena roof
+    // Death mid-k_boss respawns on the shore platform's own floor (7000 mm), NOT the arena roof
     // spawnSurfaceHeight would resolve to there (the arena sits under a roof) -- exactly the bug
     // sectionSpawnZmm/makeSpawnStateOnSurface exist to avoid.
     ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
@@ -973,7 +973,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
     h.tick();
     ASSERT_TRUE(h.ego().has_value()) << "never respawned";
-    EXPECT_NEAR(zMm(*h.ego()), 14000.0 + k_spawn_height_above_ground_mm, 5.0)
+    EXPECT_NEAR(zMm(*h.ego()), 7000.0 + k_spawn_height_above_ground_mm, 5.0)
         << "k_boss respawn must land on the shore floor, not the arena roof";
 
     ASSERT_TRUE(h.server.killAgent(tutorial::k_boss_agent_id));

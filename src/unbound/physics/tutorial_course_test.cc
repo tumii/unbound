@@ -47,14 +47,14 @@ TEST(SectionSpawnXmmTest, GapIsItsOwnSection) {
 TEST(SectionSpawnXmmTest, FireThroughLessonsShareTheFarShore) {
     for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded,
                           Phase::k_disc, Phase::k_grenades, Phase::k_lessons}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 58000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 70000.0) << static_cast<int>(p);
     }
 }
 
 TEST(SectionSpawnXmmTest, BossThroughDoneShareTheArena) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
                           Phase::k_keys, Phase::k_done}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 106000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 174000.0) << static_cast<int>(p);
     }
 }
 
@@ -116,7 +116,7 @@ TEST(SectionSpawnZmmTest, FireThroughDoneShareTheShorePlatformTop) {
          {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc,
           Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
           Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 14000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 7000.0) << static_cast<int>(p);
     }
 }
 
@@ -256,12 +256,12 @@ TEST(AgentIdTest, TutorAgentIdIsAboveTheBossAgentId) {
     EXPECT_GT(k_boss_agent_id, 0u);
 }
 
-// phaseAdvanceXMm(k_room)'s own doc: "between the ball-launcher blocks (up to 83000) and the
-// shielded blocks (from 91000)".
+// phaseAdvanceXMm(k_room)'s own doc: between the ball-launcher blocks' own near face (91000) and
+// the shielded blocks' own near face (97000).
 TEST(PhaseAdvanceXMmTest, KRoomLiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
     ASSERT_TRUE(phaseAdvanceXMm(Phase::k_room).has_value());
-    EXPECT_GT(*phaseAdvanceXMm(Phase::k_room), 83000.0);
-    EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 91000.0);
+    EXPECT_GT(*phaseAdvanceXMm(Phase::k_room), 91000.0);
+    EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 97000.0);
 }
 
 // The plan's own test contract: "one case per phase (21 phases, 7 classes: the six with a value,
@@ -308,13 +308,13 @@ TEST(PhaseAdvanceXMmTest, TheSixValuesIncreaseMonotonicallyInPhaseOrder) {
 
 TEST(CourseDeployablesTest, FiveInPlacementOrderWithIdZeroAndTheTablesValues) {
     std::array<DeployableState, 5> const d = courseDeployables();
-    std::array<double, 5> const expected_x_mm = {74000.0, 78000.0, 82000.0, 92000.0, 96000.0};
+    std::array<double, 5> const expected_x_mm = {82000.0, 86000.0, 90000.0, 98000.0, 120000.0};
     for (std::size_t i = 0; i < d.size(); ++i) {
         EXPECT_EQ(d[i].id, 0u) << i;
         EXPECT_EQ(d[i].yaw, 0u) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.x)), expected_x_mm[i], 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.y)), 0.0, 1.0) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.z)), 15000.0, 1.0) << i;
+        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.z)), 8000.0, 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.x)), 1000.0, 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.y)), 40000.0, 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.z)), 1000.0, 1.0) << i;
@@ -360,15 +360,15 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step<LightSuit>(s, input, tutorialMap(), LightSuit{});
 }
 
-// (a) A ski-only run from the house roof, 2 m before the terrain ramp (x -32 m, z 24.1 m) reaches
-// the kicker's lip (x >= 14 m), and at least once lands grounded below the shore/ledge height
-// (x >= 16 m, z < 13 m -- the open valley floor, now well past 50 m deep, is what actually
-// catches an unpowered launch), and never reaches x >= 56 000 -- phaseAdvanceXMm(k_gap), the
-// k_gap task's own completion trigger -- because skiing alone cannot clear the gap: the shore
-// bank's own west face (x = 54 000, PLAN-tutorial-key-setup) is what now stops an unpowered
-// launch, rather than it settling on open valley floor further east. (The run keeps bouncing
-// rather than coming to rest, so this checks the invariant over the whole run rather than the
-// state at one arbitrary cutoff tick.)
+// (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
+// z 24.1 m) reaches the kicker's lip (x >= 16 m), and at least once lands grounded below the
+// shore/ledge height (x >= 18 m, z < 6 m -- the open valley floor, more than 50 m deep, is what
+// actually catches an unpowered launch), and never reaches x >= 68 000 --
+// phaseAdvanceXMm(k_gap), the k_gap task's own completion trigger -- because skiing alone cannot
+// clear the (now 50 m) gap: the shore bank's own west face (x = 66 000) is what now stops an
+// unpowered launch, rather than it settling on open valley floor further east. (The run keeps
+// bouncing rather than coming to rest, so this checks the invariant over the whole run rather
+// than the state at one arbitrary cutoff tick.)
 TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
@@ -378,20 +378,20 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap)
         input.move_right = true;
         input.ski_held = true;
         state = stepEgo(state, input);
-        if (xMm(state) >= 14000.0) reached_lip = true;
-        if (state.grounded && xMm(state) >= 16000.0 && zMm(state) < 13000.0) {
+        if (xMm(state) >= 16000.0) reached_lip = true;
+        if (state.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
             landed_in_valley = true;
         }
-        ASSERT_LT(xMm(state), 56000.0)
-            << "ski-only run reached phaseAdvanceXMm(k_gap) (x >= 56000) at tick " << t
+        ASSERT_LT(xMm(state), 68000.0)
+            << "ski-only run reached phaseAdvanceXMm(k_gap) (x >= 68000) at tick " << t
             << ", x=" << xMm(state);
     }
-    EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 14 m)";
+    EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 16 m)";
     EXPECT_TRUE(landed_in_valley) << "never grounded below the shore/ledge height in the valley";
 }
 
 // (b) Ski down the ramp, take the kicker, hold jet from x >= 6 m on: grounded on the ledge or the
-// shore (x in [46 m, 66 m), z >= 13 m) within 15 s (1500 ticks).
+// shore (x in [58 m, 168 m), z >= 6 m) within 15 s (1500 ticks).
 TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeconds) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool landed_far_side = false;
@@ -404,8 +404,8 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
             input.thrust_z = 1;
         }
         state = stepEgo(state, input);
-        if (state.grounded && xMm(state) >= 46000.0 && xMm(state) < 66000.0 &&
-            zMm(state) >= 13000.0) {
+        if (state.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
+            zMm(state) >= 6000.0) {
             landed_far_side = true;
         }
     }
@@ -415,12 +415,10 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
 }
 
 // (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
-// surface there) never gets anywhere near the ledge's 10 m underside: the ground-effect-boosted
+// surface there) never gets anywhere near the ledge's 3 m underside: the ground-effect-boosted
 // straight-up peak (jetGroundEffectGain, physics/jet_ground_effect.hpp, gives up to 2x thrust
-// within 3 m of a surface) rises about the same ~32 m regardless of the valley floor's own
-// (now much lower, -46 m) absolute height, landing well under this 9 m ceiling with room to
-// spare -- the wall pylons alone (56 m from the valley floor to the ledge) are what stop the
-// straight-up jet now.
+// within 3 m of a surface) rises well under this ceiling with room to spare -- the shore bank
+// alone (more than 50 m from the valley floor to the ledge) is what stops the straight-up jet.
 TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUnderside) {
     double const start_z_mm =
         layerSurfaceAt(tutorialMap(), 0, 30000.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm) +
@@ -434,15 +432,15 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUndersi
         state = stepEgo(state, input);
         max_z_mm = std::max(max_z_mm, zMm(state));
     }
-    EXPECT_LT(max_z_mm, 9000.0)
+    EXPECT_LT(max_z_mm, 2000.0)
         << "jetting continuously from the valley floor came within reach of the ledge's "
-        << "10 m underside (max z=" << max_z_mm << " mm)";
+        << "3 m underside (max z=" << max_z_mm << " mm)";
 }
 
 // (d) With the five course deployables in the world, walking right along the shore from x 60 m
-// never passes the first (1-hp) block's near face at x 73 m, and stays well under the corridor
-// roof (bottom z 16.2 m over x 68..100 m, the room between the block groups); with the three
-// 1-hp blocks removed, the same walk never passes the first shielded block's near face at x 91 m.
+// never passes the first (1-hp) block's near face at x 81 m, and stays well under room 1's own
+// ceiling (bottom z 9.2 m over x 78..106 m, the room the block groups sit in); with the three
+// 1-hp blocks removed, the same walk never passes the first shielded block's near face at x 97 m.
 std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> chosen) {
     std::uint64_t next_id = 1;
     for (DeployableState& d : chosen) d.id = next_id++;
@@ -452,7 +450,7 @@ std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> cho
 TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorridorRoof) {
     std::array<DeployableState, 5> const course = courseDeployables();
     WorldState world;
-    world.agents = {makeEgo(60000.0, 14000.0)};
+    world.agents = {makeEgo(60000.0, 7000.0)};
     world.deployables = deployablesWithIds({course.begin(), course.end()});
 
     for (int t = 0; t < 500; ++t) {
@@ -463,10 +461,10 @@ TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorr
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
         double const x_mm = xMm(world.agents[0]);
-        EXPECT_LE(x_mm, 73000.0) << "walked past the first block's near face at tick " << t;
-        if (x_mm >= 68000.0 && x_mm <= 100000.0) {
-            EXPECT_LE(zMm(world.agents[0]), 16200.0)
-                << "rose above the corridor roof height at tick " << t;
+        EXPECT_LE(x_mm, 81000.0) << "walked past the first block's near face at tick " << t;
+        if (x_mm >= 78000.0 && x_mm <= 106000.0) {
+            EXPECT_LE(zMm(world.agents[0]), 9200.0)
+                << "rose above room 1's own ceiling at tick " << t;
         }
     }
 }
@@ -475,7 +473,7 @@ TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirs
     std::array<DeployableState, 5> const course = courseDeployables();
     std::vector<DeployableState> only_shielded(course.begin() + 3, course.end());
     WorldState world;
-    world.agents = {makeEgo(60000.0, 14000.0)};
+    world.agents = {makeEgo(60000.0, 7000.0)};
     world.deployables = deployablesWithIds(only_shielded);
 
     for (int t = 0; t < 500; ++t) {
@@ -485,7 +483,7 @@ TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirs
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
-        EXPECT_LE(xMm(world.agents[0]), 91000.0)
+        EXPECT_LE(xMm(world.agents[0]), 97000.0)
             << "walked past the first shielded block's near face at tick " << t;
     }
 }
