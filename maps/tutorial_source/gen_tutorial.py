@@ -141,8 +141,99 @@ def profile2d_z_m(x_m, y_m):
     return base + w * full + (1.0 - w) * reduced
 
 
+# The half-circle parcours track: centre and radius of the arc the course follows from the
+# arena's own north side back to the player's very first spawn.
+TRACK_CENTER_M = (30.0, 0.0)
+TRACK_RADIUS_M = 220.0
+
+# (theta degrees, z metres) knots for the track's own height around the arc; linear between
+# consecutive pairs. 0 deg is the arena's own exit apron (the base plate's 7 m top, so the join is
+# flush); 180 deg is the starting plateau's own height (20 m), so the track closes onto the very
+# first spawn.
+TRACK_KNOTS = [
+    (0.0, 7.0),
+    (20.0, 7.0),
+    (32.0, -2.0),
+    (55.0, -2.0),
+    (85.0, -6.0),
+    (110.0, -10.0),
+    (135.0, -14.0),
+    (162.0, 4.0),
+    (180.0, 20.0),
+]
+
+# The exit apron's own world point (just north of the arena, where the parcours begins) and the
+# radius the terrain there stays flat (7 m, the arena plate's own top) before fading up into the
+# track's undulation.
+EXIT_APRON_X_M = 250.0
+EXIT_APRON_Y_M = 62.0
+EXIT_APRON_FLAT_RADIUS_M = 20.0
+EXIT_APRON_BLEND_WIDTH_M = 15.0
+
+# bowlRise's own corridor half-width and cap, metres -- see bowlRise() below.
+TRACK_CORRIDOR_HALF_WIDTH_M = 40.0
+TRACK_SHOULDER_SLOPE = 0.2
+TRACK_SHOULDER_CAP_M = 40.0
+
+# The 2D/track terrain blend's own half-width around |y| = 40 m (the base's own y extent) --
+# see terrain_z_m() below.
+TERRAIN_BLEND_HALF_WIDTH_M = 20.0
+
+
+def trackTheta_deg(x_m, y_m):
+    """atan2(y, x - TRACK_CENTER_M[0]) in degrees, clamped to [0, 180] -- the half-circle arc's
+    own angular coordinate. South of the arc (y < 0) clamps to 0."""
+    theta = math.degrees(math.atan2(y_m - TRACK_CENTER_M[1], x_m - TRACK_CENTER_M[0]))
+    return max(0.0, min(180.0, theta))
+
+
+def trackRadius_m(x_m, y_m):
+    return math.hypot(x_m - TRACK_CENTER_M[0], y_m - TRACK_CENTER_M[1])
+
+
+def trackKnot_z_m(theta_deg):
+    if theta_deg <= TRACK_KNOTS[0][0]:
+        return TRACK_KNOTS[0][1]
+    if theta_deg >= TRACK_KNOTS[-1][0]:
+        return TRACK_KNOTS[-1][1]
+    for (t0, z0), (t1, z1) in zip(TRACK_KNOTS, TRACK_KNOTS[1:]):
+        if t0 <= theta_deg <= t1:
+            t = (theta_deg - t0) / (t1 - t0)
+            return z0 + t * (z1 - z0)
+    return TRACK_KNOTS[-1][1]
+
+
+def bowlRise_m(r_m):
+    """0 inside the 80 m wide corridor (|r - TRACK_RADIUS_M| <= TRACK_CORRIDOR_HALF_WIDTH_M),
+    rising TRACK_SHOULDER_SLOPE metres per metre beyond it (capped) on both sides -- the shoulders
+    that keep a player from cutting the circle or wandering off the map."""
+    d_m = abs(r_m - TRACK_RADIUS_M) - TRACK_CORRIDOR_HALF_WIDTH_M
+    if d_m <= 0.0:
+        return 0.0
+    return min(TRACK_SHOULDER_CAP_M, TRACK_SHOULDER_SLOPE * d_m)
+
+
+def exitApronWeight(x_m, y_m):
+    """0 within EXIT_APRON_FLAT_RADIUS_M of the exit apron point, smoothstepping to 1 over the
+    next EXIT_APRON_BLEND_WIDTH_M -- so the ground at the arena plate's own north edge stays flat
+    (the track knot there is already 7 m, the plate's own top) and joins it without a step."""
+    dist_m = math.hypot(x_m - EXIT_APRON_X_M, y_m - EXIT_APRON_Y_M)
+    return smoothstep_01((dist_m - EXIT_APRON_FLAT_RADIUS_M) / EXIT_APRON_BLEND_WIDTH_M)
+
+
+def track_z_m(x_m, y_m):
+    theta_deg = trackTheta_deg(x_m, y_m)
+    r_m = trackRadius_m(x_m, y_m)
+    weight = exitApronWeight(x_m, y_m)
+    full = undulation_m(x_m, y_m, FULL_AMPLITUDE_M, FULL_WAVELENGTH_X_M, FULL_WAVELENGTH_Y_M)
+    return trackKnot_z_m(theta_deg) + bowlRise_m(r_m) + weight * full
+
+
 def terrain_z_m(x_m, y_m):
-    return profile2d_z_m(x_m, y_m)
+    """The baked terrain: the 2D course's own profile at |y| <= 40 m, the half-circle parcours
+    track at |y| >= 60 m, smoothstepped between -- see the plan's own Design section 3."""
+    w = smoothstep_01((abs(y_m) - TRACK_CORRIDOR_HALF_WIDTH_M) / TERRAIN_BLEND_HALF_WIDTH_M)
+    return (1.0 - w) * profile2d_z_m(x_m, y_m) + w * track_z_m(x_m, y_m)
 
 
 def world_x_mm(ix):
@@ -183,13 +274,95 @@ def box(center_mm, half_mm, yaw_deg=0.0):
     return d
 
 
-def boxFromTopBottomZ(cx_mm, cy_mm, half_x_mm, half_y_mm, top_z_mm, bottom_z_mm):
+def boxFromTopBottomZ(cx_mm, cy_mm, half_x_mm, half_y_mm, top_z_mm, bottom_z_mm, yaw_deg=0.0):
     """A box() whose top/bottom FACES (not centre/half) are given directly -- used for the
     terrain-seated structures below, where the bottom is chosen relative to the local terrain
     knot and the top is a fixed gameplay height (roof/curb) that must not move."""
     half_z_mm = (top_z_mm - bottom_z_mm) / 2.0
     center_z_mm = (top_z_mm + bottom_z_mm) / 2.0
-    return box((cx_mm, cy_mm, center_z_mm), (half_x_mm, half_y_mm, half_z_mm))
+    return box((cx_mm, cy_mm, center_z_mm), (half_x_mm, half_y_mm, half_z_mm), yaw_deg)
+
+
+def arc(center_mm, radius_mm, length_mm, sweep_deg, yaw_deg=0.0, thickness_mm=None, edge=None):
+    d = {
+        "kind": "arc",
+        "center_mm": list(center_mm),
+        "radius_mm": radius_mm,
+        "length_mm": length_mm,
+        "sweep_deg": sweep_deg,
+    }
+    if yaw_deg != 0.0:
+        d["yaw_deg"] = yaw_deg
+    if thickness_mm is not None:
+        d["thickness_mm"] = thickness_mm
+    if edge is not None:
+        d["edge"] = edge
+    return d
+
+
+def trackPoint_m(theta_deg):
+    """P(theta) = (30 + 220 cos theta, 220 sin theta) metres -- the arc's own placement curve for
+    the parcours structures; tangent yaw is theta + 90 degrees."""
+    theta_rad = math.radians(theta_deg)
+    return (
+        TRACK_CENTER_M[0] + TRACK_RADIUS_M * math.cos(theta_rad),
+        TRACK_CENTER_M[1] + TRACK_RADIUS_M * math.sin(theta_rad),
+    )
+
+
+def parcoursStructures():
+    """The dash wall, the five grind-wall segments and the four half-pipe segments -- every one
+    seated TERRAIN_SEAT_MARGIN_M below the local (blended) terrain at its own centre, placed from
+    the arc via trackPoint_m/theta + 90 degrees yaw."""
+    TERRAIN_SEAT_MARGIN_M = 3.5
+    structures = []
+
+    dash_theta_deg = 55.0
+    dash_x_m, dash_y_m = trackPoint_m(dash_theta_deg)
+    dash_ground_m = terrain_z_m(dash_x_m, dash_y_m)
+    structures.append(
+        boxFromTopBottomZ(
+            dash_x_m * 1000.0,
+            dash_y_m * 1000.0,
+            30000.0,
+            2000.0,
+            (dash_ground_m + 7.0) * 1000.0,
+            (dash_ground_m - TERRAIN_SEAT_MARGIN_M) * 1000.0,
+            dash_theta_deg + 90.0,
+        )
+    )
+
+    for grind_theta_deg in (62.0, 68.0, 74.0, 80.0, 86.0):
+        gx_m, gy_m = trackPoint_m(grind_theta_deg)
+        ground_m = terrain_z_m(gx_m, gy_m)
+        structures.append(
+            boxFromTopBottomZ(
+                gx_m * 1000.0,
+                gy_m * 1000.0,
+                20000.0,
+                1000.0,
+                (ground_m + 14.0) * 1000.0,
+                (ground_m - TERRAIN_SEAT_MARGIN_M) * 1000.0,
+                grind_theta_deg + 90.0,
+            )
+        )
+
+    for pipe_theta_deg in (90.0, 96.0, 102.0, 108.0):
+        px_m, py_m = trackPoint_m(pipe_theta_deg)
+        ground_m = terrain_z_m(px_m, py_m)
+        structures.append(
+            arc(
+                (px_m * 1000.0, py_m * 1000.0, ground_m * 1000.0 + 8000.0),
+                8000.0,
+                40000.0,
+                180.0,
+                yaw_deg=pipe_theta_deg + 90.0,
+                thickness_mm=500.0,
+                edge="rounded",
+            )
+        )
+
+    return structures
 
 
 def main():
@@ -260,6 +433,7 @@ def main():
         box((210000, 0, 28000), (42000, 40000, 1000)),  # arena_roof
         box((254000, 0, 17000), (2000, 40000, 10000)),  # arena_wall
     ]
+    structures += parcoursStructures()
 
     manifest = {
         "name": "tutorial",
