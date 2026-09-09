@@ -249,11 +249,12 @@ TEST(AgentIdTest, TutorAgentIdIsAboveTheBossAgentId) {
     EXPECT_GT(k_boss_agent_id, 0u);
 }
 
-// k_room_entry_x_mm's own doc: "between the ball-launcher blocks (up to 83000) and the shielded
-// blocks (from 91000)".
-TEST(RoomEntryXMmTest, LiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
-    EXPECT_GT(k_room_entry_x_mm, 83000.0);
-    EXPECT_LT(k_room_entry_x_mm, 91000.0);
+// phaseAdvanceXMm(k_room)'s own doc: "between the ball-launcher blocks (up to 83000) and the
+// shielded blocks (from 91000)".
+TEST(PhaseAdvanceXMmTest, KRoomLiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
+    ASSERT_TRUE(phaseAdvanceXMm(Phase::k_room).has_value());
+    EXPECT_GT(*phaseAdvanceXMm(Phase::k_room), 83000.0);
+    EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 91000.0);
 }
 
 // -- courseDeployables: count/order/ids-zero/values -------------------------------------------
