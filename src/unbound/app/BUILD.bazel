@@ -534,6 +534,18 @@ cc_library(
     ],
 )
 
+# The player's display name -> saved-config name/uniquing/six-domain install, the tutorial's
+# identity write.
+cc_library(
+    name = "player_config",
+    srcs = ["player_config.cpp"],
+    hdrs = ["player_config.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+    ],
+)
+
 # Schema-driven ImGui config menu: walks the game_config_fields.hpp
 # descriptor table into widgets, the two-slot keybind capture (fed raw SDL
 # key/mouse-button events), and per-domain load/save-as controls.
