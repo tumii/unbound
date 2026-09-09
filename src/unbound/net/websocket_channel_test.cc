@@ -97,6 +97,7 @@ TEST(WebSocketChannelTest, JunkHttpIsDroppedAndServiceContinues) {
     }
 
     // A plain HTTP request (no WebSocket upgrade): the server must drop it.
+    platform::initSockets();
     platform::SocketHandle const junk_fd = ::socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(platform::isValidSocket(junk_fd));
     sockaddr_in addr{};
@@ -169,6 +170,7 @@ TEST(WebSocketChannelTest, StalledHandshakeIsDroppedAfterTheDeadline) {
     }
 
     // A raw TCP connect that never sends the upgrade request at all.
+    platform::initSockets();
     platform::SocketHandle const stalled_fd = ::socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_TRUE(platform::isValidSocket(stalled_fd));
     sockaddr_in addr{};
@@ -211,6 +213,7 @@ TEST(WebSocketChannelTest, DeadlineFreesSlotsExhaustedByStalledConnections) {
         GTEST_SKIP() << "no loopback TCP here: " << e.what();
     }
 
+    platform::initSockets();
     std::vector<platform::SocketHandle> stalled_fds;
     for (std::size_t i = 0; i < WebSocketChannel::k_max_peers; ++i) {
         platform::SocketHandle const fd = ::socket(AF_INET, SOCK_STREAM, 0);
