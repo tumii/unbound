@@ -157,8 +157,9 @@ void UdpChannel::sendToAddress(std::uint32_t addr, std::uint16_t port,
     dest.sin_port = port;
     // Best-effort, exactly like the wire: a failed send is silently dropped,
     // indistinguishable from a datagram lost in flight.
-    auto const sent = ::sendto(m_fd, bytes.data(), bytes.size(), 0,
-                               reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
+    auto const sent =
+        ::sendto(m_fd, platform::sendBuffer(bytes.data()), platform::bufferLen(bytes.size()), 0,
+                 reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
     if (sent > 0)
         m_bytes_sent.fetch_add(static_cast<std::uint64_t>(sent), std::memory_order_relaxed);
 }
@@ -193,8 +194,9 @@ std::vector<Datagram> UdpChannel::receive() {
     for (;;) {
         sockaddr_in src{};
         platform::SocketLen src_len = sizeof(src);
-        platform::SocketSSize const n = ::recvfrom(m_fd, buf.data(), buf.size(), 0,
-                                                   reinterpret_cast<sockaddr*>(&src), &src_len);
+        platform::SocketSSize const n =
+            ::recvfrom(m_fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
+                       reinterpret_cast<sockaddr*>(&src), &src_len);
         if (n < 0) {
             // EINTR is a retry; anything else -- nothing more queued, or a real
             // error -- ends this drain pass.
@@ -237,8 +239,9 @@ std::vector<Datagram> UdpChannel::receive() {
                 auto const it = m_query_responders.find(std::to_integer<std::uint8_t>(buf[0]));
                 if (it != m_query_responders.end()) {
                     std::vector<std::byte> const reply = it->second();
-                    ::sendto(m_fd, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr*>(&src),
-                             src_len);
+                    ::sendto(m_fd, platform::sendBuffer(reply.data()),
+                             platform::bufferLen(reply.size()), 0,
+                             reinterpret_cast<sockaddr*>(&src), src_len);
                     continue;
                 }
             }
@@ -268,7 +271,8 @@ std::vector<Datagram> UdpChannel::receive() {
                     challenge.reserve(1 + k_token_bytes);
                     challenge.push_back(k_token_challenge_tag);
                     putTokenLE(challenge, expected);
-                    ::sendto(m_fd, challenge.data(), challenge.size(), 0,
+                    ::sendto(m_fd, platform::sendBuffer(challenge.data()),
+                             platform::bufferLen(challenge.size()), 0,
                              reinterpret_cast<sockaddr*>(&src), src_len);
                     continue;
                 }

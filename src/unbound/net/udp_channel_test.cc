@@ -1,10 +1,5 @@
 #include "src/unbound/net/udp_channel.hpp"
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +10,8 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_types.hpp"
 
 namespace unbound {
 namespace {
@@ -180,12 +177,13 @@ TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
         GTEST_SKIP() << "no loopback UDP available here: " << e.what();
     }
 
-    int const fd_a = ::socket(AF_INET, SOCK_DGRAM, 0);
-    int const fd_b = ::socket(AF_INET, SOCK_DGRAM, 0);
-    ASSERT_GE(fd_a, 0);
-    ASSERT_GE(fd_b, 0);
-    timeval const rcv_timeout{0, 200 * 1000};  // 200ms: this test pumps by hand, unbuffered
-    ::setsockopt(fd_a, SOL_SOCKET, SO_RCVTIMEO, &rcv_timeout, sizeof(rcv_timeout));
+    platform::initSockets();
+    platform::SocketHandle const fd_a = ::socket(AF_INET, SOCK_DGRAM, 0);
+    platform::SocketHandle const fd_b = ::socket(AF_INET, SOCK_DGRAM, 0);
+    ASSERT_TRUE(platform::isValidSocket(fd_a));
+    ASSERT_TRUE(platform::isValidSocket(fd_b));
+    // 200ms: this test pumps by hand, unbuffered.
+    ASSERT_TRUE(platform::setReceiveTimeout(fd_a, std::chrono::milliseconds{200}));
 
     sockaddr_in server_addr{};
     server_addr.sin_family = AF_INET;
@@ -195,9 +193,9 @@ TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
     // A sends a bare Hello and reads the server's out-of-band challenge --
     // the token minted specifically for A's own (address, port).
     std::byte const hello[1] = {std::byte{1}};
-    ASSERT_GT(
-        ::sendto(fd_a, hello, 1, 0, reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
-        0);
+    ASSERT_GT(::sendto(fd_a, platform::sendBuffer(hello), platform::bufferLen(1), 0,
+                       reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+              0);
     // An untokened Hello is never admitted, so receive() reports nothing --
     // just pump the server long enough to have processed and answered it.
     for (int i = 0; i < 50; ++i) {
@@ -206,9 +204,10 @@ TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
     }
     std::byte challenge[16];
     sockaddr_in from{};
-    socklen_t from_len = sizeof(from);
-    auto const n = ::recvfrom(fd_a, challenge, sizeof(challenge), 0,
-                              reinterpret_cast<sockaddr*>(&from), &from_len);
+    platform::SocketLen from_len = sizeof(from);
+    platform::SocketSSize const n =
+        ::recvfrom(fd_a, platform::recvBuffer(challenge), platform::bufferLen(sizeof(challenge)), 0,
+                   reinterpret_cast<sockaddr*>(&from), &from_len);
     ASSERT_EQ(n, 9) << "no 9-byte token challenge arrived for A";
     EXPECT_EQ(challenge[0], std::byte{0}) << "unexpected challenge tag";
 
@@ -216,9 +215,10 @@ TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
     // A was given. Must not be admitted.
     std::vector<std::byte> forged{std::byte{1}};
     forged.insert(forged.end(), challenge + 1, challenge + 9);
-    ASSERT_GT(::sendto(fd_b, forged.data(), forged.size(), 0,
-                       reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
-              0);
+    ASSERT_GT(
+        ::sendto(fd_b, platform::sendBuffer(forged.data()), platform::bufferLen(forged.size()), 0,
+                 reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+        0);
     bool admitted_b = false;
     for (int i = 0; i < 200; ++i) {
         (void)server->receive();
@@ -230,9 +230,10 @@ TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
 
     // Sanity: A presenting its OWN token, from A's OWN address, IS admitted --
     // this isn't a token that never works, just one bound to its owner.
-    ASSERT_GT(::sendto(fd_a, forged.data(), forged.size(), 0,
-                       reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
-              0);
+    ASSERT_GT(
+        ::sendto(fd_a, platform::sendBuffer(forged.data()), platform::bufferLen(forged.size()), 0,
+                 reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+        0);
     bool admitted_a = false;
     for (int i = 0; i < 200 && !admitted_a; ++i) {
         (void)server->receive();
@@ -242,8 +243,8 @@ TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
     EXPECT_TRUE(admitted_a) << "A's own token, from A's own address, was wrongly rejected";
     EXPECT_EQ(server->peerCount(), 1U);
 
-    ::close(fd_a);
-    ::close(fd_b);
+    platform::closeSocket(fd_a);
+    platform::closeSocket(fd_b);
 }
 
 }  // namespace

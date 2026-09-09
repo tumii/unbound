@@ -1,10 +1,5 @@
 #include "src/unbound/serve/config_server.hpp"
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -20,6 +15,8 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_types.hpp"
 
 // The browser config panel, driven by a raw HTTP client: GET the config text,
 // POST an edit (typos reported, file written), POST /start ends serving --
@@ -51,14 +48,15 @@ bool const k_g_loadout_test_choices_installed = [] {
 // One request against 127.0.0.1:port; returns the full response (or nullopt).
 std::optional<std::string> httpRequest(std::uint16_t port, std::string const& method,
                                        std::string const& target, std::string const& body = {}) {
-    int const fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return std::nullopt;
+    platform::initSockets();
+    platform::SocketHandle const fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (!platform::isValidSocket(fd)) return std::nullopt;
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
     ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
     if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
-        ::close(fd);
+        platform::closeSocket(fd);
         return std::nullopt;
     }
     std::ostringstream request;
@@ -66,18 +64,20 @@ std::optional<std::string> httpRequest(std::uint16_t port, std::string const& me
             << "Content-Length: " << body.size() << "\r\n\r\n"
             << body;
     std::string const text = request.str();
-    if (::send(fd, text.data(), text.size(), 0) != static_cast<ssize_t>(text.size())) {
-        ::close(fd);
+    if (::send(fd, platform::sendBuffer(text.data()), platform::bufferLen(text.size()), 0) !=
+        static_cast<platform::SocketSSize>(text.size())) {
+        platform::closeSocket(fd);
         return std::nullopt;
     }
     std::string response;
     char buf[4096];
     for (;;) {
-        ssize_t const n = ::recv(fd, buf, sizeof(buf), 0);
+        platform::SocketSSize const n =
+            ::recv(fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n <= 0) break;  // Connection: close -- EOF ends the response
         response.append(buf, static_cast<std::size_t>(n));
     }
-    ::close(fd);
+    platform::closeSocket(fd);
     return response;
 }
 

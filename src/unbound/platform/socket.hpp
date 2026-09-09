@@ -9,9 +9,12 @@
 // is BSD-compatible and stays spelled out at the call site (socket_types.hpp).
 namespace unbound::platform {
 
-/// Brings the process's socket stack up. A no-op on POSIX, WSAStartup on
-/// Windows; idempotent and thread-safe, so every socket owner calls it in its
-/// constructor rather than any one caller having to remember to.
+/// \brief Brings the process's socket stack up. A no-op on POSIX, WSAStartup
+/// (Winsock 2.2) on Windows; idempotent and thread-safe, so every socket owner
+/// calls it in its constructor rather than any one caller having to remember to.
+/// \detail There is deliberately no counterpart: the stack is torn down when
+/// the process exits, and a WSACleanup racing a live socket in another thread
+/// is a worse bug than leaking a refcount at exit.
 void initSockets();
 
 /// close / closesocket. A k_invalid_socket is ignored.
