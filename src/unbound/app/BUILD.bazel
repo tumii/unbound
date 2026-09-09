@@ -167,12 +167,16 @@ cc_test(
     srcs = ["tutorial_director_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        ":key_picker",
+        ":player_config",
         ":session",
         ":tutorial",
+        "//src/unbound/config",
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/server:game_server",
         "//src/unbound/world",
+        "//third_party/sdl3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -535,6 +539,17 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "binding_capture_test",
+    srcs = ["binding_capture_test.cc"],
+    deps = [
+        ":binding_capture",
+        "//third_party/sdl3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The player's display name -> saved-config name/uniquing/six-domain install, the tutorial's
 # identity write.
 cc_library(
@@ -544,6 +559,17 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/config",
+    ],
+)
+
+cc_test(
+    name = "player_config_test",
+    srcs = ["player_config_test.cc"],
+    deps = [
+        ":player_config",
+        "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -558,6 +584,18 @@ cc_library(
         ":binding_capture",
         "//src/unbound/config",
         "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "key_picker_test",
+    srcs = ["key_picker_test.cc"],
+    deps = [
+        ":key_picker",
+        "//src/unbound/config",
+        "//third_party/sdl3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

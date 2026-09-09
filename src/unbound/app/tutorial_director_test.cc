@@ -4,9 +4,18 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
+#include "src/unbound/app/key_picker.hpp"
+#include "src/unbound/app/player_config.hpp"
 #include "src/unbound/app/session.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
@@ -21,6 +30,28 @@
 // travel and land.
 namespace unbound::app {
 namespace {
+
+// The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free
+// of a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices). The smoke test
+// below round-trips a full GameConfig (installPlayerConfig -> loadGameConfigFromDomains), which
+// touches every domain including k_loadouts, so this test binary needs SOME choices installed to
+// parse the seeded loadout defaults back with no warnings -- mirrors config/game_config_test.cc's
+// own setup.
+bool const k_g_loadout_test_choices_installed = [] {
+    std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
+    std::vector<std::string_view> const weapon_choices = {
+        "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
+    for (int i = 1; i <= 9; ++i) {
+        std::string const n = std::to_string(i);
+        setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
+        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_arm_weapon", weapon_choices);
+    }
+    return true;
+}();
 
 GameMap const& tutorialMap() {
     static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
@@ -568,6 +599,25 @@ TEST(TutorialDirectorTest, GapCompletesAtPhaseAdvanceXMmEvenAirborneNotBeforeIt)
         << "phaseAdvanceXMm(k_gap), airborne and never grounded, must complete k_gap";
 }
 
+// Acceptance criterion / test contract: "an ego crossing x = phaseAdvanceXMm(k_building) airborne
+// and never grounded over the house completes k_building" -- the draft's own bug report (the old
+// rule demanded `grounded` inside the house's footprint, which a jetting player flies straight
+// past). z is well above the house's own roof (24 m) so the body is genuinely airborne over it,
+// not resting on anything.
+TEST(TutorialDirectorTest, BuildingCompletesAirborneNeverGroundedOverTheHouse) {
+    Harness h;
+    advanceToBuildingPhase(h);
+    double const advance_x_mm = *tutorial::phaseAdvanceXMm(tutorial::Phase::k_building);
+
+    PlayerState airborne = groundedEgoAtZ(advance_x_mm, 40000.0, h.director.phase());
+    airborne.grounded = false;
+    h.server.resetAgent(k_ego_agent_id, airborne);
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_gap)
+        << "crossing phaseAdvanceXMm(k_building) airborne (never grounded) must complete "
+        << "k_building";
+}
+
 TEST(TutorialDirectorTest, GapCompletesOnTheShoreToo) {
     Harness h;
     advanceToGapPhase(h);
@@ -944,12 +994,90 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_TRUE(h.director.view().awaiting_keys) << "awaiting_keys true while k_keys is active";
     EXPECT_FALSE(h.director.view().completed);
 
+    // Acceptance criterion: view().tasks for the arena zone (zoneStartPhase(k_keys) == k_boss)
+    // lists every phase from k_boss up to and including the active phase (k_keys) in order, all
+    // but the last done, the last one active -- the checklist has not yet widened to "everything
+    // done" (that only happens once k_done is reached, checked further below).
+    {
+        ui::TutorialView const& keys_view = h.director.view();
+        ASSERT_EQ(keys_view.tasks.size(), 5u)
+            << "expected k_boss, k_view_3d, k_view_third, k_view_first, k_keys";
+        for (std::size_t i = 0; i + 1 < keys_view.tasks.size(); ++i) {
+            EXPECT_TRUE(keys_view.tasks[i].done) << i;
+            EXPECT_FALSE(keys_view.tasks[i].active) << i;
+        }
+        EXPECT_TRUE(keys_view.tasks.back().active);
+        EXPECT_FALSE(keys_view.tasks.back().done);
+    }
+
     // k_keys stays put until the shell reports the walkthrough finished AND the config was
     // written -- a few idle ticks with keys_configured still false must not advance it.
     for (int t = 0; t < 100; ++t) h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_keys);
 
-    h.app_state.keys_configured = true;
+    // The plan's own smoke test: "the one test that proves the whole hand-off works end to end"
+    // -- the real key_picker + player_config pipeline main.cpp's own wiring drives, not a
+    // synthetic keys_configured=true. Twelve real feedKeyPickerEvent key-downs (SDL_SCANCODE_F13
+    // .. F24: twelve distinct, unbound-by-default scancodes) answer the twelve essentials, then
+    // keyPickerAnswerOfferRest(false) keeps the thirteen extras at their defaults, then
+    // installPlayerConfig writes all six domains and loadGameConfigFromDomains reads them back.
+    KeyPickerState key_picker;
+    keyPickerBegin(&key_picker);
+    GameConfig player_config;
+    player_config.player_name = "Smoke Tester";
+    keyPickerAnswerOffer(&key_picker, &player_config, /*choose_own=*/true);
+    ASSERT_EQ(key_picker.stage, KeyPickerStage::k_essentials);
+
+    std::array<SDL_Scancode, 12> const smoke_scancodes = {
+        SDL_SCANCODE_F13, SDL_SCANCODE_F14, SDL_SCANCODE_F15, SDL_SCANCODE_F16,
+        SDL_SCANCODE_F17, SDL_SCANCODE_F18, SDL_SCANCODE_F19, SDL_SCANCODE_F20,
+        SDL_SCANCODE_F21, SDL_SCANCODE_F22, SDL_SCANCODE_F23, SDL_SCANCODE_F24,
+    };
+    for (SDL_Scancode const scancode : smoke_scancodes) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.type = SDL_EVENT_KEY_DOWN;
+        event.key.scancode = scancode;
+        ASSERT_TRUE(feedKeyPickerEvent(&key_picker, &player_config, event));
+    }
+    ASSERT_EQ(key_picker.stage, KeyPickerStage::k_offer_rest);
+    keyPickerAnswerOfferRest(&key_picker, /*set_rest=*/false);
+    ASSERT_EQ(key_picker.stage, KeyPickerStage::k_done);
+
+    player_config.player_uid = unbound::generatePlayerUid();
+    std::string const config_dir = [&] {
+        char const* tmp = std::getenv("TEST_TMPDIR");
+        std::string const dir =
+            std::string(tmp != nullptr ? tmp : "/tmp") + "/tutorial_director_smoke_config";
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        return dir;
+    }();
+    ASSERT_TRUE(installPlayerConfig(config_dir, "smoketester", player_config));
+
+    std::vector<std::string> reload_warnings;
+    GameConfig const reloaded = loadGameConfigFromDomains(config_dir, &reload_warnings);
+    EXPECT_TRUE(reload_warnings.empty())
+        << (reload_warnings.empty() ? "" : reload_warnings.front());
+    EXPECT_EQ(reloaded.player_uid, player_config.player_uid);
+    EXPECT_EQ(reloaded.player_name, "Smoke Tester");
+    // The twelve new primaries, essentials in ask order (bind_move_forward .. bind_melee).
+    EXPECT_EQ(reloaded.bind_move_forward.primary, SDL_GetScancodeName(SDL_SCANCODE_F13));
+    EXPECT_EQ(reloaded.bind_move_back.primary, SDL_GetScancodeName(SDL_SCANCODE_F14));
+    EXPECT_EQ(reloaded.bind_move_left.primary, SDL_GetScancodeName(SDL_SCANCODE_F15));
+    EXPECT_EQ(reloaded.bind_move_right.primary, SDL_GetScancodeName(SDL_SCANCODE_F16));
+    EXPECT_EQ(reloaded.bind_up_jump.primary, SDL_GetScancodeName(SDL_SCANCODE_F17));
+    EXPECT_EQ(reloaded.bind_ski_down.primary, SDL_GetScancodeName(SDL_SCANCODE_F18));
+    EXPECT_EQ(reloaded.bind_jet.primary, SDL_GetScancodeName(SDL_SCANCODE_F19));
+    EXPECT_EQ(reloaded.bind_fire.primary, SDL_GetScancodeName(SDL_SCANCODE_F20));
+    EXPECT_EQ(reloaded.bind_weapon_slot_1.primary, SDL_GetScancodeName(SDL_SCANCODE_F21));
+    EXPECT_EQ(reloaded.bind_weapon_slot_2.primary, SDL_GetScancodeName(SDL_SCANCODE_F22));
+    EXPECT_EQ(reloaded.bind_throw.primary, SDL_GetScancodeName(SDL_SCANCODE_F23));
+    EXPECT_EQ(reloaded.bind_melee.primary, SDL_GetScancodeName(SDL_SCANCODE_F24));
+
+    // Mirrors main.cpp's own wiring: keys_configured flips once the walkthrough reached k_done
+    // AND the config was written -- the director's k_keys completion rule reads exactly this.
+    h.app_state.keys_configured = (key_picker.stage == KeyPickerStage::k_done);
     h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
     EXPECT_FALSE(h.director.view().awaiting_keys) << "awaiting_keys false once k_done";

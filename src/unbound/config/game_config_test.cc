@@ -396,6 +396,61 @@ TEST(GameConfigTest, PlayerUidParsesAsOpaqueTextAndConvertsToItsWireValue) {
     EXPECT_EQ(parsePlayerUid("deadbeefcafef00d1"), 0u);  // 17 chars, too long
 }
 
+// -- Hidden fields (PLAN-tutorial-key-setup) ----------------------------------
+
+TEST(GameConfigTest, PlayerUidIsTheOnlyHiddenDescriptor) {
+    int hidden_count = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.hidden) {
+            ++hidden_count;
+            EXPECT_EQ(field.key, "player_uid");
+        }
+    }
+    EXPECT_EQ(hidden_count, 1) << "player_uid must be the only hidden field";
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonMarksPlayerUidHiddenAndNothingElse) {
+    std::string const schema = configSchemaJson();
+    std::size_t const uid_pos = schema.find("\"key\":\"player_uid\"");
+    ASSERT_NE(uid_pos, std::string::npos) << schema;
+    std::size_t const next_key_pos = schema.find("\"key\":\"", uid_pos + 1);
+    std::string const uid_object = schema.substr(
+        uid_pos, next_key_pos == std::string::npos ? std::string::npos : next_key_pos - uid_pos);
+    EXPECT_NE(uid_object.find("\"hidden\":true"), std::string::npos)
+        << "player_uid's own schema entry does not carry \"hidden\":true: " << uid_object;
+
+    std::size_t hidden_true_count = 0;
+    for (std::size_t pos = schema.find("\"hidden\":true"); pos != std::string::npos;
+         pos = schema.find("\"hidden\":true", pos + 1)) {
+        ++hidden_true_count;
+    }
+    EXPECT_EQ(hidden_true_count, 1u) << "exactly one field may carry \"hidden\":true: " << schema;
+}
+
+TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
+    GameConfig custom;
+    custom.player_uid = "0123456789abcdef";
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_player, custom);
+    EXPECT_NE(text.find("player_uid = 0123456789abcdef"), std::string::npos) << text;
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_player, text);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.player_uid, "0123456789abcdef");
+}
+
+// -- generatePlayerUid (now exported, PLAN-tutorial-key-setup) ----------------
+
+TEST(GameConfigTest, GeneratePlayerUidIsSixteenLowercaseHexDigitsAndVariesBetweenCalls) {
+    std::string const a = generatePlayerUid();
+    std::string const b = generatePlayerUid();
+    EXPECT_EQ(a.size(), 16u) << a;
+    for (char c : a) {
+        EXPECT_TRUE((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) << a;
+    }
+    EXPECT_NE(a, b) << "two calls must not return the same value in practice";
+    EXPECT_NE(parsePlayerUid(a), 0u) << "must parse to a non-zero number unless the draw was 0";
+}
+
 TEST(GameConfigTest, BadValuesWarnAndKeepDefaults) {
     std::string const text =
         "window_width = enormous\n"
