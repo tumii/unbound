@@ -375,6 +375,7 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":key_picker",
         ":loadout_config",
         "//src/unbound/config",
         "//src/unbound/core",
