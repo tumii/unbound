@@ -8,6 +8,19 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
 
 - **C++20, Bazel (bzlmod), clang-21** pinned in `.bazelrc` (clang-22 has an open
   mp-units regression — do not unpin without checking upstream).
+- **Windows build (landed 2026-09-09, PLAN-organize-windows-test; not yet
+  compiled on a Windows box — PLAYTEST §BD).** `.bazelrc` is split into
+  `build:linux` / `build:windows` under `common --enable_platform_specific_config`
+  (Windows: clang-cl, `/std:c++20`, `/O2`, `/clang:-ffp-contract=off`,
+  `/D_USE_MATH_DEFINES`, `--enable_runfiles`; machine settings such as
+  `--output_user_root` and the disk cache go to `%USERPROFILE%\.bazelrc`, written
+  by `tools/windows/setup.ps1`). `platform/socket_windows.cpp` and
+  `process_windows.cpp` exist; every socket call site above `platform/` uses
+  the `sendBuffer`/`recvBuffer`/`bufferLen` adapters (MAP.md "platform").
+  `//maps/tools:ter_to_source_test` is Linux-only. `WINDOWS.md` (repo root) is
+  the non-developer tutorial; `tools/windows/{setup,build,play,test}.ps1` are
+  the scripts it quotes. Its Stage B run on a real Windows box is also the
+  mp-units-on-clang-cl gate that PLAN-packaging Phase 2 waits on.
 - **Hermetic SDL3 and shaders** (landed 2026-09-02, design in git history of
   `docs/plans/PLAN-hermetic-toolchain.md`). SDL3 3.4.14 is fetched as an
   `http_archive` and CMake-built by `rules_foreign_cc` 0.15.1 into a shared

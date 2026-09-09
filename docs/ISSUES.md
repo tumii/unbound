@@ -477,6 +477,7 @@ follow-ups below remain.
 
 ## Refactor / architecture
 
+- **`scripts/check_structural_deps.sh` is red on `main` since `749e9a2`** (found 2026-09-09 by the Windows-port coder, tester and reviewer independently): `//src/unbound/render:visuals_test` transitively reaches `//src/unbound/physics:sim`, which the `rdeps(..., physics:sim) outside physics/ has no audio/render/ui member` assertion forbids. The package-graph half of `dependency-graph.sh --check` is clean (249 edges). Either the test's dependency on `physics:sim` is dropped (pointer: `src/unbound/render/BUILD.bazel`, the `visuals_test` deps introduced by findings pass 2's beam/trail work) or the assertion is relaxed for `_test` targets. Until fixed, every merge gate that runs the script reports red for an unrelated reason.
 - **`app/tutorial_channels.hpp` `TutorialDirectorInterface` is a second
   virtual-interface exception** (reviewer 2026-09-05): it breaks the
   `app:session` ⇄ `app:tutorial` target cycle (the director needs
