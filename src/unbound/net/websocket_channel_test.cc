@@ -1,10 +1,5 @@
 #include "src/unbound/net/websocket_channel.hpp"
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -15,6 +10,8 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_types.hpp"
 
 // The RFC 6455 transport behind the Channel interface: non-blocking handshake
 // on both sides, binary frames with message boundaries preserved, junk
@@ -100,21 +97,22 @@ TEST(WebSocketChannelTest, JunkHttpIsDroppedAndServiceContinues) {
     }
 
     // A plain HTTP request (no WebSocket upgrade): the server must drop it.
-    int const junk_fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    ASSERT_GE(junk_fd, 0);
+    platform::SocketHandle const junk_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    ASSERT_TRUE(platform::isValidSocket(junk_fd));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(server->localPort());
     ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
     ASSERT_EQ(::connect(junk_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
     char const* junk = "GET / HTTP/1.1\r\nHost: nope\r\n\r\n";
-    ASSERT_GT(::send(junk_fd, junk, std::strlen(junk), 0), 0);
+    ASSERT_GT(
+        ::send(junk_fd, platform::sendBuffer(junk), platform::bufferLen(std::strlen(junk)), 0), 0);
     for (int i = 0; i < 100 && !server->hasPeer(); ++i) {
         (void)server->receive();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     EXPECT_FALSE(server->hasPeer()) << "junk HTTP was accepted as a WebSocket peer";
-    ::close(junk_fd);
+    platform::closeSocket(junk_fd);
 
     // The slot is free again: a real client connects fine afterwards.
     WebSocketChannel client;
@@ -171,8 +169,8 @@ TEST(WebSocketChannelTest, StalledHandshakeIsDroppedAfterTheDeadline) {
     }
 
     // A raw TCP connect that never sends the upgrade request at all.
-    int const stalled_fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    ASSERT_GE(stalled_fd, 0);
+    platform::SocketHandle const stalled_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    ASSERT_TRUE(platform::isValidSocket(stalled_fd));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(server->localPort());
@@ -197,7 +195,7 @@ TEST(WebSocketChannelTest, StalledHandshakeIsDroppedAfterTheDeadline) {
     EXPECT_TRUE(pumpUntilOpen(*server, client)) << "service died after the stalled connection";
     EXPECT_EQ(server->peerCount(), 1U) << "the stalled connection still counted as served";
 
-    ::close(stalled_fd);
+    platform::closeSocket(stalled_fd);
 }
 
 // The deadline bounds TOTAL accepted slots, not just open peers: fill every
@@ -213,10 +211,10 @@ TEST(WebSocketChannelTest, DeadlineFreesSlotsExhaustedByStalledConnections) {
         GTEST_SKIP() << "no loopback TCP here: " << e.what();
     }
 
-    std::vector<int> stalled_fds;
+    std::vector<platform::SocketHandle> stalled_fds;
     for (std::size_t i = 0; i < WebSocketChannel::k_max_peers; ++i) {
-        int const fd = ::socket(AF_INET, SOCK_STREAM, 0);
-        ASSERT_GE(fd, 0);
+        platform::SocketHandle const fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        ASSERT_TRUE(platform::isValidSocket(fd));
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(server->localPort());
@@ -239,7 +237,7 @@ TEST(WebSocketChannelTest, DeadlineFreesSlotsExhaustedByStalledConnections) {
     EXPECT_TRUE(pumpUntilOpen(*server, client))
         << "every slot stayed exhausted by stalled connections past the deadline";
 
-    for (int fd : stalled_fds) ::close(fd);
+    for (platform::SocketHandle fd : stalled_fds) platform::closeSocket(fd);
 }
 
 }  // namespace
