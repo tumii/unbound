@@ -231,8 +231,17 @@ def track_z_m(x_m, y_m):
 
 def terrain_z_m(x_m, y_m):
     """The baked terrain: the 2D course's own profile at |y| <= 40 m, the half-circle parcours
-    track at |y| >= 60 m, smoothstepped between -- see the plan's own Design section 3."""
-    w = smoothstep_01((abs(y_m) - TRACK_CORRIDOR_HALF_WIDTH_M) / TERRAIN_BLEND_HALF_WIDTH_M)
+    track at |y| >= 60 m, smoothstepped between -- see the plan's own Design section 3. Near the
+    exit apron (within EXIT_APRON_FLAT_RADIUS_M + EXIT_APRON_BLEND_WIDTH_M of the apron point) the
+    track terrain wins outright regardless of y (retune: the plan's own |y|-only blend leaves the
+    apron's own checkpoint/spawn -- (246, 46) and (250, 50), both well inside that radius but only
+    6-10 m north of the |y| = 40 threshold -- still mostly sampling the 2D profile's permanently
+    clamped valley-floor value there, since the arena's own plate widens to y = 62 m while the
+    blend's own y-threshold stays 40 m; reusing exitApronWeight's own falloff keeps this correction
+    local to the apron, never reaching the y = 0 course line 62 m further south)."""
+    w_y = smoothstep_01((abs(y_m) - TRACK_CORRIDOR_HALF_WIDTH_M) / TERRAIN_BLEND_HALF_WIDTH_M)
+    w_apron = 1.0 - exitApronWeight(x_m, y_m)
+    w = max(w_y, w_apron)
     return (1.0 - w) * profile2d_z_m(x_m, y_m) + w * track_z_m(x_m, y_m)
 
 
