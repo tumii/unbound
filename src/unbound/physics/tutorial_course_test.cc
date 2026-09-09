@@ -315,11 +315,13 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 // (a) A ski-only run from the house roof, 2 m before the terrain ramp (x -32 m, z 24.1 m) reaches
 // the kicker's lip (x >= 14 m), and at least once lands grounded below the shore/ledge height
 // (x >= 16 m, z < 13 m -- the open valley floor, now well past 50 m deep, is what actually
-// catches an unpowered launch), and is never grounded at or past the ledge (x >= 46 m) with
-// z >= 13 m -- skiing alone cannot reach the ledge or the shore. (The run keeps bouncing rather
-// than coming to rest, so this checks the invariant over the whole run rather than the state at
-// one arbitrary cutoff tick.)
-TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
+// catches an unpowered launch), and never reaches x >= 56 000 -- phaseAdvanceXMm(k_gap), the
+// k_gap task's own completion trigger -- because skiing alone cannot clear the gap: the shore
+// bank's own west face (x = 54 000, PLAN-tutorial-key-setup) is what now stops an unpowered
+// launch, rather than it settling on open valley floor further east. (The run keeps bouncing
+// rather than coming to rest, so this checks the invariant over the whole run rather than the
+// state at one arbitrary cutoff tick.)
+TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
     bool landed_in_valley = false;
@@ -332,9 +334,9 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
         if (state.grounded && xMm(state) >= 16000.0 && zMm(state) < 13000.0) {
             landed_in_valley = true;
         }
-        ASSERT_FALSE(state.grounded && xMm(state) >= 46000.0 && zMm(state) >= 13000.0)
-            << "grounded on the ledge/shore without jet at tick " << t << ", x=" << xMm(state)
-            << " z=" << zMm(state);
+        ASSERT_LT(xMm(state), 56000.0)
+            << "ski-only run reached phaseAdvanceXMm(k_gap) (x >= 56000) at tick " << t
+            << ", x=" << xMm(state);
     }
     EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 14 m)";
     EXPECT_TRUE(landed_in_valley) << "never grounded below the shore/ledge height in the valley";
