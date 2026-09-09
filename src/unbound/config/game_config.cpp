@@ -84,6 +84,15 @@ std::vector<ConfigSection> const& allConfigSections() {
     return k_sections;
 }
 
+std::string generatePlayerUid() {
+    std::random_device rd;
+    std::mt19937_64 rng(static_cast<std::uint64_t>(rd()) << 32 ^ rd());
+    std::uint64_t const value = rng();
+    char buf[17];
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(value));
+    return std::string(buf);
+}
+
 namespace {
 
 std::string trim(std::string const& s) {
@@ -96,18 +105,6 @@ std::string trim(std::string const& s) {
 
 void warn(std::vector<std::string>* warnings, std::string message) {
     if (warnings != nullptr) warnings->push_back(std::move(message));
-}
-
-// A fresh stable-per-player uid: 16 lowercase hex digits of a random 64-bit
-// value (see GameConfig::player_uid). Not cryptographic -- it only needs to
-// be unlikely to collide, not unguessable; the server never authenticates it.
-std::string generatePlayerUid() {
-    std::random_device rd;
-    std::mt19937_64 rng(static_cast<std::uint64_t>(rd()) << 32 ^ rd());
-    std::uint64_t const value = rng();
-    char buf[17];
-    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(value));
-    return std::string(buf);
 }
 
 bool parseInt(std::string const& value, int min, int max, int* out) {
@@ -353,6 +350,7 @@ std::string fieldSchemaJson(FieldDescriptor const& field, GameConfig const& defa
             }
         },
         field.spec);
+    if (field.hidden) out << ",\"hidden\":true";
     out << "}";
     return out.str();
 }

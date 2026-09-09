@@ -53,7 +53,7 @@ TEST(SectionSpawnXmmTest, FireThroughLessonsShareTheFarShore) {
 
 TEST(SectionSpawnXmmTest, BossThroughDoneShareTheArena) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_done}) {
+                          Phase::k_keys, Phase::k_done}) {
         EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 106000.0) << static_cast<int>(p);
     }
 }
@@ -84,7 +84,7 @@ TEST(ZonePhaseTest, FireThroughLessonsFormOneZone) {
 
 TEST(ZonePhaseTest, BossThroughDoneFormTheLastZone) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_done}) {
+                          Phase::k_keys, Phase::k_done}) {
         EXPECT_EQ(zoneStartPhase(p), Phase::k_boss) << static_cast<int>(p);
         EXPECT_EQ(zoneEndPhase(p), Phase::k_done) << static_cast<int>(p);
     }
@@ -115,7 +115,7 @@ TEST(SectionSpawnZmmTest, FireThroughDoneShareTheShorePlatformTop) {
     for (Phase const p :
          {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc,
           Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
-          Phase::k_view_first, Phase::k_done}) {
+          Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
         EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 14000.0) << static_cast<int>(p);
     }
 }
@@ -178,7 +178,7 @@ TEST(WeaponsForPhaseTest, PistolOnlyGrantedAtShieldedSelectsSidearmSlot) {
 TEST(WeaponsForPhaseTest, PistolAndDiscLauncherGrantedDiscThroughDoneNeverAChaingun) {
     for (Phase const p :
          {Phase::k_disc, Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d,
-          Phase::k_view_third, Phase::k_view_first, Phase::k_done}) {
+          Phase::k_view_third, Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
         std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
         EXPECT_EQ(weapons[1], WeaponType::k_pistol) << static_cast<int>(p);
@@ -190,7 +190,14 @@ TEST(WeaponsForPhaseTest, PistolAndDiscLauncherGrantedDiscThroughDoneNeverAChain
     }
     EXPECT_EQ(spawnSlotForPhase(Phase::k_disc), 2);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_grenades), 1);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_keys), 1);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 1);
+}
+
+// Acceptance criterion: weaponsForPhase(k_keys) equals weaponsForPhase(k_view_first) exactly (the
+// PLAN-tutorial-key-setup design table's own "same as k_view_first" row for k_keys).
+TEST(WeaponsForPhaseTest, KKeysEqualsKViewFirst) {
+    EXPECT_EQ(weaponsForPhase(Phase::k_keys), weaponsForPhase(Phase::k_view_first));
 }
 
 // -- meleeVisibleForPhase: hidden for every 2D phase, shown once the course hands off to 3D --
@@ -205,8 +212,8 @@ TEST(MeleeVisibleForPhaseTest, FalseForEvery2DPhaseThroughBoss) {
 }
 
 TEST(MeleeVisibleForPhaseTest, TrueFromView3dOnceTheCourseHandsOffTo3D) {
-    for (Phase const p :
-         {Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first, Phase::k_done}) {
+    for (Phase const p : {Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first, Phase::k_keys,
+                          Phase::k_done}) {
         EXPECT_TRUE(meleeVisibleForPhase(p)) << static_cast<int>(p);
     }
 }
@@ -220,7 +227,7 @@ TEST(ArmVisibleForPhaseTest, FalseBeforeGrenadesTrueFromGrenadesOn) {
         EXPECT_FALSE(armVisibleForPhase(p)) << static_cast<int>(p);
     }
     for (Phase const p : {Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d,
-                          Phase::k_view_third, Phase::k_view_first, Phase::k_done}) {
+                          Phase::k_view_third, Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
         EXPECT_TRUE(armVisibleForPhase(p)) << static_cast<int>(p);
     }
 }
@@ -249,11 +256,52 @@ TEST(AgentIdTest, TutorAgentIdIsAboveTheBossAgentId) {
     EXPECT_GT(k_boss_agent_id, 0u);
 }
 
-// k_room_entry_x_mm's own doc: "between the ball-launcher blocks (up to 83000) and the shielded
-// blocks (from 91000)".
-TEST(RoomEntryXMmTest, LiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
-    EXPECT_GT(k_room_entry_x_mm, 83000.0);
-    EXPECT_LT(k_room_entry_x_mm, 91000.0);
+// phaseAdvanceXMm(k_room)'s own doc: "between the ball-launcher blocks (up to 83000) and the
+// shielded blocks (from 91000)".
+TEST(PhaseAdvanceXMmTest, KRoomLiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
+    ASSERT_TRUE(phaseAdvanceXMm(Phase::k_room).has_value());
+    EXPECT_GT(*phaseAdvanceXMm(Phase::k_room), 83000.0);
+    EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 91000.0);
+}
+
+// The plan's own test contract: "one case per phase (21 phases, 7 classes: the six with a value,
+// and nullopt for the rest)". k_phase_count == 21 pins the enum's own size (PLAN-tutorial-key-
+// setup's acceptance criteria).
+TEST(PhaseCountTest, Is21) { EXPECT_EQ(k_phase_count, 21u); }
+
+// k_keys sits between k_view_first and k_done (PLAN-tutorial-key-setup's own placement).
+TEST(PhaseOrderTest, KKeysSitsBetweenViewFirstAndDone) {
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
+              static_cast<std::uint8_t>(Phase::k_view_first) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_keys) + 1);
+}
+
+TEST(PhaseAdvanceXMmTest, HasAValueForExactlyTheSixPositionTriggerPhasesNulloptForEveryOther) {
+    std::array<Phase, 6> const with_value = {Phase::k_step, Phase::k_bowl_exit, Phase::k_building,
+                                             Phase::k_gap,  Phase::k_room,      Phase::k_lessons};
+    for (Phase const p : with_value) {
+        EXPECT_TRUE(phaseAdvanceXMm(p).has_value()) << static_cast<int>(p);
+    }
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = static_cast<Phase>(i);
+        bool const expects_value =
+            std::find(with_value.begin(), with_value.end(), p) != with_value.end();
+        EXPECT_EQ(phaseAdvanceXMm(p).has_value(), expects_value) << "phase " << static_cast<int>(p);
+    }
+}
+
+// The six position triggers are the course's own landmarks in play order: the course runs west
+// to east, so each successive trigger this table names must lie strictly east of the previous
+// one. A relation, not a pinned literal -- the tuning numbers themselves are not tested here (see
+// the plan's own test contract).
+TEST(PhaseAdvanceXMmTest, TheSixValuesIncreaseMonotonicallyInPhaseOrder) {
+    std::array<Phase, 6> const in_order = {Phase::k_step, Phase::k_bowl_exit, Phase::k_building,
+                                           Phase::k_gap,  Phase::k_room,      Phase::k_lessons};
+    for (std::size_t i = 1; i < in_order.size(); ++i) {
+        EXPECT_LT(*phaseAdvanceXMm(in_order[i - 1]), *phaseAdvanceXMm(in_order[i]))
+            << static_cast<int>(in_order[i - 1]) << " -> " << static_cast<int>(in_order[i]);
+    }
 }
 
 // -- courseDeployables: count/order/ids-zero/values -------------------------------------------
@@ -315,11 +363,13 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 // (a) A ski-only run from the house roof, 2 m before the terrain ramp (x -32 m, z 24.1 m) reaches
 // the kicker's lip (x >= 14 m), and at least once lands grounded below the shore/ledge height
 // (x >= 16 m, z < 13 m -- the open valley floor, now well past 50 m deep, is what actually
-// catches an unpowered launch), and is never grounded at or past the ledge (x >= 46 m) with
-// z >= 13 m -- skiing alone cannot reach the ledge or the shore. (The run keeps bouncing rather
-// than coming to rest, so this checks the invariant over the whole run rather than the state at
-// one arbitrary cutoff tick.)
-TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
+// catches an unpowered launch), and never reaches x >= 56 000 -- phaseAdvanceXMm(k_gap), the
+// k_gap task's own completion trigger -- because skiing alone cannot clear the gap: the shore
+// bank's own west face (x = 54 000, PLAN-tutorial-key-setup) is what now stops an unpowered
+// launch, rather than it settling on open valley floor further east. (The run keeps bouncing
+// rather than coming to rest, so this checks the invariant over the whole run rather than the
+// state at one arbitrary cutoff tick.)
+TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
     bool landed_in_valley = false;
@@ -332,9 +382,9 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheLedgeOrTheShore) {
         if (state.grounded && xMm(state) >= 16000.0 && zMm(state) < 13000.0) {
             landed_in_valley = true;
         }
-        ASSERT_FALSE(state.grounded && xMm(state) >= 46000.0 && zMm(state) >= 13000.0)
-            << "grounded on the ledge/shore without jet at tick " << t << ", x=" << xMm(state)
-            << " z=" << zMm(state);
+        ASSERT_LT(xMm(state), 56000.0)
+            << "ski-only run reached phaseAdvanceXMm(k_gap) (x >= 56000) at tick " << t
+            << ", x=" << xMm(state);
     }
     EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 14 m)";
     EXPECT_TRUE(landed_in_valley) << "never grounded below the shore/ledge height in the valley";

@@ -103,6 +103,10 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
         case Phase::k_view_first:
             return {"Press {toggle_view}: first person",
                     "Press {toggle_view} again for first person."};
+        case Phase::k_keys:
+            return {"Set up your keys",
+                    "Last thing: your controls. Keep the recommended keys, or press your own -- "
+                    "{chat} still opens chat if you want to say something."};
         case Phase::k_done:
             return {"",
                     "Part 1 complete -- free play is unlocked. Explore, or press Escape for "
@@ -216,6 +220,9 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
 
 bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) const {
     using tutorial::Phase;
+    if (auto const advance_x = tutorial::phaseAdvanceXMm(m_phase)) {
+        return ego.has_value() && xMm(*ego) >= *advance_x;
+    }
     switch (m_phase) {
         case Phase::k_name:
             return m_last_app_state.name_answered;
@@ -223,32 +230,18 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_seen_move_left && m_seen_move_right;
         case Phase::k_jump:
             return m_jumped;
-        case Phase::k_step:
-            return ego.has_value() && xMm(*ego) >= tutorial::k_slope_x_mm;
         case Phase::k_ski:
             return m_ski_ticks >= tutorial::k_ski_ticks_to_advance;
-        case Phase::k_bowl_exit:
-            return ego.has_value() && xMm(*ego) >= tutorial::k_bowl_exit_x_mm;
-        case Phase::k_building:
-            return ego.has_value() && ego->grounded && xMm(*ego) >= tutorial::k_roof_x_min_mm &&
-                   xMm(*ego) <= tutorial::k_roof_x_max_mm;
-        case Phase::k_gap:
-            return ego.has_value() && ego->grounded && xMm(*ego) >= tutorial::k_far_shore_x_mm &&
-                   xMm(*ego) < tutorial::k_tunnel_wall_x_min_mm;
         case Phase::k_fire:
             return m_fired;
         case Phase::k_blocks:
             return m_block_destroyed[0] && m_block_destroyed[1] && m_block_destroyed[2];
-        case Phase::k_room:
-            return ego.has_value() && xMm(*ego) >= tutorial::k_room_entry_x_mm;
         case Phase::k_shielded:
             return m_pistol_hit_landed;
         case Phase::k_disc:
             return m_shielded_destroyed[0];
         case Phase::k_grenades:
             return m_shielded_destroyed[1];
-        case Phase::k_lessons:
-            return ego.has_value() && xMm(*ego) >= tutorial::k_arena_entry_x_mm;
         case Phase::k_boss:
             return m_boss_dead;
         case Phase::k_view_3d:
@@ -257,6 +250,14 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_last_app_state.view == TutorialViewKind::k_third;
         case Phase::k_view_first:
             return m_last_app_state.view == TutorialViewKind::k_first;
+        case Phase::k_keys:
+            return m_last_app_state.keys_configured;
+        case Phase::k_step:
+        case Phase::k_bowl_exit:
+        case Phase::k_building:
+        case Phase::k_gap:
+        case Phase::k_room:
+        case Phase::k_lessons:
         case Phase::k_done:
             return false;
     }
@@ -265,7 +266,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
 
 void TutorialDirector::advancePhase() {
     using tutorial::Phase;
-    if (m_phase == Phase::k_view_first) {
+    if (m_phase == Phase::k_keys) {
         m_completed = true;
         m_phase = Phase::k_done;
         queueEntryLines(m_phase);
@@ -410,6 +411,7 @@ void TutorialDirector::rebuildView() {
     m_view.hide_melee = !tutorial::meleeVisibleForPhase(m_phase);
     m_view.hide_arm = !tutorial::armVisibleForPhase(m_phase);
     m_view.awaiting_name = m_phase == Phase::k_name;
+    m_view.awaiting_keys = m_phase == Phase::k_keys;
     m_view.show_energy_bar = tutorial::energyBarVisibleForPhase(m_phase);
     m_view.show_health_bars = tutorial::healthBarsVisibleForPhase(m_phase);
 }

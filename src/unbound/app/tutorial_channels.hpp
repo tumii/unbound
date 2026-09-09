@@ -31,6 +31,9 @@ struct TutorialAppState {
     bool name_answered = false;
     std::string player_name;
     ui::TutorialKeyNames key_names;
+    /// \brief Set by the shell the frame the key walkthrough finished AND the player's own
+    ///   config was written to disk; stays true. The k_keys phase's completion rule.
+    bool keys_configured = false;
 };
 
 /// \brief The physics-thread-facing seam TutorialDirector implements (app/tutorial_director.hpp).
