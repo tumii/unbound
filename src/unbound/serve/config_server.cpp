@@ -693,6 +693,7 @@ async function load() {
   let lastLoadoutGroup = null;
   for (const key of keyOrder) {
     const field = fieldsByKey[key];
+    if (field && field.hidden) continue;
     const kind = field ? field.kind : 'string';
     const section = field ? field.section : 'graphics';
     const parent = forms[field ? tabFor(section) : 'settings'];
@@ -782,6 +783,7 @@ function renderDomainForm(domain) {
   parent.innerHTML = '';
   let lastLoadoutGroup = null;
   for (const field of fieldsForDomain(domain)) {
+    if (field.hidden) continue;
     if (domain === 'loadouts') {
       const group = loadoutGroupLabel(field.key);
       if (group && group !== lastLoadoutGroup) {

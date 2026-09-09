@@ -418,6 +418,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
         bool any_field = false;
         for (FieldDescriptor const& field : fieldDescriptors()) {
             if (field.section != section) continue;
+            if (field.hidden) continue;
             any_field = true;
             ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
             ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
