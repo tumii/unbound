@@ -546,6 +546,20 @@ cc_library(
     ],
 )
 
+# The tutorial's key-setup walkthrough: a stage machine over GameConfig's input domain plus one
+# SDL event at a time. No rendering of its own -- app:shell_panels draws it.
+cc_library(
+    name = "key_picker",
+    srcs = ["key_picker.cpp"],
+    hdrs = ["key_picker.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":binding_capture",
+        "//src/unbound/config",
+        "//third_party/sdl3",
+    ],
+)
+
 # Schema-driven ImGui config menu: walks the game_config_fields.hpp
 # descriptor table into widgets, the two-slot keybind capture (fed raw SDL
 # key/mouse-button events), and per-domain load/save-as controls.
