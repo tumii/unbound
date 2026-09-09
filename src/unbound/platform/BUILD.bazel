@@ -12,6 +12,13 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "socket_types",
     hdrs = ["socket_types.hpp"],
+    # socket_types.hpp pulls in <winsock2.h> (and thus <windows.h>) on the
+    # Windows arm; these defines propagate to every dependent so min/max stay
+    # functions rather than macros and the header does not drag in GDI etc.
+    defines = select({
+        "@platforms//os:windows": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
 )
 
