@@ -29,6 +29,8 @@ cc_test(
     deps = [
         ":serve",
         "//src/unbound/config",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

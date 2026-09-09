@@ -82,6 +82,8 @@ cc_test(
     tags = ["requires-network"],
     deps = [
         ":net",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -167,6 +169,8 @@ cc_test(
     tags = ["requires-network"],
     deps = [
         ":net",
+        "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
