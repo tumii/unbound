@@ -167,12 +167,16 @@ cc_test(
     srcs = ["tutorial_director_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        ":key_picker",
+        ":player_config",
         ":session",
         ":tutorial",
+        "//src/unbound/config",
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/server:game_server",
         "//src/unbound/world",
+        "//third_party/sdl3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -375,6 +379,7 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":key_picker",
         ":loadout_config",
         "//src/unbound/config",
         "//src/unbound/core",
@@ -521,6 +526,79 @@ cc_test(
     ],
 )
 
+# The event-to-binding-name half of a keybind capture: one SDL event in,
+# assign/clear/cancel/none out. Shared by config_menu's capture widget and
+# the tutorial's key_picker walkthrough.
+cc_library(
+    name = "binding_capture",
+    srcs = ["binding_capture.cpp"],
+    hdrs = ["binding_capture.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "binding_capture_test",
+    srcs = ["binding_capture_test.cc"],
+    deps = [
+        ":binding_capture",
+        "//third_party/sdl3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The player's display name -> saved-config name/uniquing/six-domain install, the tutorial's
+# identity write.
+cc_library(
+    name = "player_config",
+    srcs = ["player_config.cpp"],
+    hdrs = ["player_config.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+    ],
+)
+
+cc_test(
+    name = "player_config_test",
+    srcs = ["player_config_test.cc"],
+    deps = [
+        ":player_config",
+        "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The tutorial's key-setup walkthrough: a stage machine over GameConfig's input domain plus one
+# SDL event at a time. No rendering of its own -- app:shell_panels draws it.
+cc_library(
+    name = "key_picker",
+    srcs = ["key_picker.cpp"],
+    hdrs = ["key_picker.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":binding_capture",
+        "//src/unbound/config",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "key_picker_test",
+    srcs = ["key_picker_test.cc"],
+    deps = [
+        ":key_picker",
+        "//src/unbound/config",
+        "//third_party/sdl3",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Schema-driven ImGui config menu: walks the game_config_fields.hpp
 # descriptor table into widgets, the two-slot keybind capture (fed raw SDL
 # key/mouse-button events), and per-domain load/save-as controls.
@@ -530,6 +608,7 @@ cc_library(
     hdrs = ["config_menu.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":binding_capture",
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
         "//third_party/sdl3",
@@ -624,6 +703,7 @@ cc_binary(
         ":frame_scene",
         ":hud_state",
         ":hud_weapon_keys",
+        ":key_picker",
         ":loadout_config",
         ":loadout_screen",
         ":loadout_stats",
@@ -631,6 +711,7 @@ cc_binary(
         ":cli_args",
         ":launch",
         ":mouselook_pitch",
+        ":player_config",
         ":screenshot_writer",
         ":session",
         ":shell_panels",

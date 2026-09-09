@@ -53,6 +53,12 @@ struct FieldDescriptor {
     std::string_view key;
     ConfigSection section;
     FieldSpec spec;
+    // True for a field the EDITORS must not show. Parsing, serialization and the config files are
+    // unaffected -- a hidden field still round-trips through every save -- but the in-game
+    // settings menu and the browser panel skip its row and configSchemaJson marks it
+    // "hidden":true. Today only player_uid: identity stays reachable in the file, but not one
+    // click away from being edited into a collision.
+    bool hidden = false;
 };
 
 /// \brief One row per `GameConfig` field, in the order the config file groups them.

@@ -87,6 +87,10 @@ struct TutorialView {
     bool awaiting_name = false;
     bool show_energy_bar = false;
     bool show_health_bars = false;
+    /// \brief True exactly while the active phase is k_keys: the shell opens the key
+    ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it
+    ///   finishes. Mirrors `awaiting_name`'s contract for the chat name prompt.
+    bool awaiting_keys = false;
 };
 
 /// \brief `text` with every `{placeholder}` replaced by its name from `names`; an unbound name

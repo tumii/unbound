@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 #include "src/unbound/physics/deployable.hpp"
@@ -21,11 +22,13 @@ namespace unbound::tutorial {
 /// \brief The course's phases, in play order. The checklist shows one task per phase.
 /// \detail k_room/k_disc/k_grenades are new (PLAN-tutorial-playtest-findings finding 4): the
 ///   ball-launcher blocks and the shielded blocks now flank an interior room, entered at
-///   k_room_entry_x_mm; k_shielded is repurposed to teach the pistol (granted on room entry) by a
-///   single landed hit rather than a cumulative damage threshold; k_disc teaches the disc launcher
-///   S (granted once that hit lands) by destroying the first shielded block; k_grenades teaches
-///   the arm's bouncy explosive grenades (armVisibleForPhase turns true here) by destroying the
-///   second. k_switch is gone -- there is no chaingun in this course any more.
+///   phaseAdvanceXMm(k_room); k_shielded is repurposed to teach the pistol (granted on room entry)
+///   by a single landed hit rather than a cumulative damage threshold; k_disc teaches the disc
+///   launcher S (granted once that hit lands) by destroying the first shielded block; k_grenades
+///   teaches the arm's bouncy explosive grenades (armVisibleForPhase turns true here) by destroying
+///   the second. k_switch is gone -- there is no chaingun in this course any more. k_keys
+///   (PLAN-tutorial-key-setup) is the key walkthrough, between k_view_first and k_done: the last
+///   task before the course hands the player their own config.
 enum class Phase : std::uint8_t {
     k_name,
     k_move,
@@ -46,11 +49,12 @@ enum class Phase : std::uint8_t {
     k_view_3d,
     k_view_third,
     k_view_first,
+    k_keys,
     k_done,
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 20;
+inline constexpr std::size_t k_phase_count = 21;
 
 /// \brief The last enemy's roster name (finding 5): the one string constant the director passes
 ///   to wherever the boss's `PlayerTag` is built (today `app/session.cpp`'s `publish_local_tag`,
@@ -60,24 +64,13 @@ inline constexpr std::string_view k_boss_name = "BOSS_2D";
 
 inline constexpr double k_boss_x_mm = 172000.0;
 inline constexpr double k_boss_z_mm = 14000.0;
-inline constexpr double k_arena_entry_x_mm = 110000.0;
-inline constexpr double k_far_shore_x_mm = 46000.0;
-inline constexpr double k_tunnel_wall_x_min_mm = 66000.0;
-inline constexpr double k_roof_x_min_mm = -50000.0;
-inline constexpr double k_roof_x_max_mm = -30000.0;
 inline constexpr double k_valley_x_min_mm = 16000.0;
 inline constexpr double k_valley_x_max_mm = 50000.0;
-inline constexpr double k_slope_x_mm = -150000.0;
-inline constexpr double k_bowl_exit_x_mm = -70000.0;
 inline constexpr double k_move_left_x_mm = -195000.0;
 inline constexpr double k_move_right_x_mm = -185000.0;
 inline constexpr std::array<double, 3> k_block_x_mm = {74000.0, 78000.0, 82000.0};
 inline constexpr std::array<double, 2> k_shielded_block_x_mm = {92000.0, 96000.0};
 inline constexpr std::int32_t k_shielded_block_hitpoints = 60;
-/// \brief The x (mm) the ego must cross to have "entered the room" between the ball-launcher
-///   blocks (up to 83000) and the shielded blocks (from 91000) -- the trigger for k_room's
-///   completion, which is what queues the pistol grant on k_shielded's entry.
-inline constexpr double k_room_entry_x_mm = 86000.0;
 inline constexpr std::int32_t k_ski_ticks_to_advance = 100;
 inline constexpr std::int32_t k_valley_stuck_ticks = 100;
 
@@ -89,7 +82,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 
 /// \brief Where the ego (re)spawns while `phase` is active (x, mm): the start of the phase's
 ///   section. k_name..k_step: -190000; k_ski, k_bowl_exit: -150000; k_building: -70000; k_gap:
-///   -40000; k_fire..k_lessons: 58000; k_boss..k_done: 106000. y is always 0. Pure.
+///   -40000; k_fire..k_lessons: 58000; k_boss..k_keys..k_done: 106000. y is always 0. Pure.
 [[nodiscard]] constexpr double sectionSpawnXmm(Phase phase) {
     switch (phase) {
         case Phase::k_name:
@@ -116,10 +109,41 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_view_3d:
         case Phase::k_view_third:
         case Phase::k_view_first:
+        case Phase::k_keys:
         case Phase::k_done:
             return 106000.0;
     }
     return -190000.0;
+}
+
+/// \brief The x (mm) the ego must reach for `phase` to complete, or nullopt when `phase` has a
+///   completion rule of its own (a key press, a world event, a counter).
+/// \detail The course's position triggers are FULL SLICES: bounded only in x, open in y and z, so
+///   a phase can never be missed by passing over or beside its landmark -- the house roof used to
+///   demand a landing (`grounded` inside the house's own footprint), which a jetting player flies
+///   straight past. Values, in phase order: k_step -150000 (the slope's foot), k_bowl_exit -70000
+///   (the bowl's east lip), k_building -40000 (the house's mid-plane: the house is solid from
+///   14.5 m to its 24 m roof over x -50000..-30000, so the roof is the only way through that x),
+///   k_gap 56000 (2 m past the shore plate's west edge at 54000, so the task ticks just after the
+///   landing rather than in mid-air over it), k_room 86000, k_lessons 110000. Every other phase
+///   returns nullopt. Pure.
+[[nodiscard]] constexpr std::optional<double> phaseAdvanceXMm(Phase phase) {
+    switch (phase) {
+        case Phase::k_step:
+            return -150000.0;
+        case Phase::k_bowl_exit:
+            return -70000.0;
+        case Phase::k_building:
+            return -40000.0;
+        case Phase::k_gap:
+            return 56000.0;
+        case Phase::k_room:
+            return 86000.0;
+        case Phase::k_lessons:
+            return 110000.0;
+        default:
+            return std::nullopt;
+    }
 }
 
 /// \brief The earliest phase sharing `phase`'s own `sectionSpawnXmm` -- the "zone" a section-spawn
@@ -146,8 +170,8 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 /// \brief The surface height (z, mm) the ego stands on at sectionSpawnXmm(phase): the walkable
 ///   surface there, NOT the highest one (the arena and corridor sit under roofs, so
 ///   spawnSurfaceHeight would resolve to the roof top). k_name..k_bowl_exit: 20000 (plateau);
-///   k_building: 18000; k_gap: 24000 (building roof); k_fire..k_done: 14000 (shore_plate top).
-///   Pure.
+///   k_building: 18000; k_gap: 24000 (building roof); k_fire..k_keys..k_done: 14000 (shore_plate
+///   top). Pure.
 [[nodiscard]] constexpr double sectionSpawnZmm(Phase phase) {
     switch (phase) {
         case Phase::k_name:
@@ -172,6 +196,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_view_3d:
         case Phase::k_view_third:
         case Phase::k_view_first:
+        case Phase::k_keys:
         case Phase::k_done:
             return 14000.0;
     }
@@ -182,7 +207,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 /// \detail k_name..k_room: {melee, none/ball_launcher, none, none, none} -- k_fire..k_room carry
 ///   the ball launcher (sidearm slot), granted on k_fire's own entry; k_shielded..k_boss..k_done
 ///   carry the pistol (sidearm), granted on k_shielded's entry the tick after the ego crosses
-///   k_room_entry_x_mm; k_disc on carries the pistol AND the disc launcher S (small slot),
+///   phaseAdvanceXMm(k_room); k_disc on carries the pistol AND the disc launcher S (small slot),
 ///   granted on k_disc's entry once the first shielded block took a hit -- neither is ever
 ///   replaced again, so k_disc..k_done share one weapon set. Melee is never taught as a course
 ///   mechanic (developer correction 2026-09-05) even though it always fills slot 0
@@ -221,6 +246,7 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_view_3d:
         case Phase::k_view_third:
         case Phase::k_view_first:
+        case Phase::k_keys:
         case Phase::k_done:
             return {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
                     WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};

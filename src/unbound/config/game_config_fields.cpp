@@ -203,7 +203,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"effect_color", ConfigSection::k_player,
          ColorField{&GameConfig::effect_color_r, &GameConfig::effect_color_g,
                     &GameConfig::effect_color_b}},
-        {"player_uid", ConfigSection::k_player, StringField{&GameConfig::player_uid}},
+        {"player_uid", ConfigSection::k_player, StringField{&GameConfig::player_uid}, true},
         {"tutorial_completed", ConfigSection::k_player,
          IntField{&GameConfig::tutorial_completed, 0, 1}},
         {"speed_unit", ConfigSection::k_player,
