@@ -14,6 +14,8 @@
 #include <type_traits>
 #include <variant>
 
+#include "src/unbound/app/binding_capture.hpp"
+
 namespace unbound::app {
 
 std::string resolveSaveAsName(std::string_view save_as_text, std::string_view active_name) {
@@ -148,24 +150,6 @@ bool drawColorField(ColorField const& field, GameConfig* config) {
         config->*field.b = std::clamp(static_cast<int>(std::lround(col[2] * 255.0f)), 0, 255);
     }
     return changed;
-}
-
-// Matches binding_resolve.cpp's mouseMaskForName's name set, reversed.
-char const* mouseButtonName(Uint8 button) {
-    switch (button) {
-        case SDL_BUTTON_LEFT:
-            return "Mouse Left";
-        case SDL_BUTTON_MIDDLE:
-            return "Mouse Middle";
-        case SDL_BUTTON_RIGHT:
-            return "Mouse Right";
-        case SDL_BUTTON_X1:
-            return "Mouse X1";
-        case SDL_BUTTON_X2:
-            return "Mouse X2";
-        default:
-            return nullptr;
-    }
 }
 
 // Two side-by-side buttons (primary/secondary slot), each a capture target:
@@ -477,36 +461,21 @@ bool feedConfigMenuEvent(ConfigMenuState* menu, GameConfig* config, SDL_Event co
         return false;
     }
 
-    if (event.type == SDL_EVENT_KEY_DOWN) {
-        if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
+    BindingCapture const capture = captureBinding(event);
+    switch (capture.kind) {
+        case BindingCaptureKind::k_none:
+            return false;
+        case BindingCaptureKind::k_cancel:
             menu->capturing.reset();
             return false;
-        }
-        if (event.key.scancode == SDL_SCANCODE_BACKSPACE) {
+        case BindingCaptureKind::k_clear:
             *target = "";
             menu->capturing.reset();
             return true;
-        }
-        char const* name = SDL_GetScancodeName(event.key.scancode);
-        if (name == nullptr || name[0] == '\0') return false;
-        *target = name;
-        menu->capturing.reset();
-        return true;
-    }
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-        char const* name = mouseButtonName(event.button.button);
-        if (name == nullptr) return false;
-        *target = name;
-        menu->capturing.reset();
-        return true;
-    }
-    if (event.type == SDL_EVENT_MOUSE_WHEEL) {
-        float const wheel_y =
-            event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
-        if (wheel_y == 0.0f) return false;
-        *target = wheel_y > 0.0f ? "Mouse Wheel Up" : "Mouse Wheel Down";
-        menu->capturing.reset();
-        return true;
+        case BindingCaptureKind::k_assign:
+            *target = capture.name;
+            menu->capturing.reset();
+            return true;
     }
     return false;
 }
