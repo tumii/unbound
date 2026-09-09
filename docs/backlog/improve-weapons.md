@@ -1,9 +1,0 @@
-improve balance (there are issues for this, the coder/orchestrator shall resolve them when this plan is handled)
-
-- bullet weapons shall get an additional yield (flat damage in addition to the kinetic energy), use a value such that they are comparative to the disc launcher in dps (maybe 70% of its dps (in same size category))
-- thumper grenades can have same damage as normal grenades. They, however, do not bounce. and, it has a longer reload time, to fit the dps range of the sidearm slot
-- add grenade selection in loadout screen (kind: bouncy, impact, sticky, mine, payload: explosive (as now), kinetic) <- see csv, this is a first subset
-- increase explosive radius of EVERY weapon by 50%
-- improve loadout screen to have SLOT based weapon selection. the gui shall handle the maximum number of heavier kinds (e.g., medium may have one medium max, no large etc, but note that they CAN also use smaller weapons (e.g., 3 sidearms)); it is fine if the textual editor just has an INVALID flag if it does not work, the gui shall be the place to change loadouts.
-- changing loadouts shall NOT require reload. A loadout shall be announced for the next spawn and be valid until death (no weapon pickup, except arm slot flag/ball grab)
-- grenades shall use their progress bar as follows: reload shall take 10s, the number of grenades is given by armor, so you could throw 3 grenades in rapid succession, but then would have 3 weapons reloading passively for a couple of seconds (note the increasing reload time for number of simultaneous reloading weapons). There shall be n small bars for the n grenades; the number per suit will be adjusted in playtesting, as will the time to reload. When a grenade is getting cooked/prepared to be thrown, use a shield-like effect (transparent bar over the grenade bars that fills). The grenade bars are overwritten with a full-width FLAG/BALL bar, if the user carries an objective.
