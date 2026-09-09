@@ -532,6 +532,14 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 ///   never a thrown error: a bad config value must not block a join.
 [[nodiscard]] std::uint64_t parsePlayerUid(std::string const& hex);
 
+/// \brief A fresh stable-per-player uid: 16 lowercase hex digits of a random 64-bit value
+///   (`GameConfig::player_uid`).
+/// \detail Not cryptographic -- it only needs to be unlikely to collide, not unguessable; the
+///   server never authenticates it. Two calls never return the same value in practice, and the
+///   result always parses through `parsePlayerUid` to a non-zero number unless the draw was
+///   literally zero.
+[[nodiscard]] std::string generatePlayerUid();
+
 // -- Per-domain named configs (configs/<name>.<domain>.cfg) -----------------
 
 /// \brief The match rules a server starts with: the named preset for `config.game_mode`, with
