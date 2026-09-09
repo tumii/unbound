@@ -1056,7 +1056,8 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     while (true) {
         header_end = data.find("\r\n\r\n");
         if (header_end != std::string::npos) break;
-        platform::SocketSSize const n = ::recv(fd, buf, sizeof(buf), 0);
+        platform::SocketSSize const n =
+            ::recv(fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n <= 0) return false;
         data.append(buf, static_cast<std::size_t>(n));
         if (data.size() > k_max_request_bytes) return false;
@@ -1078,7 +1079,8 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     }
     std::size_t const body_start = header_end + 4;
     while (data.size() - body_start < content_length) {
-        platform::SocketSSize const n = ::recv(fd, buf, sizeof(buf), 0);
+        platform::SocketSSize const n =
+            ::recv(fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n <= 0) return false;
         data.append(buf, static_cast<std::size_t>(n));
         if (data.size() > k_max_request_bytes) return false;
@@ -1094,7 +1096,8 @@ void respond(platform::SocketHandle fd, char const* status, char const* content_
         << "\r\nContent-Length: " << body.size() << "\r\nConnection: close\r\n\r\n"
         << body;
     std::string const text = out.str();
-    (void)::send(fd, text.data(), text.size(), platform::k_send_no_signal);
+    (void)::send(fd, platform::sendBuffer(text.data()), platform::bufferLen(text.size()),
+                 platform::k_send_no_signal);
 }
 
 std::string trimmed(std::string const& s) {
@@ -1403,7 +1406,8 @@ ConfigServer::ConfigServer(std::uint16_t port) {
     m_listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (!platform::isValidSocket(m_listen_fd)) fail("socket");
     int const on = 1;
-    ::setsockopt(m_listen_fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    ::setsockopt(m_listen_fd, SOL_SOCKET, SO_REUSEADDR, platform::sendBuffer(&on),
+                 static_cast<platform::SocketLen>(sizeof(on)));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // a LOCAL control panel, loopback only
