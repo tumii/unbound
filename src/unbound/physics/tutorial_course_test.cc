@@ -22,43 +22,66 @@
 namespace unbound::tutorial {
 namespace {
 
-// -- sectionSpawnXmm: the plan's \detail collapses 20 phases into 6 classes -----------------
+// -- sectionSpawn: the plan's \detail collapses the 2D phases into 6 classes --------------------
 
-TEST(SectionSpawnXmmTest, NameMoveJumpStepShareTheStartOfCourse) {
+TEST(SectionSpawnTest, NameMoveJumpStepShareTheStartOfCourse) {
     for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), -190000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, -190000.0) << static_cast<int>(p);
+        EXPECT_FALSE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
     }
 }
 
-TEST(SectionSpawnXmmTest, SkiAndBowlExitShareTheSlopeTop) {
+TEST(SectionSpawnTest, SkiAndBowlExitShareTheSlopeTop) {
     for (Phase const p : {Phase::k_ski, Phase::k_bowl_exit}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), -150000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, -150000.0) << static_cast<int>(p);
     }
 }
 
-TEST(SectionSpawnXmmTest, BuildingIsItsOwnSection) {
-    EXPECT_DOUBLE_EQ(sectionSpawnXmm(Phase::k_building), -70000.0);
+TEST(SectionSpawnTest, BuildingIsItsOwnSection) {
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_building).x_mm, -70000.0);
 }
 
-TEST(SectionSpawnXmmTest, GapIsItsOwnSection) {
-    EXPECT_DOUBLE_EQ(sectionSpawnXmm(Phase::k_gap), -40000.0);
+TEST(SectionSpawnTest, GapIsItsOwnSection) {
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_gap).x_mm, -40000.0);
 }
 
-TEST(SectionSpawnXmmTest, FireThroughLessonsShareTheFarShore) {
+TEST(SectionSpawnTest, FireThroughLessonsShareTheFarShore) {
     for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded,
                           Phase::k_disc, Phase::k_grenades, Phase::k_lessons}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 70000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, 70000.0) << static_cast<int>(p);
     }
 }
 
-TEST(SectionSpawnXmmTest, BossThroughDoneShareTheArena) {
+TEST(SectionSpawnTest, BossThroughKeysShareTheArena) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_keys, Phase::k_done}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 174000.0) << static_cast<int>(p);
+                          Phase::k_keys}) {
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, 174000.0) << static_cast<int>(p);
+        EXPECT_FALSE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
     }
 }
 
-// -- zoneStartPhase/zoneEndPhase: the section-spawn groups finding 2's checklist scopes to -----
+// Every parcours station uses the map's own surface (PLAN-tutorial-3d-parcours), and shares its
+// own point with the PREVIOUS station's checkpoint; k_done shares k_p_exit's own point.
+TEST(SectionSpawnTest, EveryParcoursStationAndKDoneUseTheMapSurface) {
+    for (Phase const p :
+         {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind, Phase::k_p_pipe,
+          Phase::k_p_speed, Phase::k_p_height, Phase::k_p_exit, Phase::k_done}) {
+        EXPECT_TRUE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
+    }
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_leave).x_mm, 250000.0);
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_leave).y_mm, 50000.0);
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_exit).x_mm, sectionSpawn(Phase::k_done).x_mm);
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_exit).y_mm, sectionSpawn(Phase::k_done).y_mm);
+}
+
+// -- zoneStartPhase/zoneEndPhase/zoneIndex: the section-spawn groups finding 2's checklist scopes
+// to -------------------------------------------------------------------------------------------
+
+TEST(ZonePhaseTest, ZoneIndexNonDecreasingAcrossTheEnum) {
+    for (std::uint8_t i = 1; i < k_phase_count; ++i) {
+        EXPECT_GE(zoneIndex(static_cast<Phase>(i)), zoneIndex(static_cast<Phase>(i - 1))) << +i;
+    }
+}
 
 TEST(ZonePhaseTest, StartAndEndAgreeOnTheStartOfCourseZone) {
     for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
@@ -82,42 +105,26 @@ TEST(ZonePhaseTest, FireThroughLessonsFormOneZone) {
     }
 }
 
-TEST(ZonePhaseTest, BossThroughDoneFormTheLastZone) {
+TEST(ZonePhaseTest, BossThroughKeysFormOneZoneNotIncludingTheParcours) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_keys, Phase::k_done}) {
+                          Phase::k_keys}) {
         EXPECT_EQ(zoneStartPhase(p), Phase::k_boss) << static_cast<int>(p);
-        EXPECT_EQ(zoneEndPhase(p), Phase::k_done) << static_cast<int>(p);
+        EXPECT_EQ(zoneEndPhase(p), Phase::k_keys) << static_cast<int>(p);
     }
 }
 
-// -- sectionSpawnZmm: the surface the body stands on at sectionSpawnXmm(phase) -----------------
-
-TEST(SectionSpawnZmmTest, NameThroughBowlExitShareThePlateau) {
-    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
-                          Phase::k_bowl_exit}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 20000.0) << static_cast<int>(p);
+// PLAN-tutorial-3d-parcours: k_done shares k_p_exit's own zone (the course's own last one), each
+// parcours station otherwise a singleton zone of its own.
+TEST(ZonePhaseTest, KDoneSharesKPExitsZoneEveryOtherParcoursStationIsASingleton) {
+    for (Phase const p : {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind,
+                          Phase::k_p_pipe, Phase::k_p_speed, Phase::k_p_height}) {
+        EXPECT_EQ(zoneStartPhase(p), p) << static_cast<int>(p);
+        EXPECT_EQ(zoneEndPhase(p), p) << static_cast<int>(p);
     }
-}
-
-TEST(SectionSpawnZmmTest, NameEqualsMove) {
-    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_name), sectionSpawnZmm(Phase::k_move));
-}
-
-TEST(SectionSpawnZmmTest, BuildingIsTheLoweredBase) {
-    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_building), 18000.0);
-}
-
-TEST(SectionSpawnZmmTest, GapIsTheBuildingRoof) {
-    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_gap), 24000.0);
-}
-
-TEST(SectionSpawnZmmTest, FireThroughDoneShareTheShorePlatformTop) {
-    for (Phase const p :
-         {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc,
-          Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
-          Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 7000.0) << static_cast<int>(p);
-    }
+    EXPECT_EQ(zoneStartPhase(Phase::k_p_exit), Phase::k_p_exit);
+    EXPECT_EQ(zoneEndPhase(Phase::k_p_exit), Phase::k_done);
+    EXPECT_EQ(zoneStartPhase(Phase::k_done), Phase::k_p_exit);
+    EXPECT_EQ(zoneEndPhase(Phase::k_done), Phase::k_done);
 }
 
 // -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
@@ -264,17 +271,23 @@ TEST(PhaseAdvanceXMmTest, KRoomLiesBetweenTheBallLauncherBlocksAndTheShieldedBlo
     EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 97000.0);
 }
 
-// The plan's own test contract: "one case per phase (21 phases, 7 classes: the six with a value,
-// and nullopt for the rest)". k_phase_count == 21 pins the enum's own size (PLAN-tutorial-key-
-// setup's acceptance criteria).
-TEST(PhaseCountTest, Is21) { EXPECT_EQ(k_phase_count, 21u); }
+// k_phase_count == 29 pins the enum's own size (PLAN-tutorial-3d-parcours's acceptance criteria:
+// 21 pre-existing phases + the eight parcours stations).
+TEST(PhaseCountTest, Is29) { EXPECT_EQ(k_phase_count, 29u); }
 
-// k_keys sits between k_view_first and k_done (PLAN-tutorial-key-setup's own placement).
-TEST(PhaseOrderTest, KKeysSitsBetweenViewFirstAndDone) {
+// k_keys sits right after k_view_first, and the eight parcours stations sit between k_keys and
+// k_done, in order (PLAN-tutorial-3d-parcours's own placement).
+TEST(PhaseOrderTest, KKeysThenTheEightParcoursStationsThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
-              static_cast<std::uint8_t>(Phase::k_keys) + 1);
+    std::array<Phase, 10> const in_order = {
+        Phase::k_keys,   Phase::k_p_leave, Phase::k_p_ski,    Phase::k_p_dash, Phase::k_p_grind,
+        Phase::k_p_pipe, Phase::k_p_speed, Phase::k_p_height, Phase::k_p_exit, Phase::k_done};
+    for (std::size_t i = 1; i < in_order.size(); ++i) {
+        EXPECT_EQ(static_cast<std::uint8_t>(in_order[i]),
+                  static_cast<std::uint8_t>(in_order[i - 1]) + 1)
+            << i;
+    }
 }
 
 TEST(PhaseAdvanceXMmTest, HasAValueForExactlyTheSixPositionTriggerPhasesNulloptForEveryOther) {

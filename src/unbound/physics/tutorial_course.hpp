@@ -27,8 +27,14 @@ namespace unbound::tutorial {
 ///   launcher S (granted once that hit lands) by destroying the first shielded block; k_grenades
 ///   teaches the arm's bouncy explosive grenades (armVisibleForPhase turns true here) by destroying
 ///   the second. k_switch is gone -- there is no chaingun in this course any more. k_keys
-///   (PLAN-tutorial-key-setup) is the key walkthrough, between k_view_first and k_done: the last
-///   task before the course hands the player their own config.
+///   (PLAN-tutorial-key-setup) is the key walkthrough, between k_view_first and k_keys' own
+///   successor: the last task before the course hands the player their own config. k_p_* are the
+///   3D parcours stations (PLAN-tutorial-3d-parcours), reached in order along the half-circle
+///   track from the arena back to the player's first spawn: k_p_leave (out of the base,
+///   mouselook), k_p_ski (down the first hills), k_p_dash (over the dash wall), k_p_grind (along
+///   the grind wall with ski held), k_p_pipe (through the half-pipe), k_p_speed (through the
+///   speed gate above k_speed_gate_min_mm_s), k_p_height (up to the beacon) and k_p_exit (the
+///   exit zone beside the start spawn, which completes the course).
 enum class Phase : std::uint8_t {
     k_name,
     k_move,
@@ -50,11 +56,19 @@ enum class Phase : std::uint8_t {
     k_view_third,
     k_view_first,
     k_keys,
+    k_p_leave,
+    k_p_ski,
+    k_p_dash,
+    k_p_grind,
+    k_p_pipe,
+    k_p_speed,
+    k_p_height,
+    k_p_exit,
     k_done,
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 21;
+inline constexpr std::size_t k_phase_count = 29;
 
 /// \brief The last enemy's roster name (finding 5): the one string constant the director passes
 ///   to wherever the boss's `PlayerTag` is built (today `app/session.cpp`'s `publish_local_tag`,
@@ -80,24 +94,42 @@ inline constexpr std::uint64_t k_boss_agent_id = 100;
 /// \brief The server-assigned id the tutor speaks as -- above the boss (100) and any bot id.
 inline constexpr std::uint64_t k_tutor_agent_id = 101;
 
-/// \brief Where the ego (re)spawns while `phase` is active (x, mm): the start of the phase's
-///   section. k_name..k_step: -190000; k_ski, k_bowl_exit: -150000; k_building: -70000; k_gap:
-///   -40000; k_fire..k_lessons: 70000 (4 m past the shore plate's west edge); k_boss..k_keys..
-///   k_done: 174000 (6 m inside the arena). y is always 0. Pure.
-[[nodiscard]] constexpr double sectionSpawnXmm(Phase phase) {
+/// \brief A point in the course's world frame, millimetres.
+struct CoursePoint {
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+    double z_mm = 0.0;
+};
+
+/// \brief Where the ego (re)spawns while `phase` is active: the start of the phase's section.
+/// \detail Replaces the old separate sectionSpawnXmm/sectionSpawnZmm (y was always 0 while the
+///   course was 2D). 2D sections, unchanged in meaning and shifted to the new layout:
+///   k_name..k_step (-190000, 0, 20000); k_ski, k_bowl_exit (-150000, 0, 20000); k_building
+///   (-70000, 0, 18000); k_gap (-40000, 0, 24000) -- the house roof; k_fire..k_lessons (70000, 0,
+///   7000) -- 4 m past the shore plate's west edge; k_boss..k_keys (174000, 0, 7000) -- 6 m
+///   inside the arena. Parcours stations spawn at the PREVIOUS station's checkpoint, on the
+///   ground: k_p_leave (250000, 50000, z) -- north of `arena_roof`'s own y extent (+-40000), so
+///   `spawnSurfaceHeight` resolves to `arena_plate`'s top and not to the roof --, k_p_ski
+///   (246000, 46000, z), k_p_dash (216000, 116000, z), k_p_grind (156000, 180000, z), k_p_pipe
+///   (50000, 220000, z), k_p_speed (-46000, 206000, z), k_p_height (-126000, 156000, z), k_p_exit
+///   (-180000, 68000, z); for every one of those `z_mm` is 0 and `sectionSpawnUsesMapSurface` is
+///   true (see below). `k_done` shares `k_p_exit`'s own point (the same zone, see `zoneIndex`) --
+///   never actually used to spawn the ego (the course is complete by then), kept only so this
+///   stays a total function. Pure.
+[[nodiscard]] constexpr CoursePoint sectionSpawn(Phase phase) {
     switch (phase) {
         case Phase::k_name:
         case Phase::k_move:
         case Phase::k_jump:
         case Phase::k_step:
-            return -190000.0;
+            return {-190000.0, 0.0, 20000.0};
         case Phase::k_ski:
         case Phase::k_bowl_exit:
-            return -150000.0;
+            return {-150000.0, 0.0, 20000.0};
         case Phase::k_building:
-            return -70000.0;
+            return {-70000.0, 0.0, 18000.0};
         case Phase::k_gap:
-            return -40000.0;
+            return {-40000.0, 0.0, 24000.0};
         case Phase::k_fire:
         case Phase::k_blocks:
         case Phase::k_room:
@@ -105,16 +137,43 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_disc:
         case Phase::k_grenades:
         case Phase::k_lessons:
-            return 70000.0;
+            return {70000.0, 0.0, 7000.0};
         case Phase::k_boss:
         case Phase::k_view_3d:
         case Phase::k_view_third:
         case Phase::k_view_first:
         case Phase::k_keys:
+            return {174000.0, 0.0, 7000.0};
+        case Phase::k_p_leave:
+            return {250000.0, 50000.0, 0.0};
+        case Phase::k_p_ski:
+            return {246000.0, 46000.0, 0.0};
+        case Phase::k_p_dash:
+            return {216000.0, 116000.0, 0.0};
+        case Phase::k_p_grind:
+            return {156000.0, 180000.0, 0.0};
+        case Phase::k_p_pipe:
+            return {50000.0, 220000.0, 0.0};
+        case Phase::k_p_speed:
+            return {-46000.0, 206000.0, 0.0};
+        case Phase::k_p_height:
+            return {-126000.0, 156000.0, 0.0};
+        case Phase::k_p_exit:
         case Phase::k_done:
-            return 174000.0;
+            return {-180000.0, 68000.0, 0.0};
     }
-    return -190000.0;
+    return {-190000.0, 0.0, 20000.0};
+}
+
+/// \brief Whether `sectionSpawn(phase)`'s `z_mm` must be ignored and the map's own
+///   `spawnSurfaceHeight` used instead.
+/// \detail True for every parcours station (k_p_leave..k_p_exit) and `k_done` (which shares
+///   k_p_exit's own point): they stand on open terrain with nothing above them, so the highest
+///   surface IS the walkable one. False for every 2D phase, whose sections sit under a roof
+///   `spawnSurfaceHeight` would resolve to instead -- those keep the explicit `z_mm` and go
+///   through app/session.hpp's `makeSpawnStateOnSurface`. Pure.
+[[nodiscard]] constexpr bool sectionSpawnUsesMapSurface(Phase phase) {
+    return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_p_leave);
 }
 
 /// \brief The x (mm) the ego must reach for `phase` to complete, or nullopt when `phase` has a
@@ -148,45 +207,29 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
     }
 }
 
-/// \brief The earliest phase sharing `phase`'s own `sectionSpawnXmm` -- the "zone" a section-spawn
-///   group forms (PLAN-tutorial-playtest-findings finding 2): the checklist shows only the tasks
-///   from `zoneStartPhase(active)` to the active phase. Pure.
+/// \brief The checklist zone `phase` belongs to: 0 for k_name..k_step, 1 for k_ski/k_bowl_exit,
+///   2 for k_building, 3 for k_gap, 4 for k_fire..k_lessons, 5 for k_boss..k_keys, then one zone
+///   per parcours station (6..13, k_p_leave..k_p_exit in order), and 13 again for k_done (the
+///   same zone as k_p_exit, the course's own last station).
+/// \detail Phases in one zone share a `sectionSpawn`. Replaces the old rule of comparing
+///   `sectionSpawnXmm` values with `==` -- on the half-circle two stations can share an x
+///   without sharing a section. `zoneStartPhase`/`zoneEndPhase` are rewritten on top of this and
+///   keep their contracts. Pure.
 /// \pre `phase` is a valid `Phase` (`static_cast<std::uint8_t>(phase) < k_phase_count`).
-[[nodiscard]] constexpr Phase zoneStartPhase(Phase phase) {
-    auto idx = static_cast<std::uint8_t>(phase);
-    double const x = sectionSpawnXmm(phase);
-    while (idx > 0 && sectionSpawnXmm(static_cast<Phase>(idx - 1)) == x) --idx;
-    return static_cast<Phase>(idx);
-}
-
-/// \brief The latest phase sharing `phase`'s own `sectionSpawnXmm` -- the last task of the zone
-///   `phase` belongs to. Pure.
-/// \pre `phase` is a valid `Phase` (`static_cast<std::uint8_t>(phase) < k_phase_count`).
-[[nodiscard]] constexpr Phase zoneEndPhase(Phase phase) {
-    auto idx = static_cast<std::uint8_t>(phase);
-    double const x = sectionSpawnXmm(phase);
-    while (idx + 1 < k_phase_count && sectionSpawnXmm(static_cast<Phase>(idx + 1)) == x) ++idx;
-    return static_cast<Phase>(idx);
-}
-
-/// \brief The surface height (z, mm) the ego stands on at sectionSpawnXmm(phase): the walkable
-///   surface there, NOT the highest one (the arena and corridor sit under roofs, so
-///   spawnSurfaceHeight would resolve to the roof top). k_name..k_bowl_exit: 20000 (plateau);
-///   k_building: 18000; k_gap: 24000 (building roof); k_fire..k_keys..k_done: 7000 (shore_plate
-///   top). Pure.
-[[nodiscard]] constexpr double sectionSpawnZmm(Phase phase) {
+[[nodiscard]] constexpr std::uint8_t zoneIndex(Phase phase) {
     switch (phase) {
         case Phase::k_name:
         case Phase::k_move:
         case Phase::k_jump:
         case Phase::k_step:
+            return 0;
         case Phase::k_ski:
         case Phase::k_bowl_exit:
-            return 20000.0;
+            return 1;
         case Phase::k_building:
-            return 18000.0;
+            return 2;
         case Phase::k_gap:
-            return 24000.0;
+            return 3;
         case Phase::k_fire:
         case Phase::k_blocks:
         case Phase::k_room:
@@ -194,15 +237,53 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_disc:
         case Phase::k_grenades:
         case Phase::k_lessons:
+            return 4;
         case Phase::k_boss:
         case Phase::k_view_3d:
         case Phase::k_view_third:
         case Phase::k_view_first:
         case Phase::k_keys:
+            return 5;
+        case Phase::k_p_leave:
+            return 6;
+        case Phase::k_p_ski:
+            return 7;
+        case Phase::k_p_dash:
+            return 8;
+        case Phase::k_p_grind:
+            return 9;
+        case Phase::k_p_pipe:
+            return 10;
+        case Phase::k_p_speed:
+            return 11;
+        case Phase::k_p_height:
+            return 12;
+        case Phase::k_p_exit:
         case Phase::k_done:
-            return 7000.0;
+            return 13;
     }
-    return 20000.0;
+    return 0;
+}
+
+/// \brief The earliest phase sharing `phase`'s own `zoneIndex` -- the "zone" a section-spawn
+///   group forms (PLAN-tutorial-playtest-findings finding 2): the checklist shows only the tasks
+///   from `zoneStartPhase(active)` to the active phase. Pure.
+/// \pre `phase` is a valid `Phase` (`static_cast<std::uint8_t>(phase) < k_phase_count`).
+[[nodiscard]] constexpr Phase zoneStartPhase(Phase phase) {
+    auto idx = static_cast<std::uint8_t>(phase);
+    std::uint8_t const zone = zoneIndex(phase);
+    while (idx > 0 && zoneIndex(static_cast<Phase>(idx - 1)) == zone) --idx;
+    return static_cast<Phase>(idx);
+}
+
+/// \brief The latest phase sharing `phase`'s own `zoneIndex` -- the last task of the zone `phase`
+///   belongs to. Pure.
+/// \pre `phase` is a valid `Phase` (`static_cast<std::uint8_t>(phase) < k_phase_count`).
+[[nodiscard]] constexpr Phase zoneEndPhase(Phase phase) {
+    auto idx = static_cast<std::uint8_t>(phase);
+    std::uint8_t const zone = zoneIndex(phase);
+    while (idx + 1 < k_phase_count && zoneIndex(static_cast<Phase>(idx + 1)) == zone) ++idx;
+    return static_cast<Phase>(idx);
 }
 
 /// \brief The ego's inventory while `phase` is active (light suit throughout the course).
@@ -211,7 +292,8 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 ///   carry the pistol (sidearm), granted on k_shielded's entry the tick after the ego crosses
 ///   phaseAdvanceXMm(k_room); k_disc on carries the pistol AND the disc launcher S (small slot),
 ///   granted on k_disc's entry once the first shielded block took a hit -- neither is ever
-///   replaced again, so k_disc..k_done share one weapon set. Melee is never taught as a course
+///   replaced again, so k_disc through every parcours station (PLAN-tutorial-3d-parcours) and
+///   k_done share one weapon set. Melee is never taught as a course
 ///   mechanic (developer correction 2026-09-05) even though it always fills slot 0
 ///   (validateLoadout never allows an empty melee slot), and no phase in this course grants a
 ///   chaingun (developer correction 2026-09-06, finding 4: "pistol and disc launcher S, not
@@ -249,6 +331,14 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
         case Phase::k_view_third:
         case Phase::k_view_first:
         case Phase::k_keys:
+        case Phase::k_p_leave:
+        case Phase::k_p_ski:
+        case Phase::k_p_dash:
+        case Phase::k_p_grind:
+        case Phase::k_p_pipe:
+        case Phase::k_p_speed:
+        case Phase::k_p_height:
+        case Phase::k_p_exit:
         case Phase::k_done:
             return {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
                     WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
@@ -328,5 +418,50 @@ inline constexpr std::uint64_t k_tutor_agent_id = 101;
 ///   mm) have hitpoints 1/1 and no shield; shielded 1-2 (x 98000, 120000 mm) have hitpoints 60/60
 ///   and shield 500/500.
 [[nodiscard]] std::array<DeployableState, 5> courseDeployables();
+
+/// \brief A checkpoint volume: an axis-aligned box the ego must be inside, optionally while
+///   moving at least `min_speed_mm_s`.
+struct CourseCheckpoint {
+    CoursePoint center;
+    CoursePoint half_extents;
+    /// Horizontal-and-vertical speed floor, mm/s; 0 means no speed requirement.
+    double min_speed_mm_s = 0.0;
+};
+
+/// \brief The speed the speed gate demands: 25 m/s (90 km/h) -- comfortably past a light suit's
+///   10 m/s run, reached by skiing the 32-degree drop into it, so the gate teaches "use the
+///   terrain" (`csvs/unbound - movement.csv`: "jets are powerful but not overly economic,
+///   meaning you have to use terrain for good speeds/heights").
+inline constexpr double k_speed_gate_min_mm_s = 25000.0;
+
+/// \brief How close (mm, horizontally) the ego must come to a zone's own `sectionSpawn` for the
+///   checklist to switch to that zone: 30 m. Replaces the old "ego's x reached the zone's spawn
+///   x", which has no meaning on a curved track.
+inline constexpr double k_zone_arrival_radius_mm = 30000.0;
+
+/// \brief The checkpoint `phase` completes at, or nullopt when it has no checkpoint.
+/// \detail Only the eight parcours stations have one; every 2D phase returns nullopt and keeps
+///   its own rule (phaseAdvanceXMm or a counter/event). Each box is a 16 m cube (`half_extents`
+///   8000, 8000, 8000) unless noted. Centres, in phase order: k_p_leave (246000, 46000,
+///   terrain + 8000); k_p_ski (216000, 116000, terrain + 8000); k_p_dash (156000, 180000,
+///   terrain + 8000); k_p_grind (50000, 220000, terrain + 8000); k_p_pipe (-46000, 206000,
+///   terrain + 8000); k_p_speed (-126000, 156000, terrain + 8000) with `min_speed_mm_s` =
+///   k_speed_gate_min_mm_s; k_p_height (-180000, 68000, terrain + 14000) -- the beacon, whose
+///   lower face is 6 m above the ground so a jump alone cannot enter it; k_p_exit (-190000, 8000,
+///   terrain + 8000) beside the course's very first spawn. `terrain` is the baked map's height at
+///   that (x, y), pinned by world/tutorial_map_test.cc, and is baked into these constants rather
+///   than sampled -- the header must stay physics-free. Pure.
+[[nodiscard]] std::optional<CourseCheckpoint> checkpointForPhase(Phase phase);
+
+/// \brief Whether `point` is inside `box` (inclusive on every face). Pure.
+[[nodiscard]] constexpr bool checkpointContains(CourseCheckpoint const& box, CoursePoint point) {
+    auto const within = [](double value, double center, double half_extent) {
+        double const delta = value - center;
+        return (delta < 0.0 ? -delta : delta) <= half_extent;
+    };
+    return within(point.x_mm, box.center.x_mm, box.half_extents.x_mm) &&
+           within(point.y_mm, box.center.y_mm, box.half_extents.y_mm) &&
+           within(point.z_mm, box.center.z_mm, box.half_extents.z_mm);
+}
 
 }  // namespace unbound::tutorial

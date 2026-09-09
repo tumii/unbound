@@ -119,7 +119,7 @@ std::vector<StructurePrimitive> terrainSeatedStructuresByX() {
 // narrower of the two). The arena has its own, wider plate at the same top height (the exit
 // apron's join), so the x bound keeps this to the shore's own pair.
 std::vector<StructurePrimitive> shorePlatformsByHalfXAscending() {
-    double const shore_top_mm = tutorial::sectionSpawnZmm(tutorial::Phase::k_fire);
+    double const shore_top_mm = tutorial::sectionSpawn(tutorial::Phase::k_fire).z_mm;
     std::vector<StructurePrimitive> platforms;
     for (StructurePrimitive const& s : tutorialMap().structures) {
         if (s.kind == StructureKind::k_box && !restsOnTerrain(s) && s.center_x_mm < 168000.0 &&
@@ -288,7 +288,7 @@ TEST(TutorialMapTest, ShorePlateTopIsTheNamedShoreHeightAndSharesTheBanksFootpri
     ASSERT_EQ(platforms.size(), 2u);
     StructurePrimitive const& plate = platforms[1];
     StructurePrimitive const& bank = seated[2];
-    EXPECT_NEAR(topZmm(plate), tutorial::sectionSpawnZmm(tutorial::Phase::k_fire), 1.0);
+    EXPECT_NEAR(topZmm(plate), tutorial::sectionSpawn(tutorial::Phase::k_fire).z_mm, 1.0);
     EXPECT_NEAR(plate.center_x_mm - plate.half_x_mm, bank.center_x_mm - bank.half_x_mm, 1.0)
         << "plate's west edge does not match the bank's";
     EXPECT_NEAR(plate.center_x_mm + plate.half_x_mm, bank.center_x_mm + bank.half_x_mm, 1.0)
@@ -397,7 +397,7 @@ TEST(TutorialMapTest, SectionSpawnSurfacesMatchTheAcceptanceCriteria) {
 TEST(TutorialMapTest, EverySectionSpawnXFromTheHeaderStandsOnAFiniteSurface) {
     GameMap const& map = tutorialMap();
     for (int p = 0; p <= static_cast<int>(tutorial::Phase::k_done); ++p) {
-        double const x_mm = tutorial::sectionSpawnXmm(static_cast<tutorial::Phase>(p));
+        double const x_mm = tutorial::sectionSpawn(static_cast<tutorial::Phase>(p)).x_mm;
         double const surface_mm =
             spawnSurfaceHeight(map, x_mm * mm, 0.0 * mm).numerical_value_in(mm);
         EXPECT_TRUE(std::isfinite(surface_mm)) << "phase " << p << " x=" << x_mm;
@@ -413,25 +413,26 @@ TEST(TutorialMapTest, SectionSpawnZmmOnTheTerrainClassMatchesLayerZeroWithinUndu
          {tutorial::Phase::k_name, tutorial::Phase::k_move, tutorial::Phase::k_jump,
           tutorial::Phase::k_step, tutorial::Phase::k_ski, tutorial::Phase::k_bowl_exit,
           tutorial::Phase::k_building}) {
-        double const x_mm = tutorial::sectionSpawnXmm(p);
-        EXPECT_NEAR(tutorial::sectionSpawnZmm(p), layer0HeightMm(x_mm), 3100.0)
+        double const x_mm = tutorial::sectionSpawn(p).x_mm;
+        EXPECT_NEAR(tutorial::sectionSpawn(p).z_mm, layer0HeightMm(x_mm), 3100.0)
             << "phase " << static_cast<int>(p);
     }
 }
 
-// k_gap and k_fire..k_done sit on a structure's own top face (the house roof / the shore plate),
+// k_gap and k_fire..k_keys sit on a structure's own top face (the house roof / the shore plate),
 // never on the terrain layer -- the header's z, minus a hair, must fall INSIDE some structure's
-// solid volume at that (x, y).
+// solid volume at that (x, y). k_done shares k_p_exit's own point instead (the map-surface class,
+// checked separately) and no longer belongs to this class.
 TEST(TutorialMapTest, SectionSpawnZmmOnTheStructureClassSitsOnAStructuresTopFace) {
     GameMap const& map = tutorialMap();
     for (tutorial::Phase const p :
          {tutorial::Phase::k_gap, tutorial::Phase::k_fire, tutorial::Phase::k_blocks,
           tutorial::Phase::k_room, tutorial::Phase::k_shielded, tutorial::Phase::k_disc,
           tutorial::Phase::k_grenades, tutorial::Phase::k_lessons, tutorial::Phase::k_boss,
-          tutorial::Phase::k_view_3d, tutorial::Phase::k_view_third, tutorial::Phase::k_view_first,
-          tutorial::Phase::k_done}) {
-        double const x_mm = tutorial::sectionSpawnXmm(p);
-        double const z_mm = tutorial::sectionSpawnZmm(p);
+          tutorial::Phase::k_view_3d, tutorial::Phase::k_view_third,
+          tutorial::Phase::k_view_first}) {
+        double const x_mm = tutorial::sectionSpawn(p).x_mm;
+        double const z_mm = tutorial::sectionSpawn(p).z_mm;
         bool inside_some_structure = false;
         for (StructurePrimitive const& s : map.structures) {
             if (structureContainsPoint(s, Vec3<double>{x_mm, 0.0, z_mm - 1.0})) {
@@ -445,16 +446,15 @@ TEST(TutorialMapTest, SectionSpawnZmmOnTheStructureClassSitsOnAStructuresTopFace
     }
 }
 
-// k_boss..k_done sit under the arena roof: sectionSpawnZmm exists precisely because
+// k_boss..k_keys sit under the arena roof: sectionSpawn's own z exists precisely because
 // spawnSurfaceHeight's own "highest surface wins" rule would otherwise resolve to the ROOF's top
 // there instead of the arena floor -- so the header's value must stay strictly below it.
 TEST(TutorialMapTest, SectionSpawnZmmStaysBelowSpawnSurfaceHeightFromKBossOnTheRoofCase) {
     GameMap const& map = tutorialMap();
-    for (tutorial::Phase const p :
-         {tutorial::Phase::k_boss, tutorial::Phase::k_view_3d, tutorial::Phase::k_view_third,
-          tutorial::Phase::k_view_first, tutorial::Phase::k_done}) {
-        double const x_mm = tutorial::sectionSpawnXmm(p);
-        double const section_z_mm = tutorial::sectionSpawnZmm(p);
+    for (tutorial::Phase const p : {tutorial::Phase::k_boss, tutorial::Phase::k_view_3d,
+                                    tutorial::Phase::k_view_third, tutorial::Phase::k_view_first}) {
+        double const x_mm = tutorial::sectionSpawn(p).x_mm;
+        double const section_z_mm = tutorial::sectionSpawn(p).z_mm;
         double const highest_surface_mm =
             spawnSurfaceHeight(map, x_mm * mm, 0.0 * mm).numerical_value_in(mm);
         EXPECT_LT(section_z_mm, highest_surface_mm)

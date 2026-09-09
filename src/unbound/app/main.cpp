@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
     std::optional<unbound::app::TutorialDirector> tutorial_director;
     unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
     unbound::SnapshotBuffer<unbound::ui::TutorialView> tutorial_view_buffer;
-    if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s);
+    if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s, &map);
     unbound::app::TutorialChannels const tutorial_channels =
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer,
                                                          &tutorial_view_buffer}
@@ -1570,7 +1570,7 @@ int main(int argc, char** argv) {
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_slice_view_keys) &&
-                (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed)) {
+                (!tutorial_active || tutorial_view.gates.side_view || tutorial_view.completed)) {
                 if (view_mode == unbound::ViewMode::k_side) {
                     if (k_can_hot_swap) pending_backend_swap = true;
                 } else {
