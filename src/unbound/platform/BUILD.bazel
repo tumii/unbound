@@ -26,8 +26,13 @@ cc_library(
     name = "socket",
     srcs = select({
         "@platforms//os:linux": ["socket_posix.cpp"],
+        "@platforms//os:windows": ["socket_windows.cpp"],
     }),
     hdrs = ["socket.hpp"],
+    linkopts = select({
+        "@platforms//os:windows": ["-DEFAULTLIB:ws2_32.lib"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
     deps = [":socket_types"],
 )
@@ -36,9 +41,18 @@ cc_library(
     name = "process",
     srcs = select({
         "@platforms//os:linux": ["process_posix.cpp"],
+        "@platforms//os:windows": ["process_windows.cpp"],
     }),
     hdrs = ["process.hpp"],
+    linkopts = select({
+        "@platforms//os:windows": ["-DEFAULTLIB:shell32.lib", "-DEFAULTLIB:ole32.lib"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:windows": [":windows_command_line"],
+        "//conditions:default": [],
+    }),
 )
 
 # Run-tree data resolution: portable std::filesystem on top of :process, since
