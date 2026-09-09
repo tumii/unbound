@@ -1,6 +1,12 @@
+// clang-format off
+// <windows.h> must precede <objbase.h>/<shellapi.h>: both rely on the basic
+// Win32 types (HWND, WINAPI, ...) windows.h defines and do not include it
+// themselves. clang-format's Google-style include regrouping would otherwise
+// alphabetize these back to objbase/shellapi/windows.
+#include <windows.h>
 #include <objbase.h>
 #include <shellapi.h>
-#include <windows.h>
+// clang-format on
 
 #include <vector>
 
