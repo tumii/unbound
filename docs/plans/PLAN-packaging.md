@@ -1,6 +1,6 @@
 # PLAN-packaging: Windows port + distributables
 
-Status: draft (Phase 2 needs the developer at the Windows box for the mp-units spike before a coder can be briefed; Phase 3's prerequisite PLAN-hermetic-toolchain landed 2026-09-02)
+Status: draft (Phase 2's port work landed via PLAN-organize-windows-test on 2026-09-09; what remains of Phase 2 waits on that plan's Stage B report from the Windows tester. Phase 3's prerequisite PLAN-hermetic-toolchain landed 2026-09-02)
 Backlog source: none (developer, 2026-08-03; re-cut 2026-09-02 — the hermetic toolchain moved to PLAN-hermetic-toolchain.md)
 Concept sources: `docs/TARGET.md` "Self-contained packaging", "Client / server split"; `docs/GUIDELINES.md` "runnable via linux (primary development platform) and windows (test platform with highest user count)"
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
@@ -17,7 +17,7 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 
 ## Landed (summary only — detail in STATUS.md)
 
-Phase 0: `src/unbound/platform/` seam (`socket.hpp` + `socket_types.hpp`, `process.hpp`, `paths.hpp`; POSIX arms; `select()` on `@platforms//os` with no default arm), `app:server_main` linking no SDL, assets resolved relative to the executable, `app/net_launch` split into `cli_args` + `launch`. Phase 1 (hermetic toolchain) is **PLAN-hermetic-toolchain.md**; `tools/toolchain/windows-setup.md` + `windows-setup.ps1` (the Phase 2 checklist) exist.
+Phase 0: `src/unbound/platform/` seam (`socket.hpp` + `socket_types.hpp`, `process.hpp`, `paths.hpp`; POSIX arms; `select()` on `@platforms//os` with no default arm), `app:server_main` linking no SDL, assets resolved relative to the executable, `app/net_launch` split into `cli_args` + `launch`. Phase 1 (hermetic toolchain) is **PLAN-hermetic-toolchain.md**. Phase 2's port (Windows arms of `platform/`, portable socket spellings in `net`/`serve`, `.bazelrc` split into `build:linux`/`build:windows` with clang-cl, `WINDOWS.md` + `tools/windows/*.ps1` for a non-developer tester) landed through **PLAN-organize-windows-test** on 2026-09-09; the old developer-facing checklist under `tools/toolchain/` was superseded and deleted.
 
 ## Binding decisions
 
@@ -29,15 +29,15 @@ Phase 0: `src/unbound/platform/` seam (`socket.hpp` + `socket_types.hpp`, `proce
 6. **Version stamp: not for v0.** Dev magic stays; the download page states that client and server must come from the same release (the wire format already requires it). Revisit when a second release exists.
 7. **Server artifact (post-v0): `unbound-server` links the browser config panel** (developer 2026-09-02: "standalone server should be configurable via web interface"). Linking `serve:config_server` is free (its deps are `config` + `net`, no SDL), but the panel's start actions are the client's front door (`local | host | connect | serve`); a headless server wants start/stop/restart, change map, kick — that action set is a design item and needs a backlog draft before it is planned. Until then the server reads `configs/` and is administered over the tunnel of decision 4.
 
-## Phase 2 — Windows
+## Phase 2 — Windows (remainder)
 
-**Gate: the mp-units spike** (`tools/toolchain/windows-setup.md` step 8) must pass before any port work: build mp-units + fmt + `//src/unbound/physics/...` with **clang-cl against the MSVC STL** (`/clang:-ffp-contract=off` carries over). If it fails, everything downstream is re-planned; nothing else in this phase is started. The developer runs it on the Windows box (set up per the checklist; OpenSSH server so `ssh winbox bazel test //...` works from Linux). Outcome recorded in STATUS by the orchestrator; only then does this phase get a coder brief with an API sketch and test contract for the shims.
+The port itself is landed (see "Landed"). The mp-units-on-clang-cl gate is no longer a separate spike: the tutorial's `build.ps1` run **is** the spike, against the whole tree. It is executed by the Windows tester as PLAYTEST.md's PLAN-organize-windows-test Stage B; the orchestrator records the outcome in STATUS. Until that report arrives nothing here is briefed.
 
-Then, in one plan revision:
-- Bazel Windows platform + toolchain config in `.bazelrc` (`--config=windows`), `NOMINMAX` / `WIN32_LEAN_AND_MEAN` where Windows headers land.
-- `platform/socket_windows.cpp` (`WSAStartup`/`WSACleanup` in `initSockets`, `closesocket`, `ioctlsocket(FIONBIO)`, `DWORD` ms `SO_RCVTIMEO`, `WSAGetLastError`), `process_windows.cpp` (`GetModuleFileNameW`, `CreateProcessW`, `ShellExecuteW`; no SIGCHLD counterpart needed), `socket_types.hpp` arms already written. Added to the existing `select()`s.
-- Verify SDL_GPU NDC is y-up on D3D12 (GUIDELINES claims every backend; only Vulkan has been exercised) — a mirrored image is the failure mode.
-- Acceptance: both binaries build and run on Windows; `bazel test //...` green there; **a Windows client joins a Linux `unbound-server` and plays** (first cross-toolchain proof of snapshot authority).
+Remaining, after Stage B:
+- If the build fails on mp-units/clang-cl: re-plan (top risk below); do not work around it by dropping `-ffp-contract=off` or the optimisation level.
+- Verify SDL_GPU NDC is y-up on D3D12 (GUIDELINES claims every backend; only Vulkan has been exercised) — a mirrored image is the failure mode. Stage B step 4 reports it.
+- Whether `bazel run` finds `SDL3.dll` beside `main.exe` (Stage B step 4; a manual DLL copy is the reported workaround, the real fix is Phase 3).
+- Acceptance: both binaries build and run on Windows; `bazel test //...` green there; **a Windows client joins a Linux `unbound-server` and plays** (first cross-toolchain proof of snapshot authority; Stage B step 6).
 
 ## Phase 3 — distribution artifacts (after PLAN-hermetic-toolchain)
 
