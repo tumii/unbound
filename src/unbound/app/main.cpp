@@ -33,12 +33,14 @@
 #include "src/unbound/app/frame_scene.hpp"
 #include "src/unbound/app/hud_state.hpp"
 #include "src/unbound/app/hud_weapon_keys.hpp"
+#include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/loadout_stats.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
+#include "src/unbound/app/player_config.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/app/shell_panels.hpp"
@@ -624,6 +626,11 @@ int main(int argc, char** argv) {
                         : unbound::app::TutorialChannels{};
     // Written once, the first frame the director reports completed (see the main loop).
     bool tutorial_completion_written = false;
+    // The key walkthrough's own state (PLAN-tutorial-key-setup); opened by the shell on the
+    // rising edge of tutorial_view.awaiting_keys. Written once, the frame the walkthrough
+    // reaches k_done and the player's own config is installed (see the main loop).
+    unbound::app::KeyPickerState key_picker;
+    bool tutorial_keys_written = false;
     // Set by send_chat_line the frame a k_name-phase chat line yields a usable name (see the
     // main loop); latches true for the rest of the run, same lifetime as tutorial_completion_
     // written. Loop-scope (not the per-frame tutorial_view local) because send_chat_line is
@@ -923,7 +930,7 @@ int main(int argc, char** argv) {
         // left running when it opened the picker to rejoin.
         bool const want_relative =
             !config_menu.open && !loadout_screen.open && !chat_input_open &&
-            app_mode == unbound::AppMode::k_playing &&
+            !unbound::app::keyPickerOpen(key_picker) && app_mode == unbound::AppMode::k_playing &&
             (fly_active || view_mode != unbound::ViewMode::k_side || spectate.following);
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
@@ -1308,6 +1315,31 @@ int main(int argc, char** argv) {
             std::printf("[tutorial] complete -- free play unlocked\n");
         }
 
+        // The key walkthrough opens on the rising edge of awaiting_keys (PLAN-tutorial-key-
+        // setup): the director's own k_keys phase, entered once the three view phases are done.
+        if (tutorial_view.awaiting_keys &&
+            key_picker.stage == unbound::app::KeyPickerStage::k_idle && !tutorial_keys_written) {
+            unbound::app::keyPickerBegin(&key_picker);
+            apply_mouse_mode();
+        }
+        // The walkthrough finished this frame or an earlier one: mint the player's identity,
+        // pick a config name from their display name and install all six domains under it --
+        // once. A failed write must not strand the player in the tutorial; the director's
+        // k_keys completion reads TutorialAppState::keys_configured regardless of `ok`.
+        if (key_picker.stage == unbound::app::KeyPickerStage::k_done && !tutorial_keys_written) {
+            tutorial_keys_written = true;
+            apply_bindings();  // the new keys go live, panel labels too
+            config.player_uid = unbound::generatePlayerUid();  // identity is minted HERE
+            std::string const slug = unbound::app::uniqueConfigName(
+                config_dir, unbound::app::configNameFromPlayerName(config.player_name));
+            bool const ok = unbound::app::installPlayerConfig(config_dir, slug, config);
+            std::printf(ok ? "[tutorial] keys saved -- config '%s' is now active\n"
+                           : "[tutorial] could not write config '%s' -- keys apply for this "
+                             "session only\n",
+                        slug.c_str());
+            apply_mouse_mode();  // the picker released the cursor
+        }
+
         SDL_Event event;
         bool chat_opened_this_frame = false;
         while (SDL_PollEvent(&event)) {
@@ -1319,6 +1351,15 @@ int main(int argc, char** argv) {
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
             }
+            // The key walkthrough owns the keyboard while capturing: a consumed event never
+            // reaches the game's own handlers below, and neither does any other key/mouse-down
+            // event while it is waiting (so a stray press cannot leak through as, say, a
+            // config-menu toggle).
+            if (unbound::app::keyPickerCapturing(key_picker) &&
+                unbound::app::feedKeyPickerEvent(&key_picker, &config, event)) {
+                continue;
+            }
+            if (unbound::app::keyPickerCapturing(key_picker)) continue;
             // The chat field owns the keyboard while open: ImGui above has
             // already had the event, and nothing further in this loop may see
             // it -- so no keystroke leaks into gameplay input, and Escape
@@ -1333,7 +1374,8 @@ int main(int argc, char** argv) {
             }
             // bind_chat / bind_chat_team open that field (all-chat and
             // team-chat share one input, differing only in scope).
-            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 (matchesBinding(event.key.scancode, chat_keys) ||
                  matchesBinding(event.key.scancode, chat_team_keys))) {
                 open_chat_input(matchesBinding(event.key.scancode, chat_team_keys)
@@ -1358,7 +1400,8 @@ int main(int argc, char** argv) {
             // window's X) restores mouselook capture below. Blocked while the
             // loadout screen owns the modal, same as every other non-sim key
             // below is blocked while the settings menu does.
-            if (!loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !loadout_screen.open &&
+                event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, open_menu_keys)) {
                 config_menu.open = !config_menu.open;
                 if (config_menu.open) {
@@ -1369,7 +1412,8 @@ int main(int argc, char** argv) {
             // bind_loadout_screen (default N): toggles the modal loadout screen. Opening seeds
             // its working copy from `config`; closing (here or via the window's X) restores
             // mouselook capture below. Blocked while the settings menu owns the modal.
-            if (!tutorial_active && !config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
+                event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, loadout_screen_keys)) {
                 loadout_screen.open = !loadout_screen.open;
                 if (loadout_screen.open) {
@@ -1380,7 +1424,8 @@ int main(int argc, char** argv) {
             // Keys 1-9 while the loadout screen is open select that row -- the exact same
             // choose_loadout the screen's own Select button drives, from the row's CURRENT
             // (possibly unsaved) working copy.
-            if (!config_menu.open && loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN) {
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN) {
                 for (int i = 1; i <= 9; ++i) {
                     if (event.key.scancode == static_cast<SDL_Scancode>(SDL_SCANCODE_1 + (i - 1))) {
                         choose_loadout(loadout_screen.rows[i - 1].loadout);
@@ -1406,14 +1451,16 @@ int main(int argc, char** argv) {
             // as today. Reliable from ANY live state (playing, watching, mid
             // countdown, already on the map screen) by construction: neither
             // path is gated on app_mode (see reopen_funnel_screen above).
-            if (tutorial_active && !config_menu.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && tutorial_active && !config_menu.open &&
+                event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
                 // The tutorial's K is suicide-only: the director owns respawning at the
                 // active phase's section start, so there is no funnel to reopen.
                 suicide_buffer.publish(unbound::SuicideRequest{next_suicide_request_id++});
             }
-            if (!tutorial_active && !config_menu.open && !loadout_screen.open &&
-                app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
+                !loadout_screen.open && app_mode != unbound::AppMode::k_connecting &&
+                event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
                 if (!join_funnel.has_body &&
                     unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
@@ -1437,8 +1484,9 @@ int main(int argc, char** argv) {
             // (the right-click cancel is the only other way back). Mirrors that
             // cancel: same app_mode/apply_mouse_mode tail, no map_edit_mode to
             // clear (it was never set).
-            if (!tutorial_active && !config_menu.open && !loadout_screen.open &&
-                event.type == SDL_EVENT_KEY_DOWN && matchesBinding(event.key.scancode, map_keys)) {
+            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
+                matchesBinding(event.key.scancode, map_keys)) {
                 if (app_mode == unbound::AppMode::k_playing) {
                     reopen_funnel_screen(unbound::ui::mapKeyReopen(join_funnel.has_body));
                 } else if (map_edit_mode &&
@@ -1462,7 +1510,8 @@ int main(int argc, char** argv) {
             // press: the map screen is pointer-driven and the fly camera would
             // take the mouse away from the picker. (F3 keeps the same gate for
             // the older reason too -- it is still team 3 there.)
-            if (!config_menu.open && !loadout_screen.open && renderer->supportsMouselook() &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && renderer->supportsMouselook() &&
                 app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F5) {
                 fly_active = !fly_active;
@@ -1472,9 +1521,9 @@ int main(int argc, char** argv) {
             // and the free-fly camera (F5's), F7 steps to the next agent and
             // wraps. Same k_playing gate as F5/F3 -- the map screen owns the
             // cursor and the function keys while the funnel runs.
-            if (!config_menu.open && !loadout_screen.open && spectating &&
-                renderer->supportsMouselook() && app_mode == unbound::AppMode::k_playing &&
-                event.type == SDL_EVENT_KEY_DOWN) {
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && spectating && renderer->supportsMouselook() &&
+                app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN) {
                 if (event.key.scancode == SDL_SCANCODE_F6) spectate_follow_requested = true;
                 if (event.key.scancode == SDL_SCANCODE_F7) spectate_cycle_requested = true;
             }
@@ -1483,7 +1532,8 @@ int main(int argc, char** argv) {
             // (default third); pressing it on the 2D backend additionally swaps
             // the backend to 3D on the way in (2D has no mouselook camera).
             // Entering mouselook is gated on a free-heading session.
-            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_view_keys) &&
                 (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed)) {
                 if (spectate.following) {
@@ -1517,7 +1567,8 @@ int main(int argc, char** argv) {
             // render BACKEND 2D <-> 3D (side view in both), when this build links
             // both. So X cycles mouselook -> side-3D -> side-2D -> side-3D. The
             // backend toggle needs no free-heading gate (side works either way).
-            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_slice_view_keys) &&
                 (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed)) {
                 if (view_mode == unbound::ViewMode::k_side) {
@@ -1529,9 +1580,9 @@ int main(int argc, char** argv) {
             // F3 toggles the debug overlay (3D: force widget + at-ego ground
             // normal; 2D: force arrows) in both backends now; k_playing only,
             // like F5 above.
-            if (!config_menu.open && !loadout_screen.open &&
-                app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
-                event.key.scancode == SDL_SCANCODE_F3) {
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && app_mode == unbound::AppMode::k_playing &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F3) {
                 debug_overlay_visible = !debug_overlay_visible;
             }
             // Live whenever the funnel itself is (ui/join_flow.hpp's
@@ -1543,8 +1594,9 @@ int main(int argc, char** argv) {
             // loadout screen is open: there, 1-9 select a ROW (below) instead
             // -- the screen's own Select does the exact same choose_loadout
             // call once the player commits to it.
-            if (!tutorial_active && !config_menu.open && !loadout_screen.open &&
-                app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
+                !loadout_screen.open && app_mode != unbound::AppMode::k_connecting &&
+                event.type == SDL_EVENT_KEY_DOWN &&
                 unbound::ui::funnelInputLive(join_funnel,
                                              app_mode != unbound::AppMode::k_playing)) {
                 for (int i = 1; i <= 9; ++i) {
@@ -1578,12 +1630,14 @@ int main(int argc, char** argv) {
             // but Enter is not gated on it: a stray press mid-drag would need an extra check for
             // no behavioral difference, since releasing the (still-down) mouse button immediately
             // after fires the drag's own confirm anyway.
-            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_RETURN &&
                 app_mode == unbound::AppMode::k_birds_eye_select_spawn && remembered_spawn) {
                 confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
-            if (!config_menu.open && !loadout_screen.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
                 float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
                                           ? -event.wheel.y
                                           : event.wheel.y;
@@ -1616,8 +1670,8 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            if (!config_menu.open && !loadout_screen.open &&
-                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
                     app_mode != unbound::AppMode::k_playing &&
                     app_mode != unbound::AppMode::k_connecting) {
@@ -1664,9 +1718,9 @@ int main(int argc, char** argv) {
             // resolve to a world point) faces the map centre, past it faces anchor->release
             // (ui/spawn_marker.hpp's spawnDirectionFromDrag) -- one gesture, per the plan's
             // click-or-drag-to-face design.
-            if (!config_menu.open && !loadout_screen.open &&
-                event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT &&
-                have_live_pick) {
+            if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                !loadout_screen.open && event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                event.button.button == SDL_BUTTON_LEFT && have_live_pick) {
                 have_live_pick = false;
                 float const moved_px =
                     std::sqrt((static_cast<float>(event.button.x) - drag_anchor_px_x) *
@@ -1734,8 +1788,9 @@ int main(int argc, char** argv) {
                 : view_mode == unbound::ViewMode::k_side ? unbound::app::TutorialViewKind::k_side_3d
                 : view_mode == unbound::ViewMode::k_third ? unbound::app::TutorialViewKind::k_third
                                                           : unbound::app::TutorialViewKind::k_first;
-            tutorial_app_buffer.publish(unbound::app::TutorialAppState{
-                kind, tutorial_name_answered, tutorial_player_name, tutorial_key_names});
+            tutorial_app_buffer.publish(
+                unbound::app::TutorialAppState{kind, tutorial_name_answered, tutorial_player_name,
+                                               tutorial_key_names, tutorial_keys_written});
         }
 
         unbound::LocalPlayerView const local_view = state_buffer.read();
@@ -1745,7 +1800,8 @@ int main(int argc, char** argv) {
         if (local_view.has_body) local_agent_id = snapshot.agent_id;
 
         bool const input_live = unbound::app::simInputLive(app_mode, config_menu.open,
-                                                           chat_input_open, loadout_screen.open);
+                                                           chat_input_open, loadout_screen.open,
+                                                           unbound::app::keyPickerOpen(key_picker));
         unbound::ActionLevels levels =
             input_live ? unbound::sampleActions(bindings, wheel_notches) : unbound::ActionLevels{};
         wheel_notches = unbound::WheelNotches{};
@@ -2215,6 +2271,21 @@ int main(int argc, char** argv) {
         if (tutorial_active) {
             unbound::render::drawTutorialPanel(tutorial_view, tutorial_key_names, window_width,
                                                window_height);
+        }
+
+        // The tutorial's key-setup walkthrough (PLAN-tutorial-key-setup): submitted here with
+        // the shell's other ImGui windows, so both backends draw it; drawKeyPickerPanel itself
+        // draws nothing while `key_picker` is idle or done.
+        {
+            unbound::app::KeyPickerActions const key_picker_actions{
+                [&](bool choose_own) {
+                    unbound::app::keyPickerAnswerOffer(&key_picker, &config, choose_own);
+                },
+                [&](bool set_rest) {
+                    unbound::app::keyPickerAnswerOfferRest(&key_picker, set_rest);
+                }};
+            unbound::app::drawKeyPickerPanel(key_picker, config, window_width, window_height,
+                                             key_picker_actions);
         }
 
         // Mouse-only "Spawn Here" confirm: the current selection is whatever
