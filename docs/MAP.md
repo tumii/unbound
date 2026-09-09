@@ -151,8 +151,12 @@ Round-trips the same text form as the config files.
 ### platform
 The OS seam: `socket.hpp` (+ `socket_types.hpp` data leaf), `process.hpp`,
 `paths.hpp` (`resolveRuntimePath`: exe dir, then cwd, then install prefix). One
-implementation per OS chosen by a `select()` with no default arm; POSIX only
-today, a Windows arm is additive.
+implementation per OS chosen by a `select()` with no default arm: `*_posix.cpp`
+and `*_windows.cpp` (Winsock / `CreateProcessW`, landed 2026-09-09, never
+compiled on the Linux box). `windows_command_line.hpp` is a pure leaf built and
+tested everywhere (the `CreateProcessW` argument quoter). `socket_types.hpp`
+also carries the three call-site adapters `sendBuffer`/`recvBuffer`/`bufferLen`
+that let `net`/`serve` spell `send`/`recv`/`setsockopt` once for both OSes.
 
 ### render
 One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no
