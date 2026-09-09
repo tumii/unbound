@@ -1,7 +1,9 @@
-build --cxxopt=-std=c++20
-build --host_cxxopt=-std=c++20
-build --copt=-O2
-build --copt=-ffp-contract=off
+common --enable_platform_specific_config
+
+build:linux --cxxopt=-std=c++20
+build:linux --host_cxxopt=-std=c++20
+build:linux --copt=-O2
+build:linux --copt=-ffp-contract=off
 # Reference toolchain: clang-21. clang-22 (the bare "clang" on PATH on an
 # up-to-date Arch/Manjaro box) has a confirmed, currently-open regression
 # breaking mp-units (llvm/llvm-project#175831), so we avoid it. clang21 is
@@ -15,10 +17,27 @@ build --copt=-ffp-contract=off
 # It detects the best available clang (preferring clang-21, then falling
 # back to any older clang, then the system default) and writes the choice
 # to .bazelrc.local, which is try-import'd below and overrides this line.
-build --repo_env=CC=/usr/lib/llvm21/bin/clang-21
-try-import %workspace%/.bazelrc.local
+build:linux --repo_env=CC=/usr/lib/llvm21/bin/clang-21
+build:linux --disk_cache=~/.cache/bazel/disk_cache
 
-# Shared compiled-object cache across checkouts. Agent worktrees under
-# .claude/worktrees/ each get their own output base, so without this every
-# worktree pays a full build; with it, unchanged targets come from the cache.
-build --disk_cache=~/.cache/bazel/disk_cache
+# Windows: clang-cl from a pinned LLVM 21.x (same front end as the pinned
+# Linux clang-21, so mp-units template instantiation has the best chance of
+# behaving identically), against the MSVC STL and Windows SDK from VS Build
+# Tools. -ffp-contract=off carries over as a determinism requirement, never
+# dropped to make a build go through. --enable_runfiles is required for the
+# <exe>.runfiles tree to be materialised, or platform::resolveRuntimePath
+# finds no maps/. /D_USE_MATH_DEFINES is required because the MSVC CRT only
+# declares M_PI under it (physics/cave_sim_test.cc, physics/volume_contact_test.cc,
+# render/terrain_mesh_test.cc). Machine-local settings (--output_user_root,
+# --windows_enable_symlinks, the Windows disk cache) go in
+# %USERPROFILE%\.bazelrc, written by tools/windows/setup.ps1, not here.
+build:windows --compiler=clang-cl
+build:windows --cxxopt=/std:c++20
+build:windows --host_cxxopt=/std:c++20
+build:windows --copt=/O2
+build:windows --copt=/clang:-ffp-contract=off
+build:windows --copt=/D_USE_MATH_DEFINES
+build:windows --host_copt=/D_USE_MATH_DEFINES
+build:windows --enable_runfiles
+
+try-import %workspace%/.bazelrc.local
