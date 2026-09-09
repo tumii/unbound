@@ -59,8 +59,20 @@ launcher S after the first shielded hit, the grenade throw after the first
 shielded kill; slots 2/3 open with the disc launcher). The first
 phase asks your name: press the chat key (Y), type it, Enter — the line is
 also sent as chat and becomes `player_name`. F3 shows the force arrows in 2D
-too. No new bindings. `--tutorial` restarts the course; `tutorial_completed`
-(player domain) records completion.
+too. **Key setup** (PLAN-tutorial-key-setup, 2026-09-10): after the three view
+steps a CONTROLS panel opens (cursor released, sim input gated). "Keep the
+recommended keys" keeps the shipped defaults; "Choose my own keys" asks the
+twelve essentials one press each — forward, back, left, right, jump/jet up,
+ski/jet down, jet, fire, weapon slots 1 and 2, throw, melee — then offers the
+remaining thirteen (slots 3/4, last weapon, first/third person, slice view,
+respawn, map, loadout screen, chat all/team, zoom in/out, screenshot) as one
+yes/no. Inside the panel **Escape keeps the current key and moves on,
+Backspace goes back one step**; a key already used is taken from its previous
+action. Neither Escape (`bind_open_menu`) nor the F-keys are asked. When the
+panel closes every domain is written to `<your name>.<domain>.cfg`, that
+config becomes active, and the new keys are live without a restart. No new
+bindings. `--tutorial` restarts the course; `tutorial_completed` (player
+domain) records completion.
 
 ## Hard-coded (`app/main.cpp`)
 
