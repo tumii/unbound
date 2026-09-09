@@ -218,31 +218,21 @@ def main():
             -40000, 0, 10000, 40000, 24000.0, (BOWL_EXIT_Z_M - TERRAIN_SEAT_MARGIN_M) * 1000.0
         ),
         box((50000, 0, 12000), (4000, 40000, 2000)),  # ledge (the 4 m overhang, x 46..54)
-        # The far shore: two tall wall pylons rising from the valley floor (-41 m) up to just past
-        # the shore plate's own underside (10 m, SHORE_PLATE_OVERLAP_M into its solid volume),
-        # plus the plate itself (10..14 m) spanning the whole shore/corridor/arena run and
-        # overhanging both pylons by a wide margin. The near pylon sits at x 96..104 (under the
-        # room, well past x ~66 where an unpowered ski-launch from the kicker actually settles
-        # onto the open valley floor) so that fall never clips a pylon's face mid-air -- only the
-        # thin plate spans the shore between the cliff and it. Both feet sink
-        # TERRAIN_SEAT_MARGIN_M below the valley floor knot so they stay seated across the full-
-        # amplitude hills out there too.
+        # The far shore: a single solid bank spanning the shore plate's own footprint (x 54..184),
+        # rising from the valley floor (-41 m) up to just past the plate's own underside (10 m,
+        # SHORE_PLATE_OVERLAP_M into its solid volume), which the plate (10..14 m) then rests on
+        # with that overlap. Closes the valley into a pit ending at the bank's west face (x 54000)
+        # -- no walkable route east of the plate other than the plate itself, which is what makes
+        # the k_gap task's full-slice trigger honest. Sinks TERRAIN_SEAT_MARGIN_M below the valley
+        # floor knot so it stays seated across the full-amplitude hills out there too.
         boxFromTopBottomZ(
-            100000,
+            119000,
             0,
-            4000,
+            65000,
             40000,
             (10.0 + SHORE_PLATE_OVERLAP_M) * 1000.0,
             (VALLEY_FLOOR_Z_M - TERRAIN_SEAT_MARGIN_M) * 1000.0,
-        ),  # shore_wall_near
-        boxFromTopBottomZ(
-            176000,
-            0,
-            4000,
-            40000,
-            (10.0 + SHORE_PLATE_OVERLAP_M) * 1000.0,
-            (VALLEY_FLOOR_Z_M - TERRAIN_SEAT_MARGIN_M) * 1000.0,
-        ),  # shore_wall_far
+        ),  # shore_bank
         box((119000, 0, 12000), (65000, 40000, 2000)),  # shore_plate (x 54..184, top 14 m)
         box((84000, 0, 17200), (16000, 40000, 1000)),  # corridor_roof -- the room's low ceiling
         box((67000, 0, 42100), (1000, 40000, 23900)),  # tunnel_wall (the room's near cliff face)
