@@ -150,11 +150,66 @@ std::vector<StructurePrimitive> wallShapedStructuresByX() {
     return walls;
 }
 
-TEST(TutorialMapTest, HasExactlyFifteenBoxStructures) {
+// 25 structures total: 15 base boxes (the 2D-half table above) + dash_wall + 5 grind_wall_<i>
+// boxes (21 boxes) + 4 pipe_<i> arcs.
+TEST(TutorialMapTest, HasTwentyFiveStructuresTwentyOneBoxesFourArcs) {
     GameMap const& map = tutorialMap();
-    EXPECT_EQ(map.structures.size(), 15u);
+    EXPECT_EQ(map.structures.size(), 25u);
+    std::size_t box_count = 0;
+    std::size_t arc_count = 0;
     for (StructurePrimitive const& s : map.structures) {
-        EXPECT_EQ(s.kind, StructureKind::k_box);
+        if (s.kind == StructureKind::k_box) ++box_count;
+        if (s.kind == StructureKind::k_arc) ++arc_count;
+    }
+    EXPECT_EQ(box_count, 21u);
+    EXPECT_EQ(arc_count, 4u);
+}
+
+// The last ten structures in placement order are the parcours' own: dash_wall, the five
+// grind_wall_<i> boxes and the four pipe_<i> arcs (gen_tutorial.py appends parcoursStructures()
+// after the fifteen 2D-half structures, and the map compiler preserves manifest order).
+std::vector<StructurePrimitive> parcoursStructuresInPlacementOrder() {
+    GameMap const& map = tutorialMap();
+    return {map.structures.begin() + 15, map.structures.end()};
+}
+
+// The terrain at the arena plate's own north edge (the exit apron, (250 m, 62 m)) is within 1 m
+// of the plate's own top (7 m), so the parcours' first station opens with a step, not a fall.
+TEST(TutorialMapTest, TerrainAtTheExitApronMatchesTheArenaPlatesTop) {
+    EXPECT_NEAR(layer0HeightMm(250000.0, 62000.0), 7000.0, 1000.0);
+}
+
+// bowlRise raises the ground at least 10 m at 100 m off the arc: sampled 100 m inside the 220 m
+// radius at theta = 45 deg (comfortably inside the map, far from the 2D course and the exit
+// apron), against the corridor's own centreline at the same theta (bowlRise == 0 there), so the
+// difference isolates bowlRise's own contribution from the track knot and undulation.
+TEST(TutorialMapTest, BowlRiseRaisesTheGroundAtLeastTenMetresOneHundredMetresOffTheArc) {
+    double const on_corridor_mm = layer0HeightMm(185563.0, 155563.0);
+    double const hundred_m_inward_mm = layer0HeightMm(114853.0, 84853.0);
+    EXPECT_GE(hundred_m_inward_mm - on_corridor_mm, 10000.0);
+}
+
+// The dash wall and the five grind walls each seat their own base at least TERRAIN_SEAT_MARGIN_M
+// (3.5 m, less a hair for rounding) below the local (blended) terrain at their own centre. The
+// four pipes are the deliberate exception (the plan's own placement rule): their ride floor
+// (centre - radius) rests AT the local terrain, checked separately below.
+TEST(TutorialMapTest, TheDashWallAndGrindWallsSeatAtLeastThreeMetresBelowLocalTerrain) {
+    for (StructurePrimitive const& s : parcoursStructuresInPlacementOrder()) {
+        if (s.kind != StructureKind::k_box) continue;
+        double const ground_mm = layer0HeightMm(s.center_x_mm, s.center_y_mm);
+        EXPECT_LE(bottomZmm(s), ground_mm - 3000.0 + 1.0)
+            << "structure at x=" << s.center_x_mm << " y=" << s.center_y_mm;
+    }
+}
+
+// The four pipes' own ride floor (centre - radius) rests within a metre of the local terrain --
+// the plan's own placement rule ("the pipe floor rests on the ground").
+TEST(TutorialMapTest, EveryPipesRideFloorRestsOnLocalTerrain) {
+    for (StructurePrimitive const& s : parcoursStructuresInPlacementOrder()) {
+        if (s.kind != StructureKind::k_arc) continue;
+        double const ground_mm = layer0HeightMm(s.center_x_mm, s.center_y_mm);
+        EXPECT_NEAR(s.center_z_mm - s.radius_mm, ground_mm, 1000.0)
+            << "pipe at x=" << s.center_x_mm << " y=" << s.center_y_mm;
     }
 }
 
