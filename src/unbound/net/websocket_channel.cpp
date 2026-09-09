@@ -134,7 +134,8 @@ WebSocketChannel::WebSocketChannel(std::uint16_t listen_port,
     m_listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (!platform::isValidSocket(m_listen_fd)) fail("socket");
     int const on = 1;
-    ::setsockopt(m_listen_fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    ::setsockopt(m_listen_fd, SOL_SOCKET, SO_REUSEADDR, platform::sendBuffer(&on),
+                 static_cast<platform::SocketLen>(sizeof(on)));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -219,7 +220,8 @@ void WebSocketChannel::connectTo(std::string const& host, std::uint16_t port) {
     conn.fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (!platform::isValidSocket(conn.fd)) fail("socket");
     int const on = 1;
-    ::setsockopt(conn.fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+    ::setsockopt(conn.fd, IPPROTO_TCP, TCP_NODELAY, platform::sendBuffer(&on),
+                 static_cast<platform::SocketLen>(sizeof(on)));
     setNonBlocking(conn.fd);  // even the TCP connect must not stall the sim thread
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -253,8 +255,8 @@ void WebSocketChannel::pumpClientHandshake(Conn& conn) {
     // ENOTCONN/EAGAIN just mean "not yet").
     if (!conn.handshake_out.empty()) {
         platform::SocketSSize const n =
-            ::send(conn.fd, conn.handshake_out.data(), conn.handshake_out.size(),
-                   platform::k_send_no_signal);
+            ::send(conn.fd, platform::sendBuffer(conn.handshake_out.data()),
+                   platform::bufferLen(conn.handshake_out.size()), platform::k_send_no_signal);
         if (n < 0) {
             switch (platform::lastSocketError()) {
                 case platform::SocketError::k_would_block:
@@ -272,7 +274,8 @@ void WebSocketChannel::pumpClientHandshake(Conn& conn) {
     // Phase 2: collect the 101 response.
     char buf[512];
     for (;;) {
-        platform::SocketSSize const n = ::recv(conn.fd, buf, sizeof(buf), 0);
+        platform::SocketSSize const n =
+            ::recv(conn.fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n == 0) return dropConn(conn);
         if (n < 0) {
             platform::SocketError const error = platform::lastSocketError();
@@ -322,7 +325,8 @@ void WebSocketChannel::pumpAccept() {
         platform::SocketHandle const fd = ::accept(m_listen_fd, nullptr, nullptr);
         if (!platform::isValidSocket(fd)) return;  // nothing pending
         int const on = 1;
-        ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+        ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, platform::sendBuffer(&on),
+                     static_cast<platform::SocketLen>(sizeof(on)));
         setNonBlocking(fd);
         Conn conn;
         conn.id = PeerId{m_next_peer_id++};
@@ -335,7 +339,8 @@ void WebSocketChannel::pumpAccept() {
 void WebSocketChannel::pumpServerHandshake(Conn& conn) {
     char buf[1024];
     for (;;) {
-        platform::SocketSSize const n = ::recv(conn.fd, buf, sizeof(buf), 0);
+        platform::SocketSSize const n =
+            ::recv(conn.fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n == 0) return dropConn(conn);  // closed mid-handshake
         if (n < 0) {
             platform::SocketError const error = platform::lastSocketError();
@@ -354,8 +359,8 @@ void WebSocketChannel::pumpServerHandshake(Conn& conn) {
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
         "Sec-WebSocket-Accept: " +
         acceptKeyFor(key) + "\r\n\r\n";
-    if (::send(conn.fd, response.data(), response.size(), 0) !=
-        static_cast<platform::SocketSSize>(response.size())) {
+    if (::send(conn.fd, platform::sendBuffer(response.data()), platform::bufferLen(response.size()),
+               0) != static_cast<platform::SocketSSize>(response.size())) {
         return dropConn(conn);  // tiny write failed: peer is not worth keeping
     }
     // A peer may pipeline its first frames right behind the upgrade request --
@@ -433,7 +438,8 @@ void WebSocketChannel::receiveInto(Conn& conn, std::vector<Datagram>* out) {
 
     char buf[4096];
     for (;;) {
-        platform::SocketSSize const n = ::recv(conn.fd, buf, sizeof(buf), 0);
+        platform::SocketSSize const n =
+            ::recv(conn.fd, platform::recvBuffer(buf), platform::bufferLen(sizeof(buf)), 0);
         if (n == 0) return dropConn(conn);
         if (n < 0) {
             platform::SocketError const error = platform::lastSocketError();
@@ -507,7 +513,8 @@ void WebSocketChannel::sendRaw(Conn& conn, std::uint8_t opcode, std::byte const*
     // stream -- the peer's parser would misread everything after it -- and a
     // broken pipe is dead anyway: both drop the peer.
     platform::SocketSSize const n =
-        ::send(conn.fd, frame.data(), frame.size(), platform::k_send_no_signal);
+        ::send(conn.fd, platform::sendBuffer(frame.data()), platform::bufferLen(frame.size()),
+               platform::k_send_no_signal);
     if (n < 0) {
         platform::SocketError const error = platform::lastSocketError();
         if (error != platform::SocketError::k_would_block &&
