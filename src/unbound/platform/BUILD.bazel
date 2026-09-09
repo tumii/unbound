@@ -79,11 +79,19 @@ cc_test(
 # CreateProcessW argument quoting: pure text manipulation, no Windows header,
 # no select() -- it builds and is tested on every platform so the one piece of
 # the Windows port with real logic gets covered from the Linux dev box.
-# windows_command_line_test.cc and its cc_test target are the tester's: added
-# once the test contract in PLAN-organize-windows-test.md is exercised.
 cc_library(
     name = "windows_command_line",
     srcs = ["windows_command_line.cpp"],
     hdrs = ["windows_command_line.hpp"],
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "windows_command_line_test",
+    srcs = ["windows_command_line_test.cc"],
+    deps = [
+        ":windows_command_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
