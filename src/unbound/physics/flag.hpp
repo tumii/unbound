@@ -85,17 +85,20 @@ inline constexpr MilliMeterF64 k_flag_ground_probe_range_mm = 2000.0 * mm;
 inline constexpr MilliMeterF64 k_flag_ground_probe_step_mm = 250.0 * mm;
 
 /// \brief The held pole top's anchor, in the aim frame relative to the holder's own eye point
-///   (`eyePoint`), suit-scaled like `throwOrigin`'s own offsets: `forward`/`right`/`up` place it
-///   ahead of and to the right of the eye, high enough that the 1 m patch hanging below it lands in
-///   the upper-right quadrant of the first-person view, clear of the crosshair, with the pole tip
-///   staying above a light suit's own feet -- engineering choices (2026-09-12 art-critic fix: the
-///   previous anchor at `throwOrigin` sits BEHIND a medium suit's eye, so the held flag drew zero
-///   pixels in first person).
-inline constexpr MilliMeterF64 k_flag_held_forward_mm = 700.0 * mm;
+///   (`eyePoint`): `forward`/`right`/`up` place it ahead of and above the eye, offset to the
+///   right -- engineering choices (2026-09-12 art-critic fix round 2) sized so the whole 1 m
+///   patch hanging below it lands in the upper-right quadrant of a 90 degree horizontal-FOV
+///   first-person view, clear of both the crosshair and the held-weapon list, with the pole tip
+///   staying above a light suit's own feet (by 0.05 m; a medium suit clears by 0.25 m, a heavy
+///   suit by 0.45 m). Deliberately NOT suit-scaled (unlike `throwOrigin`'s own offsets): the
+///   patch itself is a fixed 1 m regardless of suit, so scaling this distance per suit would
+///   change its on-screen size instead of just its clearance -- every suit gets the same
+///   framing, only the tip-above-feet margin varies with the suit's own eye height.
+inline constexpr MilliMeterF64 k_flag_held_forward_mm = 2600.0 * mm;
 /// \brief See `k_flag_held_forward_mm`.
 inline constexpr MilliMeterF64 k_flag_held_right_mm = 450.0 * mm;
 /// \brief See `k_flag_held_forward_mm`.
-inline constexpr MilliMeterF64 k_flag_held_up_mm = 500.0 * mm;
+inline constexpr MilliMeterF64 k_flag_held_up_mm = 1400.0 * mm;
 
 /// \brief One `FlagState` at home per `ObjectiveKind::k_flag_stand` objective of `map`, in the
 ///   objectives' own order, `team_id` and `stand` copied from the objective (x/y/z rounded to mm).
