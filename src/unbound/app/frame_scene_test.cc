@@ -10,11 +10,13 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/map_data.hpp"
 
 namespace unbound::app {
 namespace {
@@ -268,6 +270,37 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
     ASSERT_EQ(scene.explosions.size(), 1u);
     EXPECT_QUANTITY_EQ(300 * mm, scene.explosions[0].position.x);
     EXPECT_EQ(scene.explosions[0].damage_percent, 50);
+}
+
+// PLAN-flag: flags (the sim's own, rides every snapshot) and flag_stands (static map data) are
+// copied straight through like deployables/projectiles/explosions -- not part of the
+// ego/follow/bots sub-tick blend set.
+TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
+    FrameSceneInput input;
+    input.agent_frac = 0.5;
+
+    FlagState flag;
+    flag.team_id = 2;
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = Vec3Point<ExactLength>{700 * mm, 0 * mm, 0 * mm};
+    input.flags.push_back(flag);
+
+    MapObjective stand;
+    stand.kind = ObjectiveKind::k_flag_stand;
+    stand.team_id = 1;
+    stand.x_mm = 1234.0;
+    input.flag_stands.push_back(stand);
+
+    FrameScene const scene = buildFrameScene(input);
+
+    ASSERT_EQ(scene.flags.size(), 1u);
+    EXPECT_EQ(scene.flags[0].team_id, 2);
+    EXPECT_EQ(scene.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_QUANTITY_EQ(700 * mm, scene.flags[0].position.x);
+
+    ASSERT_EQ(scene.flag_stands.size(), 1u);
+    EXPECT_EQ(scene.flag_stands[0].team_id, 1);
+    EXPECT_DOUBLE_EQ(scene.flag_stands[0].x_mm, 1234.0);
 }
 
 // The HUD/overlay-only fields FrameSceneInput has no field for (spawn

@@ -136,6 +136,11 @@ struct SceneScript {
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
     /// default -- most scenes have no use for either).
     bool deployables = false;
+    /// `--flags` (PLAN-flag): scene_viewer.cpp seeds a team-2 home flag on a stand 4m ahead of the
+    /// spawn and makes the agent (forced to team 1) carry a second team-2 flag (`arm_item =
+    /// k_flag`, `stowed_arm_item = k_grenade`) -- off by default. With `--map
+    /// dangerous_crossing_t2` the map's own flag stands draw in addition.
+    bool flags = false;
     /// `--box <mm>` (PLAN-arm-alternatives): scene_viewer.cpp seeds one 2m-cube map structure
     /// directly ahead of the spawn (the agent's default +x facing, view_yaw 0, unless a scripted
     /// `look` action turns it), this many mm out, resting on the ground -- an aim target for

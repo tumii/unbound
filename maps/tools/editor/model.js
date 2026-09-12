@@ -146,13 +146,24 @@
     return out;
   }
 
-  /** \brief An objective record (manifest keys) from a parsed manifest objective object. Pure. */
+  /** \brief An objective record (manifest keys, defaults filled in) from a parsed manifest
+   *   objective object. Pure. */
   function objectiveRecordFromManifest(o) {
-    return { kind: o.kind, team: o.team || 0, position_mm: o.position_mm.slice() };
+    return {
+      kind: o.kind,
+      team: o.team || 0,
+      position_mm: o.position_mm.slice(),
+      ground_relative: !!o.ground_relative,
+    };
   }
 
+  /** \brief The inverse of objectiveRecordFromManifest: manifest keys with defaults omitted
+   *   (ground_relative defaults to false, so it is emitted only when true, the same convention
+   *   structureRecordToManifest uses). Pure. */
   function objectiveRecordToManifest(o) {
-    return { kind: o.kind, team: o.team || 0, position_mm: o.position_mm.slice() };
+    var out = { kind: o.kind, team: o.team || 0, position_mm: o.position_mm.slice() };
+    if (o.ground_relative) out.ground_relative = true;
+    return out;
   }
 
   /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest

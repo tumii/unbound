@@ -267,6 +267,13 @@ struct PlayerState {
     /// live body. Rides the wire (a predicting client must agree on when the hold ends).
     NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
 
+    /// The arm item held before the current `k_flag` grab, restored on release (throw, capture,
+    /// death, disappearance) -- see physics/flag_step.hpp's "Grab"/"Release", the only code that
+    /// ever moves this; step() itself carries it forward unchanged every tick, the same as
+    /// arm_item. Meaningful only while `arm_item == ArmItem::k_flag`; unread otherwise.
+    /// Authoritative, rides the wire.
+    ArmItem stowed_arm_item = ArmItem::k_grenade;
+
     PlayerDebugInfo debug;
 };
 

@@ -119,6 +119,16 @@ constexpr bool k_can_hot_swap = false;
                           static_cast<double>(unbound::toMillimeters(state.position.z))};
 }
 
+// The map's own flag-stand objectives, resolved once at map load (and again on a map change) --
+// static map data, like overview_terrain above.
+[[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
+    std::vector<unbound::MapObjective> stands;
+    for (unbound::MapObjective const& objective : map.objectives) {
+        if (objective.kind == unbound::ObjectiveKind::k_flag_stand) stands.push_back(objective);
+    }
+    return stands;
+}
+
 [[nodiscard]] unbound::Capsule physicsCapsuleForSuit(unbound::SuitType suit_type) {
     switch (suit_type) {
         case unbound::SuitType::k_light:
@@ -444,6 +454,9 @@ int main(int argc, char** argv) {
     // once per map (never per frame, never per query), rebuilt below whenever the map changes.
     unbound::OverviewTerrain overview_terrain = unbound::buildOverviewTerrain(
         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
+    // The map's own flag stands (PLAN-flag) -- static map data, rebuilt below alongside
+    // overview_terrain whenever the map changes.
+    std::vector<unbound::MapObjective> flag_stands = flagStandObjectives(map);
 
     // The served session's clamp: "y0" reproduces the old shared y=0 slice,
     // anything else (default "none") runs the session unclamped so each client's
@@ -579,6 +592,7 @@ int main(int argc, char** argv) {
     unbound::SnapshotBuffer<std::vector<unbound::ProjectileState>> projectile_buffer;
     unbound::SnapshotBuffer<std::vector<unbound::Explosion>> explosion_buffer;
     unbound::SnapshotBuffer<std::vector<unbound::DeployableState>> deployable_buffer;
+    unbound::SnapshotBuffer<std::vector<unbound::FlagState>> flag_buffer;
     unbound::SnapshotBuffer<unbound::PhysicsTickTiming> timing_buffer;
     // Who agent ids ARE (name + color): published by the session threads,
     // rendered as nameplates/capsule tints. Agents without an entry are bots.
@@ -682,17 +696,18 @@ int main(int argc, char** argv) {
                 unbound::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
                 &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
                 &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
-                &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue,
-                &map, initial_state, active_slice, local_identity, mode_rules,
-                config.respawn_delay_s, effective_bots, config.bot_team, tutorial_channels);
+                &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
+                &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer,
+                &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
+                mode_rules, config.respawn_delay_s, effective_bots, config.bot_team,
+                tutorial_channels);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
                 unbound::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-                &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
+                &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
                 &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state,
                 active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
@@ -706,9 +721,10 @@ int main(int argc, char** argv) {
                 unbound::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
                 &respawn_buffer, &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-                &deployable_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
-                &session_info_buffer, &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue,
-                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity);
+                &deployable_buffer, &flag_buffer, &roster_buffer, &stats_buffer,
+                &spawn_markers_buffer, &session_info_buffer, &team_count_buffer, &ping_buffer,
+                &hit_buffer, &sound_queue, &loop_queue, &map, config.map_path, net.host_address,
+                net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -1298,6 +1314,7 @@ int main(int argc, char** argv) {
                     map = unbound::loadMap(new_path);
                     overview_terrain = unbound::buildOverviewTerrain(
                         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
+                    flag_stands = flagStandObjectives(map);
                     current_map_name = announced.map_name;
                     renderer.reset();
                     renderer = make_renderer(render3d);
@@ -1892,6 +1909,7 @@ int main(int argc, char** argv) {
         auto const projectiles_shared = projectile_buffer.readShared();
         auto const explosions_shared = explosion_buffer.readShared();
         auto const deployables_shared = deployable_buffer.readShared();
+        auto const flags_shared = flag_buffer.readShared();
         auto const roster_shared = roster_buffer.readShared();
         std::vector<unbound::PlayerState> const& bots = *bots_shared;
         // Refreshed every frame from the live snapshot -- see bot_suit_memory's
@@ -1900,6 +1918,7 @@ int main(int argc, char** argv) {
         std::vector<unbound::ProjectileState> const& projectiles = *projectiles_shared;
         std::vector<unbound::Explosion> const& explosions = *explosions_shared;
         std::vector<unbound::DeployableState> const& deployables = *deployables_shared;
+        std::vector<unbound::FlagState> const& flags = *flags_shared;
         std::vector<unbound::PlayerTag> const& roster = *roster_shared;
         unbound::PhysicsTickTiming const timing = timing_buffer.read();
         // Unwrapped once for the render/interp bookkeeping below, which is
@@ -2518,6 +2537,8 @@ int main(int argc, char** argv) {
         scene_input.projectiles = projectiles;
         scene_input.explosions = explosions;
         scene_input.deployables = deployables;
+        scene_input.flags = flags;
+        scene_input.flag_stands = flag_stands;
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);

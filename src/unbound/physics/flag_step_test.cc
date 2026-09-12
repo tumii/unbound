@@ -1,0 +1,701 @@
+#include "src/unbound/physics/flag_step.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// PLAN-flag: physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
+// resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. See
+// the plan's Test contract, advanceFlags (a)-(h), resolveFlagTouches (a)-(l),
+// launchFlag (a)-(c).
+namespace unbound {
+namespace {
+
+constexpr NanosecondI64 k_dt = 10'000'000 * ns;  // one 100 Hz tick
+
+Vec3Point<ExactLength> pointAt(double x_mm, double y_mm, double z_mm) {
+    return Vec3Point<ExactLength>{exactLengthFromMm(static_cast<std::int64_t>(x_mm)),
+                                  exactLengthFromMm(static_cast<std::int64_t>(y_mm)),
+                                  exactLengthFromMm(static_cast<std::int64_t>(z_mm))};
+}
+
+PlayerState agentAt(std::uint64_t id, double x_mm, double y_mm, double z_mm) {
+    PlayerState p;
+    p.agent_id = id;
+    p.position = pointAt(x_mm, y_mm, z_mm);
+    p.prev_position = p.position;
+    return p;
+}
+
+// throwOrigin/muzzlePoint return the derived double-metre `Length` form; test fixtures that need
+// to feed such a point back in as a fixed-point `aim_target` round it to the nearest mm, matching
+// how the real input path (screenToWorld) always produces an already-mm-rounded point.
+Vec3Point<ExactLength> roundedToMm(Vec3<Length> const& p) {
+    return pointAt(p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                   p.z.numerical_value_in(mm));
+}
+
+FlagState homeFlag(std::uint8_t team_id, double x_mm, double y_mm, double z_mm) {
+    FlagState flag;
+    flag.team_id = team_id;
+    flag.stand = pointAt(x_mm, y_mm, z_mm);
+    flag.position = flag.stand;
+    flag.phase = FlagPhase::k_home;
+    return flag;
+}
+
+// --- advanceFlags ---
+
+// (a) carried + holder alive -> position follows the holder.
+TEST(AdvanceFlagsTest, CarriedFlagFollowsItsLivingHolder) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    PlayerState holder = agentAt(3, 1000.0, 2000.0, 500.0);
+    next.agents = {holder};
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 3;
+    next.flags = {flag};
+
+    advanceFlags(&next, map, k_dt, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(holder.position.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(holder.position.y));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.z), toMillimeters(holder.position.z));
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+}
+
+// (b) carried + holder absent -> k_flying, velocity zero, timer == flag_return_ns, a k_dropped
+// event carrying the old holder's id.
+TEST(AdvanceFlagsTest, CarriedFlagWithAMissingHolderDropsWhereItIs) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 12'000'000'000 * ns;
+    next.agents = {};  // holder 5 is not present at all
+    FlagState flag = homeFlag(1, 500.0, -500.0, 100.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    flag.position = pointAt(9000.0, -9000.0, 100.0);
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    advanceFlags(&next, map, k_dt, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    FlagState const& result = next.flags[0];
+    EXPECT_EQ(result.phase, FlagPhase::k_flying);
+    EXPECT_EQ(result.velocity.x.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(result.velocity.y.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(result.velocity.z.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(result.return_remaining_ns, next.flag_return_ns);
+    // Dropped where the flag actually was, not snapped to any other point.
+    EXPECT_EQ(toMillimeters(result.position.x), 9000);
+    EXPECT_EQ(toMillimeters(result.position.y), -9000);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
+    EXPECT_EQ(events.flags[0].agent, 5u);
+}
+
+// (c) carried + holder present but armor <= 0 -> same drop, and the holder's arm is restored
+// (arm_item == stowed_arm_item, grenades_ready == 0).
+TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 10'000'000'000 * ns;
+    PlayerState holder = agentAt(9, 0.0, 0.0, 0.0);
+    holder.armor = 0;
+    holder.arm_item = ArmItem::k_flag;
+    holder.stowed_arm_item = ArmItem::k_protector_turret;
+    holder.grenades_ready = 1;
+    holder.grenade_reload_remaining_ns = 5'000'000'000 * ns;
+    next.agents = {holder};
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 9;
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    advanceFlags(&next, map, k_dt, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_protector_turret);
+    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
+    EXPECT_EQ(events.flags[0].agent, 9u);
+}
+
+// (d) flying 5 m above the floor with zero velocity: z decreases each tick and it settles to
+// k_dropped at the floor height (within one ground-probe step), velocity zero.
+TEST(AdvanceFlagsTest, FlyingFlagFallsAndSettlesOnTheFloor) {
+    GameMap const map = flatFloor();  // floor at z == 0
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;  // generous: must not expire before landing
+    FlagState flag = homeFlag(1, 0.0, 0.0, 5000.0);
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = next.flag_return_ns;  // as a real drop/throw always sets it
+    next.flags = {flag};
+
+    std::int64_t previous_z = toMillimeters(next.flags[0].position.z);
+    bool settled = false;
+    for (int tick = 0; tick < 1000 && !settled; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        std::int64_t const z = toMillimeters(next.flags[0].position.z);
+        EXPECT_LE(z, previous_z) << "tick " << tick;
+        previous_z = z;
+        if (next.flags[0].phase == FlagPhase::k_dropped) settled = true;
+    }
+    ASSERT_TRUE(settled) << "the flag never settled within 1000 ticks";
+    EXPECT_NEAR(toMillimeters(next.flags[0].position.z), 0.0,
+                toMillimetersF64(k_flag_ground_probe_step_mm));
+    EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(next.flags[0].velocity.y.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(next.flags[0].velocity.z.numerical_value_in(mm / s), 0);
+}
+
+// (e) flying with a horizontal velocity out of the play bounds: x/y clamped inside, the
+// clamped axis's velocity is zeroed.
+TEST(AdvanceFlagsTest, FlyingFlagIsClampedIntoThePlayBoundsAndThatAxisVelocityIsZeroed) {
+    GameMap const map = flatFloor();
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, bounds.max_x_mm - 100.0, 0.0, 50000.0);  // high: no ground this
+                                                                          // tick
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = next.flag_return_ns;  // as a real throw always sets it
+    flag.velocity = Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    next.flags = {flag};
+
+    advanceFlags(&next, map, k_dt, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_LE(toMillimeters(next.flags[0].position.x),
+              static_cast<std::int64_t>(std::llround(bounds.max_x_mm)));
+    EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
+}
+
+// (f) dropped with a timer of exactly 2*dt: after two ticks it is k_home at its own stand,
+// with one k_returned event whose agent == 0 (a timed return).
+TEST(AdvanceFlagsTest, DroppedFlagReturnsHomeWhenItsTimerExpires) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns =
+        30'000'000'000 * ns;  // irrelevant here -- this flag's own timer is set directly
+    FlagState flag = homeFlag(1, 2000.0, 3000.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(500.0, 500.0, 0.0);  // away from its stand
+    flag.return_remaining_ns = 2 * k_dt;
+    next.flags = {flag};
+
+    WorldStepEvents first_events;
+    advanceFlags(&next, map, k_dt, &first_events);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped) << "one tick left on the timer";
+    EXPECT_TRUE(first_events.flags.empty());
+
+    WorldStepEvents second_events;
+    advanceFlags(&next, map, k_dt, &second_events);
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(next.flags[0].stand.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(next.flags[0].stand.y));
+    EXPECT_EQ(next.flags[0].return_remaining_ns, 0 * ns);
+    ASSERT_EQ(second_events.flags.size(), 1u);
+    EXPECT_EQ(second_events.flags[0].kind, FlagEventKind::k_returned);
+    EXPECT_EQ(second_events.flags[0].agent, 0u);
+}
+
+// (g) home -> unchanged.
+TEST(AdvanceFlagsTest, HomeFlagIsUntouched) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState const flag = homeFlag(2, 1234.0, -4321.0, 0.0);
+    next.flags = {flag};
+
+    advanceFlags(&next, map, k_dt, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].team_id, flag.team_id);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(flag.position.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(flag.position.y));
+    EXPECT_EQ(next.flags[0].return_remaining_ns, 0 * ns);
+}
+
+// (h) events_out == nullptr is accepted.
+TEST(AdvanceFlagsTest, NullEventsOutIsAccepted) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = k_dt;  // expires this very tick
+    next.flags = {flag};
+
+    EXPECT_NO_THROW(advanceFlags(&next, map, k_dt, nullptr));
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+}
+
+// --- resolveFlagTouches ---
+
+// (a) enemy with a grenade arm at a home flag -> grabbed, arm becomes k_flag, stowed
+// remembers the grenade, one full "shot" ready, charge/cooldown/refill zeroed.
+TEST(ResolveFlagTouchesTest, EnemyWithGrenadeArmGrabsAHomeFlag) {
+    WorldState next;
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm_item = ArmItem::k_grenade;
+    enemy.arm_charge_ns = 250'000'000 * ns;
+    enemy.arm_cooldown_remaining = 100'000'000 * ns;
+    enemy.grenade_reload_remaining_ns = 500'000'000 * ns;
+    next.agents = {enemy};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 1u);
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[0].stowed_arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].grenades_ready, 1);
+    EXPECT_EQ(next.agents[0].arm_charge_ns, 0 * ns);
+    EXPECT_EQ(next.agents[0].arm_cooldown_remaining, 0 * ns);
+    EXPECT_EQ(next.agents[0].grenade_reload_remaining_ns, 0 * ns);
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
+}
+
+// (b) same, with a protector arm -- stowed_arm_item remembers the protector instead.
+TEST(ResolveFlagTouchesTest, EnemyWithProtectorArmGrabsAndStowsTheProtector) {
+    WorldState next;
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm_item = ArmItem::k_protector_turret;
+    next.agents = {enemy};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    resolveFlagTouches(&next, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[0].stowed_arm_item, ArmItem::k_protector_turret);
+}
+
+// (c) a weapon or grapple arm never grabs.
+TEST(ResolveFlagTouchesTest, WeaponOrGrappleArmNeverGrabs) {
+    for (ArmItem const item : {ArmItem::k_weapon, ArmItem::k_grapple}) {
+        WorldState next;
+        PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+        enemy.team_id = 2;
+        enemy.arm_item = item;
+        next.agents = {enemy};
+        next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+        resolveFlagTouches(&next, nullptr);
+
+        EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home) << static_cast<int>(item);
+        EXPECT_EQ(next.agents[0].arm_item, item) << static_cast<int>(item);
+    }
+}
+
+// (d) a team-0 agent counts as an enemy of every flag.
+TEST(ResolveFlagTouchesTest, TeamZeroAgentGrabsAnyFlag) {
+    WorldState next;
+    PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
+    agent.team_id = 0;
+    agent.arm_item = ArmItem::k_grenade;
+    next.agents = {agent};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    resolveFlagTouches(&next, nullptr);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 1u);
+}
+
+// (e) own team touching its own home flag does nothing.
+TEST(ResolveFlagTouchesTest, OwnTeamAtOwnHomeFlagDoesNothing) {
+    WorldState next;
+    PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
+    agent.team_id = 1;
+    agent.arm_item = ArmItem::k_grenade;
+    next.agents = {agent};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// (f) own team with a normal arm touching its own DROPPED flag returns it at once.
+TEST(ResolveFlagTouchesTest, OwnTeamReturnsItsOwnDroppedFlagByTouch) {
+    WorldState next;
+    PlayerState agent = agentAt(7, 0.0, 0.0, 0.0);
+    agent.team_id = 1;
+    agent.arm_item = ArmItem::k_grenade;
+    next.agents = {agent};
+    FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);  // stand far away
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(0.0, 0.0, 0.0);  // dropped where the agent stands
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(next.flags[0].stand.x));
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
+    EXPECT_EQ(events.flags[0].agent, 7u);
+}
+
+// (g) a flying flag is never touched by anyone, even standing right on it.
+TEST(ResolveFlagTouchesTest, FlyingFlagIsNeverTouched) {
+    WorldState next;
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm_item = ArmItem::k_grenade;
+    next.agents = {enemy};
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_flying;
+    next.flags = {flag};
+
+    resolveFlagTouches(&next, nullptr);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+}
+
+// (h) a dead agent, and a spawn-held one, both do nothing.
+TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
+    {
+        WorldState next;
+        PlayerState dead = agentAt(1, 0.0, 0.0, 0.0);
+        dead.team_id = 2;
+        dead.arm_item = ArmItem::k_grenade;
+        dead.armor = 0;
+        next.agents = {dead};
+        next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+        resolveFlagTouches(&next, nullptr);
+        EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    }
+    {
+        WorldState next;
+        PlayerState held = agentAt(1, 0.0, 0.0, 0.0);
+        held.team_id = 2;
+        held.arm_item = ArmItem::k_grenade;
+        held.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+        next.agents = {held};
+        next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+        resolveFlagTouches(&next, nullptr);
+        EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    }
+}
+
+// (i) capture: a carrier of the enemy (team-2) flag standing on team-1's own HOME stand
+// returns the carried flag home, restores the arm and credits the capturer's own team.
+TEST(ResolveFlagTouchesTest, CaptureAtTheOwnHomeStandReturnsTheCarriedFlagAndCreditsTheCapturer) {
+    WorldState next;
+    PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
+    carrier.team_id = 1;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.grenades_ready = 1;
+    next.agents = {carrier};
+
+    FlagState own_flag = homeFlag(1, 0.0, 0.0, 0.0);  // team 1's own stand, home
+    FlagState enemy_flag = homeFlag(2, 5000.0, 5000.0, 0.0);
+    enemy_flag.phase = FlagPhase::k_carried;
+    enemy_flag.holder = 4;
+    next.flags = {own_flag, enemy_flag};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    ASSERT_EQ(next.flags.size(), 2u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home) << "the capturer's own flag is untouched";
+    EXPECT_EQ(next.flags[1].phase, FlagPhase::k_home) << "the carried flag returns to ITS stand";
+    EXPECT_EQ(toMillimeters(next.flags[1].position.x), toMillimeters(next.flags[1].stand.x));
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_captured);
+    EXPECT_EQ(events.flags[0].agent, 4u);
+    EXPECT_EQ(events.flags[0].flag_team, 2);
+    EXPECT_EQ(events.flags[0].agent_team, 1);
+}
+
+// (j) the same carrier at the own stand, but the own flag is away (dropped or carried) --
+// no capture happens.
+TEST(ResolveFlagTouchesTest, CaptureIsRefusedWhileTheOwnFlagIsAway) {
+    for (FlagPhase const own_phase : {FlagPhase::k_dropped, FlagPhase::k_carried}) {
+        WorldState next;
+        PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
+        carrier.team_id = 1;
+        carrier.arm_item = ArmItem::k_flag;
+        carrier.stowed_arm_item = ArmItem::k_grenade;
+        next.agents = {carrier};
+
+        FlagState own_flag = homeFlag(1, 0.0, 0.0, 0.0);
+        own_flag.phase = own_phase;
+        if (own_phase == FlagPhase::k_carried) own_flag.holder = 99;  // someone else
+        FlagState enemy_flag = homeFlag(2, 5000.0, 5000.0, 0.0);
+        enemy_flag.phase = FlagPhase::k_carried;
+        enemy_flag.holder = 4;
+        next.flags = {own_flag, enemy_flag};
+
+        WorldStepEvents events;
+        resolveFlagTouches(&next, &events);
+
+        EXPECT_EQ(next.flags[1].phase, FlagPhase::k_carried)
+            << "own flag phase " << static_cast<int>(own_phase);
+        EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+        EXPECT_TRUE(events.flags.empty());
+    }
+}
+
+// (k) two enemies touching the same flag in one tick: only the lower-index agent grabs it.
+TEST(ResolveFlagTouchesTest, TwoEnemiesAtOneFlagOnlyTheLowerIndexAgentGrabsIt) {
+    WorldState next;
+    PlayerState first = agentAt(10, 0.0, 0.0, 0.0);
+    first.team_id = 2;
+    first.arm_item = ArmItem::k_grenade;
+    PlayerState second = agentAt(11, 0.0, 0.0, 0.0);
+    second.team_id = 2;
+    second.arm_item = ArmItem::k_grenade;
+    next.agents = {first, second};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 10u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(next.agents[1].arm_item, ArmItem::k_grenade) << "the second agent got nothing";
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].agent, 10u);
+}
+
+// (l) an agent standing on both its own dropped flag and an enemy flag takes exactly one
+// action: grab (of the enemy flag) beats return (of its own).
+TEST(ResolveFlagTouchesTest, GrabOfAnEnemyFlagBeatsReturnOfOnesOwnWhenBothAreInReach) {
+    WorldState next;
+    PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
+    agent.team_id = 1;
+    agent.arm_item = ArmItem::k_grenade;
+    next.agents = {agent};
+
+    FlagState own_dropped = homeFlag(1, 9000.0, 9000.0, 0.0);
+    own_dropped.phase = FlagPhase::k_dropped;
+    own_dropped.position = pointAt(0.0, 0.0, 0.0);      // in reach
+    FlagState enemy_home = homeFlag(2, 0.0, 0.0, 0.0);  // also in reach
+    next.flags = {own_dropped, enemy_home};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped) << "not returned this tick";
+    EXPECT_EQ(next.flags[1].phase, FlagPhase::k_carried) << "grabbed instead";
+    EXPECT_EQ(next.flags[1].holder, 1u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    ASSERT_EQ(events.flags.size(), 1u) << "exactly one action for the agent this tick";
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
+}
+
+// --- launchFlag ---
+
+// (a) a carrier's throw leaves from throwOrigin, toward aim_target, at the arm-throw's launch
+// speed plus the agent's own velocity; the arm is released and a k_thrown event fires.
+TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
+    WorldState next;
+    PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
+    agent.arm_item = ArmItem::k_flag;
+    agent.stowed_arm_item = ArmItem::k_grenade;
+    agent.grenades_ready = 1;
+    agent.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 300 * (mm / s)};  // straight up
+    next.agents = {agent};
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 1;
+    next.flags = {flag};
+
+    Vec3<double> const view_dir = aimDirFromViewAngles(agent);  // level, world +x
+    Vec3<Length> const origin = throwOrigin(agent, view_dir);
+    PlayerInputState input;
+    input.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
+
+    WorldStepEvents events;
+    launchFlag(&next, next.agents[0], input, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    FlagState const& thrown = next.flags[0];
+    EXPECT_EQ(thrown.phase, FlagPhase::k_flying);
+    EXPECT_EQ(thrown.holder, 0u);
+    EXPECT_NEAR(toMillimeters(thrown.position.x), origin.x.numerical_value_in(mm), 1.0);
+    EXPECT_NEAR(toMillimeters(thrown.position.y), origin.y.numerical_value_in(mm), 1.0);
+    EXPECT_NEAR(toMillimeters(thrown.position.z), origin.z.numerical_value_in(mm), 1.0);
+
+    double const launch_speed = weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
+    EXPECT_NEAR(thrown.velocity.x.numerical_value_in(mm / s), 0.0, 1e-3);
+    EXPECT_NEAR(thrown.velocity.y.numerical_value_in(mm / s), 0.0, 1e-3);
+    EXPECT_NEAR(thrown.velocity.z.numerical_value_in(mm / s), launch_speed + 300.0, 1.0);
+    EXPECT_EQ(thrown.return_remaining_ns, next.flag_return_ns);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_thrown);
+}
+
+// (b) an aim target within 1 mm of the origin falls back to the view direction.
+TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
+    WorldState next;
+    PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
+    agent.arm_item = ArmItem::k_flag;
+    agent.stowed_arm_item = ArmItem::k_grenade;
+    agent.grenades_ready = 1;
+    // A view straight up (pitch = +90deg -> quarter turn): aimDirFromViewAngles gives (0, 0, 1).
+    agent.view_pitch = k_pitch_quarter_turn_units;
+    next.agents = {agent};
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 1;
+    next.flags = {flag};
+
+    Vec3<double> const view_dir = aimDirFromViewAngles(agent);
+    Vec3<Length> const origin = throwOrigin(agent, view_dir);
+    PlayerInputState input;
+    input.aim_target = roundedToMm(origin);  // exactly the origin
+
+    launchFlag(&next, next.agents[0], input, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    double const launch_speed = weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
+    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s), view_dir.x * launch_speed,
+                1.0);
+    EXPECT_NEAR(next.flags[0].velocity.y.numerical_value_in(mm / s), view_dir.y * launch_speed,
+                1.0);
+    EXPECT_NEAR(next.flags[0].velocity.z.numerical_value_in(mm / s), view_dir.z * launch_speed,
+                1.0);
+}
+
+// (c) an agent with a k_flag arm but no carried flag: only the arm is released, no event.
+TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
+    WorldState next;
+    PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
+    agent.arm_item = ArmItem::k_flag;
+    agent.stowed_arm_item = ArmItem::k_grenade;
+    agent.grenades_ready = 1;
+    next.agents = {agent};
+    next.flags = {};  // inconsistent: nothing is actually held
+
+    PlayerInputState input;
+    input.aim_target = pointAt(1000.0, 0.0, 0.0);
+    WorldStepEvents events;
+    launchFlag(&next, next.agents[0], input, &events);
+
+    EXPECT_TRUE(next.flags.empty());
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].grenades_ready, 0);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// --- stepWorld integration ---
+
+// A carried flag thrown through the ordinary throw key: no projectile is spawned, no FireEvent
+// fires, and the flag actually leaves the carrier.
+TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagSpawnsNoProjectileOrFireEvent) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.arm_item = ArmItem::k_flag;
+    enemy.stowed_arm_item = ArmItem::k_grenade;
+    enemy.grenades_ready = 1;
+    world.agents = {enemy};
+    FlagState carried = homeFlag(2, 0.0, 0.0, 0.0);
+    carried.phase = FlagPhase::k_carried;
+    carried.holder = 1;
+    FlagState other = homeFlag(1, 5000.0, 5000.0, 0.0);
+    world.flags = {carried, other};
+
+    WorldInput input;
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = pointAt(3000.0, 0.0, 500.0);
+    input.agent_inputs = {held};
+    // Reach spin-up (armSpinupNs(k_flag) == k_arm_spinup_ns, 0.5s) well before releasing.
+    for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    input.agent_inputs = {released};
+
+    // The commit (release) tick starts the arm's own throw-swing cooldown; the flag actually
+    // leaves only once that swing finishes (state.hpp's own doc on throw_requested_this_tick),
+    // some ticks later -- so poll rather than assume the very next tick.
+    bool left = false;
+    for (int t = 0; t < 200 && !left; ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        EXPECT_TRUE(events.fires.empty())
+            << "a flag throw must never spawn a projectile, tick " << t;
+        ASSERT_FALSE(world.agents.empty());
+        if (flagIndexHeldBy(world.flags, world.agents[0].agent_id) == std::nullopt) left = true;
+    }
+    EXPECT_TRUE(left) << "the flag never left the carrier within 200 ticks of releasing the throw";
+}
+
+// A world whose flags start empty is unaffected: the flag pass is a no-op, matching the
+// documented "byte-identical to before flags existed" contract -- the same guarantee
+// replay_test.cc's own pre-existing (flag-free) fixtures rely on by continuing to pass
+// unmodified. Determinism itself is checked directly here: the same (prev, input, map)
+// yields byte-identical encoded results.
+TEST(StepWorldFlagIntegrationTest, EmptyFlagsStayEmptyAndStepWorldStaysDeterministic) {
+    GameMap const map = flatFloor();
+    WorldState prev;
+    prev.agents = {agentAt(1, 0.0, 0.0, 5000.0)};
+    ASSERT_TRUE(prev.flags.empty());
+
+    WorldInput const input;
+    WorldStepEvents events_a;
+    WorldState const next_a = stepWorld(prev, input, map, nullptr, &events_a);
+    WorldStepEvents events_b;
+    WorldState const next_b = stepWorld(prev, input, map, nullptr, &events_b);
+
+    EXPECT_TRUE(next_a.flags.empty());
+    EXPECT_TRUE(events_a.flags.empty());
+    EXPECT_EQ(serializeWorldState(next_a), serializeWorldState(next_b));
+}
+
+}  // namespace
+}  // namespace unbound
