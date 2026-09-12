@@ -35,6 +35,8 @@ std::array<DeployableState, 5> courseDeployables() {
 
 namespace {
 
+/// \brief A `CourseCheckpoint` centred at (`x_mm`, `y_mm`, `z_mm`) with the parcours stations' own
+///   16 m cube `half_extents` (8000, 8000, 8000) and the given `min_speed_mm_s` (0 by default).
 CourseCheckpoint checkpointBox(double x_mm, double y_mm, double z_mm, double min_speed_mm_s = 0.0) {
     CourseCheckpoint checkpoint;
     checkpoint.center = CoursePoint{x_mm, y_mm, z_mm};

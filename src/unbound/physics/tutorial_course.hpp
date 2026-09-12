@@ -168,10 +168,10 @@ struct CoursePoint {
 /// \brief Whether `sectionSpawn(phase)`'s `z_mm` must be ignored and the map's own
 ///   `spawnSurfaceHeight` used instead.
 /// \detail True for every parcours station (k_p_leave..k_p_exit) and `k_done` (which shares
-///   k_p_exit's own point): they stand on open terrain with nothing above them, so the highest
-///   surface IS the walkable one. False for every 2D phase, whose sections sit under a roof
-///   `spawnSurfaceHeight` would resolve to instead -- those keep the explicit `z_mm` and go
-///   through app/session.hpp's `makeSpawnStateOnSurface`. Pure.
+///   k_p_exit's own point): they stand on terrain or a previous obstacle's own top, with nothing
+///   above them, so the highest surface IS the walkable one. False for every 2D phase, whose
+///   sections sit under a roof `spawnSurfaceHeight` would resolve to instead -- those keep the
+///   explicit `z_mm` and go through app/session.hpp's `makeSpawnStateOnSurface`. Pure.
 [[nodiscard]] constexpr bool sectionSpawnUsesMapSurface(Phase phase) {
     return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_p_leave);
 }

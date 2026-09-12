@@ -589,10 +589,11 @@ TEST(TutorialMapTest, SectionSpawnSurfacesMatchTheAcceptanceCriteria) {
 TEST(TutorialMapTest, EverySectionSpawnXFromTheHeaderStandsOnAFiniteSurface) {
     GameMap const& map = tutorialMap();
     for (int p = 0; p <= static_cast<int>(tutorial::Phase::k_done); ++p) {
-        double const x_mm = tutorial::sectionSpawn(static_cast<tutorial::Phase>(p)).x_mm;
+        tutorial::CoursePoint const spawn = tutorial::sectionSpawn(static_cast<tutorial::Phase>(p));
         double const surface_mm =
-            spawnSurfaceHeight(map, x_mm * mm, 0.0 * mm).numerical_value_in(mm);
-        EXPECT_TRUE(std::isfinite(surface_mm)) << "phase " << p << " x=" << x_mm;
+            spawnSurfaceHeight(map, spawn.x_mm * mm, spawn.y_mm * mm).numerical_value_in(mm);
+        EXPECT_TRUE(std::isfinite(surface_mm))
+            << "phase " << p << " x=" << spawn.x_mm << " y=" << spawn.y_mm;
     }
 }
 
