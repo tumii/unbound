@@ -59,9 +59,9 @@ std::optional<CourseCheckpoint> checkpointForPhase(Phase phase) {
         case Phase::k_p_dash:
             return checkpointBox(156000.0, 180000.0, -2001.0 + 8000.0);
         case Phase::k_p_grind:
-            return checkpointBox(50000.0, 220000.0, -5974.0 + 8000.0);
+            return checkpointBox(53000.0, 220000.0, -5871.0 + 8000.0);
         case Phase::k_p_pipe:
-            return checkpointBox(-46000.0, 206000.0, -8241.0 + 8000.0);
+            return checkpointBox(-59000.0, 201000.0, -12543.0 + 8000.0);
         case Phase::k_p_speed:
             return checkpointBox(-126000.0, 156000.0, -38755.0 + 8000.0, k_speed_gate_min_mm_s);
         case Phase::k_p_height:

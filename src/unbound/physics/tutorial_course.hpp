@@ -111,11 +111,14 @@ struct CoursePoint {
 ///   ground: k_p_leave (250000, 50000, z) -- north of `arena_roof`'s own y extent (+-40000), so
 ///   `spawnSurfaceHeight` resolves to `arena_plate`'s top and not to the roof --, k_p_ski
 ///   (246000, 46000, z), k_p_dash (216000, 116000, z), k_p_grind (156000, 180000, z), k_p_pipe
-///   (50000, 220000, z), k_p_speed (-46000, 206000, z), k_p_height (-126000, 156000, z), k_p_exit
+///   (53000, 220000, z), k_p_speed (-59000, 201000, z), k_p_height (-126000, 156000, z), k_p_exit
 ///   (-180000, 68000, z); for every one of those `z_mm` is 0 and `sectionSpawnUsesMapSurface` is
-///   true (see below). `k_done` shares `k_p_exit`'s own point (the same zone, see `zoneIndex`) --
-///   never actually used to spawn the ego (the course is complete by then), kept only so this
-///   stays a total function. Pure.
+///   true (see below). `k_p_pipe`/`k_p_speed` are `checkpointForPhase(k_p_grind)`/
+///   `checkpointForPhase(k_p_pipe)`'s own centres, moved a few metres along the track off their
+///   original placement (see `checkpointForPhase`'s own \detail) -- not the raw previous-station
+///   pattern's numbers used elsewhere in this list. `k_done` shares `k_p_exit`'s own point (the
+///   same zone, see `zoneIndex`) -- never actually used to spawn the ego (the course is complete
+///   by then), kept only so this stays a total function. Pure.
 [[nodiscard]] constexpr CoursePoint sectionSpawn(Phase phase) {
     switch (phase) {
         case Phase::k_name:
@@ -153,9 +156,9 @@ struct CoursePoint {
         case Phase::k_p_grind:
             return {156000.0, 180000.0, 0.0};
         case Phase::k_p_pipe:
-            return {50000.0, 220000.0, 0.0};
+            return {53000.0, 220000.0, 0.0};
         case Phase::k_p_speed:
-            return {-46000.0, 206000.0, 0.0};
+            return {-59000.0, 201000.0, 0.0};
         case Phase::k_p_height:
             return {-126000.0, 156000.0, 0.0};
         case Phase::k_p_exit:
@@ -444,7 +447,7 @@ inline constexpr double k_zone_arrival_radius_mm = 30000.0;
 ///   its own rule (phaseAdvanceXMm or a counter/event). Each box is a 16 m cube (`half_extents`
 ///   8000, 8000, 8000) unless noted. Centres, in phase order: k_p_leave (246000, 46000,
 ///   terrain + 8000); k_p_ski (216000, 116000, terrain + 8000); k_p_dash (156000, 180000,
-///   terrain + 8000); k_p_grind (50000, 220000, terrain + 8000); k_p_pipe (-46000, 206000,
+///   terrain + 8000); k_p_grind (53000, 220000, terrain + 8000); k_p_pipe (-59000, 201000,
 ///   terrain + 8000); k_p_speed (-126000, 156000, terrain + 8000) with `min_speed_mm_s` =
 ///   k_speed_gate_min_mm_s; k_p_height (-180000, 68000, terrain + 14000) -- the beacon, whose
 ///   lower face is 6 m above the ground so a jump alone cannot enter it; k_p_exit (-190000, 8000,
@@ -453,8 +456,16 @@ inline constexpr double k_zone_arrival_radius_mm = 30000.0;
 ///   than sampled -- the header must stay physics-free. Retune pass (developer decision
 ///   2026-09-12): every `terrain` value except k_p_leave's own (7000, unaffected by the track
 ///   roller retune) was re-derived from the regenerated maps/tutorial_source/gen_tutorial.py:
-///   k_p_ski 2978, k_p_dash -2001, k_p_grind -5974, k_p_pipe -8241, k_p_speed -38755, k_p_height
-///   4051, k_p_exit 18581 (all mm, rounded to the nearest millimetre). Pure.
+///   k_p_ski 2978, k_p_dash -2001, k_p_grind -5871, k_p_pipe -12543, k_p_speed -38755, k_p_height
+///   4051, k_p_exit 18581 (all mm, rounded to the nearest millimetre). Follow-up retune pass
+///   (developer decision 2026-09-12, after the pipe_<i> arcs' own yaw was corrected to run
+///   tangent to the track instead of radially across it): k_p_grind's centre moved 3 m further
+///   back along the track (lower theta, away from pipe_0) and k_p_pipe's centre 14 m further
+///   forward (higher theta, away from pipe_3) -- the smallest whole-metre moves, on the same
+///   corridor centreline, that leave both spawn points clear of every pipe_<i>'s own extrusion
+///   boundary by at least 2 m (`structureTopMm`'s `k_arc` case in world/map_data.cpp otherwise
+///   reads the arc as a full ring there and `spawnSurfaceHeight` resolves to the ring's own outer
+///   top instead of the ground). Pure.
 [[nodiscard]] std::optional<CourseCheckpoint> checkpointForPhase(Phase phase);
 
 /// \brief Whether `point` is inside `box` (inclusive on every face). Pure.
