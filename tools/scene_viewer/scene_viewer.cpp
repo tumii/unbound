@@ -497,6 +497,21 @@ int main(int argc, char** argv) {
         box.half_z_mm = 1000.0;
         box.center_z_mm =
             static_cast<double>(unbound::toMillimeters(initial_state.position.z)) + box.half_z_mm;
+
+        // --box-style (PLAN-structure-style): starts from the map's own default (so an empty
+        // token really means "inherit"), then overlays each colour --box-style set.
+        box.style = map.structure_style;
+        auto const to_layer_rgba = [](std::array<float, 4> const& c) {
+            return unbound::LayerRgba{c[0], c[1], c[2], c[3]};
+        };
+        if (script.box_style.fill_color)
+            box.style.fill_color = to_layer_rgba(*script.box_style.fill_color);
+        if (script.box_style.grid_color)
+            box.style.grid_color = to_layer_rgba(*script.box_style.grid_color);
+        if (script.box_style.outline_color) {
+            box.style.outline_color = to_layer_rgba(*script.box_style.outline_color);
+        }
+
         map.structures.push_back(box);
     }
 

@@ -47,6 +47,7 @@ struct StructureVertex {
     std::array<float, 3> normal{};
     std::array<float, 4> edge_mm{};
 };
+static_assert(sizeof(StructureVertex) == 40);
 
 /// \brief The index range of one map structure inside StructureMesh and its effective style.
 struct StructureBatch {
