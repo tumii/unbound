@@ -165,6 +165,21 @@ TEST(ParseSceneArgsTest, DeployablesFlagEnablesIt) {
     EXPECT_TRUE(std::get<SceneScript>(result).deployables);
 }
 
+// PLAN-flag: --flags seeds a home flag on a stand plus the agent carrying a second one; off by
+// default (per SceneScript's own default member initializer).
+TEST(ParseSceneArgsTest, FlagsDefaultsToFalse) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).flags);
+}
+
+TEST(ParseSceneArgsTest, FlagsFlagEnablesIt) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--flags"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).flags);
+}
+
 TEST(ParseSceneArgsTest, MissingOutIsAnError) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--suit", "light"});
     EXPECT_TRUE(std::holds_alternative<std::string>(result));

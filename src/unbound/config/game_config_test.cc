@@ -1114,6 +1114,65 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
+// -- flag_return_s (PLAN-flag) ------------------------------------------------
+
+TEST(GameConfigTest, FlagReturnSDefaultsToThirty) { EXPECT_EQ(GameConfig{}.flag_return_s, 30); }
+
+TEST(GameConfigTest, FlagReturnSParsesWithinItsRangeIncludingBothEnds) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("flag_return_s = 0\n", &warnings).flag_return_s, 0);
+    EXPECT_EQ(parseGameConfig("flag_return_s = 45\n", &warnings).flag_return_s, 45);
+    EXPECT_EQ(parseGameConfig("flag_return_s = 3600\n", &warnings).flag_return_s, 3600);
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, FlagReturnSAboveThirtySixHundredWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("flag_return_s = 3601\n", &warnings);
+    EXPECT_EQ(config.flag_return_s, 30);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("flag_return_s"), std::string::npos);
+}
+
+TEST(GameConfigTest, FlagReturnSNegativeWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("flag_return_s = -1\n", &warnings);
+    EXPECT_EQ(config.flag_return_s, 30);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("flag_return_s"), std::string::npos);
+}
+
+TEST(GameConfigTest, FlagReturnSSerializesInTheServerDomainOnly) {
+    GameConfig custom;
+    custom.flag_return_s = 45;
+
+    std::string const server_text = serializeGameConfigDomain(ConfigSection::k_server, custom);
+    EXPECT_NE(server_text.find("flag_return_s = 45"), std::string::npos) << server_text;
+    DomainParseResult const server_round =
+        parseGameConfigDomain(ConfigSection::k_server, server_text);
+    EXPECT_TRUE(server_round.ok());
+    EXPECT_TRUE(server_round.warnings.empty());
+    EXPECT_EQ(server_round.config.flag_return_s, 45);
+
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_server) continue;
+        std::string const text = serializeGameConfigDomain(domain, custom);
+        EXPECT_EQ(text.find("flag_return_s"), std::string::npos)
+            << configSectionName(domain) << ": " << text;
+    }
+}
+
+// zero-means-preset: modeRulesFromConfig's own doc, the same idiom every other ModeRules
+// override field follows.
+TEST(GameConfigTest, ModeRulesFromConfigFlagReturnSZeroKeepsThePresetNonZeroOverrides) {
+    GameConfig config;
+    config.flag_return_s = 0;
+    EXPECT_EQ(modeRulesFromConfig(config).flag_return_s, rulesFor(ModeKind::k_roam).flag_return_s);
+
+    config.flag_return_s = 45;
+    EXPECT_EQ(modeRulesFromConfig(config).flag_return_s, 45u);
+}
+
 // -- tutorial_completed (PLAN-tutorial-map) ----------------------------------
 
 TEST(GameConfigTest, TutorialCompletedDefaultsToZero) {

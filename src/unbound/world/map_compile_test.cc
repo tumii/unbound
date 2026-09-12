@@ -2337,6 +2337,66 @@ TEST(MapCompileZones, JsonZonesAndObjectivesParse) {
     EXPECT_DOUBLE_EQ(spec.objectives[0].x_mm, 5000.0);
 }
 
+// -- PLAN-flag: an objective's own ground_relative placement flag, parallel to a structure's. --
+
+TEST(MapCompileParse, ParsesObjectiveGroundRelativeFlag) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "objectives": [
+          {"kind": "flag_stand", "team": 1, "position_mm": [0, 0, 200], "ground_relative": true}
+      ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.objective_placements.size(), 1u);
+    EXPECT_TRUE(spec.objective_placements[0].ground_relative);
+}
+
+TEST(MapCompileParse, ObjectiveGroundRelativeDefaultsToFalse) {
+    ManifestSpec const spec = parseManifest(R"({
+        "cell_size_mm": 4000,
+        "layers": [{"heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1}],
+        "objectives": [ {"kind": "flag_stand", "team": 2, "position_mm": [5000, 0, 0]} ]
+    })");
+    ASSERT_EQ(spec.objective_placements.size(), 1u);
+    EXPECT_FALSE(spec.objective_placements[0].ground_relative);
+}
+
+// Unknown-field discipline as for a structure (world/map_compile_lib.hpp's own Design doc).
+TEST(MapCompileParse, RejectsUnknownObjectiveField) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "objectives": [
+          {"kind": "flag_stand", "team": 1, "position_mm": [0, 0, 0], "bogus_key": 1}
+      ] })json";
+    EXPECT_THROW(parseManifest(k_text), std::runtime_error);
+}
+
+// Mirrors MapCompilePlacement.GroundRelativeAddsTerrainHeight for a structure: a ground_relative
+// objective's z_mm becomes terrain height (at its x/y) plus the authored offset.
+TEST(MapCompilePlacement, GroundRelativeObjectiveAddsTerrainHeight) {
+    ManifestSpec spec = specWithLayers(1000.0, {{5000.0, 1.0}});  // flat terrain at 5 m
+    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 2000.0});
+    ObjectivePlacement grounded;
+    grounded.ground_relative = true;
+    spec.objective_placements.push_back(grounded);
+
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
+    ASSERT_EQ(map.objectives.size(), 1u);
+    EXPECT_DOUBLE_EQ(map.objectives[0].z_mm, 7000.0);  // 2000 offset + 5000 terrain
+}
+
+// Without the key, z stays exactly the authored absolute value -- terrain height is never added.
+TEST(MapCompilePlacement, ObjectiveWithoutGroundRelativeStaysAbsolute) {
+    ManifestSpec spec = specWithLayers(1000.0, {{5000.0, 1.0}});  // flat terrain at 5 m
+    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 2000.0});
+    spec.objective_placements.push_back(ObjectivePlacement{});  // ground_relative defaults false
+
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {0, 0, 0, 0})});
+    ASSERT_EQ(map.objectives.size(), 1u);
+    EXPECT_DOUBLE_EQ(map.objectives[0].z_mm, 2000.0);
+}
+
 TEST(MapCompileZones, BakeRejectsABadTeamId) {
     ManifestSpec spec = flatSlabSpec();
     addZone(&spec, makeCircleZone(0.0, 0.0, 1500.0, k_spectator_team));
