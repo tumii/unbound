@@ -952,8 +952,12 @@ class Renderer3d final : public Renderer {
                     toMillimetersF64(k_flag_tbar_width_mm) * 0.5, k_flag_stand_color);
                 SDL_FColor const patch_color =
                     teamColor(flag.team_id).value_or(k_spawn_zone_unbound_color);
-                Vec3 const patch_half_extents{toMillimetersF64(k_flag_patch_mm) * 0.5,
-                                              toMillimetersF64(k_flag_patch_half_thickness_mm),
+                // addOrientedBox pairs half_extents_mm with (right, up, forward) -- the patch is a
+                // vertical square hanging from the T-bar, so `forward` (tbar_axis) and `up` each
+                // get the full half-width and only `right` (patch_normal, the thin axis) gets the
+                // half-thickness.
+                Vec3 const patch_half_extents{toMillimetersF64(k_flag_patch_half_thickness_mm),
+                                              toMillimetersF64(k_flag_patch_mm) * 0.5,
                                               toMillimetersF64(k_flag_patch_mm) * 0.5};
                 m_entity->addOrientedBox(toVec3(pose.patch_center), patch_half_extents, tbar_axis,
                                          toVec3(pose.patch_normal), up, patch_color);

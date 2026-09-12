@@ -187,7 +187,8 @@ class Renderer2d final : public Renderer {
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
                                  tickFromNanos(s.snapshot_ns));
-            drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.slice);
+            drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.slice, s.ego_has_body,
+                           s.ego, s.agents);
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns, snapshot.suit_type,

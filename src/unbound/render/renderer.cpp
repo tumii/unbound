@@ -832,9 +832,24 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 // patch itself carries the team hue. Matches renderer3d_impl.cpp's own k_flag_stand_color.
 constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
 
+namespace {
+// The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
+// drawn agents -- the only two places a flag's holder can be found in a FrameScene. Matches
+// renderer3d_impl.cpp's own findHolder.
+PlayerState const* findFlagHolder(bool ego_has_body, PlayerState const& ego,
+                                  std::vector<RenderAgent> const& agents, std::uint64_t agent_id) {
+    if (ego_has_body && ego.agent_id == agent_id) return &ego;
+    for (RenderAgent const& other : agents) {
+        if (other.state.agent_id == agent_id) return &other.state;
+    }
+    return nullptr;
+}
+}  // namespace
+
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
-                    std::vector<FlagState> const& flags, Slice const& slice) {
+                    std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
+                    PlayerState const& ego, std::vector<RenderAgent> const& agents) {
     for (MapObjective const& stand : flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
@@ -855,10 +870,17 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                             k_structure_slice_outline);
     }
     for (FlagState const& flag : flags) {
-        FlagPose const pose =
-            flagPoseAt(unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
-                                             static_cast<double>(toMillimeters(flag.position.y)),
-                                             static_cast<double>(toMillimeters(flag.position.z))});
+        FlagPose pose;
+        if (flag.phase == FlagPhase::k_carried) {
+            PlayerState const* holder = findFlagHolder(ego_has_body, ego, agents, flag.holder);
+            if (holder == nullptr) continue;
+            pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+        } else {
+            pose = flagPoseAt(
+                unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
+                                      static_cast<double>(toMillimeters(flag.position.y)),
+                                      static_cast<double>(toMillimeters(flag.position.z))});
+        }
         StructurePrimitive pole;
         pole.center_x_mm = pose.pole_bottom.x;
         pole.center_y_mm = pose.pole_bottom.y;

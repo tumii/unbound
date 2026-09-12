@@ -72,8 +72,8 @@ inline constexpr MilliMeterF64 k_flag_grab_radius_mm = 1500.0 * mm;
 /// \brief Vertical touch half-height, the pole's own height -- see `k_flag_grab_radius_mm`.
 inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
 
-/// \brief The default unheld-return timer -- developer decision 2026-09-12.
-inline constexpr NanosecondI64 k_flag_return_default_ns = 30'000'000'000 * ns;  // 30s
+/// \brief The default unheld-return timer, 30 seconds -- developer decision 2026-09-12.
+inline constexpr NanosecondI64 k_flag_return_default_ns = 30'000'000'000 * ns;
 
 /// \brief How far above the pole base the ground probe starts -- engineering choice, sees 1.5 m
 ///   below the pole base per tick, safe up to 150 m/s of fall.
@@ -84,10 +84,18 @@ inline constexpr MilliMeterF64 k_flag_ground_probe_range_mm = 2000.0 * mm;
 /// \brief The ground probe's march step -- see `k_flag_ground_probe_up_mm`.
 inline constexpr MilliMeterF64 k_flag_ground_probe_step_mm = 250.0 * mm;
 
-/// \brief How far above `throwOrigin` the carried T-bar sits: the 1 m patch then hangs from +0.8 m
-///   to -0.2 m relative to the eye, top-right of the first-person view -- draft "visible to the
-///   top right of the view (blocking not too much view)".
-inline constexpr MilliMeterF64 k_flag_held_up_mm = 800.0 * mm;
+/// \brief The held pole top's anchor, in the aim frame relative to the holder's own eye point
+///   (`eyePoint`), suit-scaled like `throwOrigin`'s own offsets: `forward`/`right`/`up` place it
+///   ahead of and to the right of the eye, high enough that the 1 m patch hanging below it lands in
+///   the upper-right quadrant of the first-person view, clear of the crosshair, with the pole tip
+///   staying above a light suit's own feet -- engineering choices (2026-09-12 art-critic fix: the
+///   previous anchor at `throwOrigin` sits BEHIND a medium suit's eye, so the held flag drew zero
+///   pixels in first person).
+inline constexpr MilliMeterF64 k_flag_held_forward_mm = 700.0 * mm;
+/// \brief See `k_flag_held_forward_mm`.
+inline constexpr MilliMeterF64 k_flag_held_right_mm = 450.0 * mm;
+/// \brief See `k_flag_held_forward_mm`.
+inline constexpr MilliMeterF64 k_flag_held_up_mm = 500.0 * mm;
 
 /// \brief One `FlagState` at home per `ObjectiveKind::k_flag_stand` objective of `map`, in the
 ///   objectives' own order, `team_id` and `stand` copied from the objective (x/y/z rounded to mm).
