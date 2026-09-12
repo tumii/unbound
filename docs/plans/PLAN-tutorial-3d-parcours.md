@@ -1,8 +1,8 @@
 # PLAN-tutorial-3d-parcours: the bigger base and the half-circle 3D course home
 
-Status: ready
+Status: ready (in progress: sequencing steps 1–7 are committed on the coder's worktree branch `worktree-agent-aa159baec9c4a57c9`, `0bfecc0..0bd9bf3`; **what remains is the "Retune pass" section below, then step 9**)
 Backlog source: docs/backlog/extend-tutorial-map.md (part 2 of two plans; part 1 is
-[PLAN-tutorial-key-setup.md](PLAN-tutorial-key-setup.md) and **must land first**)
+[PLAN-tutorial-key-setup.md](PLAN-tutorial-key-setup.md), merged 2026-09-10 `70dc5eb`)
 Concept sources: `csvs/unbound - progression.csv` rows "core tutorials: all core mechanics (skiing, jetting, inheritance) have dedicated core tutorials that are (kind-of) obligatory", "tutorials / idea: since the experience in this game is radically different from a mainstream fps, people need to be guided climbing the learning cliff"; `csvs/unbound - movement.csv` rows "direction + 2x jet: dash in that direction (short burst, less energy-efficient but more punch)", "on wall: forward + ski (wallrun/-slide (accelerate up to normal run speed, slide above))", "remark: this implicitely enables you to do loopings (also lateral) given e.g. a tunnel structure", "remark: jets are powerful but not overly economic, meaning you have to use terrain for good speeds/heights", "achivable speeds?: on good routes in ctf >300[kp/h] are achievable"
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
@@ -108,7 +108,7 @@ The arc: centre `TRACK_CENTER_M = (30, 0)`, `TRACK_RADIUS_M = 220`. `theta(x, y)
 
 `bowlRise(r) = 0.0` for `|r - 220| <= 40`, else `min(40, 0.15 * (|r - 220| - 40))` metres — an 80 m wide corridor with rising shoulders on both sides, so a player cannot cut the circle and cannot wander off the map.
 
-`track_z_m(x, y) = trackKnot(theta) + bowlRise(r) + exitApronWeight(x, y) * undulation_m(x, y, FULL_AMPLITUDE_M, FULL_WAVELENGTH_X_M, FULL_WAVELENGTH_Y_M)`, where `exitApronWeight` is 0 within 20 m of the exit apron point (250, 62) and smoothsteps to 1 over the next 15 m — the same fade pattern `rampCliffWeight` already uses, so the ground at the arena plate's north edge is flat 7 m and joins it without a step.
+**Superseded by "Retune pass" R2 (2026-09-12): the knots and the last term are replaced there; `bowlRise`, `exitApronWeight` and the blend stay.** Original: `track_z_m(x, y) = trackKnot(theta) + bowlRise(r) + exitApronWeight(x, y) * undulation_m(x, y, FULL_AMPLITUDE_M, FULL_WAVELENGTH_X_M, FULL_WAVELENGTH_Y_M)`, where `exitApronWeight` is 0 within 20 m of the exit apron point (250, 62) and smoothsteps to 1 over the next 15 m — the same fade pattern `rampCliffWeight` already uses, so the ground at the arena plate's north edge is flat 7 m and joins it without a step.
 
 Blending the two terrains: `w = smoothstep((abs(y) - 40) / 20)` clamped to [0, 1]; `terrain_z_m(x, y) = (1 - w) * profile2d(x, y) + w * track_z_m(x, y)`. So |y| ≤ 40 is exactly today's 2D terrain, |y| ≥ 60 is pure track terrain, and the 20 m band between them blends. The south side (y < −40) gets the same treatment: θ clamps to 0° or 180°, `bowlRise` raises it, and the result is a ridge framing the course.
 
@@ -395,14 +395,63 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 5. `ui/tutorial_view.hpp` `TutorialMarker`/`marker`/`side_view`/`attach`; `app/tutorial_input.hpp`. Tests.
 6. `app/tutorial_director`: the map pointer back on the constructor, the eight completion rules, the two per-phase latches, the zone-arrival rule, marker publishing, completion moved to `k_p_exit`. Tests + smoke. Needs 4, 5.
 7. `render:api` `CourseMarker` + `FrameScene::course_markers`; the 2D and 3D draws; `main.cpp` filling it and gating the side-view key. Needs 5.
-8. `scripts/dependency-graph.sh --check`; screenshots through `tools/scene_viewer --map tutorial` for the art critic; the orchestrator lands STATUS / ISSUES / PLAYTEST / KEYS / MAP.
+8. **Retune pass R1–R3** (section "Retune pass" below): `gen_tutorial.py` fillets + arc rollers + retuned `TRACK_KNOTS`, regenerated PNG/JSON, `checkpointForPhase` z literals re-derived, `tutorial_map_test` track-knot check reworked, invariants (a)–(f) green, four scene_viewer screenshots. One commit.
+9. `scripts/dependency-graph.sh --check`; the orchestrator lands STATUS / ISSUES / PLAYTEST (the four retune playtest steps, and the ten original ones under "for the human map maker") / KEYS / MAP.
 
 Steps 1–2 must land together; 3–4 together; 5 is disjoint from 3–4 and may run in parallel; 7 needs only 5. **This plan cannot start before [PLAN-tutorial-key-setup.md](PLAN-tutorial-key-setup.md) has merged** — it builds on `phaseAdvanceXMm`, on `Phase::k_keys` and on the single-`shore_bank` map.
 
 Retune allowance: the `gen_tutorial.py` knobs named in "Current state" plus the new `TRACK_KNOTS`, `bowlRise` and structure θ values may be adjusted to make invariants (a)–(f) and playtest steps 1, 5 and 6 work; any change must be mirrored in `tutorial_course.hpp` and is kept honest by `world/tutorial_map_test.cc`. The station *count*, their order and the checkpoint semantics may not change.
 
+## Retune pass (developer decision 2026-09-12) — the only work left before merge
+
+The developer loaded the worktree's map (free play, not the tutored run) and ruled: "functional but short and with a sharp edge" on the 2D ramp/kicker, and the track terrain "a bit repetitive (did not read as route)". Valley dimensions are fine. **The map will be handed to the first human map maker as their playground once [PLAN-map-editor-web.md](PLAN-map-editor-web.md) lands, so this pass is bounded: the four items below, nothing else, then merge.** Any further polish is that human's job in the editor. The station count, order and checkpoint semantics stay as specified above.
+
+Verification precondition for everyone (coder, orchestrator, developer): the developer's session may have run against a stale bake. Before judging anything: `bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/` on the worktree branch, and `tools/scene_viewer --map tutorial` from above the arc to confirm every parcours structure stands on the terrain (world/tutorial_map_test's "base ≥ 3 m below local terrain" assertion is the automated form of the same check).
+
+### R1. Fillet the 2D profile's knots (the "sharp edge")
+
+`profile_z_m` stays piecewise linear between `PROFILE_KNOTS` but gains a C¹ fillet at named knots. For an interior knot `k` with fillet half-width `h_k > 0` and `x ∈ [x_k − h_k, x_k + h_k]`: `t = (x − (x_k − h_k)) / (2 h_k)`, `z = (1 − smoothstep(t)) · L_left(x) + smoothstep(t) · L_right(x)`, where `L_left` is the line through knots `k−1, k` and `L_right` the line through `k, k+1`, both extended. Both lines pass through the knot, so `z(x_k)` equals the knot's own z — `TutorialMapTest.ProfileKnotsSampleWithinTheirUndulationBand` is unchanged. Outside every fillet the profile is the existing linear interpolation.
+
+`PROFILE_FILLET_HALF_WIDTH_M`, keyed by knot x: `−150: 6`, `−120: 6`, `−90: 6`, `−70: 6`, `RAMP_FOOT_X_M (−26): 4`, `RAMP_END_X_M (6): 5`, `KICKER_LIP_X_M (16): 0` (the lip must stay an edge to launch from), `CLIFF_FOOT_X_M (24): 0`, `SHORE_X_M: 0`. Fillets must not overlap (assert it in the generator: `x_k + h_k < x_{k+1} − h_{k+1}` for consecutive knots). With these values the ramp keeps 23 m of straight 32° (x −22..1) and the kicker 5 m of straight 26.6° (x 11..16); the ramp/kicker trough at x = 6 becomes a 10 m bowl instead of a 58.6° kink. Engineering numbers: half-widths are the largest that leave each straight span ≥ 5 m.
+
+Ramp length is **not** extended (the house's east face is at x = −30; the ramp foot is 4 m past it and the draft's "longer" was already met by 24 → 32 m).
+
+Retune knobs if `tutorial_course_test` (a) or (b) fail after R1, in this order, one step at a time: `KICKER_LIP_Z_M` in [2, 4] by 1 m (mirror `k_valley_x_min_mm` only if `KICKER_LIP_X_M` moves — it does not), then the x = 6 fillet half-width in [3, 5]. `SHORE_X_M`, `RAMP_FOOT_X_M`, `RAMP_END_*` and `CLIFF_FOOT_X_M` are frozen for this pass (they cascade into `k_valley_x_max_mm`, the ledge, bank and plate spans and `phaseAdvanceXMm(k_gap)`).
+
+### R2. Track rollers along the arc instead of the x/y undulation (the "repetitive" terrain)
+
+Replace the last term of `track_z_m` — `weight * undulation_m(x, y, FULL_*)` (a sin·cos tile in world x/y, the same 80 × 60 m cell everywhere, which is what reads as repetition and not as a route) — with rollers that are a function of the arc coordinate only, so every crest and trough runs straight across the 80 m corridor and the sequence of them *is* the route:
+
+`s_m = TRACK_RADIUS_M · radians(theta)`; `trackRoller_m(theta) = 5.0 · sin(2π s / 110) + 2.0 · sin(2π s / 41 + 1.0)` (amplitudes and wavelengths in metres, an engineering choice: 7 m combined relief at ~110 m spacing is a hill a light suit skis, 41 m is the texture on top; 1.0 rad is an arbitrary phase so the two never align at the apron).
+
+`stationFlatWeight(theta)`: 0 inside each station's own span, smoothstepping to 1 over the 5° beyond it, so the structures still seat flat and the beacon's jet test stays on level ground: dash `[51°, 59°]`, grind `[58°, 90°]`, pipe `[86°, 112°]`, beacon `[158°, 166°]`, home `[174°, 180°]`. (Spans are the structure placements ±3° and ±4° around the beacon/exit checkpoints.)
+
+`track_z_m(x, y) = trackKnot_z_m(theta) + bowlRise_m(r) + exitApronWeight(x, y) · stationFlatWeight(theta) · trackRoller_m(theta)`. `FULL_*` undulation remains in use on the 2D half; nothing else in `terrain_z_m` changes.
+
+`TRACK_KNOTS` retuned so the speed run is a real downhill (the previous −6 → −14 m over 50° of arc is a 5° slope; 25 m/s is not reachable on it by skiing): `(0, 7) (20, 7) (32, −2) (55, −2) (85, −6) (110, −8) (135, −32) (162, 4) (180, 20)`. That is 24 m down over 96 m of arc (14°) into the speed gate at 135°, then 36 m up over 104 m (19°) to the beacon and 16 m over 69 m (13°) home. The lowest track point (−32 m, minus a 7 m trough) stays 20 m above `Z_ZERO_MM`'s −60 m. Retune knob if the speed gate is still not reachable by skiing from the pipe: the 135° knot down to −44 m (the valley floor's own depth), then — last resort — `k_speed_gate_min_mm_s` down to 20 000 (tests take the boundary from the constant, not from a literal).
+
+Consequences the coder mirrors: every `checkpointForPhase` z literal except `k_p_leave` (`7000`) is re-derived from the regenerated map (`world/tutorial_map_test` pins them within 1 m); `TutorialMapTest`'s track-knot check becomes: at θ = 74°, 99°, 162° (inside station flats) the corridor centre's height is within ±1 m of `trackKnot_z_m`; at θ = 40° and 125° (rollers on) within ±7.1 m. Station spawns (`sectionSpawn`) already resolve z from the map surface and need no change.
+
+### R3. Confirm the parcours structures on the regenerated terrain
+
+After R2 the local terrain under the dash wall, grind wall and pipe moved (rollers are zero there, but the knots changed). `parcoursStructures()` already seats from `terrain_z_m` at the structure's own centre, so only the regenerated JSON changes; the coder confirms with one `tools/scene_viewer --map tutorial` screenshot per station group (dash, grind, pipe, beacon) that nothing floats or is buried past its `TERRAIN_SEAT_MARGIN_M`, and attaches them to the merge for the art critic.
+
+### R4. Land
+
+Tests green (`bazel test //...`), `scripts/dependency-graph.sh --check` green, then sequencing step 9 (docs) by the orchestrator. Do not iterate on look beyond R1–R3.
+
+### Playtest (replaces the ten steps above for this merge; the ten stay as the human map maker's checklist)
+
+Setup as above. Report after each with the HUD speed where asked.
+
+1. **The ramp is a curve.** From the house, ski the ramp: there is no visible kink at the bottom; the lip still launches. Jet + ski makes the shore; ski-only falls short (say the speed at the lip both times).
+2. **The track reads as a route.** Leaving the base, the corridor ahead shows crests running across it, not a tiled bump pattern; the shoulders on both sides rise visibly. You should never be unsure which way the course goes.
+3. **The speed gate is honest.** From the pipe's end, ski the downhill without jet: the gate at the bottom ticks (say the speed if it does not).
+4. **Completion.** One full run `k_p_leave` → `k_done` with the three special conditions (dash, ski-held grind, speed) — "Part 2 complete" prints and free play unlocks. Death at one station respawns at that station.
+
 ## Out of scope / follow-ups
 
+- **Course sections as regions with linked spawn zones (developer 2026-09-12, for a backlog draft — `docs/backlog/` is human-owned).** The tutorial's zones (`zoneIndex` + `sectionSpawn`) are an ad-hoc form of a general map concept: a *region* of the map with its own spawn zone(s), entered/captured to become spawnable. The developer wants it generalised for conquest-like modes (a play field that extends as territories are captured, outposts on large CTF maps), representable and editable in the map editor, and the current `play_bounds` folded into it as a per-face "walled off at this face" attribute on region cuboids (which also builds complex regions from several boxes). Touches `world/map_data.hpp` (map format), `server/spawn_select`, `world/play_bounds`, the editor's model, and would let `tutorial_course.hpp`'s zone tables come from the map instead of a constexpr table.
 - **Finding the next checkpoint.** A 16 m cube 200 m away is a few pixels. A screen-edge indicator (the `spawn_markers` screen-space path is the closest existing machinery) or a beam of light is the obvious follow-up if the playtest says players get lost.
 - **Minimap and map overview on this terrain.** ISSUES already records that min-max normalisation crushes `tutorial`'s bimodal heights; a −52 m valley beside a +60 m shoulder makes it worse.
 - **Interior lighting and value separation.** ISSUES "The valley renders near-black" and "Tutorial map reads flat head-on" both apply to the enlarged map; the three-room base is more interior, not less.
