@@ -13,6 +13,8 @@
     return 0.5 * (1 + Math.cos((Math.PI * d) / radius));
   }
 
+  /** \brief Calls `visit(col, row, d)` for every cell of `layer` within `radiusCells` of
+   *   (centerCol, centerRow), `d` the cell-distance to the centre; clips to the layer's bounds. */
   function forEachInRadius(layer, centerCol, centerRow, radiusCells, visit) {
     var minCol = Math.max(0, Math.floor(centerCol - radiusCells));
     var maxCol = Math.min(layer.width - 1, Math.ceil(centerCol + radiusCells));
