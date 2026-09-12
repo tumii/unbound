@@ -693,6 +693,44 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
     draw_list->AddCircle(center, e.radius_px, colorU32(e.color), 0, e.border_px);
 }
 
+/// \brief Draws the resolved group of `hud_state.crosshair` at `rect`'s anchor point.
+/// \detail A no-op with a null set. Resolves the weapon (`currentWeapon(hud_state.snapshot)` when
+///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
+///   enabled element of the matching group, in file order, through the same text/line/circle
+///   drawers an ordinary element uses -- each shape's `offset` is relative to `rect`'s own anchor
+///   point (viewport centre re-based onto `rect.x`/`rect.y`) rather than the viewport itself.
+void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect, float viewport_w,
+                          float viewport_h) {
+    if (hud_state.crosshair == nullptr) return;
+    std::optional<WeaponType> const weapon = hud_state.has_player_state
+                                                 ? std::optional{currentWeapon(hud_state.snapshot)}
+                                                 : std::nullopt;
+    std::string const group = render::resolveCrosshairGroup(*hud_state.crosshair, weapon);
+    if (group.empty()) return;
+    for (render::HudElement const& c : hud_state.crosshair->elements) {
+        if (!c.enabled || c.group != group) continue;
+        render::HudElement shifted = c;
+        shifted.offset_x += rect.x - viewport_w / 2.0f;
+        shifted.offset_y += rect.y - viewport_h / 2.0f;
+        ImVec2 const content = contentSizeFor(shifted);
+        render::HudRect const shifted_rect =
+            resolveHudRect(shifted, viewport_w, viewport_h, content.x, content.y);
+        switch (shifted.type) {
+            case render::HudElementType::k_text:
+                drawTextElement(shifted_rect, shifted);
+                break;
+            case render::HudElementType::k_line:
+                drawLineElement(shifted_rect, shifted);
+                break;
+            case render::HudElementType::k_circle:
+                drawCircleElement(shifted_rect, shifted);
+                break;
+            default:
+                break;
+        }
+    }
+}
+
 void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
                        HudKeyLevels const& levels, HudKeyLabels const& labels, bool slice_view) {
     render::HudKeySet const resolved_set = render::resolveKeySet(e.keyset, slice_view);
@@ -903,7 +941,7 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
 /// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud /
 ///   ::world_hud / ::slice_view / ::bar_stat_visible, filled by each backend's drawFrame from its
 ///   FrameScene) allow `element` to draw at all this frame.
-/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; minimap needs
+/// \detail fps/ping always draw; text/line/circle/keymap/crosshair need aim_hud; minimap needs
 ///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
 ///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
 ///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
@@ -918,6 +956,7 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_line:
         case render::HudElementType::k_circle:
         case render::HudElementType::k_keymap:
+        case render::HudElementType::k_crosshair:
             return hud_state.aim_hud;
         case render::HudElementType::k_minimap:
             return hud_state.world_hud && !hud_state.slice_view;
@@ -1049,6 +1088,9 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 break;
             case render::HudElementType::k_minimap:
                 drawMinimapElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_crosshair:
+                drawCrosshairElement(hud_state, rect, viewport_w, viewport_h);
                 break;
             case render::HudElementType::k_chat:
                 break;
