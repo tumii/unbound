@@ -320,19 +320,19 @@ std::string_view hudLineFieldValue(std::string_view line, std::string_view key) 
 }
 
 // True when the personal hud config looks like it predates the currently shipped
-// render::defaultHudLines(): either hud_element_15 is missing outright (a pre-minimap/
-// debug_vectors file), or one of the first 15 default-seeded lines' type or name no longer
-// matches the current default at the same index -- see config_menu.hpp's drawConfigMenu doc for
-// why only type/name are compared, not the whole line.
+// render::defaultHudLines(): either hud_element_14 is missing outright (a pre-crosshair-file
+// layout), or one of the first 14 default-seeded lines' type or name no longer matches the
+// current default at the same index -- see config_menu.hpp's drawConfigMenu doc for why only
+// type/name are compared, not the whole line.
 bool hudConfigLooksStale(GameConfig const& config) {
-    if (config.hud_element_15.empty()) return true;
+    if (config.hud_element_14.empty()) return true;
     std::array<std::string, 64> const defaults = render::defaultHudLines();
-    std::array<std::string const*, 15> const current = {
+    std::array<std::string const*, 14> const current = {
         &config.hud_element_1,  &config.hud_element_2,  &config.hud_element_3,
         &config.hud_element_4,  &config.hud_element_5,  &config.hud_element_6,
         &config.hud_element_7,  &config.hud_element_8,  &config.hud_element_9,
         &config.hud_element_10, &config.hud_element_11, &config.hud_element_12,
-        &config.hud_element_13, &config.hud_element_14, &config.hud_element_15};
+        &config.hud_element_13, &config.hud_element_14};
     for (std::size_t i = 0; i < current.size(); ++i) {
         if (hudLineFieldValue(*current[i], "type") != hudLineFieldValue(defaults[i], "type")) {
             return true;
@@ -393,7 +393,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                 ImGui::TextColored(
                     ImVec4(0.95f, 0.85f, 0.4f, 1.0f),
                     "this file looks older than the current default.hud.cfg (a missing "
-                    "hud_element_15, or a default line's type/name no longer matches) -- "
+                    "hud_element_14, or a default line's type/name no longer matches) -- "
                     "delete it to pick up the current defaults.");
             }
             if (ImGui::Button("Edit in browser")) *out_open_hud_browser = true;

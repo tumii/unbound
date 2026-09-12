@@ -99,8 +99,8 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   A capture-widget rebind is reported separately by feedConfigMenuEvent, since it lands on a
 ///   later frame's event, not during this render call. The hud domain also shows a staleness
 ///   hint when the personal file looks older than render::defaultHudLines(): either
-///   `hud_element_15` is missing outright (a pre-minimap/debug_vectors file), or one of the
-///   first 15 default-seeded lines' `type=`/`name=` token no longer matches the current default
+///   `hud_element_14` is missing outright (a pre-crosshair-file layout), or one of the
+///   first 14 default-seeded lines' `type=`/`name=` token no longer matches the current default
 ///   at the same index. Only `type`/`name` are compared, never the whole line or its
 ///   anchor/offset/color/size tokens, so repositioning or restyling a default element on
 ///   purpose never trips the hint -- only a schema line whose semantic identity changed does.
