@@ -132,6 +132,26 @@
     return Editor.model.heightMmAt(state.model.layers[0], state.model.cellSizeMm, x, y);
   }
 
+  // --- pointer / canvas helpers -------------------------------------------------
+
+  /** \brief `evt`'s position in `canvas`'s own backing-store pixel space -- the space
+   *   `canvas.width`/`canvas.height` define and the space `Editor.views.worldToScreen`/
+   *   `screenToWorld`/`sectionWorldToScreen` and `state.view.width`/`height` all operate in --
+   *   rather than CSS pixels. `getBoundingClientRect` reports the canvas's CSS box, which differs
+   *   from its backing store whenever the box is stretched (a flex/grid layout with no explicit
+   *   CSS width/height on the canvas, `width: 100%`, devicePixelRatio, ...); dividing by the
+   *   rect's size and multiplying by the backing store's size corrects for that, so a click at the
+   *   same visual spot as a previous paint always maps back to the same world point regardless of
+   *   how the canvas is laid out on the page. Every screen-to-world call site in this file and in
+   *   `onPlanDoubleClick` must go through this, not `getBoundingClientRect` directly, so drawing
+   *   (which uses the backing-store space unconditionally) and picking never drift apart. */
+  function canvasPointerPosition(canvas, evt) {
+    var rect = canvas.getBoundingClientRect();
+    var scaleX = canvas.width / rect.width;
+    var scaleY = canvas.height / rect.height;
+    return [(evt.clientX - rect.left) * scaleX, (evt.clientY - rect.top) * scaleY];
+  }
+
   // --- selection / hit testing ------------------------------------------------
 
   /** \brief The AABB (world mm) of one record, dispatching on `kind` to the matching
@@ -368,9 +388,9 @@
 
   function onSectionPointerDown(axis, evt) {
     var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
-    var rect = canvas.getBoundingClientRect();
-    var sx = evt.clientX - rect.left;
-    var sy = evt.clientY - rect.top;
+    var point = canvasPointerPosition(canvas, evt);
+    var sx = point[0];
+    var sy = point[1];
     var handle = sectionHandleAt(axis, sx, sy);
     if (!handle) return;
     var kind = state.selection.kind;
@@ -416,8 +436,7 @@
   function onSectionPointerMove(axis, evt) {
     if (!state.sectionDragState || state.sectionDragState.axis !== axis) return;
     var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
-    var rect = canvas.getBoundingClientRect();
-    var sy = evt.clientY - rect.top;
+    var sy = canvasPointerPosition(canvas, evt)[1];
     applySectionDrag(sy);
     render();
   }
@@ -557,10 +576,8 @@
     if (state.tool !== "select" || !state.selection) return;
     var record = currentRecord();
     if (!record || record.shape !== "polygon") return;
-    var rect = dom.planCanvas.getBoundingClientRect();
-    var sx = evt.clientX - rect.left;
-    var sy = evt.clientY - rect.top;
-    var world = Editor.views.screenToWorld(state.view, sx, sy);
+    var point = canvasPointerPosition(dom.planCanvas, evt);
+    var world = Editor.views.screenToWorld(state.view, point[0], point[1]);
     var points = record.points_mm;
     var bestIndex = -1;
     var bestDist = Infinity;
@@ -606,9 +623,9 @@
   }
 
   function onPlanPointerDown(evt) {
-    var rect = dom.planCanvas.getBoundingClientRect();
-    var sx = evt.clientX - rect.left;
-    var sy = evt.clientY - rect.top;
+    var point = canvasPointerPosition(dom.planCanvas, evt);
+    var sx = point[0];
+    var sy = point[1];
     var world = Editor.views.screenToWorld(state.view, sx, sy);
 
     if (evt.button === 1 || (evt.button === 0 && state.spaceHeld)) {
@@ -669,9 +686,9 @@
   }
 
   function onPlanPointerMove(evt) {
-    var rect = dom.planCanvas.getBoundingClientRect();
-    var sx = evt.clientX - rect.left;
-    var sy = evt.clientY - rect.top;
+    var point = canvasPointerPosition(dom.planCanvas, evt);
+    var sx = point[0];
+    var sy = point[1];
     var world = Editor.views.screenToWorld(state.view, sx, sy);
     state.pointerWorldMm = world;
 
@@ -1263,7 +1280,9 @@
       state.sectionViews.x.zoom = state.view.zoom;
       state.sectionViews.y.zoom = state.view.zoom;
       updateSectionZFit();
-      dom.sections.style.display = state.model.editor.observerMm ? "block" : "none";
+      var sectionsVisible = state.model.editor.observerMm ? "block" : "none";
+      dom.sectionXCanvas.style.display = sectionsVisible;
+      dom.sectionYCanvas.style.display = sectionsVisible;
       if (state.model.editor.observerMm) {
         Editor.views.drawSection(dom.sectionXCanvas.getContext("2d"), state.sectionViews.x, state.model, "x");
         Editor.views.drawSection(dom.sectionYCanvas.getContext("2d"), state.sectionViews.y, state.model, "y");
@@ -1313,7 +1332,6 @@
     dom.planCanvas = document.getElementById("planCanvas");
     dom.sectionXCanvas = document.getElementById("sectionXCanvas");
     dom.sectionYCanvas = document.getElementById("sectionYCanvas");
-    dom.sections = document.getElementById("sections");
     dom.propertyPanel = document.getElementById("propertyPanel");
     dom.statusLine = document.getElementById("statusLine");
     dom.toolButtons = document.querySelectorAll("[data-tool]");

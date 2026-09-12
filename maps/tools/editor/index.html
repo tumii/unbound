@@ -43,31 +43,54 @@
     margin-left: 12px;
     color: #9c9;
   }
+  /* 2x2 grid (developer layout decision): plan view top-left (kept largest via the 2fr/1fr
+     tracks), x-section top-right, y-section bottom-left (below the plan view), the toolbar/tool
+     palette/property panel/status in the remaining bottom-right cell. Sections stay in the DOM
+     and keep their grid cell's space reserved even while hidden (before an observer is placed),
+     so placing one never reflows the plan view. */
   #layout {
-    display: flex;
-    height: calc(100% - 96px);
-  }
-  #mainArea {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    overflow: auto;
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 2fr 1fr;
+    grid-template-areas:
+      "plan sectionx"
+      "sectiony controls";
+    height: 100%;
   }
   #planCanvas {
+    grid-area: plan;
+    width: 100%;
+    height: 100%;
+    display: block;
     background: #000;
+    border-right: 1px solid #333;
     border-bottom: 1px solid #333;
   }
-  #sections {
+  #sectionXCanvas {
+    grid-area: sectionx;
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: #181818;
+    border-bottom: 1px solid #333;
+  }
+  #sectionYCanvas {
+    grid-area: sectiony;
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: #181818;
+    border-right: 1px solid #333;
+  }
+  #controlPanel {
+    grid-area: controls;
     display: flex;
     flex-direction: column;
-  }
-  #sections canvas {
-    border-bottom: 1px solid #333;
+    overflow-y: auto;
+    background: #181818;
   }
   #propertyPanel {
-    width: 280px;
     padding: 8px;
-    background: #181818;
     overflow-y: auto;
   }
   .field {
@@ -89,43 +112,41 @@
   This browser does not support DecompressionStream/CompressionStream ('deflate' and
   'deflate-raw'). Open and Save are disabled. Needs Chrome/Edge 113+, Firefox 113+ or Safari 16.4+.
 </div>
-<div id="toolbar">
-  <input type="file" id="openInput" accept=".unbmap,.zip" style="display: none;">
-  <button id="openButton">Open</button>
-  <button id="saveButton">Save</button>
-  <button id="newButton">New</button>
-  <button id="undoButton">Undo (Ctrl+Z)</button>
-  <button id="redoButton">Redo (Ctrl+Y)</button>
-  <button id="checkButton">Check</button>
-  <span id="statusLine"></span>
-</div>
-<div id="toolPalette">
-  <button data-tool="select">Select [V]</button>
-  <button data-tool="raise">Raise [R]</button>
-  <button data-tool="lower">Lower [L]</button>
-  <button data-tool="smooth">Smooth [S]</button>
-  <button data-tool="box">Box [B]</button>
-  <button data-tool="wedge">Wedge [W]</button>
-  <button data-tool="arc">Arc [A]</button>
-  <button data-tool="regionCircle">Region circle [1]</button>
-  <button data-tool="regionWall">Region wall [2]</button>
-  <button data-tool="regionPolygon">Region polygon [3]</button>
-  <button data-tool="zoneCircle">Zone circle [4]</button>
-  <button data-tool="zoneRectangle">Zone rectangle [5]</button>
-  <button data-tool="zonePolygon">Zone polygon [6]</button>
-  <button data-tool="objective">Objective [F]</button>
-  <button data-tool="bounds">Bounds [O]</button>
-  <button data-tool="observer">Observer [X]</button>
-</div>
 <div id="layout">
-  <div id="mainArea">
-    <canvas id="planCanvas" width="900" height="600"></canvas>
-    <div id="sections">
-      <canvas id="sectionXCanvas" width="900" height="220"></canvas>
-      <canvas id="sectionYCanvas" width="900" height="220"></canvas>
+  <canvas id="planCanvas" width="840" height="560"></canvas>
+  <canvas id="sectionXCanvas" width="420" height="560"></canvas>
+  <canvas id="sectionYCanvas" width="840" height="280"></canvas>
+  <div id="controlPanel">
+    <div id="toolbar">
+      <input type="file" id="openInput" accept=".unbmap,.zip" style="display: none;">
+      <button id="openButton">Open</button>
+      <button id="saveButton">Save</button>
+      <button id="newButton">New</button>
+      <button id="undoButton">Undo (Ctrl+Z)</button>
+      <button id="redoButton">Redo (Ctrl+Y)</button>
+      <button id="checkButton">Check</button>
+      <span id="statusLine"></span>
     </div>
+    <div id="toolPalette">
+      <button data-tool="select">Select [V]</button>
+      <button data-tool="raise">Raise [R]</button>
+      <button data-tool="lower">Lower [L]</button>
+      <button data-tool="smooth">Smooth [S]</button>
+      <button data-tool="box">Box [B]</button>
+      <button data-tool="wedge">Wedge [W]</button>
+      <button data-tool="arc">Arc [A]</button>
+      <button data-tool="regionCircle">Region circle [1]</button>
+      <button data-tool="regionWall">Region wall [2]</button>
+      <button data-tool="regionPolygon">Region polygon [3]</button>
+      <button data-tool="zoneCircle">Zone circle [4]</button>
+      <button data-tool="zoneRectangle">Zone rectangle [5]</button>
+      <button data-tool="zonePolygon">Zone polygon [6]</button>
+      <button data-tool="objective">Objective [F]</button>
+      <button data-tool="bounds">Bounds [O]</button>
+      <button data-tool="observer">Observer [X]</button>
+    </div>
+    <div id="propertyPanel"></div>
   </div>
-  <div id="propertyPanel"></div>
 </div>
 <script src="png.js"></script>
 <script src="zip.js"></script>
