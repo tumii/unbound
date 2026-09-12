@@ -11,6 +11,7 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -160,6 +161,18 @@ DeployableKind checkedDeployableKind(Reader& r) {
         throw std::runtime_error("deserialize: bad DeployableKind");
     }
     return static_cast<DeployableKind>(raw);
+}
+FlagPhase checkedFlagPhase(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_flag_phase_count) throw std::runtime_error("deserialize: bad FlagPhase");
+    return static_cast<FlagPhase>(raw);
+}
+// FlagState::team_id is the owning stand's team -- unlike PlayerState::team_id/DeployableState::
+// team_id, 0 (no team) is never valid for a flag (PLAN-flag).
+std::uint8_t checkedFlagTeam(Reader& r) {
+    std::uint8_t const team = checkedTeam(r);
+    if (team == 0) throw std::runtime_error("deserialize: bad flag team_id");
+    return team;
 }
 
 // --- Typed sim-quantity helpers (canonical units: mm, mm/s, ns) ---
@@ -371,6 +384,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU16(b, p.view_yaw);
     putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
+    putU8(b, static_cast<std::uint8_t>(p.stowed_arm_item));
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
 PlayerState getPlayer(Reader& r) {
@@ -419,6 +433,7 @@ PlayerState getPlayer(Reader& r) {
     p.view_yaw = r.u16();
     p.view_pitch = checkedViewPitch(r);
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
+    p.stowed_arm_item = checkedArmItem(r);
     return p;
 }
 
@@ -553,6 +568,27 @@ DeployableState getDeployable(Reader& r) {
     return d;
 }
 
+void putFlag(Bytes& b, FlagState const& f) {
+    putU8(b, f.team_id);
+    putU8(b, static_cast<std::uint8_t>(f.phase));
+    putPoint(b, f.stand);
+    putPoint(b, f.position);
+    putVel(b, f.velocity);
+    putU64(b, f.holder);
+    putNanos(b, f.return_remaining_ns);
+}
+FlagState getFlag(Reader& r) {
+    FlagState f;
+    f.team_id = checkedFlagTeam(r);
+    f.phase = checkedFlagPhase(r);
+    f.stand = getPoint(r);
+    f.position = getPoint(r);
+    f.velocity = getVel(r);
+    f.holder = r.u64();
+    f.return_remaining_ns = checkedNonNegativeNanos(r);
+    return f;
+}
+
 void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
     putF64(b, e.radius_mm.numerical_value_in(mm));
@@ -583,6 +619,7 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     putU8(b, static_cast<std::uint8_t>(sections));
     putTick(b, state.tick);
     putU64(b, state.next_deployable_id);
+    putNanos(b, state.flag_return_ns);
     putSlice(b, state.slice);
     putU32(b, static_cast<std::uint32_t>(state.agents.size()));
     for (PlayerState const& a : state.agents) putPlayer(b, a);
@@ -604,6 +641,11 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     } else {
         putU32(b, 0);
     }
+    // Flags ride EVERY snapshot, lean or full alike -- not gated by any SnapshotSections bit,
+    // since a carried flag moves every tick and a joined client must see it without asking for
+    // the heavier sections.
+    putU32(b, static_cast<std::uint32_t>(state.flags.size()));
+    for (FlagState const& f : state.flags) putFlag(b, f);
     return b;
 }
 
@@ -622,6 +664,7 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     if (state.next_deployable_id < 1) {
         throw std::runtime_error("deserialize: bad next_deployable_id");
     }
+    state.flag_return_ns = checkedNonNegativeNanos(r);
     state.slice = getSlice(r);
     std::uint32_t const agent_count = checkedCount(r);
     state.agents.reserve(agent_count);
@@ -638,6 +681,9 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     for (std::uint32_t i = 0; i < deployable_count; ++i) {
         state.deployables.push_back(getDeployable(r));
     }
+    std::uint32_t const flag_count = checkedCount(r);
+    state.flags.reserve(flag_count);
+    for (std::uint32_t i = 0; i < flag_count; ++i) state.flags.push_back(getFlag(r));
     return state;
 }
 

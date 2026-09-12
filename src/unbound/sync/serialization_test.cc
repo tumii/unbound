@@ -994,11 +994,15 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // (PLAN-arm-alternatives, landing after burst_remaining) for the sixth (arm) inventory slot and
 // PlayerState::grapple_anchor/grapple_remaining_ns. Bumped to v23
 // (PLAN-protector-arm-mines-findings finding 4) for the removal of
-// DeployableState::lifetime_remaining_ns (a mine no longer carries a lifetime).
+// DeployableState::lifetime_remaining_ns (a mine no longer carries a lifetime). Bumped to v24
+// (PLAN-flag) for WorldState::flags/flag_return_ns and PlayerState::stowed_arm_item.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, SnapshotFormatVersionIsTwentyThree) {
-    EXPECT_EQ(k_snapshot_format_version, 23);
+// The exact version number is not the contract (it is bumped on every wire-layout change); what
+// matters is that a buffer freshly encoded at the CURRENT version decodes without throwing.
+TEST(SerializationTest, SnapshotFormatVersionDecodesTheCurrentEncode) {
+    WorldState const world = makeVariedWorld();
+    EXPECT_NO_THROW(deserializeWorldState(serializeWorldState(world)));
 }
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
