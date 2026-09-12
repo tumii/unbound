@@ -414,7 +414,10 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   edges `render:hud_layout → physics:types` and `serve → render:hud_layout`
   (a parser leaf; orchestrator decision). Art critic 2026-09-12: the default
   crosshair is pixel-identical to before, every custom group draws centred
-  and only for its weapon, the element offset moves the group rigidly; legibility
+  and only for its weapon, the element offset moves the group rigidly; since
+  `c11d4b2` the shipped file also carries `kind:disc` (box corners) and
+  `kind:grenade` (vertical line with range ticks) as worked examples, viewer-
+  checked by the orchestrator; legibility
   items in ISSUES "Crosshair legibility". The browser panel is unexecuted.
 - Both backends draw exclusively from `HudState::layout` via `drawHudLayout`
   (`render/hud.hpp`): `panel` (bg + border backdrop), `bar
