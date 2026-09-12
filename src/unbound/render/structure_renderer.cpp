@@ -7,21 +7,15 @@
 #include <vector>
 
 #include "src/unbound/render/structure_frag.spv.h"
-#include "src/unbound/render/structure_mesh.hpp"
-#include "src/unbound/render/terrain_mesh.hpp"
-#include "src/unbound/render/terrain_vert.spv.h"
+#include "src/unbound/render/structure_vert.spv.h"
 
 namespace unbound::render3d {
 
 namespace {
 
-// Matches structure.frag / terrain.frag std140 layout.
+// std140 vertex uniform block: matches structure.vert's VertParams (one mat4).
 struct VertUniforms {
     float mvp[16];
-};
-struct FragUniforms {
-    float camera_pos_mm[4];    // xyz used; w padding
-    float height_range_mm[4];  // x: min, y: max; zw padding
 };
 
 [[noreturn]] void fail(char const* what) {
@@ -44,6 +38,46 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 
 }  // namespace
 
+StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
+                                                float camera_z_mm, bool overview,
+                                                HeightRangeMm const& range,
+                                                StructureStyle const& style) {
+    StructureFragUniforms u = {};
+    u.camera_pos_mm[0] = camera_x_mm;
+    u.camera_pos_mm[1] = camera_y_mm;
+    u.camera_pos_mm[2] = camera_z_mm;
+    u.camera_pos_mm[3] = overview ? 1.0f : 0.0f;
+    u.height_range_mm[0] = range.min_mm;
+    u.height_range_mm[1] = range.max_mm;
+    u.fill_color[0] = style.fill_color.r;
+    u.fill_color[1] = style.fill_color.g;
+    u.fill_color[2] = style.fill_color.b;
+    u.fill_color[3] = style.fill_color.a;
+    u.grid_color[0] = style.grid_color.r;
+    u.grid_color[1] = style.grid_color.g;
+    u.grid_color[2] = style.grid_color.b;
+    u.grid_color[3] = style.grid_color.a;
+    u.outline_color[0] = style.outline_color.r;
+    u.outline_color[1] = style.outline_color.g;
+    u.outline_color[2] = style.outline_color.b;
+    u.outline_color[3] = style.outline_color.a;
+    return u;
+}
+
+std::vector<StructureBatch> mergeStructureBatches(std::vector<StructureBatch> const& batches) {
+    std::vector<StructureBatch> out;
+    for (StructureBatch const& b : batches) {
+        if (b.index_count == 0) continue;
+        if (!out.empty() && out.back().style == b.style &&
+            out.back().first_index + out.back().index_count == b.first_index) {
+            out.back().index_count += b.index_count;
+        } else {
+            out.push_back(b);
+        }
+    }
+    return out;
+}
+
 StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                                      SDL_GPUTextureFormat depth_format, GameMap const& map)
     : m_device(device) {
@@ -53,7 +87,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     m_max_height_mm = range.max_mm;
 
     StructureMesh const mesh = buildStructureMesh(map);
-    m_index_count = static_cast<std::uint32_t>(mesh.indices.size());
+    m_draws = mergeStructureBatches(mesh.batches);
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(mesh.vertices.size() * sizeof(StructureVertex));
@@ -113,8 +147,8 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
         SDL_ReleaseGPUTransferBuffer(device, transfer);
     }
 
-    SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_terrain_vert_spv,
-                                       k_terrain_vert_spv_len);
+    SDL_GPUShader* vert = createShader(device, SDL_GPU_SHADERSTAGE_VERTEX, k_structure_vert_spv,
+                                       k_structure_vert_spv_len);
     SDL_GPUShader* frag = createShader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, k_structure_frag_spv,
                                        k_structure_frag_spv_len);
 
@@ -124,7 +158,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
-    SDL_GPUVertexAttribute attrs[2] = {};
+    SDL_GPUVertexAttribute attrs[3] = {};
     attrs[0].location = 0;
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
@@ -133,6 +167,10 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     attrs[1].buffer_slot = 0;
     attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
     attrs[1].offset = offsetof(StructureVertex, normal);
+    attrs[2].location = 2;
+    attrs[2].buffer_slot = 0;
+    attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
+    attrs[2].offset = offsetof(StructureVertex, edge_mm);
 
     SDL_GPUColorTargetDescription color_target = {};
     color_target.format = color_format;
@@ -143,7 +181,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
     pipe.vertex_input_state.num_vertex_buffers = 1;
     pipe.vertex_input_state.vertex_attributes = attrs;
-    pipe.vertex_input_state.num_vertex_attributes = 2;
+    pipe.vertex_input_state.num_vertex_attributes = 3;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // Cull NONE: structures are inert scenery this phase (you pass through
@@ -175,20 +213,11 @@ StructureRenderer::~StructureRenderer() {
 void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                float const mvp[16], float camera_x_mm, float camera_y_mm,
                                float camera_z_mm, bool overview) {
-    if (m_pipeline == nullptr || m_index_count == 0) return;
+    if (m_pipeline == nullptr || m_draws.empty()) return;
 
     VertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
-    FragUniforms frag_uniforms = {};
-    frag_uniforms.camera_pos_mm[0] = camera_x_mm;
-    frag_uniforms.camera_pos_mm[1] = camera_y_mm;
-    frag_uniforms.camera_pos_mm[2] = camera_z_mm;
-    frag_uniforms.camera_pos_mm[3] = overview ? 1.0f : 0.0f;  // shader overview flag
-    frag_uniforms.height_range_mm[0] = m_min_height_mm;
-    frag_uniforms.height_range_mm[1] = m_max_height_mm;
-
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
-    SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_GPUBufferBinding vbind = {};
@@ -200,7 +229,13 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     ibind.offset = 0;
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
-    SDL_DrawGPUIndexedPrimitives(pass, m_index_count, 1, 0, 0, 0);
+    HeightRangeMm const range{m_min_height_mm, m_max_height_mm};
+    for (StructureBatch const& draw : m_draws) {
+        StructureFragUniforms const frag_uniforms = makeStructureFragUniforms(
+            camera_x_mm, camera_y_mm, camera_z_mm, overview, range, draw.style);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
+        SDL_DrawGPUIndexedPrimitives(pass, draw.index_count, 1, draw.first_index, 0, 0);
+    }
 }
 
 }  // namespace unbound::render3d

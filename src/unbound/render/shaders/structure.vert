@@ -1,0 +1,30 @@
+#version 450
+
+// Structure vertex shader. Transforms a world-space vertex (position in
+// millimetres + passthrough normal + passthrough per-face crease-edge
+// distance) by the MVP and forwards world position + normal + edge distance
+// to the fragment stage for height/slope shading, distance fog, the world
+// x/y grid and the crease-edge outline.
+//
+// SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): vertex
+// uniform buffers live in set = 1. The MVP is pushed per-frame via
+// SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) -- std140 mat4.
+
+layout(location = 0) in vec3 in_position;  // world millimetres (x, y, z)
+layout(location = 1) in vec3 in_normal;    // unit vector, passthrough
+layout(location = 2) in vec4 in_edge_mm;   // distance (mm) to each of the face's up-to-4 edges
+
+layout(set = 1, binding = 0) uniform VertParams {
+    mat4 mvp;  // projection * view (model is identity: verts are world-space)
+} u;
+
+layout(location = 0) out vec3 v_world_pos;
+layout(location = 1) out vec3 v_normal;
+layout(location = 2) out vec4 v_edge_mm;
+
+void main() {
+    v_world_pos = in_position;
+    v_normal = in_normal;
+    v_edge_mm = in_edge_mm;
+    gl_Position = u.mvp * vec4(in_position, 1.0);
+}
