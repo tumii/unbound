@@ -147,6 +147,12 @@ struct GameConfig {
     // game_config_fields.hpp): whether same-team damage is applied. Consulted
     // by a later phase's damage path; Phase 1 only carries and announces it.
     int friendly_fire = 0;
+    // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
+    // (PLAN-flag) -- ModeRules::flag_return_s, WorldState::flag_return_ns. Defaults to the one
+    // value every mode preset shares (30s, no mode overrides it); 0 in a config file means "keep
+    // the preset", the same zero-means-preset idiom as the other fields above, which here happens
+    // to be the same number.
+    int flag_return_s = 30;
     // Test-bot count for local play/serving. 0 = no bots at all. Default 3
     // (today's light/medium/heavy trio); suits cycle past 3.
     int bots = 3;
