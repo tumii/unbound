@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>unbound map editor</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #101010;
+    color: #ddd;
+    font-family: sans-serif;
+    height: 100%;
+  }
+  #banner {
+    background: #a02020;
+    color: white;
+    padding: 8px 12px;
+    font-weight: bold;
+  }
+  #banner.hidden { display: none; }
+  #toolbar, #toolPalette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px;
+    background: #181818;
+    border-bottom: 1px solid #333;
+    align-items: center;
+  }
+  button {
+    background: #282828;
+    color: #ddd;
+    border: 1px solid #444;
+    padding: 4px 8px;
+    cursor: pointer;
+  }
+  button.active {
+    background: #4a6fa5;
+    color: white;
+  }
+  #statusLine {
+    margin-left: 12px;
+    color: #9c9;
+  }
+  #layout {
+    display: flex;
+    height: calc(100% - 96px);
+  }
+  #mainArea {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  #planCanvas {
+    background: #000;
+    border-bottom: 1px solid #333;
+  }
+  #sections {
+    display: flex;
+    flex-direction: column;
+  }
+  #sections canvas {
+    border-bottom: 1px solid #333;
+  }
+  #propertyPanel {
+    width: 280px;
+    padding: 8px;
+    background: #181818;
+    overflow-y: auto;
+  }
+  .field {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .field label {
+    flex: 1;
+  }
+  .field input, .field select {
+    flex: 1;
+  }
+</style>
+</head>
+<body>
+<div id="banner" class="hidden">
+  This browser does not support DecompressionStream/CompressionStream ('deflate' and
+  'deflate-raw'). Open and Save are disabled. Needs Chrome/Edge 113+, Firefox 113+ or Safari 16.4+.
+</div>
+<div id="toolbar">
+  <input type="file" id="openInput" accept=".unbmap,.zip" style="display: none;">
+  <button id="openButton">Open</button>
+  <button id="saveButton">Save</button>
+  <button id="newButton">New</button>
+  <button id="undoButton">Undo (Ctrl+Z)</button>
+  <button id="redoButton">Redo (Ctrl+Y)</button>
+  <button id="checkButton">Check</button>
+  <span id="statusLine"></span>
+</div>
+<div id="toolPalette">
+  <button data-tool="select">Select [V]</button>
+  <button data-tool="raise">Raise [R]</button>
+  <button data-tool="lower">Lower [L]</button>
+  <button data-tool="smooth">Smooth [S]</button>
+  <button data-tool="box">Box [B]</button>
+  <button data-tool="wedge">Wedge [W]</button>
+  <button data-tool="arc">Arc [A]</button>
+  <button data-tool="regionCircle">Region circle [1]</button>
+  <button data-tool="regionWall">Region wall [2]</button>
+  <button data-tool="regionPolygon">Region polygon [3]</button>
+  <button data-tool="zoneCircle">Zone circle [4]</button>
+  <button data-tool="zoneRectangle">Zone rectangle [5]</button>
+  <button data-tool="zonePolygon">Zone polygon [6]</button>
+  <button data-tool="objective">Objective [F]</button>
+  <button data-tool="bounds">Bounds [O]</button>
+  <button data-tool="observer">Observer [X]</button>
+</div>
+<div id="layout">
+  <div id="mainArea">
+    <canvas id="planCanvas" width="900" height="600"></canvas>
+    <div id="sections">
+      <canvas id="sectionXCanvas" width="900" height="220"></canvas>
+      <canvas id="sectionYCanvas" width="900" height="220"></canvas>
+    </div>
+  </div>
+  <div id="propertyPanel"></div>
+</div>
+<script src="png.js"></script>
+<script src="zip.js"></script>
+<script src="model.js"></script>
+<script src="brushes.js"></script>
+<script src="geometry.js"></script>
+<script src="views.js"></script>
+<script src="editor.js"></script>
+<script>
+  if (typeof DecompressionStream === "undefined" || typeof CompressionStream === "undefined") {
+    document.getElementById("banner").classList.remove("hidden");
+    document.getElementById("openButton").disabled = true;
+    document.getElementById("saveButton").disabled = true;
+  } else {
+    Editor.app.init();
+  }
+</script>
+</body>
+</html>

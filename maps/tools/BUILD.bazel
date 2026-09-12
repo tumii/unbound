@@ -16,3 +16,20 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The portable map bundle (.unbmap) pack/unpack/check tool (PLAN-map-editor-web.md); the browser
+# editor under maps/tools/editor/ round-trips through this format but is not itself in the Bazel
+# graph (no build step, opened from file://).
+py_test(
+    name = "map_pack_test",
+    srcs = [
+        "map_pack.py",
+        "map_pack_test.py",
+    ],
+    data = ["//maps:testbed_source_files"],
+    legacy_create_init = False,
+    main = "map_pack_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)

@@ -325,7 +325,10 @@ cc_test(
 cc_test(
     name = "map_compile_test",
     srcs = ["map_compile_test.cc"],
-    data = ["testdata/converted_t2_manifest.json"],
+    data = [
+        "testdata/converted_t2_manifest.json",
+        "testdata/editor_saved_manifest.json",
+    ],
     deps = [
         ":game_mode",
         ":map_compile_lib",
