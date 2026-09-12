@@ -600,8 +600,10 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 
 /// \brief The text ensureConfigDir seeds `default.crosshair.cfg` with, spelled out here
 ///   independently of render::defaultCrosshairLines() (config may not depend on render; the two
-///   are pinned equal by game_config_test): two `#` comment lines (grammar summary, one example)
-///   followed by the four default arm lines, `\n`-terminated.
+///   are pinned equal by game_config_test): a `#` grammar-summary comment and a `#` example
+///   comment, the four `group=default` arm lines, a `#` comment and the eight `group=kind:disc`
+///   box-corner lines, then a `#` comment and the four `group=kind:grenade` range-ladder lines,
+///   `\n`-terminated.
 [[nodiscard]] std::string_view defaultCrosshairFileText();
 
 /// \brief One-time setup for `dir`.
