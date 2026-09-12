@@ -180,6 +180,9 @@ render:hud_bar_values -> physics
 render:hud_bar_values -> render:hud_layout
 render:hud_bar_values -> render:speed_unit
 
+# PLAN-hud-crosshair-file: the crosshair selector grammar names WeaponType/ProjectileKind token
+# helpers (weaponFamilyToken, projectileKindToken, ...) straight from the physics data leaves.
+render:hud_layout -> physics
 render:hud_layout -> render:hud_row_geometry
 
 render:minimap_layout -> overview
@@ -287,6 +290,9 @@ serve -> net
 serve -> overview
 serve -> physics
 serve -> platform
+# the config server validates crosshair files with the same parser the game uses; hud_layout is a
+# data leaf (orchestrator, 2026-09-12)
+serve -> render:hud_layout
 serve -> world
 
 server -> core
