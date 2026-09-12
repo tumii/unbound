@@ -26,7 +26,7 @@ Two mechanisms exist:
 | Up + jump (composite) | `bind_up_jump` | Up, Left Ctrl |
 | Up + jump + jet (composite) | `bind_up_jump_jet` | unbound |
 | Fire | `bind_fire` | Mouse Left |
-| Throw / place (utility arm: hold ≥ 0.5 s spins up, release throws a grenade or places the deployable) · select the arm weapon slot (weapon arm) · fire the grapple on release (grapple arm) | `bind_throw` | F |
+| Throw / place (utility arm: hold ≥ 0.5 s spins up, release throws a grenade or places the deployable) · select the arm weapon slot (weapon arm) · fire the grapple on release (grapple arm) · throws the flag while carrying it (the arm reads FLAG, one pip; grenades return afterwards) | `bind_throw` | F |
 | Melee attack (0.25 s swing, ~0.7 s cooldown; locks fire and throw for the swing) | `bind_melee` | E |
 | Jump (elemental) | `bind_jump` | unbound |
 | Ski (elemental) | `bind_ski` | unbound |
