@@ -15,6 +15,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/flag_pose.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -126,6 +127,23 @@ constexpr double k_protector_barrel_half_length_mm =
 // A tutorial checkpoint's own translucent alpha (PLAN-tutorial-3d-parcours): never solid, so it
 // never reads as a spawn zone (opaque) or a deployable's own hitpoint tint.
 constexpr float k_course_marker_alpha = 0.28f;
+
+// The flag stand's pole/T-bar colour (PLAN-flag): the deployable grey at full hitpoints -- only
+// the patch itself carries the team hue.
+constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
+
+// unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
+Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
+
+// The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
+// drawn agents -- the only two places a flag's holder can be found in a FrameScene.
+PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
+    if (s.ego_has_body && s.ego.agent_id == agent_id) return &s.ego;
+    for (RenderAgent const& other : s.agents) {
+        if (other.state.agent_id == agent_id) return &other.state;
+    }
+    return nullptr;
+}
 
 class Renderer3d final : public Renderer {
    public:
@@ -888,6 +906,57 @@ class Renderer3d final : public Renderer {
                                                             right, up, shell_color);
                     }
                 }
+            }
+            // Flag stands (PLAN-flag): static map data, drawn every tick alongside the flags
+            // themselves -- a disc plus a smaller socket cylinder centred on it.
+            for (MapObjective const& stand : s.flag_stands) {
+                Vec3 const base{stand.x_mm, stand.y_mm, stand.z_mm};
+                Vec3 const up{0.0, 0.0, 1.0};
+                m_entity->addOrientedCylinder(Vec3{base.x, base.y, base.z + 25.0}, up,
+                                              toMillimetersF64(k_flag_stand_radius_mm),
+                                              toMillimetersF64(k_flag_stand_thickness_mm) * 0.5,
+                                              k_flag_stand_color);
+                m_entity->addOrientedCylinder(Vec3{base.x, base.y, base.z + 150.0}, up,
+                                              toMillimetersF64(k_flag_socket_radius_mm),
+                                              toMillimetersF64(k_flag_socket_height_mm) * 0.5,
+                                              k_flag_stand_color);
+            }
+            // The flags themselves (PLAN-flag): home/dropped/flying draw at the pole base
+            // (flagPoseAt); a carried one draws at its holder's held pose (heldFlagPose), ego
+            // included -- in first person the patch is what the player sees. A holder not found
+            // among the drawn agents (a stale snapshot mid-transition) skips that one flag.
+            for (FlagState const& flag : s.flags) {
+                FlagPose pose;
+                if (flag.phase == FlagPhase::k_carried) {
+                    PlayerState const* holder = findHolder(s, flag.holder);
+                    if (holder == nullptr) continue;
+                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+                } else {
+                    pose = flagPoseAt(
+                        unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
+                                              static_cast<double>(toMillimeters(flag.position.y)),
+                                              static_cast<double>(toMillimeters(flag.position.z))});
+                }
+                Vec3 const pole_bottom = toVec3(pose.pole_bottom);
+                Vec3 const pole_top = toVec3(pose.pole_top);
+                Vec3 const pole_center{(pole_bottom.x + pole_top.x) * 0.5,
+                                       (pole_bottom.y + pole_top.y) * 0.5,
+                                       (pole_bottom.z + pole_top.z) * 0.5};
+                Vec3 const up{0.0, 0.0, 1.0};
+                m_entity->addOrientedCylinder(
+                    pole_center, up, toMillimetersF64(k_flag_pole_radius_mm),
+                    toMillimetersF64(k_flag_pole_height_mm) * 0.5, k_flag_stand_color);
+                Vec3 const tbar_axis = toVec3(pose.tbar_axis);
+                m_entity->addOrientedCylinder(
+                    pole_top, tbar_axis, toMillimetersF64(k_flag_pole_radius_mm),
+                    toMillimetersF64(k_flag_tbar_width_mm) * 0.5, k_flag_stand_color);
+                SDL_FColor const patch_color =
+                    teamColor(flag.team_id).value_or(k_spawn_zone_unbound_color);
+                Vec3 const patch_half_extents{toMillimetersF64(k_flag_patch_mm) * 0.5,
+                                              toMillimetersF64(k_flag_patch_half_thickness_mm),
+                                              toMillimetersF64(k_flag_patch_mm) * 0.5};
+                m_entity->addOrientedBox(toVec3(pose.patch_center), patch_half_extents, tbar_axis,
+                                         toVec3(pose.patch_normal), up, patch_color);
             }
             // The tutorial parcours' own active checkpoint (PLAN-tutorial-3d-parcours): a
             // translucent, world-axis-aligned box. addOrientedBox/addTranslucentOrientedBox pair

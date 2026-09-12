@@ -10,6 +10,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag_pose.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -117,6 +118,21 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                           std::vector<DeployableState> const& deployables, Slice const& slice,
                           TickPoint now);
+
+/// \brief Draws every flag stand (a disc + socket box pair, `k_flag_stand_radius_mm *2 x
+///   k_flag_stand_radius_mm*2 x k_flag_stand_thickness_mm` and `k_flag_socket_radius_mm*2` cubed,
+///   both centred on the objective's own point) and every flag (a pole box `k_flag_pole_radius_mm
+///   *2` square by `k_flag_pole_height_mm` tall, a patch box `k_flag_patch_mm` square by
+///   `k_flag_patch_half_thickness_mm*2` thick at yaw 0) via `drawStructureSlices`, all at
+///   `flagPoseAt(flag.position)` -- a carried flag draws at its own `position` (the holder's
+///   capsule centre) like every other phase, since the 2D view has no first-person held pose.
+/// \detail The stand/socket/pole draw in the deployable grey at full hitpoints
+///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
+///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
+///   skipped entirely, same as a map structure. Call after drawDeployableSlices, before agents.
+void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
+                    std::vector<MapObjective> const& flag_stands,
+                    std::vector<FlagState> const& flags, Slice const& slice);
 
 /// \brief Draws each `CourseMarker`'s box cross-section (PLAN-tutorial-3d-parcours) via
 ///   drawStructureSlices, filled at alpha 40/255 in the marker's own colour with a 2 px outline
