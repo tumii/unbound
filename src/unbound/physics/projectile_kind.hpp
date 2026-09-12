@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
+#include <string_view>
 
 #include "src/unbound/world/projectile_palette.hpp"
 
@@ -34,5 +36,38 @@ enum class ProjectileKind {
 inline constexpr std::size_t k_projectile_kind_count = 6;
 static_assert(k_projectile_kind_count == k_projectile_hue_count,
               "world/projectile_palette.hpp's palette must cover every ProjectileKind");
+
+/// \brief `k`'s lowercase snake_case token (`k_chaingun_round` -> "chaingun_round", `k_rail_slug`
+///   -> "rail_slug"), one-to-one with the enumerator name; what a crosshair file's `kind:<token>`
+///   selector spells (render/hud_layout.hpp).
+/// \pre `k` is a valid ProjectileKind (`static_cast<std::size_t>(k) < k_projectile_kind_count`).
+[[nodiscard]] constexpr std::string_view projectileKindToken(ProjectileKind k) {
+    switch (k) {
+        case ProjectileKind::k_test_ball:
+            return "test_ball";
+        case ProjectileKind::k_chaingun_round:
+            return "chaingun_round";
+        case ProjectileKind::k_disc:
+            return "disc";
+        case ProjectileKind::k_grenade:
+            return "grenade";
+        case ProjectileKind::k_mortar:
+            return "mortar";
+        case ProjectileKind::k_rail_slug:
+            return "rail_slug";
+    }
+    return "test_ball";
+}
+
+/// \brief The inverse of projectileKindToken: the kind whose token equals `token` exactly
+///   (case-sensitive, no trimming), std::nullopt for any other string (including "").
+[[nodiscard]] constexpr std::optional<ProjectileKind> projectileKindFromToken(
+    std::string_view token) {
+    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+        auto const kind = static_cast<ProjectileKind>(i);
+        if (projectileKindToken(kind) == token) return kind;
+    }
+    return std::nullopt;
+}
 
 }  // namespace unbound
