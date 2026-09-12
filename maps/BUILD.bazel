@@ -140,6 +140,14 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# maps/tools/map_pack_test.py's smoke scenario (PLAN-map-editor-web.md): pack_dir/check_bundle
+# exercised against a real map source directory, not a synthetic fixture.
+filegroup(
+    name = "testbed_source_files",
+    srcs = glob(["testbed_source/**"]),
+    visibility = ["//maps/tools:__pkg__"],
+)
+
 # The 2D tutorial course (PLAN-tutorial-map): a single-layer terrain profile
 # plus the step/building/kicker/corridor/arena structures. See
 # maps/tutorial_source/gen_tutorial.py; physics/tutorial_course.hpp is the
