@@ -168,14 +168,13 @@ nice-to-haves and backlog last) — not by the date an item was added.
   no "none" — add one when the wire is next bumped.
 - **Arm slot leftovers**: the HUD row and the above-eye throw origin landed
   2026-09-03 (STATUS "The arm slot"; PLAYTEST §S 104–105 confirm them). Still
-  open: the lob mix (PLAYTEST §S step 97); flag/ball `ArmItem`s (post-v0);
+  open: the lob mix (PLAYTEST §S step 97); flag/ball `ArmItem`s (post-v0; the FLAG half CLOSED 2026-09-13 `ba2ba9a`, PLAN-flag — `ArmItem::k_flag`; the ball stays open);
   the arm row's bar-fill fraction lives inline in `render/hud.cpp` (closed `2f36e21`: `drawGrenadeRow` + pure `grenadePipFills`)
   (`drawWeaponHud`) and has no unit test — extract it into a pure helper when
   the HUD is next touched (PLAN-hud-layout).
 
 - **Weapons-balance follow-ups** (PLAN-weapons-balance, landed `2f36e21`,
-  design in the plan's git history): (a) flag drop on death / FLAG and BALL as
-  a HUD bar; (b) `emp` and `rubber` grenade payloads; (c) CLOSED 2026-09-07 — the protector turret and ground mine (PLAN-deployables); a sensor chassis is still open; (d) CLOSED 2026-09-07 `9a70d34` (PLAN-arm-alternatives: the arm as a weapon slot, `bind_weapon_slot_arm` selects it); (e) CLOSED 2026-09-07 (mines detonate on damage);
+  design in the plan's git history): (a) flag drop on death CLOSED 2026-09-13 `ba2ba9a` (PLAN-flag; the FLAG arm row shows one pip while carrying) / BALL as a HUD bar still open; (b) `emp` and `rubber` grenade payloads; (c) CLOSED 2026-09-07 — the protector turret and ground mine (PLAN-deployables); a sensor chassis is still open; (d) CLOSED 2026-09-07 `9a70d34` (PLAN-arm-alternatives: the arm as a weapon slot, `bind_weapon_slot_arm` selects it); (e) CLOSED 2026-09-07 (mines detonate on damage);
   (f) the browser panel re-reading loadouts live. (g) Sidearm weapons now fit
   every non-melee slot (one capacity ladder) — a medium may carry three
   pistols; if that is not wanted after PLAYTEST §AB 150 the ladder is one
@@ -1043,7 +1042,8 @@ follow-ups below remain.
   symmetric two-base map must author both teams' zones by hand. A ctf-shaped
   map wants a "reflect and flip the team" convention instead; decide it with
   the first ctf map, not before.
-- **Map objectives carry no logic** (2026-08-04). `MapObjective` /
+- **Flag leftovers** (PLAN-flag `ba2ba9a`, art critic + reviewer + tester 2026-09-13): (a) the carried flag floats 2.6 m ahead of and above the suit like a standard on a lance — nothing (arm, mount) connects it; a hand/pole attachment is the follow-up once the held framing is playtested; (b) unphotographed: the tunnelled bases and the stand on sloped terrain (the 5 cm disc's underside is coplanar with the ground — z-fighting possible), and the 2D backend while carrying (developer screenshots, PLAYTEST §BI 369/372); (c) `spawnSurfaceHeight`'s `k_arc` case treats every arc as a full ring regardless of sweep (bit the tutorial pipe checkpoints 2026-09-12); (d) `classic_maps_test` `SpawnZonesSitBehindTheirFlag` gained a 2000 mm slack constant because dangerous_crossing_t2's stands moved to the building centres — calibrated to this map, not a relation; (e) Doxygen gaps: `game_server.hpp` does not state the capture→score rule, `spawn_zone.hpp`'s `MapObjective` doc still says "nothing reads it yet", `serialization.hpp` `deserializeWorldState` does not list the flag rejections; (f) `flagStandObjectives` duplicated in main.cpp and scene_viewer.cpp; (g) the editor has no model test for the `ground_relative` round trip (no JS harness). Plan's own Out list: announcements, minimap flag icon, per-mode scoreboard columns, grab/return/capture stats, slow return without the normal arm, grapple-to-flag, forced drop on kinetic/emp hits, ctf overtime/base protection.
+- **Map objectives carry no logic** — CLOSED 2026-09-13 `ba2ba9a` (PLAN-flag: `initialFlags` reads them; `dangerous_crossing_t2` declares two). Was (2026-08-04). `MapObjective` /
   `ObjectiveKind::k_flag_stand` are baked, validated and round-tripped, but
   nothing reads them and every map's list is empty — deliberate: the format is
   ready so ctf/control need no format change. The flag entity, carry/capture

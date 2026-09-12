@@ -995,6 +995,32 @@ history of `docs/plans/PLAN-keymapping.md`)
   (`region_index_offsets`/`region_index_ids`, a conservative AABB-overlap
   superset) are the only place a vertical face lives — every wall, shaft
   lining and divider in the game is one of these, never a per-cell record.
+- **The flag — first pick-up-able object** (landed 2026-09-13 `ba2ba9a`,
+  PLAN-flag; design in git history of `docs/plans/PLAN-flag.md`; PLAYTEST §BI).
+  `physics/flag.hpp` (`:types` leaf): `FlagState` home/carried/flying/dropped,
+  one per `k_flag_stand` objective (`initialFlags`), `flagTouches` (1.5 m ×
+  ±3 m of the pole base), `armCanHandleFlag` (grenade or protector arm only).
+  `physics/flag_step.{hpp,cpp}` (`:sim`, pure): `advanceFlags` (carried
+  follows the holder, drops on death/disappearance, flying falls under gravity
+  clamped to the play bounds and settles on the `clearanceAlong` ground, timed
+  return `WorldState::flag_return_ns`), `resolveFlagTouches` (capture > grab >
+  return, one action per agent per tick), `launchFlag` (F throws it like a
+  grenade). `ArmItem::k_flag` overwrites the arm (`PlayerState::stowed_arm_item`
+  restores it; grenades lost). Snapshot format 24: flags ride every snapshot.
+  `flag_return_s` server key (default 30, 0 = preset) → `ModeRules` →
+  `WorldState`. `GameServer` seeds `initialFlags(map)` and banks captures under
+  `ScoringKind::k_captures`. `physics/flag_pose.hpp`: `flagPoseAt` /
+  `heldFlagPose` (eye + 2.6 m fwd, 0.45 m right, 1.4 m up, unscaled — the
+  1 m patch sits in the upper-right quadrant clear of the crosshair on every
+  suit); both renderers draw pole + T-bar + vertical patch in the team colour
+  and the stand (3 m disc + socket). `dangerous_crossing_t2`: both bases are
+  three boxes with a 5 m × 5 m tunnel along the bridge direction, the pad boxes
+  gone, the stands `ground_relative` objectives in the tunnels
+  (`parseObjective` accepts `ground_relative`, rejects unknown keys). Scene
+  viewer `--flags`, scenes `flag_a`/`flag_b`. Art critic 2026-09-13 (two
+  rounds): patch axes and held pose fixed, verdict mergeable; the carried flag
+  is visually unattached to the carrier and the tunnel, the stand on sloped
+  terrain and the 2D backend are unphotographed (ISSUES "Flag leftovers").
 - **Map-side mode data: spawn zones and objectives.**
   `world/spawn_zone.hpp` (a leaf beside `region.hpp`, plain data) holds
   `SpawnZone` (a `PlanShape` footprint + a `team_id`) and `MapObjective`
