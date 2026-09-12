@@ -298,7 +298,7 @@
       "radius_mm": 8000.0,
       "length_mm": 40000.0,
       "sweep_deg": 180.0,
-      "yaw_deg": 180.0,
+      "yaw_deg": 90.0,
       "thickness_mm": 500.0,
       "edge": "rounded"
     },
@@ -312,7 +312,7 @@
       "radius_mm": 8000.0,
       "length_mm": 40000.0,
       "sweep_deg": 180.0,
-      "yaw_deg": 186.0,
+      "yaw_deg": 96.0,
       "thickness_mm": 500.0,
       "edge": "rounded"
     },
@@ -326,7 +326,7 @@
       "radius_mm": 8000.0,
       "length_mm": 40000.0,
       "sweep_deg": 180.0,
-      "yaw_deg": 192.0,
+      "yaw_deg": 102.0,
       "thickness_mm": 500.0,
       "edge": "rounded"
     },
@@ -340,7 +340,7 @@
       "radius_mm": 8000.0,
       "length_mm": 40000.0,
       "sweep_deg": 180.0,
-      "yaw_deg": 198.0,
+      "yaw_deg": 108.0,
       "thickness_mm": 500.0,
       "edge": "rounded"
     }
