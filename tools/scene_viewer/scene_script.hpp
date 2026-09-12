@@ -81,6 +81,17 @@ struct SceneAction {
     double pitch_deg = 0.0;
 };
 
+/// \brief The three `--box-style` colour overrides for the `--box` structure, one per
+///   StructureStyle component; each `nullopt` means "keep the map's own default".
+/// \detail Plain `{r, g, b, a}` in 0..1, not a world:: type -- scene_script.hpp stays free of a
+///   `world` dependency; scene_viewer.cpp (which already links `world`) does the conversion onto
+///   `StructurePrimitive::style`.
+struct BoxStyleOverride {
+    std::optional<std::array<float, 4>> fill_color;
+    std::optional<std::array<float, 4>> grid_color;
+    std::optional<std::array<float, 4>> outline_color;
+};
+
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
 ///   window) and the script to run it through (screenshot times + scripted actions).
 struct SceneScript {
@@ -146,6 +157,13 @@ struct SceneScript {
     /// `look` action turns it), this many mm out, resting on the ground -- an aim target for
     /// e.g. the grapple's own scenes. `nullopt` (the default) seeds nothing.
     std::optional<double> box_ahead_mm;
+    /// `--box-style <fill>,<grid>,<outline>` (PLAN-structure-style): three comma-separated colour
+    /// tokens applied to the `--box` structure (no effect without `--box`), each independently
+    /// either empty (the box keeps the loaded map's own `structure_style` for that component) or
+    /// `#RRGGBB`/`#RRGGBBAA` (straight RGBA in 0..1; alpha defaults to 1.0 when the 6-digit form
+    /// is given). Default-constructed (flag absent) has all three `nullopt`, i.e. the box is
+    /// styled exactly like every other unstyled structure on the map.
+    BoxStyleOverride box_style;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
