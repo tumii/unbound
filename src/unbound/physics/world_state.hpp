@@ -8,6 +8,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -68,6 +69,16 @@ struct WorldState {
     /// mint from -- starts at 1, never 0, monotonic, incremented by every mint, and rides every
     /// snapshot (so a joined client's own predicted placements never collide with the host's).
     std::uint64_t next_deployable_id = 1;
+    /// One entry per `ObjectiveKind::k_flag_stand` objective of the map, seeded by `initialFlags`
+    /// (`GameServer`'s constructors) and stepped every tick by `advanceFlags`/`resolveFlagTouches`
+    /// (physics/flag_step.hpp) regardless of mode -- a map with no flag stands leaves this empty
+    /// and the pass a no-op. Rides every snapshot, including lean ones (a carried flag moves every
+    /// tick).
+    std::vector<FlagState> flags;
+    /// How long an unheld flag (flying or dropped) waits before it returns home on its own --
+    /// `ModeRules::flag_return_s` via `GameServer::setModeRules`, default
+    /// `k_flag_return_default_ns` (30s). A duration, never a timestamp. Rides every snapshot.
+    NanosecondI64 flag_return_ns = k_flag_return_default_ns;
 };
 
 /// \brief All agents' inputs for one tick, parallel to WorldState::agents by index.
