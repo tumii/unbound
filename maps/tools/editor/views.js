@@ -248,6 +248,66 @@
     return null;
   }
 
+  function wallWidthHandleWorld(record) {
+    var mx = (record.from_mm[0] + record.to_mm[0]) / 2;
+    var my = (record.from_mm[1] + record.to_mm[1]) / 2;
+    var dx = record.to_mm[0] - record.from_mm[0];
+    var dy = record.to_mm[1] - record.from_mm[1];
+    var len = Math.hypot(dx, dy) || 1;
+    var nx = -dy / len;
+    var ny = dx / len;
+    return [mx + nx * record.half_width_mm, my + ny * record.half_width_mm];
+  }
+
+  /** \brief Every drag handle of the current selection, in world mm, `{role, world, [corner |
+   *   index]}`: box/wedge structures get 4 corner handles (scale half_mm[0..1] together), 4 edge
+   *   midpoint handles (scale one of half_mm[0]/half_mm[1] alone) and a rotate handle; other
+   *   structures (arc) get only a rotate handle; circle regions/zones get a radius handle; walls
+   *   get their two endpoints plus a half_width_mm handle offset perpendicular to the segment;
+   *   polygons get one vertex handle per point. Pure. */
+  function selectionHandles(model, selection) {
+    if (!selection) return [];
+    var record = selectionRecord(model, selection);
+    if (!record) return [];
+    var kind = selection.kind;
+    var handles = [];
+    if (kind === "structure" && (record.kind === "box" || record.kind === "wedge")) {
+      var hx = record.half_mm[0];
+      var hy = record.half_mm[1];
+      var cx = record.center_mm[0];
+      var cy = record.center_mm[1];
+      var yawRad = ((record.yaw_deg || 0) * Math.PI) / 180;
+      var rot = function (x, y) {
+        return [cx + x * Math.cos(yawRad) - y * Math.sin(yawRad), cy + x * Math.sin(yawRad) + y * Math.cos(yawRad)];
+      };
+      handles.push({ role: "corner", corner: 0, world: rot(hx, hy) });
+      handles.push({ role: "corner", corner: 1, world: rot(-hx, hy) });
+      handles.push({ role: "corner", corner: 2, world: rot(hx, -hy) });
+      handles.push({ role: "corner", corner: 3, world: rot(-hx, -hy) });
+      handles.push({ role: "edgeRight", world: rot(hx, 0) });
+      handles.push({ role: "edgeLeft", world: rot(-hx, 0) });
+      handles.push({ role: "edgeTop", world: rot(0, hy) });
+      handles.push({ role: "edgeBottom", world: rot(0, -hy) });
+      handles.push({ role: "rotate", world: rot(0, hy + 2000) });
+    } else if (kind === "structure") {
+      handles.push({
+        role: "rotate",
+        world: [record.center_mm[0], record.center_mm[1] + (record.length_mm || 4000) / 2 + 2000],
+      });
+    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "circle") {
+      handles.push({ role: "radius", world: [record.center_mm[0] + record.radius_mm, record.center_mm[1]] });
+    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "wall") {
+      handles.push({ role: "endpointA", world: record.from_mm.slice() });
+      handles.push({ role: "endpointB", world: record.to_mm.slice() });
+      handles.push({ role: "width", world: wallWidthHandleWorld(record) });
+    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "polygon") {
+      record.points_mm.forEach(function (p, i) {
+        handles.push({ role: "vertex", index: i, world: p.slice() });
+      });
+    }
+    return handles;
+  }
+
   function drawSelection(ctx, view, model, selection) {
     var aabb = selectionAabb(model, selection);
     if (!aabb) return;
@@ -263,12 +323,16 @@
     ctx.strokeRect(x, y, w, h);
     ctx.fillStyle = "rgb(255,220,0)";
     var handleSize = 6;
-    [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(function (p) {
-      ctx.fillRect(p[0] - handleSize / 2, p[1] - handleSize / 2, handleSize, handleSize);
+    selectionHandles(model, selection).forEach(function (handle) {
+      var s = worldToScreen(view, handle.world[0], handle.world[1]);
+      if (handle.role === "rotate") {
+        ctx.beginPath();
+        ctx.arc(s[0], s[1], 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(s[0] - handleSize / 2, s[1] - handleSize / 2, handleSize, handleSize);
+      }
     });
-    ctx.beginPath();
-    ctx.arc(x + w / 2, y - 16, 4, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
   }
 
@@ -371,19 +435,32 @@
       ctx.restore();
     }
 
+    function terrainSamplerFor(aabb) {
+      return function () { return [terrainAt((aabb.minX + aabb.maxX) / 2, (aabb.minY + aabb.maxY) / 2)]; };
+    }
+
     model.structures.forEach(function (s) {
       var aabb = Editor.geometry.structureAabb(s, terrainAt);
-      drawAabb(aabb, function () { return [terrainAt((aabb.minX + aabb.maxX) / 2, (aabb.minY + aabb.maxY) / 2)]; });
+      drawAabb(aabb, terrainSamplerFor(aabb));
     });
     model.regions.forEach(function (r) {
       var aabb = Editor.geometry.regionAabb(r, terrainAtLayer);
-      drawAabb(aabb, function () { return [terrainAt((aabb.minX + aabb.maxX) / 2, (aabb.minY + aabb.maxY) / 2)]; });
+      drawAabb(aabb, terrainSamplerFor(aabb));
+    });
+    model.spawnZones.forEach(function (z) {
+      var aabb = Editor.geometry.zoneAabb(z, terrainAt);
+      drawAabb(aabb, terrainSamplerFor(aabb));
+    });
+    model.objectives.forEach(function (o) {
+      var aabb = Editor.geometry.objectiveAabb(o);
+      drawAabb(aabb, terrainSamplerFor(aabb));
     });
   }
 
   /** \brief Renders one section view (axis "x" or "y"): every layer's terrain profile (active
-   *   layer bold), then structure/region AABBs intersected with the section plane, tinted by
-   *   clipState and dimmed when their footprint does not cross the plane. */
+   *   layer bold), then every structure/region/spawn-zone/objective AABB intersected with the
+   *   section plane, tinted by clipState and drawn at 30% alpha when their footprint does not
+   *   cross the plane. */
   function drawSection(ctx, view, model, axis) {
     ctx.clearRect(0, 0, view.width, view.height);
     ctx.fillStyle = "#181818";
@@ -403,5 +480,6 @@
     drawPlan: drawPlan,
     drawSection: drawSection,
     tracePlanShape: tracePlanShape,
+    selectionHandles: selectionHandles,
   };
 })();

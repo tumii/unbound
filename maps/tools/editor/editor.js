@@ -31,10 +31,16 @@
     },
     pointerWorldMm: null,
     dragState: null,
+    sectionDragState: null,
     panState: null,
+    spaceHeld: false,
     wallDraft: null,
     polygonDraft: null,
     rectDraft: null,
+    selectedVertexIndex: null,
+    sectionZFitLayers: null,
+    sectionZFitObserver: null,
+    sectionZFitCache: null,
     brush: { radiusCells: 8, raiseLowerStrengthMm: 500, smoothStrength01: 0.5 },
     resizeMode: "resample",
     pendingResizeWidth: null,
@@ -128,25 +134,33 @@
 
   // --- selection / hit testing ------------------------------------------------
 
+  /** \brief The AABB (world mm) of one record, dispatching on `kind` to the matching
+   *   geometry.js function and wiring its terrain-height callback(s) against `model`'s layers. */
+  function computeAabbForRecord(kind, record, model) {
+    var terrainAt = function (x, y) { return Editor.model.heightMmAt(model.layers[0], model.cellSizeMm, x, y); };
+    var terrainAtLayer = function (li, x, y) {
+      return Editor.model.heightMmAt(model.layers[li] || model.layers[0], model.cellSizeMm, x, y);
+    };
+    if (kind === "structure") return Editor.geometry.structureAabb(record, terrainAt);
+    if (kind === "region") return Editor.geometry.regionAabb(record, terrainAtLayer);
+    if (kind === "spawnZone") return Editor.geometry.zoneAabb(record, terrainAt);
+    if (kind === "objective") return Editor.geometry.objectiveAabb(record);
+    return null;
+  }
+
   function selectableObjects(model) {
     var out = [];
     model.regions.forEach(function (r, i) {
-      out.push({ kind: "region", index: i, record: r, aabb: Editor.geometry.regionAabb(r, function (li, x, y) {
-        return Editor.model.heightMmAt(model.layers[li] || model.layers[0], model.cellSizeMm, x, y);
-      }) });
+      out.push({ kind: "region", index: i, record: r, aabb: computeAabbForRecord("region", r, model) });
     });
     model.spawnZones.forEach(function (z, i) {
-      out.push({ kind: "spawnZone", index: i, record: z, aabb: Editor.geometry.zoneAabb(z, function (x, y) {
-        return Editor.model.heightMmAt(model.layers[0], model.cellSizeMm, x, y);
-      }) });
+      out.push({ kind: "spawnZone", index: i, record: z, aabb: computeAabbForRecord("spawnZone", z, model) });
     });
     model.structures.forEach(function (s, i) {
-      out.push({ kind: "structure", index: i, record: s, aabb: Editor.geometry.structureAabb(s, function (x, y) {
-        return Editor.model.heightMmAt(model.layers[0], model.cellSizeMm, x, y);
-      }) });
+      out.push({ kind: "structure", index: i, record: s, aabb: computeAabbForRecord("structure", s, model) });
     });
     model.objectives.forEach(function (o, i) {
-      out.push({ kind: "objective", index: i, record: o, aabb: Editor.geometry.objectiveAabb(o) });
+      out.push({ kind: "objective", index: i, record: o, aabb: computeAabbForRecord("objective", o, model) });
     });
     return out;
   }
@@ -155,38 +169,11 @@
     return state.view.cellMm / state.view.zoom;
   }
 
+  /** \brief The current selection's drag handles (world mm), delegating to
+   *   Editor.views.selectionHandles so drawing and hit-testing never drift apart. */
   function handlesForSelection() {
-    var record = currentRecord();
-    if (!record) return [];
-    var kind = state.selection.kind;
-    var handles = [];
-    if (kind === "structure" && (record.kind === "box" || record.kind === "wedge")) {
-      var hx = record.half_mm[0];
-      var hy = record.half_mm[1];
-      var cx = record.center_mm[0];
-      var cy = record.center_mm[1];
-      var yawRad = ((record.yaw_deg || 0) * Math.PI) / 180;
-      var rot = function (x, y) {
-        return [cx + x * Math.cos(yawRad) - y * Math.sin(yawRad), cy + x * Math.sin(yawRad) + y * Math.cos(yawRad)];
-      };
-      handles.push({ role: "corner", corner: 0, world: rot(hx, hy) });
-      handles.push({ role: "corner", corner: 1, world: rot(-hx, hy) });
-      handles.push({ role: "corner", corner: 2, world: rot(hx, -hy) });
-      handles.push({ role: "corner", corner: 3, world: rot(-hx, -hy) });
-      handles.push({ role: "rotate", world: rot(0, hy + 2000) });
-    } else if (kind === "structure") {
-      handles.push({ role: "rotate", world: [record.center_mm[0], record.center_mm[1] + (record.length_mm || 4000) / 2 + 2000] });
-    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "circle") {
-      handles.push({ role: "radius", world: [record.center_mm[0] + record.radius_mm, record.center_mm[1]] });
-    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "wall") {
-      handles.push({ role: "endpointA", world: record.from_mm.slice() });
-      handles.push({ role: "endpointB", world: record.to_mm.slice() });
-    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "polygon") {
-      record.points_mm.forEach(function (p, i) {
-        handles.push({ role: "vertex", index: i, world: p.slice() });
-      });
-    }
-    return handles;
+    if (!state.selection || !state.model) return [];
+    return Editor.views.selectionHandles(state.model, state.selection);
   }
 
   function hitSelectionHandle(sx, sy) {
@@ -205,12 +192,14 @@
       var handle = hitSelectionHandle(sx, sy);
       if (handle) {
         state.dragState = { mode: "handle", handle: handle, startWorld: world, beforeModel: state.model };
+        state.selectedVertexIndex = handle.role === "vertex" ? handle.index : null;
         return;
       }
     }
     var toleranceMm = HANDLE_TOLERANCE_PX * millimetersPerScreenPixel();
     var objects = selectableObjects(state.model);
     var index = Editor.geometry.hitTest(objects.map(function (o) { return o.aabb; }), world[0], world[1], toleranceMm);
+    state.selectedVertexIndex = null;
     if (index === null) {
       state.selection = null;
       render();
@@ -256,6 +245,19 @@
     state.model = Object.assign({}, state.dragState.beforeModel, mkObj(arrayName, array));
   }
 
+  /** \brief The perpendicular distance from `worldPoint` to the infinite line through
+   *   `record.from_mm`/`record.to_mm` -- the wall width handle's drag rule. */
+  function wallPerpendicularDistance(record, worldPoint) {
+    var dx = record.to_mm[0] - record.from_mm[0];
+    var dy = record.to_mm[1] - record.from_mm[1];
+    var len = Math.hypot(dx, dy) || 1;
+    var nx = -dy / len;
+    var ny = dx / len;
+    var px = worldPoint[0] - record.from_mm[0];
+    var py = worldPoint[1] - record.from_mm[1];
+    return Math.abs(px * nx + py * ny);
+  }
+
   function applyHandleDrag(world) {
     var handle = state.dragState.handle;
     var kind = state.selection.kind;
@@ -264,13 +266,20 @@
     var beforeArray = state.dragState.beforeModel[arrayName];
     var record = Object.assign({}, beforeArray[index]);
 
-    if (handle.role === "corner" && kind === "structure") {
+    if ((handle.role === "corner" || handle.role === "edgeRight" || handle.role === "edgeLeft" ||
+         handle.role === "edgeTop" || handle.role === "edgeBottom") && kind === "structure") {
       var yawRad = ((record.yaw_deg || 0) * Math.PI) / 180;
       var dxWorld = world[0] - record.center_mm[0];
       var dyWorld = world[1] - record.center_mm[1];
       var localX = dxWorld * Math.cos(-yawRad) - dyWorld * Math.sin(-yawRad);
       var localY = dxWorld * Math.sin(-yawRad) + dyWorld * Math.cos(-yawRad);
-      record.half_mm = [Math.max(1, Math.abs(localX)), Math.max(1, Math.abs(localY)), record.half_mm[2]];
+      if (handle.role === "corner") {
+        record.half_mm = [Math.max(1, Math.abs(localX)), Math.max(1, Math.abs(localY)), record.half_mm[2]];
+      } else if (handle.role === "edgeRight" || handle.role === "edgeLeft") {
+        record.half_mm = [Math.max(1, Math.abs(localX)), record.half_mm[1], record.half_mm[2]];
+      } else {
+        record.half_mm = [record.half_mm[0], Math.max(1, Math.abs(localY)), record.half_mm[2]];
+      }
     } else if (handle.role === "rotate") {
       var angle = Math.atan2(world[0] - record.center_mm[0], world[1] - record.center_mm[1]);
       record.yaw_deg = (angle * 180) / Math.PI;
@@ -280,6 +289,8 @@
       record.from_mm = [world[0], world[1]];
     } else if (handle.role === "endpointB") {
       record.to_mm = [world[0], world[1]];
+    } else if (handle.role === "width") {
+      record.half_width_mm = Math.max(1, wallPerpendicularDistance(record, world));
     } else if (handle.role === "vertex") {
       var points = record.points_mm.map(function (p) { return p.slice(); });
       points[handle.index] = [world[0], world[1]];
@@ -295,6 +306,126 @@
     if (!state.dragState) return;
     if (state.model !== state.dragState.beforeModel) pushUndo(state.dragState.beforeModel);
     state.dragState = null;
+  }
+
+  // --- section-view z handles --------------------------------------------------
+
+  var SECTION_EDGE_TOLERANCE_PX = 8;
+
+  function sectionZOfPointer(axis, sy) {
+    var view = state.sectionViews[axis];
+    return view.zPanMm - (sy - view.height / 2) / view.zZoom;
+  }
+
+  /** \brief The z-drag handle (if any) at section-canvas point (sx, sy) for the current
+   *   selection: box/wedge structures get topEdge/bottomEdge (half_mm[2]) and an interior
+   *   centerZ (center_mm[2]); arcs get centerZ only; layer_offset/z_span regions get
+   *   topEdge/bottomEdge (z_max_mm/z_min_mm); layer_gap regions and every other kind have no
+   *   section handle. */
+  function sectionHandleAt(axis, sx, sy) {
+    if (!state.selection) return null;
+    var record = currentRecord();
+    if (!record) return null;
+    var kind = state.selection.kind;
+    if (kind !== "structure" && kind !== "region") return null;
+    if (kind === "region" && record.extent === "layer_gap") return null;
+
+    var view = state.sectionViews[axis];
+    var aabb = computeAabbForRecord(kind, record, state.model);
+    var alongMin = axis === "x" ? aabb.minX : aabb.minY;
+    var alongMax = axis === "x" ? aabb.maxX : aabb.maxY;
+    var topScreen = Editor.views.sectionWorldToScreen(view, alongMin, aabb.maxZ);
+    var bottomScreen = Editor.views.sectionWorldToScreen(view, alongMin, aabb.minZ);
+    var leftPx = Editor.views.sectionWorldToScreen(view, alongMin, aabb.maxZ)[0];
+    var rightPx = Editor.views.sectionWorldToScreen(view, alongMax, aabb.maxZ)[0];
+    var minPx = Math.min(leftPx, rightPx);
+    var maxPx = Math.max(leftPx, rightPx);
+    if (sx < minPx - SECTION_EDGE_TOLERANCE_PX || sx > maxPx + SECTION_EDGE_TOLERANCE_PX) return null;
+
+    var topPx = Math.min(topScreen[1], bottomScreen[1]);
+    var bottomPx = Math.max(topScreen[1], bottomScreen[1]);
+
+    if (kind === "structure" && record.kind === "arc") {
+      if (sy >= topPx && sy <= bottomPx) return { role: "centerZ" };
+      return null;
+    }
+
+    if (Math.abs(sy - topScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "topEdge" };
+    if (Math.abs(sy - bottomScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "bottomEdge" };
+
+    if (kind === "structure" && sy > topPx && sy < bottomPx) return { role: "centerZ" };
+    return null;
+  }
+
+  function terrainBaseForRegion(record, model) {
+    if (record.extent !== "layer_offset") return 0;
+    var footprint = Editor.geometry.planShapeAabb(record);
+    var cx = (footprint.minX + footprint.maxX) / 2;
+    var cy = (footprint.minY + footprint.maxY) / 2;
+    var layer = model.layers[record.base_layer] || model.layers[0];
+    return Editor.model.heightMmAt(layer, model.cellSizeMm, cx, cy);
+  }
+
+  function onSectionPointerDown(axis, evt) {
+    var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
+    var rect = canvas.getBoundingClientRect();
+    var sx = evt.clientX - rect.left;
+    var sy = evt.clientY - rect.top;
+    var handle = sectionHandleAt(axis, sx, sy);
+    if (!handle) return;
+    var kind = state.selection.kind;
+    var record = currentRecord();
+    state.sectionDragState = {
+      axis: axis,
+      handle: handle,
+      beforeModel: state.model,
+      startPointerZ: sectionZOfPointer(axis, sy),
+      beforeAabb: computeAabbForRecord(kind, record, state.model),
+      terrainBase: kind === "region" ? terrainBaseForRegion(record, state.model) : 0,
+    };
+  }
+
+  function applySectionDrag(sy) {
+    var s = state.sectionDragState;
+    var pointerZ = sectionZOfPointer(s.axis, sy);
+    var kind = state.selection.kind;
+    var index = state.selection.index;
+    var arrayName = arrayNameForKind(kind);
+    var beforeArray = s.beforeModel[arrayName];
+    var record = Object.assign({}, beforeArray[index]);
+
+    if (kind === "structure") {
+      if (s.handle.role === "centerZ") {
+        var dz = pointerZ - s.startPointerZ;
+        record.center_mm = [record.center_mm[0], record.center_mm[1], record.center_mm[2] + dz];
+      } else {
+        var absoluteCenterZ = (s.beforeAabb.minZ + s.beforeAabb.maxZ) / 2;
+        var newHalfZ = s.handle.role === "topEdge" ? pointerZ - absoluteCenterZ : absoluteCenterZ - pointerZ;
+        record.half_mm = [record.half_mm[0], record.half_mm[1], Math.max(1, Math.abs(newHalfZ))];
+      }
+    } else if (kind === "region") {
+      if (s.handle.role === "topEdge") record.z_max_mm = pointerZ - s.terrainBase;
+      else if (s.handle.role === "bottomEdge") record.z_min_mm = pointerZ - s.terrainBase;
+    }
+
+    var array = beforeArray.slice();
+    array[index] = record;
+    state.model = Object.assign({}, s.beforeModel, mkObj(arrayName, array));
+  }
+
+  function onSectionPointerMove(axis, evt) {
+    if (!state.sectionDragState || state.sectionDragState.axis !== axis) return;
+    var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
+    var rect = canvas.getBoundingClientRect();
+    var sy = evt.clientY - rect.top;
+    applySectionDrag(sy);
+    render();
+  }
+
+  function onSectionPointerUp() {
+    if (!state.sectionDragState) return;
+    if (state.model !== state.sectionDragState.beforeModel) pushUndo(state.sectionDragState.beforeModel);
+    state.sectionDragState = null;
   }
 
   // --- brushes -----------------------------------------------------------------
@@ -407,13 +538,80 @@
     render();
   }
 
+  function pointToSegmentDistanceMm(p, a, b) {
+    var dx = b[0] - a[0];
+    var dy = b[1] - a[1];
+    var lengthSq = dx * dx + dy * dy;
+    var t = lengthSq > 0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lengthSq : 0;
+    t = Math.max(0, Math.min(1, t));
+    var projX = a[0] + t * dx;
+    var projY = a[1] + t * dy;
+    return Math.hypot(p[0] - projX, p[1] - projY);
+  }
+
+  /** \brief Double-click on a selected polygon region/zone's edge inserts a new vertex there, at
+   *   the click's world position, between the two vertices bounding the nearest edge.
+   *  \pre state.tool is "select" and the selection is a polygon region/zone; a no-op otherwise or
+   *   when the click is not within `10` screen px of any edge. */
+  function onPlanDoubleClick(evt) {
+    if (state.tool !== "select" || !state.selection) return;
+    var record = currentRecord();
+    if (!record || record.shape !== "polygon") return;
+    var rect = dom.planCanvas.getBoundingClientRect();
+    var sx = evt.clientX - rect.left;
+    var sy = evt.clientY - rect.top;
+    var world = Editor.views.screenToWorld(state.view, sx, sy);
+    var points = record.points_mm;
+    var bestIndex = -1;
+    var bestDist = Infinity;
+    for (var i = 0; i < points.length; i += 1) {
+      var a = points[i];
+      var b = points[(i + 1) % points.length];
+      var d = pointToSegmentDistanceMm(world, a, b);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIndex = i;
+      }
+    }
+    var toleranceMm = 10 * millimetersPerScreenPixel();
+    if (bestIndex === -1 || bestDist > toleranceMm) return;
+    updateSelectedRecord(function (r) {
+      var pts = r.points_mm.map(function (p) { return p.slice(); });
+      pts.splice(bestIndex + 1, 0, [world[0], world[1]]);
+      r.points_mm = pts;
+      return r;
+    });
+  }
+
+  /** \brief Delete: with a polygon region/zone selected and one of its vertices last grabbed
+   *   (state.selectedVertexIndex), removes just that vertex (refused below 3 points); otherwise
+   *   deletes the whole selected record. */
+  function deleteSelectionOrVertex() {
+    if (!state.selection) return;
+    var record = currentRecord();
+    if (record && (state.selection.kind === "region" || state.selection.kind === "spawnZone") &&
+        record.shape === "polygon" && state.selectedVertexIndex !== null &&
+        record.points_mm.length > 3) {
+      var vertexIndex = state.selectedVertexIndex;
+      updateSelectedRecord(function (r) {
+        var pts = r.points_mm.slice();
+        pts.splice(vertexIndex, 1);
+        r.points_mm = pts;
+        return r;
+      });
+      state.selectedVertexIndex = null;
+      return;
+    }
+    deleteSelection();
+  }
+
   function onPlanPointerDown(evt) {
     var rect = dom.planCanvas.getBoundingClientRect();
     var sx = evt.clientX - rect.left;
     var sy = evt.clientY - rect.top;
     var world = Editor.views.screenToWorld(state.view, sx, sy);
 
-    if (evt.button === 1) {
+    if (evt.button === 1 || (evt.button === 0 && state.spaceHeld)) {
       state.panState = { startScreen: [sx, sy], startPan: [state.view.panXMm, state.view.panYMm] };
       return;
     }
@@ -598,6 +796,14 @@
     input.checked = !!value;
     input.addEventListener("change", function () { onCommit(input.checked); });
     addField(labelText, input);
+  }
+
+  function readOnlyText(value) {
+    var input = document.createElement("input");
+    input.type = "text";
+    input.value = value;
+    input.disabled = true;
+    return input;
   }
 
   function addButton(labelText, onClick) {
@@ -844,6 +1050,21 @@
       commitChange(function (model) { return Object.assign({}, model, { cellSizeMm: Math.round(v) }); });
     });
 
+    addField("mirror", readOnlyText(state.model.mirror));
+    addField("flip_x", readOnlyText(String(state.model.flipX)));
+    addField("rotate_quarter_turns", readOnlyText(String(state.model.rotateQuarterTurns)));
+    addField("skybox", readOnlyText(state.model.skybox ? JSON.stringify(state.model.skybox) : "none"));
+
+    addColorField("bounds color", state.model.boundsColor, Editor.model.DEFAULT_BOUNDS_COLOR, function (v) {
+      commitChange(function (model) { return Object.assign({}, model, { boundsColor: v }); });
+    });
+    var boundsSpacing = state.model.boundsGridSpacingMm === null || state.model.boundsGridSpacingMm === undefined
+      ? Editor.model.DEFAULT_BOUNDS_GRID_SPACING_MM
+      : state.model.boundsGridSpacingMm;
+    addNumberField("bounds grid_spacing_mm", boundsSpacing, function (v) {
+      commitChange(function (model) { return Object.assign({}, model, { boundsGridSpacingMm: v }); });
+    });
+
     var layerOptions = state.model.layers.map(function (_, i) { return String(i); });
     addSelectField("active layer", layerOptions, String(state.model.editor.activeLayer), function (v) {
       commitChange(function (model) {
@@ -980,6 +1201,44 @@
 
   // --- rendering / input wiring ------------------------------------------------------
 
+  function terrainMinMax(model) {
+    var min = Infinity;
+    var max = -Infinity;
+    model.layers.forEach(function (layer) {
+      for (var i = 0; i < layer.samples.length; i += 1) {
+        var z = layer.zZeroMm + layer.samples[i] * layer.zStepMm;
+        if (z < min) min = z;
+        if (z > max) max = z;
+      }
+    });
+    if (!isFinite(min) || !isFinite(max)) {
+      min = 0;
+      max = 0;
+    }
+    return { min: min, max: max };
+  }
+
+  /** \brief Refits both section views' vertical scale to the terrain's min..max height plus 20%
+   *   margin, but only recomputes the terrain scan when the layer set (array identity) or the
+   *   observer position has actually changed since the last call -- cheap on every other frame. */
+  function updateSectionZFit() {
+    if (!state.model) return;
+    var layersChanged = state.sectionZFitLayers !== state.model.layers;
+    var observerChanged = state.sectionZFitObserver !== state.model.editor.observerMm;
+    if (layersChanged || observerChanged || !state.sectionZFitCache) {
+      var minMax = terrainMinMax(state.model);
+      var span = Math.max(1, minMax.max - minMax.min);
+      state.sectionZFitCache = { zPanMm: (minMax.min + minMax.max) / 2, paddedSpanMm: span * 1.2 };
+      state.sectionZFitLayers = state.model.layers;
+      state.sectionZFitObserver = state.model.editor.observerMm;
+    }
+    ["x", "y"].forEach(function (axis) {
+      var view = state.sectionViews[axis];
+      view.zPanMm = state.sectionZFitCache.zPanMm;
+      view.zZoom = view.height / state.sectionZFitCache.paddedSpanMm;
+    });
+  }
+
   function highlightTool() {
     Array.prototype.forEach.call(dom.toolButtons, function (button) {
       button.classList.toggle("active", button.getAttribute("data-tool") === state.tool);
@@ -1003,6 +1262,7 @@
       state.sectionViews.y.height = dom.sectionYCanvas.height;
       state.sectionViews.x.zoom = state.view.zoom;
       state.sectionViews.y.zoom = state.view.zoom;
+      updateSectionZFit();
       dom.sections.style.display = state.model.editor.observerMm ? "block" : "none";
       if (state.model.editor.observerMm) {
         Editor.views.drawSection(dom.sectionXCanvas.getContext("2d"), state.sectionViews.x, state.model, "x");
@@ -1014,6 +1274,11 @@
 
   function onKeyDown(evt) {
     if (evt.target && (evt.target.tagName === "INPUT" || evt.target.tagName === "SELECT")) return;
+    if (evt.code === "Space") {
+      evt.preventDefault();
+      state.spaceHeld = true;
+      return;
+    }
     if (evt.ctrlKey && evt.key.toLowerCase() === "z") {
       evt.preventDefault();
       undo();
@@ -1025,7 +1290,7 @@
       return;
     }
     if (evt.key === "Delete" || evt.key === "Backspace") {
-      deleteSelection();
+      deleteSelectionOrVertex();
       return;
     }
     if (evt.key === "Enter" && state.polygonDraft) {
@@ -1040,6 +1305,10 @@
     if (tool) setTool(tool);
   }
 
+  function onKeyUp(evt) {
+    if (evt.code === "Space") state.spaceHeld = false;
+  }
+
   function init() {
     dom.planCanvas = document.getElementById("planCanvas");
     dom.sectionXCanvas = document.getElementById("sectionXCanvas");
@@ -1052,9 +1321,16 @@
 
     dom.planCanvas.addEventListener("pointerdown", onPlanPointerDown);
     dom.planCanvas.addEventListener("pointermove", onPlanPointerMove);
+    dom.planCanvas.addEventListener("dblclick", onPlanDoubleClick);
     window.addEventListener("pointerup", onPlanPointerUp);
     dom.planCanvas.addEventListener("wheel", onPlanWheel, { passive: false });
     dom.planCanvas.addEventListener("contextmenu", function (evt) { evt.preventDefault(); });
+
+    dom.sectionXCanvas.addEventListener("pointerdown", function (evt) { onSectionPointerDown("x", evt); });
+    dom.sectionXCanvas.addEventListener("pointermove", function (evt) { onSectionPointerMove("x", evt); });
+    dom.sectionYCanvas.addEventListener("pointerdown", function (evt) { onSectionPointerDown("y", evt); });
+    dom.sectionYCanvas.addEventListener("pointermove", function (evt) { onSectionPointerMove("y", evt); });
+    window.addEventListener("pointerup", onSectionPointerUp);
 
     Array.prototype.forEach.call(dom.toolButtons, function (button) {
       button.addEventListener("click", function () { setTool(button.getAttribute("data-tool")); });
@@ -1071,6 +1347,7 @@
     document.getElementById("checkButton").addEventListener("click", runCheck);
 
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
 
     highlightTool();
     render();
