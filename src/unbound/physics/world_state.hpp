@@ -113,7 +113,11 @@ struct WorldStepTiming {
 ///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`).
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
 ///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
-///   empty `prev.deployables` reproduces byte-identical results to before deployables existed.
+///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
+///   carried flag's own throw is spawned from the throw loop (before `armPlaces`); every flag then
+///   advances (physics/flag_step.hpp's `advanceFlags`) and resolves this tick's touches
+///   (`resolveFlagTouches`) after the deployable prune and before the death-attribution block below
+///   -- an empty `prev.flags` reproduces byte-identical results to before flags existed.
 ///   `timing_out` (optional) receives the per-phase costs; pass nullptr on the hot deterministic
 ///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death +
 ///   deployable-damage/-destroyed events for attribution stats -- a deterministic side-channel

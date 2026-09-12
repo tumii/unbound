@@ -65,6 +65,7 @@ cc_library(
         "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
+        "flag_step.cpp",
         "grapple.cpp",
         "movement.cpp",
         "physics_world.cpp",
@@ -75,6 +76,7 @@ cc_library(
     ],
     hdrs = [
         "deployable_step.hpp",
+        "flag_step.hpp",
         "grapple.hpp",
     ],
     visibility = ["//visibility:public"],
