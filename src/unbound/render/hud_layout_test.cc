@@ -50,7 +50,7 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
            a.keys == b.keys && a.keyset == b.keyset && a.range_m == b.range_m &&
            a.terrain == b.terrain && a.shots == b.shots && a.text == b.text && a.stat == b.stat &&
-           a.name == b.name && a.group == b.group;
+           a.name == b.name && a.group == b.group && a.file == b.file;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -76,6 +76,7 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_circle, "type=circle anchor=center offset=0,0 radius=10 border=2"},
         {HudElementType::k_keymap, "type=keymap anchor=top-left offset=0,0 size=100,100"},
         {HudElementType::k_minimap, "type=minimap anchor=top-right offset=-16,16 size=180,180"},
+        {HudElementType::k_crosshair, "type=crosshair anchor=center offset=0,0 file=default"},
     };
     return k_lines;
 }
@@ -247,7 +248,7 @@ TEST(ParseHudElementTest, UnquotedGroupWithASpaceFailsToTokenizeAndErrors) {
 
 TEST(ParseHudElementTest, EmptyQuotedGroupErrorsNamingTheRule) {
     HudParseError const err = parseErr(R"(type=fps anchor=top-left offset=0,0 group="")");
-    EXPECT_EQ(err.message, "group must be letters, digits, _ or -");
+    EXPECT_EQ(err.message, "group must be letters, digits, _, - or :");
 }
 
 TEST(ParseHudElementTest, UnknownAnchorErrors) { parseErr("type=fps anchor=middle offset=0,0"); }
@@ -580,9 +581,9 @@ TEST(DefaultHudLinesTest, ParsesWithZeroErrors) {
     EXPECT_TRUE(layout.errors.empty());
 }
 
-TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterLines) {
+TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCrosshair) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    int weapons = 0, panel = 0, bar = 0, chat = 0, fps = 0, ping = 0, center_lines = 0;
+    int weapons = 0, panel = 0, bar = 0, chat = 0, fps = 0, ping = 0, crosshair = 0;
     for (HudElement const& e : layout.elements) {
         switch (e.type) {
             case HudElementType::k_weapons:
@@ -603,8 +604,8 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
             case HudElementType::k_ping:
                 ++ping;
                 break;
-            case HudElementType::k_line:
-                if (e.anchor == HudAnchor::k_center) ++center_lines;
+            case HudElementType::k_crosshair:
+                ++crosshair;
                 break;
             default:
                 break;
@@ -616,15 +617,15 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
     EXPECT_EQ(chat, 1);
     EXPECT_EQ(fps, 1);
     EXPECT_EQ(ping, 1);
-    EXPECT_EQ(center_lines, 4);
+    EXPECT_EQ(crosshair, 1);
 }
 
-TEST(DefaultHudLinesTest, ExactlySeventeenNonEmptyLinesTheRestEmpty) {
+TEST(DefaultHudLinesTest, ExactlyFourteenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 17; ++i) {
+    for (std::size_t i = 0; i < 14; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 17; i < 64; ++i) {
+    for (std::size_t i = 14; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
@@ -639,26 +640,30 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
     EXPECT_EQ(layout.elements[6].anchor, HudAnchor::k_right);
 }
 
-// Element 16 (index 15) is the minimap, top-left; element 15 (index 14) is debug_vectors, below
+// Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief) -- PLAN-hud-polish's corner re-lay. Element 17 (index 16) is the new `keys` keymap
-// (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`.
-TEST(DefaultHudLinesTest, Element16IsMinimapTopLeftAndElement15IsDebugVectorsAtOffset60) {
+// \brief) -- PLAN-hud-polish's corner re-lay. Element 14 (index 13) is the `keys` keymap
+// (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`. Element 11 (index 10) is
+// the one `crosshair` element (PLAN-hud-crosshair-file), replacing the four former center lines.
+TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 17u);
-    EXPECT_EQ(layout.elements[15].type, HudElementType::k_minimap);
-    EXPECT_EQ(layout.elements[15].anchor, HudAnchor::k_top_left);
-    EXPECT_EQ(layout.elements[14].type, HudElementType::k_debug_vectors);
-    EXPECT_FLOAT_EQ(layout.elements[14].offset_y, 60.0f);
-    EXPECT_FALSE(layout.elements[14].enabled);
-    EXPECT_EQ(layout.elements[16].type, HudElementType::k_keymap);
-    EXPECT_EQ(layout.elements[16].name, "keys");
-    EXPECT_EQ(layout.elements[16].keyset, HudKeySet::k_auto);
+    ASSERT_EQ(layout.elements.size(), 14u);
+    EXPECT_EQ(layout.elements[10].type, HudElementType::k_crosshair);
+    EXPECT_EQ(layout.elements[10].name, "crosshair");
+    EXPECT_EQ(layout.elements[10].file, "default");
+    EXPECT_EQ(layout.elements[12].type, HudElementType::k_minimap);
+    EXPECT_EQ(layout.elements[12].anchor, HudAnchor::k_top_left);
+    EXPECT_EQ(layout.elements[11].type, HudElementType::k_debug_vectors);
+    EXPECT_FLOAT_EQ(layout.elements[11].offset_y, 60.0f);
+    EXPECT_FALSE(layout.elements[11].enabled);
+    EXPECT_EQ(layout.elements[13].type, HudElementType::k_keymap);
+    EXPECT_EQ(layout.elements[13].name, "keys");
+    EXPECT_EQ(layout.elements[13].keyset, HudKeySet::k_auto);
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 17u);
+    ASSERT_EQ(layout.elements.size(), 14u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }
@@ -686,13 +691,19 @@ TEST(DefaultHudLinesTest, PanelAndTheThreeStatusBarsShareTheStatusGroupSpeedBarD
     EXPECT_EQ(status_group_members, 4);  // panel + shield + health + energy
 }
 
-TEST(DefaultHudLinesTest, FourCrosshairLinesShareTheCrosshairGroup) {
+// The four former center crosshair lines now live in configs/default.crosshair.cfg
+// (defaultCrosshairLines()), not in the HUD layout itself; defaultHudLines() carries exactly one
+// `crosshair` element pointing at that file.
+TEST(DefaultHudLinesTest, ExactlyOneCrosshairElementReferencingTheDefaultFile) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    int crosshair_group_lines = 0;
+    int crosshair_elements = 0;
     for (HudElement const& e : layout.elements) {
-        if (e.type == HudElementType::k_line && e.group == "crosshair") ++crosshair_group_lines;
+        if (e.type == HudElementType::k_crosshair) {
+            ++crosshair_elements;
+            EXPECT_EQ(e.file, "default");
+        }
     }
-    EXPECT_EQ(crosshair_group_lines, 4);
+    EXPECT_EQ(crosshair_elements, 1);
 }
 
 // The status bars' width/height match a weapons row's own bar (render/hud_row_geometry.hpp's
