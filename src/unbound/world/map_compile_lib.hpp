@@ -54,8 +54,11 @@ struct LayerSource {
 /// \detail Applied by Phase 1 (both are inert -- and validated to their
 /// defaults -- in the current phase).
 struct StructurePlacement {
-    bool ground_relative = false;  // center z is an offset from terrain at (x, y)
-    bool mirror = true;            // false opts this structure out of mirror copying
+    bool ground_relative = false;         // center z is an offset from terrain at (x, y)
+    bool mirror = true;                   // false opts this structure out of mirror copying
+    std::optional<LayerRgba> fill_color;  // "fill_color": overrides ManifestSpec::structure_style
+    std::optional<LayerRgba> grid_color;  // "grid_color"
+    std::optional<LayerRgba> outline_color;  // "outline_color"
 };
 
 /// \brief One region record's placement flags, parallel to
@@ -115,6 +118,8 @@ struct ManifestSpec {
                                    // after the flip
     std::optional<PlayBoundsMm> play_bounds;  ///< "play_bounds": absent = the map extent
     BoundsStyle bounds_style;                 ///< "play_bounds"'s color/grid_spacing_mm keys
+    StructureStyle structure_style;           ///< "structure_fill_color"/"structure_grid_color"/
+                                              ///< "structure_outline_color"
 };
 
 /// \brief One decoded heightmap image: raw 16-bit samples, row-major with
@@ -135,7 +140,13 @@ struct LayerImage {
 /// exactly four numbers, each in [0, 1] (`layer.<key>: expected [r, g, b, a] in [0, 1]`
 /// otherwise); a missing key keeps LayerStyle's default. The top level may carry `flip_x`
 /// (boolean) and `rotate_quarter_turns` (integer in [0, 3]; `manifest.rotate_quarter_turns:
-/// expected an integer in [0, 3]` otherwise).
+/// expected an integer in [0, 3]` otherwise). The top level may also carry `structure_fill_color`,
+/// `structure_grid_color`, `structure_outline_color` (each parsed with the same [r, g, b, a] in
+/// [0, 1] rule as a layer colour, `manifest.<key>: expected [r, g, b, a] in [0, 1]` otherwise; a
+/// missing key keeps `spec.structure_style` at `StructureStyle{}`). Each structure object may
+/// carry `fill_color`, `grid_color`, `outline_color` (same rule, `structure.<key>: expected
+/// [r, g, b, a] in [0, 1]` otherwise); a missing key leaves the matching `StructurePlacement`
+/// optional absent (inherit the map default at bake).
 /// \throws std::runtime_error with a descriptive message on any schema
 /// error. An optional top-level "play_bounds" object carries the play-area rectangle and its
 /// style: `x_mm`/`y_mm` (each `[min, max]`, two numbers, min < max --
@@ -250,7 +261,10 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// play_bounds lies outside the map extent"), and every spawn-zone anchor (planShapeAnchorMm) and
 /// objective must lie inside it, inclusive (else "bake: spawn_zone N has its anchor outside the
 /// play bounds" / "bake: objective N stands outside the play bounds") -- checked before
-/// transformMapOrientation, in the authored (pre-flip/rotate) frame. Pure -- no file I/O.
+/// transformMapOrientation, in the authored (pre-flip/rotate) frame. `map.structure_style` is
+/// copied from `spec.structure_style`; every emitted structure (including mirror copies) gets
+/// `style` = `spec.structure_style` with each present placement optional (`fill_color`,
+/// `grid_color`, `outline_color`) overlaid on top. Pure -- no file I/O.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
@@ -282,7 +296,11 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 /// parseManifest (angles in degrees, lengths in millimetres).
 /// \detail Pure. "play_bounds" is emitted only when `spec.play_bounds` is set or
 ///   `spec.bounds_style != BoundsStyle{}`, and inside it only the keys (`x_mm`/`y_mm`, `color`,
-///   `grid_spacing_mm`) that differ from the defaults.
+///   `grid_spacing_mm`) that differ from the defaults. The top-level `structure_fill_color`/
+///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
+///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
+///   `grid_color`/`outline_color` key is emitted only when its `StructurePlacement` optional is
+///   present.
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse
@@ -297,7 +315,9 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// only carrier).
 /// \detail The structure and region lists export 1:1 (absolute z/mm,
 /// mirror none). `map.play_bounds`/`map.bounds_style` round-trip through the manifest's
-/// "play_bounds" (see serializeManifest).
+/// "play_bounds" (see serializeManifest). `spec.structure_style = map.structure_style`; a
+/// structure's placement optional (`fill_color`/`grid_color`/`outline_color`) is set only where
+/// that component of `map.structures[i].style` differs from `map.structure_style`'s.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 

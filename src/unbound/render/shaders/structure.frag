@@ -2,24 +2,44 @@
 
 // Structure fragment shader. Height-palette + slope key light + distance fog,
 // matching terrain.frag so structures sit in the same light and palette as the
-// ground -- plus a moving world-space grid projected onto each face so skiing a
-// wall/pipe reads speed the way the terrain grid does, and an overview mode
-// (map-select camera) that goes shadeless + grayscale-by-height + fog-free so
-// the whole map is legible from directly overhead.
+// ground; the map/structure-authored fill blends over that palette by its
+// alpha. A world-x/y grid (not projected onto the face's own tangent axes --
+// PLAN-structure-style, "structure grid = world x/y lines only") is mixed
+// into the UNLIT base colour, before the key light is applied, so a grid line
+// on a shadowed face darkens along with the fill it sits on (mixing it in
+// after lighting let the grid's fixed colour read BRIGHTER than a dim lit
+// fill on some faces -- the "faintly darker" look flipping polarity face to
+// face). A crease-edge outline (StructureVertex::edge_mm, built by the pure
+// mesh builder) reads on top of the lit result instead, deliberately unlit --
+// it is a vivid annotation colour (e.g. neon purple), not part of the
+// surface, and must stay legible on a shadowed face too. Outline band width:
+// each of the four edge_mm components gets its OWN screen-space-safe half-
+// width (`max(k_min_line_width_mm, fwidth(component) * k_outline_min_px)`),
+// never derived from a min()-reduced distance -- fwidth() of a min() is
+// discontinuous wherever the arg-min switches between adjacent fragments,
+// which is exactly what aliased the line into dashes at distance/grazing
+// angles and dissolved thin arcs into dots in the map-select camera. An
+// overview mode (map-select camera) goes shadeless + grayscale-by-height +
+// fog-free so the whole map is legible from directly overhead -- the grid and
+// outline still show in overview.
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): fragment
 // uniform buffers live in set = 3. Params are pushed per-frame via
-// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Two vec4s keep the
-// std140 layout trivially aligned. The uniform layout matches terrain.frag so
-// the two share one host-side FragUniforms.
+// SDL_PushGPUFragmentUniformData(cmd, /*slot=*/0, ...). Five vec4s keep the
+// std140 layout trivially aligned (no vec3-straddling scalars) -- the uniform
+// layout matches terrain.frag's own five-vec4 block.
 
 layout(location = 0) in vec3 v_world_pos;  // world millimetres
 layout(location = 1) in vec3 v_normal;
+layout(location = 2) in vec4 v_edge_mm;  // distance (mm) to each of the face's up-to-4 edges
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
     vec4 camera_pos_mm;    // xyz: camera world position (mm); w: overview flag (>0.5 on)
     vec4 height_range_mm;  // x: min terrain height, y: max (mm); zw unused
+    vec4 fill_color;       // straight rgba, blended over the height palette by its alpha
+    vec4 grid_color;       // straight rgba, world x/y grid line colour; alpha is line strength
+    vec4 outline_color;    // straight rgba, crease-edge outline colour; alpha is line strength
 } u;
 
 // Height palette (shared with terrain.frag / the 2D birds-eye view), in 0..1.
@@ -38,24 +58,33 @@ const float k_fog_density_per_mm = 1.2e-6;
 
 // ---------------------------------------------------------------------------
 // Tuning constants (k_...): hand-edited between sessions -- do not silently
-// revert. Grid matched to terrain.frag's look/intensity so a face reads at the
-// same scale as the ground.
+// revert.
 //
-// Moving grid: bright x/y-style lines at the terrain spacing, projected onto
-// whichever two world axes are tangent to the face (see main()), so a vertical
-// wall gets z-axis lines you feel scroll by while skiing up it.
-const float k_grid_spacing_mm = 1000.0;      // grid line every 1 m
-const float k_grid_line_width_px = 1.25;     // AA line half-width, in screen px
-const vec3 k_grid_line_color = vec3(0.5, 0.5, 0.6);  // bright, faint blue-white
-const float k_grid_intensity = 0.20;         // mix toward line color at a line
-const float k_min_line_width_mm = 1e-3;      // clamps fwidth() to avoid /0 on flat runs
+// World x/y grid, matched to terrain.frag's 1 m structure-scale look/
+// intensity (colour/alpha now come from FragParams.grid_color, tunable per
+// map/structure).
+const float k_grid_spacing_mm = 1000.0;   // grid line every 1 m
+const float k_grid_line_width_px = 1.25;  // AA line half-width, in screen px
+const float k_min_line_width_mm = 1e-3;   // clamps fwidth() to avoid /0 on flat runs
 // Density fade: at the terrain's 5 m spacing distant lines fog out before they
 // merge, but this grid's 1 m spacing merges ~5x nearer (well inside the fog),
 // so far faces would wash to a flat gray -- read by the player as the overview
 // grayscale bleeding into normal play. Fade the whole line out as its AA width
 // approaches the spacing: distinct scrolling lines up close, nothing (not gray)
 // in the distance. Only structures need this; terrain's wider grid does not.
-const float k_grid_fade_start = 0.25;        // fade begins when AA width hits this * spacing
+const float k_grid_fade_start = 0.25;  // fade begins when AA width hits this * spacing
+// A face whose normal is (near-)parallel to a grid axis samples that axis at
+// an almost-constant world coordinate, so fwidth() collapses toward zero and
+// the clamped AA width paints the face solid instead of drawing a line --
+// skip that axis entirely once the face is this close to parallel to it.
+const float k_axis_parallel = 0.999;
+
+// Crease-edge outline: no density fade (a crease cannot merge with a
+// neighbour the way a repeating grid can). k_outline_min_px is the minimum
+// screen-space half-width in pixels -- slightly heavier than the grid line so
+// it wins where the two cross, and enough to survive AA at any distance or
+// grazing angle (see the per-component band in outlineComponentMask below).
+const float k_outline_min_px = 1.25;
 
 // Overview (map-select) mode: shadeless grayscale-by-height so elevation reads
 // from directly above where slope light gives no cue. g in [gray_min, gray_max]
@@ -79,15 +108,42 @@ float lineMask(float coord, float spacing, float width_px) {
     return line * fade;
 }
 
+// One outline edge_mm component's own line mask: a screen-space-safe band
+// (see the header comment) computed from THIS component's own fwidth, never
+// a min()-reduced one -- min() is discontinuous exactly where the deciding
+// component switches between neighbouring fragments, which is what aliased
+// the outline into dashes/dots. A component carrying k_no_edge_mm (an
+// unmarked seam) has zero derivative and a huge value, so it always masks to
+// 0 here regardless of the band -- safe to combine by max() with the other
+// three.
+float outlineComponentMask(float d) {
+    float band = max(k_min_line_width_mm, fwidth(d) * k_outline_min_px);
+    return 1.0 - smoothstep(0.0, band, d);
+}
+
 void main() {
     bool overview = u.camera_pos_mm.w > 0.5;
 
     float range = max(1.0, u.height_range_mm.y - u.height_range_mm.x);
     float t = clamp((v_world_pos.z - u.height_range_mm.x) / range, 0.0, 1.0);
     float shade = k_shade_base + k_shade_span * t;
-    vec3 base = vec3(shade, shade, shade * k_blue_attenuation);
+    vec3 palette = vec3(shade, shade, shade * k_blue_attenuation);
+    vec3 base = mix(palette, u.fill_color.rgb, u.fill_color.a);
 
     vec3 n = normalize(v_normal);
+
+    // World x/y grid only -- never projected onto a face's own tangent axes,
+    // so a wall shows vertical (world z-invariant) lines, never horizontal
+    // ones. Skip an axis a face is (near-)parallel to (see k_axis_parallel).
+    // Mixed into the UNLIT base so the key light darkens the grid line
+    // exactly like the fill it sits on (see the header comment).
+    vec3 an = abs(n);
+    float grid_x =
+        an.x > k_axis_parallel ? 0.0 : lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
+    float grid_y =
+        an.y > k_axis_parallel ? 0.0 : lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
+    float grid_mask = max(grid_x, grid_y);
+    base = mix(base, u.grid_color.rgb, grid_mask * u.grid_color.a);
 
     // Overview is shadeless (full ambient) so no face reads dark from a steep
     // top-down angle; gameplay keeps the directional key light for 3D form.
@@ -101,29 +157,18 @@ void main() {
         lit = mix(lit, vec3(g), k_overview_gray_strength);
     }
 
-    // Project the grid onto the two world axes tangent to this face: drop the
-    // axis the normal points most strongly along. Horizontal faces reduce to
-    // terrain's x/y grid; vertical walls get one horizontal + the z axis, so
-    // skiing up a wall scrolls lines. On a curved pipe the dropped axis flips
-    // where the normal crosses 45 degrees -- a seam the AA hides, acceptable.
-    vec3 an = abs(n);
-    float grid_a;
-    float grid_b;
-    if (an.x >= an.y && an.x >= an.z) {
-        grid_a = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
-        grid_b = lineMask(v_world_pos.z, k_grid_spacing_mm, k_grid_line_width_px);
-    } else if (an.y >= an.z) {
-        grid_a = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
-        grid_b = lineMask(v_world_pos.z, k_grid_spacing_mm, k_grid_line_width_px);
-    } else {
-        grid_a = lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
-        grid_b = lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
-    }
-    float grid_mask = max(grid_a, grid_b);
-    lit = mix(lit, k_grid_line_color, grid_mask * k_grid_intensity);
+    // Crease-edge outline: deliberately unlit (see header comment), read on
+    // top of the lit result. Each edge_mm component contributes its own mask
+    // (outlineComponentMask); combining by max() after masking is safe since
+    // every component's mask is individually smooth.
+    float outline_mask =
+        max(max(outlineComponentMask(v_edge_mm.x), outlineComponentMask(v_edge_mm.y)),
+            max(outlineComponentMask(v_edge_mm.z), outlineComponentMask(v_edge_mm.w)));
+    lit = mix(lit, u.outline_color.rgb, outline_mask * u.outline_color.a);
 
     // Fog is skipped in overview so the whole map stays visible, not faded to
-    // the clear color.
+    // the clear color; the grid and outline above are unaffected by overview
+    // either way (they help the map-select camera read structures too).
     vec3 color = lit;
     if (!overview) {
         float dist = length(v_world_pos - u.camera_pos_mm.xyz);

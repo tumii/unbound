@@ -435,6 +435,69 @@ TEST(ParseSceneArgsTest, NonPositiveBoxIsAnError) {
     EXPECT_NE(std::get<std::string>(result).find("--box"), std::string::npos);
 }
 
+// -- --box-style (PLAN-structure-style) --------------------------------------------------------
+
+TEST(ParseSceneArgsTest, BoxStyleDefaultsToAllThreeAbsent) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_FALSE(script.box_style.fill_color.has_value());
+    EXPECT_FALSE(script.box_style.grid_color.has_value());
+    EXPECT_FALSE(script.box_style.outline_color.has_value());
+}
+
+TEST(ParseSceneArgsTest, BoxStyleParsesAllThreeSixDigitColours) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--box-style", "#ff0000,#00ff00,#0000ff"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_TRUE(script.box_style.fill_color.has_value());
+    EXPECT_FLOAT_EQ((*script.box_style.fill_color)[0], 1.0f);
+    EXPECT_FLOAT_EQ((*script.box_style.fill_color)[1], 0.0f);
+    EXPECT_FLOAT_EQ((*script.box_style.fill_color)[2], 0.0f);
+    EXPECT_FLOAT_EQ((*script.box_style.fill_color)[3], 1.0f);  // alpha defaults to 1.0
+    ASSERT_TRUE(script.box_style.grid_color.has_value());
+    EXPECT_FLOAT_EQ((*script.box_style.grid_color)[1], 1.0f);
+    ASSERT_TRUE(script.box_style.outline_color.has_value());
+    EXPECT_FLOAT_EQ((*script.box_style.outline_color)[2], 1.0f);
+}
+
+TEST(ParseSceneArgsTest, BoxStyleParsesEightDigitAlpha) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--box-style", ",,#bf00ff80"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_FALSE(script.box_style.fill_color.has_value());
+    EXPECT_FALSE(script.box_style.grid_color.has_value());
+    ASSERT_TRUE(script.box_style.outline_color.has_value());
+    EXPECT_NEAR((*script.box_style.outline_color)[0], 0.7490196f, 1e-6f);
+    EXPECT_NEAR((*script.box_style.outline_color)[3], 0.5019608f, 1e-6f);
+}
+
+TEST(ParseSceneArgsTest, BoxStyleEmptyTokensLeaveThatComponentAbsent) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--box-style", "#112233,,"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_TRUE(script.box_style.fill_color.has_value());
+    EXPECT_FALSE(script.box_style.grid_color.has_value());
+    EXPECT_FALSE(script.box_style.outline_color.has_value());
+}
+
+TEST(ParseSceneArgsTest, BoxStyleWrongTokenCountIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--box-style", "#112233,#112233"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--box-style"), std::string::npos);
+}
+
+TEST(ParseSceneArgsTest, BoxStyleMalformedColourNamesTheToken) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--box-style", "notacolor,,"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("notacolor"), std::string::npos);
+}
+
 // -- inputForTick ---------------------------------------------------------
 
 TEST(InputForTickTest, FireIsAnEdgeOnItsTickOnly) {

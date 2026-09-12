@@ -24,6 +24,7 @@ namespace {
 //             on read when has_play_bounds is 0)
 //   4x float  bounds_style colour r/g/b/a
 //   double    bounds_style.grid_spacing_mm
+//   12x float structure_style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    layer_count
 //   per layer:
 //     uint32  grid_width
@@ -40,6 +41,7 @@ namespace {
 //     double  thickness_mm
 //     uint8   arc_edge
 //     double  sweep_start_rad
+//     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_count
 //   per region:
 //     uint8   shape, uint8 sign, uint8 extent
@@ -122,6 +124,19 @@ void saveMap(GameMap const& map, std::string const& path) {
     writeRaw(out, map.bounds_style.color.a);
     writeRaw(out, map.bounds_style.grid_spacing_mm);
 
+    writeRaw(out, map.structure_style.fill_color.r);
+    writeRaw(out, map.structure_style.fill_color.g);
+    writeRaw(out, map.structure_style.fill_color.b);
+    writeRaw(out, map.structure_style.fill_color.a);
+    writeRaw(out, map.structure_style.grid_color.r);
+    writeRaw(out, map.structure_style.grid_color.g);
+    writeRaw(out, map.structure_style.grid_color.b);
+    writeRaw(out, map.structure_style.grid_color.a);
+    writeRaw(out, map.structure_style.outline_color.r);
+    writeRaw(out, map.structure_style.outline_color.g);
+    writeRaw(out, map.structure_style.outline_color.b);
+    writeRaw(out, map.structure_style.outline_color.a);
+
     writeRaw(out, static_cast<std::uint32_t>(map.layers.size()));
 
     for (MapLayer const& layer : map.layers) {
@@ -172,6 +187,18 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.thickness_mm);
         writeRaw(out, static_cast<std::uint8_t>(s.arc_edge));
         writeRaw(out, s.sweep_start_rad);
+        writeRaw(out, s.style.fill_color.r);
+        writeRaw(out, s.style.fill_color.g);
+        writeRaw(out, s.style.fill_color.b);
+        writeRaw(out, s.style.fill_color.a);
+        writeRaw(out, s.style.grid_color.r);
+        writeRaw(out, s.style.grid_color.g);
+        writeRaw(out, s.style.grid_color.b);
+        writeRaw(out, s.style.grid_color.a);
+        writeRaw(out, s.style.outline_color.r);
+        writeRaw(out, s.style.outline_color.g);
+        writeRaw(out, s.style.outline_color.b);
+        writeRaw(out, s.style.outline_color.a);
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.regions.size()));
@@ -269,6 +296,19 @@ GameMap loadMap(std::string const& path) {
     readRaw(in, map.bounds_style.color.a);
     readRaw(in, map.bounds_style.grid_spacing_mm);
 
+    readRaw(in, map.structure_style.fill_color.r);
+    readRaw(in, map.structure_style.fill_color.g);
+    readRaw(in, map.structure_style.fill_color.b);
+    readRaw(in, map.structure_style.fill_color.a);
+    readRaw(in, map.structure_style.grid_color.r);
+    readRaw(in, map.structure_style.grid_color.g);
+    readRaw(in, map.structure_style.grid_color.b);
+    readRaw(in, map.structure_style.grid_color.a);
+    readRaw(in, map.structure_style.outline_color.r);
+    readRaw(in, map.structure_style.outline_color.g);
+    readRaw(in, map.structure_style.outline_color.b);
+    readRaw(in, map.structure_style.outline_color.a);
+
     std::uint32_t layer_count = 0;
     readRaw(in, layer_count);
     map.layers.resize(layer_count);
@@ -331,6 +371,18 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, edge);
         s.arc_edge = static_cast<ArcEdge>(edge);
         readRaw(in, s.sweep_start_rad);
+        readRaw(in, s.style.fill_color.r);
+        readRaw(in, s.style.fill_color.g);
+        readRaw(in, s.style.fill_color.b);
+        readRaw(in, s.style.fill_color.a);
+        readRaw(in, s.style.grid_color.r);
+        readRaw(in, s.style.grid_color.g);
+        readRaw(in, s.style.grid_color.b);
+        readRaw(in, s.style.grid_color.a);
+        readRaw(in, s.style.outline_color.r);
+        readRaw(in, s.style.outline_color.g);
+        readRaw(in, s.style.outline_color.b);
+        readRaw(in, s.style.outline_color.a);
     }
 
     std::uint32_t region_count = 0;

@@ -245,13 +245,12 @@ render:star_renderer -> render:camera3d
 render:star_renderer -> render:star_frag
 render:star_renderer -> render:star_vert
 
-render:structure_mesh -> render:terrain_mesh
 render:structure_mesh -> world
 
 render:structure_renderer -> render:structure_frag
 render:structure_renderer -> render:structure_mesh
+render:structure_renderer -> render:structure_vert
 render:structure_renderer -> render:terrain_mesh
-render:structure_renderer -> render:terrain_vert
 render:structure_renderer -> world
 
 # render:suit_render -> render:camera3d/render:entity_renderer: fine now
