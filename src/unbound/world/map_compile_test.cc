@@ -2543,5 +2543,55 @@ TEST(MapCompileParse, AcceptsAConverterProducedManifest) {
     EXPECT_EQ(spec.skybox->face_size, 512u);
 }
 
+// PLAN-map-editor-web.md's "Fixture": a manifest hand-written to the same grammar
+// Editor.model.toManifest emits, covering every record kind the browser editor's model can
+// produce. Pins the editor's JSON grammar against parseManifest so the two never drift; also
+// exercises bakeMap end to end over synthetic images so the fixture stays bakeable.
+TEST(MapCompileEditorGrammar, EditorSavedManifestParsesAndBakes) {
+    std::ifstream in("src/unbound/world/testdata/editor_saved_manifest.json");
+    ASSERT_TRUE(in.good());
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+
+    ManifestSpec const spec = parseManifest(buffer.str());
+    ASSERT_EQ(spec.layers.size(), 3u);
+    EXPECT_FALSE(spec.layers[1].style.fill_color == LayerStyle{}.fill_color);
+    EXPECT_FALSE(spec.layers[1].style.grid_color == LayerStyle{}.grid_color);
+    EXPECT_FALSE(spec.layers[1].style.height_line_color == LayerStyle{}.height_line_color);
+
+    ASSERT_EQ(spec.structures.size(), 3u);
+    EXPECT_EQ(spec.structures[0].kind, StructureKind::k_box);
+    EXPECT_EQ(spec.structures[1].kind, StructureKind::k_wedge);
+    EXPECT_EQ(spec.structures[2].kind, StructureKind::k_arc);
+    ASSERT_EQ(spec.placements.size(), 3u);
+    EXPECT_TRUE(spec.placements[0].ground_relative);
+    EXPECT_FALSE(spec.structures[2].arc_concave);
+    EXPECT_EQ(spec.structures[2].arc_edge, ArcEdge::k_rounded);
+
+    ASSERT_EQ(spec.regions.size(), 3u);
+    EXPECT_EQ(spec.regions[0].shape, RegionShape::k_circle);
+    EXPECT_EQ(spec.regions[0].extent, RegionExtent::k_layer_gap);
+    EXPECT_EQ(spec.regions[1].shape, RegionShape::k_wall);
+    EXPECT_EQ(spec.regions[1].extent, RegionExtent::k_layer_offset);
+    EXPECT_EQ(spec.regions[2].shape, RegionShape::k_polygon);
+    EXPECT_EQ(spec.regions[2].extent, RegionExtent::k_z_span);
+
+    ASSERT_EQ(spec.spawn_zones.size(), 3u);
+    EXPECT_EQ(spec.spawn_zones[0].team_id, 1);
+    EXPECT_EQ(spec.spawn_zones[1].team_id, 2);
+    EXPECT_EQ(spec.spawn_zones[1].footprint.point_count, 4u);
+    EXPECT_EQ(spec.spawn_zones[2].team_id, 0);
+
+    ASSERT_EQ(spec.objectives.size(), 1u);
+
+    ASSERT_TRUE(spec.play_bounds.has_value());
+    EXPECT_FALSE(spec.bounds_style == BoundsStyle{});
+
+    GameMap const map = bakeMap(spec, {makeImage(8, 8, std::vector<std::uint16_t>(64, 0)),
+                                       makeImage(8, 8, std::vector<std::uint16_t>(64, 1000)),
+                                       makeImage(8, 8, std::vector<std::uint16_t>(64, 2000))});
+    EXPECT_EQ(map.spawn_zones.size(), 3u);
+}
+
 }  // namespace
 }  // namespace unbound
