@@ -486,7 +486,10 @@ lower/smooth brushes, resize/rescale), structures (box/wedge/arc), regions
 (circle/wall/polygon), spawn zones, objectives, `play_bounds` and every
 per-layer/bounds colour, in a plan view plus two section views once an
 observer is placed, and saves back to a `.unbmap` the same `map_pack.py`
-round-trips.
+round-trips. Laid out as a 2x2 grid: the plan view top-left (the largest
+cell), the x-section top-right, the y-section bottom-left (below the plan
+view), and the toolbar/tool palette/property panel/status in the
+bottom-right cell.
 
 **Bundle layout**: a `.unbmap` is a zip of one map source directory's files
 at the archive root, plus an optional `editor.json`
