@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -39,6 +40,7 @@ GameServer::GameServer(GameMap map, Slice slice, std::size_t history_capacity)
     : m_map(std::move(map)), m_history(history_capacity) {
     m_world.slice = slice;
     m_world.tick = tickFromNanos(0);
+    if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
     // Baseline (tick 0, before any input) so a rewind can reach the start.
     m_history.record(m_world, WorldInput{});
 }
@@ -53,6 +55,10 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
     for (DeployableState const& deployable : m_world.deployables) {
         m_world.next_deployable_id = std::max(m_world.next_deployable_id, deployable.id + 1);
     }
+    // A pre-composed world (the listen-server/host flow) already carries its own flags when given
+    // (e.g. a rehydrated snapshot); only a genuinely empty vector is seeded from the map, so a
+    // caller's own composed flags are never overwritten.
+    if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
     m_history.record(m_world, WorldInput{});
 }
 
@@ -499,6 +505,7 @@ void GameServer::setModeRules(ModeRules const& rules) {
     // every other mode starts its match at warmup.
     m_world.phase = m_rules.kind == ModeKind::k_roam ? MatchPhase::k_live : MatchPhase::k_warmup;
     m_world.friendly_fire = m_rules.friendly_fire;
+    m_world.flag_return_ns = static_cast<std::int64_t>(m_rules.flag_return_s) * 1'000'000'000 * ns;
 }
 
 std::int64_t GameServer::phaseEndsNs() const {
@@ -539,6 +546,15 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             if (e.killer == e.victim) continue;
             std::uint8_t const team = teamOf(e.killer);
             if (team < m_team_scores.size()) m_team_scores[team] += 1;
+        }
+    }
+    // Capture-scoring modes (ctf, roughball) bank each k_captured flag event into the CAPTURER's
+    // own team (physics/flag_step.hpp's resolveFlagTouches already stamped it); a capture under
+    // any other scoring kind (e.g. a flag stand present in tdm, PLAYTEST step 369) never scores.
+    if (m_rules.scoring == ScoringKind::k_captures) {
+        for (FlagEvent const& e : events.flags) {
+            if (e.kind != FlagEventKind::k_captured) continue;
+            if (e.agent_team < m_team_scores.size()) m_team_scores[e.agent_team] += 1;
         }
     }
     // Round-based elimination: an entrant that dies inside a live round is out
