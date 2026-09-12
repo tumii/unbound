@@ -16,9 +16,12 @@ namespace unbound::app {
 namespace {
 
 double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.x)); }
+/// \brief `s`'s own world y, millimetres.
 double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.y)); }
+/// \brief `s`'s own world z, millimetres.
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
+/// \brief `s`'s own world position as a `tutorial::CoursePoint`, for `checkpointContains`.
 tutorial::CoursePoint coursePointFromEgo(PlayerState const& s) {
     return tutorial::CoursePoint{xMm(s), yMm(s), zMm(s)};
 }

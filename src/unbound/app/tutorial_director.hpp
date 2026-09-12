@@ -73,6 +73,13 @@ class TutorialDirector final : public TutorialDirectorInterface {
 
    private:
     void applyPhaseEntry(GameServer& server);
+    /// \brief The ego body to (re)spawn for the CURRENT phase (`m_phase`): `sectionSpawn(m_phase)`
+    ///   resolved to a concrete `PlayerState` with `loadout` and `spawn_hold`, either directly (a
+    ///   2D phase's own explicit `z_mm`, via `makeSpawnStateOnSurface`) or through `*m_map`'s own
+    ///   surface at that (x, y) (every parcours phase, via `makeSpawnState`) -- see
+    ///   `tutorial::sectionSpawnUsesMapSurface`.
+    /// \pre `m_map != nullptr` (the constructor's own precondition) when
+    ///   `tutorial::sectionSpawnUsesMapSurface(m_phase)` is true.
     [[nodiscard]] PlayerState spawnBodyForPhase(Loadout const& loadout,
                                                 NanosecondI64 spawn_hold) const;
     void rebuildView();
