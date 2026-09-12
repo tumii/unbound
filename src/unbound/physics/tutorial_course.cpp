@@ -53,19 +53,19 @@ std::optional<CourseCheckpoint> checkpointForPhase(Phase phase) {
         case Phase::k_p_leave:
             return checkpointBox(246000.0, 46000.0, 7000.0 + 8000.0);
         case Phase::k_p_ski:
-            return checkpointBox(216000.0, 116000.0, -4568.0 + 8000.0);
+            return checkpointBox(216000.0, 116000.0, 2978.0 + 8000.0);
         case Phase::k_p_dash:
-            return checkpointBox(156000.0, 180000.0, -2928.0 + 8000.0);
+            return checkpointBox(156000.0, 180000.0, -2001.0 + 8000.0);
         case Phase::k_p_grind:
-            return checkpointBox(50000.0, 220000.0, -4914.0 + 8000.0);
+            return checkpointBox(50000.0, 220000.0, -5974.0 + 8000.0);
         case Phase::k_p_pipe:
-            return checkpointBox(-46000.0, 206000.0, -11284.0 + 8000.0);
+            return checkpointBox(-46000.0, 206000.0, -8241.0 + 8000.0);
         case Phase::k_p_speed:
-            return checkpointBox(-126000.0, 156000.0, -15102.0 + 8000.0, k_speed_gate_min_mm_s);
+            return checkpointBox(-126000.0, 156000.0, -38755.0 + 8000.0, k_speed_gate_min_mm_s);
         case Phase::k_p_height:
-            return checkpointBox(-180000.0, 68000.0, 2044.0 + 14000.0);
+            return checkpointBox(-180000.0, 68000.0, 4051.0 + 14000.0);
         case Phase::k_p_exit:
-            return checkpointBox(-190000.0, 8000.0, 18580.0 + 8000.0);
+            return checkpointBox(-190000.0, 8000.0, 18581.0 + 8000.0);
         default:
             return std::nullopt;
     }
