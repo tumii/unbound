@@ -33,7 +33,8 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   interactive ImGui window, not a foreground overlay) using the first enabled `k_chat`
 ///   element's own resolved rect. `hud_state.layout == nullptr` draws nothing. Dispatches by
 ///   HudElement::type to an internal drawer per type
-///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap); `bar` reads
+///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap/crosshair); `bar`
+///   reads
 ///   `HudElement::stat` (render/hud_bar_values.hpp's `hudBarFraction`/`hudBarValueText`/
 ///   `hudBarUnitCaption`, the latter two through `hud_state.speed_unit`) to pick and render which
 ///   of health/shield/energy/speed/arm it shows -- name above (left-aligned), number inside
@@ -49,14 +50,21 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   always draw; `minimap` requires `hud_state.world_hud && !hud_state.slice_view` (hidden while
 ///   the frame is a clamped-slice view); `bar` additionally requires
 ///   `hud_state.bar_stat_visible[stat]`; `panel`/`bar`/`weapons`/`debug_vectors` additionally
-///   require `hud_state.gameplay_hud`; `text`/`line`/`circle`/`keymap` additionally require
-///   `hud_state.aim_hud` (a strict subset of `gameplay_hud`) -- the caller (each backend's
+///   require `hud_state.gameplay_hud`; `text`/`line`/`circle`/`keymap`/`crosshair` additionally
+///   require `hud_state.aim_hud` (a strict subset of `gameplay_hud`) -- the caller (each backend's
 ///   drawFrame) fills gameplay_hud/aim_hud/world_hud/slice_view from its FrameScene, reproducing
 ///   the old per-panel/crosshair scene-state gates HudState alone cannot express. A `panel` with a
 ///   non-empty `group` additionally draws only when at least one other enabled, gated element of
 ///   that group would draw this frame (so `status_box` hides once its three bars are all hidden).
 ///   A `keymap` element's `set=auto` resolves to `set=slice` while `hud_state.slice_view` is true,
-///   else `set=free` (render/keycaps.hpp's `resolveKeySet`).
+///   else `set=free` (render/keycaps.hpp's `resolveKeySet`). `crosshair` (gated like `line`:
+///   `aim_hud`) reads `hud_state.crosshair`; with a null set it draws nothing; otherwise it draws,
+///   in file order, every enabled element of the set whose `group` equals
+///   `resolveCrosshairGroup(*hud_state.crosshair, weapon)` where `weapon` is
+///   `currentWeapon(hud_state.snapshot)` when `has_player_state` and `std::nullopt` otherwise --
+///   each element positioned as if the viewport centre were the crosshair element's own resolved
+///   anchor point (its `offset` is relative to that point), through the same text/line/circle
+///   drawers an ordinary element uses.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
