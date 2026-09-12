@@ -244,3 +244,17 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 357. **The side-view key is inert.** X at any station does nothing (heading not re-clamped); Z still works; once the course is complete X works again.
 358. **Home.** The last cube sits beside your very first spawn; passing through it prints the completion line and unlocks free play. Look back down the valley: the whole 2D course should be visible from where you started.
 359. **The spawn-view sliver.** From the very first spawn, before moving: is there a black speck on the west wall at the top of the entry slot (ISSUES (g))? Say whether it bothers you; the fix is closing the base's sides.
+
+## BH. Per-weapon crosshairs in a crosshair file (PLAN-hud-crosshair-file, merged 2026-09-12 `a527e72`; viewer: default pixel-identical, cascade and offset confirmed; the browser panel is unexecuted)
+
+Setup: `bazel build //...`; `./play` and `./play --configure`.
+
+360. **Default unchanged.** Fresh config dir (move `configs/` aside, or delete `configs/default.hud.cfg` and `configs/default.crosshair.cfg` and let seeding recreate them). Spawn on `rolling_hills`, mouselook. Correct: the crosshair looks exactly as before (four 8 px arms, 3 px gap). Wrong: none, or offset from centre.
+361. **The panel.** `./play --configure`, HUD tab. Correct: a crosshair panel with `default` loaded, four rows, the zoomed canvas shows the arms large and crisp at zoom 4; zoom 8 doubles them at once; the 16:9 preview shows the small crosshair at centre. Preview weapon "Mortar": label `resolved: default`.
+362. **Add a family group.** Preview weapon "Disc Launcher M", add-level `family:disc_launcher`, add. Correct: four new `group=family:disc_launcher` rows, resolved label changes, zoomed view unchanged in shape. Edit one row's `from=-11,0` to `from=-20,0`: live update. Change its colour picker: the arm recolours. Click a different arm in the zoomed canvas: its row highlights and scrolls into view.
+363. **Save and live reload.** Save as `mine`: status `saved configs/mine.crosshair.cfg`, `mine` listed. Set `hud_element_11` to `file=mine`, Save. In the already-running game within ~1 s: disc launcher shows the long arm; chaingun → default arms; back → long arm. Wrong: no change until restart; over-corrected: flicker or vanishing on switch.
+364. **Kind group.** Add `type=circle group=kind:chaingun_round anchor=center offset=0,0 radius=6 border=1.5 color=#EBEBEBDC`, save. Correct: pistol, shotgun and every chaingun show the ring; disc launcher M the long arms; mortar the default arms.
+365. **Bad line.** Add `type=panel group=default anchor=center offset=0,0 size=4,4`, save. Correct: status lists `line N: crosshair lines must be type line, circle or text`, the game log prints the same, the rest keeps drawing.
+366. **Gating and empty default.** Follow another player (or the 2D backend): the crosshair follows the `aim_hud` rule (own body only). Delete every `default` row, save: with mortar equipped nothing draws; no crash.
+367. **Old layouts.** Select `configs/tester.hud.cfg` (old 17-line layout) as the hud file: the in-game HUD tab warns "looks older than the current default.hud.cfg"; the old four lines still draw.
+368. **Legibility (ISSUES "Crosshair legibility").** On `tutorial` with the out-of-bounds grid behind the crosshair: can you see the vertical arms against a yellow grid line? Say yes/no; that decides whether the dark-halo item gets a plan.
