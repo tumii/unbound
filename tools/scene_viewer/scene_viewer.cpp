@@ -438,13 +438,17 @@ int main(int argc, char** argv) {
         scene_deployables.push_back(mine);
     }
 
-    // --flags (PLAN-flag): a team-2 home flag on the ground 4m ahead of the spawn (the same
-    // ground-z rule --deployables uses above -- a flag's own position IS its pole base, so no
-    // half-extent offset is added), plus the agent (forced onto team 1) carrying a second team-2
-    // flag -- two flags of one team is fine for a picture. The map's own flag stands (if any)
-    // always draw in addition, regardless of this flag.
+    // --flags (PLAN-flag): a team-2 home flag on the ground 4m ahead and 2.5m to the right of the
+    // spawn (off the agent's own forward axis, so a chase camera doesn't draw the agent's own body
+    // directly in front of it -- the same ground-z rule --deployables uses above, a flag's own
+    // position IS its pole base, so no half-extent offset is added), on a matching synthetic
+    // k_flag_stand objective (so the disc/socket draw even on the flat scene, which has no real
+    // map objectives of its own), plus the agent (forced onto team 1) carrying a second team-2
+    // flag -- two flags of one team is fine for a picture. The map's own flag stands (if any) draw
+    // in addition. `initial_state`'s default view_yaw/pitch (0, 0) put its forward along world +x
+    // and its right along world -y (aimDirFromViewAngles/aimBasis's own convention).
     std::vector<unbound::FlagState> scene_flags;
-    std::vector<unbound::MapObjective> const scene_flag_stands = flagStandObjectives(map);
+    std::vector<unbound::MapObjective> scene_flag_stands = flagStandObjectives(map);
     if (script.flags) {
         world.agents[0].team_id = 1;
         world.agents[0].arm_item = unbound::ArmItem::k_flag;
@@ -452,14 +456,22 @@ int main(int argc, char** argv) {
         world.agents[0].grenades_ready = 1;
 
         unbound::Vec3Point<unbound::ExactLength> const stand_point{
-            initial_state.position.x + unbound::exactLengthFromMm(4000), initial_state.position.y,
-            initial_state.position.z};
+            initial_state.position.x + unbound::exactLengthFromMm(4000),
+            initial_state.position.y - unbound::exactLengthFromMm(2500), initial_state.position.z};
         unbound::FlagState home_flag;
         home_flag.team_id = 2;
         home_flag.phase = unbound::FlagPhase::k_home;
         home_flag.stand = stand_point;
         home_flag.position = stand_point;
         scene_flags.push_back(home_flag);
+
+        unbound::MapObjective home_stand;
+        home_stand.kind = unbound::ObjectiveKind::k_flag_stand;
+        home_stand.team_id = 2;
+        home_stand.x_mm = static_cast<double>(unbound::toMillimeters(stand_point.x));
+        home_stand.y_mm = static_cast<double>(unbound::toMillimeters(stand_point.y));
+        home_stand.z_mm = static_cast<double>(unbound::toMillimeters(stand_point.z));
+        scene_flag_stands.push_back(home_stand);
 
         unbound::FlagState carried_flag;
         carried_flag.team_id = 2;

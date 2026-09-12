@@ -37,19 +37,23 @@ struct FlagPose {
     return FlagPose{base_mm, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
 }
 
-/// \brief The pose of the flag `holder` carries at aim `aim_dir`: `pole_top = throwOrigin(holder,
-///   aim_dir) + up * k_flag_held_up_mm`, pole straight down from there, `tbar_axis` = the aim
-///   frame's horizontal `right` (so the patch plane faces the camera in first person, top-right of
-///   the view).
+/// \brief The pose of the flag `holder` carries at aim `aim_dir`: `pole_top = eyePoint(holder) +
+///   suitOffsetScale(holder.suit_type) * (forward * k_flag_held_forward_mm + right *
+///   k_flag_held_right_mm + up * k_flag_held_up_mm)` in the aim frame, pole straight down from
+///   there, `tbar_axis` = the aim frame's horizontal `right` (so the patch plane faces the camera
+///   in first person, top-right of the view, clear of the crosshair).
 /// \pre `aim_dir` is a unit vector.
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, Vec3<double> const& aim_dir) {
-    Vec3<Length> const origin_length = throwOrigin(holder, aim_dir);
-    Vec3<double> const origin{origin_length.x.numerical_value_in(mm),
-                              origin_length.y.numerical_value_in(mm),
-                              origin_length.z.numerical_value_in(mm)};
+    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    Vec3<Length> const eye = eyePoint(holder);
+    double const f = suitOffsetScale(holder.suit_type);
+    Vec3<Length> const anchor =
+        eye + f * (basis.forward * k_flag_held_forward_mm + basis.right * k_flag_held_right_mm +
+                   basis.up * k_flag_held_up_mm);
+    Vec3<double> const pole_top{anchor.x.numerical_value_in(mm), anchor.y.numerical_value_in(mm),
+                                anchor.z.numerical_value_in(mm)};
     Vec3<double> const up{0.0, 0.0, 1.0};
-    Vec3<double> const tbar_axis = detail::aimBasis(aim_dir).right;
-    Vec3<double> const pole_top = origin + up * toMillimetersF64(k_flag_held_up_mm);
+    Vec3<double> const tbar_axis = basis.right;
     Vec3<double> const pole_bottom = pole_top - up * toMillimetersF64(k_flag_pole_height_mm);
     Vec3<double> const patch_center = pole_top +
                                       tbar_axis * (toMillimetersF64(k_flag_tbar_width_mm) / 2.0) -
