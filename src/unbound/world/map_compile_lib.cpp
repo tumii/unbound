@@ -351,6 +351,15 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
 
     placement->ground_relative = optBool(s, "ground_relative", false, "structure.ground_relative");
     placement->mirror = optBool(s, "mirror", true, "structure.mirror");
+    if (s.contains("fill_color")) {
+        placement->fill_color = parseLayerRgba(s.at("fill_color"), "structure.fill_color");
+    }
+    if (s.contains("grid_color")) {
+        placement->grid_color = parseLayerRgba(s.at("grid_color"), "structure.grid_color");
+    }
+    if (s.contains("outline_color")) {
+        placement->outline_color = parseLayerRgba(s.at("outline_color"), "structure.outline_color");
+    }
 
     if (kind == "box" || kind == "wedge") {
         out.kind = kind == "box" ? StructureKind::k_box : StructureKind::k_wedge;
@@ -456,6 +465,10 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
     for (std::size_t i = 0; i < spec.structures.size(); ++i) {
         StructurePrimitive s = spec.structures[i];
         StructurePlacement const& placement = spec.placements[i];
+        s.style = spec.structure_style;
+        if (placement.fill_color) s.style.fill_color = *placement.fill_color;
+        if (placement.grid_color) s.style.grid_color = *placement.grid_color;
+        if (placement.outline_color) s.style.outline_color = *placement.outline_color;
         if (placement.ground_relative) {
             s.center_z_mm += sampleGround(map, s.center_x_mm * mm, s.center_y_mm * mm)
                                  .height_mm.numerical_value_in(mm);
@@ -953,6 +966,8 @@ char const* mirrorName(MirrorMode mode) {
     return "none";
 }
 
+json layerRgbaToJson(LayerRgba const& c) { return json::array({c.r, c.g, c.b, c.a}); }
+
 json structureToJson(StructurePrimitive const& s, StructurePlacement const& placement) {
     json j;
     j["center_mm"] = {s.center_x_mm, s.center_y_mm, s.center_z_mm};
@@ -976,6 +991,9 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
     }
     if (placement.ground_relative) j["ground_relative"] = true;
     if (!placement.mirror) j["mirror"] = false;
+    if (placement.fill_color) j["fill_color"] = layerRgbaToJson(*placement.fill_color);
+    if (placement.grid_color) j["grid_color"] = layerRgbaToJson(*placement.grid_color);
+    if (placement.outline_color) j["outline_color"] = layerRgbaToJson(*placement.outline_color);
     return j;
 }
 
@@ -1027,8 +1045,6 @@ json objectiveToJson(MapObjective const& o) {
     return j;
 }
 
-json layerRgbaToJson(LayerRgba const& c) { return json::array({c.r, c.g, c.b, c.a}); }
-
 // Emits a layer's colour keys only where they differ from LayerStyle's own default.
 void layerStyleToJson(LayerStyle const& style, json* j) {
     LayerStyle const default_style;
@@ -1040,6 +1056,21 @@ void layerStyleToJson(LayerStyle const& style, json* j) {
     }
     if (!(style.height_line_color == default_style.height_line_color)) {
         (*j)["height_line_color"] = layerRgbaToJson(style.height_line_color);
+    }
+}
+
+// Emits the map-level structure colour keys only where they differ from StructureStyle's own
+// default -- the top-level counterpart of layerStyleToJson.
+void structureStyleToJson(StructureStyle const& style, json* j) {
+    StructureStyle const default_style;
+    if (!(style.fill_color == default_style.fill_color)) {
+        (*j)["structure_fill_color"] = layerRgbaToJson(style.fill_color);
+    }
+    if (!(style.grid_color == default_style.grid_color)) {
+        (*j)["structure_grid_color"] = layerRgbaToJson(style.grid_color);
+    }
+    if (!(style.outline_color == default_style.outline_color)) {
+        (*j)["structure_outline_color"] = layerRgbaToJson(style.outline_color);
     }
 }
 
@@ -1167,6 +1198,18 @@ ManifestSpec parseManifest(std::string const& json_text) {
     spec.flip_x = optBool(doc, "flip_x", false, "manifest.flip_x");
     spec.rotate_quarter_turns = parseRotateQuarterTurns(doc);
     parsePlayBounds(doc, &spec);
+    if (doc.contains("structure_fill_color")) {
+        spec.structure_style.fill_color =
+            parseLayerRgba(doc.at("structure_fill_color"), "manifest.structure_fill_color");
+    }
+    if (doc.contains("structure_grid_color")) {
+        spec.structure_style.grid_color =
+            parseLayerRgba(doc.at("structure_grid_color"), "manifest.structure_grid_color");
+    }
+    if (doc.contains("structure_outline_color")) {
+        spec.structure_style.outline_color =
+            parseLayerRgba(doc.at("structure_outline_color"), "manifest.structure_outline_color");
+    }
 
     return spec;
 }
@@ -1717,6 +1760,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     validateSpawnZones(map);
     map.play_bounds = spec.play_bounds;
     map.bounds_style = spec.bounds_style;
+    map.structure_style = spec.structure_style;
     validatePlayBounds(map);
     map = transformMapOrientation(std::move(map), spec.flip_x, spec.rotate_quarter_turns);
 
@@ -1902,6 +1946,7 @@ std::string serializeManifest(ManifestSpec const& spec) {
         pb.has_value()) {
         doc["play_bounds"] = *pb;
     }
+    structureStyleToJson(spec.structure_style, &doc);
     return doc.dump(2);
 }
 
@@ -1939,7 +1984,17 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
         spec.layers.push_back(src);
     }
     spec.structures = map.structures;
+    spec.structure_style = map.structure_style;
     spec.placements.assign(map.structures.size(), StructurePlacement{});
+    for (std::size_t i = 0; i < map.structures.size(); ++i) {
+        StructureStyle const& s = map.structures[i].style;
+        StructurePlacement& placement = spec.placements[i];
+        if (!(s.fill_color == map.structure_style.fill_color)) placement.fill_color = s.fill_color;
+        if (!(s.grid_color == map.structure_style.grid_color)) placement.grid_color = s.grid_color;
+        if (!(s.outline_color == map.structure_style.outline_color)) {
+            placement.outline_color = s.outline_color;
+        }
+    }
     spec.regions = map.regions;
     spec.region_placements.assign(map.regions.size(), RegionPlacement{});
     spec.spawn_zones = map.spawn_zones;

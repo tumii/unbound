@@ -37,6 +37,35 @@ std::optional<double> parseF64(std::string const& text) {
     }
 }
 
+// Parses one `--box-style` colour token: empty -> nullopt (success, "keep the map's own
+// default"); `#RRGGBB`/`#RRGGBBAA` -> the straight RGBA in 0..1 (alpha 1.0 for the 6-digit
+// form); anything else is an error string naming the token.
+std::variant<std::optional<std::array<float, 4>>, std::string> parseBoxStyleColor(
+    std::string_view token) {
+    if (token.empty()) return std::optional<std::array<float, 4>>{};
+    if ((token.size() != 7 && token.size() != 9) || token[0] != '#') {
+        return "expected #RRGGBB or #RRGGBBAA, got '" + std::string(token) + "'";
+    }
+    auto const hex_byte = [&](std::size_t pos) -> std::optional<int> {
+        try {
+            std::size_t consumed = 0;
+            int const value = std::stoi(std::string(token.substr(pos, 2)), &consumed, 16);
+            if (consumed != 2) return std::nullopt;
+            return value;
+        } catch (...) {
+            return std::nullopt;
+        }
+    };
+    std::array<float, 4> rgba{0.0f, 0.0f, 0.0f, 1.0f};
+    int const channel_count = token.size() == 9 ? 4 : 3;
+    for (int i = 0; i < channel_count; ++i) {
+        std::optional<int> const byte = hex_byte(1 + static_cast<std::size_t>(i) * 2);
+        if (!byte) return "expected #RRGGBB or #RRGGBBAA, got '" + std::string(token) + "'";
+        rgba[static_cast<std::size_t>(i)] = static_cast<float>(*byte) / 255.0f;
+    }
+    return rgba;
+}
+
 std::vector<std::string_view> splitOnChar(std::string_view text, char sep) {
     std::vector<std::string_view> parts;
     std::size_t start = 0;
@@ -306,6 +335,22 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --box '" + std::string(value) + "'";
             script.box_ahead_mm = *d;
+        } else if (flag == "--box-style") {
+            std::vector<std::string_view> const tokens = splitOnChar(value, ',');
+            if (tokens.size() != 3) {
+                return std::string(
+                    "--box-style needs exactly 3 comma-separated colours (fill,grid,outline)");
+            }
+            std::array<std::optional<std::array<float, 4>>*, 3> const dests = {
+                &script.box_style.fill_color, &script.box_style.grid_color,
+                &script.box_style.outline_color};
+            for (std::size_t i = 0; i < 3; ++i) {
+                auto parsed = parseBoxStyleColor(tokens[i]);
+                if (std::holds_alternative<std::string>(parsed)) {
+                    return "--box-style: " + std::get<std::string>(parsed);
+                }
+                *dests[i] = std::get<std::optional<std::array<float, 4>>>(parsed);
+            }
         } else if (flag == "--do") {
             auto parsed = parseDoValue(value);
             if (std::holds_alternative<std::string>(parsed)) return std::get<std::string>(parsed);

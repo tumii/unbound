@@ -18,6 +18,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "src/unbound/world/structure_style.hpp"
 
 namespace unbound {
 namespace {
@@ -472,6 +473,10 @@ TEST(MapCompileParse, AppliesStructureDefaults) {
     ASSERT_EQ(spec.placements.size(), 1u);
     EXPECT_FALSE(spec.placements[0].ground_relative);
     EXPECT_TRUE(spec.placements[0].mirror);
+    EXPECT_TRUE(spec.structure_style == StructureStyle{});
+    EXPECT_FALSE(spec.placements[0].fill_color.has_value());
+    EXPECT_FALSE(spec.placements[0].grid_color.has_value());
+    EXPECT_FALSE(spec.placements[0].outline_color.has_value());
 }
 
 // --- parse: rejections -------------------------------------------------------
@@ -661,6 +666,170 @@ TEST(MapCompileParse, RejectsColourComponentOutOfRangeOrNonNumber) {
       "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1,
                     "fill_color": [0.1, "x", 0.3, 0.4] } ] })json";
     EXPECT_THROW(parseManifest(k_nonnum), std::runtime_error);
+}
+
+// --- parse: structure style -------------------------------------------------
+
+TEST(MapCompileParse, ParsesTopLevelStructureColorKeys) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_fill_color": [0.1, 0.2, 0.3, 0.4],
+      "structure_grid_color": [0.5, 0.6, 0.7, 0.8],
+      "structure_outline_color": [0.75, 0.0, 1.0, 1.0] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    EXPECT_FLOAT_EQ(spec.structure_style.fill_color.r, 0.1f);
+    EXPECT_FLOAT_EQ(spec.structure_style.fill_color.a, 0.4f);
+    EXPECT_FLOAT_EQ(spec.structure_style.grid_color.r, 0.5f);
+    EXPECT_FLOAT_EQ(spec.structure_style.grid_color.a, 0.8f);
+    EXPECT_FLOAT_EQ(spec.structure_style.outline_color.r, 0.75f);
+    EXPECT_FLOAT_EQ(spec.structure_style.outline_color.a, 1.0f);
+}
+
+TEST(MapCompileParse, ParsesPerStructureColorKeys) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [
+        { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+          "fill_color": [1, 0, 0, 1], "grid_color": [0, 1, 0, 1],
+          "outline_color": [0, 0, 1, 1] } ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.placements.size(), 1u);
+    StructurePlacement const& placement = spec.placements[0];
+    ASSERT_TRUE(placement.fill_color.has_value());
+    EXPECT_EQ(*placement.fill_color, (LayerRgba{1.0f, 0.0f, 0.0f, 1.0f}));
+    ASSERT_TRUE(placement.grid_color.has_value());
+    EXPECT_EQ(*placement.grid_color, (LayerRgba{0.0f, 1.0f, 0.0f, 1.0f}));
+    ASSERT_TRUE(placement.outline_color.has_value());
+    EXPECT_EQ(*placement.outline_color, (LayerRgba{0.0f, 0.0f, 1.0f, 1.0f}));
+}
+
+TEST(MapCompileParse, StructureWithOnlyOutlineColorLeavesOtherOptionalsAbsent) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [
+        { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+          "outline_color": [0.75, 0.0, 1.0, 1.0] } ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.placements.size(), 1u);
+    StructurePlacement const& placement = spec.placements[0];
+    EXPECT_FALSE(placement.fill_color.has_value());
+    EXPECT_FALSE(placement.grid_color.has_value());
+    ASSERT_TRUE(placement.outline_color.has_value());
+    EXPECT_EQ(*placement.outline_color, (LayerRgba{0.75f, 0.0f, 1.0f, 1.0f}));
+}
+
+TEST(MapCompileParse, RejectsStructureStyleColorArrayWrongLength) {
+    constexpr char const* k_top = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_fill_color": [0.1, 0.2, 0.3] })json";
+    try {
+        parseManifest(k_top);
+        FAIL() << "expected a rejection for a 3-element structure_fill_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("structure_fill_color"), std::string::npos)
+            << e.what();
+    }
+
+    constexpr char const* k_per = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+                        "grid_color": [0.1, 0.2, 0.3, 0.4, 0.5] } ] })json";
+    try {
+        parseManifest(k_per);
+        FAIL() << "expected a rejection for a 5-element structure grid_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("grid_color"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileParse, RejectsStructureStyleColorOutOfRangeOrNonNumberOrNonArray) {
+    constexpr char const* k_high = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_outline_color": [0.1, 0.2, 1.5, 0.4] })json";
+    try {
+        parseManifest(k_high);
+        FAIL() << "expected a rejection for a component above 1";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("structure_outline_color"), std::string::npos)
+            << e.what();
+    }
+
+    constexpr char const* k_low = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+                        "fill_color": [-0.1, 0.2, 0.3, 0.4] } ] })json";
+    try {
+        parseManifest(k_low);
+        FAIL() << "expected a rejection for a component below 0";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("fill_color"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_nonarray = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_grid_color": "purple" })json";
+    EXPECT_THROW(parseManifest(k_nonarray), std::runtime_error);
+}
+
+// Completes the rejection matrix above: a non-number component and a non-array value, each named
+// in the error message, for one top-level and one per-structure key (the prior test's non-array
+// case only exercised the top-level key and didn't check the message).
+TEST(MapCompileParse, RejectsStructureStyleNonNumberComponentOrNonArrayNamingTheKey) {
+    constexpr char const* k_top_nonnum = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_fill_color": [0.1, "x", 0.3, 0.4] })json";
+    try {
+        parseManifest(k_top_nonnum);
+        FAIL() << "expected a rejection for a non-number component";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("structure_fill_color"), std::string::npos)
+            << e.what();
+    }
+
+    constexpr char const* k_per_nonnum = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+                        "outline_color": [0.1, 0.2, "x", 0.4] } ] })json";
+    try {
+        parseManifest(k_per_nonnum);
+        FAIL() << "expected a rejection for a non-number component";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("outline_color"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_top_nonarray = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_outline_color": "purple" })json";
+    try {
+        parseManifest(k_top_nonarray);
+        FAIL() << "expected a rejection for a non-array structure_outline_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("structure_outline_color"), std::string::npos)
+            << e.what();
+    }
+
+    constexpr char const* k_per_nonarray = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+                        "fill_color": 5 } ] })json";
+    try {
+        parseManifest(k_per_nonarray);
+        FAIL() << "expected a rejection for a non-array fill_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("fill_color"), std::string::npos) << e.what();
+    }
 }
 
 // --- parse: play bounds -------------------------------------------------------
@@ -1277,6 +1446,29 @@ TEST(MapCompileMirror, PerStructureOptOutSuppressesCopy) {
     EXPECT_EQ(map.structures.size(), 1u);
 }
 
+TEST(MapCompileMirror, BakesEffectiveStructureStyleFromMapDefaultAndOverrides) {
+    ManifestSpec spec = specWithLayers(1000.0, {{0.0, 1.0}});
+    spec.mirror = MirrorMode::k_e;
+    spec.structure_style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 1.0f};
+    addStructure(&spec, makeBox(2000.0, 0.0, 0.0, 0.0), {});  // A: no override
+    StructurePlacement grid_override;
+    grid_override.grid_color = LayerRgba{0.9f, 0.9f, 0.9f, 1.0f};
+    addStructure(&spec, makeBox(3000.0, 500.0, 0.0, 0.0), grid_override);  // B: grid override
+    GameMap const map = bakeMap(spec, {makeImage(2, 2, {10, 10, 10, 10})});
+
+    ASSERT_EQ(map.structures.size(), 4u);
+    for (StructurePrimitive const& s : map.structures) {
+        EXPECT_EQ(s.style.fill_color, spec.structure_style.fill_color);
+        EXPECT_EQ(s.style.outline_color, spec.structure_style.outline_color);
+    }
+    // A and its mirror copy: full map default (no grid override).
+    EXPECT_EQ(map.structures[0].style.grid_color, spec.structure_style.grid_color);
+    EXPECT_EQ(map.structures[1].style.grid_color, spec.structure_style.grid_color);
+    // B and its mirror copy: the overridden grid colour.
+    EXPECT_EQ(map.structures[2].style.grid_color, *grid_override.grid_color);
+    EXPECT_EQ(map.structures[3].style.grid_color, *grid_override.grid_color);
+}
+
 TEST(MapCompilePlacement, GroundRelativeAddsTerrainHeight) {
     // Flat terrain at 5 m (px 0, z_zero 5000); the box z offset is added to it.
     ManifestSpec spec = specWithLayers(1000.0, {{5000.0, 1.0}});
@@ -1620,12 +1812,15 @@ TEST(MapCompileOrientation, FourQuarterTurnsComposeToIdentity) {
 
 TEST(MapCompileOrientation, StructureCentreAndYawUnderOneTurn) {
     GameMap map = minimalMapWithLayer();
-    map.structures.push_back(makeBox(1000.0, 2000.0, 500.0, 0.3));
+    StructurePrimitive box = makeBox(1000.0, 2000.0, 500.0, 0.3);
+    box.style.outline_color = LayerRgba{0.75f, 0.0f, 1.0f, 1.0f};
+    map.structures.push_back(box);
     GameMap const result = transformMapOrientation(std::move(map), false, 1);
     ASSERT_EQ(result.structures.size(), 1u);
     EXPECT_NEAR(result.structures[0].center_x_mm, -2000.0, 1e-9);
     EXPECT_NEAR(result.structures[0].center_y_mm, 1000.0, 1e-9);
     EXPECT_NEAR(result.structures[0].yaw_rad, 0.3 + k_pi / 2.0, 1e-9);
+    EXPECT_EQ(result.structures[0].style, box.style);
 }
 
 TEST(MapCompileOrientation, StructureCentreAndYawUnderFlip) {
@@ -2081,9 +2276,31 @@ TEST(MapCompileExport, SerializeOmitsDefaultStyleAndOrientationKeys) {
     ManifestSpec const spec = specWithLayers(4000.0, {{0.0, 1.0}});
     std::string const json = serializeManifest(spec);
     for (char const* key : {"fill_color", "grid_color", "height_line_color", "flip_x",
-                            "rotate_quarter_turns", "play_bounds"}) {
+                            "rotate_quarter_turns", "play_bounds", "structure_fill_color",
+                            "structure_grid_color", "structure_outline_color"}) {
         EXPECT_EQ(json.find(key), std::string::npos) << "unexpected key " << key;
     }
+}
+
+TEST(MapCompileExport, SerializeRoundTripsStructureStyle) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.structure_style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 1.0f};
+    spec.structure_style.outline_color = LayerRgba{0.75f, 0.0f, 1.0f, 1.0f};
+    StructurePlacement placement;
+    placement.outline_color = LayerRgba{1.0f, 1.0f, 0.0f, 1.0f};
+    addStructure(&spec, makeBox(1000.0, 0.0, 0.0, 0.0), placement);
+
+    std::string const json = serializeManifest(spec);
+    EXPECT_NE(json.find("structure_fill_color"), std::string::npos);
+    EXPECT_NE(json.find("structure_outline_color"), std::string::npos);
+    EXPECT_EQ(json.find("structure_grid_color"), std::string::npos);  // left at default
+
+    ManifestSpec const p = parseManifest(json);
+    EXPECT_EQ(p.structure_style, spec.structure_style);
+    ASSERT_EQ(p.placements.size(), 1u);
+    EXPECT_FALSE(p.placements[0].fill_color.has_value());
+    ASSERT_TRUE(p.placements[0].outline_color.has_value());
+    EXPECT_EQ(*p.placements[0].outline_color, *placement.outline_color);
 }
 
 TEST(MapCompileExport, SerializeRoundTripsPlayBoundsAndStyle) {
@@ -2248,6 +2465,33 @@ TEST(MapCompileExport, ExportCompileRoundTripsInsetPlayBoundsAndStyle) {
     ASSERT_TRUE(re.play_bounds.has_value());
     EXPECT_EQ(*re.play_bounds, *src.play_bounds);
     EXPECT_EQ(re.bounds_style, src.bounds_style);
+}
+
+TEST(MapCompileExport, ExportCompileRoundTripsStructureStyle) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});  // structure_style left at default
+    StructurePlacement placement;
+    placement.fill_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+    addStructure(&spec, makeBox(1000.0, 0.0, 0.0, 0.0), placement);
+    GameMap const src = bakeMap(spec, {makeImage(5, 5, std::vector<std::uint16_t>(25, 0))});
+
+    std::string const dir = tempDir() + "/exp_structure_style";
+    exportMap(src, dir, "s");
+
+    std::ifstream manifest_file(dir + "/s.json");
+    std::stringstream manifest_text;
+    manifest_text << manifest_file.rdbuf();
+    std::string const manifest = manifest_text.str();
+    EXPECT_EQ(manifest.find("structure_fill_color"), std::string::npos);
+    EXPECT_EQ(manifest.find("structure_grid_color"), std::string::npos);
+    EXPECT_EQ(manifest.find("structure_outline_color"), std::string::npos);
+    std::size_t const first = manifest.find("fill_color");
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(manifest.find("fill_color", first + 1), std::string::npos);  // exactly one
+
+    GameMap const re = compileMap(dir + "/s.json");
+    ASSERT_EQ(re.structures.size(), 1u);
+    EXPECT_EQ(re.structures[0].style, src.structures[0].style);
+    EXPECT_TRUE(re.structure_style == src.structure_style);
 }
 
 // The full disk pipeline (compileMap): a manifest naming a skybox loads that

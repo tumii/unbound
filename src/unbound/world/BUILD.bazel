@@ -14,6 +14,7 @@ cc_library(
         "region.hpp",
         "spawn_zone.hpp",
         "structure_primitive.hpp",
+        "structure_style.hpp",
         "terrain_square.hpp",
         "volume_sample.hpp",
     ],
@@ -336,6 +337,24 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-structure-style's end-to-end smoke (manifest -> bakeMap -> saveMap/loadMap ->
+# buildStructureMesh -> mergeStructureBatches): the same entry points the map_compile tool and the
+# running game use. Lives here rather than under render/ so it can depend on :map_compile_lib
+# without changing its visibility (see map_compile_lib's own comment above); render:structure_mesh
+# and render:structure_renderer are public, so no BUILD change is needed on that side either.
+cc_test(
+    name = "structure_style_smoke_test",
+    srcs = ["structure_style_smoke_test.cc"],
+    deps = [
+        ":map_compile_lib",
+        ":world",
+        "//src/unbound/render:structure_mesh",
+        "//src/unbound/render:structure_renderer",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

@@ -453,15 +453,16 @@ cc_test(
 )
 
 # Pure structure mesh builder: turns a GameMap's structure primitives into one
-# flat-shaded vertex/index buffer in the TerrainVertex layout. Standard-library
-# only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
+# flat-shaded vertex/index buffer in its own StructureVertex layout (position +
+# normal + per-face crease-edge distance), batched one run per structure.
+# Standard-library only -- no SDL, no mp-units, no I/O -- exercised entirely by
+# gtest.
 cc_library(
     name = "structure_mesh",
     srcs = ["structure_mesh.cpp"],
     hdrs = ["structure_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":terrain_mesh",
         "//src/unbound/world",
     ],
 )
@@ -826,8 +827,16 @@ cc_test(
     ],
 )
 
+# Structure vertex shader: terrain.vert plus a per-vertex crease-edge distance
+# passthrough (StructureVertex::edge_mm) for structure.frag's outline pass.
+glsl_shader(
+    name = "structure_vert",
+    spv = "shaders/structure.vert.spv",
+    visibility = ["//visibility:public"],
+)
+
 # Structure fragment shader: terrain-like height palette + key light + fog,
-# but no grid/contour lines. Reuses the terrain vertex shader.
+# a world-x/y grid and a crease-edge outline, both tunable per structure.
 glsl_shader(
     name = "structure_frag",
     spv = "shaders/structure.frag.spv",
@@ -835,7 +844,8 @@ glsl_shader(
 )
 
 # Structure draw pass: uploads the structure mesh once, owns the pipeline
-# (terrain vertex shader + structure fragment shader), records one indexed draw.
+# (structure vertex + fragment shaders), records one indexed draw per run of
+# equal style (mergeStructureBatches).
 cc_library(
     name = "structure_renderer",
     srcs = ["structure_renderer.cpp"],
@@ -844,10 +854,20 @@ cc_library(
     deps = [
         ":structure_frag",
         ":structure_mesh",
+        ":structure_vert",
         ":terrain_mesh",
-        ":terrain_vert",
         "//src/unbound/world",
         "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "structure_renderer_test",
+    srcs = ["structure_renderer_test.cc"],
+    deps = [
+        ":structure_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

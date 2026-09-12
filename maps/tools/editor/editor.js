@@ -967,6 +967,21 @@
         updateSelectedRecord(function (r) { r.edge = v; return r; });
       });
     }
+    addColorField(
+      "fill_color", record.fill_color,
+      state.model.structureFillColor || Editor.model.DEFAULT_STRUCTURE_FILL_COLOR, function (v) {
+        updateSelectedRecord(function (r) { r.fill_color = v; return r; });
+      });
+    addColorField(
+      "grid_color", record.grid_color,
+      state.model.structureGridColor || Editor.model.DEFAULT_STRUCTURE_GRID_COLOR, function (v) {
+        updateSelectedRecord(function (r) { r.grid_color = v; return r; });
+      });
+    addColorField(
+      "outline_color", record.outline_color,
+      state.model.structureOutlineColor || Editor.model.DEFAULT_STRUCTURE_OUTLINE_COLOR, function (v) {
+        updateSelectedRecord(function (r) { r.outline_color = v; return r; });
+      });
   }
 
   function renderRegionPanel(record) {
@@ -1075,6 +1090,23 @@
     addColorField("bounds color", state.model.boundsColor, Editor.model.DEFAULT_BOUNDS_COLOR, function (v) {
       commitChange(function (model) { return Object.assign({}, model, { boundsColor: v }); });
     });
+    addColorField(
+      "structure fill", state.model.structureFillColor, Editor.model.DEFAULT_STRUCTURE_FILL_COLOR,
+      function (v) {
+        commitChange(function (model) { return Object.assign({}, model, { structureFillColor: v }); });
+      });
+    addColorField(
+      "structure grid", state.model.structureGridColor, Editor.model.DEFAULT_STRUCTURE_GRID_COLOR,
+      function (v) {
+        commitChange(function (model) { return Object.assign({}, model, { structureGridColor: v }); });
+      });
+    addColorField(
+      "structure outline", state.model.structureOutlineColor,
+      Editor.model.DEFAULT_STRUCTURE_OUTLINE_COLOR, function (v) {
+        commitChange(function (model) {
+          return Object.assign({}, model, { structureOutlineColor: v });
+        });
+      });
     var boundsSpacing = state.model.boundsGridSpacingMm === null || state.model.boundsGridSpacingMm === undefined
       ? Editor.model.DEFAULT_BOUNDS_GRID_SPACING_MM
       : state.model.boundsGridSpacingMm;
@@ -1199,6 +1231,7 @@
       }],
       structures: [], regions: [], spawnZones: [], objectives: [],
       skybox: null, playBounds: null, boundsColor: null, boundsGridSpacingMm: null,
+      structureFillColor: null, structureGridColor: null, structureOutlineColor: null,
       extra: {}, otherFiles: {},
       editor: { observerMm: null, activeLayer: 0, planZoom: 8 },
     };
