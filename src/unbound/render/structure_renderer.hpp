@@ -3,21 +3,55 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <vector>
 
+#include "src/unbound/render/structure_mesh.hpp"
+#include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Structure draw pass for the 3D render path.
 //
 // Owns the structure graphics pipeline plus one vertex + one index GPU buffer
 // holding the whole buildStructureMesh(map) (structures are few -- no chunking),
-// uploaded once at construction. render() records a single indexed draw into a
-// caller-provided render pass. Shares the terrain vertex shader and the same
-// FragUniforms layout as TerrainRenderer; the fragment shader is structure.frag
-// (terrain palette/light/fog, no grid lines yet).
+// uploaded once at construction. render() records one indexed draw per run of
+// equal style (mergeStructureBatches) into a caller-provided render pass. Uses
+// its own vertex shader (structure.vert, a copy of terrain.vert plus a
+// per-vertex crease-edge distance passthrough) and structure.frag (terrain
+// palette/light/fog, a world-x/y grid and a crease-edge outline, both tunable
+// per structure).
 //
 // Render-layer code is untyped -- no mp-units cross into render3d.
 
 namespace unbound::render3d {
+
+/// \brief The structure fragment uniform block, std140-trivial (five vec4, 80 bytes): camera xyz
+///   plus the overview flag in w, height range min/max in xy, then fill, grid and outline colours
+///   as straight RGBA.
+struct StructureFragUniforms {
+    float camera_pos_mm[4];
+    float height_range_mm[4];
+    float fill_color[4];
+    float grid_color[4];
+    float outline_color[4];
+};
+static_assert(sizeof(StructureFragUniforms) == 80);
+
+/// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
+///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
+///   copied r, g, b, a in order.
+/// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
+///   against structure.frag's declaration.
+[[nodiscard]] StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
+                                                              float camera_z_mm, bool overview,
+                                                              HeightRangeMm const& range,
+                                                              StructureStyle const& style);
+
+/// \brief The draw runs a mesh's batches collapse to: consecutive batches with equal style merge,
+///   empty batches drop. Pure; what StructureRenderer records in order.
+/// \detail Returns runs in mesh order; each run's `first_index`/`index_count` spans its merged
+///   batches. An empty `batches` yields an empty vector.
+[[nodiscard]] std::vector<StructureBatch> mergeStructureBatches(
+    std::vector<StructureBatch> const& batches);
 
 class StructureRenderer {
    public:
@@ -35,10 +69,11 @@ class StructureRenderer {
     StructureRenderer(StructureRenderer&&) = delete;
     StructureRenderer& operator=(StructureRenderer&&) = delete;
 
-    /// \brief Records the structure draw into `pass`.
+    /// \brief Records the structure draw into `pass`: one indexed draw per run of equal style.
     /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
     ///   `camera_z_mm` is the camera world position for fog. `overview` selects the shadeless
-    ///   grayscale-by-height, fog-free look for the map-select camera (matches TerrainRenderer).
+    ///   grayscale-by-height, fog-free look for the map-select camera (matches TerrainRenderer);
+    ///   the grid and outline still draw in overview.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
 
@@ -47,7 +82,7 @@ class StructureRenderer {
     SDL_GPUGraphicsPipeline* m_pipeline = nullptr;
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
-    std::uint32_t m_index_count = 0;
+    std::vector<StructureBatch> m_draws;  // mergeStructureBatches(mesh.batches)
 
     // Terrain height range in mm, for the shared height palette (from the map).
     float m_min_height_mm = 0.0f;
