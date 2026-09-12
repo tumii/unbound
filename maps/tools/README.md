@@ -440,6 +440,75 @@ and their `LICENSE.txt` and replaced them with `maps/tools/gen_sky.py`'s
 small procedural skies -- see that script's docstring. Dangerous Crossing
 and rolling_hills keep their Poly Haven photos as fetched above.
 
+## map_pack.py
+
+Packs, unpacks and checks the portable map bundle format (`PLAN-map-editor-web.md`):
+a `<name>.unbmap` file is a zip of exactly one `maps/<name>_source/`
+directory's files, stored at the archive root (no directory prefix). Pure
+stdlib (`zipfile`, `json`, `struct`, `argparse`), like `ter_to_source.py`.
+
+```sh
+python3 maps/tools/map_pack.py pack   maps/testbed_source            [-o testbed.unbmap]
+python3 maps/tools/map_pack.py unpack testbed.unbmap                  [-o maps/testbed_source] [--force]
+python3 maps/tools/map_pack.py check  testbed.unbmap | maps/testbed_source
+```
+
+- `pack` writes `<dir_basename_without _source>.unbmap` to the cwd by
+  default and fails (exit 2) unless the source directory has exactly one
+  root-level `*.json` besides an optional `editor.json`.
+- `unpack` writes to `maps/<name>_source` by default (`<name>` from the
+  bundle's own manifest entry stem), refuses to overwrite an existing
+  directory unless `--force` (then files with matching names are replaced,
+  others left alone), and rejects any entry whose name is absolute or has a
+  `..` path component.
+- `check` reports every `check_bundle` finding (missing/wrong-depth/
+  wrong-dimension heightmaps and kind masks, an unsafe path, a malformed or
+  duplicated manifest, a non-positive `cell_size_mm`) for a bundle or an
+  already-unpacked source directory: exit 0 (`ok: <name> (<n> layers,
+  <w>x<h>)`) or 1 (one finding per line). It does NOT re-implement the C++
+  bake's geometric validation (layer ordering, play bounds) --
+  `map_compile`/`bazel build //maps:<name>_fpsmap` is the gate for those.
+
+`maps/tools/map_pack_test.py` (`py_test`, Linux-only like
+`ter_to_source_test`) covers `manifest_entry_name`, `read_png_header`,
+`check_bundle`, `pack_dir`/`unpack_bytes` round trips and the `main()` CLI,
+plus a smoke scenario that packs the real `maps/testbed_source` and checks
+the round trip clean.
+
+## Browser editor
+
+`maps/tools/editor/index.html` is a dependency-free, build-step-free,
+static single-page map editor: classic `<script>` files (`png.js`, `zip.js`,
+`model.js`, `brushes.js`, `geometry.js`, `views.js`, `editor.js`), opened
+directly from `file://` -- no server, no npm, no third-party code, no
+network access. It edits a `.unbmap` bundle's heightmap layers (raise/
+lower/smooth brushes, resize/rescale), structures (box/wedge/arc), regions
+(circle/wall/polygon), spawn zones, objectives, `play_bounds` and every
+per-layer/bounds colour, in a plan view plus two section views once an
+observer is placed, and saves back to a `.unbmap` the same `map_pack.py`
+round-trips.
+
+**Bundle layout**: a `.unbmap` is a zip of one map source directory's files
+at the archive root, plus an optional `editor.json`
+(`{"observer_mm": [x, y] | null, "active_layer": int, "plan_zoom": number}`)
+the editor writes to resume a session; `map_compile` ignores it.
+
+**Browser floor**: any engine with `CompressionStream`/`DecompressionStream`
+support for both `deflate` and `deflate-raw` -- Chrome/Edge >= 113, Firefox
+>= 113, Safari >= 16.4. `index.html` shows a red banner and disables Open/
+Save when the check fails at load.
+
+**Known limitation**: concave polygon regions are authorable in the editor
+(region polygon / zone polygon tools) but untested in the renderer's
+clipping code (`docs/ISSUES.md` "Polygon region clipping ... unexercised") --
+draw them, but expect the in-game result to need a look before shipping a
+map that relies on one.
+
+Kind-mask (hole) painting, skybox editing and `mirror`/`flip_x`/
+`rotate_quarter_turns` editing are out of scope for this tool: the editor
+shows those fields read-only and preserves their bytes/values verbatim on
+save.
+
 ## Status (2026-09-04, second coder run -- PLAN-classic-maps.md remaining path)
 
 The developer relaxed the coder role's `maps/<name>_source/` write guard
