@@ -346,6 +346,91 @@ TEST(CourseDeployablesTest, FiveInPlacementOrderWithIdZeroAndTheTablesValues) {
     }
 }
 
+// -- checkpointForPhase / checkpointContains: PLAN-tutorial-3d-parcours' own checkpoint contract,
+// exercised as pure data/geometry (no map, no stepWorld) --------------------------------------
+
+TEST(CheckpointForPhaseTest, HasAValueForExactlyTheEightParcoursStationsNulloptForEveryOther) {
+    std::array<Phase, 8> const with_value = {Phase::k_p_leave,  Phase::k_p_ski,  Phase::k_p_dash,
+                                             Phase::k_p_grind,  Phase::k_p_pipe, Phase::k_p_speed,
+                                             Phase::k_p_height, Phase::k_p_exit};
+    for (Phase const p : with_value) {
+        EXPECT_TRUE(checkpointForPhase(p).has_value()) << static_cast<int>(p);
+    }
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = static_cast<Phase>(i);
+        bool const expects_value =
+            std::find(with_value.begin(), with_value.end(), p) != with_value.end();
+        EXPECT_EQ(checkpointForPhase(p).has_value(), expects_value)
+            << "phase " << static_cast<int>(p);
+    }
+}
+
+TEST(CheckpointForPhaseTest, OnlyKPSpeedCarriesTheNonZeroMinSpeed) {
+    for (Phase const p : {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind,
+                          Phase::k_p_pipe, Phase::k_p_height, Phase::k_p_exit}) {
+        CourseCheckpoint const box = *checkpointForPhase(p);
+        EXPECT_DOUBLE_EQ(box.min_speed_mm_s, 0.0) << static_cast<int>(p);
+    }
+    CourseCheckpoint const speed_box = *checkpointForPhase(Phase::k_p_speed);
+    EXPECT_DOUBLE_EQ(speed_box.min_speed_mm_s, k_speed_gate_min_mm_s);
+}
+
+TEST(CheckpointContainsTest, InclusiveAtCentreEveryFaceCentreAndACorner) {
+    CourseCheckpoint box;
+    box.center = {1000.0, 2000.0, 3000.0};
+    box.half_extents = {100.0, 200.0, 300.0};
+
+    EXPECT_TRUE(checkpointContains(box, box.center));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm + box.half_extents.x_mm, box.center.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm - box.half_extents.x_mm, box.center.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm + box.half_extents.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm - box.half_extents.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + box.half_extents.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm - box.half_extents.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm + box.half_extents.x_mm, box.center.y_mm + box.half_extents.y_mm,
+              box.center.z_mm + box.half_extents.z_mm}));
+}
+
+TEST(CheckpointContainsTest, OneMillimetreOutsideEachFaceIsOutside) {
+    CourseCheckpoint box;
+    box.center = {1000.0, 2000.0, 3000.0};
+    box.half_extents = {100.0, 200.0, 300.0};
+
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm + box.half_extents.x_mm + 1.0, box.center.y_mm, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm - box.half_extents.x_mm - 1.0, box.center.y_mm, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm + box.half_extents.y_mm + 1.0, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm - box.half_extents.y_mm - 1.0, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + box.half_extents.z_mm + 1.0}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm - box.half_extents.z_mm - 1.0}));
+}
+
+TEST(CheckpointContainsTest, ZeroHalfExtentBoxContainsOnlyItsOwnCentre) {
+    CourseCheckpoint box;
+    box.center = {5000.0, -2000.0, 8000.0};
+    box.half_extents = {0.0, 0.0, 0.0};
+
+    EXPECT_TRUE(checkpointContains(box, box.center));
+    EXPECT_FALSE(
+        checkpointContains(box, {box.center.x_mm + 1.0, box.center.y_mm, box.center.z_mm}));
+    EXPECT_FALSE(
+        checkpointContains(box, {box.center.x_mm, box.center.y_mm + 1.0, box.center.z_mm}));
+    EXPECT_FALSE(
+        checkpointContains(box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + 1.0}));
+}
+
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
 // The plan's own test contract: "the sim tests build agents with testing/net_test_util.hpp's
 // factories, WorldState::deployables from courseDeployables() with ids 1..5, and step with
@@ -371,6 +456,33 @@ double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 
 PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step<LightSuit>(s, input, tutorialMap(), LightSuit{});
+}
+
+// Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
+// off the y = 0 course line, and step()'s default MovementConstraint clamps to that slice (would
+// otherwise silently pin y back to 0 every tick, exactly the 2D-course mode PLAN-tutorial-3d-
+// parcours's own stations move away from).
+PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
+    return step<LightSuit>(s, input, tutorialMap(), LightSuit{}, freeHeading());
+}
+
+// Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off
+// the y = 0 course line).
+PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                            exactLengthFromMm(std::llround(y_mm)),
+                                            exactLengthFromMm(std::llround(z_mm))};
+    state.prev_position = state.position;
+    state.energy = LightSuit::energyMax();
+    return state;
+}
+
+CoursePoint pointOf(PlayerState const& s) {
+    return {static_cast<double>(toMillimeters(s.position.x)),
+            static_cast<double>(toMillimeters(s.position.y)),
+            static_cast<double>(toMillimeters(s.position.z))};
 }
 
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
@@ -498,6 +610,47 @@ TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirs
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
         EXPECT_LE(xMm(world.agents[0]), 97000.0)
             << "walked past the first shielded block's near face at tick " << t;
+    }
+}
+
+// (e) A light suit standing at rest on the ground directly under the beacon and jetting straight
+// up enters checkpointForPhase(k_p_height) within 3 s (300 ticks) -- the ground-effect-boosted
+// straight-up peak (~18.6 m, PLAN-tutorial-3d-parcours's own Numbers table) comfortably reaches
+// the beacon's lower face (6 m up) with room to spare.
+TEST(TutorialCourseSimTest,
+     JettingStraightUpFromRestUnderTheBeaconEntersItsCheckpointWithinThreeSeconds) {
+    CourseCheckpoint const beacon = *checkpointForPhase(Phase::k_p_height);
+    double const ground_mm =
+        layerSurfaceAt(tutorialMap(), 0, beacon.center.x_mm * mm, beacon.center.y_mm * mm)
+            .height_mm.numerical_value_in(mm);
+    PlayerState state = makeEgo3d(beacon.center.x_mm, beacon.center.y_mm, ground_mm + 100.0);
+    bool entered = false;
+    for (int t = 0; t < 300 && !entered; ++t) {
+        PlayerInputState input;
+        input.jet_held = true;
+        input.thrust_z = 1;
+        state = stepEgoFreeHeading(state, input);
+        entered = checkpointContains(beacon, pointOf(state));
+    }
+    EXPECT_TRUE(entered)
+        << "jetting straight up from rest under the beacon never entered its checkpoint";
+}
+
+// (f) The same suit jumping (no jet) from the same spot never enters the beacon's checkpoint --
+// the lower face is 6 m up, well past a light suit's ~1 m jump.
+TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpoint) {
+    CourseCheckpoint const beacon = *checkpointForPhase(Phase::k_p_height);
+    double const ground_mm =
+        layerSurfaceAt(tutorialMap(), 0, beacon.center.x_mm * mm, beacon.center.y_mm * mm)
+            .height_mm.numerical_value_in(mm);
+    PlayerState state = makeEgo3d(beacon.center.x_mm, beacon.center.y_mm, ground_mm + 50.0);
+    state.grounded = true;
+    for (int t = 0; t < 300; ++t) {
+        PlayerInputState input;
+        input.jump_pressed = (t == 0);
+        state = stepEgoFreeHeading(state, input);
+        ASSERT_FALSE(checkpointContains(beacon, pointOf(state)))
+            << "a jump alone entered the beacon's checkpoint at tick " << t;
     }
 }
 
