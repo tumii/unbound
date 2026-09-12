@@ -751,6 +751,8 @@ async function loadCrosshairSelectors() {
     }
     weaponSelect.onchange = () => { populateCrosshairAddLevelSelect(); renderHudPreview(); };
   }
+  const zoomSelect = document.getElementById('crosshair-zoom');
+  if (zoomSelect) zoomSelect.onchange = () => renderHudPreview();
   populateCrosshairAddLevelSelect();
 }
 

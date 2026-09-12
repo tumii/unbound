@@ -591,18 +591,18 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 /// \brief `<name>.crosshair.cfg` -- the crosshair file a HUD layout's `type=crosshair file=<name>`
 ///   element refers to, next to the domain files in the config directory. Not a config domain:
 ///   no schema fields, no active.cfg entry.
-std::string crosshairFileName(std::string const& name);
+[[nodiscard]] std::string crosshairFileName(std::string const& name);
 
 /// \brief Every `<name>.crosshair.cfg` in `dir` with a grammar-valid `<name>`
 ///   (`isValidConfigName`), sorted, "default" always included even when the file is absent (the
 ///   same contract as discoverConfigNames); a missing `dir` yields just {"default"}.
-std::vector<std::string> discoverCrosshairNames(std::string const& dir);
+[[nodiscard]] std::vector<std::string> discoverCrosshairNames(std::string const& dir);
 
 /// \brief The text ensureConfigDir seeds `default.crosshair.cfg` with, spelled out here
 ///   independently of render::defaultCrosshairLines() (config may not depend on render; the two
 ///   are pinned equal by game_config_test): two `#` comment lines (grammar summary, one example)
 ///   followed by the four default arm lines, `\n`-terminated.
-std::string_view defaultCrosshairFileText();
+[[nodiscard]] std::string_view defaultCrosshairFileText();
 
 /// \brief One-time setup for `dir`.
 /// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
