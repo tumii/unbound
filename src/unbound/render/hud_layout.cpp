@@ -184,6 +184,7 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "circle") return HudElementType::k_circle;
     if (s == "keymap") return HudElementType::k_keymap;
     if (s == "minimap") return HudElementType::k_minimap;
+    if (s == "crosshair") return HudElementType::k_crosshair;
     return std::nullopt;
 }
 
@@ -213,6 +214,8 @@ std::string_view typeToString(HudElementType t) {
             return "keymap";
         case HudElementType::k_minimap:
             return "minimap";
+        case HudElementType::k_crosshair:
+            return "crosshair";
     }
     return "text";
 }
@@ -276,11 +279,20 @@ std::string_view keySetToString(HudKeySet s) {
     return "free";
 }
 
-// letters, digits, `_` or `-`, non-empty -- the shared `name=`/`group=` identifier rule.
+// letters, digits, `_` or `-`, non-empty -- the shared `name=`/`file=` identifier rule.
 bool isValidHudIdentifier(std::string const& s) {
     if (s.empty()) return false;
     return std::all_of(s.begin(), s.end(), [](char c) {
         return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-';
+    });
+}
+
+// letters, digits, `_`, `-` or `:`, non-empty -- `group=`'s own rule (the `:` lets it double as a
+// crosshair file's selector, e.g. `family:disc_launcher`).
+bool isValidHudGroupValue(std::string const& s) {
+    if (s.empty()) return false;
+    return std::all_of(s.begin(), s.end(), [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-' || c == ':';
     });
 }
 
@@ -346,6 +358,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_terrain = false;
     bool seen_shots = false;
     bool seen_set = false;
+    bool seen_file = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
         std::string const& key = tokens[i].key;
@@ -452,10 +465,16 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
             }
             e.name = value;
         } else if (key == "group") {
-            if (!isValidHudIdentifier(value)) {
-                return HudParseError{line_index, "group must be letters, digits, _ or -"};
+            if (!isValidHudGroupValue(value)) {
+                return HudParseError{line_index, "group must be letters, digits, _, - or :"};
             }
             e.group = value;
+        } else if (key == "file") {
+            if (!isValidHudIdentifier(value)) {
+                return HudParseError{line_index, "file must be letters, digits, _ or -"};
+            }
+            e.file = value;
+            seen_file = true;
         } else if (key == "from") {
             if (!parseTwoFloats(value, &e.from_x, &e.from_y)) {
                 return HudParseError{line_index, "from must be two comma-separated numbers"};
@@ -540,6 +559,12 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     if (e.type != HudElementType::k_keymap) {
         if (seen_set) return HudParseError{line_index, "unknown key: set"};
     }
+    if (e.type == HudElementType::k_crosshair) {
+        if (!seen_file) return HudParseError{line_index, "missing required key: file"};
+        if (seen_size) return HudParseError{line_index, "unknown key: size"};
+    } else if (seen_file) {
+        return HudParseError{line_index, "unknown key: file"};
+    }
     return e;
 }
 
@@ -558,6 +583,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (e.color != HudColor{255, 255, 255, 255}) out << " color=" << colorToString(e.color);
     if (e.bg != HudColor{0, 0, 0, 0}) out << " bg=" << colorToString(e.bg);
     if (e.fill != HudColor{0, 0, 0, 0}) out << " fill=" << colorToString(e.fill);
+    if (e.type == HudElementType::k_crosshair) out << " file=" << e.file;
     if (e.border_px != 0.0f || e.type == HudElementType::k_circle) {
         out << " border=" << formatFloat(e.border_px);
     }
@@ -611,6 +637,141 @@ HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h, 
     float const anchor_y = anchor_frac.y * viewport_h + e.offset_y;
     HudAnchorFraction const pivot_frac = anchorFraction(e.pivot);
     return HudRect{anchor_x - pivot_frac.x * w, anchor_y - pivot_frac.y * h, w, h};
+}
+
+bool isCrosshairSelector(std::string_view group) {
+    if (group == "default") return true;
+    if (group.starts_with("kind:")) {
+        return projectileKindFromToken(group.substr(5)).has_value();
+    }
+    if (group.starts_with("family:")) {
+        std::string_view const token = group.substr(7);
+        if (token.empty()) return false;
+        for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+            auto const t = static_cast<WeaponType>(i);
+            if (t != WeaponType::k_none && weaponFamilyToken(t) == token) return true;
+        }
+        return false;
+    }
+    if (group.starts_with("weapon:")) {
+        std::optional<WeaponType> const t = weaponTypeFromConfigToken(group.substr(7));
+        return t.has_value() && *t != WeaponType::k_none;
+    }
+    return false;
+}
+
+std::vector<std::string> crosshairCandidates(std::optional<WeaponType> weapon) {
+    if (!weapon.has_value() || *weapon == WeaponType::k_none) return {"default"};
+    WeaponType const w = *weapon;
+    std::vector<std::string> out;
+    out.push_back("weapon:" + std::string(weaponConfigToken(w)));
+    out.push_back("family:" + std::string(weaponFamilyToken(w)));
+    WeaponSpec const& spec = weaponSpec(w);
+    if (spec.pellets > 0) out.push_back("kind:" + std::string(projectileKindToken(spec.kind)));
+    out.push_back("default");
+    return out;
+}
+
+namespace {
+
+std::optional<std::string> crosshairRejectionReason(HudElement const& e) {
+    if (e.type != HudElementType::k_line && e.type != HudElementType::k_circle &&
+        e.type != HudElementType::k_text) {
+        return std::string("crosshair lines must be type line, circle or text");
+    }
+    if (e.anchor != HudAnchor::k_center || e.pivot != HudAnchor::k_center) {
+        return std::string("crosshair lines must use anchor=center");
+    }
+    if (e.group.empty()) return std::string("missing required key: group");
+    if (!isCrosshairSelector(e.group)) {
+        return std::string(
+            "group must be default, kind:<projectile>, family:<weapon family> or "
+            "weapon:<weapon>");
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+CrosshairSet parseCrosshairFile(std::string_view text) {
+    CrosshairSet set;
+    std::size_t line_index = 0;
+    std::size_t pos = 0;
+    while (true) {
+        std::size_t const newline = text.find('\n', pos);
+        std::string_view line =
+            newline == std::string_view::npos ? text.substr(pos) : text.substr(pos, newline - pos);
+        if (!line.empty() && line.back() == '\r') line = line.substr(0, line.size() - 1);
+        std::string_view const trimmed = ltrim(line);
+        bool const skip = trimmed.empty() || trimmed.front() == '#';
+        if (!skip) {
+            std::variant<HudElement, HudParseError> result = parseHudElement(line, line_index);
+            if (std::holds_alternative<HudParseError>(result)) {
+                set.errors.push_back(std::get<HudParseError>(std::move(result)));
+            } else {
+                HudElement e = std::get<HudElement>(std::move(result));
+                std::optional<std::string> const reject = crosshairRejectionReason(e);
+                if (reject.has_value()) {
+                    set.errors.push_back(HudParseError{line_index, *reject});
+                } else {
+                    set.elements.push_back(std::move(e));
+                }
+            }
+        }
+        ++line_index;
+        if (newline == std::string_view::npos) break;
+        pos = newline + 1;
+    }
+    return set;
+}
+
+std::string resolveCrosshairGroup(CrosshairSet const& set, std::optional<WeaponType> weapon) {
+    for (std::string const& candidate : crosshairCandidates(weapon)) {
+        bool const has_enabled =
+            std::any_of(set.elements.begin(), set.elements.end(),
+                        [&](HudElement const& e) { return e.enabled && e.group == candidate; });
+        if (has_enabled) return candidate;
+    }
+    return "";
+}
+
+std::vector<std::string> defaultCrosshairLines() {
+    constexpr float k_gap = 3.0f;
+    constexpr float k_outer = k_gap + 8.0f;
+    HudColor const crosshair_color{235, 235, 235, 220};
+
+    HudElement left;
+    left.type = HudElementType::k_line;
+    left.name = "left";
+    left.group = "default";
+    left.anchor = HudAnchor::k_center;
+    left.pivot = HudAnchor::k_center;
+    left.from_x = -k_outer;
+    left.from_y = 0.0f;
+    left.to_x = -k_gap;
+    left.to_y = 0.0f;
+    left.thickness_px = 1.5f;
+    left.color = crosshair_color;
+
+    HudElement right = left;
+    right.name = "right";
+    right.from_x = k_gap;
+    right.to_x = k_outer;
+
+    HudElement top = left;
+    top.name = "top";
+    top.from_x = 0.0f;
+    top.to_x = 0.0f;
+    top.from_y = -k_outer;
+    top.to_y = -k_gap;
+
+    HudElement bottom = top;
+    bottom.name = "bottom";
+    bottom.from_y = k_gap;
+    bottom.to_y = k_outer;
+
+    return {serializeHudElement(left), serializeHudElement(right), serializeHudElement(top),
+            serializeHudElement(bottom)};
 }
 
 std::array<std::string, 64> defaultHudLines() {
@@ -741,46 +902,16 @@ std::array<std::string, 64> defaultHudLines() {
     chat.height = 240.0f;
     lines[next++] = serializeHudElement(chat);
 
-    // Crosshair: four short arms around a center gap (today's k_crosshair_gap_px = 3,
-    // k_crosshair_arm_px = 8, k_crosshair_thickness_px = 1.5, k_crosshair_color = 235,235,235,220,
-    // render/hud_overlay_tuning.hpp), each a `line` anchored at center with `offset` staying 0,0
-    // and `from`/`to` carrying the arm's own geometry.
-    constexpr float k_gap = 3.0f;
-    constexpr float k_outer = k_gap + 8.0f;
-    HudColor const crosshair_color{235, 235, 235, 220};
-    HudElement crosshair_left;
-    crosshair_left.type = HudElementType::k_line;
-    crosshair_left.name = "crosshair_left";
-    crosshair_left.group = "crosshair";
-    crosshair_left.anchor = HudAnchor::k_center;
-    crosshair_left.pivot = HudAnchor::k_center;
-    crosshair_left.from_x = -k_outer;
-    crosshair_left.from_y = 0.0f;
-    crosshair_left.to_x = -k_gap;
-    crosshair_left.to_y = 0.0f;
-    crosshair_left.thickness_px = 1.5f;
-    crosshair_left.color = crosshair_color;
-    lines[next++] = serializeHudElement(crosshair_left);
-
-    HudElement crosshair_right = crosshair_left;
-    crosshair_right.name = "crosshair_right";
-    crosshair_right.from_x = k_gap;
-    crosshair_right.to_x = k_outer;
-    lines[next++] = serializeHudElement(crosshair_right);
-
-    HudElement crosshair_top = crosshair_left;
-    crosshair_top.name = "crosshair_top";
-    crosshair_top.from_x = 0.0f;
-    crosshair_top.to_x = 0.0f;
-    crosshair_top.from_y = -k_outer;
-    crosshair_top.to_y = -k_gap;
-    lines[next++] = serializeHudElement(crosshair_top);
-
-    HudElement crosshair_bottom = crosshair_top;
-    crosshair_bottom.name = "crosshair_bottom";
-    crosshair_bottom.from_y = k_gap;
-    crosshair_bottom.to_y = k_outer;
-    lines[next++] = serializeHudElement(crosshair_bottom);
+    // Crosshair: one `crosshair` element pointing at the shipped `configs/default.crosshair.cfg`
+    // (PLAN-hud-crosshair-file) -- the per-weapon shapes themselves now live in that file
+    // (defaultCrosshairLines()), not here.
+    HudElement crosshair;
+    crosshair.type = HudElementType::k_crosshair;
+    crosshair.name = "crosshair";
+    crosshair.anchor = HudAnchor::k_center;
+    crosshair.pivot = HudAnchor::k_center;
+    crosshair.file = "default";
+    lines[next++] = serializeHudElement(crosshair);
 
     // Below the ping/fps cluster (34 + a gap for the fps line's own height plus breathing room),
     // now that ping/fps moved to top-right and this widget starts hidden by default
