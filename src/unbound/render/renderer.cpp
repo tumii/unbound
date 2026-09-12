@@ -828,6 +828,62 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
     }
 }
 
+// The flag stand/pole's own colour (PLAN-flag): the deployable grey at full hitpoints -- only the
+// patch itself carries the team hue. Matches renderer3d_impl.cpp's own k_flag_stand_color.
+constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
+
+void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
+                    std::vector<MapObjective> const& flag_stands,
+                    std::vector<FlagState> const& flags, Slice const& slice) {
+    for (MapObjective const& stand : flag_stands) {
+        StructurePrimitive disc;
+        disc.center_x_mm = stand.x_mm;
+        disc.center_y_mm = stand.y_mm;
+        disc.center_z_mm = stand.z_mm + toMillimetersF64(k_flag_stand_thickness_mm) * 0.5;
+        disc.half_x_mm = toMillimetersF64(k_flag_stand_radius_mm);
+        disc.half_y_mm = toMillimetersF64(k_flag_stand_radius_mm);
+        disc.half_z_mm = toMillimetersF64(k_flag_stand_thickness_mm) * 0.5;
+        StructurePrimitive socket;
+        socket.center_x_mm = stand.x_mm;
+        socket.center_y_mm = stand.y_mm;
+        socket.center_z_mm = stand.z_mm + toMillimetersF64(k_flag_socket_height_mm) * 0.5;
+        socket.half_x_mm = toMillimetersF64(k_flag_socket_radius_mm);
+        socket.half_y_mm = toMillimetersF64(k_flag_socket_radius_mm);
+        socket.half_z_mm = toMillimetersF64(k_flag_socket_height_mm) * 0.5;
+        std::array<StructurePrimitive, 2> const solids{disc, socket};
+        drawStructureSlices(renderer, camera, solids, slice, k_flag_stand_color,
+                            k_structure_slice_outline);
+    }
+    for (FlagState const& flag : flags) {
+        FlagPose const pose =
+            flagPoseAt(unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
+                                             static_cast<double>(toMillimeters(flag.position.y)),
+                                             static_cast<double>(toMillimeters(flag.position.z))});
+        StructurePrimitive pole;
+        pole.center_x_mm = pose.pole_bottom.x;
+        pole.center_y_mm = pose.pole_bottom.y;
+        pole.center_z_mm = (pose.pole_bottom.z + pose.pole_top.z) * 0.5;
+        pole.half_x_mm = toMillimetersF64(k_flag_pole_radius_mm);
+        pole.half_y_mm = toMillimetersF64(k_flag_pole_radius_mm);
+        pole.half_z_mm = toMillimetersF64(k_flag_pole_height_mm) * 0.5;
+        std::array<StructurePrimitive, 1> const pole_solid{pole};
+        drawStructureSlices(renderer, camera, pole_solid, slice, k_flag_stand_color,
+                            k_structure_slice_outline);
+
+        StructurePrimitive patch;
+        patch.center_x_mm = pose.patch_center.x;
+        patch.center_y_mm = pose.patch_center.y;
+        patch.center_z_mm = pose.patch_center.z;
+        patch.half_x_mm = toMillimetersF64(k_flag_patch_mm) * 0.5;
+        patch.half_y_mm = toMillimetersF64(k_flag_patch_half_thickness_mm);
+        patch.half_z_mm = toMillimetersF64(k_flag_patch_mm) * 0.5;
+        SDL_FColor const patch_color = teamColor(flag.team_id).value_or(k_spawn_zone_unbound_color);
+        std::array<StructurePrimitive, 1> const patch_solid{patch};
+        drawStructureSlices(renderer, camera, patch_solid, slice, patch_color,
+                            k_structure_slice_outline);
+    }
+}
+
 // A course marker's own alpha (out of 255) for the outline, matching the fill's own alpha scale
 // (40/255) in the doc comment's own ratio -- the outline reads at the marker colour's own alpha.
 constexpr float k_course_marker_fill_alpha = 40.0f / 255.0f;
