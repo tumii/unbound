@@ -1,0 +1,554 @@
+/* Editor.model: bundle <-> in-memory model, the manifest grammar
+ * (map_compile_lib.cpp's parseManifest/serializeManifest), world<->grid
+ * mapping and validation (PLAN-map-editor-web.md). Pure data/logic --
+ * png.js/zip.js do the byte-level I/O this file calls into; views.js and
+ * editor.js are the only DOM code. Classic script: attaches Editor.model.
+ */
+(function () {
+  "use strict";
+
+  var DEFAULT_FILL_COLOR = [0, 0, 0, 0];
+  var DEFAULT_GRID_COLOR = [0.5, 0.5, 0.6, 0.2];
+  var DEFAULT_HEIGHT_LINE_COLOR = [0.3, 0.3, 0.3, 0.3];
+  var DEFAULT_BOUNDS_COLOR = [1, 0.85, 0, 1];
+  var DEFAULT_BOUNDS_GRID_SPACING_MM = 1000;
+
+  var TOP_LEVEL_KEYS = [
+    "name", "cell_size_mm", "mirror", "layers", "structures", "regions",
+    "spawn_zones", "objectives", "skybox", "flip_x", "rotate_quarter_turns", "play_bounds",
+  ];
+
+  /** \brief The bundle's manifest entry name, map_pack.py's manifest_entry_name rule: the one
+   *   root-level '*.json' whose name is not 'editor.json'.
+   *  \pre exactly one such entry; else throws Error. */
+  function manifestEntryName(names) {
+    var candidates = names.filter(function (n) {
+      return n.indexOf("/") === -1 && n.slice(-5) === ".json" && n !== "editor.json";
+    });
+    if (candidates.length !== 1) {
+      throw new Error(
+        "bundle must contain exactly one manifest *.json at its root, found " + candidates.length);
+    }
+    return candidates[0];
+  }
+
+  /** \brief World mm of grid column `c` of a `width`-wide, `cellMm`-pitched layer; the fencepost
+   *   extent, world x = 0 at the horizontal centre. Pure. */
+  function worldXOfColumn(c, width, cellMm) {
+    return -((width - 1) * cellMm) / 2 + c * cellMm;
+  }
+
+  /** \brief World mm of PNG row `r` of a `height`-tall layer; row 0 is the map's north (+y) edge.
+   *   Pure. */
+  function worldYOfRow(r, height, cellMm) {
+    return ((height - 1) * cellMm) / 2 - r * cellMm;
+  }
+
+  /** \brief Inverse of worldXOfColumn; a fractional column (not rounded). Pure. */
+  function columnOfWorldX(xMm, width, cellMm) {
+    return (xMm + ((width - 1) * cellMm) / 2) / cellMm;
+  }
+
+  /** \brief Inverse of worldYOfRow; a fractional row (not rounded). Pure. */
+  function rowOfWorldY(yMm, height, cellMm) {
+    return (((height - 1) * cellMm) / 2 - yMm) / cellMm;
+  }
+
+  /** \brief Height (mm) of one decoded 16-bit sample value, map_compile_lib.cpp's affine rule. */
+  function heightMmOfSample(layer, px) {
+    return layer.zZeroMm + px * layer.zStepMm;
+  }
+
+  /** \brief Bilinear terrain height (mm) of a layer at world (x, y); clamps
+   *  outside the extent. Pure. */
+  function heightMmAt(layer, cellMm, xMm, yMm) {
+    var fc = columnOfWorldX(xMm, layer.width, cellMm);
+    var fr = rowOfWorldY(yMm, layer.height, cellMm);
+    var c0 = Math.min(Math.max(Math.floor(fc), 0), layer.width - 1);
+    var r0 = Math.min(Math.max(Math.floor(fr), 0), layer.height - 1);
+    var c1 = Math.min(c0 + 1, layer.width - 1);
+    var r1 = Math.min(r0 + 1, layer.height - 1);
+    var tx = Math.min(Math.max(fc - c0, 0), 1);
+    var ty = Math.min(Math.max(fr - r0, 0), 1);
+    var s00 = layer.samples[r0 * layer.width + c0];
+    var s10 = layer.samples[r0 * layer.width + c1];
+    var s01 = layer.samples[r1 * layer.width + c0];
+    var s11 = layer.samples[r1 * layer.width + c1];
+    var top = s00 + (s10 - s00) * tx;
+    var bottom = s01 + (s11 - s01) * tx;
+    return heightMmOfSample(layer, top + (bottom - top) * ty);
+  }
+
+  /** \brief A plan shape's footprint fields alone, manifest key names, from a parsed manifest
+   *   object (parsePlanShape's grammar). Pure. */
+  function planShapeFromManifest(s) {
+    var out = { shape: s.shape };
+    if (s.shape === "circle") {
+      out.center_mm = s.center_mm.slice();
+      out.radius_mm = s.radius_mm;
+    } else if (s.shape === "wall") {
+      out.from_mm = s.from_mm.slice();
+      out.to_mm = s.to_mm.slice();
+      out.half_width_mm = s.half_width_mm;
+    } else if (s.shape === "polygon") {
+      out.points_mm = s.points_mm.map(function (p) { return p.slice(); });
+    }
+    return out;
+  }
+
+  function planShapeToManifest(shape) {
+    return planShapeFromManifest(shape);
+  }
+
+  /** \brief A region record (manifest keys, every field present with defaults filled in) from a
+   *   parsed manifest region object. Pure. */
+  function regionRecordFromManifest(r) {
+    var out = planShapeFromManifest(r);
+    out.sign = r.sign;
+    out.extent = r.extent;
+    out.base_layer = r.base_layer;
+    out.z_min_mm = r.z_min_mm || 0;
+    out.z_max_mm = r.z_max_mm || 0;
+    out.mirror = r.mirror === undefined ? true : !!r.mirror;
+    return out;
+  }
+
+  /** \brief The inverse of regionRecordFromManifest: manifest keys with defaults omitted, exactly
+   *   as serializeManifest's regionToJson. Pure. */
+  function regionRecordToManifest(r) {
+    var out = planShapeToManifest(r);
+    out.sign = r.sign;
+    out.extent = r.extent;
+    out.base_layer = r.base_layer;
+    if (r.extent !== "layer_gap") {
+      out.z_min_mm = r.z_min_mm;
+      out.z_max_mm = r.z_max_mm;
+    }
+    if (r.mirror === false) out.mirror = false;
+    return out;
+  }
+
+  /** \brief A spawn-zone record (manifest keys, defaults filled in) from a parsed manifest
+   *   spawn_zone object. Pure. */
+  function zoneRecordFromManifest(z) {
+    var out = planShapeFromManifest(z);
+    out.team = z.team || 0;
+    out.mirror = !!z.mirror;
+    return out;
+  }
+
+  /** \brief The inverse of zoneRecordFromManifest: manifest keys with defaults omitted (mirror
+   *   defaults to false, so it is emitted only when true). Pure. */
+  function zoneRecordToManifest(z) {
+    var out = planShapeToManifest(z);
+    out.team = z.team || 0;
+    if (z.mirror) out.mirror = true;
+    return out;
+  }
+
+  /** \brief An objective record (manifest keys) from a parsed manifest objective object. Pure. */
+  function objectiveRecordFromManifest(o) {
+    return { kind: o.kind, team: o.team || 0, position_mm: o.position_mm.slice() };
+  }
+
+  function objectiveRecordToManifest(o) {
+    return { kind: o.kind, team: o.team || 0, position_mm: o.position_mm.slice() };
+  }
+
+  /** \brief A structure record (manifest keys, defaults filled in) from a parsed manifest
+   *   structure object. Pure. */
+  function structureRecordFromManifest(s) {
+    var out = {
+      kind: s.kind,
+      center_mm: s.center_mm.slice(),
+      yaw_deg: s.yaw_deg || 0,
+      ground_relative: !!s.ground_relative,
+      mirror: s.mirror === undefined ? true : !!s.mirror,
+    };
+    if (s.kind === "box" || s.kind === "wedge") {
+      out.half_mm = s.half_mm.slice();
+    } else if (s.kind === "arc") {
+      out.radius_mm = s.radius_mm;
+      out.length_mm = s.length_mm;
+      out.sweep_deg = s.sweep_deg;
+      out.sweep_start_deg = s.sweep_start_deg || 0;
+      out.concave = s.concave === undefined ? true : !!s.concave;
+      out.thickness_mm = s.thickness_mm === undefined ? 300 : s.thickness_mm;
+      out.edge = s.edge || "straight";
+    }
+    return out;
+  }
+
+  /** \brief The inverse of structureRecordFromManifest: manifest keys with defaults omitted,
+   *   exactly as serializeManifest's structureToJson. Pure. */
+  function structureRecordToManifest(s) {
+    var out = { kind: s.kind, center_mm: s.center_mm.slice() };
+    if (s.yaw_deg) out.yaw_deg = s.yaw_deg;
+    if (s.kind === "box" || s.kind === "wedge") {
+      out.half_mm = s.half_mm.slice();
+    } else if (s.kind === "arc") {
+      out.radius_mm = s.radius_mm;
+      out.length_mm = s.length_mm;
+      out.sweep_deg = s.sweep_deg;
+      if (s.sweep_start_deg) out.sweep_start_deg = s.sweep_start_deg;
+      if (s.concave === false) out.concave = false;
+      if (s.thickness_mm !== undefined && s.thickness_mm !== 300) out.thickness_mm = s.thickness_mm;
+      if (s.edge && s.edge !== "straight") out.edge = s.edge;
+    }
+    if (s.ground_relative) out.ground_relative = true;
+    if (s.mirror === false) out.mirror = false;
+    return out;
+  }
+
+  function colorEquals(a, b) {
+    if (!a || !b) return a === b;
+    for (var i = 0; i < 4; i += 1) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function addColorIfSet(out, key, color, def) {
+    if (color && !colorEquals(color, def)) out[key] = color.slice();
+  }
+
+  function layerRecordToManifest(layer) {
+    var out = { heightmap: layer.heightmapName };
+    if (layer.kindMaskName) out.kind_mask = layer.kindMaskName;
+    out.z_zero_mm = Math.round(layer.zZeroMm);
+    out.z_step_mm = Math.round(layer.zStepMm);
+    addColorIfSet(out, "fill_color", layer.fillColor, DEFAULT_FILL_COLOR);
+    addColorIfSet(out, "grid_color", layer.gridColor, DEFAULT_GRID_COLOR);
+    addColorIfSet(out, "height_line_color", layer.heightLineColor, DEFAULT_HEIGHT_LINE_COLOR);
+    return out;
+  }
+
+  function playBoundsToManifestJson(model) {
+    var hasBounds = !!model.playBounds;
+    var colorSet = !!model.boundsColor && !colorEquals(model.boundsColor, DEFAULT_BOUNDS_COLOR);
+    var spacingSet = model.boundsGridSpacingMm !== null && model.boundsGridSpacingMm !== undefined &&
+      model.boundsGridSpacingMm !== DEFAULT_BOUNDS_GRID_SPACING_MM;
+    if (!hasBounds && !colorSet && !spacingSet) return null;
+    var out = {};
+    if (hasBounds) {
+      out.x_mm = model.playBounds.xMm.slice();
+      out.y_mm = model.playBounds.yMm.slice();
+    }
+    if (colorSet) out.color = model.boundsColor.slice();
+    if (spacingSet) out.grid_spacing_mm = model.boundsGridSpacingMm;
+    return out;
+  }
+
+  /** \brief Build the model from bundle entries: finds the manifest
+   *  (map_pack.py's manifest_entry_name rule), decodes every referenced PNG,
+   *  keeps unknown top-level keys in `extra`, every non-decoded entry in
+   *  `otherFiles`, and `editor.json` when present (defaults otherwise).
+   *  \pre one manifest; every referenced PNG present with matching dimensions;
+   *  else rejects Error with the same wording as check_bundle's findings. */
+  async function fromBundle(entries) {
+    var names = Object.keys(entries);
+    var manifestName = manifestEntryName(names);
+    var manifest = JSON.parse(new TextDecoder("utf-8").decode(entries[manifestName]));
+
+    var model = {
+      name: manifest.name || "",
+      manifestFileName: manifestName,
+      cellSizeMm: manifest.cell_size_mm,
+      mirror: manifest.mirror || "none",
+      flipX: !!manifest.flip_x,
+      rotateQuarterTurns: manifest.rotate_quarter_turns || 0,
+      layers: [],
+      structures: (manifest.structures || []).map(structureRecordFromManifest),
+      regions: (manifest.regions || []).map(regionRecordFromManifest),
+      spawnZones: (manifest.spawn_zones || []).map(zoneRecordFromManifest),
+      objectives: (manifest.objectives || []).map(objectiveRecordFromManifest),
+      skybox: manifest.skybox || null,
+      playBounds: null,
+      boundsColor: null,
+      boundsGridSpacingMm: null,
+      extra: {},
+      otherFiles: {},
+      editor: { observerMm: null, activeLayer: 0, planZoom: 1 },
+    };
+
+    Object.keys(manifest).forEach(function (key) {
+      if (TOP_LEVEL_KEYS.indexOf(key) === -1) model.extra[key] = manifest[key];
+    });
+
+    if (manifest.play_bounds) {
+      var pb = manifest.play_bounds;
+      if (pb.x_mm && pb.y_mm) model.playBounds = { xMm: pb.x_mm.slice(), yMm: pb.y_mm.slice() };
+      if (pb.color) model.boundsColor = pb.color.slice();
+      if (pb.grid_spacing_mm !== undefined) model.boundsGridSpacingMm = pb.grid_spacing_mm;
+    }
+
+    var decoded = {};
+    decoded[manifestName] = true;
+
+    var layer0Dims = null;
+    var layersJson = manifest.layers || [];
+    for (var i = 0; i < layersJson.length; i += 1) {
+      var lj = layersJson[i];
+      var heightmapBytes = entries[lj.heightmap];
+      if (!heightmapBytes) {
+        throw new Error("layer " + i + " heightmap '" + lj.heightmap + "': missing from bundle");
+      }
+      var decodedHeightmap = await Editor.png.decodeGray(heightmapBytes);
+      if (decodedHeightmap.bitDepth !== 16) {
+        throw new Error(
+          "layer " + i + " heightmap '" + lj.heightmap + "': bit depth " +
+          decodedHeightmap.bitDepth + ", expected 16");
+      }
+      if (layer0Dims === null) {
+        layer0Dims = [decodedHeightmap.width, decodedHeightmap.height];
+      } else if (decodedHeightmap.width !== layer0Dims[0] || decodedHeightmap.height !== layer0Dims[1]) {
+        throw new Error(
+          "layer " + i + " heightmap '" + lj.heightmap + "': dimensions " +
+          decodedHeightmap.width + "x" + decodedHeightmap.height + " differ from layer 0's " +
+          layer0Dims[0] + "x" + layer0Dims[1]);
+      }
+      decoded[lj.heightmap] = true;
+
+      var kindMask = null;
+      if (lj.kind_mask) {
+        var kindMaskBytes = entries[lj.kind_mask];
+        if (!kindMaskBytes) {
+          throw new Error("layer " + i + " kind_mask '" + lj.kind_mask + "': missing from bundle");
+        }
+        var decodedMask = await Editor.png.decodeGray(kindMaskBytes);
+        if (decodedMask.bitDepth !== 8) {
+          throw new Error(
+            "layer " + i + " kind_mask '" + lj.kind_mask + "': bit depth " +
+            decodedMask.bitDepth + ", expected 8");
+        }
+        kindMask = decodedMask.samples;
+        decoded[lj.kind_mask] = true;
+      }
+
+      model.layers.push({
+        heightmapName: lj.heightmap,
+        kindMaskName: lj.kind_mask || null,
+        width: decodedHeightmap.width,
+        height: decodedHeightmap.height,
+        samples: decodedHeightmap.samples,
+        kindMask: kindMask,
+        zZeroMm: lj.z_zero_mm,
+        zStepMm: lj.z_step_mm,
+        fillColor: lj.fill_color ? lj.fill_color.slice() : null,
+        gridColor: lj.grid_color ? lj.grid_color.slice() : null,
+        heightLineColor: lj.height_line_color ? lj.height_line_color.slice() : null,
+      });
+    }
+
+    if (manifest.skybox && manifest.skybox.equirect) decoded[manifest.skybox.equirect] = true;
+    decoded["editor.json"] = true;
+
+    names.forEach(function (name) {
+      if (!decoded[name]) model.otherFiles[name] = entries[name];
+    });
+
+    if (entries["editor.json"]) {
+      try {
+        var editorJson = JSON.parse(new TextDecoder("utf-8").decode(entries["editor.json"]));
+        model.editor.observerMm = editorJson.observer_mm || null;
+        model.editor.activeLayer = editorJson.active_layer || 0;
+        model.editor.planZoom = editorJson.plan_zoom || 1;
+      } catch (parseError) {
+        model.editor = { observerMm: null, activeLayer: 0, planZoom: 1 };
+      }
+    }
+
+    return model;
+  }
+
+  /** \brief The manifest JSON object for the model, keys and default-omission
+   *  exactly as serializeManifest (map_compile_lib.cpp). Pure. */
+  function toManifest(model) {
+    var out = {};
+    if (model.name) out.name = model.name;
+    out.cell_size_mm = Math.round(model.cellSizeMm);
+    if (model.mirror && model.mirror !== "none") out.mirror = model.mirror;
+    out.layers = model.layers.map(layerRecordToManifest);
+    if (model.structures.length) out.structures = model.structures.map(structureRecordToManifest);
+    if (model.regions.length) out.regions = model.regions.map(regionRecordToManifest);
+    if (model.spawnZones.length) out.spawn_zones = model.spawnZones.map(zoneRecordToManifest);
+    if (model.objectives.length) out.objectives = model.objectives.map(objectiveRecordToManifest);
+    if (model.skybox) out.skybox = model.skybox;
+    if (model.flipX) out.flip_x = true;
+    if (model.rotateQuarterTurns) out.rotate_quarter_turns = model.rotateQuarterTurns;
+    var playBounds = playBoundsToManifestJson(model);
+    if (playBounds) out.play_bounds = playBounds;
+    Object.keys(model.extra || {}).forEach(function (key) { out[key] = model.extra[key]; });
+    return out;
+  }
+
+  /** \brief Encode the model back to bundle entries: every layer PNG (16-bit gray, kind masks
+   *   8-bit gray), the manifest (toManifest, 2-space indent, trailing newline), editor.json, and
+   *   otherFiles verbatim. */
+  async function toBundle(model) {
+    var manifest = toManifest(model);
+    var manifestName = model.manifestFileName || (model.name ? model.name + ".json" : "map.json");
+    var out = {};
+
+    for (var i = 0; i < model.layers.length; i += 1) {
+      var layer = model.layers[i];
+      out[layer.heightmapName] = await Editor.png.encodeGray(layer.width, layer.height, 16, layer.samples);
+      if (layer.kindMaskName && layer.kindMask) {
+        out[layer.kindMaskName] = await Editor.png.encodeGray(layer.width, layer.height, 8, layer.kindMask);
+      }
+    }
+
+    Object.keys(model.otherFiles).forEach(function (name) { out[name] = model.otherFiles[name]; });
+
+    out[manifestName] = new TextEncoder().encode(JSON.stringify(manifest, null, 2) + "\n");
+    out["editor.json"] = new TextEncoder().encode(JSON.stringify({
+      observer_mm: model.editor.observerMm,
+      active_layer: model.editor.activeLayer,
+      plan_zoom: model.editor.planZoom,
+    }, null, 2) + "\n");
+
+    return out;
+  }
+
+  function planShapeAnchor(shape) {
+    if (shape.shape === "circle") return [shape.center_mm[0], shape.center_mm[1]];
+    if (shape.shape === "wall") {
+      return [(shape.from_mm[0] + shape.to_mm[0]) / 2, (shape.from_mm[1] + shape.to_mm[1]) / 2];
+    }
+    var sumX = 0;
+    var sumY = 0;
+    shape.points_mm.forEach(function (p) { sumX += p[0]; sumY += p[1]; });
+    var n = shape.points_mm.length || 1;
+    return [sumX / n, sumY / n];
+  }
+
+  /** \brief Findings (strings, empty = ok) per the Validation list in Design. Pure. */
+  function validate(model) {
+    var findings = [];
+
+    if (!Number.isInteger(model.cellSizeMm) || model.cellSizeMm <= 0) {
+      findings.push("cell_size_mm must be a positive integer");
+    }
+
+    var width = model.layers.length ? model.layers[0].width : 0;
+    var height = model.layers.length ? model.layers[0].height : 0;
+    model.layers.forEach(function (layer, i) {
+      if (layer.width !== width || layer.height !== height) {
+        findings.push(
+          "layer " + i + " dimensions " + layer.width + "x" + layer.height +
+          " differ from layer 0's " + width + "x" + height);
+      }
+    });
+
+    for (var li = 1; li < model.layers.length; li += 1) {
+      var below = model.layers[li - 1];
+      var above = model.layers[li];
+      if (below.width !== above.width || below.height !== above.height) continue;
+      for (var cell = 0; cell < above.samples.length; cell += 1) {
+        var belowMm = below.zZeroMm + below.samples[cell] * below.zStepMm;
+        var aboveMm = above.zZeroMm + above.samples[cell] * above.zStepMm;
+        if (aboveMm < belowMm) {
+          var x = cell % above.width;
+          var y = Math.floor(cell / above.width);
+          findings.push(
+            "layer " + li + " dips below layer " + (li - 1) + " at cell (" + x + ", " + y + ")");
+          break;
+        }
+      }
+    }
+
+    function checkShape(shape, where) {
+      if (shape.shape === "polygon" && (!shape.points_mm || shape.points_mm.length < 3)) {
+        findings.push(where + ": polygon must have at least 3 points");
+      }
+      if (shape.shape === "circle" && !(shape.radius_mm > 0)) {
+        findings.push(where + ": radius_mm must be > 0");
+      }
+      if (shape.shape === "wall" && !(shape.half_width_mm > 0)) {
+        findings.push(where + ": half_width_mm must be > 0");
+      }
+    }
+
+    model.regions.forEach(function (r, i) {
+      checkShape(r, "region " + i);
+      if (r.extent !== "layer_gap" && !(r.z_min_mm < r.z_max_mm)) {
+        findings.push("region " + i + ": z_min_mm must be < z_max_mm");
+      }
+    });
+
+    model.spawnZones.forEach(function (z, i) {
+      checkShape(z, "spawn_zone " + i);
+      if (z.team < 0 || z.team > 4) findings.push("spawn_zone " + i + ": team must be in [0, 4]");
+    });
+
+    model.objectives.forEach(function (o, i) {
+      if (o.team < 0 || o.team > 4) findings.push("objective " + i + ": team must be in [0, 4]");
+    });
+
+    model.structures.forEach(function (s, i) {
+      var where = "structure " + i;
+      if (s.kind === "box" || s.kind === "wedge") {
+        s.half_mm.forEach(function (h) {
+          if (!(h > 0)) findings.push(where + ": half_mm must be > 0");
+        });
+      } else if (s.kind === "arc") {
+        if (!(s.radius_mm > 0)) findings.push(where + ": radius_mm must be > 0");
+        if (!(s.length_mm > 0)) findings.push(where + ": length_mm must be > 0");
+        if (!(s.thickness_mm > 0)) findings.push(where + ": thickness_mm must be > 0");
+      }
+    });
+
+    if (model.playBounds) {
+      var b = model.playBounds;
+      if (!(b.xMm[0] < b.xMm[1]) || !(b.yMm[0] < b.yMm[1])) {
+        findings.push("play_bounds: min must be < max on both axes");
+      }
+      var halfWidthMm = ((width - 1) * model.cellSizeMm) / 2;
+      var halfHeightMm = ((height - 1) * model.cellSizeMm) / 2;
+      if (b.xMm[0] < -halfWidthMm || b.xMm[1] > halfWidthMm ||
+          b.yMm[0] < -halfHeightMm || b.yMm[1] > halfHeightMm) {
+        findings.push("play_bounds lies outside the map extent");
+      }
+      model.spawnZones.forEach(function (z, i) {
+        var anchor = planShapeAnchor(z);
+        if (anchor[0] < b.xMm[0] || anchor[0] > b.xMm[1] || anchor[1] < b.yMm[0] || anchor[1] > b.yMm[1]) {
+          findings.push("spawn_zone " + i + " anchor outside play_bounds");
+        }
+      });
+      model.objectives.forEach(function (o, i) {
+        var x = o.position_mm[0];
+        var y = o.position_mm[1];
+        if (x < b.xMm[0] || x > b.xMm[1] || y < b.yMm[0] || y > b.yMm[1]) {
+          findings.push("objective " + i + " outside play_bounds");
+        }
+      });
+    }
+
+    return findings;
+  }
+
+  window.Editor = window.Editor || {};
+  window.Editor.model = {
+    fromBundle: fromBundle,
+    toManifest: toManifest,
+    toBundle: toBundle,
+    validate: validate,
+    worldXOfColumn: worldXOfColumn,
+    worldYOfRow: worldYOfRow,
+    columnOfWorldX: columnOfWorldX,
+    rowOfWorldY: rowOfWorldY,
+    heightMmAt: heightMmAt,
+    heightMmOfSample: heightMmOfSample,
+    planShapeFromManifest: planShapeFromManifest,
+    planShapeAnchor: planShapeAnchor,
+    structureRecordFromManifest: structureRecordFromManifest,
+    regionRecordFromManifest: regionRecordFromManifest,
+    zoneRecordFromManifest: zoneRecordFromManifest,
+    objectiveRecordFromManifest: objectiveRecordFromManifest,
+    DEFAULT_FILL_COLOR: DEFAULT_FILL_COLOR,
+    DEFAULT_GRID_COLOR: DEFAULT_GRID_COLOR,
+    DEFAULT_HEIGHT_LINE_COLOR: DEFAULT_HEIGHT_LINE_COLOR,
+    DEFAULT_BOUNDS_COLOR: DEFAULT_BOUNDS_COLOR,
+    DEFAULT_BOUNDS_GRID_SPACING_MM: DEFAULT_BOUNDS_GRID_SPACING_MM,
+  };
+})();
