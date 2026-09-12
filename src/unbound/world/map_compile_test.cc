@@ -779,6 +779,59 @@ TEST(MapCompileParse, RejectsStructureStyleColorOutOfRangeOrNonNumberOrNonArray)
     EXPECT_THROW(parseManifest(k_nonarray), std::runtime_error);
 }
 
+// Completes the rejection matrix above: a non-number component and a non-array value, each named
+// in the error message, for one top-level and one per-structure key (the prior test's non-array
+// case only exercised the top-level key and didn't check the message).
+TEST(MapCompileParse, RejectsStructureStyleNonNumberComponentOrNonArrayNamingTheKey) {
+    constexpr char const* k_top_nonnum = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_fill_color": [0.1, "x", 0.3, 0.4] })json";
+    try {
+        parseManifest(k_top_nonnum);
+        FAIL() << "expected a rejection for a non-number component";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("structure_fill_color"), std::string::npos)
+            << e.what();
+    }
+
+    constexpr char const* k_per_nonnum = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+                        "outline_color": [0.1, 0.2, "x", 0.4] } ] })json";
+    try {
+        parseManifest(k_per_nonnum);
+        FAIL() << "expected a rejection for a non-number component";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("outline_color"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_top_nonarray = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structure_outline_color": "purple" })json";
+    try {
+        parseManifest(k_top_nonarray);
+        FAIL() << "expected a rejection for a non-array structure_outline_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("structure_outline_color"), std::string::npos)
+            << e.what();
+    }
+
+    constexpr char const* k_per_nonarray = R"json(
+    { "cell_size_mm": 1000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "structures": [ { "kind": "box", "center_mm": [0, 0, 0], "half_mm": [1, 1, 1],
+                        "fill_color": 5 } ] })json";
+    try {
+        parseManifest(k_per_nonarray);
+        FAIL() << "expected a rejection for a non-array fill_color";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("fill_color"), std::string::npos) << e.what();
+    }
+}
+
 // --- parse: play bounds -------------------------------------------------------
 
 TEST(MapCompileParse, PlayBoundsAbsentByDefault) {
