@@ -80,6 +80,8 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.projectiles = input.projectiles;
     scene.explosions = input.explosions;
     scene.deployables = input.deployables;
+    scene.flags = input.flags;
+    scene.flag_stands = input.flag_stands;
     scene.mouse_x = input.mouse_x;
     scene.mouse_y = input.mouse_y;
     return scene;

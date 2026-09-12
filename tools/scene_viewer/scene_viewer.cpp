@@ -30,6 +30,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
@@ -91,6 +92,16 @@ constexpr double k_scripted_ping_ms = 25.0;
     std::string const path =
         unbound::platform::resolveRuntimePath("maps/" + script.map_name + ".fpsmap");
     return unbound::loadMap(path);
+}
+
+// The map's own flag-stand objectives (PLAN-flag), mirroring app/main.cpp's own
+// flagStandObjectives -- static map data, resolved once at load.
+[[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
+    std::vector<unbound::MapObjective> stands;
+    for (unbound::MapObjective const& objective : map.objectives) {
+        if (objective.kind == unbound::ObjectiveKind::k_flag_stand) stands.push_back(objective);
+    }
+    return stands;
 }
 
 // The config directory both the numeric `--loadout` load and every menu's own file listing
@@ -427,6 +438,49 @@ int main(int argc, char** argv) {
         scene_deployables.push_back(mine);
     }
 
+    // --flags (PLAN-flag): a team-2 home flag on the ground 4m ahead and 2.5m to the right of the
+    // spawn (off the agent's own forward axis, so a chase camera doesn't draw the agent's own body
+    // directly in front of it -- the same ground-z rule --deployables uses above, a flag's own
+    // position IS its pole base, so no half-extent offset is added), on a matching synthetic
+    // k_flag_stand objective (so the disc/socket draw even on the flat scene, which has no real
+    // map objectives of its own), plus the agent (forced onto team 1) carrying a second team-2
+    // flag -- two flags of one team is fine for a picture. The map's own flag stands (if any) draw
+    // in addition. `initial_state`'s default view_yaw/pitch (0, 0) put its forward along world +x
+    // and its right along world -y (aimDirFromViewAngles/aimBasis's own convention).
+    std::vector<unbound::FlagState> scene_flags;
+    std::vector<unbound::MapObjective> scene_flag_stands = flagStandObjectives(map);
+    if (script.flags) {
+        world.agents[0].team_id = 1;
+        world.agents[0].arm_item = unbound::ArmItem::k_flag;
+        world.agents[0].stowed_arm_item = unbound::ArmItem::k_grenade;
+        world.agents[0].grenades_ready = 1;
+
+        unbound::Vec3Point<unbound::ExactLength> const stand_point{
+            initial_state.position.x + unbound::exactLengthFromMm(4000),
+            initial_state.position.y - unbound::exactLengthFromMm(2500), initial_state.position.z};
+        unbound::FlagState home_flag;
+        home_flag.team_id = 2;
+        home_flag.phase = unbound::FlagPhase::k_home;
+        home_flag.stand = stand_point;
+        home_flag.position = stand_point;
+        scene_flags.push_back(home_flag);
+
+        unbound::MapObjective home_stand;
+        home_stand.kind = unbound::ObjectiveKind::k_flag_stand;
+        home_stand.team_id = 2;
+        home_stand.x_mm = static_cast<double>(unbound::toMillimeters(stand_point.x));
+        home_stand.y_mm = static_cast<double>(unbound::toMillimeters(stand_point.y));
+        home_stand.z_mm = static_cast<double>(unbound::toMillimeters(stand_point.z));
+        scene_flag_stands.push_back(home_stand);
+
+        unbound::FlagState carried_flag;
+        carried_flag.team_id = 2;
+        carried_flag.phase = unbound::FlagPhase::k_carried;
+        carried_flag.holder = world.agents[0].agent_id;
+        carried_flag.position = world.agents[0].position;
+        scene_flags.push_back(carried_flag);
+    }
+
     // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn
     // (world +x from it -- the agent's own default view_yaw 0 facing, unless a scripted `look`
     // action turns it), resting on the ground the same way `placeSpawnHeight` grounded the agent
@@ -557,6 +611,8 @@ int main(int argc, char** argv) {
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
         scene_input.deployables = scene_deployables;
+        scene_input.flags = scene_flags;
+        scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);

@@ -9,12 +9,14 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
@@ -901,6 +903,126 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
     // owner ids should be non-decreasing within each event kind, but globally
     // the seq order is the delivery contract).
     EXPECT_EQ(receiver.ackSeq(), static_cast<std::uint64_t>(total_events_pushed));
+}
+
+// PLAN-flag smoke test: a fixture map with two flag stands (teams 1 and 2). The joining client's
+// own agent (team 2, the default grenade arm) starts exactly on team 1's stand, so it grabs that
+// team's flag immediately; holding then releasing the throw key throws it (k_flying), it settles
+// (k_dropped), and once flag_return_s elapses it returns home (k_home) -- on the server AND on
+// the client's own decoded snapshot alike.
+TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
+    GameMap map = makeFlatMap();  // flat floor at world z == 0
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 6000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 512);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.flag_return_s = 4;  // fast and deterministic, but generous enough to observe the
+                              // flag settle (k_dropped) before it times out
+    server.setModeRules(rules);
+
+    // Exactly on team 1's stand, feet already on the ground (no fall to contaminate the later
+    // throw's inherited agent velocity) -- an enemy (team 2) of that flag.
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 0.0));
+    ASSERT_TRUE(server.assignTeam(ego, 2));
+
+    GameClient client(map, ego, server.state(), 512);
+    LinkConditions cond;
+    cond.latency_ticks = 2;
+    cond.seed = 13;
+    LoopbackLink link(cond);
+
+    auto find_ego = [ego](WorldState const& w) -> PlayerState const* {
+        for (PlayerState const& a : w.agents) {
+            if (a.agent_id == ego) return &a;
+        }
+        return nullptr;
+    };
+
+    bool client_saw_carried = false;
+    bool server_saw_carried = false;
+    bool client_saw_flying = false;
+    bool server_saw_flying = false;
+    bool client_saw_dropped = false;
+    bool server_saw_dropped = false;
+
+    std::int64_t last_applied = -1;
+    // t in [51, 110]: hold the throw key past spin-up (k_arm_spinup_ns, 0.5s == 50 ticks) before
+    // releasing; idle otherwise.
+    for (int t = 1; t <= 900; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.throw_held = t >= 51 && t <= 110;
+        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};  // roughly level,
+                                                                               // well clear of the
+                                                                               // grab radius once
+                                                                               // it lands
+        // Walk away from team 1's own stand once the flag is thrown, so the timed return can
+        // actually be observed at k_home instead of the carrier re-grabbing it on the spot the
+        // instant it reappears there.
+        // Away from +x, the direction the flag itself was thrown in, so the escape path
+        // never crosses back over where it lands.
+        in.move_left = t > 150;
+        PlayerInputState const stamped = client.predict(in);
+        link.client().send(serializePlayerInput(stamped));
+
+        for (auto const& [from, dg] : link.server().receive()) {
+            server.setInput(ego, deserializePlayerInput(dg));
+        }
+        server.tick();
+        if (t % 5 == 0) link.server().send(server.snapshot());
+
+        PlayerState const* client_ego = find_ego(client.state());
+        PlayerState const* server_ego = find_ego(server.state());
+        if (client_ego != nullptr && client_ego->arm_item == ArmItem::k_flag &&
+            flagIndexHeldBy(client.state().flags, ego).has_value()) {
+            client_saw_carried = true;
+        }
+        if (server_ego != nullptr && server_ego->arm_item == ArmItem::k_flag &&
+            flagIndexHeldBy(server.state().flags, ego).has_value()) {
+            server_saw_carried = true;
+        }
+        if (!client.state().flags.empty() && client.state().flags[0].phase == FlagPhase::k_flying) {
+            client_saw_flying = true;
+        }
+        if (!server.state().flags.empty() && server.state().flags[0].phase == FlagPhase::k_flying) {
+            server_saw_flying = true;
+        }
+        if (!client.state().flags.empty() &&
+            client.state().flags[0].phase == FlagPhase::k_dropped) {
+            client_saw_dropped = true;
+        }
+        if (!server.state().flags.empty() &&
+            server.state().flags[0].phase == FlagPhase::k_dropped) {
+            server_saw_dropped = true;
+        }
+    }
+
+    EXPECT_TRUE(client_saw_carried)
+        << "the client's own decoded snapshot never showed the flag carried by its own id";
+    EXPECT_TRUE(server_saw_carried);
+    EXPECT_TRUE(server_saw_flying) << "the server never saw the thrown flag flying";
+    EXPECT_TRUE(client_saw_flying) << "the client never saw the thrown flag flying";
+    EXPECT_TRUE(server_saw_dropped) << "the server never saw the thrown flag settle";
+    EXPECT_TRUE(client_saw_dropped) << "the client never saw the thrown flag settle";
+
+    ASSERT_FALSE(server.state().flags.empty());
+    ASSERT_FALSE(client.state().flags.empty());
+    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home)
+        << "the server's flag never returned home";
+    EXPECT_EQ(client.state().flags[0].phase, FlagPhase::k_home)
+        << "the client's own decoded flag never returned home";
 }
 
 }  // namespace

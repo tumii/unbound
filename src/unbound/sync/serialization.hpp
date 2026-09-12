@@ -25,8 +25,12 @@ namespace unbound {
 ///   in the same merged field order (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 23
 ///   (PLAN-protector-arm-mines-findings finding 4) for the removal of
 ///   `DeployableState::lifetime_remaining_ns` -- a mine no longer carries a lifetime at all (see
-///   `stepMine`'s own doc), so the field had no consumer left to serialize.
-inline constexpr std::uint8_t k_snapshot_format_version = 23;
+///   `stepMine`'s own doc), so the field had no consumer left to serialize. Bumped to 24
+///   (PLAN-flag) for `WorldState::flags`/`flag_return_ns` (the latter landing right after
+///   `next_deployable_id` in the header, the former as an unconditional post-deployables section
+///   every snapshot carries regardless of `SnapshotSections`) and `PlayerState::stowed_arm_item`
+///   (landing after `spawn_hold_remaining_ns`).
+inline constexpr std::uint8_t k_snapshot_format_version = 24;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

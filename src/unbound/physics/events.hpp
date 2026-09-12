@@ -102,6 +102,20 @@ struct DeployableDestroyedEvent {
     std::uint64_t deployable_id = 0;
 };
 
+/// \brief What happened to a flag this tick, emitted by physics/flag_step.hpp.
+enum class FlagEventKind : std::uint8_t { k_grabbed, k_dropped, k_thrown, k_returned, k_captured };
+
+/// \brief One flag event: `agent` is the agent responsible (the grabber, the dropped-from carrier,
+///   the thrower, the returner, or the capturer), 0 for a timed return with no agent involved.
+///   `flag_team` is the flag's own team (the stand's team); `agent_team` is the acting agent's
+///   team, meaningful only for `k_captured` (the capturer's own team, the one credited).
+struct FlagEvent {
+    FlagEventKind kind = FlagEventKind::k_grabbed;
+    std::uint64_t agent = 0;
+    std::uint8_t flag_team = 0;
+    std::uint8_t agent_team = 0;
+};
+
 /// \brief Every event stepWorld() produced this tick, one vector per kind.
 struct WorldStepEvents {
     std::vector<DamageEvent> damage;
@@ -112,6 +126,7 @@ struct WorldStepEvents {
     std::vector<MeleeSwingEvent> melee_swings;
     std::vector<DeployableDamageEvent> deployable_damage;
     std::vector<DeployableDestroyedEvent> deployable_destroyed;
+    std::vector<FlagEvent> flags;
 };
 
 }  // namespace unbound

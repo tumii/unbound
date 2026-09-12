@@ -19,6 +19,8 @@ cc_library(
         "entity.hpp",
         "events.hpp",
         "explosion.hpp",
+        "flag.hpp",
+        "flag_pose.hpp",
         "grenade.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",
@@ -64,6 +66,7 @@ cc_library(
         "deployable_step.cpp",
         "entity.cpp",
         "explosion.cpp",
+        "flag_step.cpp",
         "grapple.cpp",
         "movement.cpp",
         "physics_world.cpp",
@@ -74,6 +77,7 @@ cc_library(
     ],
     hdrs = [
         "deployable_step.hpp",
+        "flag_step.hpp",
         "grapple.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -306,6 +310,46 @@ cc_test(
     srcs = ["grenade_test.cc"],
     deps = [
         ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-flag: physics/flag.hpp's data plus its pure predicates (initialFlags, armCanHandleFlag,
+# flagTouches, flagIndexHeldBy) -- :types only, no simulation kernel.
+cc_test(
+    name = "flag_test",
+    srcs = ["flag_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-flag: physics/flag_pose.hpp's pure held/standing geometry -- :types only (state.hpp +
+# weapon_pose.hpp are already :types headers).
+cc_test(
+    name = "flag_pose_test",
+    srcs = ["flag_pose_test.cc"],
+    deps = [
+        ":types",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-flag: physics/flag_step.hpp's per-tick algorithm (advanceFlags, resolveFlagTouches,
+# launchFlag) plus the stepWorld integration cases -- needs :sim for stepWorld and the ground
+# probe, sync/serialization for the byte-identical determinism check.
+cc_test(
+    name = "flag_step_test",
+    srcs = ["flag_step_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

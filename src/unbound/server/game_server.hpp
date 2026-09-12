@@ -49,13 +49,16 @@ class GameServer {
    public:
     /// \brief Empty world (just the slice); populate it with addAgent -- the dedicated-server
     ///   "players join over time" flow.
+    /// \detail Seeds `m_world.flags` from `map`'s own `k_flag_stand` objectives (`initialFlags`).
     GameServer(GameMap map, Slice slice, std::size_t history_capacity);
 
     /// \brief Pre-composed world -- the listen-server/host flow, where the world already holds
     ///   the host's ego (conventionally k_ego_agent_id) plus any bots.
     /// \detail Future addAgent ids continue past the highest id already present; likewise future
     ///   addDeployable ids continue past the highest DeployableState::id already in
-    ///   `initial.deployables`.
+    ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
+    ///   seeded from `map`'s own `k_flag_stand` objectives (`initialFlags`), same as the other
+    ///   constructor.
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
     /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
@@ -151,8 +154,8 @@ class GameServer {
 
     /// \brief Configures the match rules (mode preset + config overrides).
     /// \detail Resets the phase clock: k_roam pins phase live with no clock; every other mode
-    ///   restarts at warmup. Also (re)seeds m_world.phase/friendly_fire, the announced sim state
-    ///   -- see WorldState::phase.
+    ///   restarts at warmup. Also (re)seeds m_world.phase/friendly_fire/flag_return_ns (the latter
+    ///   from `rules.flag_return_s`), the announced sim state -- see WorldState::phase.
     /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
 

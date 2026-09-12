@@ -9,6 +9,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -154,6 +155,10 @@ struct FrameScene {
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
+    // PLAN-flag: the sim's own flags (rides every snapshot) and the map's own flag-stand
+    // objectives (static map data, copied once at map load, like show_spawn_zones' geometry).
+    std::vector<FlagState> flags;
+    std::vector<MapObjective> flag_stands;
 
     // Cursor (pixels): the map-select direction preview + hit-marker placement.
     float mouse_x = 0.0f;

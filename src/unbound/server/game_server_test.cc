@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -1600,6 +1601,108 @@ TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDe
     ASSERT_NE(agent, nullptr);
     EXPECT_EQ(agent->current_slot, 0) << "an orphaned grant from the agent's earlier death must "
                                          "not force the respawn off its own slot";
+}
+
+// -- PLAN-flag: seeding, flag_return_s, capture scoring ----------------------
+
+TEST(GameServerTest, ConstructedOnAMapWithTwoStandsSeedsTwoHomeFlagsInObjectiveOrder) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 100.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 200.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 16);
+    ASSERT_EQ(server.state().flags.size(), 2u);
+    EXPECT_EQ(server.state().flags[0].team_id, 1);
+    EXPECT_EQ(server.state().flags[1].team_id, 2);
+    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home);
+}
+
+// The pre-composed-world constructor keeps a NON-empty flags vector exactly as given, rather
+// than re-deriving it from the map's own objectives.
+TEST(GameServerTest, PreComposedWorldWithNonEmptyFlagsIsKeptAsGiven) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 100.0, 0.0, 0.0});
+
+    WorldState initial;
+    initial.slice = Slice{};
+    FlagState custom;
+    custom.team_id = 2;  // deliberately not what the map's own objective would seed (team 1)
+    initial.flags = {custom};
+
+    GameServer server(map, initial, 16);
+    ASSERT_EQ(server.state().flags.size(), 1u);
+    EXPECT_EQ(server.state().flags[0].team_id, 2);
+}
+
+TEST(GameServerTest, SetModeRulesAppliesFlagReturnSToWorldFlagReturnNs) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    ModeRules rules;
+    rules.flag_return_s = 7;
+    server.setModeRules(rules);
+    EXPECT_EQ(toNanos(server.state().flag_return_ns), 7'000'000'000);
+}
+
+// Drives an agent onto the enemy stand (grabbing that team's flag), then onto its own (capturing
+// it): under ScoringKind::k_captures the capturer's own team is credited.
+TEST(GameServerTest, CaptureEventBanksAScoreUnderScoringKindCaptures) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
+    ASSERT_TRUE(server.assignTeam(id, 2));                          // an enemy of team 1's flag
+
+    server.tick();  // grabs team 1's flag
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    PlayerState carrying = server.state().agents[0];
+    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};  // to its own stand
+    server.resetAgent(id, carrying);
+    server.tick();  // captures
+
+    ASSERT_EQ(server.events().flags.size(), 1u)
+        << "test setup: the capture itself must fire exactly one FlagEvent";
+    ASSERT_EQ(server.events().flags[0].kind, FlagEventKind::k_captured);
+    ASSERT_EQ(server.events().flags[0].agent_team, 2)
+        << "test setup: team 2 must be the credited (capturing) team";
+    EXPECT_EQ(server.teamScores()[2], 1);
+}
+
+// The identical sequence under ScoringKind::k_kills (tdm) never touches the score table -- only
+// k_captures banks a FlagEvent::k_captured.
+TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_tdm;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_kills;
+    server.setModeRules(rules);
+
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    ASSERT_TRUE(server.assignTeam(id, 2));
+
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    PlayerState carrying = server.state().agents[0];
+    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    server.resetAgent(id, carrying);
+    server.tick();
+
+    for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 
 }  // namespace

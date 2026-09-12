@@ -16,6 +16,7 @@
 #include "src/unbound/physics/constants.hpp"  // k_attach_normal_scale
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -994,11 +995,15 @@ TEST(SerializationTest, ViewPitchAtTheQuarterTurnBoundsSurvives) {
 // (PLAN-arm-alternatives, landing after burst_remaining) for the sixth (arm) inventory slot and
 // PlayerState::grapple_anchor/grapple_remaining_ns. Bumped to v23
 // (PLAN-protector-arm-mines-findings finding 4) for the removal of
-// DeployableState::lifetime_remaining_ns (a mine no longer carries a lifetime).
+// DeployableState::lifetime_remaining_ns (a mine no longer carries a lifetime). Bumped to v24
+// (PLAN-flag) for WorldState::flags/flag_return_ns and PlayerState::stowed_arm_item.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, SnapshotFormatVersionIsTwentyThree) {
-    EXPECT_EQ(k_snapshot_format_version, 23);
+// The exact version number is not the contract (it is bumped on every wire-layout change); what
+// matters is that a buffer freshly encoded at the CURRENT version decodes without throwing.
+TEST(SerializationTest, SnapshotFormatVersionDecodesTheCurrentEncode) {
+    WorldState const world = makeVariedWorld();
+    EXPECT_NO_THROW(deserializeWorldState(serializeWorldState(world)));
 }
 
 TEST(SerializationTest, NextDeployableIdRoundTrips) {
@@ -1203,6 +1208,171 @@ TEST(SerializationTest, ProjectileKindAcceptsRailSlugAndRejectsKProjectileKindCo
               ProjectileKind::k_rail_slug);
 
     world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-flag: WorldState::flags/flag_return_ns (an unconditional, post-deployables section every
+// snapshot carries regardless of SnapshotSections) and PlayerState::stowed_arm_item, wire format
+// v24.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+FlagState makeFlagAlpha() {
+    FlagState flag;
+    flag.team_id = 1;
+    flag.stand = Vec3Point<ExactLength>{-5000 * mm, 1234 * mm, 100 * mm};
+    flag.position = flag.stand;
+    flag.phase = FlagPhase::k_home;
+    return flag;
+}
+
+FlagState makeFlagBeta() {
+    FlagState flag;
+    flag.team_id = 2;
+    flag.stand = Vec3Point<ExactLength>{6000 * mm, -321 * mm, 0 * mm};
+    flag.position = Vec3Point<ExactLength>{500 * mm, 500 * mm, 0 * mm};
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 7;
+    return flag;
+}
+
+FlagState makeFlagGamma() {
+    FlagState flag;
+    flag.team_id = 1;
+    flag.stand = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    flag.position = Vec3Point<ExactLength>{2000 * mm, -750 * mm, 3200 * mm};
+    flag.velocity = Vec3<ExactSpeed>{100 * (mm / s), -50 * (mm / s), -900 * (mm / s)};
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = 4'500'000'000 * ns;
+    return flag;
+}
+
+FlagState makeFlagDelta() {
+    FlagState flag;
+    flag.team_id = 2;
+    flag.stand = Vec3Point<ExactLength>{1000 * mm, 1000 * mm, 0 * mm};
+    flag.position = Vec3Point<ExactLength>{1200 * mm, 1200 * mm, 0 * mm};
+    flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = 7'000'000'000 * ns;
+    return flag;
+}
+
+void appendFlag(std::vector<std::int64_t>& sig, FlagState const& f) {
+    sig.push_back(f.team_id);
+    sig.push_back(static_cast<std::int64_t>(f.phase));
+    sig.push_back(toMillimeters(f.stand.x));
+    sig.push_back(toMillimeters(f.stand.y));
+    sig.push_back(toMillimeters(f.stand.z));
+    sig.push_back(toMillimeters(f.position.x));
+    sig.push_back(toMillimeters(f.position.y));
+    sig.push_back(toMillimeters(f.position.z));
+    sig.push_back(f.velocity.x.numerical_value_in(mm / s));
+    sig.push_back(f.velocity.y.numerical_value_in(mm / s));
+    sig.push_back(f.velocity.z.numerical_value_in(mm / s));
+    sig.push_back(static_cast<std::int64_t>(f.holder));
+    sig.push_back(toNanos(f.return_remaining_ns));
+}
+
+}  // namespace
+
+// Every phase round-trips exactly, alongside a carrier's stowed_arm_item and the world's own
+// flag_return_ns -- the plan's own fixture (Test contract).
+TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersStowedArmItemRoundTrip) {
+    WorldState world = makeVariedWorld();
+    world.flag_return_ns = 12'000'000'000 * ns;
+    world.flags = {makeFlagAlpha(), makeFlagBeta(), makeFlagGamma(), makeFlagDelta()};
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].arm_item = ArmItem::k_flag;
+    world.agents[0].stowed_arm_item = ArmItem::k_protector_turret;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+
+    EXPECT_EQ(toNanos(restored.flag_return_ns), 12'000'000'000);
+    ASSERT_EQ(restored.flags.size(), world.flags.size());
+    for (std::size_t i = 0; i < world.flags.size(); ++i) {
+        std::vector<std::int64_t> expected;
+        std::vector<std::int64_t> actual;
+        appendFlag(expected, world.flags[i]);
+        appendFlag(actual, restored.flags[i]);
+        EXPECT_EQ(actual, expected) << "flag " << i;
+    }
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(restored.agents[0].stowed_arm_item, ArmItem::k_protector_turret);
+}
+
+// Flags ride even a lean (agents-only) snapshot -- a carried flag moves every tick, so it can
+// never be an optional section the way projectiles/explosions/deployables are.
+TEST(SerializationTest, LeanAgentsOnlySnapshotStillCarriesFlags) {
+    WorldState world = makeVariedWorld();
+    world.flags = {makeFlagBeta()};
+
+    SnapshotSections sections{};
+    WorldState const restored = deserializeWorldState(
+        serializeWorldState(world, SnapshotSections::k_agents_only), &sections);
+    EXPECT_EQ(sections, SnapshotSections::k_agents_only);
+
+    ASSERT_EQ(restored.flags.size(), 1u);
+    EXPECT_EQ(restored.flags[0].team_id, 2);
+    EXPECT_EQ(restored.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(restored.flags[0].holder, 7u);
+}
+
+TEST(SerializationTest, FlagReturnNsNegativeThrows) {
+    WorldState world = makeVariedWorld();
+    world.flag_return_ns = -1 * ns;
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// flag.hpp's own range check: k_dropped (3) is the last legal FlagPhase value, so it must
+// round-trip; k_flag_phase_count (4) -- one past it -- must be rejected.
+TEST(SerializationTest, FlagPhaseAcceptsDroppedAndRejectsKFlagPhaseCount) {
+    WorldState world = makeVariedWorld();
+    world.flags = {makeFlagDelta()};
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).flags[0].phase,
+              FlagPhase::k_dropped);
+
+    world.flags[0].phase = static_cast<FlagPhase>(k_flag_phase_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// FlagState::team_id's own doc: "the owning team ... never 0" -- decode must reject a forged 0,
+// unlike a player's team_id (where 0 legitimately means "no team").
+TEST(SerializationTest, FlagTeamZeroThrows) {
+    WorldState world = makeVariedWorld();
+    world.flags = {makeFlagAlpha()};
+    world.flags[0].team_id = 0;
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, FlagTeamOnePastMaxTeamsThrows) {
+    WorldState world = makeVariedWorld();
+    world.flags = {makeFlagAlpha()};
+    world.flags[0].team_id = static_cast<std::uint8_t>(k_max_teams + 1);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, FlagReturnRemainingNegativeThrows) {
+    WorldState world = makeVariedWorld();
+    FlagState flag = makeFlagGamma();
+    flag.return_remaining_ns = -1 * ns;
+    world.flags = {flag};
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// arm_item.hpp's own range check, now on PlayerState::stowed_arm_item: k_flag (4) is the last
+// legal ArmItem value, so it must round-trip there too; k_arm_item_count (5) -- one past it --
+// must be rejected.
+TEST(SerializationTest, StowedArmItemAcceptsFlagAndRejectsKArmItemCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].stowed_arm_item = ArmItem::k_flag;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].stowed_arm_item,
+              ArmItem::k_flag);
+
+    world.agents[0].stowed_arm_item = static_cast<ArmItem>(k_arm_item_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 

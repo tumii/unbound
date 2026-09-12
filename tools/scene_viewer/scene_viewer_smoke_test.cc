@@ -304,6 +304,31 @@ TEST(SceneViewerSmokeTest, DeployablesFlagWritesANonEmptyScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
+// PLAN-flag: --flags (the stand + carried-flag scene scene_viewer.cpp seeds, per
+// tools/scene_viewer/scenes/flag_a_stand_third_person.sh) writes a screenshot like any other
+// scripted scene.
+TEST(SceneViewerSmokeTest, FlagsFlagWritesANonEmptyScreenshot) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_flags";
+    std::filesystem::remove_all(out_dir);
+
+    int const status = runSceneViewer({"--out", out_dir, "--flags", "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+
+    unsigned char signature[8] = {};
+    std::ifstream(shot, std::ios::binary).read(reinterpret_cast<char*>(signature), 8);
+    unsigned char const expected[8] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    EXPECT_TRUE(std::equal(std::begin(signature), std::end(signature), std::begin(expected)))
+        << shot << " does not start with the PNG signature";
+}
+
 // Determinism (acceptance criteria: two runs of a ui_*.sh script are byte-identical), exercised
 // through --hud default --menu config the way ui_b_config_menu.sh does, with UNBOUND_CONFIG_DIR
 // pointed at one fresh, shared, empty directory for both runs so the config menu's own file

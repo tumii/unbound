@@ -9,6 +9,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -126,6 +127,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // worldSolids's own doc: map structures first, then one entry per deployable, in order).
     next.deployables = prev.deployables;
     next.next_deployable_id = prev.next_deployable_id;
+    // Flags carry forward unchanged before the flag pass below (PLAN-flag), same convention as
+    // deployables above.
+    next.flags = prev.flags;
+    next.flag_return_ns = prev.flag_return_ns;
     std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
     NanosecondI64 const dt = k_physics_tick_ns * ns;
 
@@ -212,6 +217,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (!agent.throw_requested_this_tick) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
+        if (agent.arm_item == ArmItem::k_flag) {
+            launchFlag(&next, agent, in, events_out);
+            continue;
+        }
         if (armPlaces(agent.arm_item, agent.grenade)) {
             DeployableKind const kind = agent.arm_item == ArmItem::k_protector_turret
                                             ? DeployableKind::k_protector_turret
@@ -503,6 +512,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
     }
     std::erase_if(next.deployables, [](DeployableState const& d) { return d.hitpoints <= 0; });
+
+    // The flag pass (PLAN-flag): carry/flight/grounding/timed-return, then this tick's grabs/
+    // returns/captures -- runs every tick in every mode (a map with no flag stands leaves
+    // next.flags empty and both calls a no-op), before the death-attribution block below so a
+    // carrier that died this tick already has its flag dropped (with its arm restored) by the
+    // time that death is attributed and its body pruned.
+    advanceFlags(&next, map, dt, events_out);
+    resolveFlagTouches(&next, events_out);
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO
     // INCLUDED: "I have no body" is the app's death signal (the published

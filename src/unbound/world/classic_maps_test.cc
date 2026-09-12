@@ -186,6 +186,13 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
     double const dist_mm = std::hypot(team2->x_mm - team1->x_mm, team2->y_mm - team1->y_mm);
     double const across_mm = 0.25 * dist_mm + 1.0;
     constexpr double k_min_behind_mm = 50000.0;
+    // PLAN-flag moved dangerous_crossing_t2's flag stands off the pad boxes (this contract's
+    // original zero-to-a-few-millimetre margin was tuned against those) into the tunnels at each
+    // base building's own centre, without moving the spawn zones (the plan keeps them as
+    // authored) -- a few metres of slack keeps the contract's real intent (roughly behind, roughly
+    // aligned) while tolerating that small, deliberate shift; still tight enough to catch a real
+    // regression on any map.
+    constexpr double k_margin_slack_mm = 2000.0;
 
     for (SpawnZone const& zone : map.spawn_zones) {
         MapObjective const* own = zone.team_id == 1 ? team1 : team2;
@@ -193,11 +200,11 @@ TEST_P(ClassicMapsTest, SpawnZonesSitBehindTheirFlag) {
         for (std::uint32_t i = 0; i < zone.footprint.point_count; ++i) {
             RegionPoint const& p = map.region_points[zone.footprint.first_point + i];
             if (zone.team_id == 1) {
-                EXPECT_LE(p.y_mm, own->y_mm - k_min_behind_mm);
+                EXPECT_LE(p.y_mm, own->y_mm - k_min_behind_mm + k_margin_slack_mm);
             } else {
-                EXPECT_GE(p.y_mm, own->y_mm + k_min_behind_mm);
+                EXPECT_GE(p.y_mm, own->y_mm + k_min_behind_mm - k_margin_slack_mm);
             }
-            EXPECT_LE(std::abs(p.x_mm - own->x_mm), across_mm);
+            EXPECT_LE(std::abs(p.x_mm - own->x_mm), across_mm + k_margin_slack_mm);
         }
     }
 }

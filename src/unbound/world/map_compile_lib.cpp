@@ -289,7 +289,12 @@ ObjectiveKind parseObjectiveKind(std::string const& text) {
     fail("objective.kind: unknown value \"" + text + "\" (expected flag_stand)");
 }
 
-MapObjective parseObjective(json const& o) {
+MapObjective parseObjective(json const& o, ObjectivePlacement* placement) {
+    for (auto const& [key, value] : o.items()) {
+        if (key != "kind" && key != "team" && key != "position_mm" && key != "ground_relative") {
+            fail("objective: unknown field \"" + key + "\"");
+        }
+    }
     MapObjective out;
     out.kind =
         parseObjectiveKind(readString(requireMember(o, "kind", "objective"), "objective.kind"));
@@ -299,6 +304,7 @@ MapObjective parseObjective(json const& o) {
     out.x_mm = pos[0];
     out.y_mm = pos[1];
     out.z_mm = pos[2];
+    placement->ground_relative = optBool(o, "ground_relative", false, "objective.ground_relative");
     return out;
 }
 
@@ -1150,7 +1156,11 @@ ManifestSpec parseManifest(std::string const& json_text) {
     if (doc.contains("objectives")) {
         json const& objectives = doc.at("objectives");
         if (!objectives.is_array()) fail("manifest.objectives must be an array");
-        for (json const& o : objectives) spec.objectives.push_back(parseObjective(o));
+        for (json const& o : objectives) {
+            ObjectivePlacement placement;
+            spec.objectives.push_back(parseObjective(o, &placement));
+            spec.objective_placements.push_back(placement);
+        }
     }
 
     spec.skybox = parseSkybox(doc);
@@ -1542,6 +1552,10 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         fail("bake: " + std::to_string(spec.zone_placements.size()) + " zone placements for " +
              std::to_string(spec.spawn_zones.size()) + " spawn zones");
     }
+    if (spec.objective_placements.size() != spec.objectives.size()) {
+        fail("bake: " + std::to_string(spec.objective_placements.size()) +
+             " objective placements for " + std::to_string(spec.objectives.size()) + " objectives");
+    }
 
     std::uint32_t const width = images[0].width;
     std::uint32_t const height = images[0].height;
@@ -1695,6 +1709,11 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     validateRegions(map);
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;
+    for (std::size_t i = 0; i < map.objectives.size(); ++i) {
+        if (!spec.objective_placements[i].ground_relative) continue;
+        MapObjective& o = map.objectives[i];
+        o.z_mm += sampleGround(map, o.x_mm * mm, o.y_mm * mm).height_mm.numerical_value_in(mm);
+    }
     validateSpawnZones(map);
     map.play_bounds = spec.play_bounds;
     map.bounds_style = spec.bounds_style;
