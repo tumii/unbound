@@ -501,6 +501,31 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **Tutorial part 2: the bigger base and the half-circle parcours** (landed
+  2026-09-12 `b4bbcc3`, PLAN-tutorial-3d-parcours; design in git history of
+  `docs/plans/PLAN-tutorial-3d-parcours.md`; PLAYTEST §BG). `gen_tutorial.py`
+  grows the map to 271×241 cells, retunes the 2D ramp/kicker chain (32 m ramp,
+  C¹ fillets at every knot except the lip, cliff foot and shore) and adds a
+  three-room base, then a half-circle track of radius 220 m about (30, 0) with
+  an 80 m flat corridor, rising shoulders (`bowlRise`), rollers that are a
+  function of the arc coordinate only (flat in each station's span) and the
+  parcours structures: dash wall (θ 55°), five grind walls (62–86°), four
+  half-pipes (90–108°), then terrain-only speed gate (135°), beacon (162°) and
+  home (180°). `physics/tutorial_course.hpp` gains eight parcours phases
+  (`k_p_leave … k_p_exit`), `checkpointForPhase` (16 m cubes; the speed gate
+  carries `k_speed_gate_min_mm_s` 25 000) and `checkpointContains`;
+  `sectionSpawn` resolves parcours spawns from the map surface, so
+  `TutorialDirector` takes the map pointer again. `ui/tutorial_view.hpp`
+  publishes the active `TutorialMarker`; `render:api` `CourseMarker` /
+  `FrameScene::course_markers` draws it in both backends (outlined rect in 2D,
+  translucent box in 3D). The side-view key is inert during the parcours.
+  Art critic 2026-09-12: the filleted trough reads as a curve, the arc rollers
+  read as bands across the corridor (tile gone), structures seat by arithmetic
+  and test; station pictures are owed to the playtest (viewer cannot reach
+  them). Known before merge, ISSUES "Parcours geometry leftovers": the pipes are
+  extruded across the route, the dash wall is collinear with the grind walls,
+  the grind walls interpenetrate. The map is the first human map maker's
+  playground once the editor is playtested.
 - **Tutorial key setup, per-player config, full-slice task zones** (landed
   2026-09-10 `70dc5eb`, design in git history of
   `docs/plans/PLAN-tutorial-key-setup.md`; PLAYTEST §BE). After the three

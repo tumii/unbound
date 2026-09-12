@@ -53,7 +53,9 @@ Two mechanisms exist:
 
 The course reads your ordinary bindings and gates them per phase: K =
 suicide + respawn at the section spawn; F1–F9, N and M are inert; X and Z are
-unlocked by the view phases at the end; the weapon keys are taught in order
+unlocked by the view phases at the end (during the parcours part 2 the
+side-view key X is inert again so the free heading is never re-clamped; Z
+still works; X returns once the course completes); the weapon keys are taught in order
 (LMB fire and slot 1 at the fire step, then the pistol in the room, the disc
 launcher S after the first shielded hit, the grenade throw after the first
 shielded kill; slots 2/3 open with the disc launcher). The first
