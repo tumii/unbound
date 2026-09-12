@@ -123,6 +123,10 @@ constexpr double k_protector_barrel_offset_mm =
 constexpr double k_protector_barrel_half_length_mm =
     (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
 
+// A tutorial checkpoint's own translucent alpha (PLAN-tutorial-3d-parcours): never solid, so it
+// never reads as a spawn zone (opaque) or a deployable's own hitpoint tint.
+constexpr float k_course_marker_alpha = 0.28f;
+
 class Renderer3d final : public Renderer {
    public:
     Renderer3d(SDL_Window* window, GameMap const& map, int width, int height)
@@ -884,6 +888,26 @@ class Renderer3d final : public Renderer {
                                                             right, up, shell_color);
                     }
                 }
+            }
+            // The tutorial parcours' own active checkpoint (PLAN-tutorial-3d-parcours): a
+            // translucent, world-axis-aligned box. addOrientedBox/addTranslucentOrientedBox pair
+            // half_extents_mm's (x, y, z) with (right, up, forward) respectively -- with a
+            // world-axis basis (forward = world X, right = world Y, up = world Z) that means the
+            // half extent along world X must be passed as .z (paired with forward), world Y as .x
+            // (paired with right) and world Z as .y (paired with up).
+            for (CourseMarker const& marker : s.course_markers) {
+                Vec3 const marker_center{marker.center_mm.x, marker.center_mm.y,
+                                         marker.center_mm.z};
+                Vec3 const marker_half_extents{marker.half_extents_mm.y, marker.half_extents_mm.z,
+                                               marker.half_extents_mm.x};
+                Vec3 const world_forward{1.0, 0.0, 0.0};
+                Vec3 const world_right{0.0, 1.0, 0.0};
+                Vec3 const world_up{0.0, 0.0, 1.0};
+                SDL_FColor const marker_color{marker.color.r, marker.color.g, marker.color.b,
+                                              k_course_marker_alpha};
+                m_entity->addTranslucentOrientedBox(marker_center, marker_half_extents,
+                                                    world_forward, world_right, world_up,
+                                                    marker_color);
             }
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;

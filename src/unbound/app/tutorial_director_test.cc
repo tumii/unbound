@@ -80,10 +80,10 @@ PlayerState groundedEgoAtZ(double x_mm, double z_mm, tutorial::Phase phase) {
 // report the roof's top there instead (its own documented "highest surface wins" contract),
 // which is right for a spawn but wrong for "put the ego on the floor under this roof". The
 // terrain layer itself stays buried under shore_platform (the design's own "x >= 50 stays -36
-// (under structures)"), so this reads tutorial_course.hpp's own sectionSpawnZmm rather than the
-// map -- every call site here is at a k_fire..k_lessons x, all of which share that one floor.
+// (under structures)"), so this reads tutorial_course.hpp's own sectionSpawn rather than the map
+// -- every call site here is at a k_fire..k_lessons x, all of which share that one floor.
 PlayerState groundedEgoOnTheFloorAt(double x_mm, tutorial::Phase phase) {
-    return groundedEgoAtZ(x_mm, tutorial::sectionSpawnZmm(phase), phase);
+    return groundedEgoAtZ(x_mm, tutorial::sectionSpawn(phase).z_mm, phase);
 }
 
 // spawnSurfaceHeight -- terrain or the top of a covering structure, whichever is higher -- for
@@ -106,12 +106,24 @@ PlayerState airborneEgoAt(double x_mm, tutorial::Phase phase) {
     return s;
 }
 
+// A body standing exactly at a parcours station's own checkpoint centre (PLAN-tutorial-3d-
+// parcours) -- checkpointContains is inclusive, so this alone satisfies every station except
+// k_p_dash/k_p_grind/k_p_speed, which additionally need their own latch/speed set on the body.
+// \pre `checkpointForPhase(phase)` has a value (every k_p_* phase does).
+PlayerState parcoursEgoAtCheckpoint(tutorial::Phase phase) {
+    tutorial::CourseCheckpoint const checkpoint = *tutorial::checkpointForPhase(phase);
+    PlayerState s = groundedEgoAtZ(checkpoint.center.x_mm, checkpoint.center.z_mm, phase);
+    s.position.y = exactLengthFromMm(std::llround(checkpoint.center.y_mm));
+    s.prev_position = s.position;
+    return s;
+}
+
 // Drives the director/server one tick, in the documented order: beforeTick, apply the ego's
 // input, server.tick(), afterTick.
 struct Harness {
     GameMap map = tutorialMap();
     GameServer server{map, Slice{}, 64};
-    TutorialDirector director{/*respawn_delay_s=*/0.0};
+    TutorialDirector director{/*respawn_delay_s=*/0.0, &map};
     TutorialAppState app_state;
 
     void tick(PlayerInputState const& ego_input = {}) {
@@ -206,24 +218,155 @@ void advanceToGapPhase(Harness& h) {
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_gap) << "test setup: never reached k_gap";
 }
 
-// -- Zone-scoped checklist + proceed hint (PLAN-tutorial-playtest-findings finding 2) -----------
-
-// Crossing phaseAdvanceXMm(k_gap) (56000, well short of the fire zone's own sectionSpawnXmm
-// 58000) completes k_gap (a single-phase zone) but must NOT switch the checklist to k_fire's
-// zone yet: the view keeps showing k_gap's own zone, done, with the proceed hint, until the
-// ego's x actually reaches 58000. (k_building's own trigger, -40000, now coincides with k_gap's
-// own sectionSpawnXmm, so that pair no longer has a lag window to demonstrate this with -- see
-// PLAN-tutorial-key-setup's phaseAdvanceXMm.)
-TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoReachesTheNextZonesSpawnX) {
-    Harness h;
+// Fast-forwards a fresh Harness all the way from k_name to k_p_leave (PLAN-tutorial-3d-parcours'
+// own first parcours station): teleports for every pure-position phase (mirroring
+// advanceToGapPhase/advanceToBuildingPhase), real combat against the course's own deployables for
+// k_fire..k_grenades (the same patterns AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrueOn-
+// BossDeath below uses), a direct kill for the boss and a bare `keys_configured = true` rather
+// than the full key_picker/player_config round trip (that integration is PLAN-tutorial-key-
+// setup's own test surface, already covered end-to-end by the smoke test below) -- so new
+// parcours-only tests can reach the parcours cheaply without re-deriving this whole sequence.
+// Also exercises `gates.side_view`'s own contract for the three view phases and k_keys (true
+// throughout, false the instant k_p_leave starts) since every caller passes through them anyway.
+void advanceToPLeavePhase(Harness& h) {
     advanceToGapPhase(h);
-    double const k_gap_landing_short_of_fire_zone_mm =
-        *tutorial::phaseAdvanceXMm(tutorial::Phase::k_gap) + 1000.0;
-    ASSERT_LT(k_gap_landing_short_of_fire_zone_mm,
-              tutorial::sectionSpawnXmm(tutorial::Phase::k_fire));
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheHighestSurfaceAt(k_gap_landing_short_of_fire_zone_mm, h.director.phase()));
+        groundedEgoOnTheHighestSurfaceAt(
+            *tutorial::phaseAdvanceXMm(tutorial::Phase::k_gap) + 1000.0, h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
+    h.tick();  // the ball launcher grant lands on the next beforeTick
+
+    for (double const block_x : tutorial::k_block_x_mm) {
+        h.server.resetAgent(k_ego_agent_id,
+                            groundedEgoOnTheFloorAt(block_x - 1500.0, h.director.phase()));
+        bool destroyed = false;
+        for (int t = 0; t < 500 && !destroyed; ++t) {
+            PlayerState const ego = *h.ego();
+            PlayerInputState in;
+            in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+            in.fire_pressed = (t % 110 == 0);
+            in.fire_held = (t % 110 == 0);
+            in.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(block_x)), 0 * mm,
+                                                   ego.position.z};
+            h.tick(in);
+            destroyed = true;
+            for (DeployableState const& d : h.server.state().deployables) {
+                if (std::abs(static_cast<double>(toMillimeters(d.center.x)) - block_x) < 1.0) {
+                    destroyed = false;
+                }
+            }
+        }
+        ASSERT_TRUE(destroyed) << "test setup: block at x=" << block_x << " was never destroyed";
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_room);
+
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheFloorAt(*tutorial::phaseAdvanceXMm(tutorial::Phase::k_room),
+                                                h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded);
+    h.tick();  // the pistol grant
+
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1100.0, h.director.phase()));
+    for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_shielded; ++t) {
+        PlayerInputState in;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+        in.fire_pressed = (t % 20 == 0);
+        in.aim_target = Vec3Point<ExactLength>{
+            exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
+            exactLengthFromMm(8000)};
+        h.tick(in);
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_disc)
+        << "test setup: the pistol shot never landed a hit";
+    h.tick();  // the disc launcher grant
+
+    for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_disc; ++t) {
+        PlayerInputState in;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.fire_pressed = (t % 70 == 0);
+        in.aim_target = Vec3Point<ExactLength>{
+            exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
+            exactLengthFromMm(8000)};
+        h.tick(in);
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grenades)
+        << "test setup: the first shielded block was never destroyed";
+
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1100.0, h.director.phase()));
+    for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_grenades; ++t) {
+        PlayerInputState in;
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.fire_pressed = (t % 70 == 0);
+        in.aim_target = Vec3Point<ExactLength>{
+            exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[1])), 0 * mm,
+            exactLengthFromMm(8000)};
+        h.tick(in);
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_lessons)
+        << "test setup: the second shielded block was never destroyed";
+
+    h.server.resetAgent(
+        k_ego_agent_id,
+        groundedEgoOnTheFloorAt(*tutorial::phaseAdvanceXMm(tutorial::Phase::k_lessons) + 1000.0,
+                                h.director.phase()));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_boss);
+    h.tick();  // spawns the boss
+
+    ASSERT_TRUE(h.server.killAgent(tutorial::k_boss_agent_id));
+    for (int t = 0; t < 10 && h.director.phase() == tutorial::Phase::k_boss; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_3d)
+        << "test setup: boss death never registered";
+
+    h.app_state.view = TutorialViewKind::k_side_3d;
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_third);
+    EXPECT_TRUE(h.director.view().gates.side_view)
+        << "side_view stays open through the view phases";
+    h.app_state.view = TutorialViewKind::k_third;
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_first);
+    EXPECT_TRUE(h.director.view().gates.side_view);
+    h.app_state.view = TutorialViewKind::k_first;
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_keys);
+    EXPECT_TRUE(h.director.view().gates.side_view) << "side_view stays open through k_keys";
+
+    h.app_state.keys_configured = true;
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_leave)
+        << "test setup: k_keys never advanced";
+    EXPECT_FALSE(h.director.view().gates.side_view)
+        << "side_view closes the instant the parcours starts";
+}
+
+// -- Zone-scoped checklist + proceed hint (PLAN-tutorial-playtest-findings finding 2) -----------
+
+// Crossing phaseAdvanceXMm(k_gap) (68000) completes k_gap (a single-phase zone) but must NOT
+// switch the checklist to k_fire's zone yet if the landing is still more than
+// k_zone_arrival_radius_mm from the fire zone's own sectionSpawn (70000, 0) -- a full-slice
+// trigger like k_gap's own can be crossed from an overshoot far past it (PLAN-tutorial-3d-
+// parcours: "a phase can never be missed by passing over or beside its landmark"), and the view
+// keeps showing k_gap's own zone, done, with the proceed hint, until the ego actually comes
+// within the arrival radius.
+TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoArrivesAtTheNextZonesSpawn) {
+    Harness h;
+    advanceToGapPhase(h);
+    double const k_gap_overshoot_past_the_arrival_radius_mm =
+        tutorial::sectionSpawn(tutorial::Phase::k_fire).x_mm + tutorial::k_zone_arrival_radius_mm +
+        5000.0;
+    ASSERT_GE(k_gap_overshoot_past_the_arrival_radius_mm,
+              *tutorial::phaseAdvanceXMm(tutorial::Phase::k_gap));
+    h.server.resetAgent(k_ego_agent_id,
+                        groundedEgoOnTheHighestSurfaceAt(k_gap_overshoot_past_the_arrival_radius_mm,
+                                                         h.director.phase()));
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire) << "test setup: never left k_gap";
 
@@ -233,14 +376,14 @@ TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoReachesTheNextZones
     EXPECT_FALSE(lagging.tasks[0].active);
     EXPECT_EQ(lagging.hint, "You may proceed to the next task (move right).");
 
-    // Still short of the zone boundary: another tick must not switch it early.
+    // Still outside the arrival radius: another tick must not switch it early.
     h.tick();
     EXPECT_EQ(h.director.view().tasks.size(), 1u);
     EXPECT_EQ(h.director.view().hint, "You may proceed to the next task (move right).");
 
-    h.server.resetAgent(k_ego_agent_id,
-                        groundedEgoOnTheFloorAt(tutorial::sectionSpawnXmm(tutorial::Phase::k_fire),
-                                                h.director.phase()));
+    h.server.resetAgent(k_ego_agent_id, groundedEgoOnTheFloorAt(
+                                            tutorial::sectionSpawn(tutorial::Phase::k_fire).x_mm,
+                                            h.director.phase()));
     h.tick();
     ui::TutorialView const& switched = h.director.view();
     ASSERT_EQ(switched.tasks.size(), 1u) << "k_fire is the first task of its own zone";
@@ -298,7 +441,7 @@ TEST(TutorialDirectorTest, FirstBeforeTickSpawnsTheEgoAtTheNameSectionOnTeamZero
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_NEAR(xMm(*ego), tutorial::sectionSpawnXmm(tutorial::Phase::k_name), 1.0);
+    EXPECT_NEAR(xMm(*ego), tutorial::sectionSpawn(tutorial::Phase::k_name).x_mm, 1.0);
     EXPECT_EQ(ego->team_id, 0);
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
 }
@@ -331,7 +474,7 @@ TEST(TutorialDirectorTest, FirstBeforeTickPlacesFiveDeployablesInCourseDeployabl
     h.tick();
     std::span<std::uint64_t const> const ids = h.director.deployableIds();
     ASSERT_EQ(ids.size(), 5u);
-    std::array<double, 5> const expected_x = {74000.0, 78000.0, 82000.0, 92000.0, 96000.0};
+    std::array<double, 5> const expected_x = {82000.0, 86000.0, 90000.0, 98000.0, 120000.0};
     for (std::size_t i = 0; i < ids.size(); ++i) {
         DeployableState const* found = nullptr;
         for (DeployableState const& d : h.server.state().deployables) {
@@ -458,7 +601,7 @@ TEST(TutorialDirectorTest, AnsweringTheNameAdvancesToKMoveAndQueuesTheGreetingTh
 TEST(TutorialDirectorTest, DeathRespawnsAtTheSectionSpawnAfterTheConfiguredDelay) {
     GameMap const& map = tutorialMap();
     GameServer server(map, Slice{}, 64);
-    TutorialDirector director(/*respawn_delay_s=*/0.5);
+    TutorialDirector director(/*respawn_delay_s=*/0.5, &map);
     TutorialAppState app_state;
     app_state.name_answered = true;
     auto const tick = [&](PlayerInputState const& in = {}) {
@@ -488,7 +631,7 @@ TEST(TutorialDirectorTest, DeathRespawnsAtTheSectionSpawnAfterTheConfiguredDelay
     }
     ASSERT_TRUE(ego().has_value()) << "never respawned";
     EXPECT_EQ(ticks_until_respawn, 50) << "respawn_delay_s * 100 == 50 ticks";
-    EXPECT_NEAR(xMm(*ego()), tutorial::sectionSpawnXmm(tutorial::Phase::k_move), 1.0);
+    EXPECT_NEAR(xMm(*ego()), tutorial::sectionSpawn(tutorial::Phase::k_move).x_mm, 1.0);
 }
 
 // -- Section respawn z: makeSpawnStateOnSurface, keyed off sectionSpawnZmm(phase) --------------
@@ -496,7 +639,7 @@ TEST(TutorialDirectorTest, DeathRespawnsAtTheSectionSpawnAfterTheConfiguredDelay
 TEST(TutorialDirectorTest, DeathRespawnsAtSectionSpawnZmmForTheCurrentPhase) {
     GameMap const& map = tutorialMap();
     GameServer server(map, Slice{}, 64);
-    TutorialDirector director(/*respawn_delay_s=*/0.0);
+    TutorialDirector director(/*respawn_delay_s=*/0.0, &map);
     TutorialAppState app_state;
     app_state.name_answered = true;
     auto const tick = [&](PlayerInputState const& in = {}) {
@@ -519,13 +662,14 @@ TEST(TutorialDirectorTest, DeathRespawnsAtSectionSpawnZmmForTheCurrentPhase) {
     tick();
     ASSERT_TRUE(ego().has_value());
     EXPECT_NEAR(zMm(*ego()),
-                tutorial::sectionSpawnZmm(director.phase()) + k_spawn_height_above_ground_mm, 5.0);
+                tutorial::sectionSpawn(director.phase()).z_mm + k_spawn_height_above_ground_mm,
+                5.0);
 }
 
 TEST(TutorialDirectorTest, DeathRespawnArmsFreshEgoSlotAgainAtTheNewPhasesDefaultSlot) {
     GameMap const& map = tutorialMap();
     GameServer server(map, Slice{}, 64);
-    TutorialDirector director(/*respawn_delay_s=*/0.0);
+    TutorialDirector director(/*respawn_delay_s=*/0.0, &map);
     TutorialAppState app_state;
     app_state.name_answered = true;
     auto const tick = [&](PlayerInputState const& in = {}) {
@@ -571,7 +715,7 @@ TEST(TutorialDirectorTest, DeathDuringKGapRespawnsAtTheBuildingRoofsSectionHeigh
     EXPECT_NEAR(zMm(*h.ego()), 24000.0 + k_spawn_height_above_ground_mm, 5.0);
 }
 
-// -- k_gap completion: a FULL SLICE at phaseAdvanceXMm(k_gap) (56000), bounded only in x --------
+// -- k_gap completion: a FULL SLICE at phaseAdvanceXMm(k_gap) (68000), bounded only in x --------
 
 // Short of the trigger -- the valley floor, or airborne 1 mm short of it -- must NOT complete
 // k_gap; reaching or passing it, even airborne (never landing), does (PLAN-tutorial-key-setup:
@@ -623,10 +767,10 @@ TEST(TutorialDirectorTest, GapCompletesOnTheShoreToo) {
     advanceToGapPhase(h);
 
     h.server.resetAgent(k_ego_agent_id,
-                        groundedEgoOnTheHighestSurfaceAt(65000.0, h.director.phase()));
+                        groundedEgoOnTheHighestSurfaceAt(70000.0, h.director.phase()));
     h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_fire)
-        << "the shore (x 65000) must complete k_gap";
+        << "the shore (x 70000) must complete k_gap";
 }
 
 // -- k_shielded's own completion is phase-aware (PLAN-improve-first-half-of-tutorial finding
@@ -840,7 +984,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // Note: the checklist itself still lags on k_gap's own (finished) zone here -- the ego's x
     // (still ~phaseAdvanceXMm(k_gap) + 1000, well short of the fire zone's own 58000) has not yet
     // crossed into the fire zone, even though the active phase already has. The very first
-    // teleport in the loop below (to a block x, all > 58000) is what catches the display up.
+    // teleport in the loop below (to a block x, all > 70000) is what catches the display up.
 
     // k_blocks: destroy the three 1-hp blocks with the (granted) ball launcher, one at a time,
     // repositioning close before each shot (real projectile flight and impact).
@@ -892,14 +1036,14 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // cooldown, semi-auto) aimed at its own centre.
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1500.0, h.director.phase()));
+        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1100.0, h.director.phase()));
     for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_shielded; ++t) {
         PlayerInputState in;
         in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
         in.fire_pressed = (t % 20 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
-            exactLengthFromMm(15000)};
+            exactLengthFromMm(8000)};
         h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_disc) << "the pistol shot never landed a hit";
@@ -915,16 +1059,16 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
 
     // k_disc: destroy the first (already-hit) shielded block with the disc launcher S (small
     // slot, 667 ms cooldown, semi-auto). Aimed at the block's own centre (its z-span is
-    // 14..16 m) rather than the ego's own floor-level z, same rationale the old chaingun test
+    // 7..9 m) rather than the ego's own floor-level z, same rationale the old chaingun test
     // used: a level shot exactly at floor height can graze the shore plate's own top face over
-    // the 1.5 m gap and self-collide with the environment before it ever reaches the block.
+    // the gap and self-collide with the environment before it ever reaches the block.
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_disc; ++t) {
         PlayerInputState in;
         in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
-            exactLengthFromMm(15000)};
+            exactLengthFromMm(8000)};
         h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grenades)
@@ -935,14 +1079,14 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // k_grenades: destroy the second shielded block, same disc-launcher pattern, repositioned.
     h.server.resetAgent(
         k_ego_agent_id,
-        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1500.0, h.director.phase()));
+        groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1100.0, h.director.phase()));
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_grenades; ++t) {
         PlayerInputState in;
         in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[1])), 0 * mm,
-            exactLengthFromMm(15000)};
+            exactLengthFromMm(8000)};
         h.tick(in);
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_lessons)
@@ -965,7 +1109,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     h.tick();
     EXPECT_TRUE(h.director.view().hide_melee) << "melee row still hidden during k_boss";
 
-    // Death mid-k_boss respawns on the shore platform's own floor (14000 mm), NOT the arena roof
+    // Death mid-k_boss respawns on the shore platform's own floor (7000 mm), NOT the arena roof
     // spawnSurfaceHeight would resolve to there (the arena sits under a roof) -- exactly the bug
     // sectionSpawnZmm/makeSpawnStateOnSurface exist to avoid.
     ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
@@ -973,7 +1117,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
     h.tick();
     ASSERT_TRUE(h.ego().has_value()) << "never respawned";
-    EXPECT_NEAR(zMm(*h.ego()), 14000.0 + k_spawn_height_above_ground_mm, 5.0)
+    EXPECT_NEAR(zMm(*h.ego()), 7000.0 + k_spawn_height_above_ground_mm, 5.0)
         << "k_boss respawn must land on the shore floor, not the arena roof";
 
     ASSERT_TRUE(h.server.killAgent(tutorial::k_boss_agent_id));
@@ -1079,11 +1223,83 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // AND the config was written -- the director's k_keys completion rule reads exactly this.
     h.app_state.keys_configured = (key_picker.stage == KeyPickerStage::k_done);
     h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_leave) << "k_keys must advance to k_p_leave";
+    EXPECT_FALSE(h.director.view().completed);
+    EXPECT_FALSE(h.director.view().gates.side_view) << "side_view closes on the parcours";
+    EXPECT_FALSE(h.director.view().gates.attach) << "attach is still closed before k_p_grind";
+    ASSERT_TRUE(h.director.view().marker.has_value()) << "k_p_leave must publish a marker";
+
+    // The eight parcours stations (PLAN-tutorial-3d-parcours), entered in turn by teleporting the
+    // ego straight into each own checkpoint and driving the director without an intervening real
+    // physics step (server.tick() would recompute structure_supported/dash_flash_ticks/velocity
+    // from scratch and lose whatever this test set on the body) -- mirrors the file's own
+    // tick_with_events pattern above, minus the synthetic events (none of these rules read one).
+    auto const tick_without_physics = [&]() {
+        h.director.beforeTick(h.server, h.app_state);
+        h.director.afterTick(h.server, WorldStepEvents{});
+    };
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_leave));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_ski);
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_ski));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_dash);
+
+    {
+        PlayerState body = parcoursEgoAtCheckpoint(tutorial::Phase::k_p_dash);
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_dash)
+            << "containment alone (no dash) must not complete k_p_dash";
+        body.dash_flash_ticks = 15;
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_grind);
+    }
+
+    {
+        PlayerState body = parcoursEgoAtCheckpoint(tutorial::Phase::k_p_grind);
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_grind)
+            << "containment alone (no wall ride) must not complete k_p_grind";
+        EXPECT_TRUE(h.director.view().gates.attach) << "attach opens at k_p_grind";
+        body.structure_supported = true;
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_pipe);
+    }
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_pipe));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_speed);
+
+    {
+        PlayerState body = parcoursEgoAtCheckpoint(tutorial::Phase::k_p_speed);
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_speed)
+            << "containment below the speed floor must not complete k_p_speed";
+        body.velocity = Vec3<ExactSpeed>{25000 * mm / s, 0 * mm / s, 0 * mm / s};
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_height);
+    }
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_height));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_exit);
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_exit));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_done);
     EXPECT_FALSE(h.director.view().awaiting_keys) << "awaiting_keys false once k_done";
 
     EXPECT_TRUE(h.director.view().completed);
-    ASSERT_EQ(h.director.view().tasks.size(), 20u);
+    ASSERT_EQ(h.director.view().tasks.size(),
+              static_cast<std::size_t>(tutorial::k_phase_count) - 1);
     for (ui::TutorialTask const& task : h.director.view().tasks) EXPECT_TRUE(task.done);
     ui::TutorialGates const& gates = h.director.view().gates;
     EXPECT_TRUE(gates.move);
@@ -1095,12 +1311,189 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     EXPECT_TRUE(gates.weapon_select);
     EXPECT_TRUE(gates.view_toggle);
     EXPECT_TRUE(gates.throw_grenade);
+    EXPECT_TRUE(gates.side_view);
+    EXPECT_TRUE(gates.attach);
 
     // Smoke: one tutor line per phase entry (k_name..k_done, k_phase_count entries) plus the
     // k_move greeting -- already drained k_name's own question and k_move's own {greeting,
     // message} pair above (tutor_line_count), so what remains is every entry from k_jump on.
     tutor_line_count += h.director.takeTutorLines().size();
     EXPECT_EQ(tutor_line_count, static_cast<std::size_t>(tutorial::k_phase_count) + 1);
+}
+
+// -- PLAN-tutorial-3d-parcours' own station contract, beyond what the smoke test above already
+// exercises: a stray latch from an earlier or later phase never satisfies a station that isn't
+// the one it was set on, the speed gate's own boundary is exact, the display zone lags until the
+// arrival radius, the marker publishes for every station, and death mid-parcours respawns at that
+// station's own sectionSpawn on the map's own surface. -----------------------------------------
+
+TEST(TutorialDirectorTest, ParcoursStationsEnforceTheirOwnLatchesGatesMarkerZoneAndRespawn) {
+    Harness h;
+    advanceToPLeavePhase(h);
+
+    auto const tick_without_physics = [&] {
+        h.director.beforeTick(h.server, h.app_state);
+        h.director.afterTick(h.server, WorldStepEvents{});
+    };
+    auto const ego_at = [&](double x_mm, double y_mm, double z_mm, tutorial::Phase phase) {
+        PlayerState s = groundedEgoAtZ(x_mm, z_mm, phase);
+        s.position.y = exactLengthFromMm(std::llround(y_mm));
+        s.prev_position = s.position;
+        return s;
+    };
+
+    // -- Zone-arrival radius, tested right at k_keys -> k_p_leave: the ego is still wherever
+    // k_keys left it (the arena, ~76 m from k_p_leave's own sectionSpawn) -- this is the one
+    // transition in the whole parcours chain where completion does NOT already place the ego at
+    // (or within a checkpoint's own half-extent of) the next zone's spawn, since every later
+    // station's own checkpoint IS the following station's sectionSpawn by construction. ---------
+    ASSERT_GT(h.director.view().tasks.size(), 1u)
+        << "test setup: the checklist must still be lagging on k_boss..k_keys' own zone here";
+    {
+        tutorial::CoursePoint const leave_spawn =
+            tutorial::sectionSpawn(tutorial::Phase::k_p_leave);
+        double const leave_ground_mm =
+            spawnSurfaceHeight(h.map, leave_spawn.x_mm * mm, leave_spawn.y_mm * mm)
+                .numerical_value_in(mm);
+        h.server.resetAgent(k_ego_agent_id,
+                            ego_at(leave_spawn.x_mm + tutorial::k_zone_arrival_radius_mm + 1.0,
+                                  leave_spawn.y_mm, leave_ground_mm, h.director.phase()));
+        tick_without_physics();
+        EXPECT_GT(h.director.view().tasks.size(), 1u)
+            << "one mm past the arrival radius must not switch the zone yet";
+
+        h.server.resetAgent(k_ego_agent_id,
+                            ego_at(leave_spawn.x_mm + tutorial::k_zone_arrival_radius_mm - 1.0,
+                                  leave_spawn.y_mm, leave_ground_mm, h.director.phase()));
+        tick_without_physics();
+        ASSERT_EQ(h.director.view().tasks.size(), 1u)
+            << "one mm inside the arrival radius must switch to k_p_leave's own (singleton) zone";
+        EXPECT_TRUE(h.director.view().tasks[0].active);
+        EXPECT_FALSE(h.director.view().tasks[0].done);
+    }
+
+    // k_p_leave: marker published, side_view/attach still closed.
+    ASSERT_TRUE(h.director.view().marker.has_value());
+    EXPECT_FALSE(h.director.view().gates.side_view);
+    EXPECT_FALSE(h.director.view().gates.attach);
+
+    // Every later parcours transition spawns exactly AT the previous checkpoint (sectionSpawn's
+    // own doc), so completing one station always leaves the ego already within the arrival
+    // radius of the next -- the zone display keeps pace with phase() one station at a time from
+    // here on, with no further lag to probe.
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_leave));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_ski)
+        << "test setup: k_p_leave never completed";
+    ASSERT_EQ(h.director.view().tasks.size(), 1u)
+        << "k_p_ski's own zone must already show (its spawn is k_p_leave's own checkpoint)";
+    ASSERT_TRUE(h.director.view().marker.has_value());
+
+    // -- A dash performed during k_p_ski (an earlier phase) must not satisfy k_p_dash later -----
+    {
+        PlayerState body = *h.ego();
+        body.dash_flash_ticks = 15;
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_ski)
+            << "test setup: the stray dash must not itself complete k_p_ski";
+    }
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_ski));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_dash);
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_dash));
+    tick_without_physics();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_p_dash)
+        << "the dash performed back during k_p_ski must not have satisfied k_p_dash";
+    {
+        PlayerState body = *h.ego();
+        body.dash_flash_ticks = 15;
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_grind)
+            << "test setup: a dash performed DURING k_p_dash must complete it";
+        EXPECT_TRUE(h.director.view().gates.attach) << "attach opens at k_p_grind";
+    }
+
+    // k_p_grind: containment alone is not enough; needs structure_supported during this phase.
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_grind));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_grind);
+    {
+        PlayerState body = *h.ego();
+        body.structure_supported = true;
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_pipe);
+    }
+
+    // A wall ride now (already in k_p_pipe from the completion above, but the ego is still
+    // sitting at k_p_grind's own checkpoint -- NOT yet inside k_p_pipe's own) must not do
+    // anything to the already-finished k_p_grind, and k_p_pipe's own rule is pure containment so
+    // the flag alone does not auto-complete it either.
+    {
+        PlayerState body = *h.ego();
+        body.structure_supported = true;
+        h.server.resetAgent(k_ego_agent_id, body);
+        tick_without_physics();
+        EXPECT_EQ(h.director.phase(), tutorial::Phase::k_p_pipe)
+            << "a wall ride during k_p_pipe does not satisfy k_p_grind (already done)";
+    }
+    ASSERT_TRUE(h.director.view().marker.has_value());
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_pipe));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_speed);
+
+    // -- Speed gate boundary: 24 999 mm/s fails, k_speed_gate_min_mm_s (25 000) completes --------
+    {
+        PlayerState below = parcoursEgoAtCheckpoint(tutorial::Phase::k_p_speed);
+        below.velocity = Vec3<ExactSpeed>{24999 * mm / s, 0 * mm / s, 0 * mm / s};
+        h.server.resetAgent(k_ego_agent_id, below);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_speed)
+            << "24999 mm/s (one under the floor) must not complete k_p_speed";
+
+        PlayerState at_floor = parcoursEgoAtCheckpoint(tutorial::Phase::k_p_speed);
+        at_floor.velocity =
+            Vec3<ExactSpeed>{static_cast<std::int64_t>(tutorial::k_speed_gate_min_mm_s) * mm / s,
+                             0 * mm / s, 0 * mm / s};
+        h.server.resetAgent(k_ego_agent_id, at_floor);
+        tick_without_physics();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_height)
+            << "k_speed_gate_min_mm_s itself must complete k_p_speed";
+    }
+
+    // -- Death mid-parcours (at k_p_height) respawns at ITS OWN sectionSpawn, resolved through
+    // the map's own surface (sectionSpawnUsesMapSurface), not a raw z_mm literal. --------------
+    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+    h.tick();
+    ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value()) << "never respawned";
+    tutorial::CoursePoint const height_spawn = tutorial::sectionSpawn(tutorial::Phase::k_p_height);
+    ASSERT_TRUE(tutorial::sectionSpawnUsesMapSurface(tutorial::Phase::k_p_height));
+    double const expected_surface_mm =
+        spawnSurfaceHeight(h.map, height_spawn.x_mm * mm, height_spawn.y_mm * mm)
+            .numerical_value_in(mm);
+    EXPECT_NEAR(xMm(*h.ego()), height_spawn.x_mm, 1.0);
+    EXPECT_NEAR(zMm(*h.ego()), expected_surface_mm + k_spawn_height_above_ground_mm, 1000.0);
+    ASSERT_TRUE(h.director.view().marker.has_value())
+        << "the beacon's own marker must still publish";
+
+    // k_p_height: containment alone (the beacon has no extra latch).
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_height));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_p_exit);
+    EXPECT_FALSE(h.director.view().gates.side_view) << "side_view stays closed through k_p_exit";
+
+    h.server.resetAgent(k_ego_agent_id, parcoursEgoAtCheckpoint(tutorial::Phase::k_p_exit));
+    tick_without_physics();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_TRUE(h.director.view().gates.side_view) << "side_view reopens once completed";
+    EXPECT_FALSE(h.director.view().marker.has_value()) << "k_done has no checkpoint of its own";
 }
 
 }  // namespace

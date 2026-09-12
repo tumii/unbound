@@ -22,43 +22,66 @@
 namespace unbound::tutorial {
 namespace {
 
-// -- sectionSpawnXmm: the plan's \detail collapses 20 phases into 6 classes -----------------
+// -- sectionSpawn: the plan's \detail collapses the 2D phases into 6 classes --------------------
 
-TEST(SectionSpawnXmmTest, NameMoveJumpStepShareTheStartOfCourse) {
+TEST(SectionSpawnTest, NameMoveJumpStepShareTheStartOfCourse) {
     for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), -190000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, -190000.0) << static_cast<int>(p);
+        EXPECT_FALSE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
     }
 }
 
-TEST(SectionSpawnXmmTest, SkiAndBowlExitShareTheSlopeTop) {
+TEST(SectionSpawnTest, SkiAndBowlExitShareTheSlopeTop) {
     for (Phase const p : {Phase::k_ski, Phase::k_bowl_exit}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), -150000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, -150000.0) << static_cast<int>(p);
     }
 }
 
-TEST(SectionSpawnXmmTest, BuildingIsItsOwnSection) {
-    EXPECT_DOUBLE_EQ(sectionSpawnXmm(Phase::k_building), -70000.0);
+TEST(SectionSpawnTest, BuildingIsItsOwnSection) {
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_building).x_mm, -70000.0);
 }
 
-TEST(SectionSpawnXmmTest, GapIsItsOwnSection) {
-    EXPECT_DOUBLE_EQ(sectionSpawnXmm(Phase::k_gap), -40000.0);
+TEST(SectionSpawnTest, GapIsItsOwnSection) {
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_gap).x_mm, -40000.0);
 }
 
-TEST(SectionSpawnXmmTest, FireThroughLessonsShareTheFarShore) {
+TEST(SectionSpawnTest, FireThroughLessonsShareTheFarShore) {
     for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded,
                           Phase::k_disc, Phase::k_grenades, Phase::k_lessons}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 58000.0) << static_cast<int>(p);
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, 70000.0) << static_cast<int>(p);
     }
 }
 
-TEST(SectionSpawnXmmTest, BossThroughDoneShareTheArena) {
+TEST(SectionSpawnTest, BossThroughKeysShareTheArena) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_keys, Phase::k_done}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnXmm(p), 106000.0) << static_cast<int>(p);
+                          Phase::k_keys}) {
+        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, 174000.0) << static_cast<int>(p);
+        EXPECT_FALSE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
     }
 }
 
-// -- zoneStartPhase/zoneEndPhase: the section-spawn groups finding 2's checklist scopes to -----
+// Every parcours station uses the map's own surface (PLAN-tutorial-3d-parcours), and shares its
+// own point with the PREVIOUS station's checkpoint; k_done shares k_p_exit's own point.
+TEST(SectionSpawnTest, EveryParcoursStationAndKDoneUseTheMapSurface) {
+    for (Phase const p :
+         {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind, Phase::k_p_pipe,
+          Phase::k_p_speed, Phase::k_p_height, Phase::k_p_exit, Phase::k_done}) {
+        EXPECT_TRUE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
+    }
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_leave).x_mm, 250000.0);
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_leave).y_mm, 50000.0);
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_exit).x_mm, sectionSpawn(Phase::k_done).x_mm);
+    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_exit).y_mm, sectionSpawn(Phase::k_done).y_mm);
+}
+
+// -- zoneStartPhase/zoneEndPhase/zoneIndex: the section-spawn groups finding 2's checklist scopes
+// to -------------------------------------------------------------------------------------------
+
+TEST(ZonePhaseTest, ZoneIndexNonDecreasingAcrossTheEnum) {
+    for (std::uint8_t i = 1; i < k_phase_count; ++i) {
+        EXPECT_GE(zoneIndex(static_cast<Phase>(i)), zoneIndex(static_cast<Phase>(i - 1))) << +i;
+    }
+}
 
 TEST(ZonePhaseTest, StartAndEndAgreeOnTheStartOfCourseZone) {
     for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
@@ -82,42 +105,26 @@ TEST(ZonePhaseTest, FireThroughLessonsFormOneZone) {
     }
 }
 
-TEST(ZonePhaseTest, BossThroughDoneFormTheLastZone) {
+TEST(ZonePhaseTest, BossThroughKeysFormOneZoneNotIncludingTheParcours) {
     for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_keys, Phase::k_done}) {
+                          Phase::k_keys}) {
         EXPECT_EQ(zoneStartPhase(p), Phase::k_boss) << static_cast<int>(p);
-        EXPECT_EQ(zoneEndPhase(p), Phase::k_done) << static_cast<int>(p);
+        EXPECT_EQ(zoneEndPhase(p), Phase::k_keys) << static_cast<int>(p);
     }
 }
 
-// -- sectionSpawnZmm: the surface the body stands on at sectionSpawnXmm(phase) -----------------
-
-TEST(SectionSpawnZmmTest, NameThroughBowlExitShareThePlateau) {
-    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
-                          Phase::k_bowl_exit}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 20000.0) << static_cast<int>(p);
+// PLAN-tutorial-3d-parcours: k_done shares k_p_exit's own zone (the course's own last one), each
+// parcours station otherwise a singleton zone of its own.
+TEST(ZonePhaseTest, KDoneSharesKPExitsZoneEveryOtherParcoursStationIsASingleton) {
+    for (Phase const p : {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind,
+                          Phase::k_p_pipe, Phase::k_p_speed, Phase::k_p_height}) {
+        EXPECT_EQ(zoneStartPhase(p), p) << static_cast<int>(p);
+        EXPECT_EQ(zoneEndPhase(p), p) << static_cast<int>(p);
     }
-}
-
-TEST(SectionSpawnZmmTest, NameEqualsMove) {
-    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_name), sectionSpawnZmm(Phase::k_move));
-}
-
-TEST(SectionSpawnZmmTest, BuildingIsTheLoweredBase) {
-    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_building), 18000.0);
-}
-
-TEST(SectionSpawnZmmTest, GapIsTheBuildingRoof) {
-    EXPECT_DOUBLE_EQ(sectionSpawnZmm(Phase::k_gap), 24000.0);
-}
-
-TEST(SectionSpawnZmmTest, FireThroughDoneShareTheShorePlatformTop) {
-    for (Phase const p :
-         {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc,
-          Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d, Phase::k_view_third,
-          Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
-        EXPECT_DOUBLE_EQ(sectionSpawnZmm(p), 14000.0) << static_cast<int>(p);
-    }
+    EXPECT_EQ(zoneStartPhase(Phase::k_p_exit), Phase::k_p_exit);
+    EXPECT_EQ(zoneEndPhase(Phase::k_p_exit), Phase::k_done);
+    EXPECT_EQ(zoneStartPhase(Phase::k_done), Phase::k_p_exit);
+    EXPECT_EQ(zoneEndPhase(Phase::k_done), Phase::k_done);
 }
 
 // -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
@@ -256,25 +263,31 @@ TEST(AgentIdTest, TutorAgentIdIsAboveTheBossAgentId) {
     EXPECT_GT(k_boss_agent_id, 0u);
 }
 
-// phaseAdvanceXMm(k_room)'s own doc: "between the ball-launcher blocks (up to 83000) and the
-// shielded blocks (from 91000)".
+// phaseAdvanceXMm(k_room)'s own doc: between the ball-launcher blocks' own near face (91000) and
+// the shielded blocks' own near face (97000).
 TEST(PhaseAdvanceXMmTest, KRoomLiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
     ASSERT_TRUE(phaseAdvanceXMm(Phase::k_room).has_value());
-    EXPECT_GT(*phaseAdvanceXMm(Phase::k_room), 83000.0);
-    EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 91000.0);
+    EXPECT_GT(*phaseAdvanceXMm(Phase::k_room), 91000.0);
+    EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 97000.0);
 }
 
-// The plan's own test contract: "one case per phase (21 phases, 7 classes: the six with a value,
-// and nullopt for the rest)". k_phase_count == 21 pins the enum's own size (PLAN-tutorial-key-
-// setup's acceptance criteria).
-TEST(PhaseCountTest, Is21) { EXPECT_EQ(k_phase_count, 21u); }
+// k_phase_count == 29 pins the enum's own size (PLAN-tutorial-3d-parcours's acceptance criteria:
+// 21 pre-existing phases + the eight parcours stations).
+TEST(PhaseCountTest, Is29) { EXPECT_EQ(k_phase_count, 29u); }
 
-// k_keys sits between k_view_first and k_done (PLAN-tutorial-key-setup's own placement).
-TEST(PhaseOrderTest, KKeysSitsBetweenViewFirstAndDone) {
+// k_keys sits right after k_view_first, and the eight parcours stations sit between k_keys and
+// k_done, in order (PLAN-tutorial-3d-parcours's own placement).
+TEST(PhaseOrderTest, KKeysThenTheEightParcoursStationsThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
-              static_cast<std::uint8_t>(Phase::k_keys) + 1);
+    std::array<Phase, 10> const in_order = {
+        Phase::k_keys,   Phase::k_p_leave, Phase::k_p_ski,    Phase::k_p_dash, Phase::k_p_grind,
+        Phase::k_p_pipe, Phase::k_p_speed, Phase::k_p_height, Phase::k_p_exit, Phase::k_done};
+    for (std::size_t i = 1; i < in_order.size(); ++i) {
+        EXPECT_EQ(static_cast<std::uint8_t>(in_order[i]),
+                  static_cast<std::uint8_t>(in_order[i - 1]) + 1)
+            << i;
+    }
 }
 
 TEST(PhaseAdvanceXMmTest, HasAValueForExactlyTheSixPositionTriggerPhasesNulloptForEveryOther) {
@@ -308,13 +321,13 @@ TEST(PhaseAdvanceXMmTest, TheSixValuesIncreaseMonotonicallyInPhaseOrder) {
 
 TEST(CourseDeployablesTest, FiveInPlacementOrderWithIdZeroAndTheTablesValues) {
     std::array<DeployableState, 5> const d = courseDeployables();
-    std::array<double, 5> const expected_x_mm = {74000.0, 78000.0, 82000.0, 92000.0, 96000.0};
+    std::array<double, 5> const expected_x_mm = {82000.0, 86000.0, 90000.0, 98000.0, 120000.0};
     for (std::size_t i = 0; i < d.size(); ++i) {
         EXPECT_EQ(d[i].id, 0u) << i;
         EXPECT_EQ(d[i].yaw, 0u) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.x)), expected_x_mm[i], 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.y)), 0.0, 1.0) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.z)), 15000.0, 1.0) << i;
+        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.z)), 8000.0, 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.x)), 1000.0, 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.y)), 40000.0, 1.0) << i;
         EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.z)), 1000.0, 1.0) << i;
@@ -331,6 +344,91 @@ TEST(CourseDeployablesTest, FiveInPlacementOrderWithIdZeroAndTheTablesValues) {
         EXPECT_EQ(d[i].shield, 500) << i;
         EXPECT_EQ(d[i].shield_max, 500) << i;
     }
+}
+
+// -- checkpointForPhase / checkpointContains: PLAN-tutorial-3d-parcours' own checkpoint contract,
+// exercised as pure data/geometry (no map, no stepWorld) --------------------------------------
+
+TEST(CheckpointForPhaseTest, HasAValueForExactlyTheEightParcoursStationsNulloptForEveryOther) {
+    std::array<Phase, 8> const with_value = {Phase::k_p_leave,  Phase::k_p_ski,  Phase::k_p_dash,
+                                             Phase::k_p_grind,  Phase::k_p_pipe, Phase::k_p_speed,
+                                             Phase::k_p_height, Phase::k_p_exit};
+    for (Phase const p : with_value) {
+        EXPECT_TRUE(checkpointForPhase(p).has_value()) << static_cast<int>(p);
+    }
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = static_cast<Phase>(i);
+        bool const expects_value =
+            std::find(with_value.begin(), with_value.end(), p) != with_value.end();
+        EXPECT_EQ(checkpointForPhase(p).has_value(), expects_value)
+            << "phase " << static_cast<int>(p);
+    }
+}
+
+TEST(CheckpointForPhaseTest, OnlyKPSpeedCarriesTheNonZeroMinSpeed) {
+    for (Phase const p : {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind,
+                          Phase::k_p_pipe, Phase::k_p_height, Phase::k_p_exit}) {
+        CourseCheckpoint const box = *checkpointForPhase(p);
+        EXPECT_DOUBLE_EQ(box.min_speed_mm_s, 0.0) << static_cast<int>(p);
+    }
+    CourseCheckpoint const speed_box = *checkpointForPhase(Phase::k_p_speed);
+    EXPECT_DOUBLE_EQ(speed_box.min_speed_mm_s, k_speed_gate_min_mm_s);
+}
+
+TEST(CheckpointContainsTest, InclusiveAtCentreEveryFaceCentreAndACorner) {
+    CourseCheckpoint box;
+    box.center = {1000.0, 2000.0, 3000.0};
+    box.half_extents = {100.0, 200.0, 300.0};
+
+    EXPECT_TRUE(checkpointContains(box, box.center));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm + box.half_extents.x_mm, box.center.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm - box.half_extents.x_mm, box.center.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm + box.half_extents.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm - box.half_extents.y_mm, box.center.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + box.half_extents.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm - box.half_extents.z_mm}));
+    EXPECT_TRUE(checkpointContains(
+        box, {box.center.x_mm + box.half_extents.x_mm, box.center.y_mm + box.half_extents.y_mm,
+              box.center.z_mm + box.half_extents.z_mm}));
+}
+
+TEST(CheckpointContainsTest, OneMillimetreOutsideEachFaceIsOutside) {
+    CourseCheckpoint box;
+    box.center = {1000.0, 2000.0, 3000.0};
+    box.half_extents = {100.0, 200.0, 300.0};
+
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm + box.half_extents.x_mm + 1.0, box.center.y_mm, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm - box.half_extents.x_mm - 1.0, box.center.y_mm, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm + box.half_extents.y_mm + 1.0, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm - box.half_extents.y_mm - 1.0, box.center.z_mm}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + box.half_extents.z_mm + 1.0}));
+    EXPECT_FALSE(checkpointContains(
+        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm - box.half_extents.z_mm - 1.0}));
+}
+
+TEST(CheckpointContainsTest, ZeroHalfExtentBoxContainsOnlyItsOwnCentre) {
+    CourseCheckpoint box;
+    box.center = {5000.0, -2000.0, 8000.0};
+    box.half_extents = {0.0, 0.0, 0.0};
+
+    EXPECT_TRUE(checkpointContains(box, box.center));
+    EXPECT_FALSE(
+        checkpointContains(box, {box.center.x_mm + 1.0, box.center.y_mm, box.center.z_mm}));
+    EXPECT_FALSE(
+        checkpointContains(box, {box.center.x_mm, box.center.y_mm + 1.0, box.center.z_mm}));
+    EXPECT_FALSE(
+        checkpointContains(box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + 1.0}));
 }
 
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
@@ -360,15 +458,42 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step<LightSuit>(s, input, tutorialMap(), LightSuit{});
 }
 
-// (a) A ski-only run from the house roof, 2 m before the terrain ramp (x -32 m, z 24.1 m) reaches
-// the kicker's lip (x >= 14 m), and at least once lands grounded below the shore/ledge height
-// (x >= 16 m, z < 13 m -- the open valley floor, now well past 50 m deep, is what actually
-// catches an unpowered launch), and never reaches x >= 56 000 -- phaseAdvanceXMm(k_gap), the
-// k_gap task's own completion trigger -- because skiing alone cannot clear the gap: the shore
-// bank's own west face (x = 54 000, PLAN-tutorial-key-setup) is what now stops an unpowered
-// launch, rather than it settling on open valley floor further east. (The run keeps bouncing
-// rather than coming to rest, so this checks the invariant over the whole run rather than the
-// state at one arbitrary cutoff tick.)
+// Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
+// off the y = 0 course line, and step()'s default MovementConstraint clamps to that slice (would
+// otherwise silently pin y back to 0 every tick, exactly the 2D-course mode PLAN-tutorial-3d-
+// parcours's own stations move away from).
+PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
+    return step<LightSuit>(s, input, tutorialMap(), LightSuit{}, freeHeading());
+}
+
+// Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off
+// the y = 0 course line).
+PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                            exactLengthFromMm(std::llround(y_mm)),
+                                            exactLengthFromMm(std::llround(z_mm))};
+    state.prev_position = state.position;
+    state.energy = LightSuit::energyMax();
+    return state;
+}
+
+CoursePoint pointOf(PlayerState const& s) {
+    return {static_cast<double>(toMillimeters(s.position.x)),
+            static_cast<double>(toMillimeters(s.position.y)),
+            static_cast<double>(toMillimeters(s.position.z))};
+}
+
+// (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
+// z 24.1 m) reaches the kicker's lip (x >= 16 m), and at least once lands grounded below the
+// shore/ledge height (x >= 18 m, z < 6 m -- the open valley floor, more than 50 m deep, is what
+// actually catches an unpowered launch), and never reaches x >= 68 000 --
+// phaseAdvanceXMm(k_gap), the k_gap task's own completion trigger -- because skiing alone cannot
+// clear the (now 50 m) gap: the shore bank's own west face (x = 66 000) is what now stops an
+// unpowered launch, rather than it settling on open valley floor further east. (The run keeps
+// bouncing rather than coming to rest, so this checks the invariant over the whole run rather
+// than the state at one arbitrary cutoff tick.)
 TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
@@ -378,20 +503,20 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap)
         input.move_right = true;
         input.ski_held = true;
         state = stepEgo(state, input);
-        if (xMm(state) >= 14000.0) reached_lip = true;
-        if (state.grounded && xMm(state) >= 16000.0 && zMm(state) < 13000.0) {
+        if (xMm(state) >= 16000.0) reached_lip = true;
+        if (state.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
             landed_in_valley = true;
         }
-        ASSERT_LT(xMm(state), 56000.0)
-            << "ski-only run reached phaseAdvanceXMm(k_gap) (x >= 56000) at tick " << t
+        ASSERT_LT(xMm(state), 68000.0)
+            << "ski-only run reached phaseAdvanceXMm(k_gap) (x >= 68000) at tick " << t
             << ", x=" << xMm(state);
     }
-    EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 14 m)";
+    EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 16 m)";
     EXPECT_TRUE(landed_in_valley) << "never grounded below the shore/ledge height in the valley";
 }
 
 // (b) Ski down the ramp, take the kicker, hold jet from x >= 6 m on: grounded on the ledge or the
-// shore (x in [46 m, 66 m), z >= 13 m) within 15 s (1500 ticks).
+// shore (x in [58 m, 168 m), z >= 6 m) within 15 s (1500 ticks).
 TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeconds) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool landed_far_side = false;
@@ -404,8 +529,8 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
             input.thrust_z = 1;
         }
         state = stepEgo(state, input);
-        if (state.grounded && xMm(state) >= 46000.0 && xMm(state) < 66000.0 &&
-            zMm(state) >= 13000.0) {
+        if (state.grounded && xMm(state) >= 58000.0 && xMm(state) < 168000.0 &&
+            zMm(state) >= 6000.0) {
             landed_far_side = true;
         }
     }
@@ -415,12 +540,10 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
 }
 
 // (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
-// surface there) never gets anywhere near the ledge's 10 m underside: the ground-effect-boosted
+// surface there) never gets anywhere near the ledge's 3 m underside: the ground-effect-boosted
 // straight-up peak (jetGroundEffectGain, physics/jet_ground_effect.hpp, gives up to 2x thrust
-// within 3 m of a surface) rises about the same ~32 m regardless of the valley floor's own
-// (now much lower, -46 m) absolute height, landing well under this 9 m ceiling with room to
-// spare -- the wall pylons alone (56 m from the valley floor to the ledge) are what stop the
-// straight-up jet now.
+// within 3 m of a surface) rises well under this ceiling with room to spare -- the shore bank
+// alone (more than 50 m from the valley floor to the ledge) is what stops the straight-up jet.
 TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUnderside) {
     double const start_z_mm =
         layerSurfaceAt(tutorialMap(), 0, 30000.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm) +
@@ -434,15 +557,15 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUndersi
         state = stepEgo(state, input);
         max_z_mm = std::max(max_z_mm, zMm(state));
     }
-    EXPECT_LT(max_z_mm, 9000.0)
+    EXPECT_LT(max_z_mm, 2000.0)
         << "jetting continuously from the valley floor came within reach of the ledge's "
-        << "10 m underside (max z=" << max_z_mm << " mm)";
+        << "3 m underside (max z=" << max_z_mm << " mm)";
 }
 
 // (d) With the five course deployables in the world, walking right along the shore from x 60 m
-// never passes the first (1-hp) block's near face at x 73 m, and stays well under the corridor
-// roof (bottom z 16.2 m over x 68..100 m, the room between the block groups); with the three
-// 1-hp blocks removed, the same walk never passes the first shielded block's near face at x 91 m.
+// never passes the first (1-hp) block's near face at x 81 m, and stays well under room 1's own
+// ceiling (bottom z 9.2 m over x 78..106 m, the room the block groups sit in); with the three
+// 1-hp blocks removed, the same walk never passes the first shielded block's near face at x 97 m.
 std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> chosen) {
     std::uint64_t next_id = 1;
     for (DeployableState& d : chosen) d.id = next_id++;
@@ -452,7 +575,7 @@ std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> cho
 TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorridorRoof) {
     std::array<DeployableState, 5> const course = courseDeployables();
     WorldState world;
-    world.agents = {makeEgo(60000.0, 14000.0)};
+    world.agents = {makeEgo(60000.0, 7000.0)};
     world.deployables = deployablesWithIds({course.begin(), course.end()});
 
     for (int t = 0; t < 500; ++t) {
@@ -463,10 +586,10 @@ TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorr
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
         double const x_mm = xMm(world.agents[0]);
-        EXPECT_LE(x_mm, 73000.0) << "walked past the first block's near face at tick " << t;
-        if (x_mm >= 68000.0 && x_mm <= 100000.0) {
-            EXPECT_LE(zMm(world.agents[0]), 16200.0)
-                << "rose above the corridor roof height at tick " << t;
+        EXPECT_LE(x_mm, 81000.0) << "walked past the first block's near face at tick " << t;
+        if (x_mm >= 78000.0 && x_mm <= 106000.0) {
+            EXPECT_LE(zMm(world.agents[0]), 9200.0)
+                << "rose above room 1's own ceiling at tick " << t;
         }
     }
 }
@@ -475,7 +598,7 @@ TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirs
     std::array<DeployableState, 5> const course = courseDeployables();
     std::vector<DeployableState> only_shielded(course.begin() + 3, course.end());
     WorldState world;
-    world.agents = {makeEgo(60000.0, 14000.0)};
+    world.agents = {makeEgo(60000.0, 7000.0)};
     world.deployables = deployablesWithIds(only_shielded);
 
     for (int t = 0; t < 500; ++t) {
@@ -485,8 +608,49 @@ TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirs
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
-        EXPECT_LE(xMm(world.agents[0]), 91000.0)
+        EXPECT_LE(xMm(world.agents[0]), 97000.0)
             << "walked past the first shielded block's near face at tick " << t;
+    }
+}
+
+// (e) A light suit standing at rest on the ground directly under the beacon and jetting straight
+// up enters checkpointForPhase(k_p_height) within 3 s (300 ticks) -- the ground-effect-boosted
+// straight-up peak (~18.6 m, PLAN-tutorial-3d-parcours's own Numbers table) comfortably reaches
+// the beacon's lower face (6 m up) with room to spare.
+TEST(TutorialCourseSimTest,
+     JettingStraightUpFromRestUnderTheBeaconEntersItsCheckpointWithinThreeSeconds) {
+    CourseCheckpoint const beacon = *checkpointForPhase(Phase::k_p_height);
+    double const ground_mm =
+        layerSurfaceAt(tutorialMap(), 0, beacon.center.x_mm * mm, beacon.center.y_mm * mm)
+            .height_mm.numerical_value_in(mm);
+    PlayerState state = makeEgo3d(beacon.center.x_mm, beacon.center.y_mm, ground_mm + 100.0);
+    bool entered = false;
+    for (int t = 0; t < 300 && !entered; ++t) {
+        PlayerInputState input;
+        input.jet_held = true;
+        input.thrust_z = 1;
+        state = stepEgoFreeHeading(state, input);
+        entered = checkpointContains(beacon, pointOf(state));
+    }
+    EXPECT_TRUE(entered)
+        << "jetting straight up from rest under the beacon never entered its checkpoint";
+}
+
+// (f) The same suit jumping (no jet) from the same spot never enters the beacon's checkpoint --
+// the lower face is 6 m up, well past a light suit's ~1 m jump.
+TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpoint) {
+    CourseCheckpoint const beacon = *checkpointForPhase(Phase::k_p_height);
+    double const ground_mm =
+        layerSurfaceAt(tutorialMap(), 0, beacon.center.x_mm * mm, beacon.center.y_mm * mm)
+            .height_mm.numerical_value_in(mm);
+    PlayerState state = makeEgo3d(beacon.center.x_mm, beacon.center.y_mm, ground_mm + 50.0);
+    state.grounded = true;
+    for (int t = 0; t < 300; ++t) {
+        PlayerInputState input;
+        input.jump_pressed = (t == 0);
+        state = stepEgoFreeHeading(state, input);
+        ASSERT_FALSE(checkpointContains(beacon, pointOf(state)))
+            << "a jump alone entered the beacon's checkpoint at tick " << t;
     }
 }
 
