@@ -272,7 +272,9 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
 
 // The HUD/overlay-only fields FrameSceneInput has no field for (spawn
 // markers, hit marker, scoreboard, match HUD, spawn zones) are left
-// default-constructed, per buildFrameScene's \brief.
+// default-constructed, per buildFrameScene's \brief. course_markers
+// (PLAN-tutorial-3d-parcours) is main.cpp-owned the same way spawn_markers
+// is -- buildFrameScene never touches it either.
 TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
     FrameScene const scene = buildFrameScene(FrameSceneInput{});
 
@@ -283,6 +285,7 @@ TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
     EXPECT_FALSE(scene.show_scoreboard);
     EXPECT_TRUE(scene.scoreboard.empty());
     EXPECT_FALSE(scene.match.show);
+    EXPECT_TRUE(scene.course_markers.empty());
 }
 
 }  // namespace
