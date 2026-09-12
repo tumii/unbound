@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
     std::optional<unbound::app::TutorialDirector> tutorial_director;
     unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
     unbound::SnapshotBuffer<unbound::ui::TutorialView> tutorial_view_buffer;
-    if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s);
+    if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s, &map);
     unbound::app::TutorialChannels const tutorial_channels =
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer,
                                                          &tutorial_view_buffer}
@@ -1570,7 +1570,7 @@ int main(int argc, char** argv) {
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, toggle_slice_view_keys) &&
-                (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed)) {
+                (!tutorial_active || tutorial_view.gates.side_view || tutorial_view.completed)) {
                 if (view_mode == unbound::ViewMode::k_side) {
                     if (k_can_hot_swap) pending_backend_swap = true;
                 } else {
@@ -2519,6 +2519,23 @@ int main(int argc, char** argv) {
                 marker.name = config.player_name;
                 scene.spawn_markers.push_back(std::move(marker));
             }
+        }
+
+        // The tutorial's active checkpoint marker (PLAN-tutorial-3d-parcours), main.cpp-owned
+        // like spawn_markers: one target on screen at a time, the same colour in both backends.
+        // {0.35, 0.85, 1.0} is an engineering choice -- unused by the team palette, the spawn
+        // zones or deployableColor, so it never reads as either. tools/scene_viewer leaves this
+        // empty (no tutorial session).
+        if (tutorial_active && tutorial_view.marker.has_value()) {
+            unbound::CourseMarker marker;
+            marker.center_mm =
+                unbound::Vec3d{tutorial_view.marker->center_x_mm, tutorial_view.marker->center_y_mm,
+                               tutorial_view.marker->center_z_mm};
+            marker.half_extents_mm =
+                unbound::Vec3d{tutorial_view.marker->half_x_mm, tutorial_view.marker->half_y_mm,
+                               tutorial_view.marker->half_z_mm};
+            marker.color = unbound::RenderColor{0.35f, 0.85f, 1.0f, 1.0f};
+            scene.course_markers.push_back(marker);
         }
 
         // Hit-confirmation marker: drawn (by the backend, at the aim point) for

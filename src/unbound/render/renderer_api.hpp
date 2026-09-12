@@ -60,6 +60,16 @@ struct SpawnMarker {
     double exclusion_radius_mm = 0.0;
 };
 
+/// \brief A tutorial checkpoint volume drawn as a see-through box the player passes through
+///   (PLAN-tutorial-3d-parcours).
+/// \detail Never solid and never in the sim: physics/tutorial_course.hpp's own containment test
+///   is the only truth. Axis-aligned, world millimetres.
+struct CourseMarker {
+    Vec3d center_mm;
+    Vec3d half_extents_mm;
+    RenderColor color;
+};
+
 /// \brief The always-on match HUD (team scores + phase clock), the spectator's queue strip, and
 ///   this frame's transient round banner -- all resolved by the shell from the server's own
 ///   broadcast, so a backend only lays them out.
@@ -155,6 +165,11 @@ struct FrameScene {
     std::vector<SpawnMarker> spawn_markers;
     bool have_live_pick = false;  // the drag anchor is live (mouse down on the map screen)
     Vec3d live_pick_point;        // the anchor a live drag would confirm from
+
+    // The tutorial parcours' own active checkpoint (PLAN-tutorial-3d-parcours), main.cpp-owned
+    // like spawn_markers -- buildFrameScene leaves this empty. Usually zero or one entry (one
+    // target on screen at a time); tools/scene_viewer leaves it empty too.
+    std::vector<CourseMarker> course_markers;
 
     // Spawn-zone overlay on the map/spawn-picking screen: the map's authored
     // zones, painted in their teams' colours so the server's relocation

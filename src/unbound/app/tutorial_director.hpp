@@ -15,6 +15,7 @@
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/map_data.hpp"
 
 // The tutorial course's phase machine (PLAN-tutorial-map, PLAN-improve-first-half-of-tutorial),
 // run by the local physics thread between ticks -- the only place the course's own scripted
@@ -30,8 +31,10 @@ namespace unbound::app {
 ///   state and the inputs it is shown; reads no clock, no config, no devices.
 class TutorialDirector final : public TutorialDirectorInterface {
    public:
-    /// \pre `respawn_delay_s >= 0`.
-    explicit TutorialDirector(double respawn_delay_s);
+    /// \pre `respawn_delay_s >= 0`; `map != nullptr` and `*map` outlives the director (reverts
+    ///   the 2026-09-06 hygiene removal -- the parcours stations' own spawn/respawn need
+    ///   `spawnSurfaceHeight` again, physics/tutorial_course.hpp's `sectionSpawnUsesMapSurface`).
+    TutorialDirector(double respawn_delay_s, GameMap const* map);
 
     /// \brief Runs BEFORE `server.tick()`: first call assigns the tutor to the spectator sentinel
     ///   and spawns the ego (assignTeam 0 + resetAgent at the k_name section) and the five course
@@ -70,12 +73,22 @@ class TutorialDirector final : public TutorialDirectorInterface {
 
    private:
     void applyPhaseEntry(GameServer& server);
+    /// \brief The ego body to (re)spawn for the CURRENT phase (`m_phase`): `sectionSpawn(m_phase)`
+    ///   resolved to a concrete `PlayerState` with `loadout` and `spawn_hold`, either directly (a
+    ///   2D phase's own explicit `z_mm`, via `makeSpawnStateOnSurface`) or through `*m_map`'s own
+    ///   surface at that (x, y) (every parcours phase, via `makeSpawnState`) -- see
+    ///   `tutorial::sectionSpawnUsesMapSurface`.
+    /// \pre `m_map != nullptr` (the constructor's own precondition) when
+    ///   `tutorial::sectionSpawnUsesMapSurface(m_phase)` is true.
+    [[nodiscard]] PlayerState spawnBodyForPhase(Loadout const& loadout,
+                                                NanosecondI64 spawn_hold) const;
     void rebuildView();
     [[nodiscard]] bool phaseComplete(std::optional<PlayerState> const& ego) const;
     void advancePhase();
     void queueEntryLines(tutorial::Phase phase);
 
     double m_respawn_delay_s;
+    GameMap const* m_map;
 
     bool m_started = false;
     /// \brief Set once the k_name phase's own message has been queued (beforeTick's own doc) --
@@ -118,9 +131,20 @@ class TutorialDirector final : public TutorialDirectorInterface {
     bool m_boss_dead = false;
     BossScript m_boss_script;
 
+    /// \brief Set whenever `ego->dash_flash_ticks > 0` while `m_phase == k_p_dash`, cleared on
+    ///   every phase entry (PLAN-tutorial-3d-parcours) -- k_p_dash's own completion rule needs a
+    ///   dash performed DURING this phase, not merely a stale flash from a dash back in the 2D
+    ///   course.
+    bool m_dashed_this_phase = false;
+    /// \brief Set whenever `ego->structure_supported` while `m_phase == k_p_grind`, cleared on
+    ///   every phase entry -- k_p_grind's own completion rule, the wall-ride analogue of
+    ///   `m_dashed_this_phase`.
+    bool m_wall_ridden_this_phase = false;
+
     /// \brief The zone (physics/tutorial_course.hpp's zoneStartPhase) currently shown by
-    ///   rebuildView's `tasks` -- lags `phase()`'s own zone until the ego's x reaches that zone's
-    ///   sectionSpawnXmm (PLAN-tutorial-playtest-findings finding 2).
+    ///   rebuildView's `tasks` -- lags `phase()`'s own zone until the ego comes within
+    ///   `tutorial::k_zone_arrival_radius_mm` of that zone's own `sectionSpawn`
+    ///   (PLAN-tutorial-playtest-findings finding 2, PLAN-tutorial-3d-parcours's radius rule).
     tutorial::Phase m_displayed_zone_start = tutorial::Phase::k_name;
 
     ui::TutorialView m_view;
