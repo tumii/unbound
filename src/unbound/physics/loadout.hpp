@@ -110,9 +110,10 @@ struct Loadout {
 ///   `grenade.chassis` must be `< k_grenade_chassis_count` and `grenade.payload` must be
 ///   `< k_grenade_payload_count` (both range checks against the raw enum byte, the same "an
 ///   out-of-range wire byte is invalid" rule as a weapon slot); `arm_item` must be `<
-///   k_arm_item_count`; `arm_item == k_protector_turret` additionally requires
-///   `grenadeCountForSuit(suit) >= k_protector_min_grenade_slots` (heavy only, CSV "needs at
-///   least 5 gren slots"); `arm_item == ArmItem::k_weapon` requires `weapons[k_arm] != k_none`
+///   k_arm_item_count`; `arm_item == ArmItem::k_flag` is always rejected (PLAN-flag: a loadout may
+///   never request the flag, only a grab sets it); `arm_item == k_protector_turret` additionally
+///   requires `grenadeCountForSuit(suit) >= k_protector_min_grenade_slots` (heavy only, CSV "needs
+///   at least 5 gren slots"); `arm_item == ArmItem::k_weapon` requires `weapons[k_arm] != k_none`
 ///   (already fit-checked by the per-slot loop above); every other `arm_item` requires
 ///   `weapons[k_arm] == k_none`. Pure.
 [[nodiscard]] constexpr bool validateLoadout(Loadout const& loadout) {
@@ -134,6 +135,7 @@ struct Loadout {
     if (static_cast<std::size_t>(loadout.grenade.chassis) >= k_grenade_chassis_count) return false;
     if (static_cast<std::size_t>(loadout.grenade.payload) >= k_grenade_payload_count) return false;
     if (static_cast<std::size_t>(loadout.arm_item) >= k_arm_item_count) return false;
+    if (loadout.arm_item == ArmItem::k_flag) return false;
     if (loadout.arm_item == ArmItem::k_protector_turret &&
         grenadeCountForSuit(loadout.suit) < k_protector_min_grenade_slots) {
         return false;
@@ -155,8 +157,9 @@ struct Loadout {
 ///   is fixed, an empty melee slot (always present -- every suit has it) becomes `k_melee`. An
 ///   out-of-range `grenade.chassis`/`grenade.payload` byte resets just that one field to its
 ///   default (`k_bouncy`/`k_explosive`), independently of the other. An out-of-range `arm_item`
-///   byte, or `k_protector_turret` on a suit with fewer than `k_protector_min_grenade_slots`
-///   grenade slots, resets `arm_item` to `k_grenade`. Finally, `weapons[k_arm]` is reconciled with
+///   byte, `arm_item == ArmItem::k_flag`, or `k_protector_turret` on a suit with fewer than
+///   `k_protector_min_grenade_slots` grenade slots, resets `arm_item` to `k_grenade`. Finally,
+///   `weapons[k_arm]` is reconciled with
 ///   the (by-then-final) `arm_item`: `k_weapon` with an empty (or just-cleared) arm slot becomes
 ///   `k_railgun` (always a valid fit, `arm_only`); any other `arm_item` clears the arm slot to
 ///   `k_none`, whatever it held.
@@ -197,6 +200,9 @@ struct Loadout {
         result.grenade.payload = GrenadePayload::k_explosive;
     }
     if (static_cast<std::size_t>(result.arm_item) >= k_arm_item_count) {
+        result.arm_item = ArmItem::k_grenade;
+    }
+    if (result.arm_item == ArmItem::k_flag) {
         result.arm_item = ArmItem::k_grenade;
     }
     if (result.arm_item == ArmItem::k_protector_turret &&

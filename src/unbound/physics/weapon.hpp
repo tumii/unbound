@@ -22,7 +22,9 @@ namespace unbound {
 ///   `k_weapon`/`k_grapple` never reach this either -- `stepWorld` branches on `arm_item` before
 ///   ever calling this (`k_weapon` fires as an ordinary hand weapon through the fire path, not the
 ///   throw path; `k_grapple`'s cast is its own function, `grappleCast`) -- the `k_grenade` return
-///   for them is likewise unread, documented rather than left undefined.
+///   for them is likewise unread, documented rather than left undefined. `k_flag` never reaches
+///   this either -- `stepWorld`'s throw loop branches on `k_flag` before any projectile spawn
+///   (`launchFlag`, physics/flag_step.hpp) -- unread, documented like `k_weapon`.
 [[nodiscard]] constexpr ProjectileKind projectileKindFor(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -32,6 +34,8 @@ namespace unbound {
         case ArmItem::k_weapon:
             return ProjectileKind::k_grenade;
         case ArmItem::k_grapple:
+            return ProjectileKind::k_grenade;
+        case ArmItem::k_flag:
             return ProjectileKind::k_grenade;
     }
     return ProjectileKind::k_grenade;
@@ -50,6 +54,8 @@ namespace unbound {
             return "Arm weapon";
         case ArmItem::k_grapple:
             return "Grapple";
+        case ArmItem::k_flag:
+            return "Flag";
     }
     return "Grenade";
 }
@@ -57,7 +63,8 @@ namespace unbound {
 /// \brief How many of `item` a `suit` carries when full: `grenadeCountForSuit(suit)` for
 ///   `k_grenade` (3/4/5), 1 for `k_protector_turret` (CSV: a deployable takes every grenade
 ///   slot), `grenadeCountForSuit(suit)` for `k_weapon`/`k_grapple` too (draft: railgun/grapple
-///   carry "3/4/5" shots, the same pouch-sized ladder as grenades).
+///   carry "3/4/5" shots, the same pouch-sized ladder as grenades), 1 for `k_flag` (a carrier holds
+///   exactly one flag).
 [[nodiscard]] constexpr std::uint8_t armCapacity(SuitType suit, ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -68,13 +75,17 @@ namespace unbound {
             return grenadeCountForSuit(suit);
         case ArmItem::k_grapple:
             return grenadeCountForSuit(suit);
+        case ArmItem::k_flag:
+            return 1;
     }
     return grenadeCountForSuit(suit);
 }
 
 /// \brief The refill time of one `item`: `k_grenade_reload_ns` (10 s) for a grenade,
 ///   `k_protector_reload_ns` (50 s) for the protector, `k_railgun_reload_ns` (30 s) for the arm
-///   weapon's pouch, `k_grapple_reload_ns` (30 s) for the grapple's pouch.
+///   weapon's pouch, `k_grapple_reload_ns` (30 s) for the grapple's pouch, `k_grenade_reload_ns`
+///   for `k_flag` (unread: `armCapacity`/`grenades_ready` are both 1 for the whole time the arm
+///   holds the flag, so the refill rule never fires -- documented rather than left undefined).
 [[nodiscard]] constexpr NanosecondI64 armReloadNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -85,18 +96,22 @@ namespace unbound {
             return k_railgun_reload_ns;
         case ArmItem::k_grapple:
             return k_grapple_reload_ns;
+        case ArmItem::k_flag:
+            return k_grenade_reload_ns;
     }
     return k_grenade_reload_ns;
 }
 
-/// \brief Spin-up before the arm launches `item`: `k_arm_spinup_ns` (0.5s) for a grenade or the
-///   protector, 0 for the grapple (fires on release, no spin-up -- draft) and for `k_weapon`
-///   (never spun up -- the arm weapon fires through the ordinary hand-weapon fire path, not
-///   `stepArm`, so this value is unread for it, documented rather than left undefined).
+/// \brief Spin-up before the arm launches `item`: `k_arm_spinup_ns` (0.5s) for a grenade, the
+///   protector, or the flag (CSV "throw the flag like a grenade"), 0 for the grapple (fires on
+///   release, no spin-up -- draft) and for `k_weapon` (never spun up -- the arm weapon fires
+///   through the ordinary hand-weapon fire path, not `stepArm`, so this value is unread for it,
+///   documented rather than left undefined).
 [[nodiscard]] constexpr NanosecondI64 armSpinupNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
+        case ArmItem::k_flag:
             return k_arm_spinup_ns;
         case ArmItem::k_grapple:
         case ArmItem::k_weapon:
@@ -106,14 +121,15 @@ namespace unbound {
 }
 
 /// \brief The arm's own reload after launching `item`: `weaponSpec(k_arm_throw).fire_cooldown`
-///   for a grenade or the protector, `k_grapple_fire_cooldown_ns` (1.5s, draft "as railgun") for
-///   the grapple, 0 for `k_weapon` (the arm weapon reloads through
+///   for a grenade, the protector, or the flag, `k_grapple_fire_cooldown_ns` (1.5s, draft "as
+///   railgun") for the grapple, 0 for `k_weapon` (the arm weapon reloads through
 ///   `PlayerState::slot_cooldown_remaining[k_arm]` like any other weapon slot, not this value --
 ///   unread for it, documented rather than left undefined).
 [[nodiscard]] constexpr NanosecondI64 armFireCooldownNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
+        case ArmItem::k_flag:
             return weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
         case ArmItem::k_grapple:
             return k_grapple_fire_cooldown_ns;
@@ -126,20 +142,25 @@ namespace unbound {
 /// \brief Whether launching `item` is driven by the throw key (`PlayerInputState::throw_held`)
 ///   through `stepArm`: false for `k_weapon` (F instead selects `InventorySlot::k_arm`, and fire
 ///   fires it through the ordinary weapon-slot path), true for every other item (grenade,
-///   protector, grapple).
+///   protector, grapple, flag).
 [[nodiscard]] constexpr bool armUsesThrowKey(ArmItem item) { return item != ArmItem::k_weapon; }
 
 /// \brief True when a launch of `item` with `grenade` PLACES a deployable (protector, or a
-///   grenade with `chassis == k_ground_mine`) instead of throwing a projectile.
+///   grenade with `chassis == k_ground_mine`) instead of throwing a projectile; always false for
+///   `k_flag` (`grenade` is the carrier's own stowed loadout field, unrelated to the flag --
+///   `stepWorld`'s throw loop branches on `k_flag` before this is ever consulted, so this is
+///   belt-and-braces).
 [[nodiscard]] constexpr bool armPlaces(ArmItem item, GrenadeSpec grenade) {
     if (item == ArmItem::k_protector_turret) return true;
+    if (item == ArmItem::k_flag) return false;
     return grenade.chassis == GrenadeChassis::k_ground_mine;
 }
 
 /// \brief True when `item`/`grenade` is a mine loadout: `item == k_grenade` and `grenade.chassis`
 ///   is `k_mine` (settles mid-air/on contact) or `k_ground_mine` (placed directly) -- either way
 ///   the grenade pouch's items become `DeployableKind::k_mine` deployables that outlive their own
-///   throw (2026-09-07 developer finding), unlike every other chassis.
+///   throw (2026-09-07 developer finding), unlike every other chassis. Always false for `k_flag`
+///   (falls out of the `item == k_grenade` guard).
 [[nodiscard]] constexpr bool armCarriesMines(ArmItem item, GrenadeSpec grenade) {
     return item == ArmItem::k_grenade && (grenade.chassis == GrenadeChassis::k_mine ||
                                           grenade.chassis == GrenadeChassis::k_ground_mine);

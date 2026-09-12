@@ -12,22 +12,27 @@ namespace unbound {
 ///   `validateLoadout`); `k_weapon` (PLAN-arm-alternatives) turns the arm into a sixth weapon
 ///   slot (`InventorySlot::k_arm`) whose exclusive occupant is the railgun -- F selects the slot
 ///   instead of throwing; `k_grapple` (PLAN-arm-alternatives) turns the arm into a dummy
-///   grappling hook -- F release casts a line, no physics effect yet. ctf/roughball later add the
-///   flag and the ball (on pickup the item changes and the throw launches it instead -- CSV "on
-///   flag pickup, grenades are lost, throw key now triggers flag throw").
+///   grappling hook -- F release casts a line, no physics effect yet; `k_flag` (PLAN-flag) is never
+///   requested by a loadout (`validateLoadout` rejects it, `sanitizeLoadout` resets it) and is set
+///   only by a grab (physics/flag_step.hpp's `resolveFlagTouches`), which overwrites whatever the
+///   arm held -- the previous item is remembered in `PlayerState::stowed_arm_item` and restored on
+///   release. roughball later adds the ball the same way.
 enum class ArmItem : std::uint8_t {
     k_grenade,
     k_protector_turret,
     k_weapon,
     k_grapple,
+    k_flag,
 };
 
 /// \brief Number of ArmItem values -- the wire-decode range check (sync/serialization) rejects
 ///   any raw byte at/past this.
-inline constexpr std::size_t k_arm_item_count = 4;
+inline constexpr std::size_t k_arm_item_count = 5;
 
-/// \brief `item`'s config token: "grenade" / "protector" / "weapon" / "grapple" -- what the
-///   `loadouts` config domain's `loadout_N_arm_item` field stores on disk.
+/// \brief `item`'s config token: "grenade" / "protector" / "weapon" / "grapple" / "flag" -- what
+///   the `loadouts` config domain's `loadout_N_arm_item` field stores on disk. A loadout may never
+///   validly request "flag" (`validateLoadout` rejects it), but the token round-trips one-to-one
+///   regardless.
 [[nodiscard]] constexpr std::string_view armItemToken(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -38,6 +43,8 @@ inline constexpr std::size_t k_arm_item_count = 4;
             return "weapon";
         case ArmItem::k_grapple:
             return "grapple";
+        case ArmItem::k_flag:
+            return "flag";
     }
     return "grenade";
 }
@@ -48,6 +55,7 @@ inline constexpr std::size_t k_arm_item_count = 4;
     if (token == "protector") return ArmItem::k_protector_turret;
     if (token == "weapon") return ArmItem::k_weapon;
     if (token == "grapple") return ArmItem::k_grapple;
+    if (token == "flag") return ArmItem::k_flag;
     return ArmItem::k_grenade;
 }
 
