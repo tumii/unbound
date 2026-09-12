@@ -157,6 +157,13 @@ TEST(ProjectileKindForTest, GrenadeArmItemBecomesAGrenadeProjectile) {
     EXPECT_EQ(projectileKindFor(ArmItem::k_grenade), ProjectileKind::k_grenade);
 }
 
+// PLAN-flag: k_flag's row is documented as unread (stepWorld's throw loop branches on k_flag
+// before ever calling this), but the table entry itself must still answer -- k_grenade, like
+// every other never-reached row.
+TEST(ProjectileKindForTest, FlagArmItemAnswersGrenadeThoughItIsNeverActuallyReached) {
+    EXPECT_EQ(projectileKindFor(ArmItem::k_flag), ProjectileKind::k_grenade);
+}
+
 // --- armItemName: the HUD's name for what the arm currently holds -- kept
 // apart from weaponName(k_arm_throw) ("Arm"), which names the throw
 // mechanism itself, not the item (see armItemName's own doc comment). ---
@@ -166,6 +173,10 @@ TEST(ArmItemNameTest, DiffersFromTheArmWeaponsOwnCatalogueName) {
 }
 
 TEST(ArmItemNameTest, IsNeverEmpty) { EXPECT_FALSE(armItemName(ArmItem::k_grenade).empty()); }
+
+// PLAN-flag: the HUD arm row reads "Flag" with one full pip while carrying (armCapacity(_,
+// k_flag) == 1 makes that "one full pip").
+TEST(ArmItemNameTest, FlagIsNamedFlag) { EXPECT_EQ(armItemName(ArmItem::k_flag), "Flag"); }
 
 // --- weaponFitsSlot: capacity ranking (a large slot may hold a small
 // weapon, never the reverse), suit gating, and the k_none/k_arm_throw
@@ -304,6 +315,44 @@ TEST(ArmReloadNsTest, WeaponAndGrappleShareTheirOwnDedicatedThirtySecondReload) 
     EXPECT_EQ(armReloadNs(ArmItem::k_grapple), k_grapple_reload_ns);
     // Distinct from the grenade's own (much shorter) reload -- a real per-item value.
     EXPECT_NE(armReloadNs(ArmItem::k_weapon), armReloadNs(ArmItem::k_grenade));
+}
+
+// --- PLAN-flag: the flag's own six-table row (armCapacity/armReloadNs/armSpinupNs/
+// armFireCooldownNs/armPlaces/armCarriesMines/armUsesThrowKey), per the plan's Design section. ---
+
+TEST(ArmCapacityTest, FlagCapacityIsExactlyOneOnEverySuit) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        EXPECT_EQ(armCapacity(suit, ArmItem::k_flag), 1) << static_cast<int>(suit);
+    }
+}
+
+TEST(ArmSpinupNsTest, FlagSharesTheGrenadeAndProtectorsSpinup) {
+    EXPECT_EQ(armSpinupNs(ArmItem::k_flag), k_arm_spinup_ns);
+}
+
+TEST(ArmFireCooldownNsTest, FlagSharesTheArmThrowsOwnFireCooldownLikeGrenadeAndProtector) {
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_flag),
+              weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+}
+
+TEST(ArmUsesThrowKeyTest, FlagUsesTheThrowKeyLikeEveryNonWeaponItem) {
+    EXPECT_TRUE(armUsesThrowKey(ArmItem::k_flag));
+}
+
+TEST(ArmPlacesTest, FlagNeverPlacesRegardlessOfTheCarriedGrenadeChassis) {
+    for (GrenadeChassis const chassis :
+         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
+          GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine}) {
+        EXPECT_FALSE(armPlaces(ArmItem::k_flag, GrenadeSpec{chassis, GrenadePayload::k_explosive}))
+            << static_cast<int>(chassis);
+    }
+}
+
+TEST(ArmCarriesMinesTest, FlagNeverCarriesMinesRegardlessOfTheCarriedGrenadeChassis) {
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_flag,
+                                 GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_explosive}));
+    EXPECT_FALSE(armCarriesMines(
+        ArmItem::k_flag, GrenadeSpec{GrenadeChassis::k_ground_mine, GrenadePayload::k_explosive}));
 }
 
 // --- armCarriesMines (PLAN-protector-arm-mines-findings finding 4): true exactly for a grenade

@@ -521,6 +521,23 @@ TEST(SanitizeLoadoutTest, OutOfRangeArmItemByteResetsToGrenade) {
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
+// --- PLAN-flag: a loadout may never validly request the flag; only a grab (resolveFlagTouches)
+// ever sets ArmItem::k_flag on a live PlayerState. ---
+
+TEST(ValidateLoadoutTest, ArmItemFlagIsAlwaysRejectedEvenOtherwiseWellFormed) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.arm_item = ArmItem::k_flag;
+    EXPECT_FALSE(validateLoadout(loadout));
+}
+
+TEST(SanitizeLoadoutTest, ArmItemFlagResetsToGrenade) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.arm_item = ArmItem::k_flag;
+    Loadout const sanitized = sanitizeLoadout(loadout);
+    EXPECT_EQ(sanitized.arm_item, ArmItem::k_grenade);
+    EXPECT_TRUE(validateLoadout(sanitized));
+}
+
 // nthWeaponSlot's own \detail: the arm slot is never counted and never returned, even when it
 // holds a real weapon and is the (would-be) 5th occupied slot.
 TEST(NthWeaponSlotTest, ArmSlotIsNeverCountedEvenWhenItHoldsAWeapon) {
