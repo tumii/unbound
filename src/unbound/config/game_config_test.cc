@@ -7,6 +7,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -1211,8 +1212,10 @@ TEST(GameConfigTest, DefaultCrosshairFileTextParsesAndMatchesDefaultCrosshairLin
     ASSERT_EQ(set.elements.size(), expected.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
         EXPECT_EQ(render::serializeHudElement(set.elements[i]), expected[i]) << "line " << i;
-        EXPECT_EQ(set.elements[i].group, "default");
     }
+    std::set<std::string> groups;
+    for (render::HudElement const& e : set.elements) groups.insert(e.group);
+    EXPECT_EQ(groups, (std::set<std::string>{"default", "kind:disc", "kind:grenade"}));
 }
 
 TEST(GameConfigTest, CrosshairFileNameAppendsTheDomainSuffix) {

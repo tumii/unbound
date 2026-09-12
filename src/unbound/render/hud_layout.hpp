@@ -271,10 +271,15 @@ struct CrosshairSet {
 [[nodiscard]] std::string resolveCrosshairGroup(CrosshairSet const& set,
                                                 std::optional<WeaponType> weapon);
 
-/// \brief The four `group=default` lines the shipped `configs/default.crosshair.cfg` carries
-///   (today's crosshair: arms from ±3 to ±11 px, thickness 1.5, color #EBEBEBDC, names left/
-///   right/top/bottom), each already in serializeHudElement's canonical form. Parses through
-///   parseCrosshairFile (joined by "\n") with zero errors.
+/// \brief The lines the shipped `configs/default.crosshair.cfg` carries, in this order: the four
+///   `group=default` arms (today's crosshair: arms from ±3 to ±11 px, thickness 1.5, color
+///   #EBEBEBDC, names left/right/top/bottom); the eight `group=kind:disc` lines forming the four
+///   L-shaped corner brackets of a 24x14 px horizontal box centred on the aim point (each arm 5 px,
+///   thickness 1.5, color #EBEBEBDC); and the four `group=kind:grenade` lines forming a range
+///   ladder -- one vertical line from 0,-4 to 0,+16, plus three horizontal ticks at y=4/9/14 with
+///   widths 8/6/4 px (thickness 1.5, color #EBEBEBDC). Each line is already in
+///   serializeHudElement's canonical form. Parses through parseCrosshairFile (joined by "\n") with
+///   zero errors.
 [[nodiscard]] std::vector<std::string> defaultCrosshairLines();
 
 /// \brief The 64 lines `default.hud.cfg` seeds from: 14 elements -- ping/fps top-right; a
