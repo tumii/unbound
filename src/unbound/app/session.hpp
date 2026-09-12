@@ -15,6 +15,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -355,6 +356,7 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                   SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+                  SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
                   Vec3i const& local_render_offset_mm = Vec3i{},
                   unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed,
                   std::uint8_t server_team = k_spectator_team);
@@ -495,6 +497,7 @@ void runPhysicsThread(
     SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
     SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
     SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
     SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
@@ -533,6 +536,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+                   SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
@@ -571,6 +575,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+                     SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
                      SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,

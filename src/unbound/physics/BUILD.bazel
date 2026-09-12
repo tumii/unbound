@@ -20,6 +20,7 @@ cc_library(
         "events.hpp",
         "explosion.hpp",
         "flag.hpp",
+        "flag_pose.hpp",
         "grenade.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",

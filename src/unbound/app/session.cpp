@@ -726,6 +726,7 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                   SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+                  SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
                   Vec3i const& local_render_offset_mm, ui::BodilessKind bodiless_kind,
                   std::uint8_t server_team) {
     LocalPlayerView local;
@@ -757,6 +758,7 @@ void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
     projectile_buffer->publish(world.projectiles);
     explosion_buffer->publish(world.explosions);
     deployable_buffer->publish(world.deployables);
+    flag_buffer->publish(world.flags);
 }
 
 void runPhysicsThread(
@@ -772,6 +774,7 @@ void runPhysicsThread(
     SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
     SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
     SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
     SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
@@ -926,7 +929,7 @@ void runPhysicsThread(
         return k_networked ? client->state() : server.state();
     };
     publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer, deployable_buffer, Vec3i{}, current_bodiless_kind(),
+                 explosion_buffer, deployable_buffer, flag_buffer, Vec3i{}, current_bodiless_kind(),
                  session_team);
 
     auto next_tick = std::chrono::steady_clock::now();
@@ -973,8 +976,8 @@ void runPhysicsThread(
             scheduled_explosions.clear();     // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
             publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
-                         projectile_buffer, explosion_buffer, deployable_buffer, Vec3i{},
-                         current_bodiless_kind(), session_team);
+                         projectile_buffer, explosion_buffer, deployable_buffer, flag_buffer,
+                         Vec3i{}, current_bodiless_kind(), session_team);
         }
 
         // Movement-mode switch (the view toggle's sim-side half), applied here
@@ -1151,7 +1154,7 @@ void runPhysicsThread(
         // (and rendered/trailed) at its true impact point first.
         smoother.decay();
         publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, deployable_buffer, smoother.offsetMm(),
+                     explosion_buffer, deployable_buffer, flag_buffer, smoother.offsetMm(),
                      current_bodiless_kind(), session_team);
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).
@@ -1234,6 +1237,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+                   SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
                    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
                    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
@@ -1332,7 +1336,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer, deployable_buffer, Vec3i{}, current_bodiless_kind(),
+                 explosion_buffer, deployable_buffer, flag_buffer, Vec3i{}, current_bodiless_kind(),
                  host.localTeam());
 
     auto next_tick = std::chrono::steady_clock::now();
@@ -1472,8 +1476,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                    &scheduled_explosions, sound_queue);
         loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, deployable_buffer, Vec3i{}, current_bodiless_kind(),
-                     local_team);
+                     explosion_buffer, deployable_buffer, flag_buffer, Vec3i{},
+                     current_bodiless_kind(), local_team);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -1500,6 +1504,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
                      SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
                      SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+                     SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
                      SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
                      SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
                      SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
@@ -1614,7 +1619,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     link.send(player_info_msg);
     std::printf("[net] connected -- choose a spawn\n");
     publishWorld(client->state(), local_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer, deployable_buffer);
+                 explosion_buffer, deployable_buffer, flag_buffer);
 
     std::uint64_t last_processed_request_id = 0;
     std::uint64_t last_identity_request_id = 0;
@@ -2228,7 +2233,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                         own_shots.end());
         smoother.decay();
         publishWorld(render_world, local_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, deployable_buffer, smoother.offsetMm(),
+                     explosion_buffer, deployable_buffer, flag_buffer, smoother.offsetMm(),
                      current_bodiless_kind(), session_team);
         // Match HUD + banners, from the server's announcement only. The phase
         // deadline is on the authoritative clock, so it is measured against the
