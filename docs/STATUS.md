@@ -919,6 +919,22 @@ history of `docs/plans/PLAN-keymapping.md`)
   → PNG + manifest source; a layer with any hole also exports its kind-mask
   PNG). The game/server load `.fpsmap` unchanged; the tools' stb_image /
   nlohmann-json deps are visibility-restricted and never enter the sim graph.
+- **Map bundles and the browser map editor** (PLAN-map-editor-web, merged
+  2026-09-12 `ed1d143`; design in git history of `docs/plans/PLAN-map-editor-web.md`):
+  `maps/tools/map_pack.py pack|unpack|check` moves one `maps/<name>_source/`
+  directory to and from a `<name>.unbmap` zip (deflate, whole directory, byte-exact
+  round trip on all 16 checked-in sources, stdlib only; `py_test`
+  `//maps/tools:map_pack_test`). `maps/tools/editor/index.html` is a static,
+  dependency-free page (classic scripts, `file://`, needs `DecompressionStream`:
+  Chrome/Edge ≥ 113, Firefox ≥ 113, Safari ≥ 16.4) that opens and saves bundles
+  and edits everything the manifest carries: raise/lower/smooth brushes on 16-bit
+  layers, resample or crop/pad, structures, regions, spawn zones, objectives,
+  play bounds, per-layer and bounds colours, plan view plus x/y section views
+  from a placed observer, undo/redo, a validator mirroring the bake's rules.
+  Usage in `maps/tools/README.md`. `src/unbound/world/testdata/editor_saved_manifest.json`
+  pins the editor's JSON grammar against `parseManifest` (`MapCompileEditorGrammar`).
+  The bundle is transport only: Bazel still bakes from `_source/`. **The editor
+  has never run in a browser** — no JS runtime in the sandbox; PLAYTEST §BF.
 - **Regions are the only vertical faces; walls are never map data.**
   `world/region.hpp` (`Region`, a flat POD, leaf header per GUIDELINES) names
   a plan-view shape (`k_circle` | `k_polygon` | `k_wall`, the last a thick

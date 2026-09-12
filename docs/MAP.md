@@ -267,7 +267,12 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
   `drydock_ta`);
   `maps/tools/ter_to_source.py` converts Tribes 2 `.mis`/`.ter` or the
   heightmap pack in the gitignored `maps/classic_import/` drop folder into a
-  `<name>_source/`. Sources are checked in, `.fpsmap` files are build products
+  `<name>_source/`. `maps/tools/map_pack.py` packs a `_source/` directory into a
+  portable `<name>.unbmap` zip and back (`check` validates one); `maps/tools/editor/`
+  is the dependency-free browser map editor that opens and saves those bundles
+  (`index.html` from `file://`; `png.js`, `zip.js`, `model.js`, `brushes.js`,
+  `geometry.js`, `views.js`, `editor.js`, no build step, outside the Bazel graph).
+  Sources are checked in, `.fpsmap` files are build products
   (`bazel build //...` to run the game).
 - `configs/`: `default.*.cfg` are shared (filegroup `//configs:default_cfgs`,
   pinned complete by `config/default_config_files_test`); other names are
