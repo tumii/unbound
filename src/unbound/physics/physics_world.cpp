@@ -1511,6 +1511,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.arm_charge_ns = arm_tick.charge;
     out.arm_cooldown_remaining = arm_tick.cooldown;
     out.arm_item = prev.arm_item;
+    out.stowed_arm_item = prev.stowed_arm_item;  // only physics/flag_step.hpp's grab/release move
+                                                 // this; step() itself never touches it
     out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
