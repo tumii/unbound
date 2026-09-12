@@ -1,0 +1,109 @@
+{
+  "name": "editor_saved_manifest",
+  "cell_size_mm": 1000,
+  "layers": [
+    {
+      "heightmap": "layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1
+    },
+    {
+      "heightmap": "layer1.png",
+      "z_zero_mm": 1000,
+      "z_step_mm": 1,
+      "fill_color": [0.2, 0.4, 0.6, 0.5],
+      "grid_color": [0.1, 0.1, 0.1, 0.9],
+      "height_line_color": [0.9, 0.9, 0.1, 0.4]
+    },
+    {
+      "heightmap": "layer2.png",
+      "z_zero_mm": 2000,
+      "z_step_mm": 1
+    }
+  ],
+  "structures": [
+    {
+      "kind": "box",
+      "center_mm": [-2000, -2000, 500],
+      "yaw_deg": 30,
+      "ground_relative": true,
+      "half_mm": [500, 500, 500]
+    },
+    {
+      "kind": "wedge",
+      "center_mm": [0, -2000, 500],
+      "half_mm": [500, 500, 300]
+    },
+    {
+      "kind": "arc",
+      "center_mm": [2000, -2000, 500],
+      "radius_mm": 800,
+      "length_mm": 1500,
+      "sweep_deg": 180,
+      "sweep_start_deg": 90,
+      "concave": false,
+      "edge": "rounded"
+    }
+  ],
+  "regions": [
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "center_mm": [-2500, 0],
+      "radius_mm": 400
+    },
+    {
+      "shape": "wall",
+      "sign": "solid",
+      "extent": "layer_offset",
+      "base_layer": 0,
+      "z_min_mm": 0,
+      "z_max_mm": 500,
+      "from_mm": [-500, 2500],
+      "to_mm": [500, 2500],
+      "half_width_mm": 200
+    },
+    {
+      "shape": "polygon",
+      "sign": "void",
+      "extent": "z_span",
+      "base_layer": 0,
+      "z_min_mm": -500,
+      "z_max_mm": 500,
+      "points_mm": [[1500, -3000], [2500, -3000], [2000, -2200]]
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [-1000, 1000],
+      "radius_mm": 300,
+      "team": 1
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [[500, 500], [1500, 500], [1500, 1500], [500, 1500]],
+      "team": 2
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [[-1000, -1500], [-500, -1500], [-750, -1000]],
+      "team": 0
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [0, 0, 1000]
+    }
+  ],
+  "play_bounds": {
+    "x_mm": [-3000, 3000],
+    "y_mm": [-3000, 3000],
+    "color": [1, 0, 0, 1],
+    "grid_spacing_mm": 500
+  }
+}
