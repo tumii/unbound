@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "src/unbound/world/structure_style.hpp"
+
 namespace unbound {
 
 /// \brief Which shape a StructurePrimitive is.
@@ -73,6 +75,11 @@ struct StructurePrimitive {
 
     // Arc: how each sweep end is finished (flat cut vs rounded lip).
     ArcEdge arc_edge = ArcEdge::k_straight;
+
+    // Effective draw style; bakeMap resolves the manifest's per-structure
+    // colour keys against GameMap::structure_style. Read by render only; the
+    // sim never reads this field.
+    StructureStyle style;
 };
 
 }  // namespace unbound

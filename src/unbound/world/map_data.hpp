@@ -75,6 +75,11 @@ struct GameMap {
     std::optional<PlayBoundsMm> play_bounds;
     BoundsStyle bounds_style;
 
+    // The map's default style for structures without their own colour keys;
+    // read by render (as the value bakeMap resolved into every
+    // StructurePrimitive::style) and by exportMap only.
+    StructureStyle structure_style;
+
     std::vector<Region> regions;
     std::vector<RegionPoint> region_points;  // shared vertex pool for polygon footprints
 

@@ -9,6 +9,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/layer_style.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "src/unbound/world/structure_style.hpp"
 #include "src/unbound/world/terrain_square.hpp"
 
 namespace unbound {
@@ -125,6 +126,48 @@ TEST(LayerStyleTest, DefaultsMatchTheDocumentedUnstyledLook) {
     EXPECT_EQ(style, expected);
 }
 
+TEST(StructureStyleTest, DefaultsFillOpaqueGridOpaqueOutlineOff) {
+    StructureStyle const style;
+    EXPECT_FLOAT_EQ(style.fill_color.a, 1.0f);
+    EXPECT_FLOAT_EQ(style.outline_color.a, 0.0f);
+}
+
+TEST(StructureStyleTest, EqualityIsComponentWise) {
+    StructureStyle a;
+    StructureStyle b = a;
+    EXPECT_EQ(a, b);
+    b.grid_color.g = a.grid_color.g + 0.1f;
+    EXPECT_FALSE(a == b);
+}
+
+TEST(MapDataTest, RoundTripPreservesStructureStyleMapDefaultAndPerStructure) {
+    GameMap map = makeMap();
+    map.structure_style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
+    map.structure_style.grid_color = LayerRgba{0.15f, 0.25f, 0.35f, 0.45f};
+    map.structure_style.outline_color = LayerRgba{0.75f, 0.0f, 1.0f, 1.0f};
+
+    StructurePrimitive styled;
+    styled.kind = StructureKind::k_box;
+    styled.half_x_mm = 1000.0;
+    styled.style = map.structure_style;
+    styled.style.outline_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+    map.structures.push_back(styled);
+
+    StructurePrimitive plain;
+    plain.kind = StructureKind::k_box;
+    plain.half_x_mm = 2000.0;
+    map.structures.push_back(plain);  // left at StructureStyle{}, the type default
+
+    std::string const path = tempPath("structure_style.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    EXPECT_EQ(loaded.structure_style, map.structure_style);
+    ASSERT_EQ(loaded.structures.size(), 2u);
+    EXPECT_EQ(loaded.structures[0].style, styled.style);
+    EXPECT_TRUE(loaded.structures[1].style == StructureStyle{});
+}
+
 TEST(MapDataTest, RoundTripPreservesPerLayerStyle) {
     GameMap map = makeMap();
     map.layers[0].style.fill_color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
@@ -211,6 +254,7 @@ TEST(MapDataTest, RoundTripWithNoStructures) {
     EXPECT_TRUE(loaded.structures.empty());
     ASSERT_EQ(loaded.layers.size(), 1u);
     EXPECT_EQ(loaded.layers[0].grid_width, 3u);
+    EXPECT_TRUE(loaded.structure_style == StructureStyle{});
 }
 
 // A map with no skybox (the default Skybox{}, as every pre-existing map has)
