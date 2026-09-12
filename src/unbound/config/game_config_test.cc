@@ -7,6 +7,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -738,6 +739,15 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     }
     EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
 
+    // The crosshair file is not a config domain (no active.cfg entry, no schema fields) but
+    // ensureConfigDir seeds it alongside the six domain files on a fresh checkout.
+    std::string const crosshair_path = dir + "/" + crosshairFileName("default");
+    ASSERT_TRUE(std::filesystem::exists(crosshair_path));
+    std::ifstream crosshair_file(crosshair_path);
+    std::ostringstream crosshair_text;
+    crosshair_text << crosshair_file.rdbuf();
+    EXPECT_EQ(crosshair_text.str(), defaultCrosshairFileText());
+
     std::vector<std::string> warnings;
     GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);
     EXPECT_TRUE(warnings.empty());
@@ -817,6 +827,11 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_EQ(selection.at(domain), "migrated");
     }
+
+    // The crosshair file has no legacy counterpart to migrate: it is seeded as "default", not
+    // "migrated", in this branch too.
+    EXPECT_TRUE(std::filesystem::exists(dir + "/" + crosshairFileName("default")));
+    EXPECT_FALSE(std::filesystem::exists(dir + "/" + crosshairFileName("migrated")));
 
     // Every field, re-assembled from the six migrated domain files, matches
     // the original legacy config byte-for-byte in its serialized form.
@@ -1181,6 +1196,49 @@ TEST(GameConfigTest, SpeedUnitSerializesInThePlayerDomainOnly) {
         EXPECT_EQ(text.find("speed_unit"), std::string::npos)
             << configSectionName(domain) << ": " << text;
     }
+}
+
+// -- Crosshair file (PLAN-hud-crosshair-file) --------------------------------
+
+// game_config.hpp cannot depend on `render` (see the same reasoning as
+// SeededHudDefaultsMatchDefaultHudLinesLineForLine above), so defaultCrosshairFileText() is a
+// separately-spelled-out copy of what render::defaultCrosshairLines() itself parses to. This is
+// the one place both sides are checked against each other.
+TEST(GameConfigTest, DefaultCrosshairFileTextParsesAndMatchesDefaultCrosshairLines) {
+    render::CrosshairSet const set = render::parseCrosshairFile(defaultCrosshairFileText());
+    EXPECT_TRUE(set.errors.empty());
+    std::vector<std::string> const expected = render::defaultCrosshairLines();
+    ASSERT_EQ(set.elements.size(), expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_EQ(render::serializeHudElement(set.elements[i]), expected[i]) << "line " << i;
+        EXPECT_EQ(set.elements[i].group, "default");
+    }
+}
+
+TEST(GameConfigTest, CrosshairFileNameAppendsTheDomainSuffix) {
+    EXPECT_EQ(crosshairFileName("mine"), "mine.crosshair.cfg");
+}
+
+TEST(GameConfigTest, DiscoverCrosshairNamesMissingDirYieldsJustDefault) {
+    std::string const dir = tempPath("crosshair_names_missing_dir");
+    removeAllIfExists(dir);
+    EXPECT_EQ(discoverCrosshairNames(dir), (std::vector<std::string>{"default"}));
+}
+
+TEST(GameConfigTest, DiscoverCrosshairNamesFindsOnlyGrammarValidCrosshairFiles) {
+    std::string const dir = tempPath("crosshair_names_dir");
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream(dir + "/a.crosshair.cfg", std::ios::trunc) << "# a\n";
+    }
+    {
+        std::ofstream(dir + "/bad name.crosshair.cfg", std::ios::trunc) << "# bad\n";
+    }
+    {
+        std::ofstream(dir + "/x.hud.cfg", std::ios::trunc) << "# not a crosshair file\n";
+    }
+    EXPECT_EQ(discoverCrosshairNames(dir), (std::vector<std::string>{"a", "default"}));
 }
 
 }  // namespace

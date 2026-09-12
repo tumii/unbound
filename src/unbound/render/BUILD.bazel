@@ -69,6 +69,7 @@ cc_test(
     deps = [
         ":hud_layout",
         ":hud_row_geometry",
+        "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
