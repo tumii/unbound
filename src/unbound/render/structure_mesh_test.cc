@@ -1,6 +1,7 @@
 #include "src/unbound/render/structure_mesh.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -76,28 +77,45 @@ TEST(StructureMeshTest, BoxHasSixFlatFaces) {
 // Every box vertex sits on exactly two of its face's four edges (component ==
 // 0) and the other two components equal the face's two side lengths (the
 // distance to the opposite edge, 2*half along each in-plane axis); none is
-// k_no_edge_mm (every box edge is a crease).
-TEST(StructureMeshTest, BoxEdgeDistancesAreZeroOrTheOppositeSideLength) {
+// k_no_edge_mm (every box edge is a crease). The box's three half-extents are
+// deliberately distinct (2000/1000/1500 mm) so a face's two side lengths are
+// pinned to the two AXES its own normal is perpendicular to (via the stored
+// flat normal), not merely checked for membership in the box's three side
+// lengths -- catching a bug that attaches the wrong pair of lengths to a face
+// while still drawing both values from the valid set.
+TEST(StructureMeshTest, BoxEdgeDistancesMatchTheFacesOwnTwoSideLengths) {
     StructurePrimitive const b = box();
     StructureMesh const mesh = buildStructureMesh(mapWith({b}));
-    std::vector<double> const side_lengths = {2.0 * b.half_x_mm, 2.0 * b.half_y_mm,
-                                              2.0 * b.half_z_mm};
+    std::array<double, 3> const half = {b.half_x_mm, b.half_y_mm, b.half_z_mm};
     for (StructureVertex const& v : mesh.vertices) {
+        int normal_axis = -1;
+        for (int a = 0; a < 3; ++a) {
+            if (std::abs(v.normal[a]) > 0.99f) normal_axis = a;
+        }
+        ASSERT_NE(normal_axis, -1) << "no axis-aligned normal found";
+        std::vector<double> expected_sides;
+        for (int a = 0; a < 3; ++a) {
+            if (a != normal_axis) expected_sides.push_back(2.0 * half[a]);
+        }
+        ASSERT_EQ(expected_sides.size(), 2u);
+        std::sort(expected_sides.begin(), expected_sides.end());
+
         int zero_count = 0;
+        std::vector<double> nonzero;
         for (int c = 0; c < 4; ++c) {
             float const d = v.edge_mm[c];
             EXPECT_NE(d, k_no_edge_mm) << "component " << c;
             if (std::abs(d) < 1e-3) {
                 ++zero_count;
             } else {
-                bool matches_a_side = false;
-                for (double side : side_lengths) {
-                    if (std::abs(static_cast<double>(d) - side) < 1e-3) matches_a_side = true;
-                }
-                EXPECT_TRUE(matches_a_side) << "component " << c << " = " << d;
+                nonzero.push_back(static_cast<double>(d));
             }
         }
         EXPECT_EQ(zero_count, 2);
+        ASSERT_EQ(nonzero.size(), 2u);
+        std::sort(nonzero.begin(), nonzero.end());
+        EXPECT_NEAR(nonzero[0], expected_sides[0], 1e-3);
+        EXPECT_NEAR(nonzero[1], expected_sides[1], 1e-3);
     }
 }
 
