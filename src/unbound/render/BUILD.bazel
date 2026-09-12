@@ -453,15 +453,16 @@ cc_test(
 )
 
 # Pure structure mesh builder: turns a GameMap's structure primitives into one
-# flat-shaded vertex/index buffer in the TerrainVertex layout. Standard-library
-# only -- no SDL, no mp-units, no I/O -- exercised entirely by gtest.
+# flat-shaded vertex/index buffer in its own StructureVertex layout (position +
+# normal + per-face crease-edge distance), batched one run per structure.
+# Standard-library only -- no SDL, no mp-units, no I/O -- exercised entirely by
+# gtest.
 cc_library(
     name = "structure_mesh",
     srcs = ["structure_mesh.cpp"],
     hdrs = ["structure_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":terrain_mesh",
         "//src/unbound/world",
     ],
 )

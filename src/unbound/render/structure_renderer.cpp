@@ -56,7 +56,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     m_index_count = static_cast<std::uint32_t>(mesh.indices.size());
 
     std::uint32_t const vertex_bytes =
-        static_cast<std::uint32_t>(mesh.vertices.size() * sizeof(TerrainVertex));
+        static_cast<std::uint32_t>(mesh.vertices.size() * sizeof(StructureVertex));
     std::uint32_t const index_bytes =
         static_cast<std::uint32_t>(mesh.indices.size() * sizeof(std::uint32_t));
 
@@ -120,7 +120,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
-    vbuf_desc.pitch = sizeof(TerrainVertex);
+    vbuf_desc.pitch = sizeof(StructureVertex);
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
@@ -128,11 +128,11 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     attrs[0].location = 0;
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attrs[0].offset = offsetof(TerrainVertex, position);
+    attrs[0].offset = offsetof(StructureVertex, position);
     attrs[1].location = 1;
     attrs[1].buffer_slot = 0;
     attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attrs[1].offset = offsetof(TerrainVertex, normal);
+    attrs[1].offset = offsetof(StructureVertex, normal);
 
     SDL_GPUColorTargetDescription color_target = {};
     color_target.format = color_format;
