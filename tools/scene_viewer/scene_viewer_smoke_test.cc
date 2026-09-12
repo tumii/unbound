@@ -6,18 +6,23 @@
 // contract (0 success, 2 bad argument, 3 GPU/window failure) in
 // PLAN-weapon-models.md's Phase A design section.
 
+#include <fcntl.h>
 #include <spawn.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/hud_layout.hpp"
 #include "tools/cpp/runfiles/runfiles.h"
 
 extern char** environ;
@@ -96,6 +101,71 @@ int runSceneViewer(std::vector<std::string> const& args,
     if (waitpid(pid, &status, 0) != pid) {
         ADD_FAILURE() << "waitpid failed for " << binary;
         return -1;
+    }
+    if (!WIFEXITED(status)) {
+        ADD_FAILURE() << binary << " did not exit normally";
+        return -1;
+    }
+    return WEXITSTATUS(status);
+}
+
+// Same as runSceneViewer, but redirects the child's stdout to a temp file and returns its
+// contents through `captured_stdout` -- PLAN-hud-crosshair-file's smoke scenario asserts on the
+// `[crosshair] ...` log lines scene_viewer.cpp prints, which the plain posix_spawn above (no file
+// actions, inherits this test binary's own stdout) cannot observe.
+int runSceneViewerCapturingStdout(std::vector<std::string> const& args,
+                                  std::string* captured_stdout,
+                                  std::vector<std::string> const& extra_env = {}) {
+    std::string const binary = sceneViewerBinaryPath();
+    std::string const capture_path =
+        testing::TempDir() + "/scene_viewer_stdout_capture_" +
+        std::to_string(reinterpret_cast<std::uintptr_t>(captured_stdout)) + ".log";
+    std::filesystem::remove(capture_path);
+
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>(binary.c_str()));
+    for (auto const& arg : args) {
+        argv.push_back(const_cast<char*>(arg.c_str()));
+    }
+    argv.push_back(nullptr);
+
+    std::vector<std::string> env_storage;
+    for (char** e = environ; e != nullptr && *e != nullptr; ++e) {
+        env_storage.emplace_back(*e);
+    }
+    for (std::string const& kv : extra_env) {
+        env_storage.push_back(kv);
+    }
+    std::vector<char*> envp;
+    for (std::string& kv : env_storage) {
+        envp.push_back(kv.data());
+    }
+    envp.push_back(nullptr);
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, capture_path.c_str(),
+                                     O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+    pid_t pid = 0;
+    int const spawn_rc =
+        posix_spawn(&pid, binary.c_str(), &actions, nullptr, argv.data(), envp.data());
+    posix_spawn_file_actions_destroy(&actions);
+    if (spawn_rc != 0) {
+        ADD_FAILURE() << "posix_spawn(" << binary << ") failed: " << spawn_rc;
+        return -1;
+    }
+
+    int status = 0;
+    if (waitpid(pid, &status, 0) != pid) {
+        ADD_FAILURE() << "waitpid failed for " << binary;
+        return -1;
+    }
+    if (captured_stdout != nullptr) {
+        std::ifstream capture_file(capture_path, std::ios::binary);
+        std::ostringstream text;
+        text << capture_file.rdbuf();
+        *captured_stdout = text.str();
     }
     if (!WIFEXITED(status)) {
         ADD_FAILURE() << binary << " did not exit normally";
@@ -269,4 +339,72 @@ TEST(SceneViewerSmokeTest, HudDefaultAndConfigMenuAreDeterministicAcrossTwoRuns)
     std::ifstream(out_a + "/0.png", std::ios::binary).read(bytes_a.data(), size);
     std::ifstream(out_b + "/0.png", std::ios::binary).read(bytes_b.data(), size);
     EXPECT_EQ(bytes_a, bytes_b);
+}
+
+// PLAN-hud-crosshair-file's smoke scenario, first half: the default HUD layout's one `crosshair`
+// element resolves the shipped default crosshair set with no reported error, for a body actually
+// holding a weapon (the light suit's default loadout carries a disc launcher in its small slot;
+// `switch:2@0` selects it on tick 0), on the flat test-fixture plane (no `--map` given).
+TEST(SceneViewerSmokeTest, HudDefaultOnTheFlatMapWithADiscLauncherLogsNoCrosshairError) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_crosshair_default";
+    std::filesystem::remove_all(out_dir);
+
+    std::string captured_stdout;
+    int const status =
+        runSceneViewerCapturingStdout({"--out", out_dir, "--hud", "default", "--suit", "light",
+                                       "--camera", "first", "--do", "switch:2@0", "--at", "0"},
+                                      &captured_stdout);
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+    EXPECT_EQ(captured_stdout.find("[crosshair]"), std::string::npos) << captured_stdout;
+}
+
+// PLAN-hud-crosshair-file's smoke scenario, second half: a `--hud <file>` whose one `crosshair`
+// element names a crosshair file that doesn't exist (unlike "default", which falls back silently
+// to the embedded text) logs `[crosshair] cannot read` and the run still exits 0 -- this is a
+// runtime log about the CROSSHAIR file the layout names, distinct from
+// NonexistentHudFileExitsWithArgumentError above (which is about the `--hud` FILE itself being
+// unreadable, a pre-SDL argument error).
+TEST(SceneViewerSmokeTest, HudWithAMissingCrosshairFileLogsCannotReadAndStillExitsZero) {
+    std::array<std::string, 64> lines = unbound::render::defaultHudLines();
+    std::string const k_default_file_token = "file=default";
+    std::size_t const pos = lines[10].find(k_default_file_token);
+    ASSERT_NE(pos, std::string::npos) << lines[10];
+    lines[10].replace(pos, k_default_file_token.size(), "file=doesnotexist12345");
+
+    std::ostringstream text;
+    text << "# scene_viewer_smoke_test: a crosshair element naming a nonexistent file\n";
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        text << "hud_element_" << (i + 1) << " = " << lines[i] << "\n";
+    }
+    std::string const hud_path =
+        testing::TempDir() + "/scene_viewer_smoke_missing_crosshair.hud.cfg";
+    {
+        std::ofstream file(hud_path, std::ios::trunc);
+        file << text.str();
+    }
+
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_crosshair_missing";
+    std::filesystem::remove_all(out_dir);
+
+    std::string captured_stdout;
+    int const status = runSceneViewerCapturingStdout(
+        {"--out", out_dir, "--hud", hud_path, "--at", "0"}, &captured_stdout);
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+    EXPECT_NE(captured_stdout.find("[crosshair] cannot read"), std::string::npos)
+        << captured_stdout;
+
+    std::string const shot = out_dir + "/0.png";
+    EXPECT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
 }

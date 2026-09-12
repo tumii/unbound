@@ -162,6 +162,40 @@ TEST(HudKeyLevelsFromInputTest, ThrustZAndDashPressedHaveNoKeyCapAndAreIgnored) 
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{}));
 }
 
+// -- crosshairNameFromLayout (PLAN-hud-crosshair-file) ------------------------------------------
+
+render::HudElement crosshairElement(std::string const& file, bool enabled = true) {
+    render::HudElement e;
+    e.type = render::HudElementType::k_crosshair;
+    e.enabled = enabled;
+    e.anchor = render::HudAnchor::k_center;
+    e.pivot = render::HudAnchor::k_center;
+    e.file = file;
+    return e;
+}
+
+TEST(CrosshairNameFromLayoutTest, EmptyLayoutYieldsEmptyString) {
+    EXPECT_EQ(crosshairNameFromLayout(render::HudLayout{}), "");
+}
+
+TEST(CrosshairNameFromLayoutTest, ALayoutWithNoCrosshairElementYieldsEmptyString) {
+    render::HudLayout layout;
+    layout.elements = {render::HudElement{}};  // a plain (non-crosshair) element
+    EXPECT_EQ(crosshairNameFromLayout(layout), "");
+}
+
+TEST(CrosshairNameFromLayoutTest, OneEnabledCrosshairElementYieldsItsFile) {
+    render::HudLayout layout;
+    layout.elements = {crosshairElement("mine")};
+    EXPECT_EQ(crosshairNameFromLayout(layout), "mine");
+}
+
+TEST(CrosshairNameFromLayoutTest, FirstDisabledSecondEnabledYieldsTheEnabledOnesFile) {
+    render::HudLayout layout;
+    layout.elements = {crosshairElement("a", /*enabled=*/false), crosshairElement("b")};
+    EXPECT_EQ(crosshairNameFromLayout(layout), "b");
+}
+
 // -- buildHudState: the spectate/follow rule --------------------------------------------------
 
 TEST(BuildHudStateTest, NotSpectatingWithNoFollowedShowsTheEgosOwnSnapshot) {
@@ -272,6 +306,20 @@ TEST(BuildHudStateTest, FieldsNotInHudStateInputAreLeftAtTheirHudStateDefaults) 
     EXPECT_FALSE(state.aim_hud);
     EXPECT_FALSE(state.world_hud);
     EXPECT_EQ(state.viewer_heading_yaw_override, std::nullopt);
+}
+
+// -- buildHudState: crosshair (PLAN-hud-crosshair-file) --------------------------------------
+
+TEST(BuildHudStateTest, CrosshairPointerCopiesThroughByIdentity) {
+    render::CrosshairSet const set;
+    HudStateInput input;
+    input.crosshair = &set;
+
+    EXPECT_EQ(buildHudState(input).crosshair, &set);
+}
+
+TEST(BuildHudStateTest, CrosshairDefaultsToNull) {
+    EXPECT_EQ(buildHudState(HudStateInput{}).crosshair, nullptr);
 }
 
 // -- buildHudState: modal_open ------------------------------------------------------------------

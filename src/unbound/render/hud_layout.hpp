@@ -3,10 +3,13 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
+
+#include "src/unbound/physics/weapon_table.hpp"
 
 // The HUD-as-data grammar: one line of `key=value` tokens per HUD element
 // (anchor, pivot, offset, size, colours, per-type options), a pure parser/
@@ -48,7 +51,8 @@ enum class HudElementType : std::uint8_t {
     k_line,
     k_circle,
     k_keymap,
-    k_minimap,  ///< top-down overview of the live world (render/hud.cpp's drawMinimapElement)
+    k_minimap,    ///< top-down overview of the live world (render/hud.cpp's drawMinimapElement)
+    k_crosshair,  ///< the per-weapon crosshair drawn from a `configs/<file>.crosshair.cfg` set
 };
 
 /// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are
@@ -122,8 +126,13 @@ struct HudElement {
     ///   `[A-Za-z0-9_-]` characters (parseHudElement rejects anything else). Never drawn in game.
     std::string name;
     /// \brief Optional group tag; the browser preview drags every element sharing a non-empty
-    ///   tag together. Same character rule as `name`. Never drawn in game.
+    ///   tag together (and, for a crosshair file's own lines, selects which equipped weapon draws
+    ///   the line -- see hud_layout.hpp's crosshair selector grammar). Letters, digits, `_`, `-`
+    ///   or `:` (the crosshair selector's own separator); never drawn in game.
     std::string group;
+    /// \brief `crosshair` only: the crosshair file's name (`configs/<file>.crosshair.cfg`); the
+    ///   config-name character rule (`[A-Za-z0-9_-]+`). Required for `crosshair`; empty otherwise.
+    std::string file;
 };
 
 /// \brief One line that failed to parse: its index into the 64-line array and a human-readable
@@ -140,8 +149,13 @@ struct HudParseError {
 ///   are required on every line; every other generic token (`enabled`, `pivot`, `size`, `color`,
 ///   `bg`, `border`, `font`, `orientation`, `label`, `box`, `keys`, `name`, `group`) is optional
 ///   and defaults as documented on HudElement's members. `name=` and `group=` are optional on
-///   every type; their value must be non-empty and consist of letters, digits, `_` or `-` only
-///   (error "name must be letters, digits, _ or -" / same for group). `size=` is additionally
+///   every type; their value must be non-empty and consist of letters, digits, `_` or `-`
+///   (error "name must be letters, digits, _ or -"), except `group=` additionally allows `:`
+///   (a crosshair file's selector syntax, e.g. `family:disc_launcher`; error "group must be
+///   letters, digits, _, - or :"). `file=` is required for `crosshair` ("missing required key:
+///   file" otherwise), must be letters, digits, `_` or `-` ("file must be letters, digits, _ or
+///   -"), and is the "unknown key: file" error on every other type; `crosshair` never takes
+///   `size=` ("unknown key: size"). `size=` is additionally
 ///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `debug_vectors`,
 ///   `keymap` and `minimap`; `bar` also requires `stat=`; `text` requires `text=`; `line` requires
 ///   `from=`, `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its
@@ -167,8 +181,10 @@ struct HudParseError {
 /// \detail Token order is fixed: `type`, `name` (only if non-empty), `group` (only if non-empty),
 ///   `enabled=0` (only if false), `anchor`, `pivot` (only if different from `anchor`), `offset`,
 ///   `size` (whenever the type requires it, or width/height are both nonzero), `color`/`bg`/`fill`
-///   (each only if different from its default), then every type-specific token in the order
-///   HudElement declares them, each omitted when it still equals its HudElement default (so a
+///   (each only if different from its default), `file=` (emitted only for `crosshair`, right
+///   after the generic tokens -- it is the type's only specific token), then every other
+///   type-specific token in the order HudElement declares them, each omitted when it still equals
+///   its HudElement default (so a
 ///   value parseHudElement would already reconstruct without the token is never spelled out);
 ///   `stat=` is emitted only for `bar`; `range=` is emitted only when non-zero, `terrain=0`/
 ///   `shots=0` only when false (both default true, so a `minimap` line with the defaults emits
@@ -204,23 +220,72 @@ struct HudRect {
 ///   references, but as a fraction of the element's own w/h) is placed exactly there, so the rect's
 ///   top-left is `anchor_point - pivot_fraction * size`. `size` is `e.width`/`e.height` when both
 ///   are positive; otherwise (including every one of `k_fps`, `k_ping`, `k_text`, `k_line`,
-///   `k_circle`, whose extent the grammar always derives from content) it is `content_w`/
-///   `content_h`, letting the caller measure the actual text/line/circle before placing it. Never
+///   `k_circle`, `k_crosshair`, whose extent the grammar always derives from content) it is
+///   `content_w`/`content_h`, letting the caller measure the actual text/line/circle before
+///   placing it (a `k_crosshair` element's content is always 0x0, so its resolved rect's `x,y`
+///   IS its anchor point). Never
 ///   clamps the result to the viewport -- an element positioned off-screen is the author's choice,
 ///   not an error.
 /// \pre viewport_w > 0 && viewport_h > 0.
 [[nodiscard]] HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h,
                                      float content_w, float content_h);
 
-/// \brief The 64 lines `default.hud.cfg` seeds from: 17 elements -- ping/fps top-right; a
+/// \brief Whether `group` is a crosshair selector: exactly `default`, or `kind:<t>` with `t` a
+///   projectileKindToken, `family:<t>` with `t` a weaponFamilyToken of some WeaponType other than
+///   k_none, or `weapon:<t>` with `t` a weaponConfigToken other than "none". Case-sensitive, no
+///   whitespace tolerance; "" is false. Pure.
+[[nodiscard]] bool isCrosshairSelector(std::string_view group);
+
+/// \brief The selector groups that may draw for `weapon`, most specific first:
+///   `weapon:<weaponConfigToken>`, `family:<weaponFamilyToken>`, `kind:<projectileKindToken of
+///   weaponSpec(w).kind>` (this one only when `weaponSpec(w).pellets > 0` -- melee fires nothing),
+///   then `default`. For `std::nullopt` (no body) or `WeaponType::k_none` the list is just
+///   {"default"}. Pure.
+[[nodiscard]] std::vector<std::string> crosshairCandidates(std::optional<WeaponType> weapon);
+
+/// \brief One parsed crosshair file: every element that parsed, in file order (each with
+///   `type` in {k_line, k_circle, k_text}, `anchor == pivot == k_center`, and `group` a crosshair
+///   selector), plus one error per line that did not.
+struct CrosshairSet {
+    std::vector<HudElement> elements;
+    std::vector<HudParseError> errors;
+};
+
+/// \brief Parses the text of a `configs/<name>.crosshair.cfg`.
+/// \detail Lines are split on `\n` (a trailing `\r` is stripped); a line that is empty or
+///   whitespace-only, or whose first non-space character is `#`, is skipped and contributes
+///   neither an element nor an error. Every other line goes through parseHudElement with
+///   `line_index` = its 0-based line number in `text` (skipped lines count, so `line_index + 1`
+///   is the editor's line number), then is rejected with its own HudParseError when: its type is
+///   not line/circle/text ("crosshair lines must be type line, circle or text"); its anchor or
+///   pivot is not center ("crosshair lines must use anchor=center"); `group` is empty ("missing
+///   required key: group") or not a selector ("group must be default, kind:<projectile>,
+///   family:<weapon family> or weapon:<weapon>"). A rejected line never contributes an element.
+///   `text` == "" yields an empty set with no errors. Never throws. Pure.
+[[nodiscard]] CrosshairSet parseCrosshairFile(std::string_view text);
+
+/// \brief The group `drawHudLayout` draws for `weapon`: the first entry of
+///   crosshairCandidates(weapon) that at least one ENABLED element of `set` carries as its
+///   `group`; "" when none does (nothing draws). Disabled elements never satisfy a candidate.
+///   Pure.
+[[nodiscard]] std::string resolveCrosshairGroup(CrosshairSet const& set,
+                                                std::optional<WeaponType> weapon);
+
+/// \brief The four `group=default` lines the shipped `configs/default.crosshair.cfg` carries
+///   (today's crosshair: arms from ±3 to ±11 px, thickness 1.5, color #EBEBEBDC, names left/
+///   right/top/bottom), each already in serializeHudElement's canonical form. Parses through
+///   parseCrosshairFile (joined by "\n") with zero errors.
+[[nodiscard]] std::vector<std::string> defaultCrosshairLines();
+
+/// \brief The 64 lines `default.hud.cfg` seeds from: 14 elements -- ping/fps top-right; a
 ///   `status` group of one panel and shield/health/energy bars bottom-left, each bar sized and
 ///   pitched exactly like a weapons row's own bar (render/hud_row_geometry.hpp); a vertical speed
 ///   bar right-centre (`anchor=right offset=-16,0`), leaving room for its own unit caption below
 ///   it; a `weapons` group of one backdrop panel and the `weapons` element bottom-right; chat
-///   top-left, below the minimap; a `crosshair` group of four center lines; a disabled
-///   `debug_vectors` top-right below fps/ping; an enabled 180x180 `minimap` top-left; and a
-///   `keymap` named `keys` bottom-right (`set=auto`), 16px left of the weapons box -- every one
-///   carrying a `name=`; lines 18..64 empty. Parses with zero errors.
+///   top-left, below the minimap; ONE `crosshair` element named `crosshair` at center with
+///   `file=default`; a disabled `debug_vectors` top-right below fps/ping; an enabled 180x180
+///   `minimap` top-left; and a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
+///   weapons box -- every one carrying a `name=`; lines 15..64 empty. Parses with zero errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 }  // namespace unbound::render

@@ -20,6 +20,7 @@
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -97,6 +98,22 @@ round); elements sharing `group=` move together; drag a box to move it (rewrites
 `undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
 <button class="small" id="hud-undo" onclick="undoHudDrag()" disabled>undo drag (0)</button>
 <canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
+<div id="crosshair-panel">
+<div class="cfgbar" id="cfg-crosshair"></div>
+<p class="dim">The crosshair lives in its own file (configs/&lt;name&gt;.crosshair.cfg), referenced
+from the `type=crosshair file=&lt;name&gt;` line above. Each row's `group=` selects which equipped
+weapon draws it: `default`, `kind:&lt;projectile&gt;`, `family:&lt;weapon family&gt;` or
+`weapon:&lt;weapon&gt;` -- the most specific group present wins (weapon &gt; family &gt; kind &gt;
+default).</p>
+<div class="row"><label>preview weapon</label><select id="crosshair-weapon"></select>
+<label>zoom</label><select id="crosshair-zoom"><option>2</option><option selected>4</option><option>8</option></select>
+<span id="crosshair-resolved" class="dim"></span></div>
+<canvas id="crosshair-preview" width="384" height="384" style="background:#0a0a12;border:1px solid #334;"></canvas>
+<div class="row"><label>add crosshair for</label><select id="crosshair-add-level"></select>
+<button class="small" onclick="addCrosshairGroup()">add</button>
+<button class="small" onclick="addCrosshairLine()">add line</button></div>
+<div id="form-crosshair"></div>
+</div>
 <div id="form-hud"></div>
 </div>
 <div class="tab" id="tab-bindings">
@@ -293,6 +310,11 @@ function hudContentRect(ctx, tokens) {
 // One entry per non-empty, parsing HUD line, in field order -- the preview's whole model (drawing,
 // hit-testing, selection and group-drag membership all read this SAME rect, so a line/circle's hit
 // box is its true bounding box, never a placeholder).
+// A `crosshair` element has no from/to/radius/size of its own -- its hit/draw box is a fixed
+// 24x24 reference-px square centred on its resolved anchor point (an engineering choice: big
+// enough to click, small enough to look like the tiny crosshair it stands in for).
+const k_hud_crosshair_marker_px = 24;
+
 function hudElementsFromValues(ctx) {
   const elements = [];
   for (const field of fieldsForDomain('hud')) {
@@ -300,13 +322,115 @@ function hudElementsFromValues(ctx) {
     if (!line) continue;
     const tokens = parseHudLineTokens(line);
     if (!tokens) continue;
-    const rect = k_hud_content_sized_types.has(tokens.type) ? hudContentRect(ctx, tokens)
-                                                             : resolveHudRectPreview(tokens);
+    let rect;
+    if (tokens.type === 'crosshair') {
+      const anchor = hudAnchorPoint(tokens);
+      const half = k_hud_crosshair_marker_px / 2;
+      rect = {x: anchor.x - half, y: anchor.y - half,
+              w: k_hud_crosshair_marker_px, h: k_hud_crosshair_marker_px};
+    } else if (k_hud_content_sized_types.has(tokens.type)) {
+      rect = hudContentRect(ctx, tokens);
+    } else {
+      rect = resolveHudRectPreview(tokens);
+    }
     elements.push({key: field.key, tokens, rect, hit: rect,
                    name: tokens.name || '', group: tokens.group || '',
                    enabled: tokens.enabled !== '0'});
   }
   return elements;
+}
+
+// -- crosshair panel (PLAN-hud-crosshair-file): the crosshair lives in its own file, edited as
+// `xh_<i>` rows (never part of `keyOrder`/`serializeDomain`, so a plain Save never touches them --
+// they are saved separately through crosshairSaveAs). `crosshairRowCount` rows, `values['xh_' + i]`
+// each, mirror render/hud_layout.hpp's parseCrosshairFile/crosshairCandidates/resolveCrosshairGroup
+// closely enough for a preview (pixel-exact drawing stays the C++ side's job).
+let crosshairName = 'default';
+let crosshairNames = ['default'];
+let crosshairSelectors = { weapons: [] };
+let crosshairRowCount = 0;
+
+// The cascade for `weaponToken` ('' = no body): weapon: -> family: -> kind: (only when the
+// selector entry's kind isn't null) -> default. Mirrors crosshairCandidates (hud_layout.hpp).
+function crosshairCandidatesFor(weaponToken) {
+  if (!weaponToken) return ['default'];
+  const w = crosshairSelectors.weapons.find(x => x.token === weaponToken);
+  if (!w) return ['default'];
+  const candidates = ['weapon:' + w.token, 'family:' + w.family];
+  if (w.kind !== null && w.kind !== undefined) candidates.push('kind:' + w.kind);
+  candidates.push('default');
+  return candidates;
+}
+
+// One parsed entry per non-empty, non-comment `xh_<i>` row, in row order -- comments/blanks (and
+// any row that fails to tokenize) are skipped, same as parseCrosshairFile.
+function crosshairParsedElements() {
+  const elements = [];
+  for (let i = 0; i < crosshairRowCount; i++) {
+    const key = 'xh_' + i;
+    const line = (values[key] || '').trim();
+    if (!line || line.startsWith('#')) continue;
+    const tokens = parseHudLineTokens(line);
+    if (!tokens) continue;
+    elements.push({key, tokens, group: tokens.group || '', enabled: tokens.enabled !== '0'});
+  }
+  return elements;
+}
+
+// Mirrors resolveCrosshairGroup: the first candidate at least one ENABLED element carries; '' when
+// none does.
+function crosshairResolvedGroup(elements, weaponToken) {
+  for (const candidate of crosshairCandidatesFor(weaponToken)) {
+    if (elements.some(el => el.enabled && el.group === candidate)) return candidate;
+  }
+  return '';
+}
+
+// Shared by the main 16:9 preview's crosshair marker and the zoomed panel canvas: draws every
+// enabled element of `elements` whose group is `group`, each shape's own `offset=` (default 0,0)
+// re-based onto `(originX, originY)` -- the SAME line/circle/text drawing the ordinary HUD preview
+// uses, scaled by `scale`. `selectedKey` (or null) re-strokes that one row's shape in `#FFD866`.
+function drawCrosshairShapes(ctx, elements, group, originX, originY, scale, selectedKey) {
+  for (const el of elements) {
+    if (!el.enabled || el.group !== group) continue;
+    const t = el.tokens;
+    const offsetParts = (t.offset || '0,0').split(',').map(Number);
+    const ox = originX + (offsetParts[0] || 0) * scale;
+    const oy = originY + (offsetParts[1] || 0) * scale;
+    const selectedColor = '#FFD866';
+    if (t.type === 'line') {
+      const fromParts = (t.from || '0,0').split(',').map(Number);
+      const toParts = (t.to || '0,0').split(',').map(Number);
+      ctx.strokeStyle = el.key === selectedKey ? selectedColor
+                                                : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+      ctx.lineWidth = Math.max(1, (Number(t.thickness) || 1) * scale);
+      ctx.beginPath();
+      ctx.moveTo(ox + (fromParts[0] || 0) * scale, oy + (fromParts[1] || 0) * scale);
+      ctx.lineTo(ox + (toParts[0] || 0) * scale, oy + (toParts[1] || 0) * scale);
+      ctx.stroke();
+    } else if (t.type === 'circle') {
+      const radius = (Number(t.radius) || 0) * scale;
+      const fillHex = hudColorHex(t, 'fill', '#00000000');
+      if (hudColorAlpha(fillHex) > 0) {
+        ctx.fillStyle = hudColorRgba(fillHex);
+        ctx.beginPath();
+        ctx.arc(ox, oy, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = el.key === selectedKey ? selectedColor
+                                                : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+      ctx.lineWidth = Math.max(1, (Number(t.border) || 0) * scale);
+      ctx.beginPath();
+      ctx.arc(ox, oy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (t.type === 'text') {
+      ctx.fillStyle = el.key === selectedKey ? selectedColor
+                                              : hudColorRgba(hudColorHex(t, 'color', '#FFFFFFFF'));
+      ctx.font = ((Number(t.font) || 16) * scale) + 'px monospace';
+      ctx.textBaseline = 'top';
+      ctx.fillText(t.text || '', ox, oy);
+    }
+  }
 }
 
 let hudElements = [];  // rebuilt every renderHudPreview() call
@@ -386,6 +510,21 @@ function renderHudPreview() {
         ctx.lineWidth = Math.max(1, borderPx * scale);
         ctx.strokeRect(px, py, pw, ph);
       }
+    } else if (t.type === 'crosshair') {
+      if (t.file === crosshairName) {
+        const anchor = hudAnchorPoint(t);
+        const weaponToken = document.getElementById('crosshair-weapon')
+            ? document.getElementById('crosshair-weapon').value : '';
+        const crosshairElements = crosshairParsedElements();
+        const group = crosshairResolvedGroup(crosshairElements, weaponToken);
+        drawCrosshairShapes(ctx, crosshairElements, group, anchor.x * scale, anchor.y * scale,
+                            scale, null);
+      } else {
+        ctx.strokeStyle = '#8fd6a0';
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(px, py, pw, ph);
+        ctx.setLineDash([]);
+      }
     } else {
       ctx.fillStyle = 'rgba(143, 214, 160, 0.15)';
       ctx.fillRect(px, py, pw, ph);
@@ -403,11 +542,13 @@ function renderHudPreview() {
       ctx.strokeRect(px, py, pw, ph);
     }
 
-    const label = el.name || (t.type === 'bar' && t.stat ? t.type + ' ' + t.stat : t.type);
+    const label = t.type === 'crosshair' ? ('crosshair ' + (t.file || ''))
+                : el.name || (t.type === 'bar' && t.stat ? t.type + ' ' + t.stat : t.type);
     ctx.fillStyle = '#dde';
     ctx.font = '10px monospace';
     ctx.fillText(label, px + 2, py + 10);
   }
+  renderCrosshairPreview();
 }
 
 // Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` scrolls the row
@@ -573,6 +714,266 @@ function makeHudRow(parent, field, key, value) {
   parent.append(row);
 }
 
+// One makeHudRow per `xh_<i>` row, i in [0, crosshairRowCount) -- `values['xh_<i>']` is the row's
+// own source of truth, set by crosshairLoad/addCrosshairGroup/addCrosshairLine before this runs.
+function renderCrosshairForm() {
+  const parent = document.getElementById('form-crosshair');
+  if (!parent) return;
+  parent.innerHTML = '';
+  for (let i = 0; i < crosshairRowCount; i++) {
+    const key = 'xh_' + i;
+    makeHudRow(parent, null, key, values[key] || '');
+  }
+}
+
+// GET /crosshairs: the discovered crosshair names, "default" always among them.
+async function loadCrosshairsList() {
+  crosshairNames = await (await fetch('/crosshairs')).json();
+}
+
+// GET /crosshair_selectors: fills the "preview weapon" select (plus a leading "(no body)" entry,
+// mirroring crosshairCandidates(std::nullopt) => {"default"}) and, once a weapon is chosen, the
+// "add crosshair for" level select.
+async function loadCrosshairSelectors() {
+  crosshairSelectors = await (await fetch('/crosshair_selectors')).json();
+  const weaponSelect = document.getElementById('crosshair-weapon');
+  if (weaponSelect) {
+    weaponSelect.innerHTML = '';
+    const noBody = document.createElement('option');
+    noBody.value = '';
+    noBody.textContent = '(no body)';
+    weaponSelect.append(noBody);
+    for (const w of crosshairSelectors.weapons) {
+      const option = document.createElement('option');
+      option.value = w.token;
+      option.textContent = w.name;
+      weaponSelect.append(option);
+    }
+    weaponSelect.onchange = () => { populateCrosshairAddLevelSelect(); renderHudPreview(); };
+  }
+  const zoomSelect = document.getElementById('crosshair-zoom');
+  if (zoomSelect) zoomSelect.onchange = () => renderHudPreview();
+  populateCrosshairAddLevelSelect();
+}
+
+// "add crosshair for" options for the currently chosen preview weapon: weapon:<token>,
+// family:<family>, kind:<kind> (omitted when null) -- crosshairCandidates minus "default" (a
+// "default" group needs no add button; addCrosshairLine covers it).
+function populateCrosshairAddLevelSelect() {
+  const levelSelect = document.getElementById('crosshair-add-level');
+  const weaponSelect = document.getElementById('crosshair-weapon');
+  if (!levelSelect) return;
+  levelSelect.innerHTML = '';
+  const weaponToken = weaponSelect ? weaponSelect.value : '';
+  const w = crosshairSelectors.weapons.find(x => x.token === weaponToken);
+  if (!w) return;
+  const options = ['weapon:' + w.token, 'family:' + w.family];
+  if (w.kind !== null && w.kind !== undefined) options.push('kind:' + w.kind);
+  for (const opt of options) {
+    const option = document.createElement('option');
+    option.value = opt;
+    option.textContent = opt;
+    levelSelect.append(option);
+  }
+}
+
+// Same shape as renderCfgBar, for the crosshair file's own file-select + save-as (crosshairs are
+// not a config domain, so this stays a separate small bar rather than reusing renderCfgBar).
+function renderCrosshairCfgBar() {
+  const bar = document.getElementById('cfg-crosshair');
+  if (!bar) return;
+  bar.innerHTML = '';
+  const label = document.createElement('label');
+  label.textContent = 'crosshair file';
+  bar.append(label);
+  const select = document.createElement('select');
+  for (const name of crosshairNames) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name;
+    if (name === crosshairName) option.selected = true;
+    select.append(option);
+  }
+  select.onchange = () => crosshairLoad(select.value);
+  bar.append(select);
+  const nameInput = document.createElement('input');
+  nameInput.placeholder = 'save as name';
+  bar.append(nameInput);
+  const saveAsButton = document.createElement('button');
+  saveAsButton.className = 'small';
+  saveAsButton.textContent = 'save as';
+  saveAsButton.onclick = () => crosshairSaveAs(nameInput.value.trim());
+  bar.append(saveAsButton);
+}
+
+// Loads `name`'s crosshair file: one `values['xh_<i>']` per line (comments/blanks included, so a
+// save round-trips the file byte-for-byte except edited rows), a trailing blank line from the
+// file's own final newline dropped.
+async function crosshairLoad(name) {
+  const r = await fetch('/crosshairs/' + name);
+  if (!r.ok) {
+    document.getElementById('status').textContent = 'load failed: ' + await r.text();
+    return;
+  }
+  const text = await r.text();
+  const lines = text.split('\n');
+  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+  crosshairRowCount = lines.length;
+  for (let i = 0; i < lines.length; i++) values['xh_' + i] = lines[i];
+  crosshairName = name;
+  renderCrosshairForm();
+  renderHudPreview();
+}
+
+async function crosshairSaveAs(name) {
+  if (!name) {
+    document.getElementById('status').textContent = 'enter a name first';
+    return;
+  }
+  const lines = [];
+  for (let i = 0; i < crosshairRowCount; i++) lines.push(values['xh_' + i] || '');
+  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+  const r = await fetch('/crosshairs/' + name, { method: 'POST', body: lines.join('\n') + '\n' });
+  document.getElementById('status').textContent = await r.text();
+  if (r.ok) {
+    crosshairName = name;
+    await loadCrosshairsList();
+    renderCrosshairCfgBar();
+    renderHudPreview();
+  }
+}
+
+// Appends a copy of every `group=default` row (or, when none exist, the four shipped default
+// arms) with `group=` rewritten to the "add crosshair for" selector.
+function addCrosshairGroup() {
+  const levelSelect = document.getElementById('crosshair-add-level');
+  if (!levelSelect || !levelSelect.value) return;
+  const selector = levelSelect.value;
+  const defaults = crosshairParsedElements().filter(el => el.group === 'default');
+  const sourceLines = defaults.length > 0 ? defaults.map(el => values[el.key]) : [
+    'type=line name=left group=default anchor=center offset=0,0 color=#EBEBEBDC from=-11,0 to=-3,0 thickness=1.5',
+    'type=line name=right group=default anchor=center offset=0,0 color=#EBEBEBDC from=3,0 to=11,0 thickness=1.5',
+    'type=line name=top group=default anchor=center offset=0,0 color=#EBEBEBDC from=0,-11 to=0,-3 thickness=1.5',
+    'type=line name=bottom group=default anchor=center offset=0,0 color=#EBEBEBDC from=0,3 to=0,11 thickness=1.5',
+  ];
+  for (const line of sourceLines) {
+    values['xh_' + crosshairRowCount] = line.replace(/group=[^\s]+/, 'group=' + selector);
+    crosshairRowCount++;
+  }
+  renderCrosshairForm();
+  renderHudPreview();
+}
+
+function addCrosshairLine() {
+  values['xh_' + crosshairRowCount] =
+      'type=line group=default anchor=center offset=0,0 from=-11,0 to=-3,0 thickness=1.5 color=#EBEBEBDC';
+  crosshairRowCount++;
+  renderCrosshairForm();
+  renderHudPreview();
+}
+
+// Point-to-segment distance, in the same (already-scaled) px space as the click and the shapes --
+// setupCrosshairPreviewClick's own line hit test.
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const lengthSq = dx * dx + dy * dy;
+  let t = lengthSq === 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / lengthSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+// The zoomed crosshair viewer: background, a faint 10-reference-px grid, a centre cross, then the
+// resolved group's shapes at zoom scale (drawCrosshairShapes, same drawer the main preview uses),
+// and the "resolved: ..." label.
+function renderCrosshairPreview() {
+  const canvas = document.getElementById('crosshair-preview');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const zoomSelect = document.getElementById('crosshair-zoom');
+  const zoom = zoomSelect ? (Number(zoomSelect.value) || 4) : 4;
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  const gridStep = 10 * zoom;
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  for (let x = cx % gridStep; x < canvas.width; x += gridStep) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = cy % gridStep; y < canvas.height; y += gridStep) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,216,102,0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx - 6, cy); ctx.lineTo(cx + 6, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 6); ctx.stroke();
+
+  const weaponSelect = document.getElementById('crosshair-weapon');
+  const weaponToken = weaponSelect ? weaponSelect.value : '';
+  const elements = crosshairParsedElements();
+  const group = crosshairResolvedGroup(elements, weaponToken);
+  drawCrosshairShapes(ctx, elements, group, cx, cy, zoom, hudSelectedKey);
+
+  const resolvedLabel = document.getElementById('crosshair-resolved');
+  if (resolvedLabel) {
+    if (group) {
+      resolvedLabel.textContent = 'resolved: ' + group;
+    } else {
+      const w = crosshairSelectors.weapons.find(x => x.token === weaponToken);
+      resolvedLabel.textContent = 'no crosshair for ' + (w ? w.name : '(no body)');
+    }
+  }
+}
+
+// Click-to-select: the drawn row nearest the click (distance to segment for line, |dist -
+// radius| for circle, inside the text box for text) within 6 reference px (scaled by zoom); else
+// clears the selection. Reuses selectHudElement so the row highlights and scrolls like a click on
+// the main preview.
+function setupCrosshairPreviewClick() {
+  const canvas = document.getElementById('crosshair-preview');
+  if (!canvas || canvas.dataset.crosshairClickWired) return;
+  canvas.dataset.crosshairClickWired = '1';
+  canvas.addEventListener('click', (event) => {
+    const bounds = canvas.getBoundingClientRect();
+    const px = (event.clientX - bounds.left) * (canvas.width / bounds.width);
+    const py = (event.clientY - bounds.top) * (canvas.height / bounds.height);
+    const zoomSelect = document.getElementById('crosshair-zoom');
+    const zoom = zoomSelect ? (Number(zoomSelect.value) || 4) : 4;
+    const cx = canvas.width / 2, cy = canvas.height / 2;
+    const weaponSelect = document.getElementById('crosshair-weapon');
+    const weaponToken = weaponSelect ? weaponSelect.value : '';
+    const elements = crosshairParsedElements();
+    const group = crosshairResolvedGroup(elements, weaponToken);
+    const pickRadius = 6 * zoom;
+    let hitKey = null, bestDist = Infinity;
+    for (const el of elements) {
+      if (!el.enabled || el.group !== group) continue;
+      const t = el.tokens;
+      const offsetParts = (t.offset || '0,0').split(',').map(Number);
+      const ox = cx + (offsetParts[0] || 0) * zoom;
+      const oy = cy + (offsetParts[1] || 0) * zoom;
+      let dist = Infinity;
+      if (t.type === 'line') {
+        const fromParts = (t.from || '0,0').split(',').map(Number);
+        const toParts = (t.to || '0,0').split(',').map(Number);
+        dist = distToSegment(px, py, ox + (fromParts[0] || 0) * zoom, oy + (fromParts[1] || 0) * zoom,
+                             ox + (toParts[0] || 0) * zoom, oy + (toParts[1] || 0) * zoom);
+      } else if (t.type === 'circle') {
+        const r = (Number(t.radius) || 0) * zoom;
+        dist = Math.abs(Math.hypot(px - ox, py - oy) - r);
+      } else if (t.type === 'text') {
+        const fontPx = (Number(t.font) || 16) * zoom;
+        const measureCtx = canvas.getContext('2d');
+        measureCtx.font = fontPx + 'px monospace';
+        const textW = measureCtx.measureText(t.text || '').width;
+        if (px >= ox && px <= ox + textW && py >= oy && py <= oy + fontPx) dist = 0;
+      }
+      if (dist <= pickRadius && dist < bestDist) { bestDist = dist; hitKey = el.key; }
+    }
+    selectHudElement(hitKey, true);
+  });
+}
+
 // snake_case config token -> "Title Case" display text ("disc_launcher_s" -> "Disc Launcher S"),
 // for the loadouts domain's weapon-slot choices only (their token IS the option's value; this only
 // changes what the option reads as). Every other domain's enum choices (suit, game_mode, ...) show
@@ -716,6 +1117,12 @@ async function load() {
   for (const domain in domainTab) activeSelection[domain] = activeSelection[domain] || 'default';
   await loadConfigsList();
   for (const domain in domainTab) renderCfgBar(domain);
+
+  await loadCrosshairSelectors();
+  await loadCrosshairsList();
+  await crosshairLoad('default');
+  renderCrosshairCfgBar();
+  setupCrosshairPreviewClick();
 }
 
 // GET /configs: domain -> discovered names (defaults union saves), so every
@@ -1157,6 +1564,55 @@ std::string configsJson(std::string const& config_dir) {
     return out.str();
 }
 
+// GET /crosshairs: ["default","mine",...] -- discoverCrosshairNames's own sorted, de-duplicated,
+// "default"-always-included contract.
+std::string crosshairsJson(std::string const& config_dir) {
+    std::ostringstream out;
+    out << "[";
+    std::vector<std::string> const names = discoverCrosshairNames(config_dir);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (i != 0) out << ",";
+        out << jsonString(names[i]);
+    }
+    out << "]";
+    return out.str();
+}
+
+// GET /crosshair_selectors: the browser's own copy of the crosshair cascade
+// (render/hud_layout.hpp's crosshairCandidates), one row per WeaponType but k_none, in enum order.
+std::string crosshairSelectorsJson() {
+    std::ostringstream out;
+    out << "{\"weapons\":[";
+    bool first_weapon = true;
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const type = static_cast<WeaponType>(i);
+        if (type == WeaponType::k_none) continue;
+        if (!first_weapon) out << ",";
+        first_weapon = false;
+        WeaponSpec const& spec = weaponSpec(type);
+        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(type)))
+            << ",\"family\":" << jsonString(std::string(weaponFamilyToken(type))) << ",\"kind\":";
+        if (spec.pellets > 0) {
+            out << jsonString(std::string(projectileKindToken(spec.kind)));
+        } else {
+            out << "null";
+        }
+        out << ",\"name\":" << jsonString(std::string(spec.name)) << "}";
+    }
+    out << "]}";
+    return out.str();
+}
+
+// Splits "/crosshairs/<name>" into `name`. False on anything else (missing segment, nested path).
+bool parseCrosshairsPath(std::string const& target, std::string* name) {
+    static constexpr std::string_view k_prefix = "/crosshairs/";
+    if (target.rfind(k_prefix, 0) != 0) return false;
+    std::string const rest = target.substr(k_prefix.size());
+    if (rest.empty() || rest.find('/') != std::string::npos) return false;
+    *name = rest;
+    return true;
+}
+
 // Splits "/configs/<domain>/<name>" into its two path segments. False on
 // anything else (missing segment, extra nesting) -- the caller 404s.
 bool parseConfigsPath(std::string const& target, std::string* domain, std::string* name) {
@@ -1446,6 +1902,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
         }
         std::string domain_name;
         std::string config_name;
+        std::string crosshair_name;
         if (request.method == "GET" && request.target == "/") {
             respond(fd, "200 OK", "text/html", pageHtml());
         } else if (request.method == "GET" && request.target == "/config") {
@@ -1454,6 +1911,10 @@ void ConfigServer::servePanel(std::string const& config_dir,
             respond(fd, "200 OK", "application/json", configSchemaJson());
         } else if (request.method == "GET" && request.target == "/configs") {
             respond(fd, "200 OK", "application/json", configsJson(config_dir));
+        } else if (request.method == "GET" && request.target == "/crosshairs") {
+            respond(fd, "200 OK", "application/json", crosshairsJson(config_dir));
+        } else if (request.method == "GET" && request.target == "/crosshair_selectors") {
+            respond(fd, "200 OK", "application/json", crosshairSelectorsJson());
         } else if (request.method == "POST" && request.target == "/configs/active") {
             writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
             respond(fd, "200 OK", "text/plain", "saved active selection\n");
@@ -1523,6 +1984,39 @@ void ConfigServer::servePanel(std::string const& config_dir,
                         for (std::string const& warning : result.warnings) report += warning + "\n";
                         respond(fd, "200 OK", "text/plain", report);
                     }
+                }
+            }
+        } else if ((request.method == "GET" || request.method == "POST") &&
+                   parseCrosshairsPath(request.target, &crosshair_name)) {
+            if (!isValidConfigName(crosshair_name)) {
+                respond(fd, "404 Not Found", "text/plain", "unknown crosshair\n");
+            } else if (request.method == "GET") {
+                std::string const path = config_dir + "/" + crosshairFileName(crosshair_name);
+                std::ifstream file(path);
+                if (!file) {
+                    respond(fd, "404 Not Found", "text/plain", "not found: " + path);
+                } else {
+                    std::ostringstream contents;
+                    contents << file.rdbuf();
+                    respond(fd, "200 OK", "text/plain", contents.str());
+                }
+            } else {  // POST: written verbatim regardless of parse errors, like a hud_element line
+                std::error_code ec;
+                std::filesystem::create_directories(config_dir, ec);
+                std::string const path = config_dir + "/" + crosshairFileName(crosshair_name);
+                std::ofstream file(path, std::ios::trunc);
+                if (!file) {
+                    respond(fd, "500 Internal Server Error", "text/plain",
+                            "could not write " + path);
+                } else {
+                    file << request.body;
+                    render::CrosshairSet const parsed = render::parseCrosshairFile(request.body);
+                    std::string report = "saved " + path + "\n";
+                    for (render::HudParseError const& error : parsed.errors) {
+                        report += "line " + std::to_string(error.line_index + 1) + ": " +
+                                  error.message + "\n";
+                    }
+                    respond(fd, "200 OK", "text/plain", report);
                 }
             }
         } else if (request.method == "POST" && request.target == "/query") {

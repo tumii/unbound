@@ -4,11 +4,13 @@
 
 #include <array>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
 
 // The HUD-as-data grammar: parseHudElement/serializeHudElement round-trip identity, the whole-
@@ -50,7 +52,7 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
            a.keys == b.keys && a.keyset == b.keyset && a.range_m == b.range_m &&
            a.terrain == b.terrain && a.shots == b.shots && a.text == b.text && a.stat == b.stat &&
-           a.name == b.name && a.group == b.group;
+           a.name == b.name && a.group == b.group && a.file == b.file;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -76,6 +78,7 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_circle, "type=circle anchor=center offset=0,0 radius=10 border=2"},
         {HudElementType::k_keymap, "type=keymap anchor=top-left offset=0,0 size=100,100"},
         {HudElementType::k_minimap, "type=minimap anchor=top-right offset=-16,16 size=180,180"},
+        {HudElementType::k_crosshair, "type=crosshair anchor=center offset=0,0 file=default"},
     };
     return k_lines;
 }
@@ -247,7 +250,7 @@ TEST(ParseHudElementTest, UnquotedGroupWithASpaceFailsToTokenizeAndErrors) {
 
 TEST(ParseHudElementTest, EmptyQuotedGroupErrorsNamingTheRule) {
     HudParseError const err = parseErr(R"(type=fps anchor=top-left offset=0,0 group="")");
-    EXPECT_EQ(err.message, "group must be letters, digits, _ or -");
+    EXPECT_EQ(err.message, "group must be letters, digits, _, - or :");
 }
 
 TEST(ParseHudElementTest, UnknownAnchorErrors) { parseErr("type=fps anchor=middle offset=0,0"); }
@@ -292,6 +295,59 @@ TEST(ParseHudElementTest, ColourAlphaAbsentDefaultsTo255) {
 TEST(ParseHudElementTest, ErrorCarriesTheGivenLineIndex) {
     HudParseError const err = parseErr("type=fps anchor=nowhere offset=0,0", /*line_index=*/7);
     EXPECT_EQ(err.line_index, 7u);
+}
+
+// -- crosshair-specific parseHudElement rules (PLAN-hud-crosshair-file) -----------
+
+TEST(ParseHudElementTest, CrosshairElementWithEveryGenericTokenParses) {
+    HudElement const e = parseOk(
+        "type=crosshair name=xh group=default enabled=0 anchor=center pivot=center offset=3,-5 "
+        "file=mine");
+    EXPECT_EQ(e.type, HudElementType::k_crosshair);
+    EXPECT_EQ(e.file, "mine");
+    EXPECT_EQ(e.name, "xh");
+    EXPECT_EQ(e.group, "default");
+    EXPECT_FALSE(e.enabled);
+    EXPECT_EQ(e.anchor, HudAnchor::k_center);
+    EXPECT_FLOAT_EQ(e.width, 0.0f);
+    EXPECT_FLOAT_EQ(e.height, 0.0f);
+}
+
+TEST(ParseHudElementTest, CrosshairWithoutFileErrorsNamingIt) {
+    HudParseError const err = parseErr("type=crosshair anchor=center offset=0,0");
+    EXPECT_EQ(err.message, "missing required key: file");
+}
+
+TEST(ParseHudElementTest, CrosshairFileWithInvalidCharactersErrorsNamingTheRule) {
+    HudParseError const quoted_with_space =
+        parseErr(R"(type=crosshair anchor=center offset=0,0 file="my crosshair")");
+    EXPECT_EQ(quoted_with_space.message, "file must be letters, digits, _ or -");
+
+    HudParseError const with_dot = parseErr("type=crosshair anchor=center offset=0,0 file=a.b");
+    EXPECT_EQ(with_dot.message, "file must be letters, digits, _ or -");
+}
+
+TEST(ParseHudElementTest, FileOnANonCrosshairTypeErrorsAsUnknownKeyNamingIt) {
+    HudParseError const err =
+        parseErr("type=line anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1 file=x");
+    EXPECT_NE(err.message.find("file"), std::string::npos) << err.message;
+}
+
+TEST(ParseHudElementTest, SizeOnCrosshairErrorsAsUnknownKey) {
+    HudParseError const err =
+        parseErr("type=crosshair anchor=center offset=0,0 file=default size=10,10");
+    EXPECT_NE(err.message.find("size"), std::string::npos) << err.message;
+}
+
+TEST(ParseHudElementTest, GroupWithColonSelectorSyntaxParsesOnAnyType) {
+    HudElement const kind_group =
+        parseOk("type=line anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1 group=kind:disc");
+    EXPECT_EQ(kind_group.group, "kind:disc");
+
+    HudElement const weapon_group = parseOk(
+        "type=line anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1 "
+        "group=weapon:disc_launcher_s");
+    EXPECT_EQ(weapon_group.group, "weapon:disc_launcher_s");
 }
 
 // -- serializeHudElement ------------------------------------------------------
@@ -363,6 +419,17 @@ TEST(SerializeHudElementTest, RoundTripIdentityForEveryTypeWithNameAndGroupSet) 
         EXPECT_EQ(round.name, "elname") << tl.line;
         EXPECT_EQ(round.group, "elgrp") << tl.line;
     }
+}
+
+// A crosshair element with every generic token set (enabled=0, a pivot equal to its anchor, a
+// name, a group and its own file=) round-trips identically -- the plan's test contract asks this
+// specifically for `crosshair`, beyond the generic loop above.
+TEST(SerializeHudElementTest, CrosshairRoundTripsWithEveryGenericTokenSet) {
+    HudElement const original = parseOk(
+        "type=crosshair name=xh group=default enabled=0 anchor=center pivot=center offset=3,-5 "
+        "file=mine");
+    HudElement const round = parseOk(serializeHudElement(original));
+    EXPECT_TRUE(sameElement(original, round));
 }
 
 // A panel with bg/border/color explicitly set to non-default values: the plan's test contract asks
@@ -533,6 +600,25 @@ TEST(ResolveHudRectTest, ContentSizeUsedWhenNoSizeTokenWasGiven) {
     EXPECT_FLOAT_EQ(rect.h, 20.0f);
 }
 
+// A `crosshair` element's content is always 0x0 (hud_layout.hpp's resolveHudRect \detail): its
+// resolved rect's x,y IS its anchor point, regardless of what content_w/content_h the caller
+// passes.
+TEST(ResolveHudRectTest, CrosshairAtCenterOffsetResolvesToTheAnchorPointWithZeroSize) {
+    HudElement e;
+    e.type = HudElementType::k_crosshair;
+    e.anchor = HudAnchor::k_center;
+    e.pivot = HudAnchor::k_center;
+    e.offset_x = 5.0f;
+    e.offset_y = -7.0f;
+
+    HudRect const rect = resolveHudRect(e, 1920.0f, 1080.0f, /*content_w=*/0.0f,
+                                        /*content_h=*/0.0f);
+    EXPECT_FLOAT_EQ(rect.x, 960.0f + 5.0f);
+    EXPECT_FLOAT_EQ(rect.y, 540.0f - 7.0f);
+    EXPECT_FLOAT_EQ(rect.w, 0.0f);
+    EXPECT_FLOAT_EQ(rect.h, 0.0f);
+}
+
 // Every one of the eight edge/corner/center references, hugging its own screen point (pivot ==
 // anchor, offset zero), at two different viewport resolutions -- the anchor table itself, not just
 // one spot-checked corner.
@@ -580,9 +666,9 @@ TEST(DefaultHudLinesTest, ParsesWithZeroErrors) {
     EXPECT_TRUE(layout.errors.empty());
 }
 
-TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterLines) {
+TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCrosshair) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    int weapons = 0, panel = 0, bar = 0, chat = 0, fps = 0, ping = 0, center_lines = 0;
+    int weapons = 0, panel = 0, bar = 0, chat = 0, fps = 0, ping = 0, crosshair = 0;
     for (HudElement const& e : layout.elements) {
         switch (e.type) {
             case HudElementType::k_weapons:
@@ -603,8 +689,8 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
             case HudElementType::k_ping:
                 ++ping;
                 break;
-            case HudElementType::k_line:
-                if (e.anchor == HudAnchor::k_center) ++center_lines;
+            case HudElementType::k_crosshair:
+                ++crosshair;
                 break;
             default:
                 break;
@@ -616,15 +702,15 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementAndFourCenterL
     EXPECT_EQ(chat, 1);
     EXPECT_EQ(fps, 1);
     EXPECT_EQ(ping, 1);
-    EXPECT_EQ(center_lines, 4);
+    EXPECT_EQ(crosshair, 1);
 }
 
-TEST(DefaultHudLinesTest, ExactlySeventeenNonEmptyLinesTheRestEmpty) {
+TEST(DefaultHudLinesTest, ExactlyFourteenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 17; ++i) {
+    for (std::size_t i = 0; i < 14; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 17; i < 64; ++i) {
+    for (std::size_t i = 14; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
@@ -639,26 +725,30 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
     EXPECT_EQ(layout.elements[6].anchor, HudAnchor::k_right);
 }
 
-// Element 16 (index 15) is the minimap, top-left; element 15 (index 14) is debug_vectors, below
+// Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief) -- PLAN-hud-polish's corner re-lay. Element 17 (index 16) is the new `keys` keymap
-// (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`.
-TEST(DefaultHudLinesTest, Element16IsMinimapTopLeftAndElement15IsDebugVectorsAtOffset60) {
+// \brief) -- PLAN-hud-polish's corner re-lay. Element 14 (index 13) is the `keys` keymap
+// (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`. Element 11 (index 10) is
+// the one `crosshair` element (PLAN-hud-crosshair-file), replacing the four former center lines.
+TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 17u);
-    EXPECT_EQ(layout.elements[15].type, HudElementType::k_minimap);
-    EXPECT_EQ(layout.elements[15].anchor, HudAnchor::k_top_left);
-    EXPECT_EQ(layout.elements[14].type, HudElementType::k_debug_vectors);
-    EXPECT_FLOAT_EQ(layout.elements[14].offset_y, 60.0f);
-    EXPECT_FALSE(layout.elements[14].enabled);
-    EXPECT_EQ(layout.elements[16].type, HudElementType::k_keymap);
-    EXPECT_EQ(layout.elements[16].name, "keys");
-    EXPECT_EQ(layout.elements[16].keyset, HudKeySet::k_auto);
+    ASSERT_EQ(layout.elements.size(), 14u);
+    EXPECT_EQ(layout.elements[10].type, HudElementType::k_crosshair);
+    EXPECT_EQ(layout.elements[10].name, "crosshair");
+    EXPECT_EQ(layout.elements[10].file, "default");
+    EXPECT_EQ(layout.elements[12].type, HudElementType::k_minimap);
+    EXPECT_EQ(layout.elements[12].anchor, HudAnchor::k_top_left);
+    EXPECT_EQ(layout.elements[11].type, HudElementType::k_debug_vectors);
+    EXPECT_FLOAT_EQ(layout.elements[11].offset_y, 60.0f);
+    EXPECT_FALSE(layout.elements[11].enabled);
+    EXPECT_EQ(layout.elements[13].type, HudElementType::k_keymap);
+    EXPECT_EQ(layout.elements[13].name, "keys");
+    EXPECT_EQ(layout.elements[13].keyset, HudKeySet::k_auto);
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 17u);
+    ASSERT_EQ(layout.elements.size(), 14u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }
@@ -686,13 +776,19 @@ TEST(DefaultHudLinesTest, PanelAndTheThreeStatusBarsShareTheStatusGroupSpeedBarD
     EXPECT_EQ(status_group_members, 4);  // panel + shield + health + energy
 }
 
-TEST(DefaultHudLinesTest, FourCrosshairLinesShareTheCrosshairGroup) {
+// The four former center crosshair lines now live in configs/default.crosshair.cfg
+// (defaultCrosshairLines()), not in the HUD layout itself; defaultHudLines() carries exactly one
+// `crosshair` element pointing at that file.
+TEST(DefaultHudLinesTest, ExactlyOneCrosshairElementReferencingTheDefaultFile) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    int crosshair_group_lines = 0;
+    int crosshair_elements = 0;
     for (HudElement const& e : layout.elements) {
-        if (e.type == HudElementType::k_line && e.group == "crosshair") ++crosshair_group_lines;
+        if (e.type == HudElementType::k_crosshair) {
+            ++crosshair_elements;
+            EXPECT_EQ(e.file, "default");
+        }
     }
-    EXPECT_EQ(crosshair_group_lines, 4);
+    EXPECT_EQ(crosshair_elements, 1);
 }
 
 // The status bars' width/height match a weapons row's own bar (render/hud_row_geometry.hpp's
@@ -795,6 +891,188 @@ TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
             }
         }
     }
+}
+
+// -- isCrosshairSelector (PLAN-hud-crosshair-file) ---------------------------------
+
+TEST(IsCrosshairSelectorTest, TrueForDefaultAndValidKindFamilyWeaponSelectors) {
+    for (char const* s :
+         {"default", "kind:chaingun_round", "kind:rail_slug", "family:disc_launcher", "family:arm",
+          "weapon:pistol", "weapon:railgun"}) {
+        EXPECT_TRUE(isCrosshairSelector(s)) << s;
+    }
+}
+
+TEST(IsCrosshairSelectorTest, FalseForEmptyMalformedOrExcludedTokens) {
+    for (char const* s :
+         {"", "Default", "crosshair", "kind:", "kind:disc_launcher", "family:disc_launcher_s",
+          "weapon:disc_launcher", "weapon:none", "family:none", "default:x", " default"}) {
+        EXPECT_FALSE(isCrosshairSelector(s)) << s;
+    }
+}
+
+// -- crosshairCandidates -----------------------------------------------------------
+
+TEST(CrosshairCandidatesTest, MostSpecificFirstIncludingKindOnlyWhenTheWeaponFiresAProjectile) {
+    EXPECT_EQ(crosshairCandidates(WeaponType::k_disc_launcher_m),
+              (std::vector<std::string>{"weapon:disc_launcher_m", "family:disc_launcher",
+                                        "kind:disc", "default"}));
+    EXPECT_EQ(crosshairCandidates(WeaponType::k_pistol),
+              (std::vector<std::string>{"weapon:pistol", "family:pistol", "kind:chaingun_round",
+                                        "default"}));
+    // Melee fires no projectile (weaponSpec(k_melee).pellets == 0): no kind: candidate.
+    EXPECT_EQ(crosshairCandidates(WeaponType::k_melee),
+              (std::vector<std::string>{"weapon:melee", "family:melee", "default"}));
+    EXPECT_EQ(crosshairCandidates(WeaponType::k_none), (std::vector<std::string>{"default"}));
+    EXPECT_EQ(crosshairCandidates(std::nullopt), (std::vector<std::string>{"default"}));
+}
+
+// -- parseCrosshairFile -------------------------------------------------------------
+
+TEST(ParseCrosshairFileTest, EmptyTextYieldsAnEmptySetWithNoErrors) {
+    CrosshairSet const set = parseCrosshairFile("");
+    EXPECT_TRUE(set.elements.empty());
+    EXPECT_TRUE(set.errors.empty());
+}
+
+TEST(ParseCrosshairFileTest, OnlyCommentsBlankLinesAndCrlfEndingsYieldAnEmptySet) {
+    CrosshairSet const set = parseCrosshairFile("# comment\r\n\r\n   \r\n# another\r\n");
+    EXPECT_TRUE(set.elements.empty());
+    EXPECT_TRUE(set.errors.empty());
+}
+
+TEST(ParseCrosshairFileTest, TheFourDefaultLinesParseAsFourDefaultGroupElementsInOrderNoErrors) {
+    std::vector<std::string> const lines = defaultCrosshairLines();
+    std::string text;
+    for (std::string const& line : lines) text += line + "\n";
+
+    CrosshairSet const set = parseCrosshairFile(text);
+    EXPECT_TRUE(set.errors.empty());
+    ASSERT_EQ(set.elements.size(), lines.size());
+    for (HudElement const& e : set.elements) EXPECT_EQ(e.group, "default");
+}
+
+TEST(ParseCrosshairFileTest, LineIndexCountsSkippedLinesAndTheGoodElementSurvives) {
+    CrosshairSet const set = parseCrosshairFile(
+        "# c\n\ntype=panel anchor=center offset=0,0 group=default size=1,1\n"
+        "type=line anchor=center offset=0,0 group=default from=-1,0 to=1,0 thickness=1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_EQ(set.errors[0].line_index, 2u);
+    ASSERT_EQ(set.elements.size(), 1u);
+    EXPECT_EQ(set.elements[0].type, HudElementType::k_line);
+}
+
+TEST(ParseCrosshairFileTest, RejectsATypeOtherThanLineCircleOrText) {
+    CrosshairSet const set =
+        parseCrosshairFile("type=panel anchor=center offset=0,0 group=default size=1,1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_EQ(set.errors[0].message, "crosshair lines must be type line, circle or text");
+    EXPECT_TRUE(set.elements.empty());
+}
+
+TEST(ParseCrosshairFileTest, RejectsANonCenterAnchor) {
+    CrosshairSet const set = parseCrosshairFile(
+        "type=line anchor=top-left offset=0,0 group=default from=-1,0 to=1,0 thickness=1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_EQ(set.errors[0].message, "crosshair lines must use anchor=center");
+}
+
+TEST(ParseCrosshairFileTest, RejectsANonCenterPivotEvenWithACenterAnchor) {
+    CrosshairSet const set = parseCrosshairFile(
+        "type=line anchor=center pivot=left offset=0,0 group=default from=-1,0 to=1,0 "
+        "thickness=1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_EQ(set.errors[0].message, "crosshair lines must use anchor=center");
+}
+
+TEST(ParseCrosshairFileTest, RejectsAMissingGroup) {
+    CrosshairSet const set =
+        parseCrosshairFile("type=line anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_EQ(set.errors[0].message, "missing required key: group");
+}
+
+TEST(ParseCrosshairFileTest, RejectsAGroupThatIsNotACrosshairSelector) {
+    CrosshairSet const set = parseCrosshairFile(
+        "type=line anchor=center offset=0,0 group=chain from=-1,0 to=1,0 thickness=1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_EQ(
+        set.errors[0].message,
+        "group must be default, kind:<projectile>, family:<weapon family> or weapon:<weapon>");
+}
+
+TEST(ParseCrosshairFileTest, PropagatesAnOrdinaryParseHudElementErrorAndDropsTheElement) {
+    CrosshairSet const set =
+        parseCrosshairFile("type=line anchor=center offset=0,0 group=default from=1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_NE(set.errors[0].message.find("from"), std::string::npos) << set.errors[0].message;
+    EXPECT_TRUE(set.elements.empty());
+}
+
+TEST(ParseCrosshairFileTest, ARejectedLineDoesNotDropItsNeighbours) {
+    CrosshairSet const set = parseCrosshairFile(
+        "type=line anchor=center offset=0,0 group=default from=-1,0 to=1,0 thickness=1\n"
+        "type=panel anchor=center offset=0,0 group=default size=1,1\n"
+        "type=circle anchor=center offset=0,0 group=default radius=4 border=1\n");
+    ASSERT_EQ(set.errors.size(), 1u);
+    EXPECT_EQ(set.errors[0].line_index, 1u);
+    ASSERT_EQ(set.elements.size(), 2u);
+    EXPECT_EQ(set.elements[0].type, HudElementType::k_line);
+    EXPECT_EQ(set.elements[1].type, HudElementType::k_circle);
+}
+
+// -- resolveCrosshairGroup ----------------------------------------------------------
+
+HudElement crosshairSetElement(std::string const& group, bool enabled = true) {
+    HudElement e;
+    e.type = HudElementType::k_line;
+    e.anchor = HudAnchor::k_center;
+    e.pivot = HudAnchor::k_center;
+    e.group = group;
+    e.enabled = enabled;
+    return e;
+}
+
+TEST(ResolveCrosshairGroupTest, MostSpecificEnabledGroupWinsOverLessSpecificOnes) {
+    CrosshairSet set;
+    set.elements = {crosshairSetElement("default"), crosshairSetElement("family:disc_launcher"),
+                    crosshairSetElement("weapon:disc_launcher_l")};
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_disc_launcher_l), "weapon:disc_launcher_l");
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_disc_launcher_s), "family:disc_launcher");
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_mortar), "default");
+    EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "default");
+}
+
+TEST(ResolveCrosshairGroupTest, KindOnlySetMatchesEveryWeaponOfThatKindAndNothingElse) {
+    CrosshairSet set;
+    set.elements = {crosshairSetElement("kind:chaingun_round")};
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "kind:chaingun_round");
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_shotgun), "kind:chaingun_round");
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_mortar), "");
+    EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "");
+}
+
+TEST(ResolveCrosshairGroupTest, ADisabledElementNeverSatisfiesACandidate) {
+    CrosshairSet set;
+    set.elements = {crosshairSetElement("weapon:pistol", /*enabled=*/false),
+                    crosshairSetElement("default")};
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "default");
+}
+
+TEST(ResolveCrosshairGroupTest, EmptySetResolvesToEmptyForEveryInput) {
+    CrosshairSet const set;
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "");
+    EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "");
+}
+
+// -- defaultCrosshairLines ----------------------------------------------------------
+
+TEST(DefaultCrosshairLinesTest, HasFourDefaultGroupLinesAndParsesWithZeroErrors) {
+    std::vector<std::string> const lines = defaultCrosshairLines();
+    EXPECT_EQ(lines.size(), 4u);
+    std::string text;
+    for (std::string const& line : lines) text += line + "\n";
+    EXPECT_TRUE(parseCrosshairFile(text).errors.empty());
 }
 
 }  // namespace

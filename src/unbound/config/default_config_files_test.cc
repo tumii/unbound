@@ -125,6 +125,16 @@ TEST_P(DefaultConfigFileTest, SerializeParseIsAFixedPoint) {
 INSTANTIATE_TEST_SUITE_P(AllDomains, DefaultConfigFileTest,
                          ::testing::ValuesIn(allConfigSections()));
 
+// The crosshair file is not a config domain (no schema fields, no active.cfg entry), so it sits
+// outside the parameterized AllDomains suite above -- pinned directly against
+// defaultCrosshairFileText() (config/game_config.hpp's own independently-spelled-out copy of
+// render::defaultCrosshairLines(), cross-checked against that in game_config_test.cc).
+TEST(DefaultConfigFileTest, CrosshairFileEqualsDefaultCrosshairFileText) {
+    std::string const text = readFile("configs/default.crosshair.cfg");
+    ASSERT_FALSE(text.empty());
+    EXPECT_EQ(text, defaultCrosshairFileText());
+}
+
 TEST(DefaultConfigFileTest, InputDomainSchemaDefaultsRoundTripEmptyBindingsWithNoWarning) {
     std::string const text = serializeGameConfigDomain(ConfigSection::k_input, GameConfig{});
     DomainParseResult const result =

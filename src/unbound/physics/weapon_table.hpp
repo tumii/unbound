@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 #include "src/unbound/core/units.hpp"
@@ -216,6 +217,58 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
         if (weaponConfigToken(row.type) == token) return row.type;
     }
     return WeaponType::k_none;
+}
+
+/// \brief `t`'s family token: `weaponConfigToken(t)` with a trailing `_s`/`_m`/`_l` size suffix
+///   removed (`k_disc_launcher_m` -> "disc_launcher", `k_chaingun_l` -> "chaingun"); every other
+///   weapon is its own family (`k_pistol` -> "pistol", `k_arm_throw` -> "arm", `k_railgun` ->
+///   "railgun"). What a crosshair file's `family:<token>` selector spells.
+/// \pre `t` is a valid WeaponType other than `k_none` (`k_none` has no family).
+[[nodiscard]] constexpr std::string_view weaponFamilyToken(WeaponType t) {
+    switch (t) {
+        case WeaponType::k_melee:
+            return "melee";
+        case WeaponType::k_pistol:
+            return "pistol";
+        case WeaponType::k_shotgun:
+            return "shotgun";
+        case WeaponType::k_thumper:
+            return "thumper";
+        case WeaponType::k_ball_launcher:
+            return "ball_launcher";
+        case WeaponType::k_chaingun_s:
+        case WeaponType::k_chaingun_m:
+        case WeaponType::k_chaingun_l:
+            return "chaingun";
+        case WeaponType::k_disc_launcher_s:
+        case WeaponType::k_disc_launcher_m:
+        case WeaponType::k_disc_launcher_l:
+            return "disc_launcher";
+        case WeaponType::k_grenade_launcher_s:
+        case WeaponType::k_grenade_launcher_m:
+        case WeaponType::k_grenade_launcher_l:
+            return "grenade_launcher";
+        case WeaponType::k_mortar:
+            return "mortar";
+        case WeaponType::k_railgun:
+            return "railgun";
+        case WeaponType::k_arm_throw:
+            return "arm";
+        case WeaponType::k_none:
+            return "";
+    }
+    return "";
+}
+
+/// \brief The inverse of weaponConfigToken: the WeaponType whose config token equals `token`
+///   exactly, std::nullopt for any other string. "none" maps to `k_none` (it IS a config token,
+///   the loadouts domain stores it); callers that must exclude an empty slot check for it.
+[[nodiscard]] constexpr std::optional<WeaponType> weaponTypeFromConfigToken(
+    std::string_view token) {
+    for (WeaponSpec const& row : k_weapon_table) {
+        if (weaponConfigToken(row.type) == token) return row.type;
+    }
+    return std::nullopt;
 }
 
 /// \brief One shotgun pellet's aim offset, as mixes of the fire direction's right/up basis

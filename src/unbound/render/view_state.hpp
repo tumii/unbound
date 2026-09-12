@@ -136,6 +136,10 @@ struct HudState {
     /// \detail Non-owning -- the render loop owns the HudLayout this points at and keeps it alive
     ///   at least as long as this frame's drawFrame call.
     render::HudLayout const* layout = nullptr;
+    /// \brief The parsed crosshair file the layout's `crosshair` element draws from
+    ///   (render/hud_layout.hpp's CrosshairSet); nullptr = the `crosshair` element draws nothing.
+    ///   Non-owning, like `layout`; the render loop keeps it alive through drawFrame.
+    render::CrosshairSet const* crosshair = nullptr;
     /// \brief This frame's action levels, for the `keymap` element.
     HudKeyLevels keys;
     /// \brief The weapon-select key labels for the `weapons` element's `keys=1` rows (see

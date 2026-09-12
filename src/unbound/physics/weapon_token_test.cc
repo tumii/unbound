@@ -1,0 +1,47 @@
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <optional>
+
+#include "src/unbound/physics/weapon_table.hpp"
+
+namespace unbound {
+namespace {
+
+TEST(WeaponTypeFromConfigTokenTest, RoundTripsEveryEnumeratorIncludingNone) {
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const type = static_cast<WeaponType>(i);
+        EXPECT_EQ(weaponTypeFromConfigToken(weaponConfigToken(type)), type);
+    }
+}
+
+TEST(WeaponTypeFromConfigTokenTest, RejectsAFamilyToken) {
+    EXPECT_EQ(weaponTypeFromConfigToken("disc_launcher"), std::nullopt);
+}
+
+TEST(WeaponTypeFromConfigTokenTest, RejectsUnknownToken) {
+    EXPECT_EQ(weaponTypeFromConfigToken(""), std::nullopt);
+    EXPECT_EQ(weaponTypeFromConfigToken("nope"), std::nullopt);
+}
+
+TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_disc_launcher_s), "disc_launcher");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_disc_launcher_m), "disc_launcher");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_disc_launcher_l), "disc_launcher");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_chaingun_s), "chaingun");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_chaingun_m), "chaingun");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_chaingun_l), "chaingun");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_grenade_launcher_s), "grenade_launcher");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_grenade_launcher_m), "grenade_launcher");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_grenade_launcher_l), "grenade_launcher");
+}
+
+TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_pistol), "pistol");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_arm_throw), "arm");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_railgun), "railgun");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_mortar), "mortar");
+}
+
+}  // namespace
+}  // namespace unbound

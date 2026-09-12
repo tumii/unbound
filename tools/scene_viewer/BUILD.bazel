@@ -81,6 +81,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//src/unbound/render:hud_layout",
         "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

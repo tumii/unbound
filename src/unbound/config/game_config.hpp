@@ -293,11 +293,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..17 default to
+    // reported and the last good layout is kept. hud_element_1..14 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
-    // hud_element_18..64 are empty (no element) until the user (or the browser panel) adds more.
+    // hud_element_15..64 are empty (no element) until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
     std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
     std::string hud_element_3 =
@@ -322,25 +322,18 @@ struct GameConfig {
         "size=200,160";
     std::string hud_element_10 = "type=chat name=chat anchor=top-left offset=16,212 size=520,240";
     std::string hud_element_11 =
-        "type=line name=crosshair_left group=crosshair anchor=center offset=0,0 "
-        "color=#EBEBEBDC from=-11,0 to=-3,0 thickness=1.5";
+        "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
     std::string hud_element_12 =
-        "type=line name=crosshair_right group=crosshair anchor=center offset=0,0 "
-        "color=#EBEBEBDC from=3,0 to=11,0 thickness=1.5";
-    std::string hud_element_13 =
-        "type=line name=crosshair_top group=crosshair anchor=center offset=0,0 "
-        "color=#EBEBEBDC from=0,-11 to=0,-3 thickness=1.5";
-    std::string hud_element_14 =
-        "type=line name=crosshair_bottom group=crosshair anchor=center offset=0,0 "
-        "color=#EBEBEBDC from=0,3 to=0,11 thickness=1.5";
-    std::string hud_element_15 =
         "type=debug_vectors name=debug_vectors enabled=0 anchor=top-right offset=-16,60 "
         "size=160,160";
-    std::string hud_element_16 =
+    std::string hud_element_13 =
         "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
         "border=1";
-    std::string hud_element_17 =
+    std::string hud_element_14 =
         "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=180,90 set=auto";
+    std::string hud_element_15;
+    std::string hud_element_16;
+    std::string hud_element_17;
     std::string hud_element_18;
     std::string hud_element_19;
     std::string hud_element_20;
@@ -595,13 +588,31 @@ std::string domainFileName(std::string const& name, ConfigSection domain);
 ///   Malformed filenames are skipped, never an error. Sorted, de-duplicated.
 std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSection domain);
 
+/// \brief `<name>.crosshair.cfg` -- the crosshair file a HUD layout's `type=crosshair file=<name>`
+///   element refers to, next to the domain files in the config directory. Not a config domain:
+///   no schema fields, no active.cfg entry.
+[[nodiscard]] std::string crosshairFileName(std::string const& name);
+
+/// \brief Every `<name>.crosshair.cfg` in `dir` with a grammar-valid `<name>`
+///   (`isValidConfigName`), sorted, "default" always included even when the file is absent (the
+///   same contract as discoverConfigNames); a missing `dir` yields just {"default"}.
+[[nodiscard]] std::vector<std::string> discoverCrosshairNames(std::string const& dir);
+
+/// \brief The text ensureConfigDir seeds `default.crosshair.cfg` with, spelled out here
+///   independently of render::defaultCrosshairLines() (config may not depend on render; the two
+///   are pinned equal by game_config_test): two `#` comment lines (grammar summary, one example)
+///   followed by the four default arm lines, `\n`-terminated.
+[[nodiscard]] std::string_view defaultCrosshairFileText();
+
 /// \brief One-time setup for `dir`.
 /// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
 ///   config, re-serializes it through the six domain serializers into `dir`/migrated.<domain>.cfg,
 ///   writes `dir`/active.cfg selecting "migrated" for every domain, and renames `legacy_cfg_path`
 ///   to "<legacy_cfg_path>.migrated-backup" (kept, never deleted). If neither `dir` nor the legacy
-///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. No-op if `dir` already
-///   exists. Returns a one-line human-readable note, or empty if nothing happened.
+///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. Either branch also writes
+///   `dir`/default.crosshair.cfg (`defaultCrosshairFileText()`) -- as "default", not "migrated",
+///   since there was no legacy crosshair file to migrate. No-op if `dir` already exists. Returns a
+///   one-line human-readable note, or empty if nothing happened.
 std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cfg_path);
 
 /// \brief `dir`/active.cfg read back as domain -> saved-config name.
