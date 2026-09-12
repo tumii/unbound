@@ -2292,11 +2292,16 @@ void addZone(ManifestSpec* spec, SpawnZone const& z, ZonePlacement placement = {
     spec->zone_placements.push_back(placement);
 }
 
+void addObjective(ManifestSpec* spec, MapObjective const& o, ObjectivePlacement placement = {}) {
+    spec->objectives.push_back(o);
+    spec->objective_placements.push_back(placement);
+}
+
 TEST(MapCompileZones, ManifestZonesAndObjectivesReachTheBakedMap) {
     ManifestSpec spec = flatSlabSpec();
     addZone(&spec, makeCircleZone(-5000.0, 0.0, 1500.0, 1));
     addZone(&spec, makeCircleZone(5000.0, 0.0, 1500.0, 2));
-    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, -5000.0, 0.0, 900.0});
+    addObjective(&spec, MapObjective{ObjectiveKind::k_flag_stand, 1, -5000.0, 0.0, 900.0});
 
     GameMap const map = bakeMap(spec, flatSlabImages());
     ASSERT_EQ(map.spawn_zones.size(), 2u);
@@ -2408,7 +2413,7 @@ TEST(MapCompilePlayBounds, RejectsZoneAnchorOutsideTheBounds) {
 TEST(MapCompilePlayBounds, RejectsObjectiveOutsideTheBounds) {
     ManifestSpec spec = flatSlabSpec();
     spec.play_bounds = PlayBoundsMm{-3000.0, 3000.0, -3000.0, 3000.0};
-    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 5000.0, 0.0, 0.0});
+    addObjective(&spec, MapObjective{ObjectiveKind::k_flag_stand, 1, 5000.0, 0.0, 0.0});
     try {
         bakeMap(spec, flatSlabImages());
         FAIL() << "expected the objective outside play_bounds to be rejected";
@@ -2487,7 +2492,7 @@ TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary)
     wall.footprint.half_width_mm = 700.0;
     wall.team_id = 2;
     addZone(&spec, wall);
-    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, -5000.0, 0.0, 100.0});
+    addObjective(&spec, MapObjective{ObjectiveKind::k_flag_stand, 1, -5000.0, 0.0, 100.0});
     GameMap const src = bakeMap(spec, flatSlabImages());
 
     std::string const dir = tempDir() + "/exp_zones";

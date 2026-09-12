@@ -75,6 +75,12 @@ struct ZonePlacement {
     bool mirror = false;
 };
 
+/// \brief One objective record's placement flag, parallel to
+/// ManifestSpec::objectives (PLAN-flag).
+struct ObjectivePlacement {
+    bool ground_relative = false;  // z_mm is an offset from terrain at (x, y), like a structure's
+};
+
 /// \brief The equirectangular source image + bake parameters for a map's
 /// static skybox.
 struct SkyboxSource {
@@ -99,9 +105,10 @@ struct ManifestSpec {
     std::vector<RegionPlacement> region_placements;  // one per region, same order
     std::vector<SpawnZone> spawn_zones;
     std::vector<ZonePlacement> zone_placements;  // one per spawn zone, same order
-    std::vector<MapObjective> objectives;        // no logic reads these yet; every map's is empty
-    std::vector<RegionPoint> region_points;      // shared pool, polygon footprints index into it
-    std::optional<SkyboxSource> skybox;          // absent = no skybox
+    std::vector<MapObjective> objectives;        // PLAN-flag: initialFlags reads k_flag_stand ones
+    std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
+    std::vector<RegionPoint> region_points;  // shared pool, polygon footprints index into it
+    std::optional<SkyboxSource> skybox;      // absent = no skybox
     bool flip_x = false;           // "flip_x": reflect the whole baked map east<->west (nothing
                                    // duplicated, unlike `mirror`)
     int rotate_quarter_turns = 0;  // "rotate_quarter_turns": 0..3 CCW quarter turns seen from +z,
