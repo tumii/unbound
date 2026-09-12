@@ -412,7 +412,10 @@ def arc(center_mm, radius_mm, length_mm, sweep_deg, yaw_deg=0.0, thickness_mm=No
 
 def trackPoint_m(theta_deg):
     """P(theta) = (30 + 220 cos theta, 220 sin theta) metres -- the arc's own placement curve for
-    the parcours structures; tangent yaw is theta + 90 degrees."""
+    the parcours structures. A box's long axis is local X (world yaw directly), so a tangent-
+    facing box wants yaw = theta + 90 degrees; an arc's run is local Y (world yaw + 90 degrees),
+    so a tangent-facing arc (e.g. a pipe_<i>) wants yaw = theta instead -- see parcoursStructures().
+    """
     theta_rad = math.radians(theta_deg)
     return (
         TRACK_CENTER_M[0] + TRACK_RADIUS_M * math.cos(theta_rad),
@@ -466,7 +469,14 @@ def parcoursStructures():
                 8000.0,
                 40000.0,
                 180.0,
-                yaw_deg=pipe_theta_deg + 90.0,
+                # Developer correction (2026-09-12): an arc's length_mm runs along its LOCAL Y
+                # axis (structure_primitive.hpp), which world-space points at yaw + 90 deg (see
+                # rolling_hills.json's pipe ring, where yaw == the placement's own polar angle so
+                # each segment's run lands tangent to the ring). The dash/grind walls are boxes,
+                # whose long axis is local X (world yaw directly), so they correctly keep
+                # theta + 90 deg; the pipe must use theta alone so its 40 m run is tangent to the
+                # track instead of radial across it.
+                yaw_deg=pipe_theta_deg,
                 thickness_mm=500.0,
                 edge="rounded",
             )
