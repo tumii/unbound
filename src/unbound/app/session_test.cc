@@ -539,9 +539,11 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
 
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, Vec3i{}, ui::BodilessKind::k_watching);
+                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
+                 ui::BodilessKind::k_watching);
     LocalPlayerView const spectator = state_buffer.read();
     EXPECT_FALSE(spectator.has_body);
     EXPECT_EQ(spectator.bodiless_kind, ui::BodilessKind::k_watching);
@@ -551,7 +553,7 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     // The same bodiless view with the default kind is a death/funnel step
     // owed, not a deliberate spectate.
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer);
+                 &explosion_buffer, &deployable_buffer, &flag_buffer);
     LocalPlayerView const dead = state_buffer.read();
     EXPECT_FALSE(dead.has_body);
     EXPECT_EQ(dead.bodiless_kind, ui::BodilessKind::k_owed);
@@ -566,7 +568,8 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     live.timestamp = world.tick;
     world.agents.push_back(live);
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, Vec3i{}, ui::BodilessKind::k_watching);
+                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
+                 ui::BodilessKind::k_watching);
     LocalPlayerView const alive = state_buffer.read();
     EXPECT_TRUE(alive.has_body);
     // The embodied no-op guarantee: main.cpp switches scene.snapshot_ns from
@@ -591,16 +594,19 @@ TEST(PublishWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBody) {
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
 
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, Vec3i{}, ui::BodilessKind::k_watching);
+                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
+                 ui::BodilessKind::k_watching);
     LocalPlayerView const first = state_buffer.read();
     EXPECT_FALSE(first.has_body);
     EXPECT_EQ(toNanos(first.world_tick), toNanos(world.tick));
 
     world.tick = tickFromNanos(2'000'000'000);
     publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, Vec3i{}, ui::BodilessKind::k_watching);
+                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
+                 ui::BodilessKind::k_watching);
     LocalPlayerView const second = state_buffer.read();
     EXPECT_FALSE(second.has_body);
     EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));
@@ -637,6 +643,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
@@ -656,8 +663,9 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
             runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
-            &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice, identity, duel,
+            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
+            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+            identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
@@ -692,6 +700,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
@@ -706,8 +715,9 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
             runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
-            &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice, identity, duel,
+            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
+            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+            identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
@@ -742,6 +752,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
@@ -757,10 +768,10 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
         std::jthread host(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
                           &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
                           &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
-                          &roster_buffer, &stats_buffer, &spawn_markers_buffer, &hit_buffer,
-                          &sound_queue, &loop_queue, &map, initial_state, slice, identity,
-                          ServeSettings{"test", "test", 8},
+                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
+                          &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
+                          &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+                          identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
@@ -803,6 +814,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
@@ -817,8 +829,9 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
             runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
-            &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice, identity, duel,
+            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
+            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+            identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
@@ -858,6 +871,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
@@ -871,10 +885,10 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
         std::jthread host(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
                           &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
                           &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
-                          &roster_buffer, &stats_buffer, &spawn_markers_buffer, &hit_buffer,
-                          &sound_queue, &loop_queue, &map, initial_state, slice, identity,
-                          ServeSettings{"test", "test", 8},
+                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
+                          &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
+                          &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+                          identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
@@ -922,6 +936,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
@@ -936,8 +951,9 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
             runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer,
-            &hit_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity, duel,
+            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
+            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
+            duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
@@ -992,6 +1008,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<PhysicsTickTiming> timing_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
@@ -1005,9 +1022,9 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
         std::jthread host(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
                           &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
                           &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &timing_buffer,
-                          &roster_buffer, &stats_buffer, &spawn_markers_buffer, &hit_buffer,
-                          &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
+                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
+                          &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
+                          &hit_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
                           ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
@@ -1075,6 +1092,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
     SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
     SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
+    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
     SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
@@ -1096,7 +1114,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
         std::jthread client(
             runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
             &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &chat_lines_buffer,
-            &match_buffer, &projectile_buffer, &explosion_buffer, &deployable_buffer,
+            &match_buffer, &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
             &roster_buffer, &stats_buffer, &spawn_markers_buffer, &session_info_buffer,
             &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
             std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity);

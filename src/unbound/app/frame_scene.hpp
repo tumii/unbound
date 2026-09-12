@@ -8,6 +8,7 @@
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -75,6 +76,11 @@ struct FrameSceneInput {
     std::vector<ProjectileState> projectiles;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
+    /// PLAN-flag: the sim's own flags, copied straight through like `deployables`.
+    std::vector<FlagState> flags;
+    /// The map's own flag-stand objectives -- static map data, resolved once at map load (the
+    /// caller filters `map.objectives` to `ObjectiveKind::k_flag_stand`), copied straight through.
+    std::vector<MapObjective> flag_stands;
 
     float mouse_x = 0.0f;
     float mouse_y = 0.0f;
