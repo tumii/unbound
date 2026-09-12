@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -941,7 +942,7 @@ TEST(ParseCrosshairFileTest, OnlyCommentsBlankLinesAndCrlfEndingsYieldAnEmptySet
     EXPECT_TRUE(set.errors.empty());
 }
 
-TEST(ParseCrosshairFileTest, TheFourDefaultLinesParseAsFourDefaultGroupElementsInOrderNoErrors) {
+TEST(ParseCrosshairFileTest, TheShippedLinesParseAsTheirDocumentedGroupsInOrderNoErrors) {
     std::vector<std::string> const lines = defaultCrosshairLines();
     std::string text;
     for (std::string const& line : lines) text += line + "\n";
@@ -949,7 +950,12 @@ TEST(ParseCrosshairFileTest, TheFourDefaultLinesParseAsFourDefaultGroupElementsI
     CrosshairSet const set = parseCrosshairFile(text);
     EXPECT_TRUE(set.errors.empty());
     ASSERT_EQ(set.elements.size(), lines.size());
-    for (HudElement const& e : set.elements) EXPECT_EQ(e.group, "default");
+    for (std::size_t i = 0; i < set.elements.size(); ++i) {
+        std::string expected_group = "default";
+        if (i >= 4 && i < 12) expected_group = "kind:disc";
+        if (i >= 12) expected_group = "kind:grenade";
+        EXPECT_EQ(set.elements[i].group, expected_group) << "line " << i;
+    }
 }
 
 TEST(ParseCrosshairFileTest, LineIndexCountsSkippedLinesAndTheGoodElementSurvives) {
@@ -1067,12 +1073,18 @@ TEST(ResolveCrosshairGroupTest, EmptySetResolvesToEmptyForEveryInput) {
 
 // -- defaultCrosshairLines ----------------------------------------------------------
 
-TEST(DefaultCrosshairLinesTest, HasFourDefaultGroupLinesAndParsesWithZeroErrors) {
+TEST(DefaultCrosshairLinesTest, HasAtLeastOneLineForEachDocumentedGroupAndParsesWithZeroErrors) {
     std::vector<std::string> const lines = defaultCrosshairLines();
-    EXPECT_EQ(lines.size(), 4u);
     std::string text;
     for (std::string const& line : lines) text += line + "\n";
-    EXPECT_TRUE(parseCrosshairFile(text).errors.empty());
+    CrosshairSet const set = parseCrosshairFile(text);
+    EXPECT_TRUE(set.errors.empty());
+    ASSERT_EQ(set.elements.size(), lines.size());
+    for (std::string const& group : {"default", "kind:disc", "kind:grenade"}) {
+        EXPECT_TRUE(std::any_of(set.elements.begin(), set.elements.end(), [&](HudElement const& e) {
+            return e.group == group;
+        })) << group;
+    }
 }
 
 }  // namespace
