@@ -12,10 +12,14 @@
   var DEFAULT_HEIGHT_LINE_COLOR = [0.3, 0.3, 0.3, 0.3];
   var DEFAULT_BOUNDS_COLOR = [1, 0.85, 0, 1];
   var DEFAULT_BOUNDS_GRID_SPACING_MM = 1000;
+  var DEFAULT_STRUCTURE_FILL_COLOR = [0.8, 0.8, 0.8, 1];
+  var DEFAULT_STRUCTURE_GRID_COLOR = [0.66, 0.66, 0.66, 1];
+  var DEFAULT_STRUCTURE_OUTLINE_COLOR = [0, 0, 0, 0];
 
   var TOP_LEVEL_KEYS = [
     "name", "cell_size_mm", "mirror", "layers", "structures", "regions",
     "spawn_zones", "objectives", "skybox", "flip_x", "rotate_quarter_turns", "play_bounds",
+    "structure_fill_color", "structure_grid_color", "structure_outline_color",
   ];
 
   /** \brief The bundle's manifest entry name, map_pack.py's manifest_entry_name rule: the one
@@ -187,6 +191,9 @@
       out.thickness_mm = s.thickness_mm === undefined ? 300 : s.thickness_mm;
       out.edge = s.edge || "straight";
     }
+    out.fill_color = s.fill_color ? s.fill_color.slice() : null;
+    out.grid_color = s.grid_color ? s.grid_color.slice() : null;
+    out.outline_color = s.outline_color ? s.outline_color.slice() : null;
     return out;
   }
 
@@ -208,6 +215,9 @@
     }
     if (s.ground_relative) out.ground_relative = true;
     if (s.mirror === false) out.mirror = false;
+    if (s.fill_color) out.fill_color = s.fill_color.slice();
+    if (s.grid_color) out.grid_color = s.grid_color.slice();
+    if (s.outline_color) out.outline_color = s.outline_color.slice();
     return out;
   }
 
@@ -277,6 +287,10 @@
       playBounds: null,
       boundsColor: null,
       boundsGridSpacingMm: null,
+      structureFillColor: manifest.structure_fill_color ? manifest.structure_fill_color.slice() : null,
+      structureGridColor: manifest.structure_grid_color ? manifest.structure_grid_color.slice() : null,
+      structureOutlineColor:
+        manifest.structure_outline_color ? manifest.structure_outline_color.slice() : null,
       extra: {},
       otherFiles: {},
       editor: { observerMm: null, activeLayer: 0, planZoom: 1 },
@@ -389,6 +403,10 @@
     if (model.rotateQuarterTurns) out.rotate_quarter_turns = model.rotateQuarterTurns;
     var playBounds = playBoundsToManifestJson(model);
     if (playBounds) out.play_bounds = playBounds;
+    addColorIfSet(out, "structure_fill_color", model.structureFillColor, DEFAULT_STRUCTURE_FILL_COLOR);
+    addColorIfSet(out, "structure_grid_color", model.structureGridColor, DEFAULT_STRUCTURE_GRID_COLOR);
+    addColorIfSet(
+      out, "structure_outline_color", model.structureOutlineColor, DEFAULT_STRUCTURE_OUTLINE_COLOR);
     Object.keys(model.extra || {}).forEach(function (key) { out[key] = model.extra[key]; });
     return out;
   }
@@ -561,5 +579,8 @@
     DEFAULT_HEIGHT_LINE_COLOR: DEFAULT_HEIGHT_LINE_COLOR,
     DEFAULT_BOUNDS_COLOR: DEFAULT_BOUNDS_COLOR,
     DEFAULT_BOUNDS_GRID_SPACING_MM: DEFAULT_BOUNDS_GRID_SPACING_MM,
+    DEFAULT_STRUCTURE_FILL_COLOR: DEFAULT_STRUCTURE_FILL_COLOR,
+    DEFAULT_STRUCTURE_GRID_COLOR: DEFAULT_STRUCTURE_GRID_COLOR,
+    DEFAULT_STRUCTURE_OUTLINE_COLOR: DEFAULT_STRUCTURE_OUTLINE_COLOR,
   };
 })();
