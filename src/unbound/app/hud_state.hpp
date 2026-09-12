@@ -19,6 +19,10 @@ namespace unbound::app {
 ///   `hud_element_64` at index 63) -- what `render::parseHudLayout` takes. Pure.
 [[nodiscard]] std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config);
 
+/// \brief The `file` of the first ENABLED `k_crosshair` element of `layout`, in element order;
+///   "" when there is none. Pure.
+[[nodiscard]] std::string crosshairNameFromLayout(render::HudLayout const& layout);
+
 /// \brief This frame's `HudKeyLevels` off the sampled `ActionLevels`, for the `keymap` HUD
 ///   element -- render:api may not depend on `input`, so this is the one place the two
 ///   vocabularies cross.
@@ -57,6 +61,8 @@ struct HudStateInput {
     int projectile_count = 0;
     NetworkPing ping;
     render::HudLayout const* layout = nullptr;
+    /// The crosshair set (see `HudState::crosshair`); copied through by `buildHudState` unchanged.
+    render::CrosshairSet const* crosshair = nullptr;
     HudKeyLevels keys;
     HudWeaponKeyLabels weapon_keys;
     HudKeyLabels key_labels;

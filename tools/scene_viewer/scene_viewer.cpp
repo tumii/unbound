@@ -164,6 +164,36 @@ struct HudLayoutResolution {
     return resolution;
 }
 
+// The crosshair file `layout`'s own `crosshair` element names (see `crosshairNameFromLayout`),
+// read relative to the working directory (like the game's config dir, but crosshair files are not
+// a config domain). An empty name (no `crosshair` element) yields an empty set. An unreadable
+// "default" falls back to `defaultCrosshairFileText()` (a fresh checkout with no `configs/`
+// symlink at the working directory still shows the shipped default crosshair); any other
+// unreadable name logs and yields an empty set. Parse errors are logged either way.
+[[nodiscard]] unbound::render::CrosshairSet resolveCrosshairSet(
+    unbound::render::HudLayout const& layout) {
+    std::string const name = unbound::app::crosshairNameFromLayout(layout);
+    if (name.empty()) return {};
+    std::string const path = "configs/" + unbound::crosshairFileName(name);
+    std::ifstream file(path);
+    std::string text;
+    if (file) {
+        std::ostringstream buffer;
+        buffer << file.rdbuf();
+        text = buffer.str();
+    } else if (name == "default") {
+        text = std::string(unbound::defaultCrosshairFileText());
+    } else {
+        std::printf("[crosshair] cannot read %s\n", path.c_str());
+        return {};
+    }
+    unbound::render::CrosshairSet set = unbound::render::parseCrosshairFile(text);
+    for (unbound::render::HudParseError const& error : set.errors) {
+        std::printf("[crosshair] line %zu: %s\n", error.line_index + 1, error.message.c_str());
+    }
+    return set;
+}
+
 // `--spawn`'s own height override, applied on top of `makeSpawnState`'s result (never touching
 // `makeSpawnState` itself): `k_air` leaves its 10 m-above-ground spawn untouched (falling from
 // there, today's default until this option existed); `k_ground` drops `state`'s z to the surface
@@ -342,6 +372,7 @@ int main(int argc, char** argv) {
     for (unbound::render::HudParseError const& error : hud.layout.errors) {
         std::printf("[hud] line %zu: %s\n", error.line_index + 1, error.message.c_str());
     }
+    unbound::render::CrosshairSet const crosshair_set = resolveCrosshairSet(hud.layout);
 
     unbound::Loadout const loadout = resolveLoadout(script, config);
     unbound::PlayerState const initial_state = placeSpawnHeight(
@@ -564,6 +595,7 @@ int main(int argc, char** argv) {
                     unbound::buildOverviewFrame(world, map, world.agents.front().agent_id);
             }
             hud_input.layout = &hud.layout;
+            hud_input.crosshair = &crosshair_set;
             hud_input.overview = &overview_frame;
         }
         hud_input.overview_terrain = &overview_terrain;

@@ -41,6 +41,16 @@ struct StartAction {
 //                                 warnings (same response shape as /config)
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
+//   GET  /crosshairs               JSON array of discovered crosshair names (default first)
+//   GET  /crosshairs/<name>        that crosshair file's raw text; 404 on an invalid name or
+//                                 an absent file
+//   POST /crosshairs/<name>        write the body verbatim as configs/<name>.crosshair.cfg;
+//                                 404 on an invalid name; else "saved <path>" plus one
+//                                 "line N: <message>" per parseCrosshairFile error (the file
+//                                 is saved regardless, like an invalid hud_element line)
+//   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name"},…]}
+//                                 for every WeaponType but none, in enum order -- the browser's
+//                                 copy of the crosshair cascade (physics/weapon_table.hpp)
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info)
 //   POST /overview                body "ip[:port]" -> that server's live overview

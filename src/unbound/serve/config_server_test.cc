@@ -150,10 +150,15 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     EXPECT_NE(schema->find(R"("default":"Up, Left Ctrl")"), std::string::npos);
 
     // Save an edit (with one typo: the warning must come back, and the file
-    // must be written regardless -- load warns-and-defaults on the bad key).
+    // must be written regardless -- load warns-and-defaults on the bad key). The stray "xh_0"
+    // line mimics the browser HUD tab's own crosshair-row storage key (config_server.hpp's page
+    // JS keeps them in `values['xh_<i>']`, never pushed into `keyOrder`) -- if it ever reached
+    // POST /config it must be treated like any other unrecognised key: warned about, never
+    // persisted.
     std::string const edited =
         "player_name = Config Panel Enjoyer\n"
-        "window_width = enormous\n";
+        "window_width = enormous\n"
+        "xh_0 = type=line group=default anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1\n";
     auto const saved = httpRequest(port, "POST", "/config", edited);
     ASSERT_TRUE(saved.has_value());
     EXPECT_NE(saved->find("saved"), std::string::npos);
@@ -164,6 +169,9 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     GameConfig const loaded = loadGameConfigFromDomains(config_dir);
     EXPECT_EQ(loaded.player_name, "Config Panel Enjoyer");
     EXPECT_EQ(loaded.window_width, 1280);  // typo kept the default
+    // The stray xh_0 key is not a real config field: it never persists into any domain file or
+    // the merged view (PLAN-hud-crosshair-file's own contract).
+    EXPECT_EQ(serializeGameConfig(loaded).find("xh_"), std::string::npos);
 
     // Unknown endpoint is a 404, not a crash; a garbage start action is a 400
     // that keeps the panel serving.
@@ -525,6 +533,124 @@ TEST(ConfigServerTest, PageCarriesTheWatchCheckboxAndCanvas) {
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find(R"(id="play-watch")"), std::string::npos);
         EXPECT_NE(page->find(R"(id="play-map")"), std::string::npos);
+    });
+}
+
+// -- Crosshair files (PLAN-hud-crosshair-file) -----------------------------------------
+
+TEST(ConfigServerTest, GetCrosshairsListsDefaultThenDiscoversSavedNames) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshairs_list");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const fresh = httpRequest(port, "GET", "/crosshairs");
+        ASSERT_TRUE(fresh.has_value());
+        EXPECT_NE(fresh->find("200 OK"), std::string::npos);
+        EXPECT_NE(fresh->find("\"default\""), std::string::npos) << *fresh;
+
+        auto const saved = httpRequest(port, "POST", "/crosshairs/mine", "# mine\n");
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+
+        auto const listing = httpRequest(port, "GET", "/crosshairs");
+        ASSERT_TRUE(listing.has_value());
+        EXPECT_NE(listing->find("\"mine\""), std::string::npos) << *listing;
+    });
+}
+
+TEST(ConfigServerTest, PostCrosshairSavesTheBodyVerbatimAndGetReadsItBackIdentically) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_roundtrip");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = std::string(defaultCrosshairFileText());
+        auto const saved = httpRequest(port, "POST", "/crosshairs/mine", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        // Zero parseCrosshairFile errors: the response body is exactly "saved <path>\n".
+        EXPECT_NE(saved->find("\r\n\r\nsaved "), std::string::npos) << *saved;
+        EXPECT_TRUE(saved->ends_with("mine.crosshair.cfg\n")) << *saved;
+
+        auto const read_back = httpRequest(port, "GET", "/crosshairs/mine");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("200 OK"), std::string::npos);
+        EXPECT_NE(read_back->find(body), std::string::npos) << *read_back;
+    });
+}
+
+TEST(ConfigServerTest, PostCrosshairWithABadLineStillSavesAndReportsTheParseError) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_bad_line");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        std::string const body = "type=panel anchor=center offset=0,0 group=default size=1,1\n";
+        auto const saved = httpRequest(port, "POST", "/crosshairs/mine", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos);
+        EXPECT_NE(saved->find("line 1: crosshair lines must be type line, circle or text"),
+                  std::string::npos)
+            << *saved;
+
+        // Errors don't block the save -- the file is still written verbatim.
+        auto const read_back = httpRequest(port, "GET", "/crosshairs/mine");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find(body), std::string::npos) << *read_back;
+    });
+}
+
+TEST(ConfigServerTest, PostCrosshairWithAnInvalidNameIs404) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_bad_name");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        // A literal space in the HTTP target breaks the request line itself (see
+        // NamedDomainConfigRoundTripsSaveAndRead's own "Bad_Name!" above) -- "!" is not part of
+        // isValidConfigName's grammar and stays a single well-formed path segment.
+        auto const rejected = httpRequest(port, "POST", "/crosshairs/Bad_Name!", "# x\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("404"), std::string::npos);
+    });
+}
+
+TEST(ConfigServerTest, GetCrosshairWithATraversalNameIs404) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_traversal");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "GET", "/crosshairs/../x");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("404"), std::string::npos);
+    });
+}
+
+TEST(ConfigServerTest, GetAnAbsentCrosshairIs404NamingNotFound) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_absent");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const missing = httpRequest(port, "GET", "/crosshairs/absent");
+        ASSERT_TRUE(missing.has_value());
+        EXPECT_NE(missing->find("404"), std::string::npos);
+        EXPECT_NE(missing->find("not found"), std::string::npos) << *missing;
+    });
+}
+
+TEST(ConfigServerTest, GetCrosshairSelectorsListsPerWeaponTokensAndOmitsNone) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_selectors");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const selectors = httpRequest(port, "GET", "/crosshair_selectors");
+        ASSERT_TRUE(selectors.has_value());
+        EXPECT_NE(selectors->find("200 OK"), std::string::npos);
+        EXPECT_NE(selectors->find("application/json"), std::string::npos);
+        EXPECT_NE(
+            selectors->find(R"("token":"disc_launcher_s","family":"disc_launcher","kind":"disc")"),
+            std::string::npos)
+            << *selectors;
+        EXPECT_NE(selectors->find(R"("token":"melee","family":"melee","kind":null)"),
+                  std::string::npos)
+            << *selectors;
+        EXPECT_EQ(selectors->find(R"("token":"none")"), std::string::npos) << *selectors;
+    });
+}
+
+TEST(ConfigServerTest, PageCarriesTheCrosshairPanelMarkers) {
+    std::string const config_dir = tempConfigDir("config_server_test_crosshair_page_markers");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        for (char const* marker :
+             {R"(id="crosshair-preview")", R"(id="crosshair-weapon")", R"(id="crosshair-zoom")",
+              R"(id="cfg-crosshair")", R"(id="form-crosshair")", "crosshair_selectors"}) {
+            EXPECT_NE(page->find(marker), std::string::npos) << "missing marker: " << marker;
+        }
     });
 }
 

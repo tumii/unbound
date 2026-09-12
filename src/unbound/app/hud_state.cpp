@@ -23,6 +23,13 @@ std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config) {
     };
 }
 
+std::string crosshairNameFromLayout(render::HudLayout const& layout) {
+    for (render::HudElement const& e : layout.elements) {
+        if (e.enabled && e.type == render::HudElementType::k_crosshair) return e.file;
+    }
+    return "";
+}
+
 HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
     auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
     HudKeyLevels keys;
@@ -62,6 +69,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.projectile_count = input.projectile_count;
     hud_state.ping = input.ping;
     hud_state.layout = input.layout;
+    hud_state.crosshair = input.crosshair;
     hud_state.keys = input.keys;
     hud_state.weapon_keys = input.weapon_keys;
     hud_state.key_labels = input.key_labels;

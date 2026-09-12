@@ -16,6 +16,7 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
+        "//src/unbound/render:hud_layout",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",

@@ -548,6 +548,45 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
     return std::vector<std::string>(names.begin(), names.end());
 }
 
+std::string crosshairFileName(std::string const& name) { return name + ".crosshair.cfg"; }
+
+std::vector<std::string> discoverCrosshairNames(std::string const& dir) {
+    std::set<std::string> names;
+    names.insert("default");
+    std::string const suffix = ".crosshair.cfg";
+    std::error_code ec;
+    if (std::filesystem::exists(dir, ec) && !ec) {
+        for (auto const& entry : std::filesystem::directory_iterator(dir, ec)) {
+            if (ec || !entry.is_regular_file()) continue;
+            std::string const filename = entry.path().filename().string();
+            if (filename.size() <= suffix.size()) continue;
+            if (filename.compare(filename.size() - suffix.size(), suffix.size(), suffix) != 0) {
+                continue;
+            }
+            std::string const name = filename.substr(0, filename.size() - suffix.size());
+            if (isValidConfigName(name)) names.insert(name);
+        }
+    }
+    return std::vector<std::string>(names.begin(), names.end());
+}
+
+std::string_view defaultCrosshairFileText() {
+    static std::string const k_text =
+        "# unbound crosshair file -- one hud element line per line; group= picks the weapon: "
+        "default | kind:<projectile> | family:<weapon family> | weapon:<weapon>\n"
+        "# example: type=circle group=family:disc_launcher anchor=center offset=0,0 radius=6 "
+        "border=1.5 color=#EBEBEBDC\n"
+        "type=line name=left group=default anchor=center offset=0,0 color=#EBEBEBDC from=-11,0 "
+        "to=-3,0 thickness=1.5\n"
+        "type=line name=right group=default anchor=center offset=0,0 color=#EBEBEBDC from=3,0 "
+        "to=11,0 thickness=1.5\n"
+        "type=line name=top group=default anchor=center offset=0,0 color=#EBEBEBDC from=0,-11 "
+        "to=0,-3 thickness=1.5\n"
+        "type=line name=bottom group=default anchor=center offset=0,0 color=#EBEBEBDC from=0,3 "
+        "to=0,11 thickness=1.5\n";
+    return k_text;
+}
+
 void writeActiveSelection(std::string const& dir,
                           std::map<ConfigSection, std::string> const& selection) {
     std::error_code ec;
@@ -608,6 +647,10 @@ std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cf
         writeActiveSelection(dir, selection);
         std::string const backup_path = legacy_cfg_path + ".migrated-backup";
         fs::rename(legacy_cfg_path, backup_path, ec);
+        {
+            std::ofstream crosshair_file(dir + "/" + crosshairFileName("default"), std::ios::trunc);
+            crosshair_file << defaultCrosshairFileText();
+        }
         return "migrated legacy '" + legacy_cfg_path + "' into '" + dir + "' (backup: '" +
                backup_path + "')";
     }
@@ -617,6 +660,10 @@ std::string ensureConfigDir(std::string const& dir, std::string const& legacy_cf
     for (ConfigSection const domain : allConfigSections()) {
         std::ofstream file(dir + "/" + domainFileName("default", domain), std::ios::trunc);
         file << serializeGameConfigDomain(domain, defaults);
+    }
+    {
+        std::ofstream crosshair_file(dir + "/" + crosshairFileName("default"), std::ios::trunc);
+        crosshair_file << defaultCrosshairFileText();
     }
     return "seeded default configs in '" + dir + "'";
 }

@@ -164,6 +164,28 @@ void logHudLayoutErrors(std::vector<unbound::render::HudParseError> const& error
     }
 }
 
+// Prints one line per crosshair HudParseError to the log, same shape as logHudLayoutErrors.
+void logCrosshairErrors(std::vector<unbound::render::HudParseError> const& errors) {
+    for (unbound::render::HudParseError const& error : errors) {
+        std::printf("[crosshair] line %zu: %s\n", error.line_index + 1, error.message.c_str());
+    }
+}
+
+// Reads and parses a crosshair file, logging every rejected line; an unreadable file logs once and
+// returns an empty set (drawCrosshairElement then draws nothing for it).
+unbound::render::CrosshairSet loadCrosshairSet(std::string const& path) {
+    std::ifstream file(path);
+    if (!file) {
+        std::printf("[crosshair] cannot read %s\n", path.c_str());
+        return {};
+    }
+    std::ostringstream text;
+    text << file.rdbuf();
+    unbound::render::CrosshairSet set = unbound::render::parseCrosshairFile(text.str());
+    logCrosshairErrors(set.errors);
+    return set;
+}
+
 // Copies just the hud domain's fields (hud_element_1..64) from `src` onto `dst`, same spirit as
 // config_menu.cpp's own copyDomainFields -- used by the live re-read below to fold an externally
 // (browser-panel-)edited hud file back into the running `config` without touching any other
@@ -254,6 +276,18 @@ int main(int argc, char** argv) {
     std::array<std::string, 64> last_hud_lines = hudLinesFromConfig(config);
     unbound::render::HudLayout hud_layout = unbound::render::parseHudLayout(last_hud_lines);
     logHudLayoutErrors(hud_layout.errors);
+    // The crosshair file the layout's `crosshair` element names (render/hud_layout.hpp's
+    // CrosshairSet), loaded next to the HUD layout and kept up to date the same way: a once-a-
+    // second mtime poll below, plus a recompute whenever the layout's own crosshair `file=` name
+    // changes (a `hud` domain load/edit picking a different file).
+    std::string crosshair_name = unbound::app::crosshairNameFromLayout(hud_layout);
+    std::string crosshair_path = config_dir + "/" + unbound::crosshairFileName(crosshair_name);
+    unbound::render::CrosshairSet crosshair_set = loadCrosshairSet(crosshair_path);
+    std::filesystem::file_time_type crosshair_file_last_write{};
+    {
+        std::error_code ec;
+        crosshair_file_last_write = std::filesystem::last_write_time(crosshair_path, ec);
+    }
     // The on-disk file the live poll below watches: the hud domain's file active AT LAUNCH. A
     // config-menu domain LOAD (drawDomainBar) instead applies live straight into `config`'s
     // hud_element_* fields (like every other domain), which the per-frame recompute below already
@@ -2077,6 +2111,12 @@ int main(int argc, char** argv) {
                     unbound::ConfigSection::k_hud, text.str(), unbound::GameConfig{});
                 copyHudDomainFields(result.config, &config);
             }
+            std::filesystem::file_time_type const crosshair_write_time =
+                std::filesystem::last_write_time(crosshair_path, ec);
+            if (!ec && crosshair_write_time != crosshair_file_last_write) {
+                crosshair_file_last_write = crosshair_write_time;
+                crosshair_set = loadCrosshairSet(crosshair_path);
+            }
         }
         {
             std::array<std::string, 64> const current_hud_lines = hudLinesFromConfig(config);
@@ -2084,6 +2124,16 @@ int main(int argc, char** argv) {
                 last_hud_lines = current_hud_lines;
                 hud_layout = unbound::render::parseHudLayout(last_hud_lines);
                 logHudLayoutErrors(hud_layout.errors);
+                std::string const current_crosshair_name =
+                    unbound::app::crosshairNameFromLayout(hud_layout);
+                if (current_crosshair_name != crosshair_name) {
+                    crosshair_name = current_crosshair_name;
+                    crosshair_path = config_dir + "/" + unbound::crosshairFileName(crosshair_name);
+                    crosshair_set = loadCrosshairSet(crosshair_path);
+                    std::error_code crosshair_ec;
+                    crosshair_file_last_write =
+                        std::filesystem::last_write_time(crosshair_path, crosshair_ec);
+                }
             }
         }
 
@@ -2379,6 +2429,7 @@ int main(int argc, char** argv) {
         hud_input.projectile_count = static_cast<int>(projectiles.size());
         hud_input.ping = ping_buffer.read();
         hud_input.layout = &hud_layout;
+        hud_input.crosshair = &crosshair_set;
         hud_input.keys = hudKeyLevelsFromActionLevels(levels);
         hud_input.weapon_keys = weapon_key_labels;
         hud_input.key_labels = key_labels;
