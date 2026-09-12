@@ -393,9 +393,29 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   per-line errors and resolves anchor/pivot/offset to a screen rect.
   `defaultHudLines()` seeds `default.hud.cfg` with today's HUD as 14 named
   elements (ping/fps, a `status` panel with three `bar`s, speed bar, weapons,
-  chat 520 px wide, four crosshair `line`s in group `crosshair`, a disabled
-  `debug_vectors`); `config/game_config.hpp`'s `hud_element_N` defaults are
-  regenerated from it and pinned line-for-line.
+  chat 520 px wide, ONE `crosshair` element (`file=default`, since
+  `a527e72`; before that four crosshair `line`s in group `crosshair`), a
+  disabled `debug_vectors`, minimap, keymap); `config/game_config.hpp`'s
+  `hud_element_N` defaults are regenerated from it and pinned line-for-line.
+- **Per-weapon crosshairs in a crosshair file** (landed 2026-09-12 `a527e72`,
+  PLAN-hud-crosshair-file; design in git history of
+  `docs/plans/PLAN-hud-crosshair-file.md`; PLAYTEST §BH). The crosshair lives in
+  `configs/<name>.crosshair.cfg` (one HUD-grammar `line`/`circle`/`text` per
+  line, `anchor=center`, `group=` is the weapon selector: `default`,
+  `kind:<projectile>`, `family:<weapon family>`, `weapon:<weapon>`) referenced
+  from one HUD line `type=crosshair … file=<name>`; the game draws the most
+  specific group for the equipped weapon (`crosshairCandidates` /
+  `resolveCrosshairGroup`, `render/hud_layout.hpp`; token helpers on the
+  physics data leaves). `main.cpp` polls the file with the HUD file; the scene
+  viewer reads `configs/<name>.crosshair.cfg` from its cwd. Browser HUD tab:
+  crosshair panel with file select, per-line rows, preview weapon, zoom 2/4/8,
+  a 384×384 zoomed canvas, "add crosshair for <selector>". Endpoints
+  `/crosshairs`, `/crosshairs/<name>`, `/crosshair_selectors`. New dependency
+  edges `render:hud_layout → physics:types` and `serve → render:hud_layout`
+  (a parser leaf; orchestrator decision). Art critic 2026-09-12: the default
+  crosshair is pixel-identical to before, every custom group draws centred
+  and only for its weapon, the element offset moves the group rigidly; legibility
+  items in ISSUES "Crosshair legibility". The browser panel is unexecuted.
 - Both backends draw exclusively from `HudState::layout` via `drawHudLayout`
   (`render/hud.hpp`): `panel` (bg + border backdrop), `bar
   stat=health|shield|energy|speed|arm` (`HudBarStat`),

@@ -443,9 +443,10 @@ follow-ups below remain.
 
 - **Loadouts tab** in the browser panel is still a placeholder (documented in
   the page); the HUD tab landed 2026-09-03 (PLAN-hud-layout).
+- **Crosshair legibility** (art critic 2026-09-12 on `/tmp/unbound_sv/crosshair/`, pre-existing in `drawLineElement`, now player-facing because crosshairs are authored by eye): (a) white at alpha 220 with no dark outline vanishes into the yellow out-of-bounds grid (`default_hud_railgun/300.png`: the vertical arms are only findable numerically) — a 1 px dark halo or an `outline=` token; (b) no thickness rasterises crisply: 1.5 px is one solid row plus a 25 % fringe on one side (centre of mass ¼ px down-right of the aim point), 2 px is 0.5/1.0/0.5 over three rows — snap line ends to pixel centres for integer thickness; (c) in third person the centred crosshair lands on the own suit's visor and reads as eyes (`critic_third_disc/300.png`); (d) the `fps` counter over a grid line is barely readable (same cause as (a)); (e) the weapon model runs under the keymap widget in first person (`critic_chaingun/300.png`). Browser panel follow-ups from the plan's Out list: in-game ImGui crosshair editing, an in-game error line for crosshair parse errors.
 - **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03; weapons backdrop and corner re-lay done by PLAN-hud-polish `00aca87`, whose remaining nit is: no `m/s`/`mph` shot evidenced (pixel pins relational since `aae157f`) — `speedInUnit` and the speed captions fixed `a2260f6`): font
   type per element; minimap (landed `5ff0f5b`); artificial horizon; inheritance indicator;
-  curved bars; per-weapon crosshairs; crosshair import from file; in-game
+  curved bars; per-weapon crosshairs (CLOSED 2026-09-12 `a527e72`, PLAN-hud-crosshair-file); crosshair import from file; in-game
   drag (today only the browser preview drags); preview resize handles
   rewriting `size=` (PLAN-hud-editor follow-up, `1bf5071`); unique-name
   validation across lines (names are labels today); the preview strokes a

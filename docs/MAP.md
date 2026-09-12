@@ -143,10 +143,15 @@ tick-tagged inputs, snapshot apply, replay), `remote_projectile_reconstructor.hp
 `key = value` field for graphics, hud, input, loadouts, player, server),
 `config_section.hpp`. Bindings are scancode names resolved at the app edge.
 SDL-free. Files live in `configs/` (`default.*.cfg` shared, personal ones local).
+Also the crosshair-file helpers (`crosshairFileName`, `discoverCrosshairNames`,
+`defaultCrosshairFileText`; `configs/<name>.crosshair.cfg` is not a domain).
 
 ### serve
 The loopback HTTP config/launcher UI the binary serves (`config_server.hpp`).
-Round-trips the same text form as the config files.
+Round-trips the same text form as the config files; `/crosshairs*` and
+`/crosshair_selectors` serve the crosshair files, validated through
+`render:hud_layout` (the one `serve → render` edge, a parser leaf; allowed in
+`scripts/dependency_rules.txt` since `a527e72`).
 
 ### platform
 The OS seam: `socket.hpp` (+ `socket_types.hpp` data leaf), `process.hpp`,
@@ -186,8 +191,12 @@ longer exist):
   from `PlayerState`); `disc_pose.hpp` (`:disc_pose`, pure: the flat-cylinder pose of a disc projectile); `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
   from `PlayerState`, depends on `:hud_layout` and `physics:types`);
   `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/
-  serialize, `resolveHudRect`, `defaultHudLines`; no ImGui, no deps) feeds
-  `HudState::layout` and is read by `:hud`, `:api` and `app`/`config` seeding;
+  serialize, `resolveHudRect`, `defaultHudLines`, and since `a527e72` the
+  crosshair file: `parseCrosshairFile`, `CrosshairSet`, `isCrosshairSelector`,
+  `crosshairCandidates`, `resolveCrosshairGroup`, `defaultCrosshairLines`; no
+  ImGui, deps `:hud_row_geometry` and `physics:types` for the weapon/projectile
+  tokens) feeds `HudState::layout`/`HudState::crosshair` and is read by `:hud`,
+  `:api`, `app`, `config` seeding and `serve` (crosshair validation);
   `keycaps.hpp` (`:keycaps`, the `keymap` HUD element: `Keycap`, `keymapCaps`,
   `keymapGrid`, `resolveKeySet`, `drawKeycaps`).
 - `:backend_3d` — `renderer3d_impl.cpp`, `camera3d.hpp` (its header comment is
