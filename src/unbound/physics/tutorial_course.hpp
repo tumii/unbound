@@ -450,7 +450,11 @@ inline constexpr double k_zone_arrival_radius_mm = 30000.0;
 ///   lower face is 6 m above the ground so a jump alone cannot enter it; k_p_exit (-190000, 8000,
 ///   terrain + 8000) beside the course's very first spawn. `terrain` is the baked map's height at
 ///   that (x, y), pinned by world/tutorial_map_test.cc, and is baked into these constants rather
-///   than sampled -- the header must stay physics-free. Pure.
+///   than sampled -- the header must stay physics-free. Retune pass (developer decision
+///   2026-09-12): every `terrain` value except k_p_leave's own (7000, unaffected by the track
+///   roller retune) was re-derived from the regenerated maps/tutorial_source/gen_tutorial.py:
+///   k_p_ski 2978, k_p_dash -2001, k_p_grind -5974, k_p_pipe -8241, k_p_speed -38755, k_p_height
+///   4051, k_p_exit 18581 (all mm, rounded to the nearest millimetre). Pure.
 [[nodiscard]] std::optional<CourseCheckpoint> checkpointForPhase(Phase phase);
 
 /// \brief Whether `point` is inside `box` (inclusive on every face). Pure.

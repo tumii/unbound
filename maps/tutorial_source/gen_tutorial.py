@@ -76,7 +76,8 @@ REDUCED_WAVELENGTH_M = 24.0
 BLEND_HALF_WIDTH_M = 10.0
 
 # (x metres, z metres) knots for the 2D course's own walkable terrain; linear between
-# consecutive pairs, clamped outside the first/last.
+# consecutive pairs, clamped outside the first/last, filleted at PROFILE_FILLET_HALF_WIDTH_M (see
+# profile_z_m below).
 PROFILE_KNOTS = [
     (-150.0, PLATEAU_Z_M),
     (-120.0, BOWL_Z_M),
@@ -89,12 +90,69 @@ PROFILE_KNOTS = [
     (SHORE_X_M, VALLEY_FLOOR_Z_M),
 ]
 
+# Retune pass (developer decision 2026-09-12): every interior knot above gains a C1 fillet of this
+# half-width (metres), rounding what used to be a sharp kink into a smooth blend between the two
+# lines meeting at the knot (see profile_z_m). 0 means "keep the knot sharp" -- KICKER_LIP_X_M and
+# CLIFF_FOOT_X_M must stay edges to launch/drop from, and SHORE_X_M is the profile's own last knot.
+PROFILE_FILLET_HALF_WIDTH_M = {
+    -150.0: 6.0,
+    -120.0: 6.0,
+    -90.0: 6.0,
+    -70.0: 6.0,
+    RAMP_FOOT_X_M: 4.0,
+    RAMP_END_X_M: 5.0,
+    KICKER_LIP_X_M: 0.0,
+    CLIFF_FOOT_X_M: 0.0,
+    SHORE_X_M: 0.0,
+}
+
+for _k in range(len(PROFILE_KNOTS) - 1):
+    _xk, _ = PROFILE_KNOTS[_k]
+    _xk1, _ = PROFILE_KNOTS[_k + 1]
+    _hk = PROFILE_FILLET_HALF_WIDTH_M.get(_xk, 0.0)
+    _hk1 = PROFILE_FILLET_HALF_WIDTH_M.get(_xk1, 0.0)
+    assert _xk + _hk < _xk1 - _hk1, f"profile fillets overlap between {_xk} and {_xk1}"
+
+
+def profileKnotLeftLine_m(knot_index, x_m):
+    """The line through knots[knot_index - 1] and knots[knot_index], evaluated at x_m -- the
+    profile's own extension for x < knots[0][0] (a flat line at knots[0]'s own z) when
+    knot_index == 0."""
+    if knot_index == 0:
+        return PROFILE_KNOTS[0][1]
+    x0, z0 = PROFILE_KNOTS[knot_index - 1]
+    x1, z1 = PROFILE_KNOTS[knot_index]
+    return z0 + (x_m - x0) / (x1 - x0) * (z1 - z0)
+
+
+def profileKnotRightLine_m(knot_index, x_m):
+    """The line through knots[knot_index] and knots[knot_index + 1], evaluated at x_m -- the
+    profile's own extension for x > knots[-1][0] (a flat line at the last knot's own z) when
+    knot_index is the last index."""
+    if knot_index == len(PROFILE_KNOTS) - 1:
+        return PROFILE_KNOTS[-1][1]
+    x0, z0 = PROFILE_KNOTS[knot_index]
+    x1, z1 = PROFILE_KNOTS[knot_index + 1]
+    return z0 + (x_m - x0) / (x1 - x0) * (z1 - z0)
+
 
 def profile_z_m(x_m):
+    """The 2D course's own piecewise profile, C1-filleted at every knot with a nonzero
+    PROFILE_FILLET_HALF_WIDTH_M: inside [x_k - h_k, x_k + h_k] the height blends smoothstep-wise
+    from the line through the previous segment to the line through the next one, both of which
+    pass through the knot itself, so profile_z_m(x_k) always equals the knot's own z. Linear
+    between knots everywhere else, clamped outside the first/last."""
     if x_m <= PROFILE_KNOTS[0][0]:
         return PROFILE_KNOTS[0][1]
     if x_m >= PROFILE_KNOTS[-1][0]:
         return PROFILE_KNOTS[-1][1]
+    for k, (xk, _) in enumerate(PROFILE_KNOTS):
+        h = PROFILE_FILLET_HALF_WIDTH_M.get(xk, 0.0)
+        if h > 0.0 and xk - h <= x_m <= xk + h:
+            t = (x_m - (xk - h)) / (2.0 * h)
+            return (1.0 - smoothstep_01(t)) * profileKnotLeftLine_m(
+                k, x_m
+            ) + smoothstep_01(t) * profileKnotRightLine_m(k, x_m)
     for (x0, z0), (x1, z1) in zip(PROFILE_KNOTS, PROFILE_KNOTS[1:]):
         if x0 <= x_m <= x1:
             t = (x_m - x0) / (x1 - x0)
@@ -156,11 +214,24 @@ TRACK_KNOTS = [
     (32.0, -2.0),
     (55.0, -2.0),
     (85.0, -6.0),
-    (110.0, -10.0),
-    (135.0, -14.0),
+    (110.0, -8.0),
+    (135.0, -32.0),
     (162.0, 4.0),
     (180.0, 20.0),
 ]
+
+# Retune pass (developer decision 2026-09-12): the arc-coordinate spans (theta degrees) each
+# parcours station occupies, +-3/4 degrees around its own placement -- see stationFlatWeight below.
+TRACK_STATION_FLAT_SPANS_DEG = [
+    (51.0, 59.0),  # dash_wall (theta 55)
+    (58.0, 90.0),  # grind_wall_<i> (theta 62..86)
+    (86.0, 112.0),  # pipe_<i> (theta 90..108)
+    (158.0, 166.0),  # the height beacon (k_p_height checkpoint, theta ~162)
+    (174.0, 180.0),  # home (k_p_exit checkpoint, theta 180)
+]
+
+# The width (degrees) stationFlatWeight smoothsteps over beyond each flat span's own edge.
+TRACK_STATION_FLAT_BLEND_DEG = 5.0
 
 # The exit apron's own world point (just north of the arena, where the parcours begins) and the
 # radius the terrain there stays flat (7 m, the arena plate's own top) before fading up into the
@@ -221,12 +292,42 @@ def exitApronWeight(x_m, y_m):
     return smoothstep_01((dist_m - EXIT_APRON_FLAT_RADIUS_M) / EXIT_APRON_BLEND_WIDTH_M)
 
 
+def trackRoller_m(theta_deg):
+    """Retune pass (developer decision 2026-09-12): the track's own relief, a function of the arc
+    coordinate s_m (=TRACK_RADIUS_M * theta_rad) alone rather than of world x/y, so every crest and
+    trough runs straight across the 80 m corridor and the sequence of them reads as a route instead
+    of a tiled bump pattern. Two sine terms: 5 m at a 110 m spacing (the hills the course skis) plus
+    2 m at 41 m (texture on top), the second phase-shifted 1 rad so the two never align at once."""
+    s_m = TRACK_RADIUS_M * math.radians(theta_deg)
+    return 5.0 * math.sin(2.0 * math.pi * s_m / 110.0) + 2.0 * math.sin(
+        2.0 * math.pi * s_m / 41.0 + 1.0
+    )
+
+
+def stationFlatWeight(theta_deg):
+    """0 inside any TRACK_STATION_FLAT_SPANS_DEG span, smoothstepping to 1 over
+    TRACK_STATION_FLAT_BLEND_DEG beyond its own nearest edge -- so the parcours structures still
+    seat on flat ground (trackRoller_m fades out under and around every station) and the beacon's
+    straight-up jet test stays valid on level ground, while the roller relief plays everywhere
+    else."""
+    for lo_deg, hi_deg in TRACK_STATION_FLAT_SPANS_DEG:
+        if lo_deg <= theta_deg <= hi_deg:
+            return 0.0
+    edge_distances_deg = []
+    for lo_deg, hi_deg in TRACK_STATION_FLAT_SPANS_DEG:
+        if theta_deg < lo_deg:
+            edge_distances_deg.append(lo_deg - theta_deg)
+        elif theta_deg > hi_deg:
+            edge_distances_deg.append(theta_deg - hi_deg)
+    return smoothstep_01(min(edge_distances_deg) / TRACK_STATION_FLAT_BLEND_DEG)
+
+
 def track_z_m(x_m, y_m):
     theta_deg = trackTheta_deg(x_m, y_m)
     r_m = trackRadius_m(x_m, y_m)
     weight = exitApronWeight(x_m, y_m)
-    full = undulation_m(x_m, y_m, FULL_AMPLITUDE_M, FULL_WAVELENGTH_X_M, FULL_WAVELENGTH_Y_M)
-    return trackKnot_z_m(theta_deg) + bowlRise_m(r_m) + weight * full
+    roller_m = stationFlatWeight(theta_deg) * trackRoller_m(theta_deg)
+    return trackKnot_z_m(theta_deg) + bowlRise_m(r_m) + weight * roller_m
 
 
 def terrain_z_m(x_m, y_m):

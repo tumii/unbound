@@ -24,6 +24,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -187,6 +188,52 @@ TEST(TutorialMapTest, BowlRiseRaisesTheGroundAtLeastTenMetresOneHundredMetresOff
     double const on_corridor_mm = layer0HeightMm(185563.0, 155563.0);
     double const hundred_m_inward_mm = layer0HeightMm(114853.0, 84853.0);
     EXPECT_GE(hundred_m_inward_mm - on_corridor_mm, 10000.0);
+}
+
+// Retune pass (developer decision 2026-09-12): the track's own knot heights, sampled along the
+// corridor centreline at the arc coordinate theta. At theta = 74/99/162 deg (inside a station's
+// own flat span -- grind, pipe, beacon -- stationFlatWeight is 0, so trackRoller_m contributes
+// nothing) the baked height matches trackKnot_z_m within 1 m; at theta = 40/125 deg (rollers on,
+// well clear of every station) it stays within +-7.1 m (the roller's own combined amplitude, 5 m +
+// 2 m, plus a metre of slack for the grid/PNG quantisation). TRACK_KNOTS mirrored from
+// maps/tutorial_source/gen_tutorial.py.
+TEST(TutorialMapTest, TrackKnotHeightsMatchAlongTheCorridorCentreline) {
+    struct Knot {
+        double theta_deg;
+        double z_m;
+    };
+    std::vector<Knot> const knots = {
+        {0.0, 7.0},    {20.0, 7.0},    {32.0, -2.0}, {55.0, -2.0},  {85.0, -6.0},
+        {110.0, -8.0}, {135.0, -32.0}, {162.0, 4.0}, {180.0, 20.0},
+    };
+    auto track_knot_zmm = [&knots](double theta_deg) {
+        if (theta_deg <= knots.front().theta_deg) return knots.front().z_m * 1000.0;
+        if (theta_deg >= knots.back().theta_deg) return knots.back().z_m * 1000.0;
+        for (std::size_t i = 0; i + 1 < knots.size(); ++i) {
+            if (knots[i].theta_deg <= theta_deg && theta_deg <= knots[i + 1].theta_deg) {
+                double const t = (theta_deg - knots[i].theta_deg) /
+                                 (knots[i + 1].theta_deg - knots[i].theta_deg);
+                return (knots[i].z_m + t * (knots[i + 1].z_m - knots[i].z_m)) * 1000.0;
+            }
+        }
+        return knots.back().z_m * 1000.0;
+    };
+    struct Case {
+        double theta_deg;
+        double tol_mm;
+    };
+    std::vector<Case> const cases = {
+        {74.0, 1000.0}, {99.0, 1000.0}, {162.0, 1000.0}, {40.0, 7100.0}, {125.0, 7100.0},
+    };
+    double const track_radius_m = 220.0;
+    double const track_center_x_m = 30.0;
+    for (Case const& c : cases) {
+        double const theta_rad = c.theta_deg * std::numbers::pi_v<double> / 180.0;
+        double const x_mm = (track_center_x_m + track_radius_m * std::cos(theta_rad)) * 1000.0;
+        double const y_mm = track_radius_m * std::sin(theta_rad) * 1000.0;
+        EXPECT_NEAR(layer0HeightMm(x_mm, y_mm), track_knot_zmm(c.theta_deg), c.tol_mm)
+            << "theta=" << c.theta_deg;
+    }
 }
 
 // The dash wall and the five grind walls each seat their own base at least TERRAIN_SEAT_MARGIN_M
