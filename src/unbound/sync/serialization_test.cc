@@ -17,6 +17,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -1373,6 +1374,62 @@ TEST(SerializationTest, StowedArmItemAcceptsFlagAndRejectsKArmItemCount) {
               ArmItem::k_flag);
 
     world.agents[0].stowed_arm_item = static_cast<ArmItem>(k_arm_item_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-grapple-physics: PlayerState::grapple_target/grapple_target_id/
+// grapple_rest_length_mm, wire format v25 -- landing right after
+// grapple_remaining_ns (serialization.hpp's own doc comment).
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, GrappleTetherFieldsRoundTripForAnAgentTarget) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_target = GrappleTargetKind::k_agent;
+    world.agents[0].grapple_target_id = 7;
+    world.agents[0].grapple_rest_length_mm = 12345;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    PlayerState const& agent = restored.agents.front();
+    EXPECT_EQ(agent.grapple_target, GrappleTargetKind::k_agent);
+    EXPECT_EQ(agent.grapple_target_id, 7u);
+    EXPECT_EQ(agent.grapple_rest_length_mm, 12345);
+}
+
+TEST(SerializationTest, GrappleTetherFieldsRoundTripForAFlagTarget) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_target = GrappleTargetKind::k_flag;
+    world.agents[0].grapple_target_id = 2;
+    world.agents[0].grapple_rest_length_mm = 8000;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    PlayerState const& agent = restored.agents.front();
+    EXPECT_EQ(agent.grapple_target, GrappleTargetKind::k_flag);
+    EXPECT_EQ(agent.grapple_target_id, 2u);
+    EXPECT_EQ(agent.grapple_rest_length_mm, 8000);
+}
+
+// grapple_state.hpp's own range check: k_flag (3) is the last legal GrappleTargetKind value, so it
+// must round-trip; k_grapple_target_kind_count (4) -- one past it -- must be rejected.
+TEST(SerializationTest, GrappleTargetAcceptsFlagAndRejectsKGrappleTargetKindCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_target = GrappleTargetKind::k_flag;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grapple_target,
+              GrappleTargetKind::k_flag);
+
+    world.agents[0].grapple_target = static_cast<GrappleTargetKind>(k_grapple_target_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, NegativeGrappleRestLengthThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_rest_length_mm = -1;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 

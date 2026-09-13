@@ -5142,6 +5142,120 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     EXPECT_EQ(world.agents.front().grapple_remaining_ns, k_grapple_line_ns);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-grapple-physics: step()'s cut rule -- a throw_held tick while attached
+// (prev.arm_item == k_grapple, prev.grapple_target != k_none) cuts the cord
+// instead of charging a new cast.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+PlayerState makeAttachedGrapplerAtOrigin() {
+    PlayerState state = makeGrapplerAtOrigin();
+    state.grapple_target = GrappleTargetKind::k_world;
+    state.grapple_target_id = 0;
+    state.grapple_rest_length_mm = 5000;
+    state.grapple_anchor = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
+    return state;
+}
+
+}  // namespace
+
+TEST(StepGrappleCutTest, ThrowHeldWhileAttachedCutsTheCordAndSetsTheGrappleCooldown) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState const prev = makeAttachedGrapplerAtOrigin();
+    ASSERT_EQ(prev.grenades_ready, 3);
+
+    PlayerInputState input;
+    input.throw_held = true;
+    PlayerState const next = step(prev, input, map, LightSuit{});
+
+    EXPECT_EQ(next.grapple_target, GrappleTargetKind::k_none);
+    EXPECT_EQ(next.grapple_target_id, 0u);
+    EXPECT_EQ(next.grapple_rest_length_mm, 0);
+    EXPECT_EQ(next.grapple_remaining_ns, 0 * ns);
+    EXPECT_EQ(next.arm_charge_ns, 0 * ns);
+    EXPECT_GE(next.arm_cooldown_remaining, k_grapple_fire_cooldown_ns);
+    EXPECT_EQ(next.grenades_ready, prev.grenades_ready) << "the cut spends no shot";
+    EXPECT_FALSE(next.grapple_requested_this_tick);
+}
+
+// The cut tick's own held press never commits a new cast, even holding well past it: the cooldown
+// the cut itself set (>= k_grapple_fire_cooldown_ns, 1.5s) still blocks a same-press recast a few
+// ticks later.
+TEST(StepGrappleCutTest, HoldingPastTheCutNeverCommitsANewCastWhileTheCooldownBlocksIt) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeAttachedGrapplerAtOrigin();
+
+    PlayerInputState input = armInput();
+    input.throw_held = true;
+    state = step(state, input, map, LightSuit{});  // the cut tick itself
+    ASSERT_EQ(state.grapple_target, GrappleTargetKind::k_none) << "test setup: must have cut";
+
+    for (int t = 0; t < 3; ++t) {
+        state = step(state, input, map, LightSuit{});
+        ASSERT_FALSE(state.grapple_requested_this_tick) << "tick " << t;
+    }
+    input.throw_held = false;
+    state = step(state, input, map, LightSuit{});
+    EXPECT_FALSE(state.grapple_requested_this_tick)
+        << "the cooldown the cut set must still block a same-press recast";
+}
+
+// The cut rule is gated on arm_item == k_grapple; a grenade arm carrying the same (inert) tether
+// fields is untouched by a throw_held tick.
+TEST(StepGrappleCutTest, AGrenadeArmWithTheSameTetherFieldsNeverCuts) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState prev = makeAttachedGrapplerAtOrigin();
+    prev.arm_item = ArmItem::k_grenade;
+
+    PlayerInputState input;
+    input.throw_held = true;
+    PlayerState const next = step(prev, input, map, LightSuit{});
+
+    EXPECT_EQ(next.grapple_target, GrappleTargetKind::k_world) << "fields must be carried, not cut";
+    EXPECT_EQ(next.grapple_target_id, prev.grapple_target_id);
+    EXPECT_EQ(next.grapple_rest_length_mm, prev.grapple_rest_length_mm);
+}
+
+TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState const prev = makeAttachedGrapplerAtOrigin();
+
+    PlayerInputState const input;  // throw_held defaults to false
+    PlayerState const next = step(prev, input, map, LightSuit{});
+
+    EXPECT_EQ(next.grapple_target, prev.grapple_target);
+    EXPECT_EQ(next.grapple_target_id, prev.grapple_target_id);
+    EXPECT_EQ(next.grapple_rest_length_mm, prev.grapple_rest_length_mm);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-grapple-physics: state.hpp's grappleCordVisible -- the single predicate
+// both renderers gate the cord's draw on.
+// ---------------------------------------------------------------------------
+
+TEST(GrappleCordVisibleTest, AttachedIsVisibleEvenWithNoMissTimerLeft) {
+    PlayerState state;
+    state.grapple_target = GrappleTargetKind::k_world;
+    state.grapple_remaining_ns = 0 * ns;
+    EXPECT_TRUE(grappleCordVisible(state));
+}
+
+TEST(GrappleCordVisibleTest, UnattachedWithTimeLeftOnTheMissLineIsVisible) {
+    PlayerState state;
+    state.grapple_target = GrappleTargetKind::k_none;
+    state.grapple_remaining_ns = k_grapple_line_ns;
+    EXPECT_TRUE(grappleCordVisible(state));
+}
+
+TEST(GrappleCordVisibleTest, UnattachedWithNoMissTimeLeftIsNotVisible) {
+    PlayerState state;
+    state.grapple_target = GrappleTargetKind::k_none;
+    state.grapple_remaining_ns = 0 * ns;
+    EXPECT_FALSE(grappleCordVisible(state));
+}
+
 TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTheTablesOwnSpeed) {
     GameMap const map = makeFlatTestMap();
     WorldState world;

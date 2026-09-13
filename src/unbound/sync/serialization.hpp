@@ -29,8 +29,10 @@ namespace unbound {
 ///   (PLAN-flag) for `WorldState::flags`/`flag_return_ns` (the latter landing right after
 ///   `next_deployable_id` in the header, the former as an unconditional post-deployables section
 ///   every snapshot carries regardless of `SnapshotSections`) and `PlayerState::stowed_arm_item`
-///   (landing after `spawn_hold_remaining_ns`).
-inline constexpr std::uint8_t k_snapshot_format_version = 24;
+///   (landing after `spawn_hold_remaining_ns`). Bumped to 25 (PLAN-grapple-physics) for
+///   `PlayerState::grapple_target`/`grapple_target_id`/`grapple_rest_length_mm`, landing right
+///   after `grapple_remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp).
+inline constexpr std::uint8_t k_snapshot_format_version = 25;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -92,9 +94,10 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `PlayerState::team_id`, `DeployableState::team_id` and
 /// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` outside
 /// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, a decoded
-/// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, or any
-/// read past the end of `bytes` -- the decode path assumes hostile/corrupt input and never trusts
-/// a wire-supplied count, length, or duration.
+/// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, a
+/// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
+/// `grapple_rest_length_mm`, or any read past the end of `bytes` -- the decode path assumes
+/// hostile/corrupt input and never trusts a wire-supplied count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.

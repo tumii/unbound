@@ -1252,13 +1252,15 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        static_cast<int>(hand_indices.size()));
 }
 
-// The grapple cord (2D, PLAN-arm-alternatives): a single line from the arm's hand
-// (physics/arm_pose.hpp's armPose(state, aim_dir).hand) to state.grapple_anchor, projected the
-// same way drawArm's segments are (sliceCoordinate for the horizontal axis, z as-is), while
-// state.grapple_remaining_ns > 0 -- the same gate the 3D backend's addGrappleLine uses.
+// The grapple cord (2D, PLAN-arm-alternatives; gate updated by PLAN-grapple-physics): a single
+// line from the arm's hand (physics/arm_pose.hpp's armPose(state, aim_dir).hand) to
+// state.grapple_anchor, projected the same way drawArm's segments are (sliceCoordinate for the
+// horizontal axis, z as-is), while grappleCordVisible(state) -- the same gate the 3D backend's
+// addGrappleLine uses; grapple_anchor follows a hooked agent/flag every tick, so this line stays
+// attached to it, not a fixed cast point.
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir) {
-    if (state.grapple_remaining_ns <= 0 * ns) return;
+    if (!grappleCordVisible(state)) return;
     ArmPose const pose = armPose(state, aim_dir);
     double const hand_s = sliceCoordinate(slice, pose.hand.x.numerical_value_in(mm),
                                           pose.hand.y.numerical_value_in(mm));

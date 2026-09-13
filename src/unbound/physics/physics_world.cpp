@@ -1444,8 +1444,14 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
     // (weapon.hpp) read `prev.arm_item` the same way `armCapacity`/`armReloadNs` do above --
     // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
-    // spin-up).
-    bool const arm_held = input.throw_held && armUsesThrowKey(prev.arm_item);
+    // spin-up). PLAN-grapple-physics: while a grapple is attached (`prev.grapple_target !=
+    // k_none`), a `throw_held` tick CUTS the cord instead of charging a new cast -- consumed here
+    // (`arm_held` forced false) so the same held press can never also commit a fresh cast; the
+    // tether fields/arm charge/cooldown are reset in `out` below, and `grenades_ready` is left
+    // untouched (no launch happens on a cut tick, so the ordinary decrement below never fires).
+    bool const grapple_cut = prev.arm_item == ArmItem::k_grapple &&
+                             prev.grapple_target != GrappleTargetKind::k_none && input.throw_held;
+    bool const arm_held = !grapple_cut && input.throw_held && armUsesThrowKey(prev.arm_item);
     NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm_item);
     ArmTick const arm_tick = stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, arm_held,
                                      melee_locks_other_weapons, prev.grenades_ready,
@@ -1510,16 +1516,23 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.slot_cooldown_remaining = new_cooldowns;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
-    out.arm_charge_ns = arm_tick.charge;
-    out.arm_cooldown_remaining = arm_tick.cooldown;
+    out.arm_charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
+    out.arm_cooldown_remaining =
+        grapple_cut ? std::max<NanosecondI64>(arm_tick.cooldown, k_grapple_fire_cooldown_ns)
+                    : arm_tick.cooldown;
     out.arm_item = prev.arm_item;
     out.stowed_arm_item = prev.stowed_arm_item;
     out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
     out.throw_requested_this_tick = arm_releases_this_tick;
+    out.grapple_target = grapple_cut ? GrappleTargetKind::k_none : prev.grapple_target;
+    out.grapple_target_id = grapple_cut ? 0 : prev.grapple_target_id;
+    out.grapple_rest_length_mm = grapple_cut ? 0 : prev.grapple_rest_length_mm;
     out.grapple_anchor = prev.grapple_anchor;
-    out.grapple_remaining_ns = std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
+    out.grapple_remaining_ns =
+        grapple_cut ? fromNanos(0)
+                    : std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
     out.grapple_requested_this_tick = arm_launches_grapple;
     out.attach_refused = attach_refused;
     out.melee_swing_remaining_ns = new_melee_swing;

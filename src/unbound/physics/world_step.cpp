@@ -11,6 +11,7 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple.hpp"
+#include "src/unbound/physics/grapple_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -263,15 +264,18 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(thrown);
     }
 
-    // The grapple's own cast (PLAN-arm-alternatives), beside the throw loop above: independent of
-    // it (agent.grapple_requested_this_tick, set by step() on an ArmItem::k_grapple launch, never
-    // agent.throw_requested_this_tick), no projectile, no event, no force -- just the anchor point
-    // and line-visible timer both renderers draw from. `origin` is the arm's own hand pose
-    // (physics/arm_pose.hpp's armPose) at a first approximation of the aim (the agent's own view
-    // angles), refined to the direction that actually passes through `aim_target` from that hand
-    // position -- the same "correct the muzzle offset" idea projectile.cpp's spawn path uses,
-    // falling back to the view-angle direction when the aim point is degenerate relative to the
-    // hand (within 1mm).
+    // The grapple's own cast (PLAN-arm-alternatives, extended by PLAN-grapple-physics with a hit
+    // kind/target and the rest length the tether pass below reads), beside the throw loop above:
+    // independent of it (agent.grapple_requested_this_tick, set by step() on an ArmItem::k_grapple
+    // launch, never agent.throw_requested_this_tick), no projectile, no event, no force of its own
+    // here -- just the attachment state and line-visible timer both renderers draw from. `origin`
+    // is the arm's own hand pose (physics/arm_pose.hpp's armPose) at a first approximation of the
+    // aim (the agent's own view angles), refined to the direction that actually passes through
+    // `aim_target` from that hand position -- the same "correct the muzzle offset" idea
+    // projectile.cpp's spawn path uses, falling back to the view-angle direction when the aim
+    // point is degenerate relative to the hand (within 1mm). A cast never happens while already
+    // attached (step()'s cut rule consumes the throw_held press first), so this never overwrites a
+    // live tether mid-flight.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
         if (!agent.grapple_requested_this_tick) continue;
@@ -282,11 +286,23 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         Vec3<Length> const to_aim = toLengthVec(in.aim_target) - origin;
         Vec3<double> const aim_dir =
             magnitude(to_aim) < 1.0 * mm ? view_aim_dir : normalized(to_aim);
-        Vec3Point<ExactLength> const anchor =
-            grappleCast(toExactLengthPoint(origin), aim_dir, k_grapple_range_mm, solids,
-                        next.agents, agent.agent_id);
-        agent.grapple_anchor = anchor;
-        agent.grapple_remaining_ns = k_grapple_line_ns;
+        GrappleHit const hit = grappleCast(toExactLengthPoint(origin), aim_dir, k_grapple_range_mm,
+                                           solids, next.agents, agent.agent_id, next.flags);
+        agent.grapple_target = hit.kind;
+        agent.grapple_target_id = hit.target_id;
+        agent.grapple_anchor = hit.anchor;
+        if (hit.kind == GrappleTargetKind::k_none) {
+            agent.grapple_rest_length_mm = 0;
+            agent.grapple_remaining_ns = k_grapple_line_ns;
+        } else {
+            Vec3<Length> const owner_center =
+                toLengthVec(agent.position) +
+                Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(agent.suit_type) * 0.5};
+            Length const rest = magnitude(toLengthVec(hit.anchor) - owner_center);
+            agent.grapple_rest_length_mm =
+                static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));
+            agent.grapple_remaining_ns = 0 * ns;
+        }
     }
 
     // The protector pass: every alive turret tracks and, on its own cooldown, fires at the
@@ -369,6 +385,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveProjectileFlagHits(&next.projectiles, next.flags, damage_out);
     resolveAgentCollisions(&next.agents);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
+
+    // The grapple tether pass (PLAN-grapple-physics): after resolveAgentCollisions so it sees this
+    // tick's final positions, before the mine pass -- velocity-only, so the next tick's step()
+    // integrates and resolves collisions as usual (the positional drift of a velocity-level rope
+    // constraint is removed by the hard-stop's Baumgarte bias term instead).
+    applyGrappleTethers(&next, k_physics_tick);
 
     // Mine pass: every live mine arms/detonates against this tick's final agent positions (after
     // melee/projectile/agent collisions above have all resolved). A detonating mine is only
