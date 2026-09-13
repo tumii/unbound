@@ -226,7 +226,7 @@ Setup: `python3 maps/tools/map_pack.py pack maps/testbed_source -o $TMPDIR/testb
 344. **Regions.** Press 1, click; set `extent layer_offset`, `z_min 0`, `z_max 3000`, `sign solid`; in the y-section drag its top. Correct: `z_max` follows. Press 3, four clicks, Enter; set `base_layer 1`. Save + bake: succeeds (a concave polygon may render oddly — known, ISSUES "Polygon region clipping").
 345. **Windows box.** Steps 337–339 in Edge from `file://` — nothing to build.
 
-## BG. Tutorial part 2: bigger base and half-circle parcours (PLAN-tutorial-3d-parcours, merged 2026-09-12 `b4bbcc3`; viewer: filleted ramp trough and the arc rollers confirmed by the art critic; the four station pictures could not be taken — the viewer spawns at the origin)
+## BG. Tutorial part 2 (ON HOLD 2026-09-13: the developer wants a human map-maker pass before any more agent time; the station screenshots in 349 are owed by that pass, not by the orchestrator): bigger base and half-circle parcours (PLAN-tutorial-3d-parcours, merged 2026-09-12 `b4bbcc3`; viewer: filleted ramp trough and the arc rollers confirmed by the art critic; the four station pictures could not be taken — the viewer spawns at the origin)
 
 Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`; move `configs/active.cfg` and personal configs aside; `./play` (or `./play --tutorial`). Report each step with the HUD speed where asked. Steps 346–349 are the merge's own check; 350–359 are the human map maker's checklist for the same map and can wait.
 
