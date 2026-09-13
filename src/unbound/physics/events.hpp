@@ -19,12 +19,24 @@ namespace unbound {
 // without an include cycle -- projectile.hpp includes this, not the reverse.
 
 /// \brief One hit landed: `source_owner` (the projectile/explosion owner, i.e. the attacker's
-///   stable agent id) removed `amount` hitpoints (shield + armor) from `target_agent`.
+///   stable agent id) removed `amount` hitpoints (shield + armor) from `target_agent`, at world
+///   point `position` with the impactor's own `velocity` at the moment of the hit (extended
+///   2026-09-13 for `physics/flag_step.hpp`'s `applyFlagHits`: a nearby dropped/flying flag reads
+///   these two fields to decide whether the hit also kicks it).
 /// \detail `source_owner == target_agent` for self-damage (a disc jump catching its own blast).
+///   `position` is the projectile's impact point for a direct hit (`resolveProjectileCollisions`),
+///   the target's own position for a splash hit (`applyExplosionForce`, where no single impactor
+///   position exists), and the attacker's own position offset toward the target for a melee hit
+///   (`resolveMeleeHits`, which has no projectile at all). `velocity` is the impacting
+///   projectile's own velocity for a direct hit, the zero vector for a splash hit (the outward
+///   push is reported by the matching `ExplosionEvent`, not here), and the swing's knockback
+///   vector for a melee hit.
 struct DamageEvent {
     std::uint64_t source_owner = 0;
     std::uint64_t target_agent = 0;
     std::int32_t amount = 0;
+    Vec3Point<ExactLength> position;
+    Vec3<ExactSpeed> velocity;
 };
 
 /// \brief An agent's armor reached 0 this tick and it was pruned.

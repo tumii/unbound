@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -275,6 +276,46 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
     if (events_out != nullptr) {
         events_out->flags.push_back(
             FlagEvent{FlagEventKind::k_thrown, agent.agent_id, flag.team_id, agent.team_id});
+    }
+}
+
+void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
+                   std::vector<ExplosionEvent> const& explosion_events) {
+    for (FlagState& flag : next->flags) {
+        if (flag.phase != FlagPhase::k_flying && flag.phase != FlagPhase::k_dropped) continue;
+
+        bool hit = false;
+        for (DamageEvent const& event : damage_events) {
+            if (!flagTouches(flag, event.position)) continue;
+            double const scale = k_flag_hit_velocity_scale;
+            flag.velocity = toExactSpeedVecMm(event.velocity.x.numerical_value_in(mm / s) * scale,
+                                              event.velocity.y.numerical_value_in(mm / s) * scale,
+                                              event.velocity.z.numerical_value_in(mm / s) * scale);
+            flag.phase = FlagPhase::k_flying;
+            hit = true;
+            break;
+        }
+        if (hit) continue;
+
+        for (ExplosionEvent const& event : explosion_events) {
+            double const radius_mm =
+                toMillimetersF64(yieldPropertiesForProjectile(event.kind).explosion_radius_mm);
+            if (radius_mm <= 0.0) continue;
+            double const dx = static_cast<double>(toMillimeters(flag.position.x) -
+                                                  toMillimeters(event.position.x));
+            double const dy = static_cast<double>(toMillimeters(flag.position.y) -
+                                                  toMillimeters(event.position.y));
+            double const dz = static_cast<double>(toMillimeters(flag.position.z) -
+                                                  toMillimeters(event.position.z));
+            double const distance_mm = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (distance_mm > radius_mm) continue;
+            double const falloff = std::clamp(1.0 - distance_mm / radius_mm, 0.0, 1.0);
+            if (falloff <= 0.0) continue;
+            flag.velocity = toExactSpeedVecMm(
+                0.0, 0.0, k_flag_hit_up_mm_s.numerical_value_in(mm / s) * falloff);
+            flag.phase = FlagPhase::k_flying;
+            break;
+        }
     }
 }
 

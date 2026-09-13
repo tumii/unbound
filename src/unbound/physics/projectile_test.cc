@@ -699,6 +699,42 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
     EXPECT_EQ(damage[0].amount, k_shield_max_hitpoints - agents[0].shield);  // matches health lost
 }
 
+// events.hpp's DamageEvent::position/velocity (extended 2026-09-13 for
+// physics/flag_step.hpp's applyFlagHits): for a direct hit, position is the projectile's own
+// impact point and velocity is the impacting projectile's own velocity at the moment of the hit.
+TEST(ResolveProjectileCollisionsTest,
+     DirectHitDamageEventCarriesTheProjectilesImpactPointAndVelocity) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+    Vec3Point<ExactLength> const impact_point = rounds[0].position;
+    Vec3<ExactSpeed> const impact_velocity = rounds[0].velocity;
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_QUANTITY_EQ(impact_point.x, damage[0].position.x);
+    EXPECT_QUANTITY_EQ(impact_point.y, damage[0].position.y);
+    EXPECT_QUANTITY_EQ(impact_point.z, damage[0].position.z);
+    EXPECT_QUANTITY_EQ(impact_velocity.x, damage[0].velocity.x);
+    EXPECT_QUANTITY_EQ(impact_velocity.y, damage[0].velocity.y);
+    EXPECT_QUANTITY_EQ(impact_velocity.z, damage[0].velocity.z);
+}
+
 // Direct-hit damage scales by ProjectileState::damage_percent (its own doc
 // comment: resolveProjectileCollisions multiplies the direct-hit damage by
 // percent/100) -- half the percent removes exactly half the hitpoints.

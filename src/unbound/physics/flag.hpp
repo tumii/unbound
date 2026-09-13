@@ -75,6 +75,22 @@ inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
 /// \brief The default unheld-return timer, 30 seconds -- developer decision 2026-09-12.
 inline constexpr NanosecondI64 k_flag_return_default_ns = 30'000'000'000 * ns;
 
+/// \brief How much of a direct hit's own impact velocity a `k_dropped`/`k_flying` flag inherits
+///   when `physics/flag_step.hpp`'s `applyFlagHits` moves it -- engineering choice (developer
+///   finding 2026-09-13, "it can be shot and thus moved"): a fraction, not the full velocity,
+///   since the flag (a light prop) should visibly scoot rather than match a chaingun round's own
+///   muzzle speed exactly.
+inline constexpr double k_flag_hit_velocity_scale = 0.5;
+/// \brief The upward kick an explosion whose own `yieldPropertiesForProjectile(kind)
+///   .explosion_radius_mm` reaches the flag's pole base adds, falloff-scaled by `distance /
+///   explosion_radius_mm` (1 at the blast centre, 0 at the radius) -- see `applyFlagHits`. This
+///   reach is the SAME one an agent's own splash damage/impulse uses (`applyExplosionForce`), and
+///   deliberately wider than `flagTouches` (a grenade 4 m from a dropped flag still moves it).
+///   Direct (non-exploding) hits do not receive this: only their own
+///   `k_flag_hit_velocity_scale`-scaled velocity, gated by `flagTouches` (a direct hit must
+///   actually land on the flag).
+inline constexpr Speed k_flag_hit_up_mm_s = 2000.0 * mm / s;
+
 /// \brief How far above the pole base the ground probe starts -- engineering choice, sees 1.5 m
 ///   below the pole base per tick, safe up to 150 m/s of fall.
 inline constexpr MilliMeterF64 k_flag_ground_probe_up_mm = 500.0 * mm;
@@ -84,21 +100,43 @@ inline constexpr MilliMeterF64 k_flag_ground_probe_range_mm = 2000.0 * mm;
 /// \brief The ground probe's march step -- see `k_flag_ground_probe_up_mm`.
 inline constexpr MilliMeterF64 k_flag_ground_probe_step_mm = 250.0 * mm;
 
-/// \brief The held pole top's anchor, in the aim frame relative to the holder's own eye point
-///   (`eyePoint`): `forward`/`right`/`up` place it ahead of and above the eye, offset to the
-///   right -- engineering choices (2026-09-12 art-critic fix round 2) sized so the whole 1 m
-///   patch hanging below it lands in the upper-right quadrant of a 90 degree horizontal-FOV
-///   first-person view, clear of both the crosshair and the held-weapon list, with the pole tip
-///   staying above a light suit's own feet (by 0.05 m; a medium suit clears by 0.25 m, a heavy
-///   suit by 0.45 m). Deliberately NOT suit-scaled (unlike `throwOrigin`'s own offsets): the
-///   patch itself is a fixed 1 m regardless of suit, so scaling this distance per suit would
-///   change its on-screen size instead of just its clearance -- every suit gets the same
-///   framing, only the tip-above-feet margin varies with the suit's own eye height.
-inline constexpr MilliMeterF64 k_flag_held_forward_mm = 2600.0 * mm;
-/// \brief See `k_flag_held_forward_mm`.
-inline constexpr MilliMeterF64 k_flag_held_right_mm = 450.0 * mm;
-/// \brief See `k_flag_held_forward_mm`.
-inline constexpr MilliMeterF64 k_flag_held_up_mm = 1400.0 * mm;
+/// \brief The held pole's LOWER end (`pole_bottom`), in the aim frame relative to the holder's
+///   own eye point (`eyePoint`): `eye - forward * k_flag_held_anchor_behind_mm + right *
+///   k_flag_held_anchor_right_mm - up * k_flag_held_anchor_down_mm`, scaled by `suitOffsetScale`
+///   -- developer finding 2026-09-13 ("held in front of ego... it should be held there by the arm
+///   and held from the back over the right shoulder"). Suit-scaled (unlike the old absolute
+///   `k_flag_held_forward_mm` this replaces): the anchor is attached to the carrier's own body
+///   (a shoulder strap), so a bigger suit's wider frame pushes it further out, same as
+///   `throwOrigin`'s own offsets.
+inline constexpr MilliMeterF64 k_flag_held_anchor_behind_mm = 300.0 * mm;
+/// \brief See `k_flag_held_anchor_behind_mm`.
+inline constexpr MilliMeterF64 k_flag_held_anchor_right_mm = 350.0 * mm;
+/// \brief See `k_flag_held_anchor_behind_mm`.
+inline constexpr MilliMeterF64 k_flag_held_anchor_down_mm = 100.0 * mm;
+
+/// \brief The held pole's own lean direction from `pole_bottom` (unnormalized weights along the
+///   aim frame's `forward`/`right`/`up`, normalized then scaled by `k_flag_pole_height_mm` to
+///   place `pole_top`) -- engineering choice (developer finding 2026-09-13: "leaning up and
+///   forward so its top and the patch's near edge sit in the first-person frame's top-right
+///   corner"). The projection argument that fixed these three numbers together with the anchor
+///   offsets above: at a 90 degree horizontal FOV (`fov_deg`'s default) and the aim frame's own
+///   basis, the patch's near (lower-left) corner -- `pole_top - up * (k_flag_patch_mm / 2) - right
+///   * (k_flag_patch_mm / 2) - up * (k_flag_patch_mm / 2)` -- must land at a horizontal/vertical
+///   tangent ratio strictly between 0 and `tan(45 deg) = 1`/`tan(vfov / 2)` respectively (inside
+///   the frustum, clear of the crosshair at the frame's center) for EVERY suit (the anchor scales
+///   by `suitOffsetScale`, 1/(5/3)/(7/3) for light/medium/heavy, while the lean and the pole's own
+///   length do not) -- verified numerically for all three suits: the near corner's horizontal
+///   ratio runs light 0.36, medium 0.53, heavy 0.74 (all `< 1`), its vertical ratio a near-suit-
+///   invariant ~0.29-0.30 (`< tan(29.36 deg) = 0.5625`, half the vertical FOV `verticalFovRad`
+///   derives from 90 degrees at a 16:9 aspect). The small rightward component (`0.29` of the
+///   lean, alongside the plan's own "up and forward") is what keeps the corner inside the frame
+///   for the medium/heavy suits' own larger anchor offset -- without it only the light suit's
+///   near corner clears the crosshair.
+inline constexpr double k_flag_held_lean_forward_weight = 0.77;
+/// \brief See `k_flag_held_lean_forward_weight`.
+inline constexpr double k_flag_held_lean_right_weight = 0.29;
+/// \brief See `k_flag_held_lean_forward_weight`.
+inline constexpr double k_flag_held_lean_up_weight = 0.568;
 
 /// \brief One `FlagState` at home per `ObjectiveKind::k_flag_stand` objective of `map`, in the
 ///   objectives' own order, `team_id` and `stand` copied from the objective (x/y/z rounded to mm).

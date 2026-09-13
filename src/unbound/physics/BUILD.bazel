@@ -350,6 +350,7 @@ cc_test(
         ":sim",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -360,6 +361,7 @@ cc_test(
     srcs = ["explosion_test.cc"],
     deps = [
         ":sim",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
