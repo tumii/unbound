@@ -90,6 +90,9 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Join team 1-4 | F1-F4 | modes WITH teams; map/spawn screen **or while watching** |
 | Play (the "no team" team) | F1 | teamless modes only; map/spawn screen **or while watching** |
 | Auto-join (server picks the team that needs a player) | F5 | modes WITH teams; map/spawn screen **or while watching** |
+| Zoom the map | wheel | map/spawn screen (since `a0c677c`, PLAN-minimap-again; zooms about the screen centre) |
+| Pan the map | RMB drag | map/spawn screen (right-click no longer cancels) |
+| Close the map screen (alive re-pick or spectator) | Escape | map/spawn screen |
 | Spectate | F8 | map/spawn screen **or while watching** |
 | Confirm spawn at the remembered point | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release) | LMB | map/spawn screen; a plain click faces the map centre |

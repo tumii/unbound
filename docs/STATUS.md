@@ -464,6 +464,28 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   preview canvas redrawn from the rows, drag rewrites the row's `offset`,
   colour input with alpha; save is the ordinary domain save.
 - `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
+- **Minimap again: glyphs, structures, flags, zoom/pan, spawn-picker layout**
+  (landed 2026-09-13 `a0c677c`, PLAN-minimap-again; design in git history of
+  `docs/plans/PLAN-minimap-again.md`; PLAYTEST §BK). Every overview drawer (HUD
+  minimap, 2D bird's-eye, 3D map-select, browser watch canvas) shows suit
+  glyphs (light triangle, medium bar, heavy double bar; `render/minimap_layout`
+  `overviewSuitGlyph` with screen-space minimum sizes so they read at 180 px),
+  structure footprints (`world/structure_footprint`, `overview/overview_structures`,
+  rim-darkened by 0.6) and flag pennants (stand = team contour, flag = filled;
+  `OverviewFlag` on the overview wire). The map-select camera draws no terrain
+  grid or contour lines and gives every structure a rim even when its style has
+  no outline (fill × 0.6). The 2D bird's-eye is north-up; both map screens zoom
+  with the wheel about the screen centre and pan with right-drag
+  (`render/map_view` `MapViewState`, `zoomMapView`, `panMapView`;
+  `applyMapView`, `birdsEyeOverviewView`), Escape closes the screen, the view
+  resets to the fit on every open. The funnel panel is two columns (wide Auto
+  over both on team modes), the prompt sits centred above the screen centre
+  for steps 1/2 and in the column with the Spawn Here/Set Spawn button for
+  step 3 (`ui/join_prompt` `JoinPromptPlacement`, merged `drawJoinPrompt`;
+  `drawSpawnConfirmButton` deleted); loadout rows highlight by index. Art critic
+  2026-09-13 (two rounds): pennants and glyphs confirmed on the map screen,
+  glyphs legible at 180 px after the minimum-size fix, structure rims on the
+  tutorial map; leftovers in ISSUES "Minimap-again leftovers".
 - **Map overview + minimap** (landed 2026-09-04, `5ff0f5b`; design in git history of
   `docs/plans/PLAN-add-minimap.md`; PLAYTEST §AK). One SDL-free data model
   feeds three consumers: `world/overview_terrain.hpp` `buildOverviewTerrain`
