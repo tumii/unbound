@@ -284,3 +284,9 @@ Settings: `./play`, 3D backend, map `rolling_hills_1600x1600`, third person.
 382. **Defaults.** Load `tutorial` (no manifest colours; `cave`/`testbed` have no structures): the base walls are plain bright grey with the faint grid and no outline. Say whether a tall wall's height still reads without horizontal lines — that decides ISSUES (f).
 383. **Editor round trip.** `maps/tools/editor/index.html`: open a packed `rolling_hills` bundle; the map panel shows three structure colour fields with the purple outline; select a box, set its fill to red, save, `map_pack.py unpack`, confirm `"fill_color": [1, 0, 0, 1]` on that structure only; bake and see one red box in game.
 384. **Rails in the hillside.** Ski the rolling_hills rails: where a rail sinks into the terrain, is the purple fringe at the intersection distracting (ISSUES (c))?
+
+### BI addenda (fix round `f29bcb4`, 2026-09-13)
+
+385. **Held pose.** Carry the flag in first person: the patch's corner shows top-right, "barely but always"; in third person the pole rises from the right shoulder over the back. Say whether it is too much on screen on a medium/heavy suit (the viewer shows more than a sliver).
+386. **Shooting the flag.** Drop the flag (throw, or die with it): a chaingun burst into it sends it flying in the shot's direction; a grenade exploding within ~4 m kicks it up; nothing moves it while it is in the stand or in someone's hand; the return timer keeps counting through the kicks.
+387. **The tunnel.** At either base: a 5 m × 5 m tunnel runs side to side through the 24 m block just under its top, the stand on the tunnel floor; from the bridge the flag is not visible; you can jet up and through from either side.

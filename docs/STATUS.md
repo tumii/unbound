@@ -1042,6 +1042,13 @@ history of `docs/plans/PLAN-keymapping.md`)
   rounds): patch axes and held pose fixed, verdict mergeable; the carried flag
   is visually unattached to the carrier and the tunnel, the stand on sloped
   terrain and the 2D backend are unphotographed (ISSUES "Flag leftovers").
+  Developer round `f29bcb4` (2026-09-13): patch centred on the T-bar; the flag is
+  carried over the right shoulder from the back, leaning up-forward so its
+  corner stays in the first-person frame; a free (flying/dropped) flag is moved
+  by direct hits (impactor velocity × 0.5) and by explosions within their blast
+  radius (upward kick with falloff), never at home or in hand (`applyFlagHits`);
+  the dangerous_crossing_t2 bases are the original 16 × 16 × 24 m block as four
+  boxes with a 5 × 5 m side-to-side tunnel 2 m below the top.
 - **Map-side mode data: spawn zones and objectives.**
   `world/spawn_zone.hpp` (a leaf beside `region.hpp`, plain data) holds
   `SpawnZone` (a `PlanShape` footprint + a `team_id`) and `MapObjective`
