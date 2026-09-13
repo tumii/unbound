@@ -1352,6 +1352,51 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
     }
 }
 
+// physics/flag_step.hpp's resolveProjectileFlagHits sentinel (developer finding 2026-09-13,
+// "flag is still not shootable when off-stand"): a direct hit on a dropped flag is deliberately
+// inert to every consumer of WorldStepEvents::damage but applyFlagHits itself -- GameServer's own
+// stats among the named consumers (events.hpp's DamageEvent doc). Shooting a dropped flag must
+// bank no kill, no damage, and no death for the shooter, same shape as
+// StatsAreUnaffectedByDeployableDamage above for a deployable hit.
+TEST(GameServerTest, StatsAreUnaffectedByAFlagHit) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState shooter = makeAgent(50'000.0, 0.0);  // far from the flag, uninvolved otherwise
+    shooter.agent_id = 7;
+    initial.agents = {shooter};
+
+    FlagState flag;
+    flag.team_id = 1;
+    flag.phase = FlagPhase::k_dropped;
+    flag.stand = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    flag.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    flag.return_remaining_ns = 20'000'000'000 * ns;
+    initial.flags = {flag};
+    initial.flag_return_ns = 30'000'000'000 * ns;
+
+    ProjectileState round;  // resting exactly on the dropped flag's own position, owned by 7
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.owner = shooter.agent_id;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    server.tick();
+    ASSERT_EQ(server.state().flags.size(), 1u);
+    ASSERT_EQ(server.state().flags[0].phase, FlagPhase::k_flying)
+        << "test setup: the flag must actually be hit";
+    ASSERT_TRUE(hasAgent(server.state(), 7)) << "the sentinel must not kill its own shooter";
+
+    auto const& stats = server.stats();
+    if (stats.count(7) != 0) {
+        EXPECT_EQ(stats.at(7).damage_dealt, 0);
+        EXPECT_EQ(stats.at(7).damage_taken, 0);
+        EXPECT_EQ(stats.at(7).kills, 0);
+        EXPECT_EQ(stats.at(7).deaths, 0);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // resetAgent's own mine-detonation clause (PLAN-protector-arm-mines-findings finding 4,
 // 2026-09-07 developer finding "to stop abuse"): switching to a non-mine loadout on respawn
