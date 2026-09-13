@@ -9,6 +9,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -252,6 +253,77 @@ TEST(BuildOverviewFrameTest, BlastsOverTheCapAreTruncatedKeepingTheFirstEntries)
     }
 }
 
+FlagState makeFlagHome(std::uint8_t team_id, std::int64_t x_mm, std::int64_t y_mm) {
+    FlagState flag;
+    flag.team_id = team_id;
+    flag.phase = FlagPhase::k_home;
+    flag.stand = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
+    flag.position = flag.stand;
+    return flag;
+}
+
+FlagState makeFlagCarried(std::uint8_t team_id, std::int64_t stand_x_mm, std::int64_t stand_y_mm,
+                          std::int64_t pos_x_mm, std::int64_t pos_y_mm) {
+    FlagState flag;
+    flag.team_id = team_id;
+    flag.phase = FlagPhase::k_carried;
+    flag.stand = Vec3Point<ExactLength>{exactLengthFromMm(stand_x_mm),
+                                        exactLengthFromMm(stand_y_mm), 0 * mm};
+    flag.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(pos_x_mm), exactLengthFromMm(pos_y_mm), 0 * mm};
+    return flag;
+}
+
+TEST(BuildOverviewFrameTest, NoFlagsGivesEmptyVector) {
+    GameMap const map = makeFlatMap();
+    OverviewSource source;
+    EXPECT_TRUE(buildOverviewFrame(source, map).flags.empty());
+}
+
+TEST(BuildOverviewFrameTest, HomeFlagReportsAtHomeAndStandPosition) {
+    GameMap const map = makeFlatMap();
+    std::vector<FlagState> const flags = {makeFlagHome(1, 1000, 2000)};
+    OverviewSource source;
+    source.flags = flags;
+    OverviewFrame const frame = buildOverviewFrame(source, map);
+    ASSERT_EQ(frame.flags.size(), 1u);
+    EXPECT_TRUE(frame.flags[0].at_home);
+    EXPECT_EQ(frame.flags[0].x_mm, 1000);
+    EXPECT_EQ(frame.flags[0].y_mm, 2000);
+    EXPECT_EQ(frame.flags[0].stand_x_mm, 1000);
+    EXPECT_EQ(frame.flags[0].stand_y_mm, 2000);
+    EXPECT_EQ(frame.flags[0].team_id, 1u);
+}
+
+TEST(BuildOverviewFrameTest, CarriedFlagReportsNotAtHomeAndBothPositions) {
+    GameMap const map = makeFlatMap();
+    std::vector<FlagState> const flags = {makeFlagCarried(2, 1000, 2000, 300, 400)};
+    OverviewSource source;
+    source.flags = flags;
+    OverviewFrame const frame = buildOverviewFrame(source, map);
+    ASSERT_EQ(frame.flags.size(), 1u);
+    EXPECT_FALSE(frame.flags[0].at_home);
+    EXPECT_EQ(frame.flags[0].x_mm, 300);
+    EXPECT_EQ(frame.flags[0].y_mm, 400);
+    EXPECT_EQ(frame.flags[0].stand_x_mm, 1000);
+    EXPECT_EQ(frame.flags[0].stand_y_mm, 2000);
+}
+
+TEST(BuildOverviewFrameTest, NineFlagsKeepsTheFirstEight) {
+    GameMap const map = makeFlatMap();
+    std::vector<FlagState> flags;
+    for (std::int64_t i = 0; i < 9; ++i) {
+        flags.push_back(makeFlagHome(1, i, 0));
+    }
+    OverviewSource source;
+    source.flags = flags;
+    OverviewFrame const frame = buildOverviewFrame(source, map);
+    ASSERT_EQ(frame.flags.size(), k_overview_flag_cap);
+    for (std::size_t i = 0; i < k_overview_flag_cap; ++i) {
+        EXPECT_EQ(frame.flags[i].x_mm, static_cast<std::int32_t>(i));
+    }
+}
+
 TEST(BuildOverviewFrameTest, WorldStateOverloadMatchesTheSpanOverloadOnTheSameData) {
     GameMap const map = makeFlatMap();
     WorldState world;
@@ -260,6 +332,7 @@ TEST(BuildOverviewFrameTest, WorldStateOverloadMatchesTheSpanOverloadOnTheSameDa
                     makePlayer(1, -100, -200, SuitType::k_light, 2)};
     world.projectiles = {makeShot(50, 60, ProjectileKind::k_disc)};
     world.explosions = {makeBlast(10, 20, 500.0, tickFromNanos(1'900'000'000))};
+    world.flags = {makeFlagHome(1, 1000, 2000)};
 
     OverviewFrame const via_world = buildOverviewFrame(world, map, /*viewer_agent_id=*/1);
 
@@ -267,6 +340,7 @@ TEST(BuildOverviewFrameTest, WorldStateOverloadMatchesTheSpanOverloadOnTheSameDa
     source.agents = world.agents;
     source.projectiles = world.projectiles;
     source.explosions = world.explosions;
+    source.flags = world.flags;
     source.now = world.tick;
     source.viewer_agent_id = 1;
     OverviewFrame const via_span = buildOverviewFrame(source, map);
