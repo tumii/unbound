@@ -73,6 +73,10 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   screen-space floor (`max(k_min_line_width_mm, fwidth · 1.25 px)`, per
   component, smoothstep AA) so it never dashes at range; `StructureRenderer`
   draws one indexed range per run of equal style (`mergeStructureBatches`).
+  Developer round `a03cacc` (2026-09-13): the grid is drawn in each structure's
+  own frame (a yawed deck's lines follow its edges, a pipe gets axis lines and
+  1 m rings) from a structure-local vertex position, and the default grid is
+  only ≈7 % darker than the fill.
   `rolling_hills` sets a neon purple outline. Scene viewer `--box-style
   <fill>,<grid>,<outline>` styles the `--box` cube. Art critic 2026-09-13 (two
   rounds): outline continuous at 20 m and 1080p, grid polarity right, override
