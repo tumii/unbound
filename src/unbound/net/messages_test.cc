@@ -638,6 +638,16 @@ OverviewBlast makeOverviewBlast(std::int32_t x_mm, std::int64_t age_ns, Projecti
     b.kind = kind;
     return b;
 }
+OverviewFlag makeOverviewFlag(std::int32_t x_mm, std::uint8_t team_id, bool at_home) {
+    OverviewFlag f;
+    f.x_mm = x_mm;
+    f.y_mm = -30;
+    f.stand_x_mm = x_mm + 5;
+    f.stand_y_mm = -25;
+    f.team_id = team_id;
+    f.at_home = at_home;
+    return f;
+}
 
 // Header only, per overview/overview.hpp's wire layout: type | tick_ns | map_width_mm |
 // map_depth_mm | agent_count -- the caller appends whatever (if anything) it wants to claim.
@@ -668,10 +678,29 @@ TEST(MessagesTest, OverviewRoundTripsAgentsShotsAndBlastsWithIsViewerAndNegative
                    makeOverviewShot(30, ProjectileKind::k_disc)};
     // Negative age preserved; a non-default kind proves OverviewBlast::kind round-trips too.
     frame.blasts = {makeOverviewBlast(40, -250'000'000, ProjectileKind::k_mortar)};
+    frame.flags = {makeOverviewFlag(-50, 0, true)};
 
     std::vector<std::byte> const dg = encodeOverview(frame);
     EXPECT_EQ(messageType(dg), MessageType::k_overview);
     EXPECT_EQ(decodeOverview(dg), frame);
+}
+
+TEST(MessagesTest, OverviewRoundTripsWithZeroOneAndEightFlags) {
+    auto frame_with_flags = [](std::size_t count) {
+        OverviewFrame frame;
+        frame.tick_ns = 1;
+        frame.map_width_mm = 1000;
+        frame.map_depth_mm = 1000;
+        for (std::size_t i = 0; i < count; ++i) {
+            frame.flags.push_back(makeOverviewFlag(-static_cast<std::int32_t>(i), 0, i % 2 == 0));
+        }
+        return frame;
+    };
+
+    EXPECT_EQ(decodeOverview(encodeOverview(frame_with_flags(0))), frame_with_flags(0));
+    EXPECT_EQ(decodeOverview(encodeOverview(frame_with_flags(1))), frame_with_flags(1));
+    EXPECT_EQ(decodeOverview(encodeOverview(frame_with_flags(k_overview_flag_cap))),
+              frame_with_flags(k_overview_flag_cap));
 }
 
 TEST(MessagesTest, OverviewRoundTripsAtEveryCap) {
@@ -787,6 +816,33 @@ TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeBlastKindByte) {
     appendI64LE(bad_kind, 0);                                             // age_ns
     bad_kind.push_back(static_cast<std::byte>(k_projectile_kind_count));  // kind: out of range
     EXPECT_THROW(decodeOverview(bad_kind), std::runtime_error);
+}
+
+// Header through an empty agent/shot/blast section, so the appended bytes land squarely in the
+// flag rows -- per overview/overview.hpp's wire layout, flags are the last section.
+std::vector<std::byte> overviewHeaderNoFlagsYet() {
+    std::vector<std::byte> out = overviewHeader(0);  // no agents
+    out.push_back(std::byte{0});                     // shot_count = 0
+    out.push_back(std::byte{0});                     // blast_count = 0
+    return out;
+}
+
+TEST(MessagesTest, OverviewDecodeRejectsATruncatedFlagRow) {
+    std::vector<std::byte> truncated = overviewHeaderNoFlagsYet();
+    truncated.push_back(std::byte{1});  // flag_count = 1, but no flag data follows
+    EXPECT_THROW(decodeOverview(truncated), std::runtime_error);
+}
+
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeAtHomeByte) {
+    std::vector<std::byte> bad_flag = overviewHeaderNoFlagsYet();
+    bad_flag.push_back(std::byte{1});  // flag_count = 1
+    appendI32LE(bad_flag, 0);          // x_mm
+    appendI32LE(bad_flag, 0);          // y_mm
+    appendI32LE(bad_flag, 0);          // stand_x_mm
+    appendI32LE(bad_flag, 0);          // stand_y_mm
+    bad_flag.push_back(std::byte{0});  // team_id
+    bad_flag.push_back(std::byte{2});  // at_home: out of range
+    EXPECT_THROW(decodeOverview(bad_flag), std::runtime_error);
 }
 
 TEST(MessagesTest, OverviewTerrainRequestIsATypeByteOnly) {
