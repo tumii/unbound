@@ -1074,7 +1074,9 @@ history of `docs/plans/PLAN-keymapping.md`)
   by direct hits (impactor velocity × 0.5) and by explosions within their blast
   radius (upward kick with falloff), never at home or in hand (`applyFlagHits`);
   the dangerous_crossing_t2 bases are the original 16 × 16 × 24 m block as four
-  boxes with a 5 × 5 m side-to-side tunnel 2 m below the top.
+  boxes with a 5 × 5 m side-to-side tunnel 2 m below the top. Round `c2aa740`:
+  projectiles now hit a free flag directly (`resolveProjectileFlagHits`) and the
+  red base's walls bake level with its slab (terrain-slope sampling fix).
 - **Map zones with linked spawn zones; editor v2** (landed 2026-09-13 `fd373f4`,
   PLAN-map-editor-v2; design in git history of
   `docs/plans/PLAN-map-editor-v2.md`; PLAYTEST §BL). `world/spawn_zone.hpp`:
