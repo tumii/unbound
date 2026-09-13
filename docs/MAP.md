@@ -65,7 +65,7 @@ The map and everything derived from it, physics-free. `map_data.hpp`
 `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp`,
 `play_bounds.hpp` (`PlayBoundsMm`, `BoundsStyle`, `boundsContain`; the optional
 inset play area, `effectivePlayBounds` in `map_data.hpp`),
-`structure_primitive.hpp` (box / wedge / pipe), `volume_sample.hpp`
+`structure_primitive.hpp` (box / wedge / pipe, each with a `StructureStyle`), `structure_style.hpp` (fill/grid/outline RGBA data leaf; `GameMap::structure_style` is the map default), `volume_sample.hpp`
 (`solidIntervals`, `nearestBoundaries`, `sweepBoundaries`, `regionBoundaryLoop`),
 `structure_contains.hpp` (`structureContainsPoint`, point-in-primitive for
 box/wedge/pipe), `jet_clearance.hpp` (`clearanceAlong`: marching cast to the
@@ -203,7 +203,7 @@ longer exist):
   the canonical 3D convention: SDL_GPU NDC is y-up on every backend),
   `camera_arm.hpp`, `view_cameras.hpp`, `entity_effects.hpp`,
   `hud_overlays_3d.hpp`, `entity_renderer`, `terrain_renderer`,
-  `structure_renderer`, `spawn_zone_renderer`, `bounds_grid_renderer` (the
+  `structure_renderer` (one indexed draw per run of equal style, `structure.vert`/`structure.frag`: world x/y grid + crease outline from `structure_mesh`'s `StructureVertex` edge distances and `StructureBatch`es), `spawn_zone_renderer`, `bounds_grid_renderer` (the
   boundary grid pass, `bounds_grid.frag`), `star_renderer`,
   `heightfield_pick.hpp`, `gpu_context.hpp` (`:gpu_context`), shaders under
   `render/shaders/` (GLSL source plus the checked-in `.spv`; regenerate with
