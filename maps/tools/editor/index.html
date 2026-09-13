@@ -19,7 +19,7 @@
     font-weight: bold;
   }
   #banner.hidden { display: none; }
-  #toolbar, #toolPalette {
+  #toolPalette {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
@@ -27,6 +27,15 @@
     background: #181818;
     border-bottom: 1px solid #333;
     align-items: center;
+  }
+  #toolbar {
+    grid-area: toolbar;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background: #181818;
+    border-bottom: 1px solid #333;
   }
   button {
     background: #282828;
@@ -43,16 +52,17 @@
     margin-left: 12px;
     color: #9c9;
   }
-  /* 2x2 grid (developer layout decision): plan view top-left (kept largest via the 2fr/1fr
-     tracks), x-section top-right, y-section bottom-left (below the plan view), the toolbar/tool
-     palette/property panel/status in the remaining bottom-right cell. Sections stay in the DOM
-     and keep their grid cell's space reserved even while hidden (before an observer is placed),
-     so placing one never reflows the plan view. */
+  /* A full-width toolbar strip above a 2x2 grid (developer layout decision): plan view top-left
+     (kept largest via the 2fr/1fr tracks), x-section top-right, y-section bottom-left (below the
+     plan view), the tool palette/property panel in the remaining bottom-right cell. Sections stay
+     in the DOM and keep their grid cell's space reserved even while hidden (before an observer is
+     placed), so placing one never reflows the plan view. */
   #layout {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    grid-template-rows: 2fr 1fr;
+    grid-template-rows: auto 2fr 1fr;
     grid-template-areas:
+      "toolbar toolbar"
       "plan sectionx"
       "sectiony controls";
     height: 100%;
@@ -113,20 +123,20 @@
   'deflate-raw'). Open and Save are disabled. Needs Chrome/Edge 113+, Firefox 113+ or Safari 16.4+.
 </div>
 <div id="layout">
+  <div id="toolbar">
+    <input type="file" id="openInput" accept=".unbmap,.zip" style="display: none;">
+    <button id="openButton">Open</button>
+    <button id="saveButton">Save</button>
+    <button id="newButton">New</button>
+    <button id="undoButton">Undo (Ctrl+Z)</button>
+    <button id="redoButton">Redo (Ctrl+Y)</button>
+    <button id="checkButton">Check</button>
+    <span id="statusLine"></span>
+  </div>
   <canvas id="planCanvas" width="840" height="560"></canvas>
   <canvas id="sectionXCanvas" width="420" height="560"></canvas>
   <canvas id="sectionYCanvas" width="840" height="280"></canvas>
   <div id="controlPanel">
-    <div id="toolbar">
-      <input type="file" id="openInput" accept=".unbmap,.zip" style="display: none;">
-      <button id="openButton">Open</button>
-      <button id="saveButton">Save</button>
-      <button id="newButton">New</button>
-      <button id="undoButton">Undo (Ctrl+Z)</button>
-      <button id="redoButton">Redo (Ctrl+Y)</button>
-      <button id="checkButton">Check</button>
-      <span id="statusLine"></span>
-    </div>
     <div id="toolPalette">
       <button data-tool="select">Select [V]</button>
       <button data-tool="raise">Raise [R]</button>
@@ -141,6 +151,7 @@
       <button data-tool="zoneCircle">Zone circle [4]</button>
       <button data-tool="zoneRectangle">Zone rectangle [5]</button>
       <button data-tool="zonePolygon">Zone polygon [6]</button>
+      <button data-tool="captureZone">Zone [7]</button>
       <button data-tool="objective">Objective [F]</button>
       <button data-tool="bounds">Bounds [O]</button>
       <button data-tool="observer">Observer [X]</button>
