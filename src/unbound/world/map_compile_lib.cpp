@@ -266,21 +266,73 @@ Region parseRegion(json const& r, std::vector<RegionPoint>* points) {
     return out;
 }
 
-std::uint8_t parseTeamId(json const& owner, char const* ctx) {
-    std::string const team_ctx = std::string(ctx) + ".team";
-    std::int64_t const team =
-        owner.contains("team") ? readInteger(owner.at("team"), team_ctx.c_str()) : 0;
-    if (team < 0 || team > static_cast<std::int64_t>(k_max_teams)) {
-        fail(std::string(ctx) + ".team: " + std::to_string(team) + " is not a team id in [0, " +
+/// \brief A team-id-shaped field (0 = any team, otherwise [1, k_max_teams]): `field` is a spawn
+///   zone's "team" or a zone's "owner", named `ctx.field` in the failure message.
+std::uint8_t parseBoundedTeamField(json const& obj, char const* field, char const* ctx) {
+    std::string const field_ctx = std::string(ctx) + "." + field;
+    std::int64_t const value =
+        obj.contains(field) ? readInteger(obj.at(field), field_ctx.c_str()) : 0;
+    if (value < 0 || value > static_cast<std::int64_t>(k_max_teams)) {
+        fail(field_ctx + ": " + std::to_string(value) + " is not a team id in [0, " +
              std::to_string(static_cast<int>(k_max_teams)) + "] (0 = any team)");
     }
-    return static_cast<std::uint8_t>(team);
+    return static_cast<std::uint8_t>(value);
+}
+
+std::uint8_t parseTeamId(json const& owner, char const* ctx) {
+    return parseBoundedTeamField(owner, "team", ctx);
 }
 
 SpawnZone parseSpawnZone(json const& z, std::vector<RegionPoint>* points) {
     SpawnZone out;
     out.footprint = parsePlanShape(z, "spawn_zone", points);
     out.team_id = parseTeamId(z, "spawn_zone");
+    if (z.contains("zone")) {
+        std::int64_t const zone_index = readInteger(z.at("zone"), "spawn_zone.zone");
+        if (zone_index < 0) fail("spawn_zone.zone: must be >= 0");
+        out.zone_index = static_cast<std::int32_t>(zone_index);
+    }
+    return out;
+}
+
+/// \brief Parses a zone's "kind" value. Only "capture" exists.
+/// \throws via fail() on any other value.
+MapZoneKind parseMapZoneKind(std::string const& text) {
+    if (text == "capture") return MapZoneKind::k_capture;
+    fail("zone.kind: unknown value \"" + text + "\" (expected capture)");
+}
+
+/// \brief Parses one "zones" entry: the footprint keys parsePlanShape reads for its own "shape"
+///   (checked against an allow-list computed from that shape, since the set of legal keys depends
+///   on it) plus "kind", "owner" and "name" -- any other key fails, so "mirror" (zones are never
+///   mirror-expanded) is rejected too.
+MapZone parseZone(json const& z, std::vector<RegionPoint>* points) {
+    MapZone out;
+    out.footprint = parsePlanShape(z, "zone", points);
+
+    std::vector<std::string> allowed{"kind", "owner", "name"};
+    switch (out.footprint.shape) {
+        case RegionShape::k_circle:
+            allowed.insert(allowed.end(), {"shape", "center_mm", "radius_mm"});
+            break;
+        case RegionShape::k_wall:
+            allowed.insert(allowed.end(), {"shape", "from_mm", "to_mm", "half_width_mm"});
+            break;
+        case RegionShape::k_polygon:
+            allowed.insert(allowed.end(), {"shape", "points_mm"});
+            break;
+    }
+    for (auto const& [key, value] : z.items()) {
+        if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
+            fail("zone: unknown field \"" + key + "\"");
+        }
+    }
+
+    if (!z.contains("kind")) fail("zone.kind: missing required field \"kind\"");
+    out.kind = parseMapZoneKind(readString(z.at("kind"), "zone.kind"));
+    out.owner_team = parseBoundedTeamField(z, "owner", "zone");
+    out.name = readString(requireMember(z, "name", "zone"), "zone.name");
+    if (out.name.empty()) fail("zone.name must not be empty");
     return out;
 }
 
@@ -777,6 +829,32 @@ void validateRegions(GameMap const& map) {
     }
 }
 
+// Zones: a real owner binding, a well-formed footprint that reaches the map, an anchor that
+// actually lands inside it, and a name unique among the map's own zones (a mode and the editor
+// both address a zone by name).
+void validateZones(GameMap const& map) {
+    for (std::size_t i = 0; i < map.zones.size(); ++i) {
+        MapZone const& z = map.zones[i];
+        std::string const where = "zone " + std::to_string(i);
+        if (z.owner_team > k_max_teams) {
+            fail("bake: " + where + " names team " +
+                 std::to_string(static_cast<int>(z.owner_team)) + ", outside [0, " +
+                 std::to_string(static_cast<int>(k_max_teams)) + "]");
+        }
+        validatePlanShape(map, z.footprint, where);
+        RegionPoint const anchor = planShapeAnchorMm(z.footprint, map.region_points);
+        if (!pointInPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
+            fail("bake: " + where + " has its anchor outside its own footprint");
+        }
+        if (z.name.empty()) fail("bake: " + where + " has an empty name");
+        for (std::size_t j = 0; j < i; ++j) {
+            if (map.zones[j].name == z.name) {
+                fail("bake: " + where + " duplicates the name \"" + z.name + "\"");
+            }
+        }
+    }
+}
+
 // Spawn zones and objectives: a well-formed footprint that reaches the map, a
 // real team binding, and an anchor the selection actually lands on -- a zone
 // whose representative point falls outside its own footprint would spawn a
@@ -793,6 +871,12 @@ void validateSpawnZones(GameMap const& map) {
         RegionPoint const anchor = planShapeAnchorMm(z.footprint, map.region_points);
         if (!pointInPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
             fail("bake: " + where + " has its anchor outside its own footprint");
+        }
+        if (z.zone_index != k_spawn_zone_unlinked) {
+            if (z.zone_index < 0 || static_cast<std::size_t>(z.zone_index) >= map.zones.size()) {
+                fail("bake: " + where + " links zone " + std::to_string(z.zone_index) +
+                     ", but the map declares " + std::to_string(map.zones.size()) + " zones");
+            }
         }
     }
 
@@ -829,6 +913,12 @@ void validatePlayBounds(GameMap const& map) {
         if (!boundsContain(b, anchor.x_mm, anchor.y_mm)) {
             fail("bake: spawn_zone " + std::to_string(i) +
                  " has its anchor outside the play bounds");
+        }
+    }
+    for (std::size_t i = 0; i < map.zones.size(); ++i) {
+        RegionPoint const anchor = planShapeAnchorMm(map.zones[i].footprint, map.region_points);
+        if (!boundsContain(b, anchor.x_mm, anchor.y_mm)) {
+            fail("bake: zone " + std::to_string(i) + " has its anchor outside the play bounds");
         }
     }
     for (std::size_t i = 0; i < map.objectives.size(); ++i) {
@@ -1029,7 +1119,23 @@ json spawnZoneToJson(SpawnZone const& z, std::vector<RegionPoint> const& points,
     json j;
     planShapeToJson(z.footprint, points, &j);
     j["team"] = static_cast<std::int64_t>(z.team_id);
+    if (z.zone_index != k_spawn_zone_unlinked) {
+        j["zone"] = static_cast<std::int64_t>(z.zone_index);
+    }
     if (placement.mirror) j["mirror"] = true;
+    return j;
+}
+
+json zoneToJson(MapZone const& z, std::vector<RegionPoint> const& points) {
+    json j;
+    planShapeToJson(z.footprint, points, &j);
+    switch (z.kind) {
+        case MapZoneKind::k_capture:
+            j["kind"] = "capture";
+            break;
+    }
+    if (z.owner_team != 0) j["owner"] = static_cast<std::int64_t>(z.owner_team);
+    j["name"] = z.name;
     return j;
 }
 
@@ -1170,6 +1276,14 @@ ManifestSpec parseManifest(std::string const& json_text) {
             RegionPlacement placement;
             placement.mirror = optBool(r, "mirror", true, "region.mirror");
             spec.region_placements.push_back(placement);
+        }
+    }
+
+    if (doc.contains("zones")) {
+        json const& zones = doc.at("zones");
+        if (!zones.is_array()) fail("manifest.zones must be an array");
+        for (json const& z : zones) {
+            spec.zones.push_back(parseZone(z, &spec.region_points));
         }
     }
 
@@ -1543,6 +1657,9 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
     for (SpawnZone& z : map.spawn_zones) {
         transformPlanShapeInPlace(&z.footprint, &map.region_points, flip_x, quarter_turns);
     }
+    for (MapZone& z : map.zones) {
+        transformPlanShapeInPlace(&z.footprint, &map.region_points, flip_x, quarter_turns);
+    }
     for (MapObjective& o : map.objectives) {
         RegionPoint p{o.x_mm, o.y_mm};
         if (flip_x) p.x_mm = -p.x_mm;
@@ -1750,6 +1867,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     map.region_points = spec.region_points;
     map.regions = placeRegions(spec, axes, &map.region_points);
     validateRegions(map);
+    map.zones = spec.zones;
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;
     for (std::size_t i = 0; i < map.objectives.size(); ++i) {
@@ -1757,6 +1875,7 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
         MapObjective& o = map.objectives[i];
         o.z_mm += sampleGround(map, o.x_mm * mm, o.y_mm * mm).height_mm.numerical_value_in(mm);
     }
+    validateZones(map);
     validateSpawnZones(map);
     map.play_bounds = spec.play_bounds;
     map.bounds_style = spec.bounds_style;
@@ -1917,6 +2036,12 @@ std::string serializeManifest(ManifestSpec const& spec) {
         doc["regions"] = regions;
     }
 
+    if (!spec.zones.empty()) {
+        json zones = json::array();
+        for (MapZone const& z : spec.zones) zones.push_back(zoneToJson(z, spec.region_points));
+        doc["zones"] = zones;
+    }
+
     if (!spec.spawn_zones.empty()) {
         json zones = json::array();
         for (std::size_t i = 0; i < spec.spawn_zones.size(); ++i) {
@@ -1997,6 +2122,7 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     }
     spec.regions = map.regions;
     spec.region_placements.assign(map.regions.size(), RegionPlacement{});
+    spec.zones = map.zones;
     spec.spawn_zones = map.spawn_zones;
     spec.zone_placements.assign(map.spawn_zones.size(), ZonePlacement{});
     spec.objectives = map.objectives;

@@ -58,6 +58,13 @@ namespace {
 //   uint32    spawn_zone_count
 //   per zone:
 //     uint8   shape, uint8 team_id
+//     int32   zone_index (k_spawn_zone_unlinked == -1 when not linked to a zone)
+//     8x double  center_x/y_mm, radius_mm, ax/ay/bx/by_mm, half_width_mm
+//     uint32  first_point, point_count   (into the region point pool)
+//   uint32    zone_count
+//   per zone:
+//     uint8   shape, uint8 kind, uint8 owner_team
+//     uint32  name_len; name_len bytes of name (not NUL-terminated)
 //     8x double  center_x/y_mm, radius_mm, ax/ay/bx/by_mm, half_width_mm
 //     uint32  first_point, point_count   (into the region point pool)
 //   uint32    objective_count
@@ -237,6 +244,27 @@ void saveMap(GameMap const& map, std::string const& path) {
         PlanShape const& s = z.footprint;
         writeRaw(out, static_cast<std::uint8_t>(s.shape));
         writeRaw(out, z.team_id);
+        writeRaw(out, z.zone_index);
+        writeRaw(out, s.center_x_mm);
+        writeRaw(out, s.center_y_mm);
+        writeRaw(out, s.radius_mm);
+        writeRaw(out, s.ax_mm);
+        writeRaw(out, s.ay_mm);
+        writeRaw(out, s.bx_mm);
+        writeRaw(out, s.by_mm);
+        writeRaw(out, s.half_width_mm);
+        writeRaw(out, s.first_point);
+        writeRaw(out, s.point_count);
+    }
+
+    writeRaw(out, static_cast<std::uint32_t>(map.zones.size()));
+    for (MapZone const& z : map.zones) {
+        PlanShape const& s = z.footprint;
+        writeRaw(out, static_cast<std::uint8_t>(s.shape));
+        writeRaw(out, static_cast<std::uint8_t>(z.kind));
+        writeRaw(out, z.owner_team);
+        writeRaw(out, static_cast<std::uint32_t>(z.name.size()));
+        out.write(z.name.data(), static_cast<std::streamsize>(z.name.size()));
         writeRaw(out, s.center_x_mm);
         writeRaw(out, s.center_y_mm);
         writeRaw(out, s.radius_mm);
@@ -428,15 +456,48 @@ GameMap loadMap(std::string const& path) {
     map.region_index_ids.resize(id_count);
     for (std::uint32_t& v : map.region_index_ids) readRaw(in, v);
 
-    std::uint32_t zone_count = 0;
-    readRaw(in, zone_count);
-    map.spawn_zones.resize(zone_count);
+    std::uint32_t spawn_zone_count = 0;
+    readRaw(in, spawn_zone_count);
+    map.spawn_zones.resize(spawn_zone_count);
     for (SpawnZone& z : map.spawn_zones) {
         PlanShape& s = z.footprint;
         std::uint8_t shape = 0;
         readRaw(in, shape);
         s.shape = static_cast<RegionShape>(shape);
         readRaw(in, z.team_id);
+        readRaw(in, z.zone_index);
+        readRaw(in, s.center_x_mm);
+        readRaw(in, s.center_y_mm);
+        readRaw(in, s.radius_mm);
+        readRaw(in, s.ax_mm);
+        readRaw(in, s.ay_mm);
+        readRaw(in, s.bx_mm);
+        readRaw(in, s.by_mm);
+        readRaw(in, s.half_width_mm);
+        readRaw(in, s.first_point);
+        readRaw(in, s.point_count);
+    }
+
+    std::uint32_t zone_count = 0;
+    readRaw(in, zone_count);
+    map.zones.resize(zone_count);
+    for (MapZone& z : map.zones) {
+        PlanShape& s = z.footprint;
+        std::uint8_t shape = 0;
+        readRaw(in, shape);
+        s.shape = static_cast<RegionShape>(shape);
+        std::uint8_t kind = 0;
+        readRaw(in, kind);
+        if (kind >= static_cast<std::uint8_t>(k_map_zone_kind_count)) {
+            throw std::runtime_error("LoadMap: unknown zone kind " +
+                                     std::to_string(static_cast<int>(kind)) + " in " + path);
+        }
+        z.kind = static_cast<MapZoneKind>(kind);
+        readRaw(in, z.owner_team);
+        std::uint32_t name_len = 0;
+        readRaw(in, name_len);
+        z.name.resize(name_len);
+        if (name_len > 0) in.read(z.name.data(), static_cast<std::streamsize>(name_len));
         readRaw(in, s.center_x_mm);
         readRaw(in, s.center_y_mm);
         readRaw(in, s.radius_mm);

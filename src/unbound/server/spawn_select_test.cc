@@ -84,11 +84,13 @@ TEST(ReservationBlocks, ZeroDistanceNeverBlocks) {
 TEST(SpawnSelect, EachTeamLandsInsideItsOwnZone) {
     GameMap const map = twoTeamZoneMap();
 
-    SpawnPoint const one = selectSpawn(map, 1, 7000.0, 7000.0, {}, k_separation_mm, std::nullopt);
+    SpawnPoint const one =
+        selectSpawn(map, 1, {}, 7000.0, 7000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, one.x_mm, one.y_mm));
     EXPECT_FALSE(pointInPlanShape(map, map.spawn_zones[1].footprint, one.x_mm, one.y_mm));
 
-    SpawnPoint const two = selectSpawn(map, 2, -7000.0, -7000.0, {}, k_separation_mm, std::nullopt);
+    SpawnPoint const two =
+        selectSpawn(map, 2, {}, -7000.0, -7000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[1].footprint, two.x_mm, two.y_mm));
     EXPECT_FALSE(pointInPlanShape(map, map.spawn_zones[0].footprint, two.x_mm, two.y_mm));
 }
@@ -98,7 +100,8 @@ TEST(SpawnSelect, EachTeamLandsInsideItsOwnZone) {
 TEST(SpawnSelect, KeepsARequestAlreadyInsideAMatchingZone) {
     GameMap const map = twoTeamZoneMap();
 
-    SpawnPoint const point = selectSpawn(map, 1, -6800.0, 300.0, {}, k_separation_mm, std::nullopt);
+    SpawnPoint const point =
+        selectSpawn(map, 1, {}, -6800.0, 300.0, {}, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, -6800.0);
     EXPECT_DOUBLE_EQ(point.y_mm, 300.0);
 }
@@ -116,7 +119,7 @@ TEST(SpawnSelect, UnboundZoneServesEveryTeam) {
 
     for (std::uint8_t team : {std::uint8_t{0}, std::uint8_t{1}, k_max_teams}) {
         SpawnPoint const point =
-            selectSpawn(map, team, 0.0, 0.0, {}, k_separation_mm, std::nullopt);
+            selectSpawn(map, team, {}, 0.0, 0.0, {}, k_separation_mm, std::nullopt);
         EXPECT_TRUE(pointInPlanShape(map, any.footprint, point.x_mm, point.y_mm))
             << "team " << static_cast<int>(team);
     }
@@ -128,7 +131,7 @@ TEST(SpawnSelect, TeamWithNoMatchingZoneFallsBackToTheRequest) {
     GameMap const map = twoTeamZoneMap();
 
     SpawnPoint const point =
-        selectSpawn(map, 3, 2000.0, -1000.0, {}, k_separation_mm, std::nullopt);
+        selectSpawn(map, 3, {}, 2000.0, -1000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, 2000.0);
     EXPECT_DOUBLE_EQ(point.y_mm, -1000.0);
 }
@@ -151,7 +154,7 @@ TEST(SpawnSelect, NoZonesReproducesTheClampedRequestExactly) {
     };
     for (Case const& c : cases) {
         SpawnPoint const point =
-            selectSpawn(map, 1, c.x_mm, c.y_mm, {}, k_separation_mm, std::nullopt);
+            selectSpawn(map, 1, {}, c.x_mm, c.y_mm, {}, k_separation_mm, std::nullopt);
         EXPECT_DOUBLE_EQ(point.x_mm, c.want_x_mm);
         EXPECT_DOUBLE_EQ(point.y_mm, c.want_y_mm);
     }
@@ -163,7 +166,8 @@ TEST(SpawnSelect, NoZonesClampsToPlayBoundsInsteadOfTheMapExtent) {
     GameMap map = flatSlabWithShaft();  // 16m square, extent +-8000mm
     map.play_bounds = PlayBoundsMm{-3000.0, 3000.0, -3000.0, 3000.0};
 
-    SpawnPoint const point = selectSpawn(map, 1, 7000.0, 0.0, {}, k_separation_mm, std::nullopt);
+    SpawnPoint const point =
+        selectSpawn(map, 1, {}, 7000.0, 0.0, {}, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, 3000.0);
 }
 
@@ -193,11 +197,12 @@ TEST(SpawnSelect, WallAndPolygonZonesResolveInsideTheirFootprint) {
     poly.team_id = 2;
     map.spawn_zones.push_back(poly);
 
-    SpawnPoint const on_wall = selectSpawn(map, 1, 0.0, -8000.0, {}, k_separation_mm, std::nullopt);
+    SpawnPoint const on_wall =
+        selectSpawn(map, 1, {}, 0.0, -8000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, wall.footprint, on_wall.x_mm, on_wall.y_mm));
 
     SpawnPoint const in_poly =
-        selectSpawn(map, 2, 8000.0, 8000.0, {}, k_separation_mm, std::nullopt);
+        selectSpawn(map, 2, {}, 8000.0, 8000.0, {}, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, poly.footprint, in_poly.x_mm, in_poly.y_mm));
 }
 
@@ -216,9 +221,150 @@ TEST(SpawnSelect, PicksTheMatchingZoneNearestTheRequest) {
     map.spawn_zones.push_back(far_zone);
     map.spawn_zones.push_back(near_zone);
 
-    SpawnPoint const point = selectSpawn(map, 1, 7500.0, 500.0, {}, k_separation_mm, std::nullopt);
+    SpawnPoint const point =
+        selectSpawn(map, 1, {}, 7500.0, 500.0, {}, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, 5000.0);
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0);
+}
+
+// --- zone_owners: a linked spawn zone's team follows a mode's live ownership --
+
+// A map with one MapZone (authored owner 1) and one linked spawn zone (team_id 0, so it follows
+// the zone's live owner) centred on the same footprint.
+GameMap oneLinkedZoneMap() {
+    GameMap map = flatSlabWithShaft();
+
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 5000.0;
+    zone.footprint.center_y_mm = 0.0;
+    zone.footprint.radius_mm = 3000.0;
+    zone.owner_team = 1;
+    zone.name = "z";
+    map.zones.push_back(zone);
+
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 5000.0;
+    linked.footprint.center_y_mm = 0.0;
+    linked.footprint.radius_mm = 1000.0;
+    linked.team_id = 0;
+    linked.zone_index = 0;
+    map.spawn_zones.push_back(linked);
+    return map;
+}
+
+// twoTeamZoneMap already gates both duelist teams unconditionally (each has its own unlinked zone,
+// so spawnPickAllowed's "when the map declares any [zone this team may use]" clause stays true for
+// both throughout) -- a third, LINKED zone added far from either lets the tests below isolate the
+// linked zone's own dynamic behaviour without also exercising the "no zone at all for this team"
+// fallback (SpawnPickAllowed.AnywhereIsLegalWithoutAMatchingZone).
+GameMap twoTeamZoneMapPlusLinkedZone() {
+    GameMap map = twoTeamZoneMap();
+
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 0.0;
+    zone.footprint.center_y_mm = 6000.0;
+    zone.footprint.radius_mm = 1000.0;
+    zone.owner_team = 1;
+    zone.name = "contested";
+    map.zones.push_back(zone);
+
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 0.0;
+    linked.footprint.center_y_mm = 6000.0;
+    linked.footprint.radius_mm = 500.0;
+    linked.team_id = 0;
+    linked.zone_index = 0;
+    map.spawn_zones.push_back(linked);
+    return map;
+}
+
+TEST(SpawnPickAllowed, LinkedZoneFollowsTheAuthoredOwnerWithEmptyOwners) {
+    GameMap const map = twoTeamZoneMapPlusLinkedZone();
+    EXPECT_TRUE(spawnPickAllowed(map, 1, {}, 0.0, 6000.0, {}, k_separation_mm));
+    EXPECT_EQ(spawnPickRefusal(map, 2, {}, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnPickAllowed, LinkedZoneOwnerFlipsWithTheLiveOwnersSpan) {
+    GameMap const map = twoTeamZoneMapPlusLinkedZone();
+    std::uint8_t const owners[] = {2};
+    EXPECT_TRUE(spawnPickAllowed(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm));
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnPickAllowed, AClosedLinkedZoneRefusesEveryTeam) {
+    GameMap const map = twoTeamZoneMapPlusLinkedZone();
+    std::uint8_t const owners[] = {k_zone_closed};
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(spawnPickRefusal(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+// A linked spawn zone with its own numbered team_id serves that team while the zone is open
+// regardless of the zone's live owner, but is gated shut exactly like an unbound one once closed.
+// Same construction as twoTeamZoneMapPlusLinkedZone, keeping both teams unconditionally gated.
+GameMap twoTeamZoneMapPlusNumberedLinkedZone() {
+    GameMap map = twoTeamZoneMap();
+
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 0.0;
+    zone.footprint.center_y_mm = 6000.0;
+    zone.footprint.radius_mm = 1000.0;
+    zone.owner_team = 1;  // irrelevant once a live owners span is passed
+    zone.name = "contested2";
+    map.zones.push_back(zone);
+
+    SpawnZone numbered;
+    numbered.footprint.shape = RegionShape::k_circle;
+    numbered.footprint.center_x_mm = 0.0;
+    numbered.footprint.center_y_mm = 6000.0;
+    numbered.footprint.radius_mm = 500.0;
+    numbered.team_id = 2;
+    numbered.zone_index = 0;
+    map.spawn_zones.push_back(numbered);
+    return map;
+}
+
+TEST(SpawnPickAllowed, LinkedSpawnZoneWithItsOwnTeamIdIgnoresTheOpenOwner) {
+    GameMap const map = twoTeamZoneMapPlusNumberedLinkedZone();
+    std::uint8_t const owners[] = {0};  // zone open, neutral -- the spawn zone still serves team 2
+    EXPECT_TRUE(spawnPickAllowed(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm));
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnPickAllowed, LinkedSpawnZoneWithItsOwnTeamIdIsStillGatedShutWhenClosed) {
+    GameMap const map = twoTeamZoneMapPlusNumberedLinkedZone();
+    std::uint8_t const owners[] = {k_zone_closed};
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(spawnPickRefusal(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+// selectSpawn's own half of the same behaviour: flipping the live owners span moves which team a
+// linked zone actually serves, matching spawnPickAllowed/spawnPickRefusal exactly.
+TEST(SpawnSelect, LinkedZoneSwitchesWhichTeamItServesWhenTheOwnersSpanChanges) {
+    GameMap const map = oneLinkedZoneMap();
+    std::uint8_t const owners[] = {2};
+
+    SpawnPoint const two =
+        selectSpawn(map, 2, owners, 5000.0, 0.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, two.x_mm, two.y_mm));
+
+    // Team 1 no longer matches the zone once live ownership flips to team 2: it falls back to the
+    // clamped request, exactly as a team with no matching zone always has.
+    SpawnPoint const one =
+        selectSpawn(map, 1, owners, 2000.0, -3000.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(one.x_mm, 2000.0);
+    EXPECT_DOUBLE_EQ(one.y_mm, -3000.0);
 }
 
 // --- selectSpawn: reservations -------------------------------------------
@@ -231,9 +377,9 @@ TEST(SpawnSelect, TeammateReservationRelocatesDeterministically) {
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
     SpawnPoint const first =
-        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     SpawnPoint const second =
-        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(first.x_mm, second.x_mm);
     EXPECT_DOUBLE_EQ(first.y_mm, second.y_mm);
 
@@ -249,7 +395,7 @@ TEST(SpawnSelect, EnemyReservationAtTheSamePointLeavesThePickUnchanged) {
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/2}};
 
     SpawnPoint const point =
-        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_DOUBLE_EQ(point.x_mm, 0.0);
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0);
 }
@@ -269,7 +415,7 @@ TEST(SpawnSelect, ZoneSmallerThanSeparationFallsBackInsideTheZone) {
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
     SpawnPoint const point =
-        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_TRUE(pointInPlanShape(map, zone.footprint, point.x_mm, point.y_mm));
 }
 
@@ -282,7 +428,7 @@ TEST(SpawnSelect, NoZonesPlusReservationStaysInsideTheMapExtent) {
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
     SpawnPoint const point =
-        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_GE(point.x_mm, -half_w);
     EXPECT_LE(point.x_mm, half_w);
     EXPECT_GE(point.y_mm, -half_d);
@@ -298,7 +444,7 @@ TEST(SpawnSelect, RelocationWithAReservationStaysInsidePlayBounds) {
     std::vector<SpawnPoint> const reservations = {{3000.0, 0.0, /*team_id=*/1}};
 
     SpawnPoint const point =
-        selectSpawn(map, 1, 7000.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 7000.0, 0.0, reservations, k_separation_mm, std::nullopt);
     EXPECT_TRUE(boundsContain(*map.play_bounds, point.x_mm, point.y_mm));
 }
 
@@ -312,12 +458,12 @@ TEST(SpawnSelect, ABatchOfPicksNeverPlacesTwoBodiesTooClose) {
     std::vector<SpawnPoint> reservations;
 
     SpawnPoint const first =
-        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
     SpawnPoint first_reserved = first;
     first_reserved.team_id = 1;
     reservations.push_back(first_reserved);
     SpawnPoint const second =
-        selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, std::nullopt);
 
     double const dx = second.x_mm - first.x_mm;
     double const dy = second.y_mm - first.y_mm;
@@ -335,7 +481,8 @@ TEST(SpawnSelect, ClampedRelocationMovesOnlyAlongTheSliceAndClearsSeparation) {
     Slice const clamp{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
-    SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, clamp);
+    SpawnPoint const point =
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, clamp);
 
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0) << "a clamped relocation must never leave the slice";
     EXPECT_NE(point.x_mm, 0.0) << "the blocked request must actually move";
@@ -352,7 +499,8 @@ TEST(SpawnSelect, ClampedRelocationClearsAnOffSliceReservationAlongTheSliceOnly)
     Slice const clamp{Vec3d{0.0, 0.0, 0.0}, Vec3d{1.0, 0.0, 0.0}};
     SpawnPoint const reservations[] = {{0.0, 500.0, /*team_id=*/1}};
 
-    SpawnPoint const point = selectSpawn(map, 1, 0.0, 0.0, reservations, k_separation_mm, clamp);
+    SpawnPoint const point =
+        selectSpawn(map, 1, {}, 0.0, 0.0, reservations, k_separation_mm, clamp);
 
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0) << "a clamped relocation must never leave the slice";
     double const dx = point.x_mm - reservations[0].x_mm;
@@ -370,7 +518,7 @@ TEST(SpawnSelect, ClampedRelocationStaysInsideTheZone) {
     SpawnPoint const reservations[] = {{-6000.0, 0.0, /*team_id=*/1}};
 
     SpawnPoint const point =
-        selectSpawn(map, 1, -6000.0, 0.0, reservations, k_separation_mm, clamp);
+        selectSpawn(map, 1, {}, -6000.0, 0.0, reservations, k_separation_mm, clamp);
 
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0) << "a clamped relocation must never leave the slice";
     EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, point.x_mm, point.y_mm));
@@ -383,22 +531,23 @@ TEST(SpawnSelect, ClampedRelocationStaysInsideTheZone) {
 TEST(SpawnPickAllowed, OnlyInsideAZoneThisTeamMayUse) {
     GameMap const map = twoTeamZoneMap();
 
-    EXPECT_TRUE(spawnPickAllowed(map, 1, -6000.0, 0.0, {}, k_separation_mm));
-    EXPECT_FALSE(spawnPickAllowed(map, 1, 6000.0, 0.0, {}, k_separation_mm));  // team 2's zone
-    EXPECT_FALSE(spawnPickAllowed(map, 1, 0.0, 0.0, {}, k_separation_mm));     // no zone at all
-    EXPECT_TRUE(spawnPickAllowed(map, 2, 6000.0, 0.0, {}, k_separation_mm));
-    EXPECT_FALSE(spawnPickAllowed(map, 2, -6000.0, 0.0, {}, k_separation_mm));
+    EXPECT_TRUE(spawnPickAllowed(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm));
+    EXPECT_FALSE(spawnPickAllowed(map, 1, {}, 6000.0, 0.0, {}, k_separation_mm));  // team 2's zone
+    EXPECT_FALSE(spawnPickAllowed(map, 1, {}, 0.0, 0.0, {}, k_separation_mm));     // no zone at all
+    EXPECT_TRUE(spawnPickAllowed(map, 2, {}, 6000.0, 0.0, {}, k_separation_mm));
+    EXPECT_FALSE(spawnPickAllowed(map, 2, {}, -6000.0, 0.0, {}, k_separation_mm));
 }
 
 // No zones declared for this team (the map has none at all, or none bound to
 // it): picking anywhere stays legal, exactly as before the feature.
 TEST(SpawnPickAllowed, AnywhereIsLegalWithoutAMatchingZone) {
     GameMap const bare = flatSlabWithShaft();
-    EXPECT_TRUE(spawnPickAllowed(bare, 0, 0.0, 0.0, {}, k_separation_mm));
-    EXPECT_TRUE(spawnPickAllowed(bare, 1, 7000.0, -7000.0, {}, k_separation_mm));
+    EXPECT_TRUE(spawnPickAllowed(bare, 0, {}, 0.0, 0.0, {}, k_separation_mm));
+    EXPECT_TRUE(spawnPickAllowed(bare, 1, {}, 7000.0, -7000.0, {}, k_separation_mm));
 
     GameMap const zoned = twoTeamZoneMap();
-    EXPECT_TRUE(spawnPickAllowed(zoned, 3, 0.0, 0.0, {}, k_separation_mm));  // no zone for team 3
+    EXPECT_TRUE(
+        spawnPickAllowed(zoned, 3, {}, 0.0, 0.0, {}, k_separation_mm));  // no zone for team 3
 }
 
 // An unbound zone serves everyone, so every team is refused OUTSIDE it and
@@ -415,9 +564,9 @@ TEST(SpawnPickAllowed, UnboundZoneConstrainsEveryTeam) {
     map.spawn_zones.push_back(any);
 
     for (std::uint8_t team : {std::uint8_t{0}, std::uint8_t{1}, k_max_teams}) {
-        EXPECT_TRUE(spawnPickAllowed(map, team, 4000.0, -4000.0, {}, k_separation_mm))
+        EXPECT_TRUE(spawnPickAllowed(map, team, {}, 4000.0, -4000.0, {}, k_separation_mm))
             << "team " << int{team};
-        EXPECT_FALSE(spawnPickAllowed(map, team, 0.0, 0.0, {}, k_separation_mm))
+        EXPECT_FALSE(spawnPickAllowed(map, team, {}, 0.0, 0.0, {}, k_separation_mm))
             << "team " << int{team};
     }
 }
@@ -429,10 +578,10 @@ TEST(SpawnPickAllowed, RefusesAPickTooCloseToATeammateReservation) {
     SpawnPoint const reservations[] = {{0.0, 0.0, /*team_id=*/1}};
 
     EXPECT_FALSE(
-        spawnPickAllowed(map, 1, k_separation_mm - 1.0, 0.0, reservations, k_separation_mm));
+        spawnPickAllowed(map, 1, {}, k_separation_mm - 1.0, 0.0, reservations, k_separation_mm));
     EXPECT_TRUE(
-        spawnPickAllowed(map, 1, k_separation_mm + 1.0, 0.0, reservations, k_separation_mm));
-    EXPECT_TRUE(spawnPickAllowed(map, 2, 0.0, 0.0, reservations, k_separation_mm))
+        spawnPickAllowed(map, 1, {}, k_separation_mm + 1.0, 0.0, reservations, k_separation_mm));
+    EXPECT_TRUE(spawnPickAllowed(map, 2, {}, 0.0, 0.0, reservations, k_separation_mm))
         << "an enemy reservation never blocks";
 }
 
@@ -444,9 +593,9 @@ TEST(SpawnPickAllowed, AgreesWithSelectSpawnPointForPoint) {
     double const points[][2] = {{-6000.0, 0.0}, {6000.0, 0.0}, {0.0, 0.0}, {-6800.0, 300.0}};
     for (auto const& p : points) {
         SpawnPoint const placed =
-            selectSpawn(map, 1, p[0], p[1], {}, k_separation_mm, std::nullopt);
+            selectSpawn(map, 1, {}, p[0], p[1], {}, k_separation_mm, std::nullopt);
         bool const unmoved = placed.x_mm == p[0] && placed.y_mm == p[1];
-        EXPECT_EQ(spawnPickAllowed(map, 1, p[0], p[1], {}, k_separation_mm), unmoved)
+        EXPECT_EQ(spawnPickAllowed(map, 1, {}, p[0], p[1], {}, k_separation_mm), unmoved)
             << p[0] << "," << p[1];
     }
 }
@@ -459,7 +608,7 @@ TEST(SpawnPickRefusalTest, ZoneOutranksReservation) {
     GameMap const map = twoTeamZoneMap();
     SpawnPoint const reservations[] = {{6000.0, 0.0, /*team_id=*/1}};
 
-    EXPECT_EQ(spawnPickRefusal(map, 1, 6000.0, 0.0, reservations, k_separation_mm),
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, 6000.0, 0.0, reservations, k_separation_mm),
               SpawnPickRefusal::k_outside_zone)
         << "outside team 1's own zone AND reserved -- zone wins";
 }
@@ -468,16 +617,16 @@ TEST(SpawnPickRefusalTest, InsideZoneAndReservedReadsAsReserved) {
     GameMap const map = twoTeamZoneMap();
     SpawnPoint const reservations[] = {{-6000.0, 0.0, /*team_id=*/1}};
 
-    EXPECT_EQ(spawnPickRefusal(map, 1, -6000.0, 0.0, reservations, k_separation_mm),
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, -6000.0, 0.0, reservations, k_separation_mm),
               SpawnPickRefusal::k_reserved_nearby);
-    EXPECT_FALSE(spawnPickAllowed(map, 1, -6000.0, 0.0, reservations, k_separation_mm));
+    EXPECT_FALSE(spawnPickAllowed(map, 1, {}, -6000.0, 0.0, reservations, k_separation_mm));
 }
 
 TEST(SpawnPickRefusalTest, InsideZoneAndFreeReadsAsNone) {
     GameMap const map = twoTeamZoneMap();
-    EXPECT_EQ(spawnPickRefusal(map, 1, -6000.0, 0.0, {}, k_separation_mm),
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm),
               SpawnPickRefusal::k_none);
-    EXPECT_TRUE(spawnPickAllowed(map, 1, -6000.0, 0.0, {}, k_separation_mm));
+    EXPECT_TRUE(spawnPickAllowed(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm));
 }
 
 // Bounds outrank everything: a point outside effectivePlayBounds(map) that still lies inside a
@@ -487,9 +636,9 @@ TEST(SpawnPickRefusalTest, OutsideBoundsButInsideAZoneReadsAsOutsideBounds) {
     GameMap map = twoTeamZoneMap();  // west zone: center (-6000, 0), radius 1500
     map.play_bounds = PlayBoundsMm{-6500.0, 6500.0, -8000.0, 8000.0};  // the zone's anchor is in
 
-    EXPECT_EQ(spawnPickRefusal(map, 1, -7000.0, 0.0, {}, k_separation_mm),
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, -7000.0, 0.0, {}, k_separation_mm),
               SpawnPickRefusal::k_outside_bounds);
-    EXPECT_FALSE(spawnPickAllowed(map, 1, -7000.0, 0.0, {}, k_separation_mm));
+    EXPECT_FALSE(spawnPickAllowed(map, 1, {}, -7000.0, 0.0, {}, k_separation_mm));
 }
 
 // Inside the bounds but outside every zone this team may use still reads as k_outside_zone -- the
@@ -498,9 +647,9 @@ TEST(SpawnPickRefusalTest, InsideBoundsButOutsideEveryZoneReadsAsOutsideZone) {
     GameMap map = twoTeamZoneMap();
     map.play_bounds = PlayBoundsMm{-6500.0, 6500.0, -8000.0, 8000.0};
 
-    EXPECT_EQ(spawnPickRefusal(map, 1, 0.0, 0.0, {}, k_separation_mm),
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, 0.0, 0.0, {}, k_separation_mm),
               SpawnPickRefusal::k_outside_zone);
-    EXPECT_FALSE(spawnPickAllowed(map, 1, 0.0, 0.0, {}, k_separation_mm));
+    EXPECT_FALSE(spawnPickAllowed(map, 1, {}, 0.0, 0.0, {}, k_separation_mm));
 }
 
 // The refusal a player actually sees: exactly the invalid pick raises the
@@ -510,13 +659,13 @@ TEST(SpawnPickAllowed, RefusedPickRaisesTheOutOfZonePrompt) {
 
     ui::JoinPrompt const refused =
         ui::spawnPickPromptFor(ui::JoinStage::k_pick_spawn, /*has_teams=*/true,
-                               spawnPickRefusal(map, 1, 6000.0, 0.0, {}, k_separation_mm));
+                               spawnPickRefusal(map, 1, {}, 6000.0, 0.0, {}, k_separation_mm));
     EXPECT_TRUE(refused.show);
     EXPECT_STREQ(refused.action, ui::k_spawn_zone_refusal_text);
 
     ui::JoinPrompt const accepted =
         ui::spawnPickPromptFor(ui::JoinStage::k_pick_spawn, /*has_teams=*/true,
-                               spawnPickRefusal(map, 1, -6000.0, 0.0, {}, k_separation_mm));
+                               spawnPickRefusal(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm));
     EXPECT_STRNE(accepted.action, ui::k_spawn_zone_refusal_text);
     EXPECT_STREQ(accepted.title, "CHOOSE YOUR SPAWN POINT");
 }

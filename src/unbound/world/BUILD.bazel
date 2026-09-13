@@ -4,6 +4,7 @@ cc_library(
     name = "world",
     srcs = [
         "map_data.cpp",
+        "spawn_zone.cpp",
         "terrain_square.cpp",
         "volume_sample.cpp",
     ],
@@ -209,6 +210,18 @@ cc_test(
 cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-map-editor-v2: the pure resolver over GameMap::zones/spawn_zones, apart from map_data_test
+# (round trip) and map_compile_test (parse/bake/validate).
+cc_test(
+    name = "spawn_zone_test",
+    srcs = ["spawn_zone_test.cc"],
     deps = [
         ":world",
         "@googletest//:gtest",

@@ -84,8 +84,10 @@ struct GameMap {
     std::vector<RegionPoint> region_points;  // shared vertex pool for polygon footprints
 
     // Map-side mode data: where each team may spawn (empty = no opinion, the
-    // player's picked point stands) and where a mode's objectives stand.
+    // player's picked point stands), the named capturable areas a mode can hand between teams
+    // (empty = none authored), and where a mode's objectives stand.
     std::vector<SpawnZone> spawn_zones;
+    std::vector<MapZone> zones;
     std::vector<MapObjective> objectives;
 
     // Per-cell region index (a bake product, not hand-populated): the ascending

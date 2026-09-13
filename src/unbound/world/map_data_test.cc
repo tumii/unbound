@@ -187,6 +187,75 @@ TEST(MapDataTest, RoundTripPreservesPerLayerStyle) {
     EXPECT_TRUE(loaded.layers[1].style == LayerStyle{});
 }
 
+// PLAN-map-editor-v2: GameMap::zones (MapZone) and a linked SpawnZone::zone_index round-trip
+// through the binary format, and a corrupt zone kind byte is rejected on read.
+
+TEST(MapDataTest, RoundTripPreservesZonesAndLinkedSpawnZoneIndex) {
+    GameMap map = makeMap();
+
+    MapZone west;
+    west.footprint.shape = RegionShape::k_circle;
+    west.footprint.center_x_mm = -1000.0;
+    west.footprint.center_y_mm = 500.0;
+    west.footprint.radius_mm = 2000.0;
+    west.kind = MapZoneKind::k_capture;
+    west.owner_team = 0;
+    west.name = "west";
+    map.zones.push_back(west);
+
+    MapZone east = west;
+    east.footprint.center_x_mm = 1000.0;
+    east.owner_team = 2;
+    east.name = "east";
+    map.zones.push_back(east);
+
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 1000.0;
+    linked.footprint.radius_mm = 300.0;
+    linked.team_id = 0;
+    linked.zone_index = 1;
+    map.spawn_zones.push_back(linked);
+
+    SpawnZone unlinked;
+    unlinked.footprint.shape = RegionShape::k_circle;
+    unlinked.team_id = 1;
+    unlinked.zone_index = k_spawn_zone_unlinked;
+    map.spawn_zones.push_back(unlinked);
+
+    std::string const path = tempPath("zones.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    ASSERT_EQ(loaded.zones.size(), 2u);
+    EXPECT_EQ(loaded.zones[0].name, "west");
+    EXPECT_EQ(loaded.zones[0].owner_team, 0);
+    EXPECT_EQ(loaded.zones[0].kind, MapZoneKind::k_capture);
+    EXPECT_DOUBLE_EQ(loaded.zones[0].footprint.radius_mm, 2000.0);
+    EXPECT_EQ(loaded.zones[1].name, "east");
+    EXPECT_EQ(loaded.zones[1].owner_team, 2);
+    EXPECT_DOUBLE_EQ(loaded.zones[1].footprint.center_x_mm, 1000.0);
+
+    ASSERT_EQ(loaded.spawn_zones.size(), 2u);
+    EXPECT_EQ(loaded.spawn_zones[0].zone_index, 1);
+    EXPECT_EQ(loaded.spawn_zones[1].zone_index, k_spawn_zone_unlinked);
+}
+
+// The writer never validates (map_data.cpp is a raw format, not a schema check -- that is
+// map_compile's job): a MapZone::kind holding a raw value the enum never authors round-trips out
+// to disk unexamined, and the READER is what rejects it.
+TEST(MapDataTest, LoadRejectsUnknownZoneKindByte) {
+    GameMap map = makeMap();
+    MapZone bad;
+    bad.name = "bad";
+    bad.kind = static_cast<MapZoneKind>(1);  // >= k_map_zone_kind_count (1)
+    map.zones.push_back(bad);
+
+    std::string const path = tempPath("bad_zone_kind.fpsmap");
+    saveMap(map, path);
+    EXPECT_THROW(loadMap(path), std::runtime_error);
+}
+
 TEST(PlayBoundsTest, BoundsContainInsideAndEdgesAndOutside) {
     PlayBoundsMm const bounds{-1000.0, 1000.0, -500.0, 500.0};
     EXPECT_TRUE(boundsContain(bounds, 0.0, 0.0));

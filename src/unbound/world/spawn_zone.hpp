@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <string>
 
 #include "src/unbound/world/region.hpp"
 
@@ -14,13 +17,37 @@ namespace unbound {
 // Otherwise it is a real team id in [1, k_max_teams] (world/game_mode.hpp),
 // which the bake validates -- k_spectator_team is never a valid binding.
 
+/// \brief What a zone is for. Only `k_capture` exists: an area a mode can hand to a team.
+enum class MapZoneKind : std::uint8_t { k_capture = 0 };
+inline constexpr std::size_t k_map_zone_kind_count = 1;
+
+/// \brief `SpawnZone::zone_index` for a spawn zone that belongs to the play field (no zone).
+inline constexpr std::int32_t k_spawn_zone_unlinked = -1;
+
+/// \brief A LIVE zone-owner value (never authored) that closes a zone: every spawn zone linked to
+///   it (effectiveSpawnZoneTeam) serves nobody.
+inline constexpr std::uint8_t k_zone_closed = 255;
+
+/// \brief One authored zone: a plan-view footprint, its kind, the team that owns it at map load
+///   (0 = neutral) and a name unique within the map (what a mode and the editor call it).
+struct MapZone {
+    PlanShape footprint;
+    MapZoneKind kind = MapZoneKind::k_capture;
+    std::uint8_t owner_team = 0;
+    std::string name;
+};
+
 /// \brief One authored spawn area: a plan-view footprint in the map's own
 /// footprint vocabulary, plus the team it belongs to.
 /// \detail A map that declares none leaves spawn placement to the player's
-/// picked point alone.
+/// picked point alone. `zone_index >= 0` links it to `GameMap::zones[zone_index]`: the zone gates
+///   it (a closed zone serves nobody) and, when `team_id == 0`, the zone's owner is the team it
+///   serves; a numbered `team_id` serves that team while the zone is open (effectiveSpawnZoneTeam).
+///   `k_spawn_zone_unlinked` keeps today's meaning of `team_id` alone.
 struct SpawnZone {
     PlanShape footprint;
     std::uint8_t team_id = 0;
+    std::int32_t zone_index = k_spawn_zone_unlinked;
 };
 
 /// \brief Whether `team_id` may spawn in a zone bound to `zone_team`.
@@ -37,6 +64,21 @@ struct SpawnZone {
 [[nodiscard]] constexpr bool zoneServesTeam(SpawnZone const& zone, std::uint8_t team_id) {
     return zoneTeamServes(zone.team_id, team_id);
 }
+
+struct GameMap;
+
+/// \brief The team a spawn zone serves right now.
+/// \detail Unlinked (`zone_index == k_spawn_zone_unlinked`): `spawn_zone.team_id`. Linked: let
+///   `owner` be `zone_owners[zone_index]` when `zone_owners` is non-empty (a mode's live
+///   ownership, one byte per zone in map order), else the zone's authored `owner_team`. Then:
+///   `owner == k_zone_closed` -> `k_zone_closed` (serves nobody: zoneTeamServes is false for
+///   every team); else `spawn_zone.team_id != 0` -> `spawn_zone.team_id`; else `owner`. 0 means
+///   "serves every team" as for zoneTeamServes.
+/// \pre spawn_zone_index < map.spawn_zones.size(); a linked zone_index < map.zones.size() (the
+///   bake guarantees it); zone_owners is empty or has exactly map.zones.size() entries.
+[[nodiscard]] std::uint8_t effectiveSpawnZoneTeam(GameMap const& map,
+                                                  std::span<std::uint8_t const> zone_owners,
+                                                  std::size_t spawn_zone_index);
 
 /// \brief Why a spawn-screen pick was refused, for the on-screen prompt.
 /// \detail Lives here (not server/spawn_select.hpp, which computes it, or ui/join_prompt.hpp,
