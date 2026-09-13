@@ -151,7 +151,8 @@ class Renderer3d final : public Renderer {
         : m_map(&map),
           m_width(width),
           m_height(height),
-          m_map_camera(render::makeMapSelectCamera(map, height, width)) {
+          m_map_camera_fit(render::makeMapSelectCamera(map, height, width)),
+          m_map_camera(m_map_camera_fit) {
         m_gpu.emplace(window);
         m_terrain.emplace(m_gpu->device(), m_gpu->colorTargetFormat(), render3d::k_depth_format,
                           map);
@@ -271,6 +272,19 @@ class Renderer3d final : public Renderer {
         dolly = std::clamp(dolly, render::k_chase_distance_min_mm, render::k_chase_distance_max_mm);
     }
 
+    void onMapWheel(float wheel_y) override { render::zoomMapView(&m_map_view, wheel_y); }
+
+    void onMapDrag(float dx_px, float dy_px) override {
+        double const fit_pixels_per_mm =
+            m_height > 0
+                ? static_cast<double>(m_height) / (2.0 * m_map_camera_fit.ortho_half_height_mm)
+                : 0.0;
+        render::panMapView(&m_map_view, dx_px, dy_px, fit_pixels_per_mm, m_map->width_m * 500.0,
+                           m_map->depth_m * 500.0);
+    }
+
+    void resetMapView() override { m_map_view = render::MapViewState{}; }
+
     void onSliceChanged(Slice const& /*slice*/) override {}  // no slice-dependent camera clamp
 
     void clearTrails() override {
@@ -279,6 +293,10 @@ class Renderer3d final : public Renderer {
     }
 
     void drawFrame(FrameScene const& s, HudState const& hud) override {
+        // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
+        // this frame's drawing and the NEXT call to pickSpawnWorld agree on the exact same camera
+        // (render/renderer_api.hpp's one-frame-lag contract).
+        m_map_camera = render::applyMapView(m_map_camera_fit, m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
         Vec3 const ego_pos = toRenderVec3(snapshot.position);
@@ -750,6 +768,22 @@ class Renderer3d final : public Renderer {
             if (!p) continue;
             drawOverviewShotSymbol(draw_list, *p, render::k_overview_shot_radius_px * scale,
                                    shot.kind);
+        }
+
+        // Every stand's contour first, then every flag's filled pennant -- at home the two
+        // coincide and the filled pennant covers the contour (render/hud.cpp's drawMinimapElement
+        // order).
+        for (OverviewFlag const& flag : frame.flags) {
+            if (std::optional<ImVec2> const p = project(flag.stand_x_mm, flag.stand_y_mm)) {
+                drawOverviewFlagSymbol(draw_list, *p, render::k_overview_flag_height_px * scale,
+                                       scale, flag.team_id, /*filled=*/false);
+            }
+        }
+        for (OverviewFlag const& flag : frame.flags) {
+            if (std::optional<ImVec2> const p = project(flag.x_mm, flag.y_mm)) {
+                drawOverviewFlagSymbol(draw_list, *p, render::k_overview_flag_height_px * scale,
+                                       scale, flag.team_id, /*filled=*/true);
+            }
         }
 
         auto const draw_agent = [&](OverviewAgent const& agent) {
@@ -1251,7 +1285,9 @@ class Renderer3d final : public Renderer {
     Camera3D m_third;
     Camera3D m_first;
     Camera3D m_fly;
-    Camera3D const m_map_camera;
+    Camera3D const m_map_camera_fit;  // the whole-map fit, built once at construction
+    Camera3D m_map_camera;  // applyMapView(m_map_camera_fit, m_map_view), refreshed per frame
+    render::MapViewState m_map_view;
     render::FovTransition m_fov;
     double m_chase_distance = render::k_chase_distance_default_mm;
     double m_third_distance = render::k_third_distance_default_mm;

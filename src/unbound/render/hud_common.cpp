@@ -292,51 +292,77 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
     draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
 }
 
-void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor_top_y) {
-    if (!prompt.show) return;
+void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_height,
+                    float column_anchor_top_y, SpawnConfirmSpec const& confirm) {
+    if (!prompt.show && !confirm.show) return;
 
-    SDL_FColor const accent = prompt.tone == ui::JoinPromptTone::k_step
-                                  ? unbound::k_join_prompt_step_color
-                                  : unbound::k_join_prompt_resting_color;
-    // Fixed top-right corner, same edge as main.cpp's Loadout panel and the
-    // same FIXED width (view_tuning.hpp's k_funnel_dialog_width_px) -- text
-    // wraps within it (PushTextWrapPos below) instead of auto-sizing wide
-    // enough to bleed back over the map. `anchor_top_y` is the caller's own
-    // stacking decision (funnel_dialog_layout.hpp), not decided here.
-    ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px, anchor_top_y),
-        ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
+    ui::JoinPromptPlacement const placement = ui::joinPromptPlacement(prompt);
+    // The centre placement (team/loadout steps) never hosts a button, even if the caller passed
+    // confirm.show (the spawn step's own confirm spec never reaches here while a step-1/2 prompt
+    // is centred, but the placement is the authority regardless).
+    bool const show_confirm = confirm.show && placement == ui::JoinPromptPlacement::k_column;
+    bool const takes_input = show_confirm;
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                             ImGuiWindowFlags_NoSavedSettings;
+    if (!takes_input) flags |= ImGuiWindowFlags_NoInputs;
+
+    if (placement == ui::JoinPromptPlacement::k_centre) {
+        ImGui::SetNextWindowPos(
+            ImVec2(static_cast<float>(window_width) / 2.0f,
+                   static_cast<float>(window_height) / 2.0f - k_join_prompt_centre_gap_px),
+            ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+        ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
+    } else {
+        // Fixed top-right corner, same edge as main.cpp's Loadout panel and the same FIXED width
+        // (view_tuning.hpp's k_funnel_dialog_width_px) -- text wraps within it (PushTextWrapPos
+        // below) instead of auto-sizing wide enough to bleed back over the map.
+        // `column_anchor_top_y` is the caller's own stacking decision (funnel_dialog_layout.hpp).
+        ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px,
+                                       column_anchor_top_y),
+                                ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
+    }
     ImGui::SetNextWindowBgAlpha(unbound::k_join_prompt_bg_alpha);
-    // NoInputs: the window sits in the dialog column above the map overview,
-    // but a click there must still be free to reach whatever is behind it.
-    ImGui::Begin("JoinPrompt", nullptr,
-                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
-                     ImGuiWindowFlags_NoInputs);
+    ImGui::Begin("JoinPrompt", nullptr, flags);
     ImGui::PushTextWrapPos(0.0f);  // wrap at the window's own (now fixed) right edge
-    ImGui::SetWindowFontScale(unbound::k_join_prompt_title_scale);
-    ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.title);
-    ImGui::SetWindowFontScale(1.0f);
-    if (prompt.step > 0) {
-        ImGui::TextColored(
-            ImVec4(unbound::k_join_prompt_hint_color.r, unbound::k_join_prompt_hint_color.g,
-                   unbound::k_join_prompt_hint_color.b, 1.0f),
-            "step %u of %u", static_cast<unsigned>(prompt.step),
-            static_cast<unsigned>(ui::k_join_prompt_step_count));
+
+    if (prompt.show) {
+        SDL_FColor const accent = prompt.tone == ui::JoinPromptTone::k_step
+                                      ? unbound::k_join_prompt_step_color
+                                      : unbound::k_join_prompt_resting_color;
+        ImGui::SetWindowFontScale(unbound::k_join_prompt_title_scale);
+        ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.title);
+        ImGui::SetWindowFontScale(1.0f);
+        if (prompt.step > 0) {
+            ImGui::TextColored(
+                ImVec4(unbound::k_join_prompt_hint_color.r, unbound::k_join_prompt_hint_color.g,
+                       unbound::k_join_prompt_hint_color.b, 1.0f),
+                "step %u of %u", static_cast<unsigned>(prompt.step),
+                static_cast<unsigned>(ui::k_join_prompt_step_count));
+        }
+        ImGui::Separator();
+        // A prompt with no key to press (the out-of-zone refusal) is all action.
+        if (prompt.keys[0] != '\0') {
+            ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.keys);
+            ImGui::SameLine();
+        }
+        ImGui::TextUnformatted(prompt.action);
+        if (prompt.aside_keys[0] != '\0') {
+            ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.aside_keys);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(prompt.aside_action);
+        }
     }
-    ImGui::Separator();
-    // A prompt with no key to press (the out-of-zone refusal) is all action.
-    if (prompt.keys[0] != '\0') {
-        ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.keys);
-        ImGui::SameLine();
+
+    if (show_confirm) {
+        ImGui::BeginDisabled(!confirm.enabled);
+        if (ImGui::Button(confirm.label, ImVec2(-FLT_MIN, 0.0f)) && confirm.on_click) {
+            confirm.on_click();
+        }
+        ImGui::EndDisabled();
     }
-    ImGui::TextUnformatted(prompt.action);
-    if (prompt.aside_keys[0] != '\0') {
-        ImGui::TextColored(ImVec4(accent.r, accent.g, accent.b, 1.0f), "%s", prompt.aside_keys);
-        ImGui::SameLine();
-        ImGui::TextUnformatted(prompt.aside_action);
-    }
+
     ImGui::PopTextWrapPos();
     ImGui::End();
 }

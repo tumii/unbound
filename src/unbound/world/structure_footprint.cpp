@@ -1,0 +1,63 @@
+#include "src/unbound/world/structure_footprint.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numbers>
+
+namespace unbound {
+
+namespace {
+
+std::array<FootprintPoint, 4> rotatedRect(double center_x_mm, double center_y_mm, double half_x_mm,
+                                          double half_y_mm, double yaw_rad) {
+    double const cos_yaw = std::cos(yaw_rad);
+    double const sin_yaw = std::sin(yaw_rad);
+    auto const to_world = [&](double local_x, double local_y) -> FootprintPoint {
+        return {center_x_mm + cos_yaw * local_x - sin_yaw * local_y,
+                center_y_mm + sin_yaw * local_x + cos_yaw * local_y};
+    };
+    return {to_world(half_x_mm, half_y_mm), to_world(-half_x_mm, half_y_mm),
+            to_world(-half_x_mm, -half_y_mm), to_world(half_x_mm, -half_y_mm)};
+}
+
+bool piWithinSweep(double sweep_start_rad, double sweep_rad) {
+    constexpr double k_two_pi = 2.0 * std::numbers::pi;
+    if (sweep_rad >= k_two_pi - 1e-9) return true;
+    double d = std::fmod(std::numbers::pi - sweep_start_rad, k_two_pi);
+    if (d < 0.0) d += k_two_pi;
+    return d <= sweep_rad + 1e-9;
+}
+
+double arcTopZOffset(double sweep_start_rad, double sweep_rad) {
+    double top = std::max(-std::cos(sweep_start_rad), -std::cos(sweep_start_rad + sweep_rad));
+    if (piWithinSweep(sweep_start_rad, sweep_rad)) {
+        top = std::max(top, -std::cos(std::numbers::pi));
+    }
+    return top;
+}
+
+}  // namespace
+
+StructureFootprint structureFootprint(StructurePrimitive const& s) {
+    StructureFootprint result;
+    switch (s.kind) {
+        case StructureKind::k_box:
+        case StructureKind::k_wedge:
+            result.corners =
+                rotatedRect(s.center_x_mm, s.center_y_mm, s.half_x_mm, s.half_y_mm, s.yaw_rad);
+            result.top_z_mm = s.center_z_mm + s.half_z_mm;
+            break;
+        case StructureKind::k_arc: {
+            double const r_out =
+                s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
+            result.corners =
+                rotatedRect(s.center_x_mm, s.center_y_mm, r_out, s.length_mm * 0.5, s.yaw_rad);
+            result.top_z_mm = s.center_z_mm + r_out * arcTopZOffset(s.sweep_start_rad, s.sweep_rad);
+            break;
+        }
+    }
+    return result;
+}
+
+}  // namespace unbound

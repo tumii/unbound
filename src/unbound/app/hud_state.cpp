@@ -78,6 +78,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.show_debug_panel = input.show_debug_panel;
     hud_state.overview = input.overview;
     hud_state.overview_terrain = input.overview_terrain;
+    hud_state.overview_structures = input.overview_structures;
     hud_state.modal_open = input.modal_open;
     hud_state.speed_unit = input.speed_unit;
     hud_state.bar_stat_visible = input.bar_stat_visible;

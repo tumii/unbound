@@ -454,6 +454,9 @@ int main(int argc, char** argv) {
     // once per map (never per frame, never per query), rebuilt below whenever the map changes.
     unbound::OverviewTerrain overview_terrain = unbound::buildOverviewTerrain(
         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
+    // The same overviews' once-per-map visible structure footprints, rebuilt alongside
+    // overview_terrain whenever the map changes.
+    unbound::OverviewStructures overview_structures = unbound::buildOverviewStructures(map);
     // The map's own flag stands (PLAN-flag) -- static map data, rebuilt below alongside
     // overview_terrain whenever the map changes.
     std::vector<unbound::MapObjective> flag_stands = flagStandObjectives(map);
@@ -753,6 +756,9 @@ int main(int argc, char** argv) {
                                 : net.mode == NetMode::k_client
                                     ? unbound::AppMode::k_connecting
                                     : unbound::AppMode::k_birds_eye_select_spawn;
+    // The map/spawn screen always opens at its whole-map fit -- explicit here too, since the
+    // renderer above may already be starting in k_birds_eye_select_spawn.
+    if (app_mode == unbound::AppMode::k_birds_eye_select_spawn) renderer->resetMapView();
     // The in-game settings menu (bind_open_menu, default Escape): modal --
     // gameplay input and mouselook capture are suppressed while open (see
     // apply_mouse_mode and the input-sampling block below).
@@ -775,6 +781,9 @@ int main(int argc, char** argv) {
     float drag_anchor_px_x = 0.0f;
     float drag_anchor_px_y = 0.0f;
     bool have_live_pick = false;
+    // A right-button drag is in progress on the map/spawn screen (panning the map view); set on
+    // right-button-down and cleared on right-button-up, both gated on k_birds_eye_select_spawn.
+    bool map_pan_active = false;
     // The last CONFIRMED spawn point + facing (client intent, not sim state --
     // the sim only ever sees the RespawnRequest a confirm publishes). Persists
     // across deaths/respawns for the whole session: the map screen shows it as
@@ -788,6 +797,11 @@ int main(int argc, char** argv) {
     // physics/loadout.hpp Loadout the caller resolved (a saved config entry
     // via loadoutFromConfig, or the loadout screen's own working copy).
     unbound::Loadout pending_loadout = unbound::defaultLoadout(unbound::SuitType::k_light);
+    // The saved loadout row (1..9) `pending_loadout` last came from, if any -- unset for a
+    // loadout chosen through the in-game editor (app/loadout_screen.hpp), which has no row of its
+    // own. Drives the funnel panel's highlight (app/shell_panels.hpp's drawFunnelPanel), so two
+    // identical saved loadouts never both light up.
+    std::optional<int> pending_loadout_index;
     // The join funnel (ui/join_flow.hpp): which of team -> loadout -> spawn is
     // still owed before anything may ask for a body. Its `team_count` follows
     // the server's broadcast and its `has_body` the authoritative snapshot, so
@@ -985,6 +999,9 @@ int main(int argc, char** argv) {
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
     };
+    // Every transition into the map/spawn screen resets its zoom/pan to the whole-map fit --
+    // opening the screen always starts fully zoomed out, never wherever a previous visit left it.
+    auto const reset_map_view = [&] { renderer->resetMapView(); };
     // Enter a mouselook view (third/first) from side: seed the heading from the
     // slice so the free-heading sim starts moving exactly the way the clamped
     // one was, and hand the sim free heading. `target` becomes the remembered
@@ -1069,14 +1086,20 @@ int main(int argc, char** argv) {
     // whatever the caller already resolved (the saved config for the funnel/
     // map-panel path, or the loadout screen's own possibly-unsaved working
     // copy for its Select button/keys).
-    auto const choose_loadout = [&](unbound::Loadout const& loadout) {
+    // `index` is the 1..9 saved-loadout row `loadout` came from, or nullopt for a loadout with no
+    // row of its own (the in-game editor's possibly-unsaved working copy reaches here with its
+    // own row index instead, via drawLoadoutScreen's Select callback below) -- carried into
+    // `pending_loadout_index` so the funnel panel highlights exactly the chosen row (two
+    // identical saved loadouts must not both light up).
+    auto const choose_loadout = [&](std::optional<int> index, unbound::Loadout const& loadout) {
         if (!unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0))) return;
         pending_loadout = loadout;
+        pending_loadout_index = index;
         unbound::ui::confirmLoadout(&join_funnel);
     };
     // Keys 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout.
     auto const choose_loadout_by_index = [&](int i) {
-        choose_loadout(unbound::app::loadoutFromConfig(config, i));
+        choose_loadout(i, unbound::app::loadoutFromConfig(config, i));
     };
 
     // Chat input capture. Opening arms an empty field for `scope`; closing
@@ -1219,9 +1242,11 @@ int main(int argc, char** argv) {
             awaiting_suicide = true;
         }
         have_live_pick = false;
+        map_pan_active = false;
         map_edit_mode = reopen.preserve_body;
         app_mode = unbound::AppMode::k_birds_eye_select_spawn;
         apply_mouse_mode();  // map select is cursor-driven: release mouselook
+        reset_map_view();
     };
 
     // Set by the X/Z handlers, consumed at the TOP of the frame loop (never
@@ -1314,6 +1339,7 @@ int main(int argc, char** argv) {
                     map = unbound::loadMap(new_path);
                     overview_terrain = unbound::buildOverviewTerrain(
                         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
+                    overview_structures = unbound::buildOverviewStructures(map);
                     flag_stands = flagStandObjectives(map);
                     current_map_name = announced.map_name;
                     renderer.reset();
@@ -1327,6 +1353,8 @@ int main(int argc, char** argv) {
             }
             if (app_mode == unbound::AppMode::k_connecting && !announced.map_name.empty()) {
                 app_mode = unbound::AppMode::k_birds_eye_select_spawn;
+                map_pan_active = false;
+                reset_map_view();
             }
         }
 
@@ -1446,6 +1474,22 @@ int main(int argc, char** argv) {
                     apply_bindings();
                 continue;
             }
+            // Escape closes the map/spawn screen instead of opening the settings menu, but only
+            // when there is a screen to close for a reason Escape can honestly cancel: alive
+            // re-pick (map_edit_mode, opened via M) or a deliberate spectator's own screen
+            // (join_funnel.watching). A player who owes a spawn (dead, funnel incomplete) has
+            // nothing to cancel back to, so Escape falls through to the settings menu there, same
+            // as today.
+            if (!unbound::app::keyPickerOpen(key_picker) && !loadout_screen.open &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE &&
+                app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
+                (map_edit_mode || join_funnel.watching)) {
+                have_live_pick = false;
+                map_edit_mode = false;
+                app_mode = unbound::AppMode::k_playing;
+                apply_mouse_mode();
+                continue;
+            }
             // bind_open_menu (default Escape): toggles the modal settings
             // menu. Opening seeds it from disk; closing (here or via the
             // window's X) restores mouselook capture below. Blocked while the
@@ -1479,7 +1523,7 @@ int main(int argc, char** argv) {
                 loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN) {
                 for (int i = 1; i <= 9; ++i) {
                     if (event.key.scancode == static_cast<SDL_Scancode>(SDL_SCANCODE_1 + (i - 1))) {
-                        choose_loadout(loadout_screen.rows[i - 1].loadout);
+                        choose_loadout(i, loadout_screen.rows[i - 1].loadout);
                     }
                 }
             }
@@ -1688,7 +1732,17 @@ int main(int argc, char** argv) {
                 confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
-                !loadout_screen.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
+                !loadout_screen.open && event.type == SDL_EVENT_MOUSE_WHEEL &&
+                app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
+                // The map/spawn screen's own zoom: never reaches sampleActions or
+                // Renderer::onMouseWheel -- the map view is a separate camera from the gameplay
+                // one either backend would otherwise dolly/zoom.
+                float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
+                                          ? -event.wheel.y
+                                          : event.wheel.y;
+                renderer->onMapWheel(wheel_y);
+            } else if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
+                       !loadout_screen.open && event.type == SDL_EVENT_MOUSE_WHEEL) {
                 float const wheel_y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED
                                           ? -event.wheel.y
                                           : event.wheel.y;
@@ -1724,15 +1778,10 @@ int main(int argc, char** argv) {
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 if (event.button.button == SDL_BUTTON_RIGHT &&
-                    app_mode != unbound::AppMode::k_playing &&
-                    app_mode != unbound::AppMode::k_connecting) {
-                    // Cancel the map selection (and any drag in progress). Map-edit (alive)
-                    // cancels back to play harmlessly; a real respawn pick simply reopens on the
-                    // next death check if the ego is still dead.
-                    have_live_pick = false;
-                    map_edit_mode = false;
-                    app_mode = unbound::AppMode::k_playing;  // cancel the bird's-eye selection
-                    apply_mouse_mode();  // back to playing: mouselook may re-grab
+                    app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
+                    // Right button now pans the map view (no longer cancels the screen -- Escape
+                    // does that, see the handler above).
+                    map_pan_active = true;
                 } else if (event.button.button == SDL_BUTTON_LEFT &&
                            app_mode == unbound::AppMode::k_birds_eye_select_spawn &&
                            unbound::ui::canRequestSpawn(join_funnel)) {
@@ -1783,6 +1832,17 @@ int main(int argc, char** argv) {
                 unbound::Vec3d const direction =
                     unbound::ui::spawnDirectionFromDrag(pending_spawn_point, released, moved_px);
                 confirm_respawn(pending_spawn_point, direction);
+            }
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                event.button.button == SDL_BUTTON_RIGHT) {
+                map_pan_active = false;
+            }
+            // The map/spawn screen's own pan: a right-button drag, read from the same relative
+            // deltas mouselook consumes elsewhere -- mutually exclusive since map_pan_active is
+            // only ever true while app_mode == k_birds_eye_select_spawn (mouselook is not live
+            // there either).
+            if (map_pan_active && event.type == SDL_EVENT_MOUSE_MOTION) {
+                renderer->onMapDrag(event.motion.xrel, event.motion.yrel);
             }
         }
 
@@ -2020,8 +2080,10 @@ int main(int argc, char** argv) {
             // bodiless for long: awaiting_respawn is what covers the brief window between
             // publishing the RespawnRequest and the first snapshot showing the (held) body.
             map_edit_mode = false;
+            map_pan_active = false;
             app_mode = unbound::AppMode::k_birds_eye_select_spawn;
             apply_mouse_mode();  // died: the respawn picker needs the cursor back
+            reset_map_view();
         }
         // Track the ego's last live position -- the anchor for the re-clamp
         // plane when leaving a mouselook view for side (see leave_mouselook).
@@ -2164,7 +2226,7 @@ int main(int argc, char** argv) {
         bool const loadout_screen_was_open = loadout_screen.open;
         unbound::app::drawLoadoutScreen(
             &loadout_screen, &config, config_dir,
-            [&](int /*index*/, unbound::Loadout const& loadout) { choose_loadout(loadout); });
+            [&](int index, unbound::Loadout const& loadout) { choose_loadout(index, loadout); });
         if (loadout_screen_was_open && !loadout_screen.open) apply_mouse_mode();
 
         // Chat overlay (top-left, stacked under the fps/ping readout so it
@@ -2313,7 +2375,7 @@ int main(int argc, char** argv) {
             unbound::app::FunnelPanelActions const funnel_panel_actions{
                 request_team, request_auto_team, request_spectate, choose_loadout};
             loadout_panel_height_px = unbound::app::drawFunnelPanel(
-                join_funnel, config, pending_loadout, window_width, funnel_panel_actions);
+                join_funnel, config, pending_loadout_index, window_width, funnel_panel_actions);
         }
 
         // The join funnel's prompt: a fixed top-right window stacked directly
@@ -2328,10 +2390,21 @@ int main(int argc, char** argv) {
             float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
+            // Mouse-only confirm: the current selection is whatever a click/Enter/bind_respawn
+            // would confirm right now -- always the remembered spawn (a live drag confirms on its
+            // own mouse-up, so there is nothing else the button could mean mid-drag). Disabled
+            // with nothing to confirm (fresh install, never spawned yet, and nothing picked).
+            unbound::render::SpawnConfirmSpec const confirm_spec{
+                true, remembered_spawn.has_value() && unbound::ui::canRequestSpawn(join_funnel),
+                map_edit_mode ? "Set Spawn" : "Spawn Here", [&] {
+                    if (remembered_spawn) {
+                        confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                    }
+                }};
             unbound::render::drawJoinPrompt(
                 unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel),
                                                 join_funnel.team_count > 0, spawn_pick_refused),
-                window_width, join_prompt_anchor_y);
+                window_width, window_height, join_prompt_anchor_y, confirm_spec);
         }
 
         // The tutorial checklist panel (PLAN-tutorial-map): submitted here with the shell's
@@ -2355,19 +2428,6 @@ int main(int argc, char** argv) {
                 }};
             unbound::app::drawKeyPickerPanel(key_picker, config, window_width, window_height,
                                              key_picker_actions);
-        }
-
-        // Mouse-only "Spawn Here" confirm: the current selection is whatever
-        // a click/Enter/bind_respawn would confirm right now -- always the remembered spawn (a
-        // live drag confirms on its own mouse-up, so there is nothing else the button could mean
-        // mid-drag). Disabled with nothing to confirm (fresh install, never spawned yet, and
-        // nothing picked).
-        if (!config_menu.open && !playing && !connecting) {
-            unbound::app::drawSpawnConfirmButton(
-                remembered_spawn, unbound::ui::canRequestSpawn(join_funnel), map_edit_mode,
-                window_width, window_height, [&](unbound::Slice const& selection) {
-                    confirm_respawn(selection.origin, selection.direction);
-                });
         }
 
         // Spawn-hold countdown: the authoritative hold read straight off the snapshot (no local
@@ -2491,11 +2551,12 @@ int main(int argc, char** argv) {
                 : (local_view.has_body ? std::optional<std::uint64_t>(snapshot.agent_id)
                                        : std::nullopt);
         unbound::OverviewFrame const overview_frame = unbound::buildOverviewFrame(
-            unbound::OverviewSource{overview_agents, projectiles, explosions,
+            unbound::OverviewSource{overview_agents, projectiles, explosions, flags,
                                     unbound::tickFromNanos(snapshot_ns), overview_viewer_agent_id},
             map);
         hud_input.overview = &overview_frame;
         hud_input.overview_terrain = &overview_terrain;
+        hud_input.overview_structures = &overview_structures;
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing

@@ -24,6 +24,7 @@ cc_library(
         ":speed_unit",
         "//src/unbound/core",
         "//src/unbound/overview",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
@@ -246,6 +247,27 @@ cc_library(
     hdrs = ["view_tuning.hpp"],
     visibility = ["//visibility:public"],
     deps = ["//third_party/sdl3"],
+)
+
+# The map/spawn screen's zoom-and-pan state relative to its whole-map fit -- a dependency-free
+# leaf so both backends' map cameras (view_cameras.hpp / renderer.hpp's applyMapView) and
+# app/main.cpp's input handling share the exact same math.
+cc_library(
+    name = "map_view",
+    srcs = ["map_view.cpp"],
+    hdrs = ["map_view.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "map_view_test",
+    srcs = ["map_view_test.cc"],
+    deps = [
+        ":map_view",
+        ":view_tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(
@@ -689,6 +711,7 @@ cc_library(
         ":entity_visual_tuning",
         ":hud",
         ":hud_common",
+        ":map_view",
         ":melee_trail",
         ":minimap_layout",
         ":shield_regen",
@@ -698,6 +721,7 @@ cc_library(
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/overview",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:types",
         "//src/unbound/world",
         "//src/unbound/world:chat",
@@ -717,7 +741,9 @@ cc_test(
     srcs = ["renderer_test.cc"],
     deps = [
         ":backend_2d",
+        ":map_view",
         ":view_tuning",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//third_party/sdl3",
@@ -856,6 +882,7 @@ cc_library(
         ":structure_mesh",
         ":structure_vert",
         ":terrain_mesh",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/world",
         "//third_party/sdl3",
     ],
@@ -1067,6 +1094,7 @@ cc_library(
         ":camera3d",
         ":camera_arm",
         ":heightfield_pick",
+        ":map_view",
         ":view_tuning",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -1079,6 +1107,7 @@ cc_test(
     srcs = ["view_cameras_test.cc"],
     deps = [
         ":camera3d",
+        ":map_view",
         ":view_cameras",
         ":view_tuning",
         "//src/unbound/world",

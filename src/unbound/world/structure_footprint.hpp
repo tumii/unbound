@@ -1,0 +1,34 @@
+#pragma once
+
+#include <array>
+
+#include "src/unbound/world/structure_primitive.hpp"
+
+namespace unbound {
+
+/// \brief A plan-view point in world millimetres (map centre (0, 0)).
+struct FootprintPoint {
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+    friend bool operator==(FootprintPoint const&, FootprintPoint const&) = default;
+};
+
+/// \brief The conservative top-down footprint of one structure: a convex quad plus its highest z.
+struct StructureFootprint {
+    std::array<FootprintPoint, 4>
+        corners;  ///< local (+x,+y), (-x,+y), (-x,-y), (+x,-y) rotated by yaw
+    double top_z_mm = 0.0;
+    friend bool operator==(StructureFootprint const&, StructureFootprint const&) = default;
+};
+
+/// \brief Footprint of `s`. Pure.
+/// \detail Box/wedge: half extents `half_x_mm` x `half_y_mm` about the centre, rotated by
+///   `yaw_rad`, `top_z_mm = center_z_mm + half_z_mm`. Arc: `R_out = radius_mm + (arc_concave ?
+///   thickness_mm : 0)`, half extents `R_out` (local x) x `length_mm / 2` (local y), `top_z_mm =
+///   center_z_mm + R_out * max(-cos(theta))` over theta in {sweep_start_rad, sweep_start_rad +
+///   sweep_rad, pi if pi lies within [sweep_start_rad, sweep_start_rad + sweep_rad]} -- a full ring
+///   (sweep_rad >= 2 pi) therefore reaches `center_z + R_out`. A zero-extent primitive yields four
+///   coincident corners (not an error). Corners are counter-clockwise when viewed north-up.
+[[nodiscard]] StructureFootprint structureFootprint(StructurePrimitive const& s);
+
+}  // namespace unbound

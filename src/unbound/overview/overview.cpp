@@ -64,6 +64,19 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
         if (frame.blasts.size() >= k_overview_blast_cap) break;
     }
 
+    frame.flags.reserve(std::min(source.flags.size(), k_overview_flag_cap));
+    for (FlagState const& flag : source.flags) {
+        OverviewFlag out;
+        out.x_mm = static_cast<std::int32_t>(toMillimeters(flag.position.x));
+        out.y_mm = static_cast<std::int32_t>(toMillimeters(flag.position.y));
+        out.stand_x_mm = static_cast<std::int32_t>(toMillimeters(flag.stand.x));
+        out.stand_y_mm = static_cast<std::int32_t>(toMillimeters(flag.stand.y));
+        out.team_id = flag.team_id;
+        out.at_home = flag.phase == FlagPhase::k_home;
+        frame.flags.push_back(out);
+        if (frame.flags.size() >= k_overview_flag_cap) break;
+    }
+
     return frame;
 }
 
@@ -73,6 +86,7 @@ OverviewFrame buildOverviewFrame(WorldState const& world, GameMap const& map,
     source.agents = world.agents;
     source.projectiles = world.projectiles;
     source.explosions = world.explosions;
+    source.flags = world.flags;
     source.now = world.tick;
     source.viewer_agent_id = viewer_agent_id;
     return buildOverviewFrame(source, map);

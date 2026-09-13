@@ -15,6 +15,10 @@ namespace unbound::app {
 
 namespace {
 
+// The wide Auto button's width: 2 * the 120 px team/spectate column width plus ImGui's default
+// item spacing (8 px), so it spans exactly both columns of the table below it.
+constexpr float k_funnel_auto_button_w_px = 248.0f;
+
 // The key currently bound to `config_key` in `config` -- primary else secondary else
 // "(unbound)" -- or "(unbound)" if `config_key` names no BindingField at all.
 std::string currentKeyLabel(GameConfig const& config, std::string_view config_key) {
@@ -56,7 +60,7 @@ void drawConnectingBox(std::string const& host, std::uint16_t port, int window_w
 }
 
 float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
-                      Loadout const& pending_loadout, int window_width,
+                      std::optional<int> selected_loadout, int window_width,
                       FunnelPanelActions const& actions) {
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) - render::k_loadout_panel_margin_px,
@@ -72,48 +76,69 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
         (funnel.team_count > 0 ? ui::k_team_keys_hint : ui::k_play_key_hint) + " / " +
         ui::k_spectate_key_hint + "):";
     ImGui::TextUnformatted(team_heading.c_str());
-    for (std::uint8_t team = funnel.team_count > 0 ? 1 : 0; team <= funnel.team_count; ++team) {
-        bool const selected = !funnel.watching && funnel.team == team;
-        if (selected) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-        }
-        std::string const label =
-            team == 0 ? std::string("F1: play")
-                      : "F" + std::to_string(team) + ": team " + std::to_string(team);
-        ImGui::PushID(0x100 + team);
-        if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
-            actions.request_team(team);
-        }
-        ImGui::PopID();
-        if (selected) ImGui::PopStyleColor();
-    }
+
+    // Auto spans both columns, above the team/spectate table -- only meaningful with real teams.
     if (funnel.team_count > 0) {
         bool const auto_selected = funnel.auto_pending;
         if (auto_selected) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
         }
-        if (ImGui::Button("Auto (F5)", ImVec2(120.0f, 0.0f)) && actions.request_auto_team) {
+        if (ImGui::Button("Auto (F5)", ImVec2(k_funnel_auto_button_w_px, 0.0f)) &&
+            actions.request_auto_team) {
             actions.request_auto_team();
         }
         if (auto_selected) ImGui::PopStyleColor();
     }
-    bool const spectate_selected = funnel.watching;
-    if (spectate_selected) {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+
+    // Column 1: one team button per row (or the single teamless "F1: play"). Column 2: spectate
+    // in row 1, nothing below.
+    int const team_rows = funnel.team_count > 0 ? funnel.team_count : 1;
+    if (ImGui::BeginTable("funnel_teams", 2)) {
+        for (int row = 0; row < team_rows; ++row) {
+            ImGui::TableNextRow();
+
+            ImGui::TableSetColumnIndex(0);
+            std::uint8_t const team =
+                funnel.team_count > 0 ? static_cast<std::uint8_t>(row + 1) : std::uint8_t{0};
+            bool const team_selected = !funnel.watching && funnel.team == team;
+            if (team_selected) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+            }
+            std::string const label =
+                team == 0 ? std::string("F1: play")
+                          : "F" + std::to_string(team) + ": team " + std::to_string(team);
+            ImGui::PushID(0x100 + team);
+            if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
+                actions.request_team(team);
+            }
+            ImGui::PopID();
+            if (team_selected) ImGui::PopStyleColor();
+
+            ImGui::TableSetColumnIndex(1);
+            if (row == 0) {
+                bool const spectate_selected = funnel.watching;
+                if (spectate_selected) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+                }
+                std::string const spectate_label =
+                    std::string(ui::k_spectate_key_hint) + ": spectate";
+                if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f)) &&
+                    actions.request_spectate) {
+                    actions.request_spectate();
+                }
+                if (spectate_selected) ImGui::PopStyleColor();
+            }
+        }
+        ImGui::EndTable();
     }
-    std::string const spectate_label = std::string(ui::k_spectate_key_hint) + ": spectate";
-    if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_spectate) {
-        actions.request_spectate();
-    }
-    if (spectate_selected) ImGui::PopStyleColor();
+
     ImGui::Separator();
     std::string const loadout_heading = std::string("Loadout (") + ui::k_loadout_keys_hint + ", " +
                                         ui::k_loadout_screen_key_hint + " to edit):";
     ImGui::TextUnformatted(loadout_heading.c_str());
     for (int i = 1; i <= 9; ++i) {
         Loadout const loadout = loadoutFromConfig(config, i);
-        bool const selected = funnel.loadout_confirmed && pending_loadout.suit == loadout.suit &&
-                              pending_loadout.weapons == loadout.weapons;
+        bool const selected = funnel.loadout_confirmed && selected_loadout == i;
         if (selected) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
         }
@@ -123,7 +148,7 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
         ImGui::BeginDisabled(!funnel.team.has_value() ||
                              !ui::suitAllowedForTeam(loadout.suit, funnel.team.value_or(0)));
         if (ImGui::Button(label.c_str(), ImVec2(220.0f, 0.0f)) && actions.choose_loadout) {
-            actions.choose_loadout(loadout);
+            actions.choose_loadout(i, loadout);
         }
         ImGui::EndDisabled();
         ImGui::PopID();
@@ -132,24 +157,6 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
     float const height = ImGui::GetWindowHeight();
     ImGui::End();
     return height;
-}
-
-void drawSpawnConfirmButton(std::optional<Slice> const& selection, bool can_request_spawn,
-                            bool map_edit_mode, int window_width, int window_height,
-                            std::function<void(Slice const&)> const& confirm) {
-    ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) * 0.5f,
-               static_cast<float>(window_height) - render::k_loadout_panel_margin_px),
-        ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::Begin("Respawn", nullptr,
-                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
-    char const* confirm_label = map_edit_mode ? "Set Spawn" : "Spawn Here";
-    ImGui::BeginDisabled(!selection.has_value() || !can_request_spawn);
-    if (ImGui::Button(confirm_label, ImVec2(160.0f, 0.0f)) && selection && confirm) {
-        confirm(*selection);
-    }
-    ImGui::EndDisabled();
-    ImGui::End();
 }
 
 void drawKeyPickerPanel(KeyPickerState const& state, GameConfig const& config, int window_width,

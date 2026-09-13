@@ -242,7 +242,9 @@ class Renderer {
                                                  Slice const& slice, float mouse_x,
                                                  float mouse_y) = 0;
 
-    /// \brief Mouse pixel -> spawn point on the map, clamped to the map half-extents.
+    /// \brief Mouse pixel -> spawn point on the map, clamped to the map half-extents, through the
+    ///   map camera as zoomed/panned by the LAST drawn frame (one-frame lag, same as
+    ///   aimWorldPosition).
     /// \detail nullopt only when the pick can't be resolved at all (never, in practice -- both
     ///   backends fall back to a clamped point).
     [[nodiscard]] virtual std::optional<Vec3d> pickSpawnWorld(float mouse_x, float mouse_y) = 0;
@@ -267,6 +269,17 @@ class Renderer {
 
     /// \brief Drops the presentation-only motion/projectile trail history (on respawn).
     virtual void clearTrails() = 0;
+
+    /// \brief One wheel notch on the map/spawn screen: zooms the map view (render/map_view.hpp's
+    ///   zoomMapView) about the current centre. The shell calls this INSTEAD of onMouseWheel while
+    ///   `AppMode::k_birds_eye_select_spawn`.
+    virtual void onMapWheel(float wheel_y) = 0;
+    /// \brief A right-button drag of (`dx_px`, `dy_px`) on the map/spawn screen pans the map view
+    ///   (panMapView with this backend's fit pixels-per-mm and the map half extents).
+    virtual void onMapDrag(float dx_px, float dy_px) = 0;
+    /// \brief Resets the map view to the whole-map fit (`MapViewState{}`). The shell calls it on
+    ///   every entry into `k_birds_eye_select_spawn`.
+    virtual void resetMapView() = 0;
 
    protected:
     bool m_screenshot_requested = false;

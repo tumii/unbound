@@ -139,6 +139,11 @@ constexpr float k_funnel_dialog_width_px = 320.0f;
 constexpr float k_funnel_dialog_reserved_width_px =
     k_funnel_dialog_width_px + 2.0f * k_loadout_panel_margin_px;
 
+// The team/loadout steps' prompt draws centred just above the viewport's own centre instead of in
+// the dialog column (PLAN-minimap-again): this is the gap between the prompt window's bottom edge
+// and that centre point.
+constexpr float k_join_prompt_centre_gap_px = 24.0f;
+
 // Top-left corner margin shared by the always-visible ping/fps readout
 // (render/hud.cpp) and the chat panel stacked directly under them -- one
 // number so the three never drift out of alignment.

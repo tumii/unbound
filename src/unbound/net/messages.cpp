@@ -844,6 +844,18 @@ std::vector<std::byte> encodeOverview(OverviewFrame const& frame) {
         payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(blast.kind)));
     }
 
+    std::size_t const flag_count = std::min(frame.flags.size(), k_overview_flag_cap);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(flag_count)));
+    for (std::size_t i = 0; i < flag_count; ++i) {
+        OverviewFlag const& flag = frame.flags[i];
+        putU32le(payload, static_cast<std::uint32_t>(flag.x_mm));
+        putU32le(payload, static_cast<std::uint32_t>(flag.y_mm));
+        putU32le(payload, static_cast<std::uint32_t>(flag.stand_x_mm));
+        putU32le(payload, static_cast<std::uint32_t>(flag.stand_y_mm));
+        payload.push_back(static_cast<std::byte>(flag.team_id));
+        payload.push_back(static_cast<std::byte>(flag.at_home ? 1 : 0));
+    }
+
     return withType(MessageType::k_overview, std::move(payload));
 }
 
@@ -911,6 +923,25 @@ OverviewFrame decodeOverview(std::vector<std::byte> const& datagram) {
         }
         blast.kind = static_cast<ProjectileKind>(blast_kind_byte);
         frame.blasts.push_back(blast);
+    }
+
+    std::uint8_t const flag_count = getU8(datagram, &pos);
+    if (flag_count > k_overview_flag_cap) {
+        throw std::runtime_error("net message: overview flag count over cap");
+    }
+    frame.flags.reserve(flag_count);
+    for (std::uint8_t i = 0; i < flag_count; ++i) {
+        OverviewFlag flag;
+        flag.x_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        flag.y_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        flag.stand_x_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        flag.stand_y_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
+        flag.team_id = getU8(datagram, &pos);
+        if (flag.team_id > k_max_teams) throw std::runtime_error("net message: overview bad team");
+        std::uint8_t const at_home_byte = getU8(datagram, &pos);
+        if (at_home_byte > 1) throw std::runtime_error("net message: overview bad at_home");
+        flag.at_home = at_home_byte != 0;
+        frame.flags.push_back(flag);
     }
 
     return frame;

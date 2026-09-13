@@ -54,6 +54,43 @@ TEST(MakeStructureFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     EXPECT_FLOAT_EQ(u.outline_color[3], 12.0f);
 }
 
+TEST(MakeStructureFragUniformsTest, OverviewZeroesGridAlphaButLeavesOutlineAlphaAlone) {
+    StructureStyle style;
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    style.outline_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
+    StructureFragUniforms const u =
+        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    EXPECT_FLOAT_EQ(u.grid_color[0], 5.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[3], 0.0f);
+    EXPECT_FLOAT_EQ(u.outline_color[3], 12.0f);
+}
+
+// Art round 1 BLOCKER B2: a style with no authored outline (alpha 0, every stock map's default)
+// must still show a crease edge on the map-select camera -- the fill darkened by the documented
+// rim-darken factor, alpha 1, not the authored (invisible) outline.
+TEST(MakeStructureFragUniformsTest, OverviewSubstitutesAFillDerivedRimWhenNoOutlineIsAuthored) {
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.80f, 0.60f, 0.40f, 1.0f};
+    style.outline_color = LayerRgba{0.0f, 0.0f, 0.0f, 0.0f};
+    StructureFragUniforms const u =
+        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    EXPECT_NEAR(u.outline_color[0], 0.80f * unbound::k_overview_structure_rim_darken, 1e-6);
+    EXPECT_NEAR(u.outline_color[1], 0.60f * unbound::k_overview_structure_rim_darken, 1e-6);
+    EXPECT_NEAR(u.outline_color[2], 0.40f * unbound::k_overview_structure_rim_darken, 1e-6);
+    EXPECT_FLOAT_EQ(u.outline_color[3], 1.0f);
+}
+
+// The same style, NOT in overview: the authored (zero-alpha) outline is copied verbatim, since
+// the substitution is an overview-camera-only fallback.
+TEST(MakeStructureFragUniformsTest, NonOverviewLeavesAZeroAlphaOutlineAlone) {
+    StructureStyle style;
+    style.fill_color = LayerRgba{0.80f, 0.60f, 0.40f, 1.0f};
+    style.outline_color = LayerRgba{0.0f, 0.0f, 0.0f, 0.0f};
+    StructureFragUniforms const u =
+        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, false, HeightRangeMm{}, style);
+    EXPECT_FLOAT_EQ(u.outline_color[3], 0.0f);
+}
+
 // --- mergeStructureBatches ----------------------------------------------------------------
 
 StructureBatch batch(std::uint32_t first_index, std::uint32_t index_count, LayerRgba fill) {

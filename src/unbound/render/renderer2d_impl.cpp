@@ -55,7 +55,8 @@ class Renderer2d final : public Renderer {
         ImGui_ImplSDL3_InitForSDLRenderer(window, m_renderer);
         ImGui_ImplSDLRenderer3_Init(m_renderer);
         m_camera = makeDefaultCamera(width, height);
-        m_birds_eye = makeBirdsEyeCamera(map, width, height);
+        m_birds_eye_fit = makeBirdsEyeCamera(map, width, height);
+        m_birds_eye = m_birds_eye_fit;
         m_min_ppm = minPixelsPerMm(map, Slice{}, width);
         // Zones are static map data: tessellated once, here (the same build the
         // 3D path drapes over the ground).
@@ -64,6 +65,8 @@ class Renderer2d final : public Renderer {
         // same grid the HUD minimap and the browser watch view draw.
         m_overview_terrain =
             buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells);
+        // The map's once-per-map visible structure footprints -- built once, like the terrain.
+        m_overview_structures = buildOverviewStructures(map);
     }
 
     ~Renderer2d() override {
@@ -102,6 +105,15 @@ class Renderer2d final : public Renderer {
         applyZoom(&m_camera, wheel_y, m_min_ppm);
     }
 
+    void onMapWheel(float wheel_y) override { render::zoomMapView(&m_map_view, wheel_y); }
+
+    void onMapDrag(float dx_px, float dy_px) override {
+        render::panMapView(&m_map_view, dx_px, dy_px, m_birds_eye_fit.pixels_per_mm,
+                           m_map->width_m * 500.0, m_map->depth_m * 500.0);
+    }
+
+    void resetMapView() override { m_map_view = render::MapViewState{}; }
+
     void onSliceChanged(Slice const& slice) override {
         m_min_ppm = minPixelsPerMm(*m_map, slice, m_width);
         m_camera.pixels_per_mm = std::min(m_camera.pixels_per_mm, k_max_pixels_per_mm);
@@ -116,6 +128,10 @@ class Renderer2d final : public Renderer {
     }
 
     void drawFrame(FrameScene const& s, HudState const& hud) override {
+        // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
+        // drawSpawnMarkers and drawBirdsEyeView below (and the NEXT call to pickSpawnWorld) agree
+        // on the exact same camera (render/renderer_api.hpp's one-frame-lag contract).
+        m_birds_eye = applyMapView(m_birds_eye_fit, m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
         // Identity color from the roster, pulled toward the team hue when the
@@ -224,7 +240,7 @@ class Renderer2d final : public Renderer {
             drawBirdsEyeView(m_renderer, m_birds_eye, m_overview_terrain, *m_map, live_pick,
                              s.mouse_x, s.mouse_y,
                              s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team,
-                             hud.overview);
+                             hud.overview, &m_overview_structures);
         }
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
@@ -327,18 +343,21 @@ class Renderer2d final : public Renderer {
     }
 
     void drawSpawnMarkers(FrameScene const& s) {
-        // Birds-eye is top-down: world (x, y) maps straight to screen.
+        // Birds-eye is north-up: world (x, y) maps to screen through overviewToScreen (world +y
+        // is screen UP), the same mapping drawBirdsEyeView uses for every other overlay.
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+        render::OverviewView const view =
+            birdsEyeOverviewView(m_birds_eye, m_map->width_m * 1000.0, m_map->depth_m * 1000.0);
         for (SpawnMarker const& m : s.spawn_markers) {
-            float const cx = static_cast<float>(m_birds_eye.origin_screen_x +
-                                                m.origin.x * m_birds_eye.pixels_per_mm);
-            float const cy = static_cast<float>(m_birds_eye.origin_screen_y +
-                                                m.origin.y * m_birds_eye.pixels_per_mm);
+            render::OverviewScreenPoint const c =
+                render::overviewToScreen(view, m.origin.x, m.origin.y);
+            float const cx = c.x;
+            float const cy = c.y;
             render::drawSpawnMarkerScreen(
                 cx, cy,
                 static_cast<float>(render::k_map_marker_radius_mm * m_birds_eye.pixels_per_mm),
                 toColorU8(m.fill), toColorU8(m.ring), m.name.c_str(),
-                static_cast<float>(m.direction.x), static_cast<float>(m.direction.y));
+                static_cast<float>(m.direction.x), -static_cast<float>(m.direction.y));
             // Exclusion ring: a thin unfilled circle of the reservation's world radius, so a
             // same-side reservation nearby is never a surprise.
             if (m.exclusion_radius_mm > 0.0) {
@@ -359,10 +378,13 @@ class Renderer2d final : public Renderer {
     int m_width = 0;
     int m_height = 0;
     Camera m_camera;
-    BirdsEyeCamera m_birds_eye;
+    BirdsEyeCamera m_birds_eye_fit;  // the whole-map fit, built once at construction
+    BirdsEyeCamera m_birds_eye;  // applyMapView(m_birds_eye_fit, m_map_view), refreshed per frame
+    render::MapViewState m_map_view;
     double m_min_ppm = 0.0;
     std::vector<render3d::SpawnZoneFill> m_spawn_zone_fills;
     OverviewTerrain m_overview_terrain;
+    OverviewStructures m_overview_structures;
 
     std::deque<TrailEntry> m_trail;
     std::int64_t m_last_trail_tick_ns = -1;
