@@ -429,7 +429,9 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
             Vec3<Speed> const target_velocity{target.velocity};
             target.velocity = toExactSpeedVec(target_velocity + swing_dir * spec.knockback);
             if (damage_out != nullptr && removed > 0) {
-                damage_out->push_back(DamageEvent{attacker_id, target.agent_id, removed});
+                damage_out->push_back(DamageEvent{attacker_id, target.agent_id, removed,
+                                                  target.position,
+                                                  toExactSpeedVec(swing_dir * spec.knockback)});
             }
         }
     }

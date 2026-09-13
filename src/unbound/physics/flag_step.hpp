@@ -58,4 +58,27 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& input,
                 WorldStepEvents* events_out);
 
+/// \brief Physics reaction to a shot flag (developer finding 2026-09-13, "it can be shot and thus
+///   moved if, and only if, it is not in someone's hand and obviously not when it is on the flag
+///   stand"): for every `k_flying`/`k_dropped` flag of `next->flags` (a `k_home`/`k_carried` flag
+///   is never touched), the first element of `damage_events` whose `position` lands within
+///   `flagTouches` of the flag gives it `event.velocity * k_flag_hit_velocity_scale` and sets
+///   `k_flying`; failing that, the first element of `explosion_events` whose `position` lands
+///   within `flagTouches` instead gives it straight up `k_flag_hit_up_mm_s`, scaled by
+///   `max(0, 1 - distance(flag, explosion) / yieldPropertiesForProjectile(explosion.kind)
+///   .explosion_radius_mm)` (a zero-radius kind's explosion never moves a flag), and sets
+///   `k_flying`. Either way `return_remaining_ns` is left exactly as `advanceFlags` set it earlier
+///   this same tick (never reset, never re-seeded) -- the timer keeps counting down through the
+///   hit. At most one impact moves a given flag this tick (the first match in each vector's own
+///   order; a `DamageEvent` match takes priority over an explosion match).
+/// \detail `damage_events`/`explosion_events` are the SAME `DamageEvent`/`ExplosionEvent` records
+///   `stepWorld` collects internally this tick regardless of whether its own caller asked for
+///   `WorldStepEvents` back (events are otherwise a side channel that never feeds back into
+///   `WorldState` -- this is the one exception, so the caller-visible `events_out` argument being
+///   null must never change what this function does; `stepWorld` always builds these two vectors
+///   before calling it). Pure over its inputs; a map with no flags leaves `next->flags` empty and
+///   this a no-op.
+void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
+                   std::vector<ExplosionEvent> const& explosion_events);
+
 }  // namespace unbound

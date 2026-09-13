@@ -126,7 +126,8 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         std::int32_t const removed = applyDamage(
             agent, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
         if (damage_out != nullptr && removed > 0) {
-            damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed});
+            damage_out->push_back(DamageEvent{source_owner, agent.agent_id, removed, agent.position,
+                                              Vec3<ExactSpeed>{}});
         }
     }
 
