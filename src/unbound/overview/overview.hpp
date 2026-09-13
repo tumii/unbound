@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -25,6 +26,7 @@ namespace unbound {
 inline constexpr std::size_t k_overview_agent_cap = 64;
 inline constexpr std::size_t k_overview_shot_cap = 128;
 inline constexpr std::size_t k_overview_blast_cap = 32;
+inline constexpr std::size_t k_overview_flag_cap = 8;
 /// \brief Horizontal speed below which an agent's overview heading is reported as (0, 0).
 inline constexpr double k_overview_heading_min_speed_mm_s = 100.0;
 
@@ -64,6 +66,18 @@ struct OverviewBlast {
     friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
 };
 
+/// \brief One flag: where it is now and where its stand is.
+struct OverviewFlag {
+    std::int32_t x_mm = 0;
+    std::int32_t y_mm = 0;
+    std::int32_t stand_x_mm = 0;
+    std::int32_t stand_y_mm = 0;
+    std::uint8_t team_id = 0;
+    /// True iff the flag's phase is FlagPhase::k_home (position == stand).
+    bool at_home = true;
+    friend bool operator==(OverviewFlag const&, OverviewFlag const&) = default;
+};
+
 /// \brief The renderer-free top-down read of a world at one instant: what a minimap, a spawn map
 ///   or a browser watch view draws. Positions are the map's own frame (centre (0, 0), +x right,
 ///   +y down on every overview drawer -- the bird's-eye convention).
@@ -74,6 +88,7 @@ struct OverviewFrame {
     std::vector<OverviewAgent> agents;
     std::vector<OverviewShot> shots;
     std::vector<OverviewBlast> blasts;
+    std::vector<OverviewFlag> flags;
     friend bool operator==(OverviewFrame const&, OverviewFrame const&) = default;
 };
 
@@ -83,6 +98,7 @@ struct OverviewSource {
     std::span<PlayerState const> agents;
     std::span<ProjectileState const> projectiles;
     std::span<Explosion const> explosions;
+    std::span<FlagState const> flags;
     TickPoint now = tickFromNanos(0);
     /// The agent whose row gets `is_viewer` (the ego, or a spectator's follow target); nullopt =
     /// nobody (the browser view).
@@ -98,10 +114,12 @@ struct OverviewSource {
 ///   projectile in order (position, kind). One `OverviewBlast` per explosion in order (position,
 ///   `radius_mm` rounded, `age_ns = toNanos(now - spawn_timestamp)`, which may be negative for an
 ///   explosion stamped after `now` -- kept as is, the drawer treats it as age 0; `kind` copied
-///   from that explosion's own `source_projectile_kind`). Each vector is
-///   truncated to its cap (`k_overview_*_cap`) keeping the FIRST entries. Dead or spectating
-///   players have no PlayerState in any agents vector, so they never appear -- the caller does not
-///   filter.
+///   from that explosion's own `source_projectile_kind`). One `OverviewFlag` per `source.flags`
+///   entry in order: `x_mm`/`y_mm` from `position` x/y rounded to whole mm, `stand_x_mm`/
+///   `stand_y_mm` from `stand` x/y likewise, `team_id` copied, `at_home = (phase ==
+///   FlagPhase::k_home)`. Each vector is truncated to its cap (`k_overview_*_cap`) keeping the
+///   FIRST entries. Dead or spectating players have no PlayerState in any agents vector, so they
+///   never appear -- the caller does not filter.
 [[nodiscard]] OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& map);
 
 /// \brief Convenience over a whole authoritative world: `agents`/`projectiles`/`explosions` from

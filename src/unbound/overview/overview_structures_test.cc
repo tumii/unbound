@@ -1,0 +1,89 @@
+#include "src/unbound/overview/overview_structures.hpp"
+
+#include <gtest/gtest.h>
+
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// buildOverviewStructures's own contract (PLAN-minimap-again): visibility from above by
+// comparing the footprint's top to the ground sample at the structure's centre, the documented
+// fill/rim rule, and map order.
+namespace unbound {
+namespace {
+
+StructurePrimitive boxAt(double cx, double cy, double cz, double half_z) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = cx;
+    s.center_y_mm = cy;
+    s.center_z_mm = cz;
+    s.half_x_mm = 500.0;
+    s.half_y_mm = 500.0;
+    s.half_z_mm = half_z;
+    return s;
+}
+
+TEST(BuildOverviewStructuresTest, EmptyMapYieldsEmptyVector) {
+    GameMap const map = flatFloor();
+    EXPECT_TRUE(buildOverviewStructures(map).empty());
+}
+
+TEST(BuildOverviewStructuresTest, BoxAboveGroundIsListed) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxAt(0.0, 0.0, 1000.0, 500.0));  // top = 1500, ground = 0
+    OverviewStructures const structures = buildOverviewStructures(map);
+    ASSERT_EQ(structures.size(), 1u);
+}
+
+TEST(BuildOverviewStructuresTest, BuriedBoxIsAbsent) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxAt(0.0, 0.0, -1000.0, 0.0));  // top = -1000, below ground (0)
+    EXPECT_TRUE(buildOverviewStructures(map).empty());
+}
+
+TEST(BuildOverviewStructuresTest, TopExactlyAtGroundIsListedBoundary) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxAt(0.0, 0.0, -500.0, 500.0));  // top = 0 == ground
+    EXPECT_EQ(buildOverviewStructures(map).size(), 1u);
+}
+
+TEST(BuildOverviewStructuresTest, RimUsesOutlineWhenSet) {
+    GameMap map = flatFloor();
+    StructurePrimitive s = boxAt(0.0, 0.0, 1000.0, 500.0);
+    s.style.fill_color = {0.2f, 0.3f, 0.4f, 1.0f};
+    s.style.outline_color = {1.0f, 1.0f, 1.0f, 1.0f};
+    map.structures.push_back(s);
+
+    OverviewStructures const structures = buildOverviewStructures(map);
+    ASSERT_EQ(structures.size(), 1u);
+    EXPECT_EQ(structures[0].fill, s.style.fill_color);
+    EXPECT_EQ(structures[0].rim, s.style.outline_color);
+}
+
+TEST(BuildOverviewStructuresTest, RimDarkensFillWhenNoOutline) {
+    GameMap map = flatFloor();
+    StructurePrimitive s = boxAt(0.0, 0.0, 1000.0, 500.0);
+    s.style.fill_color = {0.2f, 0.4f, 0.6f, 1.0f};
+    s.style.outline_color = {0.0f, 0.0f, 0.0f, 0.0f};
+    map.structures.push_back(s);
+
+    OverviewStructures const structures = buildOverviewStructures(map);
+    ASSERT_EQ(structures.size(), 1u);
+    EXPECT_NEAR(structures[0].rim.r, 0.2f * 0.6f, 1e-6);
+    EXPECT_NEAR(structures[0].rim.g, 0.4f * 0.6f, 1e-6);
+    EXPECT_NEAR(structures[0].rim.b, 0.6f * 0.6f, 1e-6);
+    EXPECT_NEAR(structures[0].rim.a, 1.0f, 1e-6);
+}
+
+TEST(BuildOverviewStructuresTest, OrderMatchesMapOrder) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxAt(0.0, 0.0, 1000.0, 500.0));
+    map.structures.push_back(boxAt(2000.0, 0.0, 1000.0, 500.0));
+    OverviewStructures const structures = buildOverviewStructures(map);
+    ASSERT_EQ(structures.size(), 2u);
+    EXPECT_NEAR(structures[0].corners[0].x_mm, 500.0, 1e-6);
+    EXPECT_NEAR(structures[1].corners[0].x_mm, 2500.0, 1e-6);
+}
+
+}  // namespace
+}  // namespace unbound
