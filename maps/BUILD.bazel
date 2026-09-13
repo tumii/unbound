@@ -160,6 +160,17 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# The slice-wars valley (PLAN-slice-wars.md): five slice zones north to south, each with a linked
+# spawn zone per team, a hill (flag stand on its plateau) at either end. See
+# maps/slice_valley_source/gen_slice_valley.py.
+genrule(
+    name = "slice_valley_fpsmap_gen",
+    srcs = glob(["slice_valley_source/**"]),
+    outs = ["slice_valley.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location slice_valley_source/slice_valley.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # Exposed so tests can drive the simulation against the real geometry the game
 # ships, not a hand-built stand-in.
 filegroup(
@@ -189,6 +200,12 @@ filegroup(
 filegroup(
     name = "tutorial_fpsmap",
     srcs = [":tutorial.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "slice_valley_fpsmap",
+    srcs = [":slice_valley.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -275,6 +292,7 @@ filegroup(
         ":raindance_ta.fpsmap",
         ":riverdance_t2.fpsmap",
         ":rolling_hills_1600x1600.fpsmap",
+        ":slice_valley.fpsmap",
         ":testbed.fpsmap",
         ":tutorial.fpsmap",
     ],
