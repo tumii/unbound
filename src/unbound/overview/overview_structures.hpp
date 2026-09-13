@@ -13,6 +13,11 @@
 
 namespace unbound {
 
+/// \brief How much darker than its own fill a structure's rim reads when the map gave it no
+///   `outline_color` of its own -- shared by `buildOverviewStructures` (below) and
+///   render/minimap_layout.hpp's overview drawers, so both leaves agree on one number.
+inline constexpr float k_overview_structure_rim_darken = 0.6f;
+
 /// \brief One structure as the flat overviews draw it: its footprint quad and colours.
 struct OverviewStructure {
     std::array<FootprintPoint, 4> corners;
@@ -28,9 +33,9 @@ using OverviewStructures = std::vector<OverviewStructure>;
 /// \brief The map's structures that are visible from above, in map order. Built once per map.
 /// \detail A structure is included iff `structureFootprint(s).top_z_mm >= sampleGround(map,
 ///   s.center_x_mm, s.center_y_mm).height_mm`. `fill = s.style.fill_color`; `rim =
-///   s.style.outline_color` when its `a > 0`, else `{fill.r * 0.6, fill.g * 0.6, fill.b * 0.6, 1}`
-///   (render/minimap_layout.hpp's k_overview_structure_rim_darken is this 0.6). A map without
-///   structures yields an empty vector. Pure; cost is one ground sample per structure.
+///   s.style.outline_color` when its `a > 0`, else `{fill.r, fill.g, fill.b} *
+///   k_overview_structure_rim_darken` with alpha 1. A map without structures yields an empty
+///   vector. Pure; cost is one ground sample per structure.
 /// \pre map.width_m > 0 && map.depth_m > 0 and at least one layer (sampleGround's own
 /// precondition).
 [[nodiscard]] OverviewStructures buildOverviewStructures(GameMap const& map);

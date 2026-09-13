@@ -6,8 +6,6 @@ namespace unbound {
 
 namespace {
 
-constexpr float k_overview_structure_rim_darken = 0.6f;
-
 LayerRgba rimFor(LayerRgba const& fill, LayerRgba const& outline) {
     if (outline.a > 0.0f) return outline;
     return {fill.r * k_overview_structure_rim_darken, fill.g * k_overview_structure_rim_darken,

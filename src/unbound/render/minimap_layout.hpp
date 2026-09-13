@@ -32,7 +32,6 @@ inline constexpr float k_overview_heavy_bar_offset = 0.28f;
 inline constexpr float k_overview_flag_height_px = 12.0f;
 inline constexpr float k_overview_flag_rim_px = 1.0f;
 inline constexpr float k_overview_structure_outline_px = 1.0f;
-inline constexpr float k_overview_structure_rim_darken = 0.6f;
 
 /// \brief The world -> element-pixel mapping of one minimap draw: the element rect, the scale and
 ///   the world point shown at the rect's centre.

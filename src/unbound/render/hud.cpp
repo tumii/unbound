@@ -895,6 +895,18 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
         drawMinimapTerrain(draw_list, view, *hud_state.overview_terrain);
     }
 
+    if (e.terrain && hud_state.overview_structures != nullptr) {
+        for (OverviewStructure const& structure : *hud_state.overview_structures) {
+            std::array<ImVec2, 4> corners{};
+            for (std::size_t i = 0; i < corners.size(); ++i) {
+                render::OverviewScreenPoint const p = render::overviewToScreen(
+                    view, structure.corners[i].x_mm, structure.corners[i].y_mm);
+                corners[i] = ImVec2(p.x, p.y);
+            }
+            drawOverviewStructureSymbol(draw_list, corners, structure.fill, structure.rim, scale);
+        }
+    }
+
     render::OverviewScreenPoint const map_min =
         render::overviewToScreen(view, -frame.map_width_mm / 2.0, -frame.map_depth_mm / 2.0);
     render::OverviewScreenPoint const map_max =
@@ -922,6 +934,23 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
             drawOverviewShotSymbol(draw_list, ImVec2(p.x, p.y),
                                    render::k_overview_shot_radius_px * scale, shot.kind);
         }
+    }
+
+    // Every stand's contour first, then every flag's filled pennant -- at home the two coincide
+    // and the filled pennant covers the contour.
+    for (OverviewFlag const& flag : frame.flags) {
+        render::OverviewScreenPoint const base =
+            render::overviewToScreen(view, flag.stand_x_mm, flag.stand_y_mm);
+        drawOverviewFlagSymbol(draw_list, ImVec2(base.x, base.y),
+                               render::k_overview_flag_height_px * scale, scale, flag.team_id,
+                               /*filled=*/false);
+    }
+    for (OverviewFlag const& flag : frame.flags) {
+        render::OverviewScreenPoint const base =
+            render::overviewToScreen(view, flag.x_mm, flag.y_mm);
+        drawOverviewFlagSymbol(draw_list, ImVec2(base.x, base.y),
+                               render::k_overview_flag_height_px * scale, scale, flag.team_id,
+                               /*filled=*/true);
     }
 
     for (OverviewAgent const& agent : frame.agents) {

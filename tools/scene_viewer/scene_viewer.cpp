@@ -479,6 +479,9 @@ int main(int argc, char** argv) {
         carried_flag.phase = unbound::FlagPhase::k_carried;
         carried_flag.holder = world.agents[0].agent_id;
         carried_flag.position = world.agents[0].position;
+        // Shares the team's one home stand -- a carried flag has no stand of its own, and leaving
+        // this at its default (world origin) would draw a spurious third stand there.
+        carried_flag.stand = stand_point;
         scene_flags.push_back(carried_flag);
     }
     // buildOverviewFrame's WorldState overload (below, for the minimap/map-select overview) reads
