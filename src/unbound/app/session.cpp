@@ -432,6 +432,7 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     view.round_index = state.round_index;
     view.team_count = state.team_count;
     view.queue = state.queue;
+    view.zone_owners = state.zone_owners;
     view.events.assign(events.begin(), events.end());
     view.local_agent_id = local_agent_id;
     view.local_team = local_team;
@@ -449,6 +450,7 @@ MatchStateData matchStateFromServer(GameServer const& server) {
     data.round_index = server.roundIndex();
     data.team_count = server.modeRules().team_count;
     data.queue.assign(server.queue().begin(), server.queue().end());
+    data.zone_owners = server.zoneOwners();
     return data;
 }
 
