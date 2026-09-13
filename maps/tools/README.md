@@ -440,6 +440,19 @@ and their `LICENSE.txt` and replaced them with `maps/tools/gen_sky.py`'s
 small procedural skies -- see that script's docstring. Dangerous Crossing
 and rolling_hills keep their Poly Haven photos as fetched above.
 
+### slice_valley (PLAN-slice-wars)
+
+`maps/slice_valley_source/gen_slice_valley.py` is the source of the `slice_wars` mode's own map,
+not a `ter_to_source.py` conversion: five `zones` in map order, `zones[0]` at team 1's north end
+and `zones[4]` at team 2's south end, each with a linked `spawn_zones` entry (`"zone": i`) for
+team 1 and one for team 2, a hill at either end whose flat plateau carries that team's
+`flag_stand` objective. This is `server/slice_wars.hpp`'s `sliceWarsLayoutError` map contract,
+checked in order: (1) `zones.size()` is odd and >= 3; (2) exactly one `flag_stand` objective with
+team 1 and one with team 2; (3) team 1's stand lies inside `zones[0]` and team 2's inside
+`zones[n-1]`; (4) every zone has a spawn zone linked to it (`SpawnZone::zone_index`) for team 1 and
+one for team 2. Any map meant to host `slice_wars` must satisfy all four; `./play --host`/`--serve`
+refuses to start such a server otherwise.
+
 ## map_pack.py
 
 Packs, unpacks and checks the portable map bundle format (`PLAN-map-editor-web.md`):

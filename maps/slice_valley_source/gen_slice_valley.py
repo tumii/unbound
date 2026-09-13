@@ -6,8 +6,10 @@ the map PLAN-slice-wars.md's `slice_wars` mode is built for.
 
 North (+y) is team 1's end, south (-y) team 2's. The valley floor rises
 quadratically from the centre line to both rims (x = +-60m); a hill sits at
-each end (NW for team 1, SE for team 2), its flat plateau carrying the flag
-stand, blending back into the valley floor by its own rim.
+each end (NW for team 1, SE for team 2). The hill's top is a LEVEL plateau at
+an absolute height (not floor + height -- that tilted the plateau with the
+rising valley floor underneath it, art-critic round 1 finding), carrying the
+flag stand, blending back into the valley floor by its own outer radius.
 
 Run from anywhere: python3 maps/slice_valley_source/gen_slice_valley.py
 """
@@ -26,9 +28,17 @@ CY = (H - 1) / 2.0
 VALLEY_RIM_HEIGHT_MM = 20000.0
 HALF_WIDTH_MM = (W - 1) * CELL_MM / 2.0  # 60000
 
-HILL_HEIGHT_MM = 12000.0
-HILL_PLATEAU_RADIUS_MM = 8000.0
-HILL_RADIUS_MM = 22000.0
+# The hill's plateau is an ABSOLUTE clamp, never floor(x) + a height (developer
+# 2026-09-13 fix round 1: that summed form let the rising valley floor tilt the
+# "flat" top into a 21 degree ramp near the rim). Flat over FLAT_RADIUS_MM
+# around the stand (comfortably past the stand's own 1.5m disc and the
+# protector's 3m offset), blending via the same smoothstep down to the
+# underlying floor by OUTER_RADIUS_MM -- surfaceMm's `max(floor, hill)` is
+# what keeps the plateau clear of the 20m rim and leaves no crease at the
+# blend's outer edge (there the hill term equals floor(x) exactly).
+PLATEAU_ABS_HEIGHT_MM = 26000.0
+FLAT_RADIUS_MM = 8000.0
+OUTER_RADIUS_MM = 30000.0
 NW_HILL_CENTER_MM = (-35000.0, 125000.0)
 SE_HILL_CENTER_MM = (35000.0, -125000.0)
 
@@ -36,6 +46,10 @@ ZONE_COUNT = 5
 ZONE_DEPTH_MM = 60000.0
 SPAWN_RADIUS_MM = 8000.0
 SPAWN_X_MM = 40000.0
+
+# server/slice_wars.hpp's k_slice_wars_turret_offset_mm, duplicated here (not read from C++) only
+# to print a sanity check of the ground under the turret point at generation time.
+TURRET_OFFSET_MM = 3000.0
 
 
 def world_x_mm(ix):
@@ -54,20 +68,74 @@ def floor_mm(x_mm):
     return VALLEY_RIM_HEIGHT_MM * (abs(x_mm) / HALF_WIDTH_MM) ** 2
 
 
-def hill_add_mm(x_mm, y_mm, center_mm):
+def hill_surface_mm(x_mm, y_mm, center_mm):
+    # The hill's own candidate surface at (x_mm, y_mm): PLATEAU_ABS_HEIGHT_MM (absolute, flat)
+    # inside FLAT_RADIUS_MM, smoothstepped down to floor_mm(x_mm) (the point's own underlying
+    # floor, not the centre's) by OUTER_RADIUS_MM, and floor_mm(x_mm) itself beyond that -- so at
+    # r == OUTER_RADIUS_MM this already equals floor_mm(x_mm) exactly, no crease.
     r_mm = math.hypot(x_mm - center_mm[0], y_mm - center_mm[1])
-    if r_mm <= HILL_PLATEAU_RADIUS_MM:
-        return HILL_HEIGHT_MM
-    if r_mm >= HILL_RADIUS_MM:
-        return 0.0
-    t = (r_mm - HILL_PLATEAU_RADIUS_MM) / (HILL_RADIUS_MM - HILL_PLATEAU_RADIUS_MM)
+    base_here = floor_mm(x_mm)
+    if r_mm >= OUTER_RADIUS_MM:
+        return base_here
+    if r_mm <= FLAT_RADIUS_MM:
+        return PLATEAU_ABS_HEIGHT_MM
+    t = (r_mm - FLAT_RADIUS_MM) / (OUTER_RADIUS_MM - FLAT_RADIUS_MM)
     smoothed = t * t * (3.0 - 2.0 * t)
-    return HILL_HEIGHT_MM * (1.0 - smoothed)
+    return PLATEAU_ABS_HEIGHT_MM * (1.0 - smoothed) + base_here * smoothed
+
+
+def surface_mm(x_mm, y_mm):
+    return max(
+        floor_mm(x_mm),
+        hill_surface_mm(x_mm, y_mm, NW_HILL_CENTER_MM),
+        hill_surface_mm(x_mm, y_mm, SE_HILL_CENTER_MM),
+    )
 
 
 def height_mm(x_mm, y_mm):
-    hill = max(hill_add_mm(x_mm, y_mm, NW_HILL_CENTER_MM), hill_add_mm(x_mm, y_mm, SE_HILL_CENTER_MM))
-    return int(round(floor_mm(x_mm) + hill))
+    return int(round(surface_mm(x_mm, y_mm)))
+
+
+def max_floor_within_radius_mm(center_mm, radius_mm, samples=720):
+    # The highest point of the BASE floor (never the hill) reachable within `radius_mm` of
+    # `center_mm`, clipped to the map extent -- floor_mm is monotonic in |x|, so this max is
+    # always attained on the sampled boundary circle (clipped), never in its interior.
+    cx, cy = center_mm
+    best = floor_mm(max(-HALF_WIDTH_MM, min(HALF_WIDTH_MM, cx)))
+    for i in range(samples):
+        theta = 2.0 * math.pi * i / samples
+        x = max(-HALF_WIDTH_MM, min(HALF_WIDTH_MM, cx + radius_mm * math.cos(theta)))
+        best = max(best, floor_mm(x))
+    return best
+
+
+def turret_point_mm(stand_mm, attacker_anchor_mm):
+    dx = attacker_anchor_mm[0] - stand_mm[0]
+    dy = attacker_anchor_mm[1] - stand_mm[1]
+    length = math.hypot(dx, dy)
+    ux, uy = (dx / length, dy / length) if length > 0.0 else (0.0, 0.0)
+    return (stand_mm[0] + TURRET_OFFSET_MM * ux, stand_mm[1] + TURRET_OFFSET_MM * uy)
+
+
+def report_hill(name, stand_mm, attacker_anchor_mm):
+    turret_mm = turret_point_mm(stand_mm, attacker_anchor_mm)
+    stand_z = surface_mm(*stand_mm)
+    turret_z = surface_mm(*turret_mm)
+    rim_max = max_floor_within_radius_mm(stand_mm, OUTER_RADIUS_MM)
+    print(
+        f"{name}: stand ground {stand_z / 1000.0:.2f} m, turret point ground "
+        f"{turret_z / 1000.0:.2f} m, rim max within {OUTER_RADIUS_MM / 1000.0:.0f} m "
+        f"{rim_max / 1000.0:.2f} m"
+    )
+    assert abs(stand_z - PLATEAU_ABS_HEIGHT_MM) < 1.0, (
+        f"{name}: stand ground {stand_z} mm is not the flat plateau {PLATEAU_ABS_HEIGHT_MM} mm"
+    )
+    assert abs(turret_z - PLATEAU_ABS_HEIGHT_MM) < 1.0, (
+        f"{name}: turret ground {turret_z} mm is not the flat plateau {PLATEAU_ABS_HEIGHT_MM} mm"
+    )
+    assert PLATEAU_ABS_HEIGHT_MM > rim_max, (
+        f"{name}: plateau {PLATEAU_ABS_HEIGHT_MM} mm does not clear the rim max {rim_max} mm"
+    )
 
 
 def write_png16(path, samples):
@@ -130,6 +198,17 @@ def spawn_zones_for(i):
 
 def main():
     out_dir = os.path.dirname(os.path.abspath(__file__))
+
+    # Flatness sanity check, asserted (not just printed) before anything is written: the stand and
+    # the turret point (server/slice_wars.hpp's sliceWarsProtector offset, toward the attacking
+    # team's front-slice spawn anchor) both read back the plateau's own absolute height, and that
+    # height clears the rim within OUTER_RADIUS_MM.
+    report_hill(
+        "team 1 (NW)", NW_HILL_CENTER_MM, (SPAWN_X_MM, zone_center_y_mm(0))
+    )
+    report_hill(
+        "team 2 (SE)", SE_HILL_CENTER_MM, (-SPAWN_X_MM, zone_center_y_mm(ZONE_COUNT - 1))
+    )
 
     heights = [[height_mm(world_x_mm(ix), world_y_mm(iy)) for ix in range(W)] for iy in range(H)]
     write_png16(os.path.join(out_dir, "slice_valley_layer0.png"), heights)
