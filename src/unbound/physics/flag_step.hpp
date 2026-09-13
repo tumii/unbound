@@ -63,14 +63,18 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
 ///   stand"): for every `k_flying`/`k_dropped` flag of `next->flags` (a `k_home`/`k_carried` flag
 ///   is never touched), the first element of `damage_events` whose `position` lands within
 ///   `flagTouches` of the flag gives it `event.velocity * k_flag_hit_velocity_scale` and sets
-///   `k_flying`; failing that, the first element of `explosion_events` whose `position` lands
-///   within `flagTouches` instead gives it straight up `k_flag_hit_up_mm_s`, scaled by
-///   `max(0, 1 - distance(flag, explosion) / yieldPropertiesForProjectile(explosion.kind)
-///   .explosion_radius_mm)` (a zero-radius kind's explosion never moves a flag), and sets
-///   `k_flying`. Either way `return_remaining_ns` is left exactly as `advanceFlags` set it earlier
-///   this same tick (never reset, never re-seeded) -- the timer keeps counting down through the
-///   hit. At most one impact moves a given flag this tick (the first match in each vector's own
-///   order; a `DamageEvent` match takes priority over an explosion match).
+///   `k_flying`; failing that, the first element of `explosion_events` whose blast reaches the
+///   flag's own pole base -- `distance(flag, explosion) <=
+///   yieldPropertiesForProjectile(explosion.kind).explosion_radius_mm`, the SAME reach an agent's
+///   own splash damage/impulse uses, deliberately wider than `flagTouches` (a grenade going off
+///   4 m from a dropped flag still kicks it, unlike a direct hit, which must actually land on the
+///   flag) -- instead gives it straight up `k_flag_hit_up_mm_s`, scaled by `max(0, 1 -
+///   distance(flag, explosion) / explosion_radius_mm)` (a zero-radius kind's explosion never moves
+///   a flag), and sets `k_flying`. Either way `return_remaining_ns` is left exactly as
+///   `advanceFlags` set it earlier this same tick (never reset, never re-seeded) -- the timer
+///   keeps counting down through the hit. At most one impact moves a given flag this tick (the
+///   first match in each vector's own order; a `DamageEvent` match takes priority over an
+///   explosion match).
 /// \detail `damage_events`/`explosion_events` are the SAME `DamageEvent`/`ExplosionEvent` records
 ///   `stepWorld` collects internally this tick regardless of whether its own caller asked for
 ///   `WorldStepEvents` back (events are otherwise a side channel that never feeds back into

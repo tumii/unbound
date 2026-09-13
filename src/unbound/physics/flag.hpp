@@ -81,10 +81,14 @@ inline constexpr NanosecondI64 k_flag_return_default_ns = 30'000'000'000 * ns;
 ///   since the flag (a light prop) should visibly scoot rather than match a chaingun round's own
 ///   muzzle speed exactly.
 inline constexpr double k_flag_hit_velocity_scale = 0.5;
-/// \brief The upward kick an explosion within the flag's own `flagTouches` cylinder adds on top,
-///   falloff-scaled by `distance / yieldPropertiesForProjectile(kind).explosion_radius_mm` (1 at
-///   the blast centre, 0 at the radius) -- see `applyFlagHits`. Direct (non-exploding) hits do not
-///   receive this: only their own `k_flag_hit_velocity_scale`-scaled velocity.
+/// \brief The upward kick an explosion whose own `yieldPropertiesForProjectile(kind)
+///   .explosion_radius_mm` reaches the flag's pole base adds, falloff-scaled by `distance /
+///   explosion_radius_mm` (1 at the blast centre, 0 at the radius) -- see `applyFlagHits`. This
+///   reach is the SAME one an agent's own splash damage/impulse uses (`applyExplosionForce`), and
+///   deliberately wider than `flagTouches` (a grenade 4 m from a dropped flag still moves it).
+///   Direct (non-exploding) hits do not receive this: only their own
+///   `k_flag_hit_velocity_scale`-scaled velocity, gated by `flagTouches` (a direct hit must
+///   actually land on the flag).
 inline constexpr Speed k_flag_hit_up_mm_s = 2000.0 * mm / s;
 
 /// \brief How far above the pole base the ground probe starts -- engineering choice, sees 1.5 m
