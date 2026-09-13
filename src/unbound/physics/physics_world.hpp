@@ -58,7 +58,11 @@ namespace unbound {
 ///   jetting/skiing false, `grounded`/`structure_supported`/`wall_supported`/`attach_normal` held
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
-///   floored at 0. The tick that brings it to 0 is still a held tick; the next one is live.
+///   floored at 0. The tick that brings it to 0 is still a held tick; the next one is live. With
+///   `prev.arm_item == k_grapple` and `prev.grapple_target != k_none`, a tick with
+///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
+///   `grapple_remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
+///   `k_grapple_fire_cooldown_ns`; `grenades_ready` is untouched.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
