@@ -55,6 +55,22 @@ TEST(MakeTerrainFragUniformsTest, PacksCameraPositionAndHeightRange) {
     EXPECT_FLOAT_EQ(u.height_range_mm[1], 1500.0f);
 }
 
+TEST(MakeTerrainFragUniformsTest, OverviewZeroesGridAndHeightLineAlphaButKeepsRgb) {
+    LayerStyle style;
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    style.height_line_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
+    TerrainFragUniforms const u =
+        makeTerrainFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    EXPECT_FLOAT_EQ(u.grid_color[0], 5.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[1], 6.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[2], 7.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[3], 0.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[0], 9.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[1], 10.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[2], 11.0f);
+    EXPECT_FLOAT_EQ(u.height_line_color[3], 0.0f);
+}
+
 TEST(MakeTerrainFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     LayerStyle style;
     style.fill_color = LayerRgba{1.0f, 2.0f, 3.0f, 4.0f};

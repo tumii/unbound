@@ -54,6 +54,17 @@ TEST(MakeStructureFragUniformsTest, PacksTheStylesThreeColoursInOrder) {
     EXPECT_FLOAT_EQ(u.outline_color[3], 12.0f);
 }
 
+TEST(MakeStructureFragUniformsTest, OverviewZeroesGridAlphaButLeavesOutlineAlphaAlone) {
+    StructureStyle style;
+    style.grid_color = LayerRgba{5.0f, 6.0f, 7.0f, 8.0f};
+    style.outline_color = LayerRgba{9.0f, 10.0f, 11.0f, 12.0f};
+    StructureFragUniforms const u =
+        makeStructureFragUniforms(0.0f, 0.0f, 0.0f, true, HeightRangeMm{}, style);
+    EXPECT_FLOAT_EQ(u.grid_color[0], 5.0f);
+    EXPECT_FLOAT_EQ(u.grid_color[3], 0.0f);
+    EXPECT_FLOAT_EQ(u.outline_color[3], 12.0f);
+}
+
 // --- mergeStructureBatches ----------------------------------------------------------------
 
 StructureBatch batch(std::uint32_t first_index, std::uint32_t index_count, LayerRgba fill) {

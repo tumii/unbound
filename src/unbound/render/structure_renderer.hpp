@@ -38,7 +38,8 @@ static_assert(sizeof(StructureFragUniforms) == 80);
 
 /// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
-///   copied r, g, b, a in order.
+///   copied r, g, b, a in order -- except that `overview` writes `grid_color[3] = 0`; the outline
+///   colour is copied unchanged (outlines still draw in overview).
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against structure.frag's declaration.
 [[nodiscard]] StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
@@ -73,7 +74,8 @@ class StructureRenderer {
     /// \detail `mvp` is 16 floats, column-major (projection * view). `camera_x_mm`/`camera_y_mm`/
     ///   `camera_z_mm` is the camera world position for fog. `overview` selects the shadeless
     ///   grayscale-by-height, fog-free look for the map-select camera (matches TerrainRenderer);
-    ///   the grid and outline still draw in overview.
+    ///   the structure-local grid is off in overview (`makeStructureFragUniforms` zeroes its
+    ///   alpha) but the outline still draws.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
 
