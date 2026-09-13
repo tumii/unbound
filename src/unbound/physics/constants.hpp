@@ -279,4 +279,26 @@ inline constexpr MilliMeterF64 k_grapple_hook_radius_mm = 50.0 * mm;
 /// \brief How long the grapple line stays drawn after a cast -- draft "despawns after 1s".
 inline constexpr NanosecondI64 k_grapple_line_ns = 1'000'000'000 * ns;  // 1s
 
+/// \brief The grapple band's stretch allowance as a fraction of its rest length -- developer
+///   decision 2026-09-13 ("+20 %, at least +1 m"); see `grappleMaxLength`
+///   (physics/grapple_step.hpp).
+inline constexpr double k_grapple_stretch_ratio = 0.2;
+
+/// \brief The grapple band's minimum stretch allowance in absolute terms -- see
+///   `k_grapple_stretch_ratio`.
+inline constexpr MilliMeterF64 k_grapple_min_stretch_mm = 1000.0 * mm;  // 1m
+
+/// \brief The grapple band's pull at full stretch (developer decision 2026-09-13: 3g on a light
+///   suit, 1g on a medium, 0.43g on a heavy -- masses from the armors CSV).
+inline constexpr NewtonF64 k_grapple_full_stretch_force = 3000.0 * N;
+
+/// \brief Baumgarte stabilization fraction for the grapple's hard stop: the fraction of the
+///   over-length removed per tick (engineering choice -- 10 cm over corrects at 2 m/s).
+inline constexpr double k_grapple_constraint_bias = 0.2;
+
+/// \brief Radius of the sphere `grappleCast` sweeps against a flag's pole capsule (engineering
+///   choice: half the 1 m patch, so the pole+patch are hookable without the 1.5 m grab cylinder's
+///   generosity).
+inline constexpr MilliMeterF64 k_grapple_flag_hit_radius_mm = 500.0 * mm;
+
 }  // namespace unbound

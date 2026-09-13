@@ -1518,6 +1518,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
     out.throw_requested_this_tick = arm_releases_this_tick;
+    out.grapple_target = prev.grapple_target;
+    out.grapple_target_id = prev.grapple_target_id;
+    out.grapple_rest_length_mm = prev.grapple_rest_length_mm;
     out.grapple_anchor = prev.grapple_anchor;
     out.grapple_remaining_ns = std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
     out.grapple_requested_this_tick = arm_launches_grapple;

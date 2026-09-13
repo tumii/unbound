@@ -75,6 +75,10 @@ inline constexpr MilliMeterF64 k_flag_grab_half_height_mm = 3000.0 * mm;
 /// \brief The default unheld-return timer, 30 seconds -- developer decision 2026-09-12.
 inline constexpr NanosecondI64 k_flag_return_default_ns = 30'000'000'000 * ns;
 
+/// \brief The flag's mass as a free body a grapple can pull (PLAN-grapple-physics, developer
+///   decision 2026-09-13; engineering value) -- nothing else reads it yet.
+inline constexpr KilogramF64 k_flag_mass_kg = 20.0 * kg;
+
 /// \brief How much of a direct hit's own impact velocity a `k_dropped`/`k_flying` flag inherits
 ///   when `physics/flag_step.hpp`'s `applyFlagHits` moves it -- engineering choice (developer
 ///   finding 2026-09-13, "it can be shot and thus moved"): a fraction, not the full velocity,
