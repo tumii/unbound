@@ -138,13 +138,54 @@
     });
   }
 
-  function drawSpawnZones(ctx, view, model) {
-    model.spawnZones.forEach(function (z) {
+  /** \brief The named capturable areas (world/spawn_zone.hpp's MapZone): a dashed outline in
+   *   teamColor(owner), a 20% fill of the same colour, and the zone's name at its anchor. */
+  function drawZones(ctx, view, model) {
+    model.zones.forEach(function (z) {
+      var color = teamColor(z.owner);
       ctx.save();
       tracePlanShape(ctx, view, z);
-      ctx.strokeStyle = teamColor(z.team);
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.stroke();
+      ctx.fillStyle = color.replace("rgb", "rgba").replace(")", ",0.2)");
+      ctx.fill();
+      ctx.setLineDash([]);
+      var anchor = worldToScreen(view, Editor.geometry.planShapeAnchor(z)[0], Editor.geometry.planShapeAnchor(z)[1]);
+      ctx.fillStyle = "white";
+      ctx.font = "12px sans-serif";
+      ctx.fillText(z.name, anchor[0] + 4, anchor[1] - 4);
+      ctx.restore();
+    });
+  }
+
+  /** \brief Spawn zones: outlined in effectiveSpawnZoneTeam's colour (a linked zone's own owner
+   *   when its team is 0); a linked spawn zone is additionally filled in that colour and joined to
+   *   its zone's anchor by a thin dotted line. */
+  function drawSpawnZones(ctx, view, model) {
+    model.spawnZones.forEach(function (z) {
+      var effectiveTeam = Editor.model.effectiveSpawnZoneTeam(model, z);
+      var color = teamColor(effectiveTeam);
+      ctx.save();
+      tracePlanShape(ctx, view, z);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      var linkedZone = (z.zone === null || z.zone === undefined) ? null : model.zones[z.zone];
+      if (linkedZone) {
+        ctx.fillStyle = color.replace("rgb", "rgba").replace(")", ",0.2)");
+        ctx.fill();
+        var a = worldToScreen(view, Editor.geometry.planShapeAnchor(z)[0], Editor.geometry.planShapeAnchor(z)[1]);
+        var zoneAnchor = Editor.geometry.planShapeAnchor(linkedZone);
+        var b = worldToScreen(view, zoneAnchor[0], zoneAnchor[1]);
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
     });
   }
@@ -234,7 +275,9 @@
       return Editor.geometry.structureAabb(record, function () { return 0; });
     }
     if (selection.kind === "region") return Editor.geometry.regionAabb(record, function () { return 0; });
-    if (selection.kind === "spawnZone") return Editor.geometry.zoneAabb(record, function () { return 0; });
+    if (selection.kind === "spawnZone" || selection.kind === "zone") {
+      return Editor.geometry.zoneAabb(record, function () { return 0; });
+    }
     if (selection.kind === "objective") return Editor.geometry.objectiveAabb(record);
     return null;
   }
@@ -244,6 +287,7 @@
     if (selection.kind === "structure") return model.structures[selection.index];
     if (selection.kind === "region") return model.regions[selection.index];
     if (selection.kind === "spawnZone") return model.spawnZones[selection.index];
+    if (selection.kind === "zone") return model.zones[selection.index];
     if (selection.kind === "objective") return model.objectives[selection.index];
     return null;
   }
@@ -294,13 +338,13 @@
         role: "rotate",
         world: [record.center_mm[0], record.center_mm[1] + (record.length_mm || 4000) / 2 + 2000],
       });
-    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "circle") {
+    } else if ((kind === "region" || kind === "spawnZone" || kind === "zone") && record.shape === "circle") {
       handles.push({ role: "radius", world: [record.center_mm[0] + record.radius_mm, record.center_mm[1]] });
-    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "wall") {
+    } else if ((kind === "region" || kind === "spawnZone" || kind === "zone") && record.shape === "wall") {
       handles.push({ role: "endpointA", world: record.from_mm.slice() });
       handles.push({ role: "endpointB", world: record.to_mm.slice() });
       handles.push({ role: "width", world: wallWidthHandleWorld(record) });
-    } else if ((kind === "region" || kind === "spawnZone") && record.shape === "polygon") {
+    } else if ((kind === "region" || kind === "spawnZone" || kind === "zone") && record.shape === "polygon") {
       record.points_mm.forEach(function (p, i) {
         handles.push({ role: "vertex", index: i, world: p.slice() });
       });
@@ -348,10 +392,87 @@
     ctx.restore();
   }
 
+  var DRAFT_STROKE = "rgba(255,220,0,0.9)";
+
+  /** \brief The in-progress polygon draft (regionPolygon/zonePolygon/captureZone-via-rectangle
+   *   tools use rectangle instead): a solid polyline through the placed points, a dashed rubber
+   *   band from the last point to the pointer, a dashed closing segment from the pointer back to
+   *   the first point once >= 3 points are placed, and a small square at each vertex. */
+  function drawPolygonDraft(ctx, view, draft, pointerWorldMm) {
+    if (!draft || !draft.points.length) return;
+    ctx.save();
+    ctx.strokeStyle = DRAFT_STROKE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    draft.points.forEach(function (p, i) {
+      var s = worldToScreen(view, p[0], p[1]);
+      if (i === 0) ctx.moveTo(s[0], s[1]); else ctx.lineTo(s[0], s[1]);
+    });
+    ctx.stroke();
+
+    if (pointerWorldMm) {
+      var lastPoint = draft.points[draft.points.length - 1];
+      var last = worldToScreen(view, lastPoint[0], lastPoint[1]);
+      var cursor = worldToScreen(view, pointerWorldMm[0], pointerWorldMm[1]);
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(last[0], last[1]);
+      ctx.lineTo(cursor[0], cursor[1]);
+      ctx.stroke();
+      if (draft.points.length >= 3) {
+        var first = worldToScreen(view, draft.points[0][0], draft.points[0][1]);
+        ctx.beginPath();
+        ctx.moveTo(cursor[0], cursor[1]);
+        ctx.lineTo(first[0], first[1]);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    ctx.fillStyle = DRAFT_STROKE;
+    draft.points.forEach(function (p) {
+      var s = worldToScreen(view, p[0], p[1]);
+      ctx.fillRect(s[0] - 2, s[1] - 2, 4, 4);
+    });
+    ctx.restore();
+  }
+
+  /** \brief The in-progress rectangle draft (zoneRectangle/bounds/captureZone tools): a dashed
+   *   rectangle from `draft.start` to `draft.current`. */
+  function drawRectDraft(ctx, view, draft) {
+    if (!draft) return;
+    var a = worldToScreen(view, draft.start[0], draft.start[1]);
+    var b = worldToScreen(view, draft.current[0], draft.current[1]);
+    ctx.save();
+    ctx.strokeStyle = DRAFT_STROKE;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+    ctx.restore();
+  }
+
+  /** \brief The in-progress wall draft (regionWall tool, first click placed): a dashed segment
+   *   from `draft.from` to the pointer. */
+  function drawWallDraft(ctx, view, draft, pointerWorldMm) {
+    if (!draft || !pointerWorldMm) return;
+    var a = worldToScreen(view, draft.from[0], draft.from[1]);
+    var b = worldToScreen(view, pointerWorldMm[0], pointerWorldMm[1]);
+    ctx.save();
+    ctx.strokeStyle = DRAFT_STROKE;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   /** \brief Renders the plan view: terrain shading of the active layer, play bounds, regions,
-   *   spawn zones, structures, objectives, the observer crosshair, the current selection and the
-   *   brush cursor, in that draw order. `ui` carries {selection, pointerWorldMm, brushRadiusCells,
-   *   brushActive}. */
+   *   capture zones, spawn zones, structures, objectives, the observer crosshair, the current
+   *   selection, the in-progress draft (polygon/rectangle/wall) and the brush cursor, in that draw
+   *   order. `ui` carries {selection, pointerWorldMm, brushRadiusCells, brushActive, polygonDraft,
+   *   rectDraft, wallDraft}. */
   function drawPlan(ctx, view, model, ui) {
     ctx.clearRect(0, 0, view.width, view.height);
     ctx.fillStyle = "#181818";
@@ -359,11 +480,15 @@
     drawTerrain(ctx, view, model);
     drawPlayBounds(ctx, view, model);
     drawRegions(ctx, view, model);
+    drawZones(ctx, view, model);
     drawSpawnZones(ctx, view, model);
     drawStructures(ctx, view, model);
     drawObjectives(ctx, view, model);
     drawObserver(ctx, view, model);
     drawSelection(ctx, view, model, ui.selection);
+    drawPolygonDraft(ctx, view, ui.polygonDraft, ui.pointerWorldMm);
+    drawRectDraft(ctx, view, ui.rectDraft);
+    drawWallDraft(ctx, view, ui.wallDraft, ui.pointerWorldMm);
     drawBrushCursor(ctx, view, ui.pointerWorldMm, ui.brushRadiusCells, ui.brushActive);
   }
 
@@ -408,7 +533,41 @@
     return "rgba(200,200,220,0.3)";
   }
 
-  function drawSectionObjects(ctx, view, model, axis, atMm) {
+  /** \brief The selected object's drag handles in a section view, mirroring editor.js's
+   *   sectionHandleAt: leftEdge/rightEdge squares (box/wedge structures, circle
+   *   regions/spawn-zones/capture-zones) at the along-axis extent, half way up the z span;
+   *   topEdge/bottomEdge squares (box/wedge structures, layer_offset/z_span regions) at the
+   *   along-min edge's z extent. */
+  function drawSectionSelectionHandles(ctx, view, axis, kind, record, aabb) {
+    var alongMin = axis === "x" ? aabb.minX : aabb.minY;
+    var alongMax = axis === "x" ? aabb.maxX : aabb.maxY;
+    var midZ = (aabb.minZ + aabb.maxZ) / 2;
+    var points = [];
+
+    var hasTopBottom = kind === "structure" ? (record.kind === "box" || record.kind === "wedge") :
+      (kind === "region" && record.extent !== "layer_gap");
+    if (hasTopBottom) {
+      points.push(sectionWorldToScreen(view, alongMin, aabb.maxZ));
+      points.push(sectionWorldToScreen(view, alongMin, aabb.minZ));
+    }
+
+    var hasLeftRight = (kind === "structure" && (record.kind === "box" || record.kind === "wedge")) ||
+      ((kind === "region" || kind === "spawnZone" || kind === "zone") && record.shape === "circle");
+    if (hasLeftRight) {
+      points.push(sectionWorldToScreen(view, alongMin, midZ));
+      points.push(sectionWorldToScreen(view, alongMax, midZ));
+    }
+
+    ctx.save();
+    ctx.fillStyle = "rgb(255,220,0)";
+    var handleSize = 6;
+    points.forEach(function (p) {
+      ctx.fillRect(p[0] - handleSize / 2, p[1] - handleSize / 2, handleSize, handleSize);
+    });
+    ctx.restore();
+  }
+
+  function drawSectionObjects(ctx, view, model, axis, atMm, selection) {
     var terrainAt = function (x, y) { return Editor.model.heightMmAt(model.layers[0], model.cellSizeMm, x, y); };
     var terrainAtLayer = function (layerIndex, x, y) {
       var layer = model.layers[layerIndex] || model.layers[0];
@@ -447,6 +606,10 @@
       var aabb = Editor.geometry.regionAabb(r, terrainAtLayer);
       drawAabb(aabb, terrainSamplerFor(aabb));
     });
+    model.zones.forEach(function (z) {
+      var aabb = Editor.geometry.zoneAabb(z, terrainAt);
+      drawAabb(aabb, terrainSamplerFor(aabb));
+    });
     model.spawnZones.forEach(function (z) {
       var aabb = Editor.geometry.zoneAabb(z, terrainAt);
       drawAabb(aabb, terrainSamplerFor(aabb));
@@ -455,20 +618,38 @@
       var aabb = Editor.geometry.objectiveAabb(o);
       drawAabb(aabb, terrainSamplerFor(aabb));
     });
+
+    if (selection) {
+      var selectedRecord = selectionRecord(model, selection);
+      var selectedAabb = selectionAabb(model, selection);
+      if (selectedRecord && selectedAabb) {
+        var alongMin = axis === "x" ? selectedAabb.minX : selectedAabb.minY;
+        var alongMax = axis === "x" ? selectedAabb.maxX : selectedAabb.maxY;
+        var p0 = sectionWorldToScreen(view, alongMin, selectedAabb.minZ);
+        var p1 = sectionWorldToScreen(view, alongMax, selectedAabb.maxZ);
+        ctx.save();
+        ctx.strokeStyle = "rgb(255,220,0)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]),
+          Math.abs(p1[0] - p0[0]), Math.abs(p1[1] - p0[1]));
+        ctx.restore();
+        drawSectionSelectionHandles(ctx, view, axis, selection.kind, selectedRecord, selectedAabb);
+      }
+    }
   }
 
   /** \brief Renders one section view (axis "x" or "y"): every layer's terrain profile (active
-   *   layer bold), then every structure/region/spawn-zone/objective AABB intersected with the
-   *   section plane, tinted by clipState and drawn at 30% alpha when their footprint does not
-   *   cross the plane. */
-  function drawSection(ctx, view, model, axis) {
+   *   layer bold), then every structure/region/spawn-zone/capture-zone/objective AABB intersected
+   *   with the section plane (tinted by clipState, drawn at 30% alpha when their footprint does
+   *   not cross the plane), then the current selection's rect and drag handles on top. */
+  function drawSection(ctx, view, model, axis, selection) {
     ctx.clearRect(0, 0, view.width, view.height);
     ctx.fillStyle = "#181818";
     ctx.fillRect(0, 0, view.width, view.height);
     if (!model.editor.observerMm) return;
     var atMm = axis === "x" ? model.editor.observerMm[1] : model.editor.observerMm[0];
     drawSectionProfiles(ctx, view, model, axis, atMm);
-    drawSectionObjects(ctx, view, model, axis, atMm);
+    drawSectionObjects(ctx, view, model, axis, atMm, selection);
   }
 
   window.Editor = window.Editor || {};

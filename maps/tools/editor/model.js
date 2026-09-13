@@ -17,7 +17,7 @@
   var DEFAULT_STRUCTURE_OUTLINE_COLOR = [0, 0, 0, 0];
 
   var TOP_LEVEL_KEYS = [
-    "name", "cell_size_mm", "mirror", "layers", "structures", "regions",
+    "name", "cell_size_mm", "mirror", "layers", "structures", "regions", "zones",
     "spawn_zones", "objectives", "skybox", "flip_x", "rotate_quarter_turns", "play_bounds",
     "structure_fill_color", "structure_grid_color", "structure_outline_color",
   ];
@@ -133,20 +133,44 @@
   }
 
   /** \brief A spawn-zone record (manifest keys, defaults filled in) from a parsed manifest
-   *   spawn_zone object. Pure. */
+   *   spawn_zone object. `zone` is the linked capture zone's index into `model.zones`, or `null`
+   *   when the manifest's `"zone"` key is absent (unlinked). Pure. */
   function zoneRecordFromManifest(z) {
     var out = planShapeFromManifest(z);
     out.team = z.team || 0;
     out.mirror = !!z.mirror;
+    out.zone = z.zone === undefined ? null : z.zone;
     return out;
   }
 
   /** \brief The inverse of zoneRecordFromManifest: manifest keys with defaults omitted (mirror
-   *   defaults to false, so it is emitted only when true). Pure. */
+   *   defaults to false, so it is emitted only when true; `zone` emitted only when not `null`).
+   *   Pure. */
   function zoneRecordToManifest(z) {
     var out = planShapeToManifest(z);
     out.team = z.team || 0;
     if (z.mirror) out.mirror = true;
+    if (z.zone !== null && z.zone !== undefined) out.zone = z.zone;
+    return out;
+  }
+
+  /** \brief A capture-zone record ({...planShape, kind, owner, name}, manifest keys, defaults
+   *   filled in) from a parsed manifest "zones" entry; `owner` defaults to 0. Pure. */
+  function captureZoneRecordFromManifest(z) {
+    var out = planShapeFromManifest(z);
+    out.kind = z.kind;
+    out.owner = z.owner || 0;
+    out.name = z.name;
+    return out;
+  }
+
+  /** \brief The inverse of captureZoneRecordFromManifest: manifest keys with defaults omitted
+   *   (`owner` emitted only when non-zero). Pure. */
+  function captureZoneRecordToManifest(z) {
+    var out = planShapeToManifest(z);
+    out.kind = z.kind;
+    if (z.owner) out.owner = z.owner;
+    out.name = z.name;
     return out;
   }
 
@@ -281,6 +305,7 @@
       layers: [],
       structures: (manifest.structures || []).map(structureRecordFromManifest),
       regions: (manifest.regions || []).map(regionRecordFromManifest),
+      zones: (manifest.zones || []).map(captureZoneRecordFromManifest),
       spawnZones: (manifest.spawn_zones || []).map(zoneRecordFromManifest),
       objectives: (manifest.objectives || []).map(objectiveRecordFromManifest),
       skybox: manifest.skybox || null,
@@ -396,6 +421,7 @@
     out.layers = model.layers.map(layerRecordToManifest);
     if (model.structures.length) out.structures = model.structures.map(structureRecordToManifest);
     if (model.regions.length) out.regions = model.regions.map(regionRecordToManifest);
+    if (model.zones.length) out.zones = model.zones.map(captureZoneRecordToManifest);
     if (model.spawnZones.length) out.spawn_zones = model.spawnZones.map(zoneRecordToManifest);
     if (model.objectives.length) out.objectives = model.objectives.map(objectiveRecordToManifest);
     if (model.skybox) out.skybox = model.skybox;
@@ -449,6 +475,19 @@
     shape.points_mm.forEach(function (p) { sumX += p[0]; sumY += p[1]; });
     var n = shape.points_mm.length || 1;
     return [sumX / n, sumY / n];
+  }
+
+  /** \brief The team a spawn zone appears as in the editor: unlinked -> its own team; linked ->
+   *   the zone's authored owner when its own team is 0, else its own team. The editor has no live
+   *   ownership, so this is world/spawn_zone.hpp's effectiveSpawnZoneTeam with an empty
+   *   `zone_owners`. Pure. */
+  function effectiveSpawnZoneTeam(model, spawnZoneRecord) {
+    if (spawnZoneRecord.zone === null || spawnZoneRecord.zone === undefined) {
+      return spawnZoneRecord.team || 0;
+    }
+    var zone = model.zones[spawnZoneRecord.zone];
+    if (!zone) return spawnZoneRecord.team || 0;
+    return spawnZoneRecord.team || zone.owner || 0;
   }
 
   /** \brief Findings (strings, empty = ok) per the Validation list in Design. Pure. */
@@ -505,9 +544,21 @@
       }
     });
 
+    model.zones.forEach(function (z, i) {
+      checkShape(z, "zone " + i);
+      if (z.owner < 0 || z.owner > 4) findings.push("zone " + i + ": owner must be in [0, 4]");
+      if (!z.name) findings.push("zone " + i + ": name must not be empty");
+      for (var j = 0; j < i; j += 1) {
+        if (model.zones[j].name === z.name) findings.push("zone " + i + ": duplicate name \"" + z.name + "\"");
+      }
+    });
+
     model.spawnZones.forEach(function (z, i) {
       checkShape(z, "spawn_zone " + i);
       if (z.team < 0 || z.team > 4) findings.push("spawn_zone " + i + ": team must be in [0, 4]");
+      if (z.zone !== null && z.zone !== undefined && (z.zone < 0 || z.zone >= model.zones.length)) {
+        findings.push("spawn_zone " + i + ": zone " + z.zone + " does not exist");
+      }
     });
 
     model.objectives.forEach(function (o, i) {
@@ -544,6 +595,12 @@
           findings.push("spawn_zone " + i + " anchor outside play_bounds");
         }
       });
+      model.zones.forEach(function (z, i) {
+        var anchor = planShapeAnchor(z);
+        if (anchor[0] < b.xMm[0] || anchor[0] > b.xMm[1] || anchor[1] < b.yMm[0] || anchor[1] > b.yMm[1]) {
+          findings.push("zone " + i + " anchor outside play_bounds");
+        }
+      });
       model.objectives.forEach(function (o, i) {
         var x = o.position_mm[0];
         var y = o.position_mm[1];
@@ -551,6 +608,12 @@
           findings.push("objective " + i + " outside play_bounds");
         }
       });
+    }
+
+    if (model.skybox && model.skybox.face_size !== undefined) {
+      var faceSize = model.skybox.face_size;
+      var isPowerOfTwo = faceSize >= 64 && faceSize <= 2048 && (faceSize & (faceSize - 1)) === 0;
+      if (!isPowerOfTwo) findings.push("skybox.face_size must be a power of two in [64, 2048]");
     }
 
     return findings;
@@ -570,9 +633,11 @@
     heightMmOfSample: heightMmOfSample,
     planShapeFromManifest: planShapeFromManifest,
     planShapeAnchor: planShapeAnchor,
+    effectiveSpawnZoneTeam: effectiveSpawnZoneTeam,
     structureRecordFromManifest: structureRecordFromManifest,
     regionRecordFromManifest: regionRecordFromManifest,
     zoneRecordFromManifest: zoneRecordFromManifest,
+    captureZoneRecordFromManifest: captureZoneRecordFromManifest,
     objectiveRecordFromManifest: objectiveRecordFromManifest,
     DEFAULT_FILL_COLOR: DEFAULT_FILL_COLOR,
     DEFAULT_GRID_COLOR: DEFAULT_GRID_COLOR,

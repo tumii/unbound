@@ -234,7 +234,7 @@ std::vector<PlayerState> spawnBots(GameMap const& map, Slice const& slice,
         double const offset = offset_dist(rng);
         double const requested_x = slice.origin.x + slice.direction.x * offset;
         double const requested_y = slice.origin.y + slice.direction.y * offset;
-        SpawnPoint const point = selectSpawn(map, team_id, requested_x, requested_y, occupied,
+        SpawnPoint const point = selectSpawn(map, team_id, {}, requested_x, requested_y, occupied,
                                              k_bot_spawn_separation_mm, clamp_plane);
         PlayerState bot =
             makeSpawnState(map, point.x_mm, point.y_mm, defaultLoadout(suit_type), spawn_hold);

@@ -215,5 +215,28 @@ TEST(SpawnZoneMesh, WallZoneFillsItsCapsuleFootprint) {
     EXPECT_NEAR(signedPlanArea(fills[0]), expected, expected * 0.01);
 }
 
+// PLAN-map-editor-v2: a spawn zone linked to a GameMap::zone colours by that zone's (effective)
+// owner rather than its own team_id when the latter is 0.
+TEST(SpawnZoneMesh, LinkedFillColoursByItsZonesOwner) {
+    GameMap map = slopedMap();
+
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 0.0;
+    zone.footprint.center_y_mm = 0.0;
+    zone.footprint.radius_mm = 5000.0;
+    zone.owner_team = 3;
+    zone.name = "z";
+    map.zones.push_back(zone);
+
+    SpawnZone linked = circleZone(0.0, 0.0, 2000.0, /*team=*/0);
+    linked.zone_index = 0;
+    map.spawn_zones.push_back(linked);
+
+    std::vector<SpawnZoneFill> const fills = buildSpawnZoneFills(map);
+    ASSERT_EQ(fills.size(), 1u);
+    EXPECT_EQ(fills[0].team_id, map.zones[0].owner_team);
+}
+
 }  // namespace
 }  // namespace unbound::render3d

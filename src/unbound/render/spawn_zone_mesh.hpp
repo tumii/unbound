@@ -26,8 +26,10 @@
 namespace unbound::render3d {
 
 /// \brief One authored zone as drawable geometry.
+/// \detail `team_id` is `effectiveSpawnZoneTeam(map, {}, i)`; 0 means unbound (serves every team,
+///   zoneTeamServes).
 struct SpawnZoneFill {
-    std::uint8_t team_id = 0;  // 0 = unbound: serves every team (zoneServesTeam)
+    std::uint8_t team_id = 0;
 
     // Ground-draped fill, TerrainVertex layout (world mm + the ground's own
     // normal there, so the 3D pass's lambert still shows the relief the fill
@@ -41,7 +43,10 @@ struct SpawnZoneFill {
 };
 
 /// \brief Builds one fill per zone in `map.spawn_zones`, in authored order.
-/// \detail `arc_length_mm` is the boundary tessellation spacing (see regionBoundaryLoop);
+/// \detail Each fill's `team_id` is `effectiveSpawnZoneTeam(map, {}, i)` -- a spawn zone linked to
+///   a `GameMap::zone` (world/spawn_zone.hpp) colours by that zone's authored owner, not its own
+///   `team_id`, when the latter is 0. `arc_length_mm` is the boundary tessellation spacing (see
+///   regionBoundaryLoop);
 ///   `radial_rings` subdivides centroid -> boundary so the fill follows undulating ground instead
 ///   of cutting one flat chord across the whole footprint; `lift_mm` floats it above the surface,
 ///   the same ~1 m clearance the map screen's own markers take. Clearance only: the 3D pass draws
