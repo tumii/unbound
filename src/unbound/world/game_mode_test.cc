@@ -6,8 +6,9 @@ namespace unbound {
 namespace {
 
 constexpr ModeKind k_all_modes[] = {
-    ModeKind::k_roam, ModeKind::k_duel, ModeKind::k_shootout, ModeKind::k_arena,
-    ModeKind::k_tdm,  ModeKind::k_ctf,  ModeKind::k_control,  ModeKind::k_roughball,
+    ModeKind::k_roam,    ModeKind::k_duel,      ModeKind::k_shootout,
+    ModeKind::k_arena,   ModeKind::k_tdm,       ModeKind::k_ctf,
+    ModeKind::k_control, ModeKind::k_roughball, ModeKind::k_slice_wars,
 };
 
 TEST(GameModeTest, EveryModeReturnsItsOwnPreset) {

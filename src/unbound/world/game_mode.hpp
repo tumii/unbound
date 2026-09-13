@@ -22,6 +22,7 @@ enum class ModeKind : std::uint8_t {
     k_ctf,
     k_control,
     k_roughball,
+    k_slice_wars,
 };
 
 /// \brief How a score_limit is reached.
@@ -80,8 +81,9 @@ struct ModeRules {
 /// \detail roam is today's free play unchanged: 0 teams, no scoring, no
 /// round, no clock. duel is 1v1: two duelist teams, round-based, first to
 /// score_limit rounds -- its spectator queue sits on k_spectator_team,
-/// which is never counted in team_count. The rest are sourced from
-/// "csvs/unbound - gametypes.csv" but have no server logic yet.
+/// which is never counted in team_count. k_slice_wars is duel's ladder with a
+/// moving front (server/slice_wars.hpp) and score_limit 0. The rest are
+/// sourced from "csvs/unbound - gametypes.csv" but have no server logic yet.
 [[nodiscard]] constexpr ModeRules rulesFor(ModeKind kind) {
     switch (kind) {
         case ModeKind::k_roam:
@@ -188,6 +190,22 @@ struct ModeRules {
                 .time_limit_s = 900,
                 .warmup_s = 10,
                 .intermission_s = 10,
+                .friendly_fire = false,
+            };
+        // Duel's ladder with a moving front: rounds move the front
+        // (server/slice_wars.hpp) and only a flag capture ends the match, so
+        // score_limit is 0 -- a banked round never trips the match-over check
+        // on its own.
+        case ModeKind::k_slice_wars:
+            return ModeRules{
+                .kind = ModeKind::k_slice_wars,
+                .team_count = 2,
+                .scoring = ScoringKind::k_rounds,
+                .life = LifeKind::k_round_based,
+                .score_limit = 0,
+                .time_limit_s = 0,
+                .warmup_s = 10,
+                .intermission_s = 5,
                 .friendly_fire = false,
             };
     }
