@@ -76,6 +76,10 @@ config becomes active, and the new keys are live without a restart. No new
 bindings. `--tutorial` restarts the course; `tutorial_completed` (player
 domain) records completion.
 
+## Slice wars
+
+No new bindings: the map/spawn screen keys apply; `game_mode = slice_wars` (config) selects the mode; a kill moves the front, a capture ends the match.
+
 ## Hard-coded (`app/main.cpp`)
 
 Mouse wheel with its direction unbound: 2D pixel zoom; 3D dolly in side and

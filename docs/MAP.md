@@ -126,6 +126,7 @@ chat, stats), `reliable_events.hpp` (sender ring + receiver dedup/order),
 through a real link) and per-transport session tests.
 
 ### server
+`slice_wars.hpp` (`:slice_wars`, pure: the slice-wars map contract, front, zone owners, capturer, protector; deps core, physics:types, world) — read by `game_server` and both binaries' startup refusal.
 The authoritative headless sim. `game_server.hpp` (`GameServer`: tick, inputs,
 roster, stats, modes), `spawn_select.hpp` (`selectSpawn`, `spawnPickAllowed`;
 pure, team-aware placement over spawn zones), `game_host.hpp` (`GameHost`:
