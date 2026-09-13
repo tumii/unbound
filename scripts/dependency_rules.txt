@@ -58,6 +58,7 @@ render:backend_2d -> overview
 render:backend_2d -> physics
 render:backend_2d -> render:api
 render:backend_2d -> render:bounds_grid_tuning
+render:backend_2d -> render:map_view
 # PLAN-visual-fidelity-weapons-arm: the 2D arm reuses the 3D addArm's own darken constant
 # (k_arm_darken_scale) instead of duplicating the literal.
 render:backend_2d -> render:entity_visual_tuning
@@ -277,6 +278,7 @@ render:view_cameras -> render:camera3d
 render:view_cameras -> render:camera_arm
 render:view_cameras -> render:entity_renderer
 render:view_cameras -> render:heightfield_pick
+render:view_cameras -> render:map_view
 render:view_cameras -> render:suit_render
 render:view_cameras -> render:view_tuning
 render:view_cameras -> world

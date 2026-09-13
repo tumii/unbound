@@ -30,6 +30,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -480,6 +481,10 @@ int main(int argc, char** argv) {
         carried_flag.position = world.agents[0].position;
         scene_flags.push_back(carried_flag);
     }
+    // buildOverviewFrame's WorldState overload (below, for the minimap/map-select overview) reads
+    // WorldState::flags directly, so the scripted flags above must land there too, not just in
+    // scene_input.flags (the 3D world's own flag pose renderer).
+    world.flags = scene_flags;
 
     // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn
     // (world +x from it -- the agent's own default view_yaw 0 facing, unless a scripted `look`
@@ -520,6 +525,7 @@ int main(int argc, char** argv) {
 
     unbound::OverviewTerrain const overview_terrain = unbound::buildOverviewTerrain(
         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
+    unbound::OverviewStructures const overview_structures = unbound::buildOverviewStructures(map);
     unbound::HudWeaponKeyLabels const weapon_key_labels = unbound::app::hudWeaponKeyLabels(config);
     unbound::HudKeyLabels const key_labels = unbound::app::hudKeyLabels(config);
 
@@ -673,6 +679,7 @@ int main(int argc, char** argv) {
             hud_input.overview = &overview_frame;
         }
         hud_input.overview_terrain = &overview_terrain;
+        hud_input.overview_structures = &overview_structures;
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         if (want_screenshot) renderer->requestScreenshot();
@@ -697,20 +704,18 @@ int main(int argc, char** argv) {
             case SceneMenu::k_map_select: {
                 unbound::app::FunnelPanelActions const no_op_actions;
                 float const panel_h = unbound::app::drawFunnelPanel(
-                    join_funnel, config, unbound::defaultLoadout(script.suit), script.width,
+                    join_funnel, config, /*selected_loadout=*/std::nullopt, script.width,
                     no_op_actions);
                 float const anchor_y = unbound::ui::joinPromptAnchorY(
                     /*loadout_panel_shown=*/true, panel_h,
                     unbound::render::k_loadout_panel_margin_px,
                     unbound::render::k_loadout_panel_margin_px);
+                unbound::render::SpawnConfirmSpec const confirm_spec{
+                    true, unbound::ui::canRequestSpawn(join_funnel), "Spawn Here", [] {}};
                 unbound::render::drawJoinPrompt(
                     unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel), false,
                                                     unbound::SpawnPickRefusal::k_none),
-                    script.width, anchor_y);
-                unbound::app::drawSpawnConfirmButton(std::nullopt,
-                                                     unbound::ui::canRequestSpawn(join_funnel),
-                                                     /*map_edit_mode=*/false, script.width,
-                                                     script.height, [](unbound::Slice const&) {});
+                    script.width, script.height, anchor_y, confirm_spec);
                 break;
             }
             case SceneMenu::k_none:
