@@ -2822,6 +2822,304 @@ TEST(MapCompileZones, ExportCompileRoundTripsZonesAndObjectivesThroughTheBinary)
     EXPECT_DOUBLE_EQ(re.objectives[0].z_mm, 100.0);
 }
 
+// --- PLAN-map-editor-v2: map zones (MapZone) --------------------------------
+
+MapZone makeMapZone(std::string name, std::uint8_t owner, double cx, double cy, double radius) {
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = cx;
+    zone.footprint.center_y_mm = cy;
+    zone.footprint.radius_mm = radius;
+    zone.owner_team = owner;
+    zone.name = std::move(name);
+    return zone;
+}
+
+TEST(MapCompileMapZone, ParsesAllKeysWithFootprintKindOwnerName) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [
+          { "shape": "circle", "center_mm": [1000, 2000], "radius_mm": 500,
+            "kind": "capture", "owner": 2, "name": "west" }
+      ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.zones.size(), 1u);
+    MapZone const& zone = spec.zones[0];
+    EXPECT_EQ(zone.footprint.shape, RegionShape::k_circle);
+    EXPECT_DOUBLE_EQ(zone.footprint.center_x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(zone.footprint.radius_mm, 500.0);
+    EXPECT_EQ(zone.kind, MapZoneKind::k_capture);
+    EXPECT_EQ(zone.owner_team, 2);
+    EXPECT_EQ(zone.name, "west");
+}
+
+TEST(MapCompileMapZone, OwnerAbsentDefaultsToZero) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [
+          { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500,
+            "kind": "capture", "name": "neutral" }
+      ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.zones.size(), 1u);
+    EXPECT_EQ(spec.zones[0].owner_team, 0);
+}
+
+TEST(MapCompileMapZone, RejectsMissingOrWrongKind) {
+    constexpr char const* k_missing = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "name": "a" } ] })json";
+    try {
+        parseManifest(k_missing);
+        FAIL() << "expected a rejection for a missing zone.kind";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("zone.kind"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_wrong = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "flag",
+                   "name": "a" } ] })json";
+    try {
+        parseManifest(k_wrong);
+        FAIL() << "expected a rejection for zone.kind \"flag\"";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("zone.kind"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileMapZone, RejectsEmptyOrMissingName) {
+    constexpr char const* k_empty = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "capture",
+                   "name": "" } ] })json";
+    try {
+        parseManifest(k_empty);
+        FAIL() << "expected a rejection for an empty zone name";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("zone.name"), std::string::npos) << e.what();
+    }
+
+    constexpr char const* k_missing = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500,
+                   "kind": "capture" } ] })json";
+    EXPECT_THROW(parseManifest(k_missing), std::runtime_error);
+}
+
+TEST(MapCompileMapZone, RejectsOwnerAboveMaxTeams) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "capture",
+                   "owner": 5, "name": "a" } ] })json";
+    try {
+        parseManifest(k_text);
+        FAIL() << "expected a rejection for owner 5 (k_max_teams is 4)";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("zone.owner"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileMapZone, RejectsUnknownFieldIncludingMirror) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "capture",
+                   "name": "a", "mirror": false } ] })json";
+    try {
+        parseManifest(k_text);
+        FAIL() << "expected a rejection for zones' unknown \"mirror\" key";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("unknown field"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileMapZone, BakeRejectsDuplicateZoneNames) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.zones.push_back(makeMapZone("north", 1, 0.0, 2000.0, 1000.0));
+    spec.zones.push_back(makeMapZone("north", 2, 0.0, -2000.0, 1000.0));
+    try {
+        bakeMap(spec, flatSlabImages());
+        FAIL() << "expected the duplicate zone name to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("duplicates the name"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileMapZone, BakeRejectsZoneAnchorOutsideItsOwnFootprint) {
+    // Same chevron as MapCompileZones.BakeRejectsADegenerateZoneShape, but for a MapZone: simple,
+    // but its vertex average falls in the notch, outside the footprint.
+    ManifestSpec spec = flatSlabSpec();
+    MapZone chevron;
+    chevron.footprint.shape = RegionShape::k_polygon;
+    chevron.footprint.first_point = 0;
+    chevron.footprint.point_count = 6;
+    spec.region_points = {{-4000.0, -4000.0}, {0.0, -1000.0}, {4000.0, -4000.0},
+                          {4000.0, -2000.0},  {0.0, 1000.0},  {-4000.0, -2000.0}};
+    chevron.owner_team = 1;
+    chevron.name = "chevron";
+    spec.zones.push_back(chevron);
+    try {
+        bakeMap(spec, flatSlabImages());
+        FAIL() << "expected the chevron zone's anchor to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("anchor"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileMapZone, BakeRejectsZoneAnchorOutsideThePlayBounds) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.play_bounds = PlayBoundsMm{-3000.0, 3000.0, -3000.0, 3000.0};
+    spec.zones.push_back(makeMapZone("far", 1, 5000.0, 0.0, 1000.0));
+    try {
+        bakeMap(spec, flatSlabImages());
+        FAIL() << "expected the zone anchor outside play_bounds to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("zone 0 has its anchor outside the play bounds"),
+                  std::string::npos)
+            << e.what();
+    }
+}
+
+// --- PLAN-map-editor-v2: spawn zones linked to a MapZone ---------------------
+
+TEST(MapCompileZoneLink, UnlinkedByDefaultWhenZoneKeyAbsent) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "spawn_zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500 } ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.spawn_zones.size(), 1u);
+    EXPECT_EQ(spec.spawn_zones[0].zone_index, k_spawn_zone_unlinked);
+}
+
+TEST(MapCompileZoneLink, ZoneWithNoTeamGivesZoneIndexZeroAndTeamIdZero) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 1000, "kind": "capture",
+                   "name": "a" } ],
+      "spawn_zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "zone": 0 } ]
+    })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.spawn_zones.size(), 1u);
+    EXPECT_EQ(spec.spawn_zones[0].zone_index, 0);
+    EXPECT_EQ(spec.spawn_zones[0].team_id, 0);
+}
+
+TEST(MapCompileZoneLink, ZoneWithExplicitTeamKeepsBoth) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 1000, "kind": "capture",
+                   "name": "a" } ],
+      "spawn_zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "zone": 0,
+                        "team": 1 } ]
+    })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.spawn_zones.size(), 1u);
+    EXPECT_EQ(spec.spawn_zones[0].zone_index, 0);
+    EXPECT_EQ(spec.spawn_zones[0].team_id, 1);
+}
+
+// "the ordinary team range": a linked spawn zone's own team_id is still validated the same way an
+// unlinked one's always has been -- the link changes nothing about that check.
+TEST(MapCompileZoneLink, BakeRejectsALinkedSpawnZoneTeamOutsideTheOrdinaryRange) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.zones.push_back(makeMapZone("a", 1, 0.0, 0.0, 1000.0));
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 0.0;
+    linked.footprint.center_y_mm = 0.0;
+    linked.footprint.radius_mm = 500.0;
+    linked.zone_index = 0;
+    linked.team_id = 5;  // outside [0, k_max_teams]
+    addZone(&spec, linked);
+    EXPECT_THROW(bakeMap(spec, flatSlabImages()), std::runtime_error);
+}
+
+TEST(MapCompileZoneLink, RejectsNegativeZoneIndex) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "spawn_zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500,
+                        "zone": -1 } ] })json";
+    try {
+        parseManifest(k_text);
+        FAIL() << "expected a rejection for a negative zone index";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("spawn_zone.zone"), std::string::npos) << e.what();
+        EXPECT_NE(std::string(e.what()).find(">= 0"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileZoneLink, BakeRejectsAZoneIndexPastTheDeclaredZoneCount) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.zones.push_back(makeMapZone("only", 1, 0.0, 0.0, 1000.0));  // exactly one zone: index 0
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 0.0;
+    linked.footprint.center_y_mm = 0.0;
+    linked.footprint.radius_mm = 500.0;
+    linked.zone_index = 3;
+    addZone(&spec, linked);
+    try {
+        bakeMap(spec, flatSlabImages());
+        FAIL() << "expected the out-of-range zone link to be rejected";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("links zone"), std::string::npos) << e.what();
+    }
+}
+
+TEST(MapCompileMapZone, SerializeOmitsOwnerZeroAndZoneKeyWhenUnlinked) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.zones.push_back(makeMapZone("a", 0, -2000.0, 0.0, 1000.0));  // owner 0: omitted
+    spec.zones.push_back(makeMapZone("b", 2, 2000.0, 0.0, 1000.0));   // owner 2: kept
+
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 2000.0;
+    linked.footprint.center_y_mm = 0.0;
+    linked.footprint.radius_mm = 500.0;
+    linked.zone_index = 1;
+    addZone(&spec, linked);  // "zone": 1 kept
+
+    SpawnZone unlinked;
+    unlinked.footprint.shape = RegionShape::k_circle;
+    unlinked.footprint.center_x_mm = -2000.0;
+    unlinked.footprint.center_y_mm = 0.0;
+    unlinked.footprint.radius_mm = 500.0;
+    unlinked.team_id = 1;
+    addZone(&spec, unlinked);  // "zone" key omitted: unlinked
+
+    std::string const json = serializeManifest(spec);
+    std::size_t const owner_pos = json.find("\"owner\":");
+    ASSERT_NE(owner_pos, std::string::npos);
+    EXPECT_EQ(json.find("\"owner\":", owner_pos + 1), std::string::npos)
+        << "exactly one zone has a non-zero owner";
+    std::size_t const zone_pos = json.find("\"zone\":");
+    ASSERT_NE(zone_pos, std::string::npos);
+    EXPECT_EQ(json.find("\"zone\":", zone_pos + 1), std::string::npos)
+        << "exactly one spawn zone is linked";
+
+    ManifestSpec const p = parseManifest(json);
+    ASSERT_EQ(p.zones.size(), 2u);
+    EXPECT_EQ(p.zones[0].name, "a");
+    EXPECT_EQ(p.zones[0].owner_team, 0);
+    EXPECT_EQ(p.zones[1].name, "b");
+    EXPECT_EQ(p.zones[1].owner_team, 2);
+    ASSERT_EQ(p.spawn_zones.size(), 2u);
+    EXPECT_EQ(p.spawn_zones[0].zone_index, 1);
+    EXPECT_EQ(p.spawn_zones[1].zone_index, k_spawn_zone_unlinked);
+}
+
 // maps/tools/ter_to_source.py's own build_manifest, run against a small
 // synthetic Tribes 2 mission and checked into world/testdata/ -- PLAN-
 // classic-maps.md's Test contract ("build_manifest ... JSON round-trips

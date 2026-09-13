@@ -227,6 +227,146 @@ TEST(SpawnSelect, PicksTheMatchingZoneNearestTheRequest) {
     EXPECT_DOUBLE_EQ(point.y_mm, 0.0);
 }
 
+// --- zone_owners: a linked spawn zone's team follows a mode's live ownership --
+
+// A map with one MapZone (authored owner 1) and one linked spawn zone (team_id 0, so it follows
+// the zone's live owner) centred on the same footprint.
+GameMap oneLinkedZoneMap() {
+    GameMap map = flatSlabWithShaft();
+
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 5000.0;
+    zone.footprint.center_y_mm = 0.0;
+    zone.footprint.radius_mm = 3000.0;
+    zone.owner_team = 1;
+    zone.name = "z";
+    map.zones.push_back(zone);
+
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 5000.0;
+    linked.footprint.center_y_mm = 0.0;
+    linked.footprint.radius_mm = 1000.0;
+    linked.team_id = 0;
+    linked.zone_index = 0;
+    map.spawn_zones.push_back(linked);
+    return map;
+}
+
+// twoTeamZoneMap already gates both duelist teams unconditionally (each has its own unlinked zone,
+// so spawnPickAllowed's "when the map declares any [zone this team may use]" clause stays true for
+// both throughout) -- a third, LINKED zone added far from either lets the tests below isolate the
+// linked zone's own dynamic behaviour without also exercising the "no zone at all for this team"
+// fallback (SpawnPickAllowed.AnywhereIsLegalWithoutAMatchingZone).
+GameMap twoTeamZoneMapPlusLinkedZone() {
+    GameMap map = twoTeamZoneMap();
+
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 0.0;
+    zone.footprint.center_y_mm = 6000.0;
+    zone.footprint.radius_mm = 1000.0;
+    zone.owner_team = 1;
+    zone.name = "contested";
+    map.zones.push_back(zone);
+
+    SpawnZone linked;
+    linked.footprint.shape = RegionShape::k_circle;
+    linked.footprint.center_x_mm = 0.0;
+    linked.footprint.center_y_mm = 6000.0;
+    linked.footprint.radius_mm = 500.0;
+    linked.team_id = 0;
+    linked.zone_index = 0;
+    map.spawn_zones.push_back(linked);
+    return map;
+}
+
+TEST(SpawnPickAllowed, LinkedZoneFollowsTheAuthoredOwnerWithEmptyOwners) {
+    GameMap const map = twoTeamZoneMapPlusLinkedZone();
+    EXPECT_TRUE(spawnPickAllowed(map, 1, {}, 0.0, 6000.0, {}, k_separation_mm));
+    EXPECT_EQ(spawnPickRefusal(map, 2, {}, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnPickAllowed, LinkedZoneOwnerFlipsWithTheLiveOwnersSpan) {
+    GameMap const map = twoTeamZoneMapPlusLinkedZone();
+    std::uint8_t const owners[] = {2};
+    EXPECT_TRUE(spawnPickAllowed(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm));
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnPickAllowed, AClosedLinkedZoneRefusesEveryTeam) {
+    GameMap const map = twoTeamZoneMapPlusLinkedZone();
+    std::uint8_t const owners[] = {k_zone_closed};
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(spawnPickRefusal(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+// A linked spawn zone with its own numbered team_id serves that team while the zone is open
+// regardless of the zone's live owner, but is gated shut exactly like an unbound one once closed.
+// Same construction as twoTeamZoneMapPlusLinkedZone, keeping both teams unconditionally gated.
+GameMap twoTeamZoneMapPlusNumberedLinkedZone() {
+    GameMap map = twoTeamZoneMap();
+
+    MapZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = 0.0;
+    zone.footprint.center_y_mm = 6000.0;
+    zone.footprint.radius_mm = 1000.0;
+    zone.owner_team = 1;  // irrelevant once a live owners span is passed
+    zone.name = "contested2";
+    map.zones.push_back(zone);
+
+    SpawnZone numbered;
+    numbered.footprint.shape = RegionShape::k_circle;
+    numbered.footprint.center_x_mm = 0.0;
+    numbered.footprint.center_y_mm = 6000.0;
+    numbered.footprint.radius_mm = 500.0;
+    numbered.team_id = 2;
+    numbered.zone_index = 0;
+    map.spawn_zones.push_back(numbered);
+    return map;
+}
+
+TEST(SpawnPickAllowed, LinkedSpawnZoneWithItsOwnTeamIdIgnoresTheOpenOwner) {
+    GameMap const map = twoTeamZoneMapPlusNumberedLinkedZone();
+    std::uint8_t const owners[] = {0};  // zone open, neutral -- the spawn zone still serves team 2
+    EXPECT_TRUE(spawnPickAllowed(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm));
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+TEST(SpawnPickAllowed, LinkedSpawnZoneWithItsOwnTeamIdIsStillGatedShutWhenClosed) {
+    GameMap const map = twoTeamZoneMapPlusNumberedLinkedZone();
+    std::uint8_t const owners[] = {k_zone_closed};
+    EXPECT_EQ(spawnPickRefusal(map, 1, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(spawnPickRefusal(map, 2, owners, 0.0, 6000.0, {}, k_separation_mm),
+              SpawnPickRefusal::k_outside_zone);
+}
+
+// selectSpawn's own half of the same behaviour: flipping the live owners span moves which team a
+// linked zone actually serves, matching spawnPickAllowed/spawnPickRefusal exactly.
+TEST(SpawnSelect, LinkedZoneSwitchesWhichTeamItServesWhenTheOwnersSpanChanges) {
+    GameMap const map = oneLinkedZoneMap();
+    std::uint8_t const owners[] = {2};
+
+    SpawnPoint const two =
+        selectSpawn(map, 2, owners, 5000.0, 0.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[0].footprint, two.x_mm, two.y_mm));
+
+    // Team 1 no longer matches the zone once live ownership flips to team 2: it falls back to the
+    // clamped request, exactly as a team with no matching zone always has.
+    SpawnPoint const one =
+        selectSpawn(map, 1, owners, 2000.0, -3000.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(one.x_mm, 2000.0);
+    EXPECT_DOUBLE_EQ(one.y_mm, -3000.0);
+}
+
 // --- selectSpawn: reservations -------------------------------------------
 
 // A same-team reservation relocates the pick at least k_separation_mm away,
