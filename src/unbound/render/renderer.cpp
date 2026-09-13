@@ -195,10 +195,10 @@ void drawScreenThickSegment(SDL_Renderer* renderer, SDL_FPoint from, SDL_FPoint 
     SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
 }
 
-// Draws the white suit glyph (render::overviewSuitGlyph) inside an agent's overview disc.
-void drawOverviewSuitGlyphSdl(SDL_Renderer* renderer, SDL_FPoint center, SuitType suit,
-                              float radius_px, float scale) {
-    render::OverviewSuitGlyph const glyph = render::overviewSuitGlyph(suit, radius_px, scale);
+// Draws the white suit glyph (already-computed, render::overviewSuitGlyph) inside an agent's
+// overview disc.
+void drawOverviewSuitGlyphSdl(SDL_Renderer* renderer, SDL_FPoint center,
+                              render::OverviewSuitGlyph const& glyph) {
     SDL_FColor const white{1.0f, 1.0f, 1.0f, 1.0f};
     auto const to_screen = [&](render::OverviewScreenPoint const& p) {
         return SDL_FPoint{center.x + p.x, center.y + p.y};
@@ -312,14 +312,18 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
             render::overviewToScreen(view, agent.x_mm, agent.y_mm);
         SDL_FPoint const center{c.x, c.y};
         float const radius_px = render::overviewSuitRadiusPx(agent.suit, scale);
+        render::OverviewSuitGlyph const glyph =
+            render::overviewSuitGlyph(agent.suit, radius_px, scale);
+        float const disc_radius_px = glyph.disc_radius_px;
         float const luma = render::k_overview_agent_fill_luma;
-        drawScreenFilledCircle(renderer, center, radius_px, SDL_FColor{luma, luma, luma, 1.0f});
-        drawOverviewSuitGlyphSdl(renderer, center, agent.suit, radius_px, scale);
+        drawScreenFilledCircle(renderer, center, disc_radius_px,
+                               SDL_FColor{luma, luma, luma, 1.0f});
+        drawOverviewSuitGlyphSdl(renderer, center, glyph);
         TeamHue const ring_hue = teamHue(agent.team_id).value_or(k_no_team_hue);
-        drawScreenCircleOutline(renderer, center, radius_px,
+        drawScreenCircleOutline(renderer, center, disc_radius_px,
                                 SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f});
         if (agent.is_viewer) {
-            drawScreenCircleOutline(renderer, center, radius_px + 1.5f * scale,
+            drawScreenCircleOutline(renderer, center, disc_radius_px + 1.5f * scale,
                                     SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
             if (agent.heading_milli_x != 0 || agent.heading_milli_y != 0) {
                 float const dx = static_cast<float>(agent.heading_milli_x) / 1000.0f;
@@ -1566,7 +1570,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
     // North-up: overviewToScreen(view, min_corner) and overviewToScreen(view, max_corner) do NOT
     // come out in (top-left, bottom-right) order (world +y flips to a SMALLER screen y), so every
     // rect below is built from the two projected corners' own min/max, not their input order.
-    auto const rect_from_world_corners = [&](double min_x, double min_y, double max_x, double max_y) {
+    auto const rect_from_world_corners = [&](double min_x, double min_y, double max_x,
+                                             double max_y) {
         render::OverviewScreenPoint const a = render::overviewToScreen(view, min_x, min_y);
         render::OverviewScreenPoint const b = render::overviewToScreen(view, max_x, max_y);
         float const x0 = std::min(a.x, b.x);
@@ -1602,8 +1607,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
     SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(map.bounds_style.color.r * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.g * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.b * 255.0f), 255);
-    SDL_FRect const bounds_rect = rect_from_world_corners(play_bounds.min_x_mm, play_bounds.min_y_mm,
-                                                       play_bounds.max_x_mm, play_bounds.max_y_mm);
+    SDL_FRect const bounds_rect = rect_from_world_corners(
+        play_bounds.min_x_mm, play_bounds.min_y_mm, play_bounds.max_x_mm, play_bounds.max_y_mm);
     SDL_RenderRect(renderer, &bounds_rect);
 
     // Zones sit on the terrain, under every structure/pick/marker overlay.

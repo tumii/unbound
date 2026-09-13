@@ -882,6 +882,7 @@ cc_library(
         ":structure_mesh",
         ":structure_vert",
         ":terrain_mesh",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/world",
         "//third_party/sdl3",
     ],

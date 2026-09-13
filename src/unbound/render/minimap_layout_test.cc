@@ -270,6 +270,51 @@ TEST(OverviewSuitGlyphTest, ScaleDoublesThicknessesNotExtents) {
     EXPECT_FLOAT_EQ(at_two.segments[0].from.x, at_one.segments[0].from.x);
 }
 
+// Art round 1 BLOCKER B3/S1: at a radius/scale below the shipped minimap's own floor (the light
+// suit's own radius at the smallest symbol scale, 3.5 * 0.75 = 2.625 px), the glyph must still
+// clear its documented screen-space minimums, growing the disc rather than shrinking below them.
+
+TEST(OverviewSuitGlyphTest, LightAtTheSmallestShippedSizeGrowsThePlateToHoldASixPixelTriangle) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 2.625f, 0.75f);
+    EXPECT_TRUE(glyph.disc_grown);
+    EXPECT_GE(glyph.disc_radius_px, k_overview_glyph_min_px);
+    float const height = glyph.triangle[1].y - glyph.triangle[0].y;  // base y - apex y
+    EXPECT_GE(height, 6.0f);
+}
+
+TEST(OverviewSuitGlyphTest, HeavyAtTheSmallestShippedSizeKeepsBothBarsAtLeastTwoPxThickAndApart) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 4.125f, 0.75f);
+    EXPECT_TRUE(glyph.disc_grown);
+    for (OverviewGlyphSegment const& segment : glyph.segments) {
+        EXPECT_GE(segment.thickness_px, k_overview_glyph_min_bar_thickness_px);
+    }
+    float const gap =
+        (glyph.segments[1].from.y - glyph.segments[0].from.y) - glyph.segments[0].thickness_px;
+    EXPECT_GE(gap, k_overview_glyph_min_bar_gap_px);
+}
+
+TEST(OverviewSuitGlyphTest, ADiscLargeEnoughAlreadyIsNotGrown) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 20.0f, 1.0f);
+    EXPECT_FALSE(glyph.disc_grown);
+    EXPECT_FLOAT_EQ(glyph.disc_radius_px, 20.0f);
+}
+
+// -- overviewGlyphRingPx -----------------------------------------------------------
+
+TEST(OverviewGlyphRingPxTest, UngrownDiscScalesTheRingNormally) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 20.0f, 1.0f);
+    ASSERT_FALSE(glyph.disc_grown);
+    EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 2.0f),
+                    k_overview_team_ring_px * 2.0f);
+}
+
+TEST(OverviewGlyphRingPxTest, GrownDiscClampsTheRingToTheMinimum) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 2.625f, 0.75f);
+    ASSERT_TRUE(glyph.disc_grown);
+    EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 0.75f),
+                    k_overview_glyph_min_ring_px);
+}
+
 // -- overviewFlagSymbol -----------------------------------------------------------
 
 TEST(OverviewFlagSymbolTest, PoleTopIsHeightAboveBase) {
