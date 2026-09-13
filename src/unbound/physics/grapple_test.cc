@@ -74,27 +74,31 @@ TEST(GrappleCastTest, HitsAStructureAheadNearItsNearFace) {
     std::vector<StructurePrimitive> const solids = {makeBox(10500.0, 500.0, 1000.0, 1000.0)};
     std::vector<PlayerState> const agents;
 
-    Vec3Point<ExactLength> const anchor =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents, /*self=*/0);
+    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents,
+                                       /*self=*/0, std::span<FlagState const>{});
+    Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     EXPECT_NEAR(toMillimeters(anchor.x), 10000.0, 400.0);
     EXPECT_LT(toMillimeters(anchor.x), 11000.0) << "must stop at/before the box, not tunnel in";
     EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 5.0);
 }
 
-// (b) An agent ahead, a structure well behind it -- the nearer agent wins.
+// (b) An agent ahead, a structure well behind it -- the nearer agent wins; the anchor is the
+// agent's own capsule CENTRE (PLAN-grapple-physics: the cord pulls at the centre of mass, not the
+// surface point), so the expected x is exact rather than a sweep-resolution-bounded estimate.
 TEST(GrappleCastTest, HitsTheNearerAgentAheadOfAFartherStructure) {
     std::vector<StructurePrimitive> const solids = {makeBox(20500.0, 500.0, 1000.0, 1000.0)};
     std::vector<PlayerState> const agents = {
         makeAgentWithCapsuleCenterAt(/*id=*/7, 5000.0, 1000.0)};
 
-    Vec3Point<ExactLength> const anchor =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents, /*self=*/0);
+    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents,
+                                       /*self=*/0, std::span<FlagState const>{});
+    Vec3Point<ExactLength> const& anchor = hit.anchor;
 
-    double const capsule_radius_mm = suitRadiusMm(SuitType::k_light).numerical_value_in(mm);
-    double const expected_x_mm =
-        5000.0 - capsule_radius_mm - k_grapple_hook_radius_mm.numerical_value_in(mm);
-    EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 400.0);
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_agent);
+    EXPECT_EQ(hit.target_id, 7u);
+    EXPECT_NEAR(toMillimeters(anchor.x), 5000.0, 1.0);
+    EXPECT_NEAR(toMillimeters(anchor.z), 1000.0, 1.0);
     EXPECT_LT(toMillimeters(anchor.x), 20000.0) << "the nearer agent must win over the farther box";
 }
 
@@ -105,8 +109,10 @@ TEST(GrappleCastTest, TheCastersOwnCapsuleAtTheOriginIsNeverHit) {
     std::vector<StructurePrimitive> const solids;
     std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(/*id=*/42, 0.0, 1000.0)};
 
-    Vec3Point<ExactLength> const anchor =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents, /*self=*/42);
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents,
+                    /*self=*/42, std::span<FlagState const>{});
+    Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
     EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 1.0);
@@ -120,8 +126,10 @@ TEST(GrappleCastTest, NothingInThePathReturnsTheFullRangeEnd) {
     std::vector<StructurePrimitive> const solids;
     std::vector<PlayerState> const agents;
 
-    Vec3Point<ExactLength> const anchor =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents, /*self=*/0);
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
+    Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
     EXPECT_NEAR(toMillimeters(anchor.x), expected_x_mm, 1.0);
@@ -137,8 +145,9 @@ TEST(GrappleCastTest, AimingDownAtOpenGroundIgnoresTerrainAndReachesTheRangeEnd)
     std::vector<PlayerState> const agents;
     Vec3<double> const dir_down{0.0, 0.0, -1.0};
 
-    Vec3Point<ExactLength> const anchor =
-        grappleCast(k_k_origin, dir_down, k_grapple_range_mm, solids, agents, /*self=*/0);
+    GrappleHit const hit = grappleCast(k_k_origin, dir_down, k_grapple_range_mm, solids, agents,
+                                       /*self=*/0, std::span<FlagState const>{});
+    Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     double const expected_z_mm = 1000.0 - k_grapple_range_mm.numerical_value_in(mm);
     EXPECT_NEAR(toMillimeters(anchor.z), expected_z_mm, 1.0);
@@ -157,8 +166,9 @@ TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
     };
     std::vector<PlayerState> const agents;
 
-    Vec3Point<ExactLength> const anchor =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents, /*self=*/0);
+    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents,
+                                       /*self=*/0, std::span<FlagState const>{});
+    Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     EXPECT_NEAR(toMillimeters(anchor.x), 8000.0, 400.0);
     EXPECT_LT(toMillimeters(anchor.x), 20000.0) << "the nearer solid must win over the farther one";
