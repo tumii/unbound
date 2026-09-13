@@ -298,7 +298,6 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
         if (hit) continue;
 
         for (ExplosionEvent const& event : explosion_events) {
-            if (!flagTouches(flag, event.position)) continue;
             double const radius_mm =
                 toMillimetersF64(yieldPropertiesForProjectile(event.kind).explosion_radius_mm);
             if (radius_mm <= 0.0) continue;
@@ -309,6 +308,7 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
             double const dz = static_cast<double>(toMillimeters(flag.position.z) -
                                                   toMillimeters(event.position.z));
             double const distance_mm = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (distance_mm > radius_mm) continue;
             double const falloff = std::clamp(1.0 - distance_mm / radius_mm, 0.0, 1.0);
             if (falloff <= 0.0) continue;
             flag.velocity = toExactSpeedVecMm(
