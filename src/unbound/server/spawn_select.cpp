@@ -123,15 +123,17 @@ struct ZonePlacement {
     bool any_zone_for_team = false;
 };
 
-ZonePlacement placeInZone(GameMap const& map, std::uint8_t team_id, double clamped_x_mm,
+ZonePlacement placeInZone(GameMap const& map, std::uint8_t team_id,
+                          std::span<std::uint8_t const> zone_owners, double clamped_x_mm,
                           double clamped_y_mm) {
     double best_distance_sq = std::numeric_limits<double>::infinity();
     SpawnPoint best{clamped_x_mm, clamped_y_mm};
     SpawnZone const* best_zone = nullptr;
     SpawnZone const* contained_zone = nullptr;
     bool matched = false;
-    for (SpawnZone const& zone : map.spawn_zones) {
-        if (!zoneServesTeam(zone, team_id)) continue;
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        SpawnZone const& zone = map.spawn_zones[i];
+        if (!zoneTeamServes(effectiveSpawnZoneTeam(map, zone_owners, i), team_id)) continue;
         matched = true;
         if (pointInPlanShape(map, zone.footprint, clamped_x_mm, clamped_y_mm)) {
             contained_zone = &zone;
@@ -154,14 +156,16 @@ ZonePlacement placeInZone(GameMap const& map, std::uint8_t team_id, double clamp
 
 }  // namespace
 
-SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id, double requested_x_mm,
+SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id,
+                       std::span<std::uint8_t const> zone_owners, double requested_x_mm,
                        double requested_y_mm, std::span<SpawnPoint const> reservations,
                        double min_separation_mm, std::optional<Slice> const& clamp_plane) {
     PlayBoundsMm const bounds = effectivePlayBounds(map);
     double const clamped_x_mm = std::clamp(requested_x_mm, bounds.min_x_mm, bounds.max_x_mm);
     double const clamped_y_mm = std::clamp(requested_y_mm, bounds.min_y_mm, bounds.max_y_mm);
 
-    ZonePlacement const placement = placeInZone(map, team_id, clamped_x_mm, clamped_y_mm);
+    ZonePlacement const placement =
+        placeInZone(map, team_id, zone_owners, clamped_x_mm, clamped_y_mm);
     SpawnPoint const candidate = placement.candidate;
 
     if (!reservationBlocks(team_id, candidate.x_mm, candidate.y_mm, reservations,
@@ -181,13 +185,15 @@ SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id, double requeste
         [&](double x_mm, double y_mm) { return boundsContain(bounds, x_mm, y_mm); });
 }
 
-bool spawnPickAllowed(GameMap const& map, std::uint8_t team_id, double x_mm, double y_mm,
+bool spawnPickAllowed(GameMap const& map, std::uint8_t team_id,
+                      std::span<std::uint8_t const> zone_owners, double x_mm, double y_mm,
                       std::span<SpawnPoint const> reservations, double min_separation_mm) {
-    return spawnPickRefusal(map, team_id, x_mm, y_mm, reservations, min_separation_mm) ==
-           SpawnPickRefusal::k_none;
+    return spawnPickRefusal(map, team_id, zone_owners, x_mm, y_mm, reservations,
+                            min_separation_mm) == SpawnPickRefusal::k_none;
 }
 
-SpawnPickRefusal spawnPickRefusal(GameMap const& map, std::uint8_t team_id, double x_mm,
+SpawnPickRefusal spawnPickRefusal(GameMap const& map, std::uint8_t team_id,
+                                  std::span<std::uint8_t const> zone_owners, double x_mm,
                                   double y_mm, std::span<SpawnPoint const> reservations,
                                   double min_separation_mm) {
     if (!boundsContain(effectivePlayBounds(map), x_mm, y_mm)) {
@@ -195,8 +201,9 @@ SpawnPickRefusal spawnPickRefusal(GameMap const& map, std::uint8_t team_id, doub
     }
     bool matched = false;
     bool inside_a_matching_zone = false;
-    for (SpawnZone const& zone : map.spawn_zones) {
-        if (!zoneServesTeam(zone, team_id)) continue;
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        SpawnZone const& zone = map.spawn_zones[i];
+        if (!zoneTeamServes(effectiveSpawnZoneTeam(map, zone_owners, i), team_id)) continue;
         matched = true;
         if (pointInPlanShape(map, zone.footprint, x_mm, y_mm)) {
             inside_a_matching_zone = true;

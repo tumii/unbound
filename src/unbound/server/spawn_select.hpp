@@ -62,8 +62,15 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
 ///   reprojects every position onto this line every tick (physics_world.cpp projectOntoSlice),
 ///   discarding whatever a 2D ring step gained perpendicular to it, so only motion along the
 ///   plane's own direction is guaranteed to survive into the separation the sim actually keeps.
+///
+///   `zone_owners`: a mode's live zone ownership (one byte per `map.zones` entry, map order,
+///   each in [0, k_max_teams] or k_zone_closed) or empty for the authored owners; a linked spawn
+///   zone serves world/spawn_zone.hpp's effectiveSpawnZoneTeam (nobody while its zone is
+///   closed), an unlinked one its own team as before.
 /// \pre `reservations` has no default; pass an explicit empty span for "nobody else".
+///   `zone_owners.empty() || zone_owners.size() == map.zones.size()`.
 [[nodiscard]] SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id,
+                                     std::span<std::uint8_t const> zone_owners,
                                      double requested_x_mm, double requested_y_mm,
                                      std::span<SpawnPoint const> reservations,
                                      double min_separation_mm,
@@ -72,7 +79,13 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
 /// \brief The picker's refusal rule, the client half of selectSpawn: false when the point lies
 ///   outside effectivePlayBounds(map), outside every zone this team may use (when the map declares
 ///   any), or when reservationBlocks it. A point this accepts is returned unchanged by selectSpawn.
-[[nodiscard]] bool spawnPickAllowed(GameMap const& map, std::uint8_t team_id, double x_mm,
+/// \detail `zone_owners`: a mode's live zone ownership (one byte per `map.zones` entry, map order,
+///   each in [0, k_max_teams] or k_zone_closed) or empty for the authored owners; a linked spawn
+///   zone serves world/spawn_zone.hpp's effectiveSpawnZoneTeam (nobody while its zone is
+///   closed), an unlinked one its own team as before.
+/// \pre `zone_owners.empty() || zone_owners.size() == map.zones.size()`.
+[[nodiscard]] bool spawnPickAllowed(GameMap const& map, std::uint8_t team_id,
+                                    std::span<std::uint8_t const> zone_owners, double x_mm,
                                     double y_mm, std::span<SpawnPoint const> reservations,
                                     double min_separation_mm);
 
@@ -80,7 +93,13 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
 ///   edges inclusive, is k_outside_bounds regardless of zones or reservations), then zone (a point
 ///   outside the zone is refused even if also reserved), then reservation, else k_none.
 ///   spawnPickAllowed == (this == k_none).
+/// \detail `zone_owners`: a mode's live zone ownership (one byte per `map.zones` entry, map order,
+///   each in [0, k_max_teams] or k_zone_closed) or empty for the authored owners; a linked spawn
+///   zone serves world/spawn_zone.hpp's effectiveSpawnZoneTeam (nobody while its zone is
+///   closed), an unlinked one its own team as before.
+/// \pre `zone_owners.empty() || zone_owners.size() == map.zones.size()`.
 [[nodiscard]] SpawnPickRefusal spawnPickRefusal(GameMap const& map, std::uint8_t team_id,
+                                                std::span<std::uint8_t const> zone_owners,
                                                 double x_mm, double y_mm,
                                                 std::span<SpawnPoint const> reservations,
                                                 double min_separation_mm);
