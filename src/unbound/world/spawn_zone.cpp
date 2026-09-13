@@ -1,0 +1,20 @@
+#include "src/unbound/world/spawn_zone.hpp"
+
+#include "src/unbound/world/map_data.hpp"
+
+namespace unbound {
+
+std::uint8_t effectiveSpawnZoneTeam(GameMap const& map, std::span<std::uint8_t const> zone_owners,
+                                    std::size_t spawn_zone_index) {
+    SpawnZone const& spawn_zone = map.spawn_zones[spawn_zone_index];
+    if (spawn_zone.zone_index == k_spawn_zone_unlinked) return spawn_zone.team_id;
+
+    std::size_t const zone_index = static_cast<std::size_t>(spawn_zone.zone_index);
+    std::uint8_t const owner =
+        zone_owners.empty() ? map.zones[zone_index].owner_team : zone_owners[zone_index];
+    if (owner == k_zone_closed) return k_zone_closed;
+    if (spawn_zone.team_id != 0) return spawn_zone.team_id;
+    return owner;
+}
+
+}  // namespace unbound
