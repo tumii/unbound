@@ -211,6 +211,11 @@ struct MatchStateData {
     std::vector<std::uint64_t> queue;
     std::uint32_t round_index = 0;
     std::uint8_t team_count = 0;
+    // GameServer::zoneOwners() -- one byte per map zone in map order, each in [0, k_max_teams]
+    // (world/game_mode.hpp) or 255 (world/spawn_zone.hpp's k_zone_closed, live-only, never
+    // authored). Empty for a map without zones, or before this server has ever called
+    // setModeRules. Capped at 255 entries on the wire, like queue above.
+    std::vector<std::uint8_t> zone_owners;
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to

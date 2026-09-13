@@ -166,6 +166,9 @@ struct MatchViewState {
     // The ladder, front first (GameServer::queue): the first `team_count`
     // entries are the current duelists, the rest are waiting spectators.
     std::vector<std::uint64_t> queue;
+    // GameServer::zoneOwners() (see MatchStateData::zone_owners): empty before the first
+    // announcement (read as "authored owners", correct for every non-slice-wars mode).
+    std::vector<std::uint8_t> zone_owners;
     std::vector<MatchEventTag> events;  // recent announcements, oldest first
     std::uint64_t local_agent_id = 0;
     std::uint8_t local_team = 0;

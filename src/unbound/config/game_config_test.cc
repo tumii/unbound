@@ -1115,6 +1115,24 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
+// PLAN-slice-wars: the new mode name is one more EnumField choice like any other, and
+// modeRulesFromConfig maps it to the new ModeKind -- every other known mode must keep parsing
+// too, so adding the choice never drops one of its neighbours.
+TEST(GameConfigTest, GameModeAcceptsSliceWarsAndEveryOtherKnownMode) {
+    std::vector<std::string> const known_modes = {
+        "roam", "duel", "shootout", "arena", "tdm", "ctf", "control", "roughball", "slice_wars"};
+    for (std::string const& mode : known_modes) {
+        std::vector<std::string> warnings;
+        GameConfig const config = parseGameConfig("game_mode = " + mode + "\n", &warnings);
+        EXPECT_TRUE(warnings.empty()) << mode;
+        EXPECT_EQ(config.game_mode, mode) << mode;
+    }
+
+    GameConfig config;
+    config.game_mode = "slice_wars";
+    EXPECT_EQ(modeRulesFromConfig(config).kind, ModeKind::k_slice_wars);
+}
+
 // -- flag_return_s (PLAN-flag) ------------------------------------------------
 
 TEST(GameConfigTest, FlagReturnSDefaultsToThirty) { EXPECT_EQ(GameConfig{}.flag_return_s, 30); }

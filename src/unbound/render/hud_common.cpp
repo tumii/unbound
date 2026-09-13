@@ -260,6 +260,8 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
         ImGui::Text("| %s %s", match.phase_name.c_str(),
                     clockText(match.phase_remaining_s).c_str());
     }
+    // Slice wars' own readout, empty (drawn nothing) in every other mode.
+    if (!match.front_label.empty()) ImGui::TextUnformatted(match.front_label.c_str());
     // Spectator strip: where you stand on the ladder and who is promoted next.
     // (The CSV's full spectator bar -- hotkeys for players/places/flags plus
     // mini stats -- is tracked in ISSUES.md, not built here.)

@@ -147,9 +147,9 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
     // spawns it.
     if (!request) return;
     SpawnPoint const point = selectSpawn(
-        m_server.map(), m_server.teamOf(agent_id), {}, static_cast<double>(request->x_mm),
-        static_cast<double>(request->y_mm), reservationsExcept(agent_id), m_reservation_mm,
-        m_server.state().constraint.plane);
+        m_server.map(), m_server.teamOf(agent_id), m_server.zoneOwners(),
+        static_cast<double>(request->x_mm), static_cast<double>(request->y_mm),
+        reservationsExcept(agent_id), m_reservation_mm, m_server.state().constraint.plane);
     SpawnMarkerData const marker{static_cast<std::int64_t>(point.x_mm),
                                  static_cast<std::int64_t>(point.y_mm), request->dir_x_milli,
                                  request->dir_y_milli, request->loadout.suit};
@@ -210,6 +210,7 @@ MatchStateData GameHost::matchState() const {
     data.round_index = m_server.roundIndex();
     data.team_count = m_server.modeRules().team_count;
     data.queue.assign(m_server.queue().begin(), m_server.queue().end());
+    data.zone_owners = m_server.zoneOwners();
     return data;
 }
 
@@ -251,9 +252,9 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
                                                   dir_x_milli,
                                                   dir_y_milli,
                                                   reserve_only};
-    SpawnPoint const point = selectSpawn(m_server.map(), m_server.teamOf(k_ego_agent_id), {}, x_mm,
-                                         y_mm, reservationsExcept(k_ego_agent_id), m_reservation_mm,
-                                         m_server.state().constraint.plane);
+    SpawnPoint const point = selectSpawn(
+        m_server.map(), m_server.teamOf(k_ego_agent_id), m_server.zoneOwners(), x_mm, y_mm,
+        reservationsExcept(k_ego_agent_id), m_reservation_mm, m_server.state().constraint.plane);
     m_local_spawn_marker = SpawnMarkerData{static_cast<std::int64_t>(point.x_mm),
                                            static_cast<std::int64_t>(point.y_mm), dir_x_milli,
                                            dir_y_milli, spawn.suit_type};
@@ -348,10 +349,10 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // if it somehow picked none).
             std::uint8_t const team = joiner->agent_id ? m_server.teamOf(*joiner->agent_id)
                                                        : joiner->pending_team.value_or(0);
-            SpawnPoint const point =
-                selectSpawn(m_server.map(), team, {}, static_cast<double>(request.x_mm),
-                            static_cast<double>(request.y_mm), reservationsExcept(joiner->agent_id),
-                            m_reservation_mm, m_server.state().constraint.plane);
+            SpawnPoint const point = selectSpawn(
+                m_server.map(), team, m_server.zoneOwners(), static_cast<double>(request.x_mm),
+                static_cast<double>(request.y_mm), reservationsExcept(joiner->agent_id),
+                m_reservation_mm, m_server.state().constraint.plane);
             // This message IS the reservation announcement (PLAN-spawn-funnel): record it
             // regardless of reserve_only, and broadcast the updated set.
             joiner->spawn_marker = SpawnMarkerData{

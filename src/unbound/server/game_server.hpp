@@ -155,11 +155,25 @@ class GameServer {
     /// \brief Configures the match rules (mode preset + config overrides).
     /// \detail Resets the phase clock: k_roam pins phase live with no clock; every other mode
     ///   restarts at warmup. Also (re)seeds m_world.phase/friendly_fire/flag_return_ns (the latter
-    ///   from `rules.flag_return_s`), the announced sim state -- see WorldState::phase.
+    ///   from `rules.flag_return_s`), the announced sim state -- see WorldState::phase. Seeds the
+    ///   live zone owners from `map().zones` (authored owners); for `k_slice_wars` on a map with
+    ///   `sliceWarsLayoutError(map()) == std::nullopt` they are
+    ///   `sliceWarsZoneOwners(n, sliceWarsInitialFront(n))` instead and the slice-wars round hooks
+    ///   (beginRound's protector, the live capture check, endRoundIfDecided's front move) engage;
+    ///   on any other map `k_slice_wars` runs exactly like `k_duel` over the authored owners.
     /// \pre Call between ticks only, same discipline as setConstraint.
     void setModeRules(ModeRules const& rules);
 
     ModeRules const& modeRules() const { return m_rules; }
+
+    /// \brief The live per-zone owners (one per `map().zones`, map order): the authored owners for
+    ///   every mode but slice wars; there, `k_zone_closed` everywhere but the front. What every
+    ///   selectSpawn/spawnPickRefusal call on this server must pass, and what k_match_state
+    ///   carries.
+    [[nodiscard]] std::vector<std::uint8_t> const& zoneOwners() const { return m_zone_owners; }
+
+    /// \brief The slice-wars front, or std::nullopt outside slice wars (or on an invalid layout).
+    [[nodiscard]] std::optional<std::uint8_t> sliceWarsFront() const;
 
     /// \brief Assigns `agent_id` to a team, validated against the active ModeRules: exactly
     ///   [1, team_count] when the mode has teams, and only 0 (no team / FFA) when it has none --
@@ -385,10 +399,22 @@ class GameServer {
     void beginRound();
     // Ends a live round the moment at most one duelist is left in it (the
     // first kill of a 1v1) or the round's time limit elapses, banking the
-    // survivor's round and flagging the match over at score_limit.
+    // survivor's round and flagging the match over at score_limit. In slice
+    // wars this also moves the front and resets for the next round (see
+    // server/slice_wars.hpp).
     void endRoundIfDecided();
     // The beaten duelists go to the back of the ladder; the winner stays on.
     void rotateQueue(std::uint64_t winner);
+
+    // Slice wars only (m_slice_wars_active): both duelists' bodies removed,
+    // flags home, deployables cleared, m_zone_owners reset to `front` -- run
+    // after every round end, win-by-capture or win-by-elimination alike.
+    void sliceWarsRoundEndReset(std::uint8_t front);
+    // Slice wars only: `holder` just carried the enemy flag home. Banks the
+    // round for its team, emits k_round_end then k_match_end, ends the match,
+    // and runs sliceWarsRoundEndReset at the CURRENT front (a capture does
+    // not move it).
+    void sliceWarsHandleCapture(std::uint64_t holder);
 
     // Ladder order, front first (see joinQueue). Humans only.
     std::deque<std::uint64_t> m_queue;
@@ -400,6 +426,15 @@ class GameServer {
     // starting another round.
     bool m_match_over = false;
     std::uint64_t m_match_winner = 0;  // stays on the ladder's front when it rotates
+
+    // Slice wars: the live per-zone owners (server/slice_wars.hpp), one per m_map.zones in map
+    // order -- (re)seeded by setModeRules, updated by the round hooks. Empty when m_map has no
+    // zones.
+    std::vector<std::uint8_t> m_zone_owners;
+    // Whether the slice-wars round hooks are engaged: m_rules.kind == k_slice_wars AND m_map
+    // passes sliceWarsLayoutError -- cached at setModeRules so the hot path never re-validates the
+    // map every tick.
+    bool m_slice_wars_active = false;
 };
 
 }  // namespace unbound

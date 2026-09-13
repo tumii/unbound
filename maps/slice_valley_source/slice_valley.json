@@ -1,0 +1,275 @@
+{
+  "name": "slice_valley",
+  "cell_size_mm": 2000,
+  "layers": [
+    {
+      "heightmap": "slice_valley_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1,
+      "fill_color": [
+        0.4,
+        0.46,
+        0.36,
+        0.5
+      ],
+      "grid_color": [
+        0.6,
+        0.72,
+        0.55,
+        0.25
+      ],
+      "height_line_color": [
+        0.2,
+        0.24,
+        0.2,
+        0.4
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -60000.0,
+          90000.0
+        ],
+        [
+          60000.0,
+          90000.0
+        ],
+        [
+          60000.0,
+          150000.0
+        ],
+        [
+          -60000.0,
+          150000.0
+        ]
+      ],
+      "kind": "capture",
+      "owner": 0,
+      "name": "slice_0"
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -60000.0,
+          30000.0
+        ],
+        [
+          60000.0,
+          30000.0
+        ],
+        [
+          60000.0,
+          90000.0
+        ],
+        [
+          -60000.0,
+          90000.0
+        ]
+      ],
+      "kind": "capture",
+      "owner": 0,
+      "name": "slice_1"
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -60000.0,
+          -30000.0
+        ],
+        [
+          60000.0,
+          -30000.0
+        ],
+        [
+          60000.0,
+          30000.0
+        ],
+        [
+          -60000.0,
+          30000.0
+        ]
+      ],
+      "kind": "capture",
+      "owner": 0,
+      "name": "slice_2"
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -60000.0,
+          -90000.0
+        ],
+        [
+          60000.0,
+          -90000.0
+        ],
+        [
+          60000.0,
+          -30000.0
+        ],
+        [
+          -60000.0,
+          -30000.0
+        ]
+      ],
+      "kind": "capture",
+      "owner": 0,
+      "name": "slice_3"
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -60000.0,
+          -150000.0
+        ],
+        [
+          60000.0,
+          -150000.0
+        ],
+        [
+          60000.0,
+          -90000.0
+        ],
+        [
+          -60000.0,
+          -90000.0
+        ]
+      ],
+      "kind": "capture",
+      "owner": 0,
+      "name": "slice_4"
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -40000.0,
+        120000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 1,
+      "zone": 0
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        40000.0,
+        120000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 2,
+      "zone": 0
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -40000.0,
+        60000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 1,
+      "zone": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        40000.0,
+        60000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 2,
+      "zone": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -40000.0,
+        0.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 1,
+      "zone": 2
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        40000.0,
+        0.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 2,
+      "zone": 2
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -40000.0,
+        -60000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 1,
+      "zone": 3
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        40000.0,
+        -60000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 2,
+      "zone": 3
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -40000.0,
+        -120000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 1,
+      "zone": 4
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        40000.0,
+        -120000.0
+      ],
+      "radius_mm": 8000.0,
+      "team": 2,
+      "zone": 4
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "flag_stand",
+      "team": 1,
+      "position_mm": [
+        -35000.0,
+        125000.0,
+        0
+      ],
+      "ground_relative": true
+    },
+    {
+      "kind": "flag_stand",
+      "team": 2,
+      "position_mm": [
+        35000.0,
+        -125000.0,
+        0
+      ],
+      "ground_relative": true
+    }
+  ]
+}

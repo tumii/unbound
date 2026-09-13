@@ -61,6 +61,7 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
         draw.num_indices = static_cast<std::uint32_t>(fill.indices.size());
         draw.vertex_offset = static_cast<std::int32_t>(vertices.size());
         draw.team_id = fill.team_id;
+        draw.spawn_zone_index = fill.zone_index;
         m_zones.push_back(draw);
         vertices.insert(vertices.end(), fill.vertices.begin(), fill.vertices.end());
         indices.insert(indices.end(), fill.indices.begin(), fill.indices.end());
@@ -185,7 +186,8 @@ SpawnZoneRenderer::~SpawnZoneRenderer() {
 }
 
 void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
-                               float const mvp[16], std::uint8_t viewer_team) {
+                               float const mvp[16], std::uint8_t viewer_team,
+                               std::span<std::uint8_t const> effective_teams) {
     if (m_pipeline == nullptr || m_zones.empty()) return;
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
@@ -205,8 +207,10 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     std::memcpy(vert_uniforms.model, k_identity, sizeof(vert_uniforms.model));
 
     for (ZoneDraw const& zone : m_zones) {
-        bool const serves_viewer = zoneTeamServes(zone.team_id, viewer_team);
-        SDL_FColor const color = spawnZoneColor(zone.team_id, serves_viewer);
+        std::uint8_t const dim_team =
+            teamOfFill(zone.team_id, effective_teams, zone.spawn_zone_index);
+        bool const serves_viewer = zoneTeamServes(dim_team, viewer_team);
+        SDL_FColor const color = spawnZoneColor(dim_team, serves_viewer);
         FragUniforms frag_uniforms;
         frag_uniforms.color[0] = color.r;
         frag_uniforms.color[1] = color.g;

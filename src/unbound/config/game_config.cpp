@@ -35,6 +35,8 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
         kind = ModeKind::k_control;
     else if (config.game_mode == "roughball")
         kind = ModeKind::k_roughball;
+    else if (config.game_mode == "slice_wars")
+        kind = ModeKind::k_slice_wars;
 
     ModeRules rules = rulesFor(kind);
     if (config.team_count > 0) rules.team_count = static_cast<std::uint8_t>(config.team_count);
