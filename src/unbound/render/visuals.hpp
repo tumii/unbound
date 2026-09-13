@@ -209,11 +209,19 @@ struct BeamSegment {
 // color; this green matches drawPlayer's default body color.
 inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
 
-// --- Grapple line (PLAN-arm-alternatives) ---------------------------------
-// The dummy grappling hook's cord: one cylinder from the arm's hand to
-// PlayerState::grapple_anchor while grapple_remaining_ns > 0, in both render paths.
+// --- Grapple line (PLAN-arm-alternatives; screen-space width bound, PLAN-grapple-physics review
+// round 1) ------------------------------------------------------------------------------------
+// The cord: one cylinder from the arm's hand to PlayerState::grapple_anchor while
+// grappleCordVisible(state), in both render paths. The 3D backend's own cylinder radius is not a
+// fixed physical size: a fixed radius reads as a wide opaque wedge in first person, where the
+// camera sits right at the segment's own near end and views the cylinder end-on (art critic
+// finding). entity_effects.cpp's addGrappleLine instead derives the radius per draw from the
+// camera's own distance so the cord subtends a near-constant k_grapple_line_target_px on screen
+// at any range; the two constants below bound that derived radius and the near-camera push-out.
 inline constexpr SDL_FColor k_grapple_line_color{1.0f, 0.2f, 0.8f, 1.0f};  // draft "bright pink"
-inline constexpr double k_grapple_line_radius_mm = 20.0;
+inline constexpr double k_grapple_line_target_px = 2.5;  // desired on-screen full width
+inline constexpr double k_grapple_line_min_radius_mm = 2.0;
+inline constexpr double k_grapple_line_min_camera_distance_mm = 600.0;  // ~0.6m
 
 // --- Skiing / jet "effect color" glow -------------------------------------
 // When an agent is skiing, its capsule's bottom cap glows in the player's

@@ -77,17 +77,29 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
 
-/// \brief The grapple cord (PLAN-arm-alternatives, gate updated by PLAN-grapple-physics) while
-///   `grappleCordVisible(state)` (attached, or the post-miss line still showing): one
-///   `render/visuals.hpp`'s `k_grapple_line_radius_mm` cylinder from `armPose(state,
-///   aim_dir).hand` to `state.grapple_anchor`, in `k_grapple_line_color`. Draws nothing while
+/// \brief The grapple cord (PLAN-arm-alternatives, gate updated and screen-space width bound
+///   added by PLAN-grapple-physics) while `grappleCordVisible(state)` (attached, or the post-miss
+///   line still showing): one cylinder from `armPose(state, aim_dir).hand` to
+///   `state.grapple_anchor`, in `k_grapple_line_color`. Draws nothing while
 ///   `!grappleCordVisible(state)` or when the hand and the anchor coincide (a degenerate,
 ///   zero-length line). From state alone, so a joined client draws a remote cast/tether
 ///   identically -- `grapple_anchor` follows a hooked agent/flag every tick
 ///   (`applyGrappleTethers`), so this line stays attached to it, not a fixed cast point.
-/// \pre `aim_dir` is a unit vector.
+/// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
+///   `camera_pos_mm` sits right at the segment's own near (hand) end and views the cylinder
+///   end-on (art critic finding, review round 1). Two corrections, both keyed off
+///   `camera_pos_mm`: (1) the near end is pushed out along the hand->anchor direction to at least
+///   `render::k_grapple_line_min_camera_distance_mm` from the camera before drawing (a no-op once
+///   the hand already is, e.g. every remote agent's own cord, and never past the segment's own
+///   midpoint); (2) the cylinder's radius is derived from that (possibly pushed) near end's own
+///   distance to the camera and `viewport_px_per_radian` (`viewport_height_px / vertical_fov_rad`
+///   of the camera drawing this frame) so the cord subtends a near-constant
+///   `render::k_grapple_line_target_px` on screen at any range, floored at
+///   `render::k_grapple_line_min_radius_mm`.
+/// \pre `aim_dir` is a unit vector; `viewport_px_per_radian > 0`.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir);
+                    unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
 
 }  // namespace unbound::render
 
