@@ -750,6 +750,26 @@ TEST(MessagesTest, OverviewEncodeTruncatesOverCapKeepingTheFirstEntries) {
     }
 }
 
+// Flags get the same encode-side truncation discipline as agents/shots/blasts (overview/
+// overview.hpp's encodeOverview doc: "Each vector is truncated to its k_overview_*_cap"), checked
+// here on a hand-built OverviewFrame that carries more than the cap directly (buildOverviewFrame
+// already caps at 8, so this exercises the wire boundary's own defence independently of it).
+TEST(MessagesTest, OverviewEncodeTruncatesFlagsOverCapKeepingTheFirstEntries) {
+    OverviewFrame frame;
+    frame.tick_ns = 1;
+    frame.map_width_mm = 1000;
+    frame.map_depth_mm = 2000;
+    for (std::size_t i = 0; i < k_overview_flag_cap + 3; ++i) {
+        frame.flags.push_back(makeOverviewFlag(-static_cast<std::int32_t>(i), 0, true));
+    }
+
+    OverviewFrame const decoded = decodeOverview(encodeOverview(frame));
+    ASSERT_EQ(decoded.flags.size(), k_overview_flag_cap);
+    for (std::size_t i = 0; i < k_overview_flag_cap; ++i) {
+        EXPECT_EQ(decoded.flags[i].x_mm, -static_cast<std::int32_t>(i)) << "index " << i;
+    }
+}
+
 TEST(MessagesTest, OverviewDecodeRejectsWrongTagAndTruncationAfterAgentCount) {
     EXPECT_THROW(decodeOverview(encodeHello()), std::runtime_error);
 
@@ -833,6 +853,15 @@ TEST(MessagesTest, OverviewDecodeRejectsATruncatedFlagRow) {
     EXPECT_THROW(decodeOverview(truncated), std::runtime_error);
 }
 
+// Same cap discipline decodeOverview applies to agent_count (see
+// OverviewDecodeRejectsAnAgentCountByteAboveTheCap above) applies to flag_count too -- the doc
+// names all four caps together.
+TEST(MessagesTest, OverviewDecodeRejectsAFlagCountByteAboveTheCap) {
+    std::vector<std::byte> over_cap = overviewHeaderNoFlagsYet();
+    over_cap.push_back(static_cast<std::byte>(k_overview_flag_cap + 1));
+    EXPECT_THROW(decodeOverview(over_cap), std::runtime_error);
+}
+
 TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeAtHomeByte) {
     std::vector<std::byte> bad_flag = overviewHeaderNoFlagsYet();
     bad_flag.push_back(std::byte{1});  // flag_count = 1
@@ -842,6 +871,21 @@ TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeAtHomeByte) {
     appendI32LE(bad_flag, 0);          // stand_y_mm
     bad_flag.push_back(std::byte{0});  // team_id
     bad_flag.push_back(std::byte{2});  // at_home: out of range
+    EXPECT_THROW(decodeOverview(bad_flag), std::runtime_error);
+}
+
+// decodeOverview's own doc: "team_id > k_max_teams (agents and flags)" -- the agent side is
+// checked by OverviewDecodeRejectsAnOutOfRangeTeamIdByte above; a flag's own team_id byte gets the
+// same range check independently.
+TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeFlagTeamIdByte) {
+    std::vector<std::byte> bad_flag = overviewHeaderNoFlagsYet();
+    bad_flag.push_back(std::byte{1});                             // flag_count = 1
+    appendI32LE(bad_flag, 0);                                     // x_mm
+    appendI32LE(bad_flag, 0);                                     // y_mm
+    appendI32LE(bad_flag, 0);                                     // stand_x_mm
+    appendI32LE(bad_flag, 0);                                     // stand_y_mm
+    bad_flag.push_back(static_cast<std::byte>(k_max_teams + 1));  // team_id: out of range
+    bad_flag.push_back(std::byte{0});                             // at_home (valid)
     EXPECT_THROW(decodeOverview(bad_flag), std::runtime_error);
 }
 
