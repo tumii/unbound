@@ -106,6 +106,7 @@ struct ManifestSpec {
     std::vector<StructurePlacement> placements;  // one per structure, same order
     std::vector<Region> regions;
     std::vector<RegionPlacement> region_placements;  // one per region, same order
+    std::vector<MapZone> zones;  // "zones": named capturable areas, never mirror-expanded
     std::vector<SpawnZone> spawn_zones;
     std::vector<ZonePlacement> zone_placements;  // one per spawn zone, same order
     std::vector<MapObjective> objectives;        // PLAN-flag: initialFlags reads k_flag_stand ones
@@ -154,7 +155,16 @@ struct LayerImage {
 /// not at all -- `manifest.play_bounds: x_mm and y_mm must be given together`), `color`
 /// (parseLayerRgba rules, `manifest.play_bounds.color: ...`) and `grid_spacing_mm` (a number
 /// > 0, else `manifest.play_bounds.grid_spacing_mm must be > 0`). An absent object leaves
-/// `spec.play_bounds` nullopt and `spec.bounds_style` at its default.
+/// `spec.play_bounds` nullopt and `spec.bounds_style` at its default. A top-level "zones" array
+/// (optional; absent leaves `spec.zones` empty) holds objects of the plan-shape keys
+/// (`parsePlanShape`'s "shape" vocabulary) plus `"kind"` (must be `"capture"`,
+/// `zone.kind: unknown value "..." (expected capture)` otherwise), an optional `"owner"` (a team
+/// id in [0, k_max_teams], default 0, `zone.owner: ... is not a team id in [0, N]` otherwise) and
+/// a required non-empty `"name"` (`zone.name must not be empty`); any other key fails
+/// (`zone: unknown field "..."`, so `"mirror"` is rejected -- zones are never mirror-expanded).
+/// Each `spawn_zones[i]` object may also carry an integer `"zone"` (the index of the `"zones"`
+/// entry it links to, `>= 0`, `spawn_zone.zone: must be >= 0` otherwise; absent leaves it
+/// unlinked) alongside its existing `"team"`.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -222,7 +232,7 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// \brief The whole baked map reflected east<->west when `flip_x`, then turned `quarter_turns`
 ///   times as rotatePointQuarterTurns turns a point: every layer's grid, normals and kinds,
 ///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
-///   std::remainder(yaw, 2*pi) into [-pi, pi]), regions and spawn zones (footprints; polygon
+///   std::remainder(yaw, 2*pi) into [-pi, pi]), regions, spawn zones and zones (footprints; polygon
 ///   points rewritten in place, a flip
 ///   reversing each polygon's own vertex order), objectives (x, y), play_bounds (when set: its two
 ///   corners (min, min) and (max, max) transformed the same way and re-normalised per axis with
@@ -256,15 +266,24 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// transformMapOrientation(spec.flip_x, spec.rotate_quarter_turns); the skybox is then baked
 /// with `spec.skybox->yaw_deg + 90 * spec.rotate_quarter_turns` so the sky turns with the world
 /// (a flip leaves the sky as authored). Layer styles are copied from spec.layers[i].style.
+/// `map.zones = spec.zones` (copied verbatim -- never mirror-expanded, unlike spawn zones), then
+/// validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N names team M,
+/// outside [0, k_max_teams]"), a well-formed footprint reaching the map (validatePlanShape), its
+/// anchor inside its own footprint (else "bake: zone N has its anchor outside its own footprint"),
+/// and a name unique among `spec.zones` (else "bake: zone N duplicates the name \"...\""). Each
+/// spawn zone's `zone_index` is then checked against `map.zones.size()` (unlinked
+/// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
+/// declares K zones" when out of range) alongside its existing team/footprint/anchor checks.
 /// `spec.play_bounds`/`spec.bounds_style` are copied onto the map (bounds_style verbatim); when
 /// play_bounds is set it must lie within the mirror-expanded extent, inclusive (else "bake:
-/// play_bounds lies outside the map extent"), and every spawn-zone anchor (planShapeAnchorMm) and
-/// objective must lie inside it, inclusive (else "bake: spawn_zone N has its anchor outside the
-/// play bounds" / "bake: objective N stands outside the play bounds") -- checked before
-/// transformMapOrientation, in the authored (pre-flip/rotate) frame. `map.structure_style` is
-/// copied from `spec.structure_style`; every emitted structure (including mirror copies) gets
-/// `style` = `spec.structure_style` with each present placement optional (`fill_color`,
-/// `grid_color`, `outline_color`) overlaid on top. Pure -- no file I/O.
+/// play_bounds lies outside the map extent"), and every spawn-zone anchor, zone anchor
+/// (planShapeAnchorMm) and objective must lie inside it, inclusive (else "bake: spawn_zone N has
+/// its anchor outside the play bounds" / "bake: zone N has its anchor outside the play bounds" /
+/// "bake: objective N stands outside the play bounds") -- checked before transformMapOrientation,
+/// in the authored (pre-flip/rotate) frame. `map.structure_style` is copied from
+/// `spec.structure_style`; every emitted structure (including mirror copies) gets `style` =
+/// `spec.structure_style` with each present placement optional (`fill_color`, `grid_color`,
+/// `outline_color`) overlaid on top. Pure -- no file I/O.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
@@ -300,7 +319,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
 ///   `grid_color`/`outline_color` key is emitted only when its `StructurePlacement` optional is
-///   present.
+///   present. Each `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and `"owner"`
+///   only when non-zero; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
+///   `"team"`.
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse

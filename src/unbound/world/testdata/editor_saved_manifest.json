@@ -75,6 +75,15 @@
       "points_mm": [[1500, -3000], [2500, -3000], [2000, -2200]]
     }
   ],
+  "zones": [
+    {
+      "shape": "polygon",
+      "points_mm": [[-2500, -2500], [-1500, -2500], [-1500, -1500], [-2500, -1500]],
+      "kind": "capture",
+      "owner": 2,
+      "name": "west"
+    }
+  ],
   "spawn_zones": [
     {
       "shape": "circle",
@@ -91,6 +100,12 @@
       "shape": "polygon",
       "points_mm": [[-1000, -1500], [-500, -1500], [-750, -1000]],
       "team": 0
+    },
+    {
+      "shape": "circle",
+      "center_mm": [-2000, -2000],
+      "radius_mm": 300,
+      "zone": 0
     }
   ],
   "objectives": [
