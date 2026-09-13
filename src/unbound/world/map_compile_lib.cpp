@@ -266,8 +266,8 @@ Region parseRegion(json const& r, std::vector<RegionPoint>* points) {
     return out;
 }
 
-// A team-id-shaped field (0 = any team, otherwise [1, k_max_teams]): `field` is a spawn zone's
-// "team" or a zone's "owner", named `ctx.field` in the failure message.
+/// \brief A team-id-shaped field (0 = any team, otherwise [1, k_max_teams]): `field` is a spawn
+///   zone's "team" or a zone's "owner", named `ctx.field` in the failure message.
 std::uint8_t parseBoundedTeamField(json const& obj, char const* field, char const* ctx) {
     std::string const field_ctx = std::string(ctx) + "." + field;
     std::int64_t const value =
@@ -295,15 +295,17 @@ SpawnZone parseSpawnZone(json const& z, std::vector<RegionPoint>* points) {
     return out;
 }
 
+/// \brief Parses a zone's "kind" value. Only "capture" exists.
+/// \throws via fail() on any other value.
 MapZoneKind parseMapZoneKind(std::string const& text) {
     if (text == "capture") return MapZoneKind::k_capture;
     fail("zone.kind: unknown value \"" + text + "\" (expected capture)");
 }
 
-// One "zones" entry: the footprint keys parsePlanShape reads for its own "shape" (checked against
-// an allow-list computed from that shape, since the set of legal keys depends on it) plus "kind",
-// "owner" and "name" -- any other key fails, so "mirror" (zones are never mirror-expanded) is
-// rejected too.
+/// \brief Parses one "zones" entry: the footprint keys parsePlanShape reads for its own "shape"
+///   (checked against an allow-list computed from that shape, since the set of legal keys depends
+///   on it) plus "kind", "owner" and "name" -- any other key fails, so "mirror" (zones are never
+///   mirror-expanded) is rejected too.
 MapZone parseZone(json const& z, std::vector<RegionPoint>* points) {
     MapZone out;
     out.footprint = parsePlanShape(z, "zone", points);
@@ -326,7 +328,8 @@ MapZone parseZone(json const& z, std::vector<RegionPoint>* points) {
         }
     }
 
-    out.kind = parseMapZoneKind(readString(requireMember(z, "kind", "zone"), "zone.kind"));
+    if (!z.contains("kind")) fail("zone.kind: missing required field \"kind\"");
+    out.kind = parseMapZoneKind(readString(z.at("kind"), "zone.kind"));
     out.owner_team = parseBoundedTeamField(z, "owner", "zone");
     out.name = readString(requireMember(z, "name", "zone"), "zone.name");
     if (out.name.empty()) fail("zone.name must not be empty");

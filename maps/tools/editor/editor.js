@@ -350,8 +350,10 @@
   /** \brief The drag handle (if any) at section-canvas point (sx, sy) for the current selection.
    *   `topEdge`/`bottomEdge` (box/wedge structures' half_mm[2]; layer_offset/z_span regions'
    *   z_max_mm/z_min_mm) keep today's behaviour. `leftEdge`/`rightEdge` (box/wedge structures'
-   *   half_mm[0] on the x-section or half_mm[1] on the y-section; circle regions/spawn
-   *   zones/capture zones' radius_mm) sit at the footprint's along-axis extent, half way up the
+   *   half_mm[0] on the x-section or half_mm[1] on the y-section, keeping the opposite edge fixed
+   *   and shifting the centre by half the drag; circle regions/spawn zones/capture zones' centre
+   *   and radius_mm, the same opposite-edge-fixed rule with the circle's along-axis diameter
+   *   standing in for the box's extent) sit at the footprint's along-axis extent, half way up the
    *   z span. Every kind's interior is `move`. Along-axis tolerance = SECTION_EDGE_TOLERANCE_PX;
    *   outside it entirely, null (no handle -- the caller falls back to selecting a different
    *   object). */
@@ -475,8 +477,13 @@
         record.center_mm = center;
         record.half_mm = half;
       } else if (record.shape === "circle") {
-        var centerAlong = beforeRecord.center_mm[axisIndex];
-        record.radius_mm = Math.max(1, Math.abs(pointerAlong - centerAlong));
+        var fixedEdge = s.handle.role === "leftEdge" ?
+          (s.axis === "x" ? s.beforeAabb.maxX : s.beforeAabb.maxY) :
+          (s.axis === "x" ? s.beforeAabb.minX : s.beforeAabb.minY);
+        var circleCenter = beforeRecord.center_mm.slice();
+        circleCenter[axisIndex] = (pointerAlong + fixedEdge) / 2;
+        record.center_mm = circleCenter;
+        record.radius_mm = Math.max(1, Math.abs(pointerAlong - fixedEdge) / 2);
       }
     } else if (s.handle.role === "move") {
       var alongDelta = pointerAlong - s.startPointerAlong;
