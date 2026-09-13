@@ -204,8 +204,8 @@ void drawOverviewSuitGlyphSdl(SDL_Renderer* renderer, SDL_FPoint center, SuitTyp
         return SDL_FPoint{center.x + p.x, center.y + p.y};
     };
     if (glyph.has_triangle) {
-        drawScreenFilledTriangle(renderer, to_screen(glyph.triangle[0]), to_screen(glyph.triangle[1]),
-                                 to_screen(glyph.triangle[2]), white);
+        drawScreenFilledTriangle(renderer, to_screen(glyph.triangle[0]),
+                                 to_screen(glyph.triangle[1]), to_screen(glyph.triangle[2]), white);
     }
     for (int i = 0; i < glyph.segment_count; ++i) {
         render::OverviewGlyphSegment const& segment = glyph.segments[i];
@@ -214,8 +214,65 @@ void drawOverviewSuitGlyphSdl(SDL_Renderer* renderer, SDL_FPoint center, SuitTyp
     }
 }
 
-// The bird's-eye counterpart of render/hud.cpp's drawMinimapElement agent/shot/blast loop: same
-// render/minimap_layout.hpp symbol math (position, suit radius, fill luma, team hue), so the
+// One structure footprint filled + rimmed, screen-space (render::overviewToScreen already applied
+// to its corners) -- the bird's-eye counterpart of render/hud.cpp's drawOverviewStructureSymbol.
+void drawFootprintBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
+                           OverviewStructure const& structure) {
+    std::array<SDL_FPoint, 4> pts{};
+    for (std::size_t i = 0; i < 4; ++i) {
+        render::OverviewScreenPoint const p =
+            render::overviewToScreen(view, structure.corners[i].x_mm, structure.corners[i].y_mm);
+        pts[i] = SDL_FPoint{p.x, p.y};
+    }
+    SDL_FColor const fill{structure.fill.r, structure.fill.g, structure.fill.b, structure.fill.a};
+    SDL_Vertex const vertices[4] = {
+        {pts[0], fill, SDL_FPoint{0.0f, 0.0f}},
+        {pts[1], fill, SDL_FPoint{0.0f, 0.0f}},
+        {pts[2], fill, SDL_FPoint{0.0f, 0.0f}},
+        {pts[3], fill, SDL_FPoint{0.0f, 0.0f}},
+    };
+    int const indices[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer, nullptr, vertices, 4, indices, 6);
+
+    SDL_FPoint const loop[5] = {pts[0], pts[1], pts[2], pts[3], pts[0]};
+    SDL_SetRenderDrawColorFloat(renderer, structure.rim.r, structure.rim.g, structure.rim.b,
+                                structure.rim.a);
+    SDL_RenderLines(renderer, loop, 5);
+}
+
+// One flag/flagstand pennant, screen-space -- the bird's-eye counterpart of
+// render/hud.cpp's drawOverviewFlagSymbol. `filled` draws the flag itself (team-filled, white
+// rim/pole); `!filled` draws the stand (team-coloured contour only, no fill).
+void drawFlagBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
+                      OverviewFlag const& flag, bool filled, float scale) {
+    render::OverviewScreenPoint const base =
+        filled ? render::overviewToScreen(view, flag.x_mm, flag.y_mm)
+               : render::overviewToScreen(view, flag.stand_x_mm, flag.stand_y_mm);
+    render::OverviewFlagSymbol const symbol =
+        render::overviewFlagSymbol(base, render::k_overview_flag_height_px * scale);
+    TeamHue const hue = teamHue(flag.team_id).value_or(k_no_team_hue);
+    SDL_FColor const team_color{hue.r, hue.g, hue.b, 1.0f};
+    SDL_FPoint const pole_base{base.x, base.y};
+    SDL_FPoint const pole_top{symbol.pole_top.x, symbol.pole_top.y};
+    SDL_FPoint const tip{symbol.pennant[1].x, symbol.pennant[1].y};
+    SDL_FPoint const attach{symbol.pennant[2].x, symbol.pennant[2].y};
+    SDL_FPoint const loop[4] = {pole_top, tip, attach, pole_top};
+
+    if (filled) {
+        SDL_SetRenderDrawColorFloat(renderer, 1.0f, 1.0f, 1.0f, 1.0f);
+        SDL_RenderLine(renderer, pole_base.x, pole_base.y, pole_top.x, pole_top.y);
+        drawScreenFilledTriangle(renderer, pole_top, tip, attach, team_color);
+        SDL_SetRenderDrawColorFloat(renderer, 1.0f, 1.0f, 1.0f, 1.0f);
+        SDL_RenderLines(renderer, loop, 4);
+    } else {
+        SDL_SetRenderDrawColorFloat(renderer, team_color.r, team_color.g, team_color.b, 1.0f);
+        SDL_RenderLine(renderer, pole_base.x, pole_base.y, pole_top.x, pole_top.y);
+        SDL_RenderLines(renderer, loop, 4);
+    }
+}
+
+// The bird's-eye counterpart of render/hud.cpp's drawMinimapElement agent/shot/blast/flag loop:
+// same render/minimap_layout.hpp symbol math (position, suit radius, fill luma, team hue), so the
 // spawn/map screen shows the same overview symbols the in-game minimap does, scaled by `view`'s
 // own footprint (overviewSymbolScale) instead of a small HUD box.
 void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
@@ -242,6 +299,13 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
                                render::k_overview_shot_radius_px * scale,
                                colorForProjectileKind(shot.kind));
     }
+
+    // Every stand's contour first, then every flag's filled pennant -- at home the two coincide
+    // and the filled pennant covers the contour (render/hud.cpp's drawMinimapElement order).
+    for (OverviewFlag const& flag : frame.flags)
+        drawFlagBirdsEye(renderer, view, flag, false, scale);
+    for (OverviewFlag const& flag : frame.flags)
+        drawFlagBirdsEye(renderer, view, flag, true, scale);
 
     auto const draw_agent = [&](OverviewAgent const& agent) {
         render::OverviewScreenPoint const c =
@@ -1461,20 +1525,54 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
     return camera;
 }
 
+BirdsEyeCamera applyMapView(BirdsEyeCamera const& fit, render::MapViewState const& view) {
+    BirdsEyeCamera cam;
+    cam.pixels_per_mm = fit.pixels_per_mm * view.zoom;
+    cam.origin_screen_x = fit.origin_screen_x - view.center_x_mm * cam.pixels_per_mm;
+    cam.origin_screen_y = fit.origin_screen_y + view.center_y_mm * cam.pixels_per_mm;
+    return cam;
+}
+
+render::OverviewView birdsEyeOverviewView(BirdsEyeCamera const& camera, double map_width_mm,
+                                          double map_depth_mm) {
+    render::OverviewView view;
+    view.width = static_cast<float>(map_width_mm * camera.pixels_per_mm);
+    view.height = static_cast<float>(map_depth_mm * camera.pixels_per_mm);
+    view.left = static_cast<float>(camera.origin_screen_x) - view.width / 2.0f;
+    view.top = static_cast<float>(camera.origin_screen_y) - view.height / 2.0f;
+    view.pixels_per_mm = camera.pixels_per_mm;
+    view.center_x_mm = 0.0;
+    view.center_y_mm = 0.0;
+    return view;
+}
+
 Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y) {
     return Vec3d{(screen_x - camera.origin_screen_x) / camera.pixels_per_mm,
-                 (screen_y - camera.origin_screen_y) / camera.pixels_per_mm, 0.0};
+                 (camera.origin_screen_y - screen_y) / camera.pixels_per_mm, 0.0};
 }
 
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team,
-                      OverviewFrame const* overview) {
+                      OverviewFrame const* overview, OverviewStructures const* structures) {
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
     double const cell_w = (2.0 * half_width_mm) / terrain.cols;
     double const cell_h = (2.0 * half_depth_mm) / terrain.rows;
+    render::OverviewView const view =
+        birdsEyeOverviewView(camera, 2.0 * half_width_mm, 2.0 * half_depth_mm);
+
+    // North-up: overviewToScreen(view, min_corner) and overviewToScreen(view, max_corner) do NOT
+    // come out in (top-left, bottom-right) order (world +y flips to a SMALLER screen y), so every
+    // rect below is built from the two projected corners' own min/max, not their input order.
+    auto const rect_from_world_corners = [&](double min_x, double min_y, double max_x, double max_y) {
+        render::OverviewScreenPoint const a = render::overviewToScreen(view, min_x, min_y);
+        render::OverviewScreenPoint const b = render::overviewToScreen(view, max_x, max_y);
+        float const x0 = std::min(a.x, b.x);
+        float const y0 = std::min(a.y, b.y);
+        return SDL_FRect{x0, y0, std::max(a.x, b.x) - x0, std::max(a.y, b.y) - y0};
+    };
 
     for (std::uint32_t row = 0; row < terrain.rows; ++row) {
         double const world_y = -half_depth_mm + row * cell_h;
@@ -1485,16 +1583,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
             Uint8 const shade =
                 static_cast<Uint8>(k_overview_shade_floor + k_overview_shade_span * t);
 
-            float const sx0 =
-                static_cast<float>(camera.origin_screen_x + world_x * camera.pixels_per_mm);
-            float const sy0 =
-                static_cast<float>(camera.origin_screen_y + world_y * camera.pixels_per_mm);
-            float const sx1 = static_cast<float>(camera.origin_screen_x +
-                                                 (world_x + cell_w) * camera.pixels_per_mm);
-            float const sy1 = static_cast<float>(camera.origin_screen_y +
-                                                 (world_y + cell_h) * camera.pixels_per_mm);
-
-            SDL_FRect const rect{sx0, sy0, sx1 - sx0, sy1 - sy0};
+            SDL_FRect const rect =
+                rect_from_world_corners(world_x, world_y, world_x + cell_w, world_y + cell_h);
             SDL_SetRenderDrawColor(renderer, shade, shade, static_cast<Uint8>(shade * 0.9), 255);
             SDL_RenderFillRect(renderer, &rect);
         }
@@ -1502,12 +1592,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 
     // Map boundary outline.
     SDL_SetRenderDrawColor(renderer, 220, 220, 220, 255);
-    SDL_FRect const border{
-        static_cast<float>(camera.origin_screen_x - half_width_mm * camera.pixels_per_mm),
-        static_cast<float>(camera.origin_screen_y - half_depth_mm * camera.pixels_per_mm),
-        static_cast<float>(2.0 * half_width_mm * camera.pixels_per_mm),
-        static_cast<float>(2.0 * half_depth_mm * camera.pixels_per_mm),
-    };
+    SDL_FRect const border =
+        rect_from_world_corners(-half_width_mm, -half_depth_mm, half_width_mm, half_depth_mm);
     SDL_RenderRect(renderer, &border);
 
     // The play-area boundary, unfaded (this view has no distance/ego to fade against) -- absent
@@ -1516,34 +1602,26 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
     SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(map.bounds_style.color.r * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.g * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.b * 255.0f), 255);
-    SDL_FRect const bounds_rect{
-        static_cast<float>(camera.origin_screen_x + play_bounds.min_x_mm * camera.pixels_per_mm),
-        static_cast<float>(camera.origin_screen_y + play_bounds.min_y_mm * camera.pixels_per_mm),
-        static_cast<float>((play_bounds.max_x_mm - play_bounds.min_x_mm) * camera.pixels_per_mm),
-        static_cast<float>((play_bounds.max_y_mm - play_bounds.min_y_mm) * camera.pixels_per_mm),
-    };
+    SDL_FRect const bounds_rect = rect_from_world_corners(play_bounds.min_x_mm, play_bounds.min_y_mm,
+                                                       play_bounds.max_x_mm, play_bounds.max_y_mm);
     SDL_RenderRect(renderer, &bounds_rect);
 
-    // Zones sit on the terrain, under every pick/marker overlay.
-    if (zones != nullptr) drawSpawnZonesBirdsEye(renderer, camera, *zones, viewer_team);
+    // Zones sit on the terrain, under every structure/pick/marker overlay.
+    if (zones != nullptr) drawSpawnZonesBirdsEye(renderer, view, *zones, viewer_team);
 
-    if (overview != nullptr) {
-        render::OverviewView view;
-        view.left =
-            static_cast<float>(camera.origin_screen_x - half_width_mm * camera.pixels_per_mm);
-        view.top =
-            static_cast<float>(camera.origin_screen_y - half_depth_mm * camera.pixels_per_mm);
-        view.width = static_cast<float>(2.0 * half_width_mm * camera.pixels_per_mm);
-        view.height = static_cast<float>(2.0 * half_depth_mm * camera.pixels_per_mm);
-        view.pixels_per_mm = camera.pixels_per_mm;
-        drawOverviewSymbolsBirdsEye(renderer, view, *overview);
+    if (structures != nullptr) {
+        for (OverviewStructure const& structure : *structures) {
+            drawFootprintBirdsEye(renderer, view, structure);
+        }
     }
 
+    if (overview != nullptr) drawOverviewSymbolsBirdsEye(renderer, view, *overview);
+
     if (spawn_point != nullptr) {
-        float const px =
-            static_cast<float>(camera.origin_screen_x + spawn_point->x * camera.pixels_per_mm);
-        float const py =
-            static_cast<float>(camera.origin_screen_y + spawn_point->y * camera.pixels_per_mm);
+        render::OverviewScreenPoint const p =
+            render::overviewToScreen(view, spawn_point->x, spawn_point->y);
+        float const px = p.x;
+        float const py = p.y;
 
         // Live pick: yellow crosshair + a preview line out to the cursor,
         // showing the slice direction that clicking now would choose.
@@ -1555,12 +1633,12 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
     }
 }
 
-void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
+void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
                             std::uint8_t viewer_team) {
     auto const to_screen = [&](double x_mm, double y_mm) {
-        return SDL_FPoint{static_cast<float>(camera.origin_screen_x + x_mm * camera.pixels_per_mm),
-                          static_cast<float>(camera.origin_screen_y + y_mm * camera.pixels_per_mm)};
+        render::OverviewScreenPoint const p = render::overviewToScreen(view, x_mm, y_mm);
+        return SDL_FPoint{p.x, p.y};
     };
 
     for (render3d::SpawnZoneFill const& fill : fills) {

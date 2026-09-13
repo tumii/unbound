@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag_pose.hpp"
@@ -15,6 +16,8 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/map_view.hpp"
+#include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -236,40 +239,61 @@ struct BirdsEyeCamera {
 ///   window.
 BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height);
 
-/// \brief Inverse of the birds-eye camera transform: screen pixel -> world `(x, y)`.
+/// \brief The bird's-eye camera for `view`: `pixels_per_mm = fit.pixels_per_mm * view.zoom`,
+///   `origin_screen_x = fit.origin_screen_x - view.center_x_mm * pixels_per_mm`,
+///   `origin_screen_y = fit.origin_screen_y + view.center_y_mm * pixels_per_mm`. Pure.
+/// \pre view.zoom >= 1.
+[[nodiscard]] BirdsEyeCamera applyMapView(BirdsEyeCamera const& fit,
+                                          render::MapViewState const& view);
+
+/// \brief The OverviewView drawBirdsEyeView and the 2D marker/pick overlays share for `camera`
+///   over a `map_width_mm` x `map_depth_mm` map: rect = the map extent's screen box (centered on
+///   the camera's own origin, sized by the camera's own pixels_per_mm), `pixels_per_mm` =
+///   camera's, centre = (0, 0) -- the map's own centre, which is exactly the rect's centre by
+///   construction. Pure.
+[[nodiscard]] render::OverviewView birdsEyeOverviewView(BirdsEyeCamera const& camera,
+                                                        double map_width_mm, double map_depth_mm);
+
+/// \brief Inverse of the birds-eye camera transform, north-up (the same convention every overview
+///   drawer uses): `x = (screen_x - origin_screen_x) / pixels_per_mm`, `y = (origin_screen_y -
+///   screen_y) / pixels_per_mm`, z = 0. Pure.
 Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y);
 
 /// \brief Draws the map's once-per-map overview shading (`terrain`, world/overview_terrain.hpp)
-///   from above, one filled cell per grid entry in the shared grey ramp, the live agents/shots/
-///   blasts from `overview` (the same symbols the HUD minimap draws, render/hud.cpp's
-///   drawMinimapElement), plus the live in-progress spawn pick (if any) as a yellow crosshair with
-///   a preview line out to the current mouse position.
+///   from above, `structures`' footprints (null = none), the live agents/shots/blasts/flags from
+///   `overview` (the same symbols the HUD minimap draws, render/hud.cpp's drawMinimapElement),
+///   plus the live in-progress spawn pick (if any) as a yellow crosshair with a preview line out
+///   to the current mouse position. North-up: world +y draws UP the screen, matching every other
+///   overview drawer.
 /// \detail The remembered/selected spawn marker (and other players') is a screen-space overlay
 ///   drawn by the caller, so it is NOT drawn here. `spawn_point` is null when no pick is in
 ///   progress. `zones` (null = none) paints the map's spawn zones over the terrain, under the pick
 ///   crosshair -- see drawSpawnZonesBirdsEye. No ground sampling happens here any more -- the
 ///   caller builds `terrain` once, at construction (the same grid the HUD minimap and the
 ///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
-///   connection before the first snapshot) -- then only terrain/zones/pick draw, as before. After
+///   connection before the first snapshot) -- then only terrain/structures/zones/pick draw. After
 ///   the map extent's own border, strokes `effectivePlayBounds(map)` in `map.bounds_style.color`
 ///   (full alpha, 1px) -- absent play_bounds draws exactly over the extent border. The overview
-///   camera still frames the map's own extent, not the (possibly inset) play area.
+///   camera still frames the map's own extent, not the (possibly inset) play area. Terrain,
+///   border, play bounds, zones, structures, symbols and the live pick all go through ONE
+///   `render::OverviewView` (birdsEyeOverviewView), so every element agrees pixel for pixel.
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
-                      std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr);
+                      std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr,
+                      OverviewStructures const* structures = nullptr);
 
 /// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: an
 ///   OPAQUE fill in its team's colour (render/visuals.hpp's palette, dimmed for a zone
 ///   `viewer_team` may not use) plus its outline.
 /// \detail `fills` is the SAME geometry the 3D path drapes over the ground
 ///   (render/spawn_zone_mesh.hpp -- one tessellation for both paths), built once per map by the
-///   caller; only its plan-view x/y is read here. Call after drawBirdsEyeView, before the
-///   screen-space markers: this view has no depth buffer, so draw ORDER is what makes the zones an
-///   always-on-top overlay (the 3D path's own pipeline turns depth off for the same reason).
-///   Picker screen only, like that pass.
-void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
+///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Call after
+///   drawBirdsEyeView's terrain, before the screen-space markers: this view has no depth buffer, so
+///   draw ORDER is what makes the zones an always-on-top overlay (the 3D path's own pipeline turns
+///   depth off for the same reason). Picker screen only, like that pass.
+void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
                             std::uint8_t viewer_team);
 

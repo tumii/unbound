@@ -6,6 +6,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/map_view.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The 3D path's per-frame camera placement: the gameplay chase camera, the
@@ -91,6 +92,16 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 [[nodiscard]] std::optional<unbound::Vec3d> pickMapWorld(
     unbound::render3d::Camera3D const& map_camera, unbound::GameMap const& map, float px, float py,
     int viewport_w, int viewport_h);
+
+/// \brief The map-select camera for `view`, derived from the whole-map fit camera.
+/// \detail Copies `fit`, sets `ortho_half_height_mm = fit.ortho_half_height_mm / view.zoom`,
+///   `position.x = fit.position.x / view.zoom + view.center_x_mm`, `position.y = fit.position.y /
+///   view.zoom + view.center_y_mm` (the fit position is only the funnel-column offset expressed in
+///   mm at the fit scale, so it shrinks with zoom and the column stays clear); z, yaw, pitch, near,
+///   far, orthographic unchanged. `MapViewState{}` returns `fit` unchanged. Pure.
+/// \pre `fit` came from makeMapSelectCamera; view.zoom >= 1.
+[[nodiscard]] unbound::render3d::Camera3D applyMapView(unbound::render3d::Camera3D const& fit,
+                                                       MapViewState const& view);
 
 }  // namespace unbound::render
 

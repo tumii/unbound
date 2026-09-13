@@ -1032,6 +1032,37 @@ void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
     draw_list->AddCircle(center, radius_px, colorU32FromSDL(colorForProjectileKind(kind), alpha));
 }
 
+void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,
+                            std::uint8_t team_id, bool filled) {
+    render::OverviewFlagSymbol const symbol =
+        render::overviewFlagSymbol(render::OverviewScreenPoint{base.x, base.y}, height_px);
+    ImVec2 const pole_top(symbol.pole_top.x, symbol.pole_top.y);
+    ImVec2 const tip(symbol.pennant[1].x, symbol.pennant[1].y);
+    ImVec2 const attach(symbol.pennant[2].x, symbol.pennant[2].y);
+    TeamHue const hue = teamHue(team_id).value_or(k_no_team_hue);
+    ImU32 const team_col = colorU32FromSDL(SDL_FColor{hue.r, hue.g, hue.b, 1.0f}, 1.0f);
+    ImU32 const white_col = IM_COL32(255, 255, 255, 255);
+    float const pole_thickness = 1.5f * scale;
+    if (filled) {
+        draw_list->AddLine(base, pole_top, white_col, pole_thickness);
+        draw_list->AddTriangleFilled(pole_top, tip, attach, team_col);
+        draw_list->AddTriangle(pole_top, tip, attach, white_col,
+                               render::k_overview_flag_rim_px * scale);
+    } else {
+        draw_list->AddLine(base, pole_top, team_col, pole_thickness);
+        draw_list->AddTriangle(pole_top, tip, attach, team_col, pole_thickness);
+    }
+}
+
+void drawOverviewStructureSymbol(ImDrawList* draw_list, std::array<ImVec2, 4> const& corners,
+                                 LayerRgba fill, LayerRgba rim, float scale) {
+    ImU32 const fill_col = colorU32FromSDL(SDL_FColor{fill.r, fill.g, fill.b, fill.a}, fill.a);
+    ImU32 const rim_col = colorU32FromSDL(SDL_FColor{rim.r, rim.g, rim.b, rim.a}, rim.a);
+    draw_list->AddConvexPolyFilled(corners.data(), static_cast<int>(corners.size()), fill_col);
+    draw_list->AddPolyline(corners.data(), static_cast<int>(corners.size()), rim_col,
+                           ImDrawFlags_Closed, render::k_overview_structure_outline_px * scale);
+}
+
 // True when `layout` carries an enabled `weapons` element sharing `panel`'s own (non-empty)
 // `group` -- the data-driven link a `panel` uses to know it is that weapons element's own
 // backdrop, so growWeaponsBackdropRect only grows a panel actually meant to cover a row stack
