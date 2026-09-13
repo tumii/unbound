@@ -1077,6 +1077,30 @@ history of `docs/plans/PLAN-keymapping.md`)
   boxes with a 5 × 5 m side-to-side tunnel 2 m below the top. Round `c2aa740`:
   projectiles now hit a free flag directly (`resolveProjectileFlagHits`) and the
   red base's walls bake level with its slab (terrain-slope sampling fix).
+- **Slice wars — the tug-of-war duel mode and `slice_valley`** (landed
+  2026-09-13 `475eccc`, PLAN-slice-wars; design in git history of
+  `docs/plans/PLAN-slice-wars.md`; PLAYTEST §BM). `ModeKind::k_slice_wars`
+  (`game_mode = slice_wars`; preset: 2 teams, rounds, score_limit 0, warmup
+  10 s, intermission 5 s). `server/slice_wars.hpp` (pure): the map contract
+  `sliceWarsLayoutError` (odd zone count ≥ 3, one flag stand per team inside
+  the end zones, every zone linked to a team-1 and a team-2 spawn zone), the
+  front (`sliceWarsInitialFront`/`FrontAfterRound`/`FrontOf`), zone owners per
+  front (`sliceWarsZoneOwners`, closed zones `k_zone_closed`), the defending
+  team at an end slice, `sliceWarsCapturer`, `sliceWarsProtector` (a world-owned
+  turret `k_slice_wars_turret_offset_mm` toward the attacker). `GameServer`
+  hooks: a kill moves the front and both duelists respawn fresh in the new
+  front's zones, flags home, deployables cleared; only a capture at the last
+  slice ends the match; intermission rotates the ladder. `MatchStateData::
+  zone_owners` rides `k_match_state` (u8 count + bytes, decode-checked) and
+  feeds `spawn_select`, the picker overlay dimming (`FrameScene::
+  spawn_zone_effective_teams`, `teamOfFill`) and the HUD `front: slice k/n`
+  readout (`MatchHudView::front_label`). `main.cpp` and `server_main.cpp`
+  refuse to host slice_wars on a map that fails the contract. Map
+  `maps/slice_valley_source` (`gen_slice_valley.py`): a 120 × 300 m valley,
+  five slices, five spawn circles per side, a level 26 m plateau with the flag
+  stand at each end (art critic 2026-09-13, two rounds: the plateau lifted
+  above the rim and levelled so the turret sits flush; leftovers in ISSUES
+  "Slice-wars leftovers"). `maps/tools/README.md` documents the contract.
 - **Map zones with linked spawn zones; editor v2** (landed 2026-09-13 `fd373f4`,
   PLAN-map-editor-v2; design in git history of
   `docs/plans/PLAN-map-editor-v2.md`; PLAYTEST §BL). `world/spawn_zone.hpp`:
