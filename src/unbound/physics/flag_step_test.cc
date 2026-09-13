@@ -9,17 +9,22 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // PLAN-flag: physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
 // resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. See
 // the plan's Test contract, advanceFlags (a)-(h), resolveFlagTouches (a)-(l),
-// launchFlag (a)-(c).
+// launchFlag (a)-(c). applyFlagHits is tested from its own Doxygen (developer
+// finding 2026-09-13, "it can be shot and thus moved").
 namespace unbound {
 namespace {
 
@@ -628,6 +633,250 @@ TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
     EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
     EXPECT_EQ(next.agents[0].grenades_ready, 0);
     EXPECT_TRUE(events.flags.empty());
+}
+
+// --- applyFlagHits ---
+
+DamageEvent damageEventAt(Vec3Point<ExactLength> const& position,
+                          Vec3<ExactSpeed> const& velocity) {
+    DamageEvent event;
+    event.position = position;
+    event.velocity = velocity;
+    return event;
+}
+
+ExplosionEvent explosionEventAt(Vec3Point<ExactLength> const& position, ProjectileKind kind) {
+    ExplosionEvent event;
+    event.position = position;
+    event.kind = kind;
+    return event;
+}
+
+// A direct hit (a DamageEvent whose own position lands within flagTouches) on a k_dropped flag
+// sends it flying at the hit's own velocity, scaled by k_flag_hit_velocity_scale, and never
+// resets the return timer.
+TEST(ApplyFlagHitsTest, DirectHitWithinFlagTouchesSendsADroppedFlagFlyingScaledByTheVelocityScale) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = 7'000'000'000 * ns;
+    next.flags = {flag};
+
+    Vec3<ExactSpeed> const hit_velocity{20'000 * (mm / s), -5'000 * (mm / s), 3'000 * (mm / s)};
+    std::vector<DamageEvent> const damage_events = {
+        damageEventAt(pointAt(500.0, 0.0, 0.0), hit_velocity)};  // within flagTouches of (0,0,0)
+    std::vector<ExplosionEvent> const explosion_events;
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_QUANTITY_NEAR(hit_velocity.x * k_flag_hit_velocity_scale, next.flags[0].velocity.x,
+                         1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(hit_velocity.y * k_flag_hit_velocity_scale, next.flags[0].velocity.y,
+                         1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(hit_velocity.z * k_flag_hit_velocity_scale, next.flags[0].velocity.z,
+                         1.0 * (mm / s));
+    EXPECT_EQ(next.flags[0].return_remaining_ns, 7'000'000'000 * ns)
+        << "the timer keeps counting down through the hit, never reset or re-seeded";
+}
+
+// A direct hit whose own position lands outside flagTouches of the flag never touches it.
+TEST(ApplyFlagHitsTest, DirectHitOutsideFlagTouchesDoesNothing) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {
+        damageEventAt(pointAt(50'000.0, 0.0, 0.0),
+                      Vec3<ExactSpeed>{10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+    std::vector<ExplosionEvent> const explosion_events;
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+}
+
+// An explosion whose blast reaches the flag's own pole base (distance 0, so falloff 1) kicks it
+// straight up at the full k_flag_hit_up_mm_s constant.
+TEST(ApplyFlagHitsTest, ExplosionAtTheFlagsOwnPoleBaseKicksItStraightUpAtTheFullConstant) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 1000.0, -500.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(flag.position, ProjectileKind::k_grenade)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_QUANTITY_NEAR(k_flag_hit_up_mm_s, next.flags[0].velocity.z, 1.0 * (mm / s));
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s) << "the kick is straight up only";
+    EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s) << "the kick is straight up only";
+}
+
+// The falloff is linear in distance / explosion_radius_mm: at exactly half the radius the
+// upward kick is exactly half of k_flag_hit_up_mm_s. Exercised on a k_flying flag too (fix (c):
+// "when it is in the air or at the ground").
+TEST(ApplyFlagHitsTest, ExplosionFalloffAtHalfTheRadiusHalvesTheUpwardKickOnAFlyingFlagToo) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_flying;
+    next.flags = {flag};
+
+    MilliMeterF64 const radius_mm =
+        yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm;
+    double const half_radius_mm = toMillimetersF64(radius_mm) / 2.0;
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(pointAt(half_radius_mm, 0.0, 0.0), ProjectileKind::k_grenade)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_QUANTITY_NEAR(k_flag_hit_up_mm_s * 0.5, next.flags[0].velocity.z, 1.0 * (mm / s));
+}
+
+// Outside its own explosion_radius_mm reach, an explosion never touches the flag.
+TEST(ApplyFlagHitsTest, ExplosionOutsideItsOwnRadiusDoesNothing) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+
+    MilliMeterF64 const radius_mm =
+        yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm;
+    double const beyond_mm = toMillimetersF64(radius_mm) + 1.0;
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(pointAt(beyond_mm, 0.0, 0.0), ProjectileKind::k_grenade)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+}
+
+// A zero-radius kind's explosion (e.g. a chaingun round, which never explodes at all) never
+// moves a flag, even landing exactly on its pole base.
+TEST(ApplyFlagHitsTest, ZeroRadiusKindNeverMovesAFlagEvenAtZeroDistance) {
+    ASSERT_EQ(yieldPropertiesForProjectile(ProjectileKind::k_chaingun_round).explosion_radius_mm,
+              0.0 * mm);
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(flag.position, ProjectileKind::k_chaingun_round)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+}
+
+// Neither a direct hit nor an explosion ever moves a k_home flag.
+TEST(ApplyFlagHitsTest, NeverAppliesToAHomeFlag) {
+    WorldState next;
+    FlagState const flag = homeFlag(1, 0.0, 0.0, 0.0);  // k_home
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {damageEventAt(
+        flag.position, Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(flag.position, ProjectileKind::k_grenade)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+}
+
+// Neither a direct hit nor an explosion ever moves a k_carried flag.
+TEST(ApplyFlagHitsTest, NeverAppliesToACarriedFlag) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 3;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {damageEventAt(
+        flag.position, Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(flag.position, ProjectileKind::k_grenade)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 3u);
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+}
+
+// A DamageEvent match takes priority over an explosion match on the very same flag.
+TEST(ApplyFlagHitsTest, ADamageEventMatchTakesPriorityOverAnExplosionMatch) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+
+    Vec3<ExactSpeed> const hit_velocity{10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    std::vector<DamageEvent> const damage_events = {damageEventAt(flag.position, hit_velocity)};
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(flag.position, ProjectileKind::k_grenade)};  // would also reach it
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_QUANTITY_NEAR(hit_velocity.x * k_flag_hit_velocity_scale, next.flags[0].velocity.x,
+                         1.0 * (mm / s));
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s) << "the explosion's own kick never applied too";
+}
+
+// At most one impact per flag per tick: of several DamageEvents that all reach the same flag,
+// only the first (in vector order) is applied.
+TEST(ApplyFlagHitsTest, FirstMatchingDamageEventInVectorOrderWins) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+
+    Vec3<ExactSpeed> const first_velocity{10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    Vec3<ExactSpeed> const second_velocity{-10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    std::vector<DamageEvent> const damage_events = {damageEventAt(flag.position, first_velocity),
+                                                    damageEventAt(flag.position, second_velocity)};
+    std::vector<ExplosionEvent> const explosion_events;
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_QUANTITY_NEAR(first_velocity.x * k_flag_hit_velocity_scale, next.flags[0].velocity.x,
+                         1.0 * (mm / s));
+}
+
+// A map with no flags leaves next->flags empty: a no-op, not a crash.
+TEST(ApplyFlagHitsTest, MapWithNoFlagsIsANoOp) {
+    WorldState next;
+    std::vector<DamageEvent> const damage_events = {damageEventAt(
+        pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(pointAt(0.0, 0.0, 0.0), ProjectileKind::k_grenade)};
+
+    EXPECT_NO_THROW(applyFlagHits(&next, damage_events, explosion_events));
+    EXPECT_TRUE(next.flags.empty());
 }
 
 // --- stepWorld integration ---

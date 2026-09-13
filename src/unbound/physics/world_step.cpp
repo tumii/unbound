@@ -105,9 +105,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // unclamped (free-heading) session drops the plane entirely.
     MovementConstraint const constraint =
         prev.constraint.clamped() ? clampedTo(slice) : freeHeading();
-    // Damage attribution is collected only when the caller wants events (the
-    // authoritative server); nullptr skips it on the client/replay hot path.
-    std::vector<DamageEvent>* damage_out = events_out != nullptr ? &events_out->damage : nullptr;
+    // Damage/explosion records are always collected locally, regardless of whether the caller
+    // wants a copy back (events_out may be null on the client/replay hot path) -- the flag pass
+    // below (applyFlagHits) reads them to decide whether a hit moves a flag, and that physical
+    // effect on WorldState must not depend on the caller's own logging choice (events.hpp's own
+    // "never affecting the next step" invariant is about events_out's absence never CHANGING
+    // stepWorld's result, not about these two vectors never being built at all). Copied into
+    // events_out, if present, once nothing later in this tick still needs them.
+    std::vector<DamageEvent> local_damage;
+    std::vector<DamageEvent>* damage_out = &local_damage;
+    std::vector<ExplosionEvent> local_explosions;
 
     WorldState next;
     next.slice = prev.slice;
@@ -416,10 +423,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.impulse_percent =
             p.kind == ProjectileKind::k_grenade && p.payload == GrenadePayload::k_kinetic ? 200
                                                                                           : 100;
-        if (events_out != nullptr) {
-            events_out->explosions.push_back(
-                ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});
-        }
+        local_explosions.push_back(
+            ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
@@ -456,11 +461,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             explosion.spawn_timestamp = next.tick;
             explosion.damage_percent = mine.damage_percent;
             explosion.impulse_percent = mine.payload == GrenadePayload::k_kinetic ? 200 : 100;
-            if (events_out != nullptr) {
-                events_out->explosions.push_back(
-                    ExplosionEvent{next.tick, mine.owner, deployableProjectileId(mine.id, 0),
-                                   ProjectileKind::k_grenade, explosion.position});
-            }
+            local_explosions.push_back(
+                ExplosionEvent{next.tick, mine.owner, deployableProjectileId(mine.id, 0),
+                               ProjectileKind::k_grenade, explosion.position});
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(explosion, grenade_yield.explosion_peak_impulse,
@@ -513,12 +516,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::erase_if(next.deployables, [](DeployableState const& d) { return d.hitpoints <= 0; });
 
-    // The flag pass (PLAN-flag): carry/flight/grounding/timed-return, then this tick's grabs/
-    // returns/captures -- runs every tick in every mode (a map with no flag stands leaves
-    // next.flags empty and both calls a no-op), before the death-attribution block below so a
-    // carrier that died this tick already has its flag dropped (with its arm restored) by the
-    // time that death is attributed and its body pruned.
+    // The flag pass (PLAN-flag): carry/flight/grounding/timed-return, then this tick's own
+    // projectile/explosion hits (applyFlagHits), then this tick's grabs/returns/captures -- runs
+    // every tick in every mode (a map with no flag stands leaves next.flags empty and every call a
+    // no-op), before the death-attribution block below so a carrier that died this tick already
+    // has its flag dropped (with its arm restored) by the time that death is attributed and its
+    // body pruned.
     advanceFlags(&next, map, dt, events_out);
+    applyFlagHits(&next, local_damage, local_explosions);
     resolveFlagTouches(&next, events_out);
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO
@@ -534,7 +539,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         for (PlayerState const& agent : next.agents) {
             if (agent.armor > 0) continue;
             std::uint64_t killer = agent.agent_id;
-            for (auto it = events_out->damage.rbegin(); it != events_out->damage.rend(); ++it) {
+            for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
                 if (it->target_agent == agent.agent_id) {
                     killer = it->source_owner;
                     break;
@@ -542,6 +547,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
             events_out->deaths.push_back(DeathEvent{killer, agent.agent_id});
         }
+        events_out->damage = std::move(local_damage);
+        events_out->explosions = std::move(local_explosions);
     }
     std::erase_if(next.agents, [](PlayerState const& a) { return a.armor <= 0; });
 
