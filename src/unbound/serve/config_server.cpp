@@ -1390,6 +1390,41 @@ function drawWatchFrame(overview) {
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+  const pennantHeight = 12;
+  const drawPennant = (baseX_mm, baseY_mm, color, filled) => {
+    const [bx, by] = toScreen(baseX_mm, baseY_mm);
+    const topX = bx, topY = by - pennantHeight;
+    const tipX = topX + 0.75 * pennantHeight, tipY = topY + 0.25 * pennantHeight;
+    const attachX = topX, attachY = topY + 0.5 * pennantHeight;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(topX, topY);
+    ctx.strokeStyle = filled ? '#ffffff' : color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(topX, topY);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(attachX, attachY);
+    ctx.closePath();
+    if (filled) {
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  };
+  for (const f of overview.flags) {
+    drawPennant(f.sx, f.sy, f.color, false);
+  }
+  for (const f of overview.flags) {
+    drawPennant(f.x, f.y, f.color, true);
+  }
 }
 async function pollOverview() {
   const address = document.getElementById('play-address').value.trim();
@@ -1738,8 +1773,9 @@ std::string const& pageHtml() {
     return k_page_html;
 }
 
-// `{"ok":true,"tick_ns":N,"map_w_mm":N,"map_d_mm":N,"agents":[...],"shots":[...],"blasts":[...]}`
-// -- the Play tab's watch canvas draws directly from this, at whatever tick rate it polls at.
+// `{"ok":true,"tick_ns":N,"map_w_mm":N,"map_d_mm":N,"agents":[...],"shots":[...],"blasts":[...],
+// "flags":[...]}` -- the Play tab's watch canvas draws directly from this, at whatever tick rate
+// it polls at.
 std::string overviewJson(OverviewFrame const& frame) {
     std::ostringstream out;
     out << "{\"ok\":true,\"tick_ns\":" << frame.tick_ns << ",\"map_w_mm\":" << frame.map_width_mm
@@ -1767,6 +1803,15 @@ std::string overviewJson(OverviewFrame const& frame) {
         out << "{\"x\":" << blast.x_mm << ",\"y\":" << blast.y_mm << ",\"r\":" << blast.radius_mm
             << ",\"age_ns\":" << blast.age_ns << ",\"kind\":" << static_cast<int>(blast.kind)
             << "}";
+    }
+    out << "],\"flags\":[";
+    for (std::size_t i = 0; i < frame.flags.size(); ++i) {
+        if (i != 0) out << ",";
+        OverviewFlag const& flag = frame.flags[i];
+        out << "{\"x\":" << flag.x_mm << ",\"y\":" << flag.y_mm << ",\"sx\":" << flag.stand_x_mm
+            << ",\"sy\":" << flag.stand_y_mm << ",\"team\":" << static_cast<int>(flag.team_id)
+            << ",\"home\":" << (flag.at_home ? 1 : 0)
+            << ",\"color\":" << jsonString(overviewAgentColorHex(flag.team_id)) << "}";
     }
     out << "]}";
     return out.str();
