@@ -56,7 +56,7 @@ StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_
     u.grid_color[0] = style.grid_color.r;
     u.grid_color[1] = style.grid_color.g;
     u.grid_color[2] = style.grid_color.b;
-    u.grid_color[3] = style.grid_color.a;
+    u.grid_color[3] = overview ? 0.0f : style.grid_color.a;
     u.outline_color[0] = style.outline_color.r;
     u.outline_color[1] = style.outline_color.g;
     u.outline_color[2] = style.outline_color.b;

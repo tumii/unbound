@@ -74,7 +74,9 @@ static_assert(sizeof(TerrainFragUniforms) == 80);
 
 /// \brief Packs one layer's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
-///   copied r, g, b, a in order.
+///   copied r, g, b, a in order -- except that `overview` additionally writes `grid_color[3] = 0`
+///   and `height_line_color[3] = 0` (their rgb still copied): the map-select view shows neither
+///   the x/y grid nor the height lines.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against the GLSL declaration without a GPU.
 [[nodiscard]] TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm,
