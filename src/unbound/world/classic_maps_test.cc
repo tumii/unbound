@@ -392,6 +392,30 @@ TEST(DangerousCrossingT2BasesTest, EachBaseIsFourBoxesWithASideToSideOpeningAndT
                                          << ": the two flanking walls should sit on opposite "
                                             "sides";
 
+        // 2026-09-13 fix (ad23133, "dangerous_crossing_t2 red base malformed"): each wall box
+        // is `ground_relative`, independently sampling terrain height at its OWN (x, y) --
+        // team 1's steeper local slope had left its two walls ~0.95 m below and ~2.35 m above
+        // the base/roof's own frame (team 2's own equivalent slope error is ~50-60 mm,
+        // "invisible" per the fix's own commit message). The tolerance below sits comfortably
+        // above that known, accepted per-map terrain noise yet far below the ~1-2 m the actual
+        // defect produced, so it holds both teams to the same relation without pinning either
+        // wall's own baked number: level with each other, and reaching the full tunnel height
+        // band (down to the slab's own top, up to the ceiling cap's own underside) with no
+        // gross gap.
+        constexpr double k_wall_frame_slack_mm = 200.0;
+        EXPECT_NEAR(flanking[0]->center_z_mm, flanking[1]->center_z_mm, k_wall_frame_slack_mm)
+            << "team " << int{objective.team_id}
+            << ": the two flanking walls should bake level with each other";
+        for (StructurePrimitive const* wall : flanking) {
+            EXPECT_LE(boxBottomZ(*wall), boxTopZ(*floor) + k_wall_frame_slack_mm)
+                << "team " << int{objective.team_id}
+                << ": a flanking wall should reach down to the slab's own top, no gross gap";
+            EXPECT_GE(boxTopZ(*wall), boxBottomZ(*ceiling) - k_wall_frame_slack_mm)
+                << "team " << int{objective.team_id}
+                << ": a flanking wall should reach up to the ceiling cap's own underside, no "
+                   "gross gap";
+        }
+
         // The opening persists along the run of local y (not just at the flag's own point): a
         // point offset from the block's own center along local y, still well inside the
         // floor/ceiling's own footprint, stays clear of both flanking walls.
