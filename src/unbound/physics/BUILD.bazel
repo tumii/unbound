@@ -21,6 +21,7 @@ cc_library(
         "explosion.hpp",
         "flag.hpp",
         "flag_pose.hpp",
+        "grapple_state.hpp",
         "grenade.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",

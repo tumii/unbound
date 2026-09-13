@@ -67,6 +67,10 @@ using PerSecondSquaredF64 =
 using PerMilliMeterF64 =
     mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, double>;
 
+// Force, double newtons -- the grapple cord's spring pull (PLAN-grapple-physics); multiplying by
+// a SecondF64 duration gives a MomentumF64 impulse.
+using NewtonF64 = mp_units::quantity<mp_units::si::newton, double>;
+
 // Momentum (impulse): mass x velocity. E.g. the explosion system's
 // peak_impulse (kg*mm/s); dividing by a KilogramF64 mass yields a
 // MilliMeterF64-per-second velocity delta.
