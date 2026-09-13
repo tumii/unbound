@@ -248,6 +248,7 @@ render:star_renderer -> render:star_vert
 
 render:structure_mesh -> world
 
+render:structure_renderer -> overview
 render:structure_renderer -> render:structure_frag
 render:structure_renderer -> render:structure_mesh
 render:structure_renderer -> render:structure_vert

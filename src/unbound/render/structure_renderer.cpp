@@ -18,6 +18,16 @@ struct VertUniforms {
     float mvp[16];
 };
 
+// The overview camera's substitute rim when `style.outline_color` has no alpha of its own: the
+// same fill-darkened rule overview/overview_structures.hpp's buildOverviewStructures uses for the
+// flat HUD minimap/2D bird's-eye, so a map-select structure with no authored outline still shows
+// a crease edge instead of reading as a flat, edgeless slab (art round 1, BLOCKER B2).
+LayerRgba overviewFallbackRim(LayerRgba const& fill) {
+    return {fill.r * unbound::k_overview_structure_rim_darken,
+            fill.g * unbound::k_overview_structure_rim_darken,
+            fill.b * unbound::k_overview_structure_rim_darken, 1.0f};
+}
+
 [[noreturn]] void fail(char const* what) {
     throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
 }
@@ -57,10 +67,13 @@ StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_
     u.grid_color[1] = style.grid_color.g;
     u.grid_color[2] = style.grid_color.b;
     u.grid_color[3] = overview ? 0.0f : style.grid_color.a;
-    u.outline_color[0] = style.outline_color.r;
-    u.outline_color[1] = style.outline_color.g;
-    u.outline_color[2] = style.outline_color.b;
-    u.outline_color[3] = style.outline_color.a;
+    LayerRgba const outline = (overview && style.outline_color.a == 0.0f)
+                                  ? overviewFallbackRim(style.fill_color)
+                                  : style.outline_color;
+    u.outline_color[0] = outline.r;
+    u.outline_color[1] = outline.g;
+    u.outline_color[2] = outline.b;
+    u.outline_color[3] = outline.a;
     return u;
 }
 

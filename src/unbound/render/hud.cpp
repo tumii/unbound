@@ -1019,9 +1019,10 @@ bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& l
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              SuitType suit, std::uint8_t team_id, bool is_viewer, float heading_dx,
                              float heading_dy) {
-    int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
-    draw_list->AddCircleFilled(center, radius_px, IM_COL32(grey, grey, grey, 255));
     render::OverviewSuitGlyph const glyph = render::overviewSuitGlyph(suit, radius_px, scale);
+    float const disc_radius_px = glyph.disc_radius_px;
+    int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
+    draw_list->AddCircleFilled(center, disc_radius_px, IM_COL32(grey, grey, grey, 255));
     ImU32 const glyph_color = IM_COL32(255, 255, 255, 255);
     if (glyph.has_triangle) {
         draw_list->AddTriangleFilled(
@@ -1037,12 +1038,13 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
     }
     TeamHue const ring_hue = teamHue(team_id).value_or(k_no_team_hue);
     draw_list->AddCircle(
-        center, radius_px,
+        center, disc_radius_px,
         colorU32FromSDL(SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f}, 1.0f), 0,
-        render::k_overview_team_ring_px * scale);
+        render::overviewGlyphRingPx(glyph, render::k_overview_team_ring_px, scale));
     if (is_viewer) {
-        draw_list->AddCircle(center, radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
-                             render::k_overview_viewer_ring_px * scale);
+        draw_list->AddCircle(
+            center, disc_radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
+            render::overviewGlyphRingPx(glyph, render::k_overview_viewer_ring_px, scale));
         if (heading_dx != 0.0f || heading_dy != 0.0f) {
             draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
                                IM_COL32(255, 255, 255, 255), 1.5f * scale);

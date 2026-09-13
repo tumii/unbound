@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/structure_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -38,8 +39,13 @@ static_assert(sizeof(StructureFragUniforms) == 80);
 
 /// \brief Packs one draw's uniforms: `camera_pos_mm = {x, y, z, overview ? 1 : 0}`,
 ///   `height_range_mm = {range.min_mm, range.max_mm, 0, 0}`, and the three colours of `style`
-///   copied r, g, b, a in order -- except that `overview` writes `grid_color[3] = 0`; the outline
-///   colour is copied unchanged (outlines still draw in overview).
+///   copied r, g, b, a in order -- except that `overview` writes `grid_color[3] = 0`, and when
+///   `overview` is set AND `style.outline_color.a == 0` (every stock map's default), the outline
+///   colour is REPLACED with `{style.fill_color.r/g/b} * unbound::k_overview_structure_rim_darken`
+///   at alpha 1 -- the same rim-from-fill rule overview/overview_structures.hpp's
+///   `buildOverviewStructures` uses for the flat HUD minimap/2D bird's-eye, so a structure with no
+///   authored outline still shows a crease edge on the map-select camera instead of reading as a
+///   flat, edgeless slab. A map-authored outline (`a > 0`) is kept unchanged in both modes.
 /// \detail Pure; the only place the host-side order of the block is decided, so a gtest can pin it
 ///   against structure.frag's declaration.
 [[nodiscard]] StructureFragUniforms makeStructureFragUniforms(float camera_x_mm, float camera_y_mm,
@@ -75,7 +81,8 @@ class StructureRenderer {
     ///   `camera_z_mm` is the camera world position for fog. `overview` selects the shadeless
     ///   grayscale-by-height, fog-free look for the map-select camera (matches TerrainRenderer);
     ///   the structure-local grid is off in overview (`makeStructureFragUniforms` zeroes its
-    ///   alpha) but the outline still draws.
+    ///   alpha) but the outline still draws -- substituted from the fill when the style authored
+    ///   none, so overview structures always show a crease edge (see `makeStructureFragUniforms`).
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
 
