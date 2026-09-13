@@ -78,10 +78,12 @@ std::array<std::array<float, 4>, 3> triEdgeMm(Vec3d const& p0, Vec3d const& p1, 
     return out;
 }
 
-StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, std::array<float, 4> const& edge_mm) {
+StructureVertex makeVertex(Vec3d const& p, Vec3d const& n, Vec3d const& g,
+                           std::array<float, 4> const& edge_mm) {
     return StructureVertex{
         {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)},
         {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)},
+        {static_cast<float>(g.x), static_cast<float>(g.y), static_cast<float>(g.z)},
         edge_mm};
 }
 
@@ -104,42 +106,84 @@ struct LocalToWorld {
 // winding oriented so the geometric face normal agrees with `n`. `crease`
 // says which of the quad's four polygon edges (0: p0-p1, 1: p1-p2, 2: p2-p3,
 // 3: p3-p0, as originally passed) are a crease; edge_mm is computed before
-// any winding swap and the whole vertex (position + edge_mm) is swapped
-// alongside it, so each vertex's own attribute stays consistent.
-void addQuad(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d p3, Vec3d const& n,
-             std::array<bool, 4> const& crease = k_all_edges4) {
+// any winding swap and the whole vertex (position + local grid coordinate +
+// edge_mm) is swapped alongside it, so each vertex's own attribute stays
+// consistent. `g0..g3` are each corner's structure-local grid coordinate
+// (StructureVertex::local_position); ordered the same as p0..p3.
+void addQuad(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d p3, Vec3d const& n, Vec3d g0,
+             Vec3d g1, Vec3d g2, Vec3d g3, std::array<bool, 4> const& crease = k_all_edges4) {
     std::array<std::array<float, 4>, 4> edge = quadEdgeMm(p0, p1, p2, p3, crease);
     if (dot(cross(p1 - p0, p2 - p0), n) < 0.0) {
         std::swap(p1, p3);
+        std::swap(g1, g3);
         std::swap(edge[1], edge[3]);
     }
     auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back(makeVertex(p0, n, edge[0]));
-    mesh.vertices.push_back(makeVertex(p1, n, edge[1]));
-    mesh.vertices.push_back(makeVertex(p2, n, edge[2]));
-    mesh.vertices.push_back(makeVertex(p3, n, edge[3]));
+    mesh.vertices.push_back(makeVertex(p0, n, g0, edge[0]));
+    mesh.vertices.push_back(makeVertex(p1, n, g1, edge[1]));
+    mesh.vertices.push_back(makeVertex(p2, n, g2, edge[2]));
+    mesh.vertices.push_back(makeVertex(p3, n, g3, edge[3]));
     for (std::uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(base + i);
 }
 
-void addTri(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d const& n,
-            std::array<bool, 3> const& crease = k_all_edges3) {
+// Same as addQuad but for a triangle (no fourth edge/corner). `g0..g2` are
+// each corner's structure-local grid coordinate.
+void addTri(StructureMesh& mesh, Vec3d p0, Vec3d p1, Vec3d p2, Vec3d const& n, Vec3d g0, Vec3d g1,
+            Vec3d g2, std::array<bool, 3> const& crease = k_all_edges3) {
     std::array<std::array<float, 4>, 3> edge = triEdgeMm(p0, p1, p2, crease);
     if (dot(cross(p1 - p0, p2 - p0), n) < 0.0) {
         std::swap(p1, p2);
+        std::swap(g1, g2);
         std::swap(edge[1], edge[2]);
     }
     auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back(makeVertex(p0, n, edge[0]));
-    mesh.vertices.push_back(makeVertex(p1, n, edge[1]));
-    mesh.vertices.push_back(makeVertex(p2, n, edge[2]));
+    mesh.vertices.push_back(makeVertex(p0, n, g0, edge[0]));
+    mesh.vertices.push_back(makeVertex(p1, n, g1, edge[1]));
+    mesh.vertices.push_back(makeVertex(p2, n, g2, edge[2]));
     for (std::uint32_t i : {0u, 1u, 2u}) mesh.indices.push_back(base + i);
 }
 
-// Adds a quad given LOCAL corners + LOCAL outward normal, transformed to world.
+// Adds a quad given LOCAL corners + LOCAL outward normal, transformed to world. The grid-local
+// coordinate baked into each vertex is the corner's own local Cartesian position (box/wedge and
+// every flat arc feature use this identity mapping; addArcLocalQuad below overrides it for an
+// arc's curved shells).
 void addLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
                   Vec3d const& l2, Vec3d const& l3, Vec3d const& ln,
                   std::array<bool, 4> const& crease = k_all_edges4) {
-    addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln), crease);
+    addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln), l0, l1, l2, l3,
+            crease);
+}
+
+// Adds a triangle given LOCAL corners + LOCAL outward normal, transformed to world; grid-local
+// coordinate is the identity mapping (see addLocalQuad).
+void addLocalTri(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
+                 Vec3d const& l2, Vec3d const& ln,
+                 std::array<bool, 3> const& crease = k_all_edges3) {
+    addTri(mesh, x.point(l0), x.point(l1), x.point(l2), x.normal(ln), l0, l1, l2, crease);
+}
+
+// Maps a local Cartesian point on an arc's own surface to the grid-local coordinate structure.frag
+// grids: x is the developed arc length (mm) from `start` (the primitive's sweep-start angle, or a
+// feature's own reference angle for the end caps -- see call sites), recovered via atan2 so it
+// agrees exactly with the angle the point was placed at; y is the local axis position, unchanged;
+// z is the radial distance from the axis. A sweep whose local-frame angle range straddles the
+// atan2 branch cut (+-pi) shows a one-line artifact at the seam -- rare (most arcs sweep well under
+// pi), cosmetic only, accepted rather than threading the exact generation angle through every call
+// site.
+Vec3d arcGridLocal(Vec3d const& l, double start) {
+    double const radial = std::sqrt(l.x * l.x + l.z * l.z);
+    double const angle = std::atan2(l.x, -l.z);
+    return {radial * (angle - start), l.y, radial};
+}
+
+// Adds a quad given LOCAL corners + LOCAL outward normal, transformed to world, with the
+// arc-specific grid-local coordinate (arcGridLocal) instead of the identity mapping.
+void addArcLocalQuad(StructureMesh& mesh, LocalToWorld const& x, Vec3d const& l0, Vec3d const& l1,
+                     Vec3d const& l2, Vec3d const& l3, Vec3d const& ln, double start,
+                     std::array<bool, 4> const& crease = k_all_edges4) {
+    addQuad(mesh, x.point(l0), x.point(l1), x.point(l2), x.point(l3), x.normal(ln),
+            arcGridLocal(l0, start), arcGridLocal(l1, start), arcGridLocal(l2, start),
+            arcGridLocal(l3, start), crease);
 }
 
 void addBox(StructureMesh& mesh, LocalToWorld const& x, double hx, double hy, double hz) {
@@ -166,8 +210,8 @@ void addWedge(StructureMesh& mesh, LocalToWorld const& x, double hx, double hy, 
     addLocalQuad(mesh, x, a, b, c, d, {0, 0, -1});  // bottom
     addLocalQuad(mesh, x, a, e, f, d, slope_n);     // sloped ride surface
     addLocalQuad(mesh, x, b, c, f, e, {1, 0, 0});   // vertical back face (+x)
-    addTri(mesh, x.point(a), x.point(b), x.point(e), x.normal({0, -1, 0}));  // -y side
-    addTri(mesh, x.point(d), x.point(f), x.point(c), x.normal({0, 1, 0}));   // +y side
+    addLocalTri(mesh, x, a, b, e, {0, -1, 0});      // -y side
+    addLocalTri(mesh, x, d, f, c, {0, 1, 0});       // +y side
 }
 
 // Local radial unit direction at sweep angle `a`: angle 0 points straight down
@@ -195,7 +239,7 @@ void addArcShell(StructureMesh& mesh, LocalToWorld const& x, double radius, doub
         Vec3d const p3{radius * d1.x, -half_len, radius * d1.z};
         Vec3d const dm = arcRadial((a0 + a1) * 0.5);
         std::array<bool, 4> const crease{i == 0 && !closed, true, i == segs - 1 && !closed, true};
-        addLocalQuad(mesh, x, p0, p1, p2, p3, {sign * dm.x, 0.0, sign * dm.z}, crease);
+        addArcLocalQuad(mesh, x, p0, p1, p2, p3, {sign * dm.x, 0.0, sign * dm.z}, start, crease);
     }
 }
 
@@ -212,8 +256,9 @@ void addArcEndRing(StructureMesh& mesh, LocalToWorld const& x, double r_lo, doub
         Vec3d const d0 = arcRadial(start + static_cast<double>(i) * da);
         Vec3d const d1 = arcRadial(start + static_cast<double>(i + 1) * da);
         std::array<bool, 4> const crease{i == 0, true, i == segs - 1, true};
-        addLocalQuad(mesh, x, {r_lo * d0.x, y, r_lo * d0.z}, {r_hi * d0.x, y, r_hi * d0.z},
-                     {r_hi * d1.x, y, r_hi * d1.z}, {r_lo * d1.x, y, r_lo * d1.z}, n, crease);
+        addArcLocalQuad(mesh, x, {r_lo * d0.x, y, r_lo * d0.z}, {r_hi * d0.x, y, r_hi * d0.z},
+                        {r_hi * d1.x, y, r_hi * d1.z}, {r_lo * d1.x, y, r_lo * d1.z}, n, start,
+                        crease);
     }
 }
 
@@ -228,10 +273,10 @@ void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r
     Vec3d const rad = arcRadial(a);
     Vec3d const out_tan{tan_sign * arcTangent(a).x, 0.0, tan_sign * arcTangent(a).z};
     if (edge == ArcEdge::k_straight) {
-        addLocalQuad(mesh, x, {r_lo * rad.x, -half_len, r_lo * rad.z},
-                     {r_hi * rad.x, -half_len, r_hi * rad.z},
-                     {r_hi * rad.x, half_len, r_hi * rad.z}, {r_lo * rad.x, half_len, r_lo * rad.z},
-                     out_tan);
+        addArcLocalQuad(mesh, x, {r_lo * rad.x, -half_len, r_lo * rad.z},
+                        {r_hi * rad.x, -half_len, r_hi * rad.z},
+                        {r_hi * rad.x, half_len, r_hi * rad.z},
+                        {r_lo * rad.x, half_len, r_lo * rad.z}, out_tan, a);
         return;
     }
     // Rounded lip: sweep a profile point from the outer shell edge (phi 0) to the
@@ -249,10 +294,11 @@ void addArcEndCap(StructureMesh& mesh, LocalToWorld const& x, double a, double r
         Vec3d const u1 = profile(static_cast<double>(i + 1) * dphi);
         Vec3d const nm = profile((static_cast<double>(i) + 0.5) * dphi);
         std::array<bool, 4> const crease{i == 0, true, i == cap_segs - 1, true};
-        addLocalQuad(mesh, x, {center.x + half_t * u0.x, -half_len, center.z + half_t * u0.z},
-                     {center.x + half_t * u0.x, half_len, center.z + half_t * u0.z},
-                     {center.x + half_t * u1.x, half_len, center.z + half_t * u1.z},
-                     {center.x + half_t * u1.x, -half_len, center.z + half_t * u1.z}, nm, crease);
+        addArcLocalQuad(mesh, x, {center.x + half_t * u0.x, -half_len, center.z + half_t * u0.z},
+                        {center.x + half_t * u0.x, half_len, center.z + half_t * u0.z},
+                        {center.x + half_t * u1.x, half_len, center.z + half_t * u1.z},
+                        {center.x + half_t * u1.x, -half_len, center.z + half_t * u1.z}, nm, a,
+                        crease);
     }
 }
 

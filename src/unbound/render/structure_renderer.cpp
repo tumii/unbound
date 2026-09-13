@@ -158,7 +158,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
-    SDL_GPUVertexAttribute attrs[3] = {};
+    SDL_GPUVertexAttribute attrs[4] = {};
     attrs[0].location = 0;
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
@@ -169,8 +169,12 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     attrs[1].offset = offsetof(StructureVertex, normal);
     attrs[2].location = 2;
     attrs[2].buffer_slot = 0;
-    attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
-    attrs[2].offset = offsetof(StructureVertex, edge_mm);
+    attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attrs[2].offset = offsetof(StructureVertex, local_position);
+    attrs[3].location = 3;
+    attrs[3].buffer_slot = 0;
+    attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
+    attrs[3].offset = offsetof(StructureVertex, edge_mm);
 
     SDL_GPUColorTargetDescription color_target = {};
     color_target.format = color_format;
@@ -181,7 +185,7 @@ StructureRenderer::StructureRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
     pipe.vertex_input_state.num_vertex_buffers = 1;
     pipe.vertex_input_state.vertex_attributes = attrs;
-    pipe.vertex_input_state.num_vertex_attributes = 3;
+    pipe.vertex_input_state.num_vertex_attributes = 4;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // Cull NONE: structures are inert scenery this phase (you pass through

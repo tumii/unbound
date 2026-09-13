@@ -12,9 +12,10 @@
 // Self-contained geometry kernel (no SDL, no ImGui, no mp-units, no I/O): turns
 // a GameMap's structure primitives into one interleaved vertex/index buffer of
 // its own StructureVertex layout (position float3 mm + normal float3 + a
-// per-face crease-edge distance float4, tightly packed), ready for GPU upload,
-// plus one StructureBatch per structure so the renderer can draw each run of
-// equal style with its own colours.
+// structure-local grid coordinate float3 + a per-face crease-edge distance
+// float4, tightly packed), ready for GPU upload, plus one StructureBatch per
+// structure so the renderer can draw each run of equal style with its own
+// colours.
 //
 // Shading is flat: every face carries its own outward normal on all of its
 // vertices (no shared/averaged vertices between faces). Winding is CCW as seen
@@ -38,16 +39,26 @@ inline constexpr int k_arc_edge_segments = 6;
 /// \brief Distance value marking "no crease edge here" in StructureVertex::edge_mm.
 inline constexpr float k_no_edge_mm = 1.0e9f;
 
-/// \brief One structure mesh vertex: world position (mm), flat face normal, and the distance (mm)
-///   to each of its face's up-to-four edges -- 0 on the two edges the vertex lies on, the
-///   perpendicular distance to the others, k_no_edge_mm for an edge that is not a crease (an arc
-///   tessellation seam) or does not exist (a triangle's fourth component).
+/// \brief One structure mesh vertex: world position (mm), flat face normal, a structure-local grid
+///   coordinate (mm), and the distance (mm) to each of its face's up-to-four edges -- 0 on the two
+///   edges the vertex lies on, the perpendicular distance to the others, k_no_edge_mm for an edge
+///   that is not a crease (an arc tessellation seam) or does not exist (a triangle's fourth
+///   component).
+/// \detail `local_position` is the coordinate structure.frag grids every 1 m along, in each
+///   primitive's own frame (fixes the grid to a yawed structure's edges instead of world x/y): for
+///   a box or wedge it is the vertex's own pre-yaw, pre-translate local (x, y, z); for an arc it is
+///   (arc length in mm from the primitive's sweep start, the local axis position, the radial
+///   distance from the axis) -- so gridding it on x reads as lines along the pipe's length, on z as
+///   rings around it, and the shader's existing axis-parallel guard (now evaluated on the local
+///   normal `structure_mesh.cpp` derives from `local_position`'s own screen-space derivatives)
+///   skips whichever of the three is aligned with the face's own normal.
 struct StructureVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};
+    std::array<float, 3> local_position{};
     std::array<float, 4> edge_mm{};
 };
-static_assert(sizeof(StructureVertex) == 40);
+static_assert(sizeof(StructureVertex) == 52);
 
 /// \brief The index range of one map structure inside StructureMesh and its effective style.
 struct StructureBatch {
