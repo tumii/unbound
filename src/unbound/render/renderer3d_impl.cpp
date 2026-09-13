@@ -837,6 +837,11 @@ class Renderer3d final : public Renderer {
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
                    Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_effect_color) {
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
+        // The grapple cord's own screen-space width bound (entity_effects.cpp's addGrappleLine,
+        // PLAN-grapple-physics review round 1) needs pixels-per-radian to convert its target
+        // pixel width into a world-space radius at any distance.
+        double const grapple_line_viewport_px_per_radian =
+            static_cast<double>(m_height) / cam.vertical_fov;
         render3d::Mat4 const view = render3d::viewMatrix(cam);
         render3d::Mat4 const proj = render3d::projectionMatrix(cam, aspect);
         render3d::Mat4 const mvp = proj * view;
@@ -1036,7 +1041,8 @@ class Renderer3d final : public Renderer {
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArm(*m_entity, agent.state, remote_aim, color, effect);
-                render::addGrappleLine(*m_entity, agent.state, remote_aim);
+                render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
+                                       grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
                 if (toNanos(agent.state.spawn_hold_remaining_ns) > 0) {
@@ -1085,7 +1091,8 @@ class Renderer3d final : public Renderer {
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
-                render::addGrappleLine(*m_entity, s.ego, ego_aim);
+                render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
+                                       grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.

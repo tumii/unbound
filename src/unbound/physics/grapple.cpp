@@ -1,8 +1,10 @@
 #include "src/unbound/physics/grapple.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -50,12 +52,82 @@ Capsule collisionVolumeForSuitType(SuitType suit_type) {
 // far the cast reaches.
 MilliMeterF64 const k_segment_length_mm = 1000.0 * mm;
 
+// One segment's own nearest hit across solids, agents and flags -- `center` is only meaningful for
+// k_agent/k_flag (the body's own centre/pole midpoint, not the sweep's contact point).
+struct SegmentHit {
+    double hit_t = 0.0;
+    GrappleTargetKind kind = GrappleTargetKind::k_none;
+    std::uint64_t target_id = 0;
+    Vec3<Length> center;
+};
+
+// The nearest hit within one short segment, ties broken solids > agents > flags (lower index
+// first within each), matching grappleCast's own documented tie order.
+std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Length> const& seg_end,
+                                        std::span<StructurePrimitive const> solids,
+                                        std::vector<PlayerState> const& agents, std::uint64_t self,
+                                        std::span<FlagState const> flags) {
+    std::optional<SegmentHit> best;
+
+    if (!solids.empty()) {
+        double struct_hit_t = 0.0;
+        std::vector<SurfaceContact> const contacts =
+            sweptStructureContacts(solids, seg_start, seg_start, seg_end, seg_end,
+                                   k_grapple_hook_radius_mm, &struct_hit_t);
+        if (!contacts.empty()) {
+            best = SegmentHit{struct_hit_t, GrappleTargetKind::k_world, 0, Vec3<Length>{}};
+        }
+    }
+
+    for (PlayerState const& agent : agents) {
+        if (agent.agent_id == self) continue;
+        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+        Vec3<Length> const center = toLengthVec(agent.position) + center_offset;
+        Vec3<Length> bottom{};
+        Vec3<Length> top{};
+        capsuleAxisEndpoints(center, volume, bottom, top);
+
+        double hit_t = 0.0;
+        Vec3<double> normal{};
+        Length penetration{};
+        bool const hit =
+            sweptSphereCapsuleOverlap(seg_start, seg_end, k_grapple_hook_radius_mm, bottom, bottom,
+                                      top, top, volume.radius_mm, &hit_t, &normal, &penetration);
+        if (hit && (!best.has_value() || hit_t < best->hit_t)) {
+            best = SegmentHit{hit_t, GrappleTargetKind::k_agent, agent.agent_id, center};
+        }
+    }
+
+    for (std::size_t i = 0; i < flags.size(); ++i) {
+        FlagState const& flag = flags[i];
+        if (flag.phase != FlagPhase::k_dropped && flag.phase != FlagPhase::k_flying) continue;
+        Vec3<Length> const bottom = toLengthVec(flag.position);
+        Vec3<Length> const top = bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm};
+        Vec3<Length> const center =
+            bottom + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5};
+
+        double hit_t = 0.0;
+        Vec3<double> normal{};
+        Length penetration{};
+        bool const hit = sweptSphereCapsuleOverlap(
+            seg_start, seg_end, k_grapple_hook_radius_mm, bottom, bottom, top, top,
+            k_grapple_flag_hit_radius_mm, &hit_t, &normal, &penetration);
+        if (hit && (!best.has_value() || hit_t < best->hit_t)) {
+            best =
+                SegmentHit{hit_t, GrappleTargetKind::k_flag, static_cast<std::uint64_t>(i), center};
+        }
+    }
+
+    return best;
+}
+
 }  // namespace
 
-Vec3Point<ExactLength> grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
-                                   MilliMeterF64 range_mm,
-                                   std::span<StructurePrimitive const> solids,
-                                   std::vector<PlayerState> const& agents, std::uint64_t self) {
+GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
+                       MilliMeterF64 range_mm, std::span<StructurePrimitive const> solids,
+                       std::vector<PlayerState> const& agents, std::uint64_t self,
+                       std::span<FlagState const> flags) {
     Vec3<Length> const p0 = toLengthVec(origin);
     Vec3<Length> const p1 = p0 + dir * range_mm;
 
@@ -63,46 +135,25 @@ Vec3Point<ExactLength> grappleCast(Vec3Point<ExactLength> const& origin, Vec3<do
         1, static_cast<int>(
                std::ceil((range_mm / k_segment_length_mm).numerical_value_in(mp_units::one))));
 
-    std::optional<double> best_hit_t;
-    for (int segment = 0; segment < segment_count && !best_hit_t.has_value(); ++segment) {
+    for (int segment = 0; segment < segment_count; ++segment) {
         double const t_start = static_cast<double>(segment) / segment_count;
         double const t_end = static_cast<double>(segment + 1) / segment_count;
         Vec3<Length> const seg_start = p0 + (p1 - p0) * t_start;
         Vec3<Length> const seg_end = p0 + (p1 - p0) * t_end;
 
-        std::optional<double> local_hit_t;
+        std::optional<SegmentHit> const hit =
+            searchSegment(seg_start, seg_end, solids, agents, self, flags);
+        if (!hit.has_value()) continue;
 
-        if (!solids.empty()) {
-            double struct_hit_t = 0.0;
-            std::vector<SurfaceContact> const contacts =
-                sweptStructureContacts(solids, seg_start, seg_start, seg_end, seg_end,
-                                       k_grapple_hook_radius_mm, &struct_hit_t);
-            if (!contacts.empty()) local_hit_t = struct_hit_t;
+        if (hit->kind == GrappleTargetKind::k_world) {
+            double const global_t = t_start + (t_end - t_start) * hit->hit_t;
+            Vec3<Length> const anchor = p0 + (p1 - p0) * global_t;
+            return GrappleHit{toExactLengthPoint(anchor), GrappleTargetKind::k_world, 0};
         }
-
-        for (PlayerState const& agent : agents) {
-            if (agent.agent_id == self) continue;
-            Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
-            Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-            Vec3<Length> bottom{};
-            Vec3<Length> top{};
-            capsuleAxisEndpoints(toLengthVec(agent.position) + center_offset, volume, bottom, top);
-
-            double hit_t = 0.0;
-            Vec3<double> normal{};
-            Length penetration{};
-            bool const hit = sweptSphereCapsuleOverlap(seg_start, seg_end, k_grapple_hook_radius_mm,
-                                                       bottom, bottom, top, top, volume.radius_mm,
-                                                       &hit_t, &normal, &penetration);
-            if (hit && (!local_hit_t.has_value() || hit_t < *local_hit_t)) local_hit_t = hit_t;
-        }
-
-        if (local_hit_t.has_value()) best_hit_t = t_start + (t_end - t_start) * (*local_hit_t);
+        return GrappleHit{toExactLengthPoint(hit->center), hit->kind, hit->target_id};
     }
 
-    double const t = best_hit_t.value_or(1.0);
-    Vec3<Length> const anchor = p0 + (p1 - p0) * t;
-    return toExactLengthPoint(anchor);
+    return GrappleHit{toExactLengthPoint(p1), GrappleTargetKind::k_none, 0};
 }
 
 }  // namespace unbound

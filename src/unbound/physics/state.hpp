@@ -8,6 +8,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
@@ -216,13 +217,29 @@ struct PlayerState {
     /// branch).
     bool throw_requested_this_tick = false;
 
-    /// The last grapple cast's attachment point (or its range end on a miss, `grappleCast`) --
-    /// PLAN-arm-alternatives. Meaningful only while `grapple_remaining_ns > 0`; both renderers
-    /// draw the cord to it while it is. Authoritative, rides the wire.
-    Vec3Point<ExactLength> grapple_anchor;
-    /// Time the grapple line stays drawn: set to `k_grapple_line_ns` (1s) by stepWorld on a cast
-    /// (world_step.cpp), decayed by dt to 0 every tick in step() otherwise. Authoritative, rides
+    /// What the cord is attached to: `k_none` (no cord; `grapple_remaining_ns` alone may still
+    /// draw the 1 s miss line), `k_world` (a structure or deployable: the fixed point
+    /// `grapple_anchor`, immovable), `k_agent` (`grapple_target_id` is the hooked agent's
+    /// `agent_id`; the anchor is its capsule centre), `k_flag` (`grapple_target_id` is the index
+    /// into `WorldState::flags`; the anchor is the pole's midpoint). Set by stepWorld's cast,
+    /// cleared by step()'s cut rule or applyGrappleTethers's detach rules
+    /// (physics/grapple_step.hpp). Authoritative, rides the wire.
+    GrappleTargetKind grapple_target = GrappleTargetKind::k_none;
+    /// See `grapple_target`; meaningless (and 0) while `k_none`/`k_world`. Authoritative, rides
     /// the wire.
+    std::uint64_t grapple_target_id = 0;
+    /// The band's rest length: the centre-to-anchor distance at attach, rounded to mm. Below it
+    /// the cord is slack; `grappleMaxLength(rest)` (physics/grapple_step.hpp) is the hard stop.
+    /// 0 while `k_none`. Authoritative, rides the wire.
+    std::int32_t grapple_rest_length_mm = 0;
+    /// The cast's hit point (`k_world`), the target's live centre / pole midpoint (rewritten by
+    /// `applyGrappleTethers` every tick while `k_agent`/`k_flag`), or the range end of a miss.
+    /// Meaningful while `grapple_target != k_none` or `grapple_remaining_ns > 0`; both renderers
+    /// draw the cord to it in either case (`grappleCordVisible`). Authoritative, rides the wire.
+    Vec3Point<ExactLength> grapple_anchor;
+    /// Time the MISS line stays drawn: set to `k_grapple_line_ns` (1s) by stepWorld on a cast that
+    /// missed, 0 on a cast that hit, decayed by dt to 0 every tick in step() otherwise.
+    /// Authoritative, rides the wire.
     NanosecondI64 grapple_remaining_ns = 0 * ns;
     /// Transient, recomputed fresh every tick (same spirit as throw_requested_this_tick): true
     /// exactly when this tick's step() launched the grapple (`arm_item == ArmItem::k_grapple`),
@@ -281,6 +298,13 @@ struct PlayerState {
 /// \pre `s.current_slot < k_inventory_slot_count`.
 [[nodiscard]] inline WeaponType currentWeapon(PlayerState const& s) {
     return s.weapons[s.current_slot];
+}
+
+/// \brief Whether either renderer draws `s`'s grapple cord this tick: attached
+///   (`s.grapple_target != k_none`) or the post-miss line still showing (`s.grapple_remaining_ns
+///   > 0`). The cord runs from the arm's hand to `s.grapple_anchor` in both cases. Pure.
+[[nodiscard]] inline bool grappleCordVisible(PlayerState const& s) {
+    return s.grapple_target != GrappleTargetKind::k_none || s.grapple_remaining_ns > 0 * ns;
 }
 
 /// \brief One agent's sampled input for one tick -- what KeyMapper produces and stepWorld() reads

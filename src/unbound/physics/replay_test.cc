@@ -198,7 +198,11 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 // PLAN-arm-alternatives: a railgun-armed agent (equipping and firing the arm slot on a duty cycle)
 // and a grapple-armed agent (throw held/released on a duty cycle) replay bit-for-bit identically,
 // including the fields the general signature()/appendAgent() above do not themselves fingerprint
-// (current_slot, grenades_ready, arm_item, grapple_anchor/grapple_remaining_ns).
+// (current_slot, grenades_ready, arm_item, grapple_anchor/grapple_remaining_ns/grapple_target/
+// grapple_target_id/grapple_rest_length_mm). The grapple aims at the railgunner's own capsule
+// centre (PLAN-grapple-physics), so the throw_held duty cycle repeatedly attaches a k_agent tether
+// and cuts it again -- exercising applyGrappleTethers' pull and step()'s cut rule, not just a
+// miss-line timer, under the same replay-determinism check.
 TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -210,6 +214,14 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, SuitType::k_light);
     grappler.arm_item = ArmItem::k_grapple;
+    // Reviewer finding (round 1): with both agents at rest, the horizontal separation never
+    // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
+    // rest length -- slack -- for the whole attached window, and tetherImpulse's spring/hard-stop
+    // arithmetic (the actual determinism risk this fixture exists to cover) never runs. A steady
+    // initial velocity straight away from the railgunner (not input-driven -- movement input is a
+    // no-op while airborne, see step()'s grounded-only ground/ski dispatch) keeps stretching the
+    // cord past its rest length for the whole attached window instead.
+    grappler.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     initial.agents = {railgunner, grappler};
 
@@ -230,7 +242,9 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         PlayerInputState grapple_in;
         grapple_in.timestamp = railgun_in.timestamp;
         grapple_in.throw_held = (t % 60) < 30;  // pressed then released periodically
-        grapple_in.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+        // The railgunner's own capsule centre (light suit, 1800mm tall, feet at z=5000) -- a hit,
+        // not a miss, so a tether actually forms (PLAN-grapple-physics).
+        grapple_in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5900 * mm};
         wi.agent_inputs.push_back(grapple_in);
 
         inputs.push_back(std::move(wi));
@@ -246,6 +260,9 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
             sig.push_back(toMillimeters(a.grapple_anchor.y));
             sig.push_back(toMillimeters(a.grapple_anchor.z));
             sig.push_back(toNanos(a.grapple_remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.grapple_target));
+            sig.push_back(static_cast<std::int64_t>(a.grapple_target_id));
+            sig.push_back(a.grapple_rest_length_mm);
         }
         return sig;
     };
@@ -452,6 +469,73 @@ TEST(ReplayTest, StructuresWorldReSimulatesIdentically) {
     for (int t = 0; t < ticks; ++t) {
         b = stepWorld(b, inputs[t], map);
         ASSERT_EQ(signature(b), trajectory_a[t]) << "structured replay diverged at tick " << t;
+    }
+}
+
+// PLAN-grapple-physics: a k_world tether (a real box structure, not another agent) replays
+// bit-for-bit too -- the plan's own Test contract asks for a box scenario alongside the k_agent
+// one above (ArmAlternativesWorldReSimulatesIdentically). A tangential initial velocity (not
+// input-driven, same reviewer-round-1 reasoning as that fixture) keeps stretching the cord past
+// its rest length instead of sitting slack at it, so the spring/hard-stop arithmetic actually
+// runs every tick this replays.
+TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
+    GameMap map = makeFlatMap();
+    map.structures.push_back(boxStructure(8000.0, 0.0, 5900.0, 1000.0, 1000.0, 1000.0));
+    WorldState initial;
+    initial.slice = Slice{};
+
+    PlayerState grappler = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    grappler.arm_item = ArmItem::k_grapple;
+    grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
+    initial.agents = {grappler};
+
+    int const ticks = 200;
+    std::vector<WorldInput> inputs;
+    inputs.reserve(ticks);
+    for (int t = 0; t < ticks; ++t) {
+        PlayerInputState grapple_in;
+        grapple_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        grapple_in.throw_held = (t % 80) < 40;  // pressed then released periodically
+        grapple_in.aim_target = Vec3Point<ExactLength>{7000 * mm, 0 * mm, 5900 * mm};  // the box
+        WorldInput wi;
+        wi.agent_inputs.push_back(grapple_in);
+        inputs.push_back(std::move(wi));
+    }
+
+    auto const world_anchor_signature = [](WorldState const& w) {
+        std::vector<std::int64_t> sig = signature(w);
+        for (PlayerState const& a : w.agents) {
+            sig.push_back(a.grenades_ready);
+            sig.push_back(static_cast<std::int64_t>(a.arm_item));
+            sig.push_back(toMillimeters(a.grapple_anchor.x));
+            sig.push_back(toMillimeters(a.grapple_anchor.y));
+            sig.push_back(toMillimeters(a.grapple_anchor.z));
+            sig.push_back(toNanos(a.grapple_remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.grapple_target));
+            sig.push_back(static_cast<std::int64_t>(a.grapple_target_id));
+            sig.push_back(a.grapple_rest_length_mm);
+        }
+        return sig;
+    };
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    bool ever_attached_to_world = false;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(world_anchor_signature(a));
+        if (!a.agents.empty() && a.agents.front().grapple_target == GrappleTargetKind::k_world) {
+            ever_attached_to_world = true;
+        }
+    }
+    EXPECT_TRUE(ever_attached_to_world) << "test setup: the cast never actually hit the box";
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(world_anchor_signature(b), trajectory_a[t])
+            << "grapple world-anchor replay diverged at tick " << t;
     }
 }
 
