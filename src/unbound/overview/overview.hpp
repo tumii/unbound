@@ -79,8 +79,9 @@ struct OverviewFlag {
 };
 
 /// \brief The renderer-free top-down read of a world at one instant: what a minimap, a spawn map
-///   or a browser watch view draws. Positions are the map's own frame (centre (0, 0), +x right,
-///   +y down on every overview drawer -- the bird's-eye convention).
+///   or a browser watch view draws. Positions are plain world millimetres (map centre (0, 0));
+///   every overview drawer maps them north-up (world +y draws UP the screen, render/
+///   minimap_layout.hpp's overviewToScreen).
 struct OverviewFrame {
     std::int64_t tick_ns = 0;
     std::int32_t map_width_mm = 0;
