@@ -74,6 +74,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/serve/config_server.hpp"
+#include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
@@ -84,6 +85,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.
@@ -483,6 +485,16 @@ int main(int argc, char** argv) {
                                               ? unbound::rulesFor(unbound::ModeKind::k_roam)
                                               : unbound::modeRulesFromConfig(config);
     int const effective_bots = tutorial_active ? 0 : config.bots;
+    // A hosted slice_wars match needs the map's four-rule layout (server/slice_wars.hpp) -- local
+    // play (no host) is left alone: it behaves like a plain duel over the authored owners, which
+    // is a legitimate way to free-play the mode's assets without a second player.
+    if ((net.mode == NetMode::k_host || net.mode == NetMode::k_serve) &&
+        mode_rules.kind == unbound::ModeKind::k_slice_wars) {
+        if (auto const err = unbound::sliceWarsLayoutError(map)) {
+            std::printf("slice_wars needs a slice-wars map: %s\n", err->c_str());
+            return 1;
+        }
+    }
     if (tutorial_active) {
         std::printf(
             "[tutorial] first launch -- starting the tutorial (set tutorial_completed = 1 in "
@@ -1167,9 +1179,14 @@ int main(int argc, char** argv) {
                 reservations.push_back(unbound::SpawnPoint{m.origin.x, m.origin.y, m.team_id});
             }
         }
+        std::vector<std::uint8_t> zone_owners;
+        {
+            auto const match_shared = match_buffer.readShared();
+            zone_owners = match_shared->zone_owners;
+        }
         spawn_pick_refused =
-            unbound::spawnPickRefusal(map, picking_team(), {}, point.x, point.y, reservations,
-                                      session_reservation_distance_mm());
+            unbound::spawnPickRefusal(map, picking_team(), zone_owners, point.x, point.y,
+                                      reservations, session_reservation_distance_mm());
         return spawn_pick_refused == unbound::SpawnPickRefusal::k_none;
     };
 
@@ -2616,6 +2633,14 @@ int main(int argc, char** argv) {
         // authoritative snapshot's team for a mid-life re-pick.
         scene.show_spawn_zones = !playing && !connecting && !map.spawn_zones.empty();
         scene.spawn_zone_team = picking_team();
+        if (scene.show_spawn_zones) {
+            auto const match_shared = match_buffer.readShared();
+            scene.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
+            for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+                scene.spawn_zone_effective_teams.push_back(
+                    unbound::effectiveSpawnZoneTeam(map, match_shared->zone_owners, i));
+            }
+        }
 
         // Spawn markers: every known player's reservation (own included -- the map screen draws
         // its own exclusion ring too now), each with a same-side reservation's exclusion ring
@@ -2748,6 +2773,13 @@ int main(int argc, char** argv) {
             view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
             view.round_index = match.round_index;
             view.round_based = match.round_based;
+            view.front_label.clear();
+            if (match.mode == unbound::ModeKind::k_slice_wars && !match.zone_owners.empty()) {
+                if (auto const front = unbound::sliceWarsFrontOf(match.zone_owners)) {
+                    view.front_label = "front: slice " + std::to_string(*front + 1) + "/" +
+                                       std::to_string(match.zone_owners.size());
+                }
+            }
             for (std::uint8_t team = 1; team <= match.team_count; ++team) {
                 view.team_scores.push_back(match.team_scores[team]);
                 SDL_FColor const c =

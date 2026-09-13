@@ -740,6 +740,7 @@ cc_binary(
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",
         "//src/unbound/serve",
+        "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
         "//src/unbound/sync",
         "//src/unbound/ui:funnel_dialog_layout",
