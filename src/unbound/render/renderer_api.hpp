@@ -81,6 +81,9 @@ struct MatchHudView {
     double phase_remaining_s = 0.0;  // 0 = no clock running
     std::uint32_t round_index = 0;
     bool round_based = false;
+    // Slice wars' own readout ("front: slice 3/5"), drawn under the score line when non-empty;
+    // empty in every other mode (main.cpp only fills it for k_slice_wars).
+    std::string front_label;
     // Per-team score with the team's own colour, ordered team 1..team_count.
     std::vector<std::int64_t> team_scores;
     std::vector<RenderColor> team_colors;
@@ -184,6 +187,11 @@ struct FrameScene {
     // strength, the rest dimmed; see render/visuals.hpp).
     bool show_spawn_zones = false;
     std::uint8_t spawn_zone_team = 0;
+    // A mode's live per-zone ownership, resolved to the team each `map.spawn_zones` entry
+    // currently serves (effectiveSpawnZoneTeam), one entry per spawn zone, empty = every fill
+    // dims by its own authored SpawnZoneFill::team_id (every non-slice-wars mode). Read only
+    // through render3d::teamOfFill at the two dimming sites, never SpawnZoneFill::team_id alone.
+    std::vector<std::uint8_t> spawn_zone_effective_teams;
 
     // Hit-confirmation marker this frame (placed at the aim point).
     bool show_hit_marker = false;

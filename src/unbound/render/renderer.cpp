@@ -1559,7 +1559,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
                       float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team,
-                      OverviewFrame const* overview, OverviewStructures const* structures) {
+                      OverviewFrame const* overview, OverviewStructures const* structures,
+                      std::span<std::uint8_t const> effective_teams) {
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
     double const cell_w = (2.0 * half_width_mm) / terrain.cols;
@@ -1612,7 +1613,9 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
     SDL_RenderRect(renderer, &bounds_rect);
 
     // Zones sit on the terrain, under every structure/pick/marker overlay.
-    if (zones != nullptr) drawSpawnZonesBirdsEye(renderer, view, *zones, viewer_team);
+    if (zones != nullptr) {
+        drawSpawnZonesBirdsEye(renderer, view, *zones, viewer_team, effective_teams);
+    }
 
     if (structures != nullptr) {
         for (OverviewStructure const& structure : *structures) {
@@ -1640,15 +1643,18 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
-                            std::uint8_t viewer_team) {
+                            std::uint8_t viewer_team,
+                            std::span<std::uint8_t const> effective_teams) {
     auto const to_screen = [&](double x_mm, double y_mm) {
         render::OverviewScreenPoint const p = render::overviewToScreen(view, x_mm, y_mm);
         return SDL_FPoint{p.x, p.y};
     };
 
     for (render3d::SpawnZoneFill const& fill : fills) {
-        bool const serves_viewer = zoneTeamServes(fill.team_id, viewer_team);
-        SDL_FColor const color = spawnZoneColor(fill.team_id, serves_viewer);
+        std::uint8_t const dim_team =
+            render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index);
+        bool const serves_viewer = zoneTeamServes(dim_team, viewer_team);
+        SDL_FColor const color = spawnZoneColor(dim_team, serves_viewer);
 
         // The 3D path's own draped triangles, flattened: the fill's z is the
         // ground it lies on, which a top-down view has no room for.
@@ -1670,7 +1676,7 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
                                static_cast<int>(indices.size()));
         }
 
-        SDL_FColor const outline = spawnZoneOutlineColor(fill.team_id, serves_viewer);
+        SDL_FColor const outline = spawnZoneOutlineColor(dim_team, serves_viewer);
         SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(outline.r * 255.0f),
                                static_cast<Uint8>(outline.g * 255.0f),
                                static_cast<Uint8>(outline.b * 255.0f), 255);

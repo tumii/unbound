@@ -19,11 +19,13 @@
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 namespace {
@@ -2585,6 +2587,174 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
     }
     EXPECT_TRUE(crossed_the_inset_bound)
         << "the seeded round never crossed the play_bounds wall -- this test proves nothing";
+}
+
+// -- PLAN-slice-wars: the designated smoke test -----------------------------
+// A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
+// each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
+// y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
+// at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
+// team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone.
+// spawn_zones ends up ordered [zone0/team1, zone0/team2, zone1/team1, zone1/team2, zone2/team1,
+// zone2/team2]. Matches server/slice_wars_test.cc's and game_server_test.cc's own fixtures (kept
+// independent per-file, see BUILD).
+GameMap sliceWarsValidMap() {
+    GameMap map = flatFloor();
+    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
+    for (std::size_t i = 0; i < 3; ++i) {
+        MapZone zone;
+        zone.kind = MapZoneKind::k_capture;
+        zone.footprint.shape = RegionShape::k_circle;
+        zone.footprint.center_x_mm = 0.0;
+        zone.footprint.center_y_mm = rows_mm[i];
+        zone.footprint.radius_mm = 2500.0;
+        zone.name = "zone" + std::to_string(i);
+        map.zones.push_back(zone);
+
+        SpawnZone team1;
+        team1.footprint.shape = RegionShape::k_circle;
+        team1.footprint.center_x_mm = -5000.0;
+        team1.footprint.center_y_mm = rows_mm[i];
+        team1.footprint.radius_mm = 400.0;
+        team1.team_id = 1;
+        team1.zone_index = static_cast<std::int32_t>(i);
+        map.spawn_zones.push_back(team1);
+
+        SpawnZone team2 = team1;
+        team2.footprint.center_x_mm = 5000.0;
+        team2.team_id = 2;
+        map.spawn_zones.push_back(team2);
+    }
+
+    MapObjective stand1;
+    stand1.kind = ObjectiveKind::k_flag_stand;
+    stand1.team_id = 1;
+    stand1.x_mm = 0.0;
+    stand1.y_mm = rows_mm[0];
+    stand1.z_mm = 0.0;
+    map.objectives.push_back(stand1);
+
+    MapObjective stand2 = stand1;
+    stand2.team_id = 2;
+    stand2.y_mm = rows_mm[2];
+    map.objectives.push_back(stand2);
+
+    return map;
+}
+
+// Two joiners over a LoopbackLink on the 3-slice fixture in slice wars, both spawn-requesting at
+// (0, 0): both bodies land inside their own team's spawn zone of zones[1] (the initial front,
+// spawn_zones[2]/[3]); a kill (the ordinary suicide path, GameServer::killAgent, on team 2's
+// duelist) moves the front and strips both bodies; once both re-request the SAME spawn -- exactly
+// what the client's own auto re-request does -- they land in zones[2]'s spawn zones
+// (spawn_zones[4]/[5]) instead; and the live owners the whole way ride the k_match_state
+// broadcast a real client reads.
+TEST(GameHostTest,
+     SliceWarsSmokeBothJoinersSpawnInTheFrontAKillMovesItAndZoneOwnersRideMatchState) {
+    GameMap const map = sliceWarsValidMap();
+    WorldState initial;                  // no ego -- both duelists are remote joiners
+    initial.constraint = freeHeading();  // duelists move along both x (team) and y (the front)
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const& loadout, double x, double y) {
+            PlayerState p = makeAgent(x, 0.0, 0);
+            p.position.y = exactLengthFromMm(std::llround(y));
+            p.prev_position = p.position;
+            p.suit_type = loadout.suit;
+            p.weapons = loadout.weapons;
+            return p;
+        },
+        256, 5);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    host.setModeRules(rules);
+
+    TestClient client_a{&link.client()};
+    TestClient client_b{&second_link};
+    client_a.agent_id = handshakeWithTeamPick(host, link, *client_a.link, client_a.stream, 1);
+    ASSERT_NE(client_a.agent_id, k_unspawned_agent_id);
+    client_b.agent_id = handshakeWithTeamPick(host, link, *client_b.link, client_b.stream, 2);
+    ASSERT_NE(client_b.agent_id, k_unspawned_agent_id);
+    EXPECT_NE(client_a.agent_id, client_b.agent_id);
+
+    auto const position_of = [&](std::uint64_t id) -> std::optional<Vec3Point<ExactLength>> {
+        for (PlayerState const& a : host.state().agents) {
+            if (a.agent_id == id) return a.position;
+        }
+        return std::nullopt;
+    };
+    auto const pump_until_both_have_bodies = [&](int max_ticks) {
+        for (int t = 0; t < max_ticks && (!position_of(client_a.agent_id).has_value() ||
+                                          !position_of(client_b.agent_id).has_value());
+             ++t) {
+            link.client().send(encodeInputs({PlayerInputState{}}));
+            second_link.send(encodeInputs({PlayerInputState{}}));
+            link.advance();
+            host.poll();
+            host.tick();
+            pumpClient(client_a);
+            pumpClient(client_b);
+        }
+    };
+
+    pump_until_both_have_bodies(60);
+    std::optional<Vec3Point<ExactLength>> pos_a = position_of(client_a.agent_id);
+    std::optional<Vec3Point<ExactLength>> pos_b = position_of(client_b.agent_id);
+    ASSERT_TRUE(pos_a.has_value()) << "the first duelist never got a body";
+    ASSERT_TRUE(pos_b.has_value()) << "the second duelist never got a body";
+    EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[2].footprint, toMillimeters(pos_a->x),
+                                 toMillimeters(pos_a->y)))
+        << "team 1 must land in zones[1]'s own spawn zone (the initial front)";
+    EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[3].footprint, toMillimeters(pos_b->x),
+                                 toMillimeters(pos_b->y)))
+        << "team 2 must land in zones[1]'s own spawn zone (the initial front)";
+
+    // Team 2's duelist dies -- through the ordinary suicide path (GameServer::killAgent) -- so
+    // team 1 wins the round, moving the front toward zones[2]; both lose their bodies too.
+    client_b.stream.send(encodeSuicideRequest());
+    for (int t = 0; t < 10; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(client_a);
+        pumpClient(client_b);
+    }
+    EXPECT_FALSE(position_of(client_a.agent_id).has_value())
+        << "the winner loses its body too, at every slice-wars round end";
+    EXPECT_FALSE(position_of(client_b.agent_id).has_value());
+
+    // Both re-request their SAME spawn point, exactly as the client's own auto re-request does.
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    second_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    pump_until_both_have_bodies(60);
+    pos_a = position_of(client_a.agent_id);
+    pos_b = position_of(client_b.agent_id);
+    ASSERT_TRUE(pos_a.has_value()) << "the first duelist never respawned after the round end";
+    ASSERT_TRUE(pos_b.has_value()) << "the second duelist never respawned after the round end";
+    EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[4].footprint, toMillimeters(pos_a->x),
+                                 toMillimeters(pos_a->y)))
+        << "team 1 must now land in zones[2]'s own spawn zone (the new front)";
+    EXPECT_TRUE(pointInPlanShape(map, map.spawn_zones[5].footprint, toMillimeters(pos_b->x),
+                                 toMillimeters(pos_b->y)))
+        << "team 2 must now land in zones[2]'s own spawn zone (the new front)";
+
+    // The live owners ride k_match_state the whole way through -- closed everywhere but the new
+    // front (zones[2]) once it has moved.
+    for (int t = 0;
+         t < 300 && (!client_a.match_state.has_value() ||
+                     client_a.match_state->zone_owners != std::vector<std::uint8_t>{255, 255, 0});
+         ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(client_a);
+    }
+    ASSERT_TRUE(client_a.match_state.has_value()) << "no k_match_state ever arrived";
+    EXPECT_EQ(client_a.match_state->zone_owners, (std::vector<std::uint8_t>{255, 255, 0}));
 }
 
 }  // namespace

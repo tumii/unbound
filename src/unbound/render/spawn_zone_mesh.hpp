@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -27,9 +29,14 @@ namespace unbound::render3d {
 
 /// \brief One authored zone as drawable geometry.
 /// \detail `team_id` is `effectiveSpawnZoneTeam(map, {}, i)`; 0 means unbound (serves every team,
-///   zoneTeamServes).
+///   zoneTeamServes). `zone_index` is that same `i` into `map.spawn_zones` -- the fill list itself
+///   may be shorter than `map.spawn_zones` (a degenerate footprint contributes no fill at all), so
+///   this is what a caller holding a mode's live per-zone-index override
+///   (FrameScene::spawn_zone_effective_teams) looks its entry up by, not the fill's own position in
+///   this vector.
 struct SpawnZoneFill {
     std::uint8_t team_id = 0;
+    std::size_t zone_index = 0;
 
     // Ground-draped fill, TerrainVertex layout (world mm + the ground's own
     // normal there, so the 3D pass's lambert still shows the relief the fill
@@ -59,5 +66,18 @@ struct SpawnZoneFill {
                                                              double arc_length_mm = 400.0,
                                                              int radial_rings = 4,
                                                              double lift_mm = 1000.0);
+
+/// \brief The team a spawn-zone fill dims by: `effective_teams[zone_index]` when
+///   `effective_teams` is non-empty (a mode's live per-zone owners, resolved through
+///   `effectiveSpawnZoneTeam` -- FrameScene::spawn_zone_effective_teams), else `authored_team_id`
+///   (the fill's own `SpawnZoneFill::team_id`, buildSpawnZoneFills' authored-owner colour). Shared
+///   by both backends' dimming sites so neither ever reads `SpawnZoneFill::team_id` alone once a
+///   live override is present.
+/// \pre `effective_teams.empty() || zone_index < effective_teams.size()`.
+[[nodiscard]] constexpr std::uint8_t teamOfFill(std::uint8_t authored_team_id,
+                                                std::span<std::uint8_t const> effective_teams,
+                                                std::size_t zone_index) {
+    return effective_teams.empty() ? authored_team_id : effective_teams[zone_index];
+}
 
 }  // namespace unbound::render3d

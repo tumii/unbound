@@ -54,6 +54,7 @@ std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map, double arc_le
 
         SpawnZoneFill fill;
         fill.team_id = effectiveSpawnZoneTeam(map, {}, zi);
+        fill.zone_index = zi;
 
         auto const px = [&](std::size_t i) { return toMillimetersF64(loop[i].x_mm); };
         auto const py = [&](std::size_t i) { return toMillimetersF64(loop[i].y_mm); };

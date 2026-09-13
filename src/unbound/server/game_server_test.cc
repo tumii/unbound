@@ -17,6 +17,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -1748,6 +1749,323 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
     server.tick();
 
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
+}
+
+// -- PLAN-slice-wars: the round hooks (server/slice_wars.hpp) ---------------
+// A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
+// each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at
+// y = -6000/0/6000 mm (x = 0) -- team 1's end, the front, team 2's end -- team 1's flag stand sits
+// at zones[0]'s center and team 2's at zones[2]'s, and every zone has one linked spawn zone per
+// team: 400mm-radius circles at x = -5000 (team 1) / +5000 (team 2) mm, same y as their own zone
+// -- well clear of k_flag_grab_radius_mm (1500mm) from either stand, so an ordinary respawn at an
+// end slice never auto-grabs a flag, and clear of the protector turret's own footprint (3000mm
+// from the stand toward that same spawn point). Matches server/slice_wars_test.cc's own fixture
+// (kept independent per-file, see BUILD).
+
+GameMap sliceWarsValidMap() {
+    GameMap map = flatFloor();
+    double const rows_mm[3] = {-6000.0, 0.0, 6000.0};
+    for (std::size_t i = 0; i < 3; ++i) {
+        MapZone zone;
+        zone.kind = MapZoneKind::k_capture;
+        zone.footprint.shape = RegionShape::k_circle;
+        zone.footprint.center_x_mm = 0.0;
+        zone.footprint.center_y_mm = rows_mm[i];
+        zone.footprint.radius_mm = 2500.0;
+        zone.name = "zone" + std::to_string(i);
+        map.zones.push_back(zone);
+
+        SpawnZone team1;
+        team1.footprint.shape = RegionShape::k_circle;
+        team1.footprint.center_x_mm = -5000.0;
+        team1.footprint.center_y_mm = rows_mm[i];
+        team1.footprint.radius_mm = 400.0;
+        team1.team_id = 1;
+        team1.zone_index = static_cast<std::int32_t>(i);
+        map.spawn_zones.push_back(team1);
+
+        SpawnZone team2 = team1;
+        team2.footprint.center_x_mm = 5000.0;
+        team2.team_id = 2;
+        map.spawn_zones.push_back(team2);
+    }
+
+    MapObjective stand1;
+    stand1.kind = ObjectiveKind::k_flag_stand;
+    stand1.team_id = 1;
+    stand1.x_mm = 0.0;
+    stand1.y_mm = rows_mm[0];
+    stand1.z_mm = 0.0;
+    map.objectives.push_back(stand1);
+
+    MapObjective stand2 = stand1;
+    stand2.team_id = 2;
+    stand2.y_mm = rows_mm[2];
+    map.objectives.push_back(stand2);
+
+    return map;
+}
+
+// A spawnable duelist at map (x_mm, y_mm), ground level -- like makeDuelist, but on the row a
+// slice-wars zone actually occupies (makeDuelist only ever varies x, y = 0).
+PlayerState sliceWarsDuelist(double x_mm, double y_mm) {
+    PlayerState p = makeDuelist(x_mm);
+    p.position.y = exactLengthFromMm(std::llround(y_mm));
+    p.prev_position = p.position;
+    return p;
+}
+
+// Like tickUntilKilled, generalized to an explicit aim point -- slice wars' duelists move along
+// y between rounds, so the fixed (3000, 0, 1500) world point tickUntilKilled aims at would miss
+// anywhere but y = 0.
+bool sliceWarsTickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t victim,
+                              Vec3Point<ExactLength> aim_target, int max_ticks) {
+    PlayerInputState in;
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.fire_held = true;
+    in.aim_target = aim_target;
+    for (int t = 0; t < max_ticks; ++t) {
+        in.timestamp = server.state().tick;
+        server.setInput(shooter, in);
+        server.tick();
+        if (!hasAgent(server.state(), victim)) {
+            server.setInput(shooter, PlayerInputState{});
+            return true;
+        }
+    }
+    server.setInput(shooter, PlayerInputState{});
+    return false;
+}
+
+// A slice-wars GameServer over `map`: UNCLAMPED (free heading), not the default clamped-to-a-
+// line session every plain duel test above uses -- a duelist's own position must move along BOTH
+// x (team) and y (the front's own row) across rounds, which a clamped slice would otherwise
+// project back onto a single line every tick.
+GameServer sliceWarsServer(GameMap map, std::size_t history_capacity) {
+    WorldState initial;
+    initial.constraint = freeHeading();
+    return GameServer(std::move(map), initial, history_capacity);
+}
+
+// setModeRules seeds the live owners from sliceWarsZoneOwners on a map whose layout passes
+// sliceWarsLayoutError, and falls back to the map's own (here all-neutral) authored owners with
+// no front at all otherwise -- and, without a valid layout, the mode runs exactly like duel (the
+// winner keeps its body across the round-end intermission).
+TEST(GameServerTest, SliceWarsSeedsZoneOwnersFromAValidLayoutOrFallsBackToDuelWithoutOne) {
+    {
+        GameServer server = sliceWarsServer(sliceWarsValidMap(), 64);
+        server.setModeRules(rulesFor(ModeKind::k_slice_wars));
+        EXPECT_EQ(server.zoneOwners(), (std::vector<std::uint8_t>{255, 0, 255}));
+        ASSERT_TRUE(server.sliceWarsFront().has_value());
+        EXPECT_EQ(*server.sliceWarsFront(), 1);
+    }
+    {
+        GameServer server(flatFloor(), Slice{}, 512);  // no zones: fails sliceWarsLayoutError
+        ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+        rules.warmup_s = 0;
+        rules.intermission_s = 0;
+        server.setModeRules(rules);
+        EXPECT_TRUE(server.zoneOwners().empty());
+        EXPECT_FALSE(server.sliceWarsFront().has_value());
+
+        std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+        std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+        server.joinQueue(a);
+        server.joinQueue(b);
+        server.tick();
+        server.resetAgent(a, makeDuelist(0.0));
+        server.resetAgent(b, makeDuelist(3000.0));
+        ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+        ASSERT_TRUE(tickUntilKilled(server, a, b, 400));
+        EXPECT_TRUE(hasAgent(server.state(), a))
+            << "without a slice-wars layout the winner keeps its body, exactly like duel";
+        EXPECT_TRUE(server.zoneOwners().empty());
+    }
+}
+
+// The round hooks: a kill moves the front toward the winner's enemy (clamped at the edges), BOTH
+// duelists lose their bodies at every round end -- winner included -- flags go home and
+// deployables clear, and beginRound (re)builds exactly one fresh protector on the defending team
+// whenever the round is fought at an end slice.
+TEST(GameServerTest, SliceWarsRoundHooksMoveTheFrontAndRebuildTheProtectorEachRound) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 2048);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(sliceWarsDuelist(-5000.0, 0.0));
+    std::uint64_t const b = server.addAgent(sliceWarsDuelist(5000.0, 0.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();  // warmup promotes both
+    ASSERT_EQ(server.teamOf(a), 1);
+    ASSERT_EQ(server.teamOf(b), 2);
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 0.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 0.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_EQ(server.sliceWarsFront(), std::optional<std::uint8_t>{1});
+
+    // Team 1 kills team 2 in the middle slice.
+    ASSERT_TRUE(sliceWarsTickUntilKilled(
+        server, a, b, Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1500 * mm}, 400));
+    EXPECT_EQ(server.sliceWarsFront(), std::optional<std::uint8_t>{2});
+    EXPECT_FALSE(hasAgent(server.state(), a)) << "the winner must lose its body too";
+    EXPECT_FALSE(hasAgent(server.state(), b));
+    for (FlagState const& f : server.state().flags) EXPECT_EQ(f.phase, FlagPhase::k_home);
+    EXPECT_TRUE(server.state().deployables.empty());
+    EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);
+    bool round_end_seen = false;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_round_end) round_end_seen = true;
+    }
+    EXPECT_TRUE(round_end_seen);
+
+    // Both respawn at the new front (zones[2], team 2's end): the round goes live and, since team
+    // 2 defends there, beginRound adds exactly one fresh protector on team 2.
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 6000.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 6000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_EQ(server.state().deployables.size(), 1u);
+    EXPECT_EQ(server.state().deployables[0].kind, DeployableKind::k_protector_turret);
+    EXPECT_EQ(server.state().deployables[0].team_id, 2);
+    EXPECT_EQ(server.state().deployables[0].owner, 0u);
+
+    // The attacker (team 1) kills the defender at the LAST slice: a kill in the last slice by
+    // the attacker restarts the same slice, and the next round still gets exactly one fresh
+    // protector.
+    ASSERT_TRUE(sliceWarsTickUntilKilled(
+        server, a, b, Vec3Point<ExactLength>{5000 * mm, 6000 * mm, 1500 * mm}, 400));
+    EXPECT_EQ(server.sliceWarsFront(), std::optional<std::uint8_t>{2});
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 6000.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 6000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_EQ(server.state().deployables.size(), 1u);
+    EXPECT_EQ(server.state().deployables[0].kind, DeployableKind::k_protector_turret);
+    EXPECT_EQ(server.state().deployables[0].team_id, 2);
+}
+
+// A capture -- the enemy flag carried into your own team's OPEN spawn zone -- ends the match
+// immediately regardless of score_limit (0 in this preset): it banks a round of its own (on top
+// of the elimination round that pushed the front here), announces k_round_end then k_match_end,
+// and the following intermission rotates the ladder and resets the front to its initial slice.
+TEST(GameServerTest, SliceWarsCaptureEndsTheMatchAndTheFollowingIntermissionResetsTheFront) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 2048);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(sliceWarsDuelist(-5000.0, 0.0));
+    std::uint64_t const b = server.addAgent(sliceWarsDuelist(5000.0, 0.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    ASSERT_EQ(server.teamOf(a), 1);
+    ASSERT_EQ(server.teamOf(b), 2);
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 0.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 0.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+
+    // Push the front to the last slice (team 2's end) with an ordinary kill -- one round banked.
+    ASSERT_TRUE(sliceWarsTickUntilKilled(
+        server, a, b, Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1500 * mm}, 400));
+    ASSERT_EQ(server.sliceWarsFront(), std::optional<std::uint8_t>{2});
+    ASSERT_EQ(server.teamScores()[1], 1) << "test setup: exactly one round banked so far";
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 6000.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 6000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+
+    // Team 1's duelist walks onto team 2's flag stand (0, 6000, 0) and grabs it -- the ordinary
+    // flag-touch rule (physics/flag_step.hpp), unrelated to slice wars.
+    PlayerState const* attacker = findAgent(server.state(), a);
+    ASSERT_NE(attacker, nullptr);
+    PlayerState near_stand = *attacker;
+    near_stand.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
+    near_stand.prev_position = near_stand.position;
+    server.resetAgent(a, near_stand);
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, a).has_value())
+        << "test setup: the attacker must actually grab team 2's flag first";
+
+    // Carry it into team 1's own OPEN spawn zone of the last slice.
+    attacker = findAgent(server.state(), a);
+    ASSERT_NE(attacker, nullptr);
+    PlayerState carrying = *attacker;
+    carrying.position = Vec3Point<ExactLength>{-5000 * mm, 6000 * mm, 0 * mm};
+    carrying.prev_position = carrying.position;
+    server.resetAgent(a, carrying);
+    server.tick();
+
+    bool round_end_seen = false;
+    bool match_end_seen = false;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_round_end) {
+            round_end_seen = true;
+            EXPECT_EQ(e.winner_team, 1);
+        }
+        if (e.kind == MatchEventKind::k_match_end) {
+            match_end_seen = true;
+            EXPECT_EQ(e.winner_team, 1);
+        }
+    }
+    EXPECT_TRUE(round_end_seen);
+    EXPECT_TRUE(match_end_seen);
+    EXPECT_EQ(server.teamScores()[1], 2)
+        << "the capture banks its own round on top of the earlier elimination round";
+
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_warmup, 8))
+        << "the match-end intermission must rotate to warmup, exactly like duel's own match end";
+    ASSERT_TRUE(server.sliceWarsFront().has_value());
+    EXPECT_EQ(*server.sliceWarsFront(), 1) << "the front must reset to its initial slice";
+}
+
+// A draw (the round's time limit elapsing with nobody eliminated) must not move the front.
+TEST(GameServerTest, SliceWarsDrawFromATimedOutRoundLeavesTheFrontUnchanged) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 1024);
+    ModeRules rules = rulesFor(ModeKind::k_slice_wars);
+    rules.warmup_s = 0;
+    rules.intermission_s = 0;
+    rules.time_limit_s = 1;  // 100 ticks, no kill needed
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(sliceWarsDuelist(-5000.0, 0.0));
+    std::uint64_t const b = server.addAgent(sliceWarsDuelist(5000.0, 0.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 0.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 0.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_EQ(server.sliceWarsFront(), std::optional<std::uint8_t>{1});
+
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_intermission, 200));
+    EXPECT_EQ(server.sliceWarsFront(), std::optional<std::uint8_t>{1})
+        << "a draw must not move the front";
+}
+
+// Switching the SAME server away from slice wars restores the map's own authored owners (all
+// neutral on this fixture) and disables the round hooks -- an ordinary duel kill afterward keeps
+// the winner's body, unlike slice wars' own round-end reset.
+TEST(GameServerTest, SwitchingAwayFromSliceWarsRestoresTheAuthoredOwnersAndDisablesTheHooks) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 512);
+    server.setModeRules(rulesFor(ModeKind::k_slice_wars));
+    ASSERT_EQ(server.zoneOwners(), (std::vector<std::uint8_t>{255, 0, 255}));
+    ASSERT_TRUE(server.sliceWarsFront().has_value());
+
+    server.setModeRules(instantDuelRules(1));
+    EXPECT_EQ(server.zoneOwners(), (std::vector<std::uint8_t>{0, 0, 0}))
+        << "the map's own authored owners (all neutral here), not the slice-wars live ones";
+    EXPECT_FALSE(server.sliceWarsFront().has_value());
+
+    std::uint64_t const a = server.addAgent(sliceWarsDuelist(-5000.0, 0.0));
+    std::uint64_t const b = server.addAgent(sliceWarsDuelist(5000.0, 0.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, sliceWarsDuelist(-5000.0, 0.0));
+    server.resetAgent(b, sliceWarsDuelist(5000.0, 0.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 8));
+    ASSERT_TRUE(sliceWarsTickUntilKilled(
+        server, a, b, Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1500 * mm}, 400));
+    EXPECT_TRUE(hasAgent(server.state(), a)) << "duel must keep the winner's body";
 }
 
 }  // namespace

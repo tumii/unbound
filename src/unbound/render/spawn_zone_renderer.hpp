@@ -2,7 +2,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
@@ -53,9 +55,11 @@ class SpawnZoneRenderer {
     /// \detail `mvp` is 16 floats, column-major (projection * view -- the fills are already in
     ///   world space, so the entity shader's model matrix is the identity). `viewer_team` is the
     ///   team doing the picking: the zones it may spawn in draw at full strength, the rest dimmed
-    ///   (render/visuals.hpp owns both).
+    ///   (render/visuals.hpp owns both). `effective_teams` (FrameScene::spawn_zone_effective_teams,
+    ///   empty = none) overrides each zone's authored team via `render3d::teamOfFill`, one entry
+    ///   per `map.spawn_zones` -- a mode's live per-zone ownership.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
-                std::uint8_t viewer_team);
+                std::uint8_t viewer_team, std::span<std::uint8_t const> effective_teams = {});
 
    private:
     // One zone's index range within the shared buffers, drawn with a base
@@ -65,6 +69,10 @@ class SpawnZoneRenderer {
         std::uint32_t num_indices = 0;
         std::int32_t vertex_offset = 0;
         std::uint8_t team_id = 0;
+        // SpawnZoneFill::zone_index -- what `effective_teams` in render() is indexed by, since a
+        // degenerate footprint's fill is skipped and would otherwise desync this list's own
+        // position from map.spawn_zones.
+        std::size_t spawn_zone_index = 0;
     };
 
     SDL_GPUDevice* m_device = nullptr;
