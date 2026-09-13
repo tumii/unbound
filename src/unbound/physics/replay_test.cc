@@ -198,7 +198,11 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 // PLAN-arm-alternatives: a railgun-armed agent (equipping and firing the arm slot on a duty cycle)
 // and a grapple-armed agent (throw held/released on a duty cycle) replay bit-for-bit identically,
 // including the fields the general signature()/appendAgent() above do not themselves fingerprint
-// (current_slot, grenades_ready, arm_item, grapple_anchor/grapple_remaining_ns).
+// (current_slot, grenades_ready, arm_item, grapple_anchor/grapple_remaining_ns/grapple_target/
+// grapple_target_id/grapple_rest_length_mm). The grapple aims at the railgunner's own capsule
+// centre (PLAN-grapple-physics), so the throw_held duty cycle repeatedly attaches a k_agent tether
+// and cuts it again -- exercising applyGrappleTethers' pull and step()'s cut rule, not just a
+// miss-line timer, under the same replay-determinism check.
 TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -230,7 +234,9 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         PlayerInputState grapple_in;
         grapple_in.timestamp = railgun_in.timestamp;
         grapple_in.throw_held = (t % 60) < 30;  // pressed then released periodically
-        grapple_in.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+        // The railgunner's own capsule centre (light suit, 1800mm tall, feet at z=5000) -- a hit,
+        // not a miss, so a tether actually forms (PLAN-grapple-physics).
+        grapple_in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5900 * mm};
         wi.agent_inputs.push_back(grapple_in);
 
         inputs.push_back(std::move(wi));
@@ -246,6 +252,9 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
             sig.push_back(toMillimeters(a.grapple_anchor.y));
             sig.push_back(toMillimeters(a.grapple_anchor.z));
             sig.push_back(toNanos(a.grapple_remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.grapple_target));
+            sig.push_back(static_cast<std::int64_t>(a.grapple_target_id));
+            sig.push_back(a.grapple_rest_length_mm);
         }
         return sig;
     };

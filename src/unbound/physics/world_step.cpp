@@ -11,6 +11,7 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple.hpp"
+#include "src/unbound/physics/grapple_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -384,6 +385,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveProjectileFlagHits(&next.projectiles, next.flags, damage_out);
     resolveAgentCollisions(&next.agents);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
+
+    // The grapple tether pass (PLAN-grapple-physics): after resolveAgentCollisions so it sees this
+    // tick's final positions, before the mine pass -- velocity-only, so the next tick's step()
+    // integrates and resolves collisions as usual (the positional drift of a velocity-level rope
+    // constraint is removed by the hard-stop's Baumgarte bias term instead).
+    applyGrappleTethers(&next, k_physics_tick);
 
     // Mine pass: every live mine arms/detonates against this tick's final agent positions (after
     // melee/projectile/agent collisions above have all resolved). A detonating mine is only
