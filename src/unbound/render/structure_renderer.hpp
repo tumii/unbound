@@ -16,9 +16,9 @@
 // uploaded once at construction. render() records one indexed draw per run of
 // equal style (mergeStructureBatches) into a caller-provided render pass. Uses
 // its own vertex shader (structure.vert, a copy of terrain.vert plus a
-// per-vertex crease-edge distance passthrough) and structure.frag (terrain
-// palette/light/fog, a world-x/y grid and a crease-edge outline, both tunable
-// per structure).
+// per-vertex structure-local grid coordinate and crease-edge distance
+// passthrough) and structure.frag (terrain palette/light/fog, a
+// structure-local grid and a crease-edge outline, both tunable per structure).
 //
 // Render-layer code is untyped -- no mp-units cross into render3d.
 
