@@ -781,6 +781,8 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
+        "//src/unbound/server:slice_wars",
         "//src/unbound/world",
+        "//src/unbound/world:game_mode",
     ],
 )

@@ -541,7 +541,7 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_world.friendly_fire = m_rules.friendly_fire;
     m_world.flag_return_ns = static_cast<std::int64_t>(m_rules.flag_return_s) * 1'000'000'000 * ns;
 
-    m_zone_owners.assign(m_map.zones.size(), 0);
+    m_zone_owners.resize(m_map.zones.size());
     for (std::size_t i = 0; i < m_map.zones.size(); ++i) {
         m_zone_owners[i] = m_map.zones[i].owner_team;
     }

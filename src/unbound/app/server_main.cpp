@@ -9,6 +9,8 @@
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/server/slice_wars.hpp"
+#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // `unbound-server`: the dedicated authoritative server as its own executable --
@@ -63,6 +65,17 @@ int main(int argc, char** argv) {
     }
     std::printf("[server] map '%s'\n", map_path.c_str());
 
+    // Same refusal as main.cpp's --host/--serve paths (PLAN-slice-wars): this binary always
+    // hosts, so a slice_wars config on a map missing the mode's four-rule layout
+    // (server/slice_wars.hpp's sliceWarsLayoutError) must be caught here too, not just there.
+    unbound::ModeRules const mode_rules = unbound::modeRulesFromConfig(config);
+    if (mode_rules.kind == unbound::ModeKind::k_slice_wars) {
+        if (auto const err = unbound::sliceWarsLayoutError(map)) {
+            std::printf("slice_wars needs a slice-wars map: %s\n", err->c_str());
+            return 1;
+        }
+    }
+
     unbound::app::NetConfig const args =
         unbound::app::parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
     unbound::MovementConstraint const session_constraint =
@@ -70,7 +83,7 @@ int main(int argc, char** argv) {
 
     unbound::runDedicatedServer(
         &map, unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
-        args.port, session_constraint, unbound::modeRulesFromConfig(config), config.respawn_delay_s,
+        args.port, session_constraint, mode_rules, config.respawn_delay_s,
         config.spawn_reservation_distance_m, config.bots, config.bot_team);
     return 0;  // unreachable: runDedicatedServer runs until the process is killed
 }
