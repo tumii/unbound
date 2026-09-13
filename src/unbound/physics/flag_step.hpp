@@ -1,6 +1,9 @@
 #pragma once
 
+#include <vector>
+
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -58,6 +61,37 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& input,
                 WorldStepEvents* events_out);
 
+/// \brief Direct hits on a live flag (developer finding 2026-09-13, "flag is still not shootable
+///   when off-stand"): a live (not already `should_despawn`) projectile whose swept path this
+///   tick (`prev_position` -> `position`, substep-sampled the same way
+///   `sweptSphereCapsuleOverlap` avoids tunneling, via `chooseSweepSubstepCount`) enters any
+///   `k_flying`/`k_dropped` flag's grab cylinder (`flagTouches`'s own thresholds --
+///   `k_flag_grab_radius_mm` horizontal, `k_flag_grab_half_height_mm` vertical, both about
+///   `FlagState::position`) is consumed exactly like a terrain hit: `should_despawn` is set (so
+///   its own explosion, if its kind has one, still fires from `stepWorld`'s ordinary despawn
+///   pipeline), and `damage_out` (optional) receives one `DamageEvent` -- `position` the segment's
+///   earliest in-cylinder sample, `velocity` the projectile's own velocity at that sample --
+///   which `applyFlagHits` below already knows how to consume. A `k_home`/`k_carried` flag is
+///   never a target (a flag in someone's hand or sitting on its own stand cannot be shot off it).
+///   Each projectile is consumed by at most the flag its path touches earliest (ties toward the
+///   lower `flags` index); a flag can be hit by more than one projectile in the same tick (only
+///   the first such `DamageEvent`, in `damage_out`'s own order, actually moves it --
+///   `applyFlagHits`'s own rule).
+/// \detail `source_owner == target_agent == ` the projectile's own `owner` and `amount == 0`: no
+///   agent is actually hit, and every other consumer of `WorldStepEvents::damage`
+///   (`GameServer`'s stats, the local/host hit-confirm ding, `stepWorld`'s own death-attribution
+///   pass) either reads `target_agent` only to compare it against `source_owner` (a flag hit
+///   trivially satisfies neither "someone else was hit" branch, so it changes no stat and rings
+///   no hit-confirm) or only matters when the NAMED agent (here, the shooter) is itself the one
+///   dying this tick, where it resolves to the shooter's own default self-attribution anyway --
+///   this sentinel is deliberately inert to every consumer but `applyFlagHits`, which never reads
+///   either field. Pure over its inputs; a map with no flags, or a tick with no live projectiles,
+///   is a no-op -- byte-identical to before this fix for a flag-less world (`replay_test`).
+///   `damage_out` may be null.
+void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
+                               std::vector<FlagState> const& flags,
+                               std::vector<DamageEvent>* damage_out);
+
 /// \brief Physics reaction to a shot flag (developer finding 2026-09-13, "it can be shot and thus
 ///   moved if, and only if, it is not in someone's hand and obviously not when it is on the flag
 ///   stand"): for every `k_flying`/`k_dropped` flag of `next->flags` (a `k_home`/`k_carried` flag
@@ -80,8 +114,11 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
 ///   `WorldStepEvents` back (events are otherwise a side channel that never feeds back into
 ///   `WorldState` -- this is the one exception, so the caller-visible `events_out` argument being
 ///   null must never change what this function does; `stepWorld` always builds these two vectors
-///   before calling it). Pure over its inputs; a map with no flags leaves `next->flags` empty and
-///   this a no-op.
+///   before calling it). `damage_events` now includes both an ordinary agent hit that happens to
+///   land within a dropped/flying flag's own grab cylinder AND, since this fix, a direct hit
+///   `resolveProjectileFlagHits` recorded on the flag itself -- both take the same
+///   `flagTouches`-gated branch above, indistinguishably. Pure over its inputs; a map with no
+///   flags leaves `next->flags` empty and this a no-op.
 void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
                    std::vector<ExplosionEvent> const& explosion_events);
 

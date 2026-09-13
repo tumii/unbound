@@ -23,14 +23,20 @@ namespace unbound {
 ///   point `position` with the impactor's own `velocity` at the moment of the hit (extended
 ///   2026-09-13 for `physics/flag_step.hpp`'s `applyFlagHits`: a nearby dropped/flying flag reads
 ///   these two fields to decide whether the hit also kicks it).
-/// \detail `source_owner == target_agent` for self-damage (a disc jump catching its own blast).
-///   `position` is the projectile's impact point for a direct hit (`resolveProjectileCollisions`),
-///   the target's own position for a splash hit (`applyExplosionForce`, where no single impactor
-///   position exists), and the attacker's own position offset toward the target for a melee hit
-///   (`resolveMeleeHits`, which has no projectile at all). `velocity` is the impacting
-///   projectile's own velocity for a direct hit, the zero vector for a splash hit (the outward
-///   push is reported by the matching `ExplosionEvent`, not here), and the swing's knockback
-///   vector for a melee hit.
+/// \detail `source_owner == target_agent` for self-damage (a disc jump catching its own blast) AND
+///   for a direct hit on a flag (`physics/flag_step.hpp`'s `resolveProjectileFlagHits`, added
+///   alongside the field doc above): no agent is actually hit, `amount` is 0, and naming the
+///   shooter as its own "target" is a deliberate sentinel -- every consumer keyed on
+///   `target_agent` either compares it against `source_owner` (never true here, so it changes no
+///   stat and confirms no hit) or only matters when the named agent is the one dying this tick, in
+///   which case it resolves to that agent's own default self-attribution regardless. `position` is
+///   the projectile's impact point for a direct hit (`resolveProjectileCollisions`,
+///   `resolveProjectileFlagHits`), the target's own position for a splash hit
+///   (`applyExplosionForce`, where no single impactor position exists), and the attacker's own
+///   position offset toward the target for a melee hit (`resolveMeleeHits`, which has no
+///   projectile at all). `velocity` is the impacting projectile's own velocity for a direct hit
+///   (including on a flag), the zero vector for a splash hit (the outward push is reported by the
+///   matching `ExplosionEvent`, not here), and the swing's knockback vector for a melee hit.
 struct DamageEvent {
     std::uint64_t source_owner = 0;
     std::uint64_t target_agent = 0;

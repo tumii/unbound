@@ -635,6 +635,233 @@ TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
     EXPECT_TRUE(events.flags.empty());
 }
 
+// --- resolveProjectileFlagHits ---
+
+// A live projectile "resting" exactly inside a flag's own grab cylinder (prev_position ==
+// position == a point within flagTouches) counts as its swept path entering the cylinder --
+// the collapsed-segment case is the simplest instance of "the swept path enters the cylinder".
+ProjectileState liveProjectileAt(Vec3Point<ExactLength> const& position,
+                                 Vec3<ExactSpeed> const& velocity, std::uint64_t owner) {
+    ProjectileState p;
+    p.owner = owner;
+    p.prev_position = position;
+    p.position = position;
+    p.velocity = velocity;
+    return p;
+}
+
+// (a) a live projectile whose path enters a k_dropped flag's cylinder despawns and yields
+// exactly one sentinel DamageEvent: source_owner == target_agent == the projectile's own owner,
+// amount == 0, position the in-cylinder sample, velocity the projectile's own.
+TEST(ResolveProjectileFlagHitsTest,
+     LiveProjectileEnteringADroppedFlagsCylinderDespawnsWithASentinelDamageEvent) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+
+    Vec3<ExactSpeed> const hit_velocity{5'000 * (mm / s), -1'000 * (mm / s), 200 * (mm / s)};
+    std::vector<ProjectileState> projectiles = {
+        liveProjectileAt(pointAt(500.0, 0.0, 100.0), hit_velocity, /*owner=*/42)};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    ASSERT_EQ(projectiles.size(), 1u);
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].source_owner, 42u) << "the sentinel names the shooter as its own source";
+    EXPECT_EQ(damage[0].target_agent, 42u) << "and as its own target -- no agent is actually hit";
+    EXPECT_EQ(damage[0].amount, 0);
+    EXPECT_EQ(toMillimeters(damage[0].position.x), 500);
+    EXPECT_EQ(toMillimeters(damage[0].position.z), 100);
+    EXPECT_QUANTITY_NEAR(hit_velocity.x, damage[0].velocity.x, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(hit_velocity.y, damage[0].velocity.y, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(hit_velocity.z, damage[0].velocity.z, 1.0 * (mm / s));
+}
+
+// (b) same, for a k_flying flag -- both live phases are targets.
+TEST(ResolveProjectileFlagHitsTest, LiveProjectileEnteringAFlyingFlagsCylinderDespawnsToo) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_flying;
+    std::vector<FlagState> const flags = {flag};
+    std::vector<ProjectileState> projectiles = {liveProjectileAt(
+        pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{1'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+        /*owner=*/7)};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].source_owner, 7u);
+    EXPECT_EQ(damage[0].target_agent, 7u);
+    EXPECT_EQ(damage[0].amount, 0);
+}
+
+// (c) the swept SEGMENT, not just its endpoints, is checked: a fast projectile whose
+// prev_position/position both sit outside the cylinder still despawns when the straight path
+// between them passes through it -- the substep sampling the doc calls out, and the whole
+// point of sweeping rather than testing only the tick's final position.
+TEST(ResolveProjectileFlagHitsTest, AFastSweepThatOnlyCrossesTheCylinderMidSegmentStillCounts) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+
+    ProjectileState p;
+    p.owner = 3;
+    p.prev_position = pointAt(-3000.0, 0.0, 0.0);  // outside the 1500mm grab radius
+    p.position = pointAt(3000.0, 0.0, 0.0);        // outside it too, on the other side
+    p.velocity = Vec3<ExactSpeed>{600'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    std::vector<ProjectileState> projectiles = {p};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_TRUE(projectiles[0].should_despawn)
+        << "the straight segment from prev_position to position passes through the cylinder "
+           "even though neither endpoint is inside it";
+    EXPECT_EQ(damage.size(), 1u);
+}
+
+// (d) a projectile whose path never enters any flag's cylinder is untouched.
+TEST(ResolveProjectileFlagHitsTest, ProjectileMissingEveryCylinderIsUntouched) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+    std::vector<ProjectileState> projectiles = {liveProjectileAt(
+        pointAt(50'000.0, 0.0, 0.0),
+        Vec3<ExactSpeed>{10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)}, /*owner=*/1)};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_FALSE(projectiles[0].should_despawn);
+    EXPECT_TRUE(damage.empty());
+}
+
+// (e) a k_home or k_carried flag is never a target, even for a projectile sitting exactly on
+// its own position.
+TEST(ResolveProjectileFlagHitsTest, NeverConsumesAgainstAHomeOrCarriedFlag) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_carried}) {
+        FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+        flag.phase = phase;
+        flag.holder = 99;
+        std::vector<FlagState> const flags = {flag};
+        std::vector<ProjectileState> projectiles = {liveProjectileAt(
+            pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+            /*owner=*/1)};
+
+        std::vector<DamageEvent> damage;
+        resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+        EXPECT_FALSE(projectiles[0].should_despawn) << "phase " << static_cast<int>(phase);
+        EXPECT_TRUE(damage.empty()) << "phase " << static_cast<int>(phase);
+    }
+}
+
+// (f) an already-should_despawn projectile is ignored entirely, even sitting inside a
+// cylinder that would otherwise match.
+TEST(ResolveProjectileFlagHitsTest, AlreadyDespawningProjectileIsIgnored) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+    ProjectileState already_despawning =
+        liveProjectileAt(pointAt(0.0, 0.0, 0.0),
+                         Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)}, /*owner=*/1);
+    already_despawning.should_despawn = true;
+    std::vector<ProjectileState> projectiles = {already_despawning};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_TRUE(damage.empty()) << "an already-despawning projectile must not also yield a "
+                                   "flag-hit event";
+}
+
+// (g) a projectile is consumed by at most one flag: two flags both covering the same point
+// still yield exactly one DamageEvent (the tie-break/earliest-match rule's only OBSERVABLE
+// consequence from this function's own contract, since it never names which flag matched).
+TEST(ResolveProjectileFlagHitsTest, AProjectileTouchingTwoFlagsAtOnceIsConsumedOnlyOnce) {
+    FlagState first = homeFlag(1, 0.0, 0.0, 0.0);
+    first.phase = FlagPhase::k_dropped;
+    FlagState second = homeFlag(2, 0.0, 0.0, 0.0);
+    second.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {first, second};
+    std::vector<ProjectileState> projectiles = {liveProjectileAt(
+        pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+        /*owner=*/1)};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    EXPECT_EQ(damage.size(), 1u) << "at most one impact per projectile, even with two flags in "
+                                    "reach";
+}
+
+// (h) conversely, a flag can be hit by more than one projectile in the same tick: each live
+// projectile in reach is consumed and yields its own DamageEvent independently.
+TEST(ResolveProjectileFlagHitsTest, TwoProjectilesHittingTheSameFlagEachYieldTheirOwnEvent) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+    std::vector<ProjectileState> projectiles = {
+        liveProjectileAt(pointAt(0.0, 0.0, 0.0),
+                         Vec3<ExactSpeed>{1'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+                         /*owner=*/1),
+        liveProjectileAt(pointAt(0.0, 0.0, 0.0),
+                         Vec3<ExactSpeed>{-1'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+                         /*owner=*/2)};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_TRUE(projectiles[0].should_despawn);
+    EXPECT_TRUE(projectiles[1].should_despawn);
+    ASSERT_EQ(damage.size(), 2u);
+    EXPECT_EQ(damage[0].source_owner, 1u);
+    EXPECT_EQ(damage[1].source_owner, 2u);
+}
+
+// (i) damage_out == nullptr is accepted; the despawn still happens.
+TEST(ResolveProjectileFlagHitsTest, NullDamageOutIsAccepted) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+    std::vector<ProjectileState> projectiles = {liveProjectileAt(
+        pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+        /*owner=*/1)};
+
+    EXPECT_NO_THROW(resolveProjectileFlagHits(&projectiles, flags, nullptr));
+    EXPECT_TRUE(projectiles[0].should_despawn);
+}
+
+// (j) an empty flags vector is a no-op: the projectile is left alone.
+TEST(ResolveProjectileFlagHitsTest, EmptyFlagsIsANoOp) {
+    std::vector<FlagState> const flags;
+    std::vector<ProjectileState> projectiles = {liveProjectileAt(
+        pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+        /*owner=*/1)};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_FALSE(projectiles[0].should_despawn);
+    EXPECT_TRUE(damage.empty());
+}
+
+// (k) an empty projectiles vector is a no-op: nothing to iterate, no crash.
+TEST(ResolveProjectileFlagHitsTest, EmptyProjectilesIsANoOp) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+    std::vector<ProjectileState> projectiles;
+
+    std::vector<DamageEvent> damage;
+    EXPECT_NO_THROW(resolveProjectileFlagHits(&projectiles, flags, &damage));
+    EXPECT_TRUE(damage.empty());
+}
+
 // --- applyFlagHits ---
 
 DamageEvent damageEventAt(Vec3Point<ExactLength> const& position,
@@ -944,6 +1171,43 @@ TEST(StepWorldFlagIntegrationTest, EmptyFlagsStayEmptyAndStepWorldStaysDetermini
     EXPECT_TRUE(next_a.flags.empty());
     EXPECT_TRUE(events_a.flags.empty());
     EXPECT_EQ(serializeWorldState(next_a), serializeWorldState(next_b));
+}
+
+// developer finding 2026-09-13 ("flag is still not shootable when off-stand"): shooting a
+// dropped flag through the actual stepWorld pipeline (resolveProjectileFlagHits composed with
+// applyFlagHits, both new this fix) makes it k_flying in that very tick's own returned world,
+// and despawns the round that hit it -- the same composition PLAN-flag's applyFlagHits alone
+// (tested above from crafted DamageEvents) relies on stepWorld to actually wire up.
+TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagSendsItFlyingInTheSameStepWorldCall) {
+    GameMap const map = flatFloor();
+    WorldState prev;
+    prev.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = 20'000'000'000 * ns;
+    prev.flags = {flag};
+
+    ProjectileState round;  // resting exactly on the dropped flag's own position
+    round.owner = 9;
+    round.kind = ProjectileKind::k_chaingun_round;  // non-exploding: no despawn-pipeline noise
+    round.position = pointAt(0.0, 0.0, 100.0);
+    round.prev_position = round.position;
+    prev.projectiles = {round};
+
+    WorldInput const input;  // no agents at all
+    WorldState const next = stepWorld(prev, input, map);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying)
+        << "a direct hit on a dropped flag must send it flying the same tick";
+    ASSERT_EQ(next.projectiles.size(), 1u);
+    EXPECT_TRUE(next.projectiles[0].should_despawn) << "the round that hit it should despawn";
+
+    // Pruning a should_despawn projectile is stepWorld's own ordinary per-tick pipeline (see
+    // world_state.hpp's stepWorld doc); a second tick confirms this round is actually removed,
+    // not stuck.
+    WorldState const after = stepWorld(next, input, map);
+    EXPECT_TRUE(after.projectiles.empty()) << "the despawning round should be pruned by now";
 }
 
 }  // namespace

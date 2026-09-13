@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -111,6 +112,30 @@ void stepFlyingFlag(FlagState* flag, GameMap const& map, double dt_seconds) {
     flag->position = toExactPointMm(clamped_x, clamped_y, z_mm);
     flag->velocity = toExactSpeedVecMm(vx, vy, vz);
     flag->phase = phase;
+}
+
+// Whether the swept segment from -> to (a projectile's own prev_position -> position this tick)
+// ever enters flag's grab cylinder (flagTouches's own thresholds), sampled at
+// chooseSweepSubstepCount linear substeps -- the same tunneling-avoidance technique
+// sweptSphereCapsuleOverlap uses for a fast-moving sphere against an agent capsule, reused here
+// treating the projectile as a moving point (flagTouches's own contract: it never inflates by the
+// TOUCHING side's own radius either). Writes the earliest such substep's fraction (in [0, 1]) to
+// *hit_t on a hit; from == to degenerates to substep 0, i.e. a single flagTouches(flag, from)
+// check.
+bool flagSweptTouches(FlagState const& flag, Vec3Point<ExactLength> const& from,
+                      Vec3Point<ExactLength> const& to, double* hit_t) {
+    Vec3<Length> const start = toLengthVec(from);
+    Vec3<Length> const end = toLengthVec(to);
+    int const substeps = chooseSweepSubstepCount(magnitude(end - start), k_flag_grab_radius_mm);
+    for (int i = 0; i <= substeps; ++i) {
+        double const t = substeps > 0 ? static_cast<double>(i) / substeps : 0.0;
+        Vec3<Length> const sample = start + (end - start) * t;
+        if (flagTouches(flag, toExactLengthPoint(sample))) {
+            *hit_t = t;
+            return true;
+        }
+    }
+    return false;
 }
 
 // Shared by the k_flying/k_dropped cases: decays the unheld-return timer and, at 0, returns the
@@ -276,6 +301,39 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
     if (events_out != nullptr) {
         events_out->flags.push_back(
             FlagEvent{FlagEventKind::k_thrown, agent.agent_id, flag.team_id, agent.team_id});
+    }
+}
+
+void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
+                               std::vector<FlagState> const& flags,
+                               std::vector<DamageEvent>* damage_out) {
+    for (ProjectileState& projectile : *projectiles) {
+        if (projectile.should_despawn) continue;
+
+        bool hit = false;
+        double best_hit_t = 0.0;
+        for (FlagState const& flag : flags) {
+            if (flag.phase != FlagPhase::k_flying && flag.phase != FlagPhase::k_dropped) continue;
+            double hit_t = 0.0;
+            if (!flagSweptTouches(flag, projectile.prev_position, projectile.position, &hit_t)) {
+                continue;
+            }
+            if (!hit || hit_t < best_hit_t) {
+                hit = true;
+                best_hit_t = hit_t;
+            }
+        }
+        if (!hit) continue;
+
+        Vec3<Length> const start = toLengthVec(projectile.prev_position);
+        Vec3<Length> const end = toLengthVec(projectile.position);
+        Vec3<Length> const hit_point = start + (end - start) * best_hit_t;
+        projectile.position = toExactLengthPoint(hit_point);
+        projectile.should_despawn = true;
+        if (damage_out != nullptr) {
+            damage_out->push_back(DamageEvent{projectile.owner, projectile.owner, 0,
+                                              projectile.position, projectile.velocity});
+        }
     }
 }
 
