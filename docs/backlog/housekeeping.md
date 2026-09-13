@@ -5,18 +5,17 @@ graphics:
   * arm throwing animations need to be redone
   * chain barrels to thick, maybe adapt also bullet size, but keep large tracers
   * railgun needs to be larger than its beam, held all the time by arm!
-* flag
-  * held in wrong position
-  * cloth in wrong position
 
 map:
-  * dx t2's 
+  *
 
 feature:
 * flag-related
   * while holding: flag is in approx. right position, but not attached to pole -> attach pole and decouple from view port (so if we look down left it may not be visible and if we look up right it may be more visible); while charging the trow, flag should move back (charging the throw) and then it is thrown in the view direction.
-  * flag is still not hitable/movable when off-stand?
-  
+  * flag hitting mid air is buggy (first hits stops velocity)
+  * flag respawn time shall be raised to 60s, add hud hint
+  * flag shall behave physically (weight, drag) 
+
 * implement grappling hook.
   * decide on physically correct implementation (max length, stretchiness + is there a max force before it snaps?)
 * implement flag object

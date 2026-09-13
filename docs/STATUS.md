@@ -776,6 +776,26 @@ history of `docs/plans/PLAN-keymapping.md`)
   starts 0.3 m from the camera and reads as a cone in first person, a shot
   fired dead away from the chase camera is edge-on and invisible, the Heavy's
   joints scale with the suit while the segments do not (a bead chain) — ISSUES.
+- **Grapple physics — a rubber band with a hard stop** (landed 2026-09-13
+  `461f37d`, PLAN-grapple-physics; design in git history of
+  `docs/plans/PLAN-grapple-physics.md`; PLAYTEST §BN). The hook attaches to a
+  structure/deployable (`k_world`), an agent's capsule centre, or a free flag's
+  pole midpoint (`physics/grapple_state.hpp` `GrappleTargetKind`;
+  `grappleCast` returns a `GrappleHit` and sweeps flags; `PlayerState::
+  grapple_target/_id/_rest_length_mm`). `physics/grapple_step.hpp` (`:sim`,
+  pure): `tetherImpulse` — a linear spring from rest length to
+  `grappleMaxLength` (`k_grapple_stretch_ratio`, `k_grapple_min_stretch_mm`,
+  `k_grapple_full_stretch_force`), then an inextensible stop with a Baumgarte
+  bias, impulses split by inverse mass (`k_flag_mass_kg` for flags, immovable
+  world); `applyGrappleTethers` runs in `stepWorld` after
+  `resolveAgentCollisions`, detaches on a lost/dead/spawn-held target. F
+  while attached cuts the cord (no shot spent, cooldown). Wire format 25.
+  Both renderers gate the cord on `grappleCordVisible`; the 3D cord has a
+  screen-space width (`k_grapple_line_target_px` 2.5 px, near end pushed
+  ≥ 0.6 m from the camera) since the art critic's round. `replay_test` pins a
+  stretched agent tether and a world-anchor tether bit-for-bit. Critic
+  2026-09-13 (two rounds): cord persists, endpoints correct, pull confirmed;
+  leftovers in ISSUES "Grapple leftovers".
 - **Arm alternatives: the arm as a weapon slot (railgun) and the grappling-hook
   dummy** (landed 2026-09-07 `9a70d34`; design in git history of
   `docs/plans/PLAN-arm-alternatives.md`; PLAYTEST §BB). `ArmItem` gains
