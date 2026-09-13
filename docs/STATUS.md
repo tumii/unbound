@@ -56,6 +56,27 @@ shape. For the destination see [TARGET.md](TARGET.md); for open defects see
   button is unchanged. Run it with
   `./bazel-bin/src/unbound/app/server_main [--port N] [--config <name>]`; it takes
   the same config/map resolution as the client and runs until killed.
+- **Per-structure colour, grid and outline** (landed 2026-09-13 `b955180`,
+  PLAN-structure-style; design in git history of
+  `docs/plans/PLAN-structure-style.md`; PLAYTEST §BJ). `world/structure_style.hpp`
+  `StructureStyle` (fill, grid, outline RGBA) on `GameMap::structure_style`
+  (manifest `structure_fill_color` / `structure_grid_color` /
+  `structure_outline_color`) and per `StructurePrimitive::style` (per-structure
+  `fill_color` / `grid_color` / `outline_color` override), baked into `.fpsmap`
+  (dev format, all maps rebaked by `bazel build //...`), exported and
+  round-tripped by the browser editor. Defaults: bright grey fill, a faint darker
+  1 m world x/y grid mixed in before lighting (so it stays darker on shaded
+  faces), no outline; the old wall z-lines are gone (developer decision).
+  `render/structure_mesh` emits `StructureVertex` (40 B: position, normal, four
+  per-face crease-edge distances) and one `StructureBatch` per structure;
+  `structure.vert`/`structure.frag` draw the grid and a crease outline with a
+  screen-space floor (`max(k_min_line_width_mm, fwidth · 1.25 px)`, per
+  component, smoothstep AA) so it never dashes at range; `StructureRenderer`
+  draws one indexed range per run of equal style (`mergeStructureBatches`).
+  `rolling_hills` sets a neon purple outline. Scene viewer `--box-style
+  <fill>,<grid>,<outline>` styles the `--box` cube. Art critic 2026-09-13 (two
+  rounds): outline continuous at 20 m and 1080p, grid polarity right, override
+  demonstrated; leftovers in ISSUES "Structure style leftovers".
 - **Layer style and map orientation at bake** (`d5a967b`, PLAN-improve-maps-again,
   design in git history of `docs/plans/PLAN-improve-maps-again.md`). Every
   `MapLayer` carries a `LayerStyle` (`world/layer_style.hpp`: fill, grid and
