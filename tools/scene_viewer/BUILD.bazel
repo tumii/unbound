@@ -79,6 +79,8 @@ cc_test(
     srcs = ["scene_viewer_smoke_test.cc"],
     data = [
         ":scene_viewer",
+        "//maps:dangerous_crossing_t2_fpsmap",
+        "//maps:rolling_hills_fpsmap",
         "//maps:testbed_fpsmap",
     ],
     deps = [
