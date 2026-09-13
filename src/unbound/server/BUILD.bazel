@@ -54,6 +54,21 @@ cc_library(
 )
 
 cc_test(
+    name = "slice_wars_test",
+    srcs = ["slice_wars_test.cc"],
+    data = ["//maps:slice_valley_fpsmap"],
+    deps = [
+        ":slice_wars",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "spawn_select_test",
     srcs = ["spawn_select_test.cc"],
     deps = [
@@ -100,6 +115,7 @@ cc_test(
         ":game_server",
         "//src/unbound/physics:sim",
         "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//src/unbound/world:chat",
@@ -124,6 +140,7 @@ cc_test(
         "//src/unbound/physics:sim",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//src/unbound/world:chat",

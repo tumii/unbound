@@ -333,6 +333,33 @@ TEST(MessagesTest, MatchStateRoundTrips) {
     EXPECT_THROW(decodeMatchState(truncated), std::runtime_error);
 }
 
+// PLAN-slice-wars: GameServer::zoneOwners() -- one byte per map zone, each in [0, k_max_teams] or
+// world/spawn_zone.hpp's k_zone_closed (255) -- rides the same broadcast as the queue above.
+TEST(MessagesTest, MatchStateZoneOwnersRoundTripsIncludingEmpty) {
+    MatchStateData state;
+    state.zone_owners = {255, 0, 2};
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_EQ(round.zone_owners, state.zone_owners);
+
+    MatchStateData const empty_round = decodeMatchState(encodeMatchState(MatchStateData{}));
+    EXPECT_TRUE(empty_round.zone_owners.empty()) << "a map without zones carries none";
+}
+
+// Capped at 255 entries on the wire, like the queue.
+TEST(MessagesTest, MatchStateZoneOwnersCappedAt255OnTheWire) {
+    MatchStateData state;
+    state.zone_owners.assign(300, std::uint8_t{0});
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_EQ(round.zone_owners.size(), 255u);
+}
+
+// decode rejects a byte that is neither a real team id ([0, k_max_teams]) nor k_zone_closed.
+TEST(MessagesTest, MatchStateDecodeRejectsAnInvalidZoneOwnerByte) {
+    MatchStateData state;
+    state.zone_owners = {7};
+    EXPECT_THROW(decodeMatchState(encodeMatchState(state)), std::runtime_error);
+}
+
 TEST(MessagesTest, SimRulesRoundTrips) {
     std::vector<std::byte> const on = encodeSimRules(SimRulesData{MatchPhase::k_warmup, true});
     EXPECT_EQ(messageType(on), MessageType::k_sim_rules);
