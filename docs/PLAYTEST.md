@@ -290,3 +290,7 @@ Settings: `./play`, 3D backend, map `rolling_hills_1600x1600`, third person.
 385. **Held pose.** Carry the flag in first person: the patch's corner shows top-right, "barely but always"; in third person the pole rises from the right shoulder over the back. Say whether it is too much on screen on a medium/heavy suit (the viewer shows more than a sliver).
 386. **Shooting the flag.** Drop the flag (throw, or die with it): a chaingun burst into it sends it flying in the shot's direction; a grenade exploding within ~4 m kicks it up; nothing moves it while it is in the stand or in someone's hand; the return timer keeps counting through the kicks.
 387. **The tunnel.** At either base: a 5 m × 5 m tunnel runs side to side through the 24 m block just under its top, the stand on the tunnel floor; from the bridge the flag is not visible; you can jet up and through from either side.
+
+### BJ addenda (fix round `a03cacc`, 2026-09-13)
+
+388. **Grid follows the structure.** On `rolling_hills` the decks' grid lines run along the deck edges (no diagonal crosses), pipes show rings and axis lines; on `tutorial` the base walls show a barely visible grid aligned to their edges in both directions. Say whether the default is now too faint to be useful at 5 m.
