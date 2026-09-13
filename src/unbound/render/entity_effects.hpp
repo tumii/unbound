@@ -77,12 +77,14 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
 
-/// \brief The grapple cord (PLAN-arm-alternatives) while `state.grapple_remaining_ns > 0`: one
+/// \brief The grapple cord (PLAN-arm-alternatives, gate updated by PLAN-grapple-physics) while
+///   `grappleCordVisible(state)` (attached, or the post-miss line still showing): one
 ///   `render/visuals.hpp`'s `k_grapple_line_radius_mm` cylinder from `armPose(state,
 ///   aim_dir).hand` to `state.grapple_anchor`, in `k_grapple_line_color`. Draws nothing while
-///   `grapple_remaining_ns <= 0` (no cast currently visible) or when the hand and the anchor
-///   coincide (a degenerate, zero-length line). From state alone, so a joined client draws a
-///   remote cast identically.
+///   `!grappleCordVisible(state)` or when the hand and the anchor coincide (a degenerate,
+///   zero-length line). From state alone, so a joined client draws a remote cast/tether
+///   identically -- `grapple_anchor` follows a hooked agent/flag every tick
+///   (`applyGrappleTethers`), so this line stays attached to it, not a fixed cast point.
 /// \pre `aim_dir` is a unit vector.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir);

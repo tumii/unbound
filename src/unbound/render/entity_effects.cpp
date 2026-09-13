@@ -272,7 +272,7 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir) {
-    if (state.grapple_remaining_ns <= 0 * unbound::ns) return;
+    if (!unbound::grappleCordVisible(state)) return;
     unbound::ArmPose const pose = unbound::armPose(state, aim_dir);
     unbound::render3d::Vec3 const hand = toRenderVec3(pose.hand);
     unbound::render3d::Vec3 const anchor = {
