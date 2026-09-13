@@ -490,6 +490,11 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
     std::size_t const queued = std::min<std::size_t>(state.queue.size(), 255);
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(queued)));
     for (std::size_t i = 0; i < queued; ++i) putU64le(payload, state.queue[i]);
+    std::size_t const zones = std::min<std::size_t>(state.zone_owners.size(), 255);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(zones)));
+    for (std::size_t i = 0; i < zones; ++i) {
+        payload.push_back(static_cast<std::byte>(state.zone_owners[i]));
+    }
     return withType(MessageType::k_match_state, std::move(payload));
 }
 
@@ -512,6 +517,18 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
     std::uint8_t const queued = u8();
     state.queue.reserve(queued);
     for (std::uint8_t i = 0; i < queued; ++i) state.queue.push_back(getU64le(datagram, &pos));
+    std::uint8_t const zone_count = u8();
+    state.zone_owners.reserve(zone_count);
+    for (std::uint8_t i = 0; i < zone_count; ++i) {
+        std::uint8_t const owner = u8();
+        // <= k_max_teams (world/game_mode.hpp) is a real team id; 255 is the live-only
+        // k_zone_closed (world/spawn_zone.hpp) -- net:messages carries no dependency on that
+        // package, so the sentinel is spelled out rather than named.
+        if (owner > k_max_teams && owner != 255) {
+            throw std::runtime_error("net message: invalid zone owner byte");
+        }
+        state.zone_owners.push_back(owner);
+    }
     return state;
 }
 

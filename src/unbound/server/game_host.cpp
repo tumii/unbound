@@ -210,6 +210,7 @@ MatchStateData GameHost::matchState() const {
     data.round_index = m_server.roundIndex();
     data.team_count = m_server.modeRules().team_count;
     data.queue.assign(m_server.queue().begin(), m_server.queue().end());
+    data.zone_owners = m_server.zoneOwners();
     return data;
 }
 
