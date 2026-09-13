@@ -339,3 +339,17 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 412. **Refusal.** `map_path = maps/testbed.fpsmap` with `game_mode = slice_wars`, `./play --host`: exits with `slice_wars needs a slice-wars map: ...`.
 413. **Other modes untouched.** `game_mode = duel` on `slice_valley`: every spawn circle is bright for its own team, no turret, no front label.
 
+
+## BN. Grapple physics (PLAN-grapple-physics, merged 2026-09-13 `461f37d`; viewer: cord persistence, endpoints, the pull to contact, the cut and the first-person width confirmed; the swing, the hard stop under jet and the 2D slice view need a human)
+
+Setup: `bazel build //...`; `loadout_N_arm_item = grapple`. Known before you start: the cast lands ~10° below the crosshair (ISSUES "Grapple leftovers" (a)) — aim high.
+
+Settings: `./play --serve` or local; loadout arm = Grapple (`loadout_N_arm_item = grapple`), light suit, map `testbed`, third person for the swing.
+
+430. **Swing.** Stand 20 m from a tall structure, aim at it, tap F, then ski/jet past it sideways at speed. Correct: the pink cord stays attached, the body swings round the structure on a steady circle and keeps its speed; releasing with a second F tap sends you off on the tangent. Wrong: the cord vanishes after 1 s, you are dragged straight in, or the circle shrinks visibly every tick. Over-corrected: a rubber-ball bounce back and forth along the cord.
+431. **Pull a heavy, be pulled by a heavy.** Two clients: light hooks a heavy standing still. Correct: the light is reeled toward the heavy; the heavy barely moves (about 1/7 of the light's travel). Swap roles: the heavy hooks the light → the light comes flying. Wrong: both move equally.
+432. **Flag.** On a CTF map, throw the flag away, hook it from 10 m. Correct: the flag scoots toward you along the ground and can be hooked mid-air; it is never grabbed by the pull (you need the normal arm). Home flag: a cast at the stand goes through and shows the miss line.
+433. **Cut and cooldown.** Hooked: tap F → cord gone, arm row's reload sweep runs 1.5 s; hold F for 2 s after a cut and release → a new cast. Wrong: the cut costs a pip; the tap re-casts.
+434. **Death.** Hook a bot, kill it → the cord disappears the next tick. Die while hooked → after respawn no cord.
+435. **2D slice view.** The cord draws to the hooked agent's centre and follows it.
+
