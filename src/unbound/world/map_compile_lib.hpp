@@ -157,8 +157,9 @@ struct LayerImage {
 /// > 0, else `manifest.play_bounds.grid_spacing_mm must be > 0`). An absent object leaves
 /// `spec.play_bounds` nullopt and `spec.bounds_style` at its default. A top-level "zones" array
 /// (optional; absent leaves `spec.zones` empty) holds objects of the plan-shape keys
-/// (`parsePlanShape`'s "shape" vocabulary) plus `"kind"` (must be `"capture"`,
-/// `zone.kind: unknown value "..." (expected capture)` otherwise), an optional `"owner"` (a team
+/// (`parsePlanShape`'s "shape" vocabulary) plus a required `"kind"` (must be `"capture"`;
+/// `zone.kind: missing required field "kind"` when absent, `zone.kind: unknown value "..."
+/// (expected capture)` when present but wrong), an optional `"owner"` (a team
 /// id in [0, k_max_teams], default 0, `zone.owner: ... is not a team id in [0, N]` otherwise) and
 /// a required non-empty `"name"` (`zone.name must not be empty`); any other key fails
 /// (`zone: unknown field "..."`, so `"mirror"` is rejected -- zones are never mirror-expanded).

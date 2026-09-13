@@ -266,9 +266,10 @@
    *  \detail Dispatches on the record's own shape: `record.kind` in {"box","wedge","arc"} for a
    *   structure, `record.extent !== undefined` for a region, else a plan-shape footprint
    *   (`record.shape`). On "z": box/wedge grow half_mm[2] by deltaMm/2; a region's z_max_mm grows
-   *   by deltaMm; every other kind is a no-op. On "x"/"y": box/wedge grow half_mm[axis] by
-   *   deltaMm/2; an arc grows radius_mm by deltaMm/2 on "x" or length_mm by deltaMm on "y"; a
-   *   circle footprint grows radius_mm by deltaMm/2 on either axis; an axis-aligned rectangle
+   *   by deltaMm, floored to z_min_mm + 1 mm; every other kind is a no-op. On "x"/"y": box/wedge
+   *   grow half_mm[axis] by deltaMm/2; an arc grows radius_mm by deltaMm/2 on "x" or length_mm by
+   *   deltaMm on "y"; a circle footprint grows radius_mm by deltaMm/2 on either axis; an
+   *   axis-aligned rectangle
    *   polygon grows its width ("x") or height ("y") by deltaMm about its centre; a wall or any
    *   other polygon is a no-op. */
   function resizeRecordBy(record, axis, deltaMm) {
@@ -281,7 +282,8 @@
         return Object.assign({}, record, { half_mm: half });
       }
       if (record.extent !== undefined) {
-        return Object.assign({}, record, { z_max_mm: record.z_max_mm + deltaMm });
+        var zMax = Math.max(record.z_min_mm + 1, record.z_max_mm + deltaMm);
+        return Object.assign({}, record, { z_max_mm: zMax });
       }
       return null;
     }

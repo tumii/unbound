@@ -26,9 +26,10 @@
 namespace unbound::render3d {
 
 /// \brief One authored zone as drawable geometry.
+/// \detail `team_id` is `effectiveSpawnZoneTeam(map, {}, i)`; 0 means unbound (serves every team,
+///   zoneTeamServes).
 struct SpawnZoneFill {
-    std::uint8_t team_id = 0;  // effectiveSpawnZoneTeam(map, {}, i); 0 = unbound: serves every
-                               // team (zoneTeamServes)
+    std::uint8_t team_id = 0;
 
     // Ground-draped fill, TerrainVertex layout (world mm + the ground's own
     // normal there, so the 3D pass's lambert still shows the relief the fill
