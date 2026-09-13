@@ -157,6 +157,11 @@ struct SceneScript {
     /// `look` action turns it), this many mm out, resting on the ground -- an aim target for
     /// e.g. the grapple's own scenes. `nullopt` (the default) seeds nothing.
     std::optional<double> box_ahead_mm;
+    /// `--box-yaw <deg>` (PLAN-structure-style, "Structure grid lines look bad" fix round): yaws
+    /// the `--box` structure this many degrees about its own centre (no effect without `--box`) --
+    /// lets a scene put a non-axis-aligned box in front of the camera to check the structure-local
+    /// grid follows the yawed box's own edges rather than world x/y. Defaults to 0 (axis-aligned).
+    double box_yaw_deg = 0.0;
     /// `--box-style <fill>,<grid>,<outline>` (PLAN-structure-style): three comma-separated colour
     /// tokens applied to the `--box` structure (no effect without `--box`), each independently
     /// either empty (the box keeps the loaded map's own `structure_style` for that component) or

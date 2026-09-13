@@ -497,6 +497,9 @@ int main(int argc, char** argv) {
         box.half_z_mm = 1000.0;
         box.center_z_mm =
             static_cast<double>(unbound::toMillimeters(initial_state.position.z)) + box.half_z_mm;
+        // --box-yaw <deg> ("Structure grid lines look bad" fix round): yaws the box about its own
+        // centre so a scene can check the structure-local grid follows a non-axis-aligned box.
+        box.yaw_rad = script.box_yaw_deg * std::numbers::pi / 180.0;
 
         // --box-style (PLAN-structure-style): starts from the map's own default (so an empty
         // token really means "inherit"), then overlays each colour --box-style set.
