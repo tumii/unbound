@@ -1114,7 +1114,8 @@ class Renderer3d final : public Renderer {
                 m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 if (map_select && s.show_spawn_zones) {
-                    m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team);
+                    m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team,
+                                          s.spawn_zone_effective_teams);
                 }
                 m_entity->render(cmd, pass);
                 m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,

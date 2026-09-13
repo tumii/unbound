@@ -240,7 +240,7 @@ class Renderer2d final : public Renderer {
             drawBirdsEyeView(m_renderer, m_birds_eye, m_overview_terrain, *m_map, live_pick,
                              s.mouse_x, s.mouse_y,
                              s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team,
-                             hud.overview, &m_overview_structures);
+                             hud.overview, &m_overview_structures, s.spawn_zone_effective_teams);
         }
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);

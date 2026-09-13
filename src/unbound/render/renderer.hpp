@@ -268,7 +268,8 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 /// \detail The remembered/selected spawn marker (and other players') is a screen-space overlay
 ///   drawn by the caller, so it is NOT drawn here. `spawn_point` is null when no pick is in
 ///   progress. `zones` (null = none) paints the map's spawn zones over the terrain, under the pick
-///   crosshair -- see drawSpawnZonesBirdsEye. No ground sampling happens here any more -- the
+///   crosshair -- see drawSpawnZonesBirdsEye. `effective_teams` rides straight through to it. No
+///   ground sampling happens here any more -- the
 ///   caller builds `terrain` once, at construction (the same grid the HUD minimap and the
 ///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
 ///   connection before the first snapshot) -- then only terrain/structures/zones/pick draw. After
@@ -282,19 +283,26 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
                       std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr,
-                      OverviewStructures const* structures = nullptr);
+                      OverviewStructures const* structures = nullptr,
+                      std::span<std::uint8_t const> effective_teams = {});
 
 /// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: an
 ///   OPAQUE fill in its team's colour (render/visuals.hpp's palette, dimmed for a zone
 ///   `viewer_team` may not use) plus its outline.
 /// \detail `fills` is the SAME geometry the 3D path drapes over the ground
 ///   (render/spawn_zone_mesh.hpp -- one tessellation for both paths), built once per map by the
-///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Call after
+///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Each fill's
+///   dimming colour is `render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index)` --
+///   `effective_teams` empty (every non-slice-wars mode, or before the first k_match_state) keeps
+///   the fill's own authored `team_id`; non-empty (a mode with live per-zone ownership) overrides
+///   it per zone, so a closed slice's zones dim for every viewer regardless of their authored
+///   team. Call after
 ///   drawBirdsEyeView's terrain, before the screen-space markers: this view has no depth buffer, so
 ///   draw ORDER is what makes the zones an always-on-top overlay (the 3D path's own pipeline turns
 ///   depth off for the same reason). Picker screen only, like that pass.
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
-                            std::uint8_t viewer_team);
+                            std::uint8_t viewer_team,
+                            std::span<std::uint8_t const> effective_teams = {});
 
 }  // namespace unbound
