@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <functional>
 #include <vector>
 
 #include "src/unbound/render/renderer_api.hpp"
@@ -43,16 +44,26 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
 /// \detail A `match.show`-false view draws nothing.
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);
 
-/// \brief Draws the join funnel's prompt window: a "CHOOSE YOUR ..." panel naming the step the
-///   funnel is waiting on, plus the keys that satisfy it.
-/// \detail Fixed to the window's top-right corner at view_tuning.hpp's
-///   `k_funnel_dialog_width_px` (wrapped, not auto-width -- see hud_overlays_common.cpp),
-///   `anchor_top_y` below the top edge -- main.cpp stacks it directly under the Loadout panel via
-///   ui/funnel_dialog_layout.hpp's joinPromptAnchorY, so the text that names a dialog reads right
-///   next to it instead of floating over the map overview. Takes no input so a click still reaches
-///   the map picker underneath. A `prompt.show`-false prompt (the funnel is complete) draws
-///   nothing.
-void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, float anchor_top_y);
+/// \brief The confirm button the spawn-step prompt hosts.
+struct SpawnConfirmSpec {
+    bool show = false;
+    bool enabled = false;
+    char const* label = "Spawn Here";
+    std::function<void()> on_click;  ///< may be empty (tools/scene_viewer): a click is a no-op
+};
+
+/// \brief Draws the join prompt at ui::joinPromptPlacement(prompt): `k_centre` -> a NoInputs
+///   window with pivot (0.5, 1) at (window_width / 2, window_height / 2 -
+///   k_join_prompt_centre_gap_px), never with a button; `k_column` -> the top-right column window
+///   (right edge `window_width - k_loadout_panel_margin_px`, top `column_anchor_top_y`, width
+///   k_funnel_dialog_width_px) and, when `confirm.show`, a full-width button labelled
+///   `confirm.label` under the text, disabled unless `confirm.enabled`, calling `confirm.on_click`.
+/// \detail Draws nothing when `!prompt.show && !confirm.show`; with `!prompt.show && confirm.show`
+///   the column window holds only the button (the alive re-pick, whose funnel is complete). The
+///   window accepts input only when the button shows. Title/keys/action/aside text as today.
+/// \pre window_width > 0 && window_height > 0.
+void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_height,
+                    float column_anchor_top_y, SpawnConfirmSpec const& confirm);
 
 /// \brief Draws the tutorial checklist panel: title, one row per task in `view.tasks` (`[x]`
 ///   green #5AD25A for done, `[>]` white for active), the prompt (wrapped) and the hint. No key

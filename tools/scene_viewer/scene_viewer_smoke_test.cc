@@ -62,6 +62,28 @@ std::string testbedMapPath() {
     return path;
 }
 
+// PLAN-minimap-again's own smoke scenario: a real classic map with authored flag stands
+// (//maps:dangerous_crossing_t2_fpsmap), and a real hilly map with structures
+// (//maps:rolling_hills_fpsmap) -- both real .fpsmap runfiles, same resolution rule as
+// testbedMapPath() above.
+std::string dangerousCrossingT2MapPath() {
+    if (runfiles() == nullptr) return {};
+    std::string const path = runfiles()->Rlocation("unbound/maps/dangerous_crossing_t2.fpsmap");
+    if (path.empty()) {
+        ADD_FAILURE() << "could not resolve runfile for //maps:dangerous_crossing_t2_fpsmap";
+    }
+    return path;
+}
+
+std::string rollingHillsMapPath() {
+    if (runfiles() == nullptr) return {};
+    std::string const path = runfiles()->Rlocation("unbound/maps/rolling_hills_1600x1600.fpsmap");
+    if (path.empty()) {
+        ADD_FAILURE() << "could not resolve runfile for //maps:rolling_hills_fpsmap";
+    }
+    return path;
+}
+
 // Runs //tools/scene_viewer:scene_viewer with `args` and returns its exit code. `extra_env`
 // entries ("KEY=VALUE") are added to (or override) the current process's environment for the
 // child only.
@@ -263,6 +285,69 @@ TEST(SceneViewerSmokeTest, HudDefaultAndMapSelectOnTestbedWritesAScreenshot) {
 
     int const status = runSceneViewer({"--out", out_dir, "--hud", "default", "--menu", "map-select",
                                        "--map", map_path, "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+
+    unsigned char signature[8] = {};
+    std::ifstream(shot, std::ios::binary).read(reinterpret_cast<char*>(signature), 8);
+    unsigned char const expected[8] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    EXPECT_TRUE(std::equal(std::begin(signature), std::end(signature), std::begin(expected)))
+        << shot << " does not start with the PNG signature";
+}
+
+// PLAN-minimap-again's own smoke scenario, first half: the map-select screen over a real classic
+// map with authored flag stands (dangerous_crossing_t2) and --flags seeding a carried/home flag
+// pair on top of the map's own two stands -- exercises the bird's-eye/3D map-select overview's
+// flag pennants and structure footprints together (see overview/overview_structures.hpp,
+// render/minimap_layout.hpp's overviewFlagSymbol) end to end through the same entry point the game
+// uses (--menu map-select). No CLI facility exists yet to seed additional bots of other suits into
+// a scene_viewer scene (tools/scene_viewer/scene_script.hpp has no such option), so this only
+// covers the flags/structures half of the plan's own "two bots of different suits" smoke line --
+// see the tester's report.
+TEST(SceneViewerSmokeTest, MapSelectOnDangerousCrossingT2WithFlagsWritesAScreenshot) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_map_select_flags";
+    std::filesystem::remove_all(out_dir);
+    std::string const map_path = dangerousCrossingT2MapPath();
+    ASSERT_FALSE(map_path.empty());
+
+    int const status = runSceneViewer({"--out", out_dir, "--hud", "default", "--menu", "map-select",
+                                       "--map", map_path, "--flags", "--at", "0"});
+    if (status == 3) {
+        GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                        "no-device path)";
+    }
+    ASSERT_EQ(status, 0);
+
+    std::string const shot = out_dir + "/0.png";
+    ASSERT_TRUE(std::filesystem::exists(shot)) << shot << " was not written";
+    EXPECT_GT(std::filesystem::file_size(shot), 0u);
+
+    unsigned char signature[8] = {};
+    std::ifstream(shot, std::ios::binary).read(reinterpret_cast<char*>(signature), 8);
+    unsigned char const expected[8] = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    EXPECT_TRUE(std::equal(std::begin(signature), std::end(signature), std::begin(expected)))
+        << shot << " does not start with the PNG signature";
+}
+
+// PLAN-minimap-again's own smoke scenario, second half: the ordinary (non-menu) default HUD over
+// a real hilly map with structures (rolling_hills) -- exercises the HUD minimap element's
+// structure-footprint draw (render/hud.cpp's drawMinimapElement, overview/
+// overview_structures.hpp) through the same entry point the game uses.
+TEST(SceneViewerSmokeTest, HudDefaultOnRollingHillsWritesAScreenshot) {
+    std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_rolling_hills";
+    std::filesystem::remove_all(out_dir);
+    std::string const map_path = rollingHillsMapPath();
+    ASSERT_FALSE(map_path.empty());
+
+    int const status =
+        runSceneViewer({"--out", out_dir, "--hud", "default", "--map", map_path, "--at", "0"});
     if (status == 3) {
         GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
                         "no-device path)";

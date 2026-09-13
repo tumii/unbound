@@ -32,3 +32,29 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The map's structures as the flat overviews (HUD minimap, 2D bird's-eye) draw them -- built once
+# per map, like world/overview_terrain.hpp, but for structures instead of the heightfield.
+cc_library(
+    name = "overview_structures",
+    srcs = ["overview_structures.cpp"],
+    hdrs = ["overview_structures.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/world",
+        "//src/unbound/world:structure_footprint",
+    ],
+)
+
+cc_test(
+    name = "overview_structures_test",
+    srcs = ["overview_structures_test.cc"],
+    deps = [
+        ":overview_structures",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

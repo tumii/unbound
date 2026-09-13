@@ -36,38 +36,29 @@ struct FunnelPanelActions {
     std::function<void(std::uint8_t team)> request_team;
     std::function<void()> request_auto_team;
     std::function<void()> request_spectate;
-    std::function<void(Loadout const&)> choose_loadout;
+    std::function<void(int index, Loadout const&)> choose_loadout;  ///< index 1..9
 };
 
-/// \brief Submits the map-select "Loadout" panel: heading (the funnel stage's own prompt title,
-///   or "NEXT SPAWN" for a complete funnel), the team buttons (`F1: play` for a teamless mode,
-///   `F<n>: team <n>` for 1..team_count, plus `Auto (F5)` when team_count > 0), the spectate
-///   button, a separator, and the nine saved loadouts (`<i>: <loadoutName(config, i)>
-///   (<suit>)`, each disabled until a team is picked or when `suitAllowedForTeam` refuses).
+/// \brief Submits the map-select "Loadout" panel: heading, the team block, a separator, and the
+///   nine saved loadouts.
+/// \detail Team block: when `funnel.team_count > 0` first one wide `Auto (F5)` button (248 px,
+///   tinted while `funnel.auto_pending`); then a two-column table (120 px each): column 1 holds
+///   `F<n>: team <n>` for n = 1..team_count (or the single `F1: play` when team_count == 0), one
+///   per row, tinted for `!funnel.watching && funnel.team == n`; column 2 holds `F8: spectate` in
+///   the first row (tinted while `funnel.watching`), nothing below. Loadout row i (1..9) is
+///   tinted iff `funnel.loadout_confirmed && selected_loadout == i`; disabled as today. Returns
+///   the window height as today.
 /// \detail Anchored by its top-right corner at (`window_width - k_loadout_panel_margin_px`,
 ///   `k_loadout_panel_margin_px`), fixed width `k_funnel_dialog_width_px`, title "Loadout",
 ///   `ImGuiWindowFlags_NoResize`. The selected team/auto/spectate/loadout button is tinted
-///   (0.20, 0.55, 0.90); "selected loadout" means `funnel.loadout_confirmed` and
-///   `pending_loadout`'s suit and weapons equal that row's. Returns the panel window's height
-///   in pixels as ImGui reports it for THIS frame's window (one frame stale, the standard
-///   immediate-mode pattern; 0 on the very first frame the window exists) -- the caller passes
-///   it to `ui::joinPromptAnchorY`. The caller decides whether to call this at all (main.cpp's
-///   `loadout_panel_shown` gate).
-/// \pre window_width > 0.
+///   (0.20, 0.55, 0.90). Returns the panel window's height in pixels as ImGui reports it for THIS
+///   frame's window (one frame stale, the standard immediate-mode pattern; 0 on the very first
+///   frame the window exists) -- the caller passes it to `ui::joinPromptAnchorY`. The caller
+///   decides whether to call this at all (main.cpp's `loadout_panel_shown` gate).
+/// \pre window_width > 0; selected_loadout, if set, is in 1..9.
 float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
-                      Loadout const& pending_loadout, int window_width,
+                      std::optional<int> selected_loadout, int window_width,
                       FunnelPanelActions const& actions);
-
-/// \brief Submits the bottom-centre confirm button of the map-select screen: "Set Spawn" when
-///   `map_edit_mode`, else "Spawn Here"; disabled unless `selection` is set and
-///   `can_request_spawn`; a click calls `confirm(*selection)`.
-/// \detail Window "Respawn", auto-resized, no title bar, anchored bottom-centre at
-///   `window_height - k_loadout_panel_margin_px`, button width 160. `confirm` may be empty (then
-///   a click is a no-op). The caller decides whether to call this at all (main.cpp's gate).
-/// \pre window_width > 0 && window_height > 0.
-void drawSpawnConfirmButton(std::optional<Slice> const& selection, bool can_request_spawn,
-                            bool map_edit_mode, int window_width, int window_height,
-                            std::function<void(Slice const&)> const& confirm);
 
 /// \brief What the key walkthrough's buttons do. Each may be empty (the button draws, a click
 ///   is a no-op) so tools/scene_viewer can submit the window without a live picker.

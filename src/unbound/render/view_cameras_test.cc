@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -185,6 +186,48 @@ TEST(MakeMapSelectCameraTest, StaysOrthographicAndStraightDown) {
     EXPECT_NEAR(basis.forward.x, 0.0, 1e-9);
     EXPECT_NEAR(basis.forward.y, 0.0, 1e-9);
     EXPECT_LT(basis.forward.z, 0.0);
+}
+
+// The north-up pin every overview drawer's convention depends on (PLAN-minimap-again): world +y
+// must project to screen UP and world +x to screen RIGHT on the map-select camera.
+TEST(MakeMapSelectCameraTest, IsNorthUp) {
+    GameMap const map = makeSquareTestMap();
+    render3d::Camera3D const cam = makeMapSelectCamera(map, 900);
+    render3d::CameraBasis const basis = render3d::cameraBasis(cam);
+    EXPECT_NEAR(basis.up.x, 0.0, 1e-9);
+    EXPECT_NEAR(basis.up.y, 1.0, 1e-9);
+    EXPECT_NEAR(basis.up.z, 0.0, 1e-9);
+    EXPECT_NEAR(basis.right.x, 1.0, 1e-9);
+    EXPECT_NEAR(basis.right.y, 0.0, 1e-9);
+    EXPECT_NEAR(basis.right.z, 0.0, 1e-9);
+}
+
+TEST(ApplyMapViewTest, IdentityStateReturnsTheFitCameraUnchanged) {
+    GameMap const map = makeSquareTestMap();
+    render3d::Camera3D const fit = makeMapSelectCamera(map, 900);
+    render3d::Camera3D const applied = applyMapView(fit, MapViewState{});
+    EXPECT_DOUBLE_EQ(applied.ortho_half_height_mm, fit.ortho_half_height_mm);
+    EXPECT_DOUBLE_EQ(applied.position.x, fit.position.x);
+    EXPECT_DOUBLE_EQ(applied.position.y, fit.position.y);
+    EXPECT_DOUBLE_EQ(applied.position.z, fit.position.z);
+    EXPECT_DOUBLE_EQ(applied.yaw, fit.yaw);
+    EXPECT_DOUBLE_EQ(applied.pitch, fit.pitch);
+}
+
+TEST(ApplyMapViewTest, ZoomTwoHalvesOrthoHeightAndTheFitPositionsXY) {
+    GameMap const map = makeSquareTestMap();
+    render3d::Camera3D const fit = makeMapSelectCamera(map, 900);
+    MapViewState view;
+    view.zoom = 2.0;
+    view.center_x_mm = 500.0;
+    view.center_y_mm = -250.0;
+    render3d::Camera3D const applied = applyMapView(fit, view);
+    EXPECT_DOUBLE_EQ(applied.ortho_half_height_mm, fit.ortho_half_height_mm / 2.0);
+    EXPECT_DOUBLE_EQ(applied.position.x, fit.position.x / 2.0 + 500.0);
+    EXPECT_DOUBLE_EQ(applied.position.y, fit.position.y / 2.0 - 250.0);
+    EXPECT_DOUBLE_EQ(applied.position.z, fit.position.z);
+    EXPECT_DOUBLE_EQ(applied.yaw, fit.yaw);
+    EXPECT_DOUBLE_EQ(applied.pitch, fit.pitch);
 }
 
 // orthoHalfHeightMmToFit: the property that matters is "the whole map lands

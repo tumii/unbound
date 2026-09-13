@@ -36,6 +36,30 @@ cc_library(
     ],
 )
 
+# Plan-view footprint of one StructurePrimitive (a convex quad plus its highest z) -- pure
+# geometry, split from :world like :structure_contains so overview drawers can name it without
+# any query-side algorithm baggage.
+cc_library(
+    name = "structure_footprint",
+    srcs = ["structure_footprint.cpp"],
+    hdrs = ["structure_footprint.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+    ],
+)
+
+cc_test(
+    name = "structure_footprint_test",
+    srcs = ["structure_footprint_test.cc"],
+    deps = [
+        ":structure_footprint",
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Marching clearance cast against the map's solid volume (terrain, solid
 # regions, structures) -- the jet ground-effect's line-of-sight query.
 cc_library(

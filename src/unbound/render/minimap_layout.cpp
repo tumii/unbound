@@ -54,4 +54,72 @@ std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
             static_cast<double>(agent.heading_milli_y) / 1000.0};
 }
 
+OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale) {
+    OverviewSuitGlyph glyph;
+    float const r = std::max(radius_px, k_overview_glyph_min_px);
+    float const e = k_overview_glyph_extent * r;
+    switch (suit) {
+        case SuitType::k_light:
+            glyph.has_triangle = true;
+            glyph.triangle = {
+                OverviewScreenPoint{0.0f, -e},
+                OverviewScreenPoint{0.866f * e, 0.5f * e},
+                OverviewScreenPoint{-0.866f * e, 0.5f * e},
+            };
+            glyph.segment_count = 0;
+            glyph.disc_radius_px = r;
+            break;
+        case SuitType::k_medium: {
+            float const thickness =
+                std::max(k_overview_glyph_line_px * scale, k_overview_glyph_min_bar_thickness_px);
+            glyph.segment_count = 1;
+            glyph.segments[0] = OverviewGlyphSegment{
+                OverviewScreenPoint{0.0f, -e},
+                OverviewScreenPoint{0.0f, e},
+                thickness,
+            };
+            glyph.disc_radius_px = r;
+            break;
+        }
+        case SuitType::k_heavy: {
+            float const thickness =
+                std::max(k_overview_heavy_bar_px * scale, k_overview_glyph_min_bar_thickness_px);
+            float const o = std::max(k_overview_heavy_bar_offset * r,
+                                     (thickness + k_overview_glyph_min_bar_gap_px) * 0.5f);
+            glyph.segment_count = 2;
+            glyph.segments[0] = OverviewGlyphSegment{
+                OverviewScreenPoint{-e, -o},
+                OverviewScreenPoint{e, -o},
+                thickness,
+            };
+            glyph.segments[1] = OverviewGlyphSegment{
+                OverviewScreenPoint{-e, o},
+                OverviewScreenPoint{e, o},
+                thickness,
+            };
+            glyph.disc_radius_px = std::max(r, o + thickness * 0.5f);
+            break;
+        }
+    }
+    glyph.disc_grown = glyph.disc_radius_px > radius_px;
+    return glyph;
+}
+
+float overviewGlyphRingPx(OverviewSuitGlyph const& glyph, float ring_px, float scale) {
+    return glyph.disc_grown ? k_overview_glyph_min_ring_px : ring_px * scale;
+}
+
+OverviewFlagSymbol overviewFlagSymbol(OverviewScreenPoint base, float height_px) {
+    OverviewFlagSymbol symbol;
+    symbol.pole_base = base;
+    symbol.pole_top = OverviewScreenPoint{base.x, base.y - height_px};
+    symbol.pennant = {
+        symbol.pole_top,
+        OverviewScreenPoint{symbol.pole_top.x + 0.75f * height_px,
+                            symbol.pole_top.y + 0.25f * height_px},
+        OverviewScreenPoint{symbol.pole_top.x, symbol.pole_top.y + 0.5f * height_px},
+    };
+    return symbol;
+}
+
 }  // namespace unbound::render

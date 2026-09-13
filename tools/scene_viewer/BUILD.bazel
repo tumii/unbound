@@ -50,6 +50,7 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/core",
         "//src/unbound/overview",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:sim",
         "//src/unbound/platform:paths",
         "//src/unbound/render:api",
@@ -78,6 +79,8 @@ cc_test(
     srcs = ["scene_viewer_smoke_test.cc"],
     data = [
         ":scene_viewer",
+        "//maps:dangerous_crossing_t2_fpsmap",
+        "//maps:rolling_hills_fpsmap",
         "//maps:testbed_fpsmap",
     ],
     deps = [

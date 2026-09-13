@@ -350,6 +350,7 @@ cc_library(
     deps = [
         "//src/unbound/config",
         "//src/unbound/input:keymap",
+        "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
     ],

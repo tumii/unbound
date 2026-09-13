@@ -63,11 +63,11 @@ TerrainFragUniforms makeTerrainFragUniforms(float camera_x_mm, float camera_y_mm
     u.grid_color[0] = style.grid_color.r;
     u.grid_color[1] = style.grid_color.g;
     u.grid_color[2] = style.grid_color.b;
-    u.grid_color[3] = style.grid_color.a;
+    u.grid_color[3] = overview ? 0.0f : style.grid_color.a;
     u.height_line_color[0] = style.height_line_color.r;
     u.height_line_color[1] = style.height_line_color.g;
     u.height_line_color[2] = style.height_line_color.b;
-    u.height_line_color[3] = style.height_line_color.a;
+    u.height_line_color[3] = overview ? 0.0f : style.height_line_color.a;
     return u;
 }
 
