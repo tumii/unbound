@@ -2491,7 +2491,7 @@ int main(int argc, char** argv) {
                 : (local_view.has_body ? std::optional<std::uint64_t>(snapshot.agent_id)
                                        : std::nullopt);
         unbound::OverviewFrame const overview_frame = unbound::buildOverviewFrame(
-            unbound::OverviewSource{overview_agents, projectiles, explosions,
+            unbound::OverviewSource{overview_agents, projectiles, explosions, flags,
                                     unbound::tickFromNanos(snapshot_ns), overview_viewer_agent_id},
             map);
         hud_input.overview = &overview_frame;

@@ -248,6 +248,27 @@ cc_library(
     deps = ["//third_party/sdl3"],
 )
 
+# The map/spawn screen's zoom-and-pan state relative to its whole-map fit -- a dependency-free
+# leaf so both backends' map cameras (view_cameras.hpp / renderer.hpp's applyMapView) and
+# app/main.cpp's input handling share the exact same math.
+cc_library(
+    name = "map_view",
+    srcs = ["map_view.cpp"],
+    hdrs = ["map_view.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "map_view_test",
+    srcs = ["map_view_test.cc"],
+    deps = [
+        ":map_view",
+        ":view_tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "hud_overlay_tuning",
     hdrs = ["hud_overlay_tuning.hpp"],

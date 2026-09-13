@@ -54,4 +54,57 @@ std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
             static_cast<double>(agent.heading_milli_y) / 1000.0};
 }
 
+OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale) {
+    OverviewSuitGlyph glyph;
+    float const e = k_overview_glyph_extent * radius_px;
+    switch (suit) {
+        case SuitType::k_light:
+            glyph.has_triangle = true;
+            glyph.triangle = {
+                OverviewScreenPoint{0.0f, -e},
+                OverviewScreenPoint{0.866f * e, 0.5f * e},
+                OverviewScreenPoint{-0.866f * e, 0.5f * e},
+            };
+            glyph.segment_count = 0;
+            break;
+        case SuitType::k_medium:
+            glyph.segment_count = 1;
+            glyph.segments[0] = OverviewGlyphSegment{
+                OverviewScreenPoint{0.0f, -e},
+                OverviewScreenPoint{0.0f, e},
+                k_overview_glyph_line_px * scale,
+            };
+            break;
+        case SuitType::k_heavy: {
+            float const o = k_overview_heavy_bar_offset * radius_px;
+            glyph.segment_count = 2;
+            glyph.segments[0] = OverviewGlyphSegment{
+                OverviewScreenPoint{-e, -o},
+                OverviewScreenPoint{e, -o},
+                k_overview_heavy_bar_px * scale,
+            };
+            glyph.segments[1] = OverviewGlyphSegment{
+                OverviewScreenPoint{-e, o},
+                OverviewScreenPoint{e, o},
+                k_overview_heavy_bar_px * scale,
+            };
+            break;
+        }
+    }
+    return glyph;
+}
+
+OverviewFlagSymbol overviewFlagSymbol(OverviewScreenPoint base, float height_px) {
+    OverviewFlagSymbol symbol;
+    symbol.pole_base = base;
+    symbol.pole_top = OverviewScreenPoint{base.x, base.y - height_px};
+    symbol.pennant = {
+        symbol.pole_top,
+        OverviewScreenPoint{symbol.pole_top.x + 0.75f * height_px,
+                            symbol.pole_top.y + 0.25f * height_px},
+        OverviewScreenPoint{symbol.pole_top.x, symbol.pole_top.y + 0.5f * height_px},
+    };
+    return symbol;
+}
+
 }  // namespace unbound::render

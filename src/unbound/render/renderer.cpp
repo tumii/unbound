@@ -156,6 +156,64 @@ void drawScreenCircleOutline(SDL_Renderer* renderer, SDL_FPoint center, float ra
     SDL_RenderLines(renderer, points.data(), static_cast<int>(points.size()));
 }
 
+// A filled triangle in screen space -- render::overviewSuitGlyph's light-suit glyph.
+void drawScreenFilledTriangle(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, SDL_FPoint c,
+                              SDL_FColor const& color) {
+    SDL_Vertex const vertices[3] = {
+        {a, color, SDL_FPoint{0.0f, 0.0f}},
+        {b, color, SDL_FPoint{0.0f, 0.0f}},
+        {c, color, SDL_FPoint{0.0f, 0.0f}},
+    };
+    int const indices[3] = {0, 1, 2};
+    SDL_RenderGeometry(renderer, nullptr, vertices, 3, indices, 3);
+}
+
+// A thick screen-space segment as a filled rectangle -- render::overviewSuitGlyph's medium/heavy
+// bars, which need a real thickness SDL_RenderLines (always 1 px) cannot give.
+void drawScreenThickSegment(SDL_Renderer* renderer, SDL_FPoint from, SDL_FPoint to,
+                            float thickness_px, SDL_FColor const& color) {
+    float const dx = to.x - from.x;
+    float const dy = to.y - from.y;
+    float const len = std::sqrt(dx * dx + dy * dy);
+    if (len < 1e-6f) return;
+    float const half = thickness_px * 0.5f;
+    float const px = -dy / len * half;
+    float const py = dx / len * half;
+    SDL_FPoint const body[4] = {
+        SDL_FPoint{from.x + px, from.y + py},
+        SDL_FPoint{to.x + px, to.y + py},
+        SDL_FPoint{to.x - px, to.y - py},
+        SDL_FPoint{from.x - px, from.y - py},
+    };
+    SDL_Vertex const body_vertices[4] = {
+        {body[0], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[1], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[2], color, SDL_FPoint{0.0f, 0.0f}},
+        {body[3], color, SDL_FPoint{0.0f, 0.0f}},
+    };
+    int const body_indices[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer, nullptr, body_vertices, 4, body_indices, 6);
+}
+
+// Draws the white suit glyph (render::overviewSuitGlyph) inside an agent's overview disc.
+void drawOverviewSuitGlyphSdl(SDL_Renderer* renderer, SDL_FPoint center, SuitType suit,
+                              float radius_px, float scale) {
+    render::OverviewSuitGlyph const glyph = render::overviewSuitGlyph(suit, radius_px, scale);
+    SDL_FColor const white{1.0f, 1.0f, 1.0f, 1.0f};
+    auto const to_screen = [&](render::OverviewScreenPoint const& p) {
+        return SDL_FPoint{center.x + p.x, center.y + p.y};
+    };
+    if (glyph.has_triangle) {
+        drawScreenFilledTriangle(renderer, to_screen(glyph.triangle[0]), to_screen(glyph.triangle[1]),
+                                 to_screen(glyph.triangle[2]), white);
+    }
+    for (int i = 0; i < glyph.segment_count; ++i) {
+        render::OverviewGlyphSegment const& segment = glyph.segments[i];
+        drawScreenThickSegment(renderer, to_screen(segment.from), to_screen(segment.to),
+                               segment.thickness_px, white);
+    }
+}
+
 // The bird's-eye counterpart of render/hud.cpp's drawMinimapElement agent/shot/blast loop: same
 // render/minimap_layout.hpp symbol math (position, suit radius, fill luma, team hue), so the
 // spawn/map screen shows the same overview symbols the in-game minimap does, scaled by `view`'s
@@ -190,8 +248,9 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
             render::overviewToScreen(view, agent.x_mm, agent.y_mm);
         SDL_FPoint const center{c.x, c.y};
         float const radius_px = render::overviewSuitRadiusPx(agent.suit, scale);
-        float const luma = render::k_overview_suit_fill_luma[static_cast<std::size_t>(agent.suit)];
+        float const luma = render::k_overview_agent_fill_luma;
         drawScreenFilledCircle(renderer, center, radius_px, SDL_FColor{luma, luma, luma, 1.0f});
+        drawOverviewSuitGlyphSdl(renderer, center, agent.suit, radius_px, scale);
         TeamHue const ring_hue = teamHue(agent.team_id).value_or(k_no_team_hue);
         drawScreenCircleOutline(renderer, center, radius_px,
                                 SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f});
