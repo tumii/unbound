@@ -4,7 +4,6 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 

@@ -214,6 +214,14 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, SuitType::k_light);
     grappler.arm_item = ArmItem::k_grapple;
+    // Reviewer finding (round 1): with both agents at rest, the horizontal separation never
+    // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
+    // rest length -- slack -- for the whole attached window, and tetherImpulse's spring/hard-stop
+    // arithmetic (the actual determinism risk this fixture exists to cover) never runs. A steady
+    // initial velocity straight away from the railgunner (not input-driven -- movement input is a
+    // no-op while airborne, see step()'s grounded-only ground/ski dispatch) keeps stretching the
+    // cord past its rest length for the whole attached window instead.
+    grappler.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     initial.agents = {railgunner, grappler};
 

@@ -7,6 +7,7 @@
 
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/suit.hpp"
 
 namespace unbound {
@@ -98,7 +99,7 @@ TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
     Vec3d const pb = toRawMeters(b.center);
     Vec3d const d = pb - pa;
     double const l = std::sqrt(dot(d, d));
-    if (l < 0.001) return {};  // 1mm
+    if (l < 0.001) return {};
 
     double const w_a = a.mass.has_value() ? 1.0 / a.mass->numerical_value_in(kg) : 0.0;
     double const w_b = b.mass.has_value() ? 1.0 / b.mass->numerical_value_in(kg) : 0.0;
@@ -113,7 +114,7 @@ TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
     double const stretch_fraction = std::clamp((l - rest_m) / (max_m - rest_m), 0.0, 1.0);
     double const force_n = k_grapple_full_stretch_force.numerical_value_in(N) * stretch_fraction;
     double const dt_s = dt.numerical_value_in(s);
-    double const spring_impulse = force_n * dt_s;  // kg*m/s
+    double const spring_impulse = force_n * dt_s;
 
     Vec3d const va = toRawMetersPerSecond(a.velocity);
     Vec3d const vb = toRawMetersPerSecond(b.velocity);
