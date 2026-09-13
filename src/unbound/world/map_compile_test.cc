@@ -2885,11 +2885,17 @@ TEST(MapCompileEditorGrammar, EditorSavedManifestParsesAndBakes) {
     EXPECT_EQ(spec.regions[2].shape, RegionShape::k_polygon);
     EXPECT_EQ(spec.regions[2].extent, RegionExtent::k_z_span);
 
-    ASSERT_EQ(spec.spawn_zones.size(), 3u);
+    ASSERT_EQ(spec.zones.size(), 1u);
+    EXPECT_EQ(spec.zones[0].name, "west");
+    EXPECT_EQ(spec.zones[0].owner_team, 2);
+    EXPECT_EQ(spec.zones[0].kind, MapZoneKind::k_capture);
+
+    ASSERT_EQ(spec.spawn_zones.size(), 4u);
     EXPECT_EQ(spec.spawn_zones[0].team_id, 1);
     EXPECT_EQ(spec.spawn_zones[1].team_id, 2);
     EXPECT_EQ(spec.spawn_zones[1].footprint.point_count, 4u);
     EXPECT_EQ(spec.spawn_zones[2].team_id, 0);
+    EXPECT_EQ(spec.spawn_zones[3].zone_index, 0);
 
     ASSERT_EQ(spec.objectives.size(), 1u);
 
@@ -2899,7 +2905,11 @@ TEST(MapCompileEditorGrammar, EditorSavedManifestParsesAndBakes) {
     GameMap const map = bakeMap(spec, {makeImage(8, 8, std::vector<std::uint16_t>(64, 0)),
                                        makeImage(8, 8, std::vector<std::uint16_t>(64, 1000)),
                                        makeImage(8, 8, std::vector<std::uint16_t>(64, 2000))});
-    EXPECT_EQ(map.spawn_zones.size(), 3u);
+    ASSERT_EQ(map.zones.size(), 1u);
+    EXPECT_EQ(map.zones[0].name, "west");
+    EXPECT_EQ(map.zones[0].owner_team, 2);
+    ASSERT_EQ(map.spawn_zones.size(), 4u);
+    EXPECT_EQ(map.spawn_zones[3].zone_index, 0);
 }
 
 }  // namespace
