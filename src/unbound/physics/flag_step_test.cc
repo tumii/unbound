@@ -698,7 +698,32 @@ TEST(ResolveProjectileFlagHitsTest, LiveProjectileEnteringAFlyingFlagsCylinderDe
     EXPECT_EQ(damage[0].amount, 0);
 }
 
-// (c) a projectile whose path never enters any flag's cylinder is untouched.
+// (c) the swept SEGMENT, not just its endpoints, is checked: a fast projectile whose
+// prev_position/position both sit outside the cylinder still despawns when the straight path
+// between them passes through it -- the substep sampling the doc calls out, and the whole
+// point of sweeping rather than testing only the tick's final position.
+TEST(ResolveProjectileFlagHitsTest, AFastSweepThatOnlyCrossesTheCylinderMidSegmentStillCounts) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+
+    ProjectileState p;
+    p.owner = 3;
+    p.prev_position = pointAt(-3000.0, 0.0, 0.0);  // outside the 1500mm grab radius
+    p.position = pointAt(3000.0, 0.0, 0.0);        // outside it too, on the other side
+    p.velocity = Vec3<ExactSpeed>{600'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    std::vector<ProjectileState> projectiles = {p};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    EXPECT_TRUE(projectiles[0].should_despawn)
+        << "the straight segment from prev_position to position passes through the cylinder "
+           "even though neither endpoint is inside it";
+    EXPECT_EQ(damage.size(), 1u);
+}
+
+// (d) a projectile whose path never enters any flag's cylinder is untouched.
 TEST(ResolveProjectileFlagHitsTest, ProjectileMissingEveryCylinderIsUntouched) {
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_dropped;
@@ -714,7 +739,7 @@ TEST(ResolveProjectileFlagHitsTest, ProjectileMissingEveryCylinderIsUntouched) {
     EXPECT_TRUE(damage.empty());
 }
 
-// (d) a k_home or k_carried flag is never a target, even for a projectile sitting exactly on
+// (e) a k_home or k_carried flag is never a target, even for a projectile sitting exactly on
 // its own position.
 TEST(ResolveProjectileFlagHitsTest, NeverConsumesAgainstAHomeOrCarriedFlag) {
     for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_carried}) {
@@ -734,7 +759,7 @@ TEST(ResolveProjectileFlagHitsTest, NeverConsumesAgainstAHomeOrCarriedFlag) {
     }
 }
 
-// (e) an already-should_despawn projectile is ignored entirely, even sitting inside a
+// (f) an already-should_despawn projectile is ignored entirely, even sitting inside a
 // cylinder that would otherwise match.
 TEST(ResolveProjectileFlagHitsTest, AlreadyDespawningProjectileIsIgnored) {
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -753,7 +778,7 @@ TEST(ResolveProjectileFlagHitsTest, AlreadyDespawningProjectileIsIgnored) {
                                    "flag-hit event";
 }
 
-// (f) a projectile is consumed by at most one flag: two flags both covering the same point
+// (g) a projectile is consumed by at most one flag: two flags both covering the same point
 // still yield exactly one DamageEvent (the tie-break/earliest-match rule's only OBSERVABLE
 // consequence from this function's own contract, since it never names which flag matched).
 TEST(ResolveProjectileFlagHitsTest, AProjectileTouchingTwoFlagsAtOnceIsConsumedOnlyOnce) {
@@ -774,7 +799,7 @@ TEST(ResolveProjectileFlagHitsTest, AProjectileTouchingTwoFlagsAtOnceIsConsumedO
                                     "reach";
 }
 
-// (g) conversely, a flag can be hit by more than one projectile in the same tick: each live
+// (h) conversely, a flag can be hit by more than one projectile in the same tick: each live
 // projectile in reach is consumed and yields its own DamageEvent independently.
 TEST(ResolveProjectileFlagHitsTest, TwoProjectilesHittingTheSameFlagEachYieldTheirOwnEvent) {
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -798,7 +823,7 @@ TEST(ResolveProjectileFlagHitsTest, TwoProjectilesHittingTheSameFlagEachYieldThe
     EXPECT_EQ(damage[1].source_owner, 2u);
 }
 
-// (h) damage_out == nullptr is accepted; the despawn still happens.
+// (i) damage_out == nullptr is accepted; the despawn still happens.
 TEST(ResolveProjectileFlagHitsTest, NullDamageOutIsAccepted) {
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_dropped;
@@ -811,7 +836,7 @@ TEST(ResolveProjectileFlagHitsTest, NullDamageOutIsAccepted) {
     EXPECT_TRUE(projectiles[0].should_despawn);
 }
 
-// (i) an empty flags vector is a no-op: the projectile is left alone.
+// (j) an empty flags vector is a no-op: the projectile is left alone.
 TEST(ResolveProjectileFlagHitsTest, EmptyFlagsIsANoOp) {
     std::vector<FlagState> const flags;
     std::vector<ProjectileState> projectiles = {liveProjectileAt(
@@ -825,7 +850,7 @@ TEST(ResolveProjectileFlagHitsTest, EmptyFlagsIsANoOp) {
     EXPECT_TRUE(damage.empty());
 }
 
-// (j) an empty projectiles vector is a no-op: nothing to iterate, no crash.
+// (k) an empty projectiles vector is a no-op: nothing to iterate, no crash.
 TEST(ResolveProjectileFlagHitsTest, EmptyProjectilesIsANoOp) {
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_dropped;
