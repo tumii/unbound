@@ -3,16 +3,30 @@
 // Structure fragment shader. Height-palette + slope key light + distance fog,
 // matching terrain.frag so structures sit in the same light and palette as the
 // ground; the map/structure-authored fill blends over that palette by its
-// alpha. A world-x/y grid (not projected onto the face's own tangent axes --
-// PLAN-structure-style, "structure grid = world x/y lines only") is mixed
-// into the UNLIT base colour, before the key light is applied, so a grid line
-// on a shadowed face darkens along with the fill it sits on (mixing it in
-// after lighting let the grid's fixed colour read BRIGHTER than a dim lit
-// fill on some faces -- the "faintly darker" look flipping polarity face to
-// face). A crease-edge outline (StructureVertex::edge_mm, built by the pure
-// mesh builder) reads on top of the lit result instead, deliberately unlit --
-// it is a vivid annotation colour (e.g. neon purple), not part of the
-// surface, and must stay legible on a shadowed face too. Outline band width:
+// alpha. The grid is drawn in each structure's OWN frame (developer finding
+// "Structure grid lines look bad", 2026-09-13: a world x/y grid drew diagonal
+// crosses on a yawed face, not aligned to the structure's own edges) using
+// StructureVertex::local_position (structure_mesh.cpp's grid-local coordinate
+// -- Cartesian local x/y/z for a box/wedge, developed (arc length, axis
+// position, radial distance) for an arc): a box/wedge gets lines every 1 m
+// along local x, y and z, so a yawed deck's lines follow its own edges and a
+// wall's follow both pairs of its edges; an arc gets lines along its axis
+// (local y, i.e. the encoded y) and rings around it (the encoded x, arc
+// length in mm, so a ring is every 1 m of arc length rather than a fixed
+// angular step). The axis-parallel guard (k_axis_parallel) that skips
+// whichever axis a face is (near-)parallel to is evaluated on a LOCAL normal
+// derived from v_local_pos's own screen-space derivatives
+// (cross(dFdx, dFdy), flat-shaded so this is exact) rather than the
+// (world-space, yaw-rotated) vertex normal -- the two disagree on a yawed
+// structure's x/y components. The grid is mixed into the UNLIT base colour,
+// before the key light is applied, so a grid line on a shadowed face darkens
+// along with the fill it sits on (mixing it in after lighting let the grid's
+// fixed colour read BRIGHTER than a dim lit fill on some faces -- the
+// "faintly darker" look flipping polarity face to face). A crease-edge
+// outline (StructureVertex::edge_mm, built by the pure mesh builder) reads on
+// top of the lit result instead, deliberately unlit -- it is a vivid
+// annotation colour (e.g. neon purple), not part of the surface, and must
+// stay legible on a shadowed face too. Outline band width:
 // each of the four edge_mm components gets its OWN screen-space-safe half-
 // width (`max(k_min_line_width_mm, fwidth(component) * k_outline_min_px)`),
 // never derived from a min()-reduced distance -- fwidth() of a min() is
@@ -31,7 +45,8 @@
 
 layout(location = 0) in vec3 v_world_pos;  // world millimetres
 layout(location = 1) in vec3 v_normal;
-layout(location = 2) in vec4 v_edge_mm;  // distance (mm) to each of the face's up-to-4 edges
+layout(location = 2) in vec3 v_local_pos;  // structure-local grid coordinate (mm), see header comment
+layout(location = 3) in vec4 v_edge_mm;    // distance (mm) to each of the face's up-to-4 edges
 layout(location = 0) out vec4 out_color;
 
 layout(set = 3, binding = 0) uniform FragParams {
@@ -60,7 +75,7 @@ const float k_fog_density_per_mm = 1.2e-6;
 // Tuning constants (k_...): hand-edited between sessions -- do not silently
 // revert.
 //
-// World x/y grid, matched to terrain.frag's 1 m structure-scale look/
+// Structure-local grid, matched to terrain.frag's 1 m structure-scale look/
 // intensity (colour/alpha now come from FragParams.grid_color, tunable per
 // map/structure).
 const float k_grid_spacing_mm = 1000.0;   // grid line every 1 m
@@ -73,11 +88,16 @@ const float k_min_line_width_mm = 1e-3;   // clamps fwidth() to avoid /0 on flat
 // approaches the spacing: distinct scrolling lines up close, nothing (not gray)
 // in the distance. Only structures need this; terrain's wider grid does not.
 const float k_grid_fade_start = 0.25;  // fade begins when AA width hits this * spacing
-// A face whose normal is (near-)parallel to a grid axis samples that axis at
-// an almost-constant world coordinate, so fwidth() collapses toward zero and
-// the clamped AA width paints the face solid instead of drawing a line --
-// skip that axis entirely once the face is this close to parallel to it.
+// A face whose LOCAL normal is (near-)parallel to a local grid axis samples
+// that axis at an almost-constant local coordinate, so fwidth() collapses
+// toward zero and the clamped AA width paints the face solid instead of
+// drawing a line -- skip that axis entirely once the face is this close to
+// parallel to it.
 const float k_axis_parallel = 0.999;
+// A degenerate (near-zero-area, in screen space) fragment has no well-defined
+// local normal from dFdx/dFdy(v_local_pos) -- treat it as "not parallel to
+// any axis" (draw every axis) rather than divide by ~0.
+const float k_min_local_normal_len2 = 1.0e-12;
 
 // Crease-edge outline: no density fade (a crease cannot merge with a
 // neighbour the way a repeating grid can). k_outline_min_px is the minimum
@@ -132,17 +152,29 @@ void main() {
 
     vec3 n = normalize(v_normal);
 
-    // World x/y grid only -- never projected onto a face's own tangent axes,
-    // so a wall shows vertical (world z-invariant) lines, never horizontal
-    // ones. Skip an axis a face is (near-)parallel to (see k_axis_parallel).
-    // Mixed into the UNLIT base so the key light darkens the grid line
-    // exactly like the fill it sits on (see the header comment).
-    vec3 an = abs(n);
-    float grid_x =
-        an.x > k_axis_parallel ? 0.0 : lineMask(v_world_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
-    float grid_y =
-        an.y > k_axis_parallel ? 0.0 : lineMask(v_world_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
-    float grid_mask = max(grid_x, grid_y);
+    // Structure-local grid (see header comment): gridded on v_local_pos's own
+    // three axes, each skipped once the face's LOCAL normal is
+    // (near-)parallel to it (see k_axis_parallel). The local normal is
+    // derived from v_local_pos's own screen-space derivatives rather than
+    // stored per-vertex -- flat shading makes this exact, and it is the
+    // local-frame equivalent of `n` above (which is world-space, yaw-rotated,
+    // and so cannot tell which LOCAL axis a yawed face is aligned to). Mixed
+    // into the UNLIT base so the key light darkens the grid line exactly like
+    // the fill it sits on (see the header comment).
+    vec3 local_normal_raw = cross(dFdx(v_local_pos), dFdy(v_local_pos));
+    vec3 aln = dot(local_normal_raw, local_normal_raw) > k_min_local_normal_len2
+                   ? abs(normalize(local_normal_raw))
+                   : vec3(0.0);
+    float grid_x = aln.x > k_axis_parallel
+                       ? 0.0
+                       : lineMask(v_local_pos.x, k_grid_spacing_mm, k_grid_line_width_px);
+    float grid_y = aln.y > k_axis_parallel
+                       ? 0.0
+                       : lineMask(v_local_pos.y, k_grid_spacing_mm, k_grid_line_width_px);
+    float grid_z = aln.z > k_axis_parallel
+                       ? 0.0
+                       : lineMask(v_local_pos.z, k_grid_spacing_mm, k_grid_line_width_px);
+    float grid_mask = max(grid_x, max(grid_y, grid_z));
     base = mix(base, u.grid_color.rgb, grid_mask * u.grid_color.a);
 
     // Overview is shadeless (full ambient) so no face reads dark from a steep

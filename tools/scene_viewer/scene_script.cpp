@@ -335,6 +335,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --box '" + std::string(value) + "'";
             script.box_ahead_mm = *d;
+        } else if (flag == "--box-yaw") {
+            auto const d = parseF64(std::string(value));
+            if (!d) return "invalid --box-yaw '" + std::string(value) + "'";
+            script.box_yaw_deg = *d;
         } else if (flag == "--box-style") {
             std::vector<std::string_view> const tokens = splitOnChar(value, ',');
             if (tokens.size() != 3) {
