@@ -71,6 +71,7 @@ struct HudStateInput {
     bool show_debug_panel = true;
     OverviewFrame const* overview = nullptr;
     OverviewTerrain const* overview_terrain = nullptr;
+    OverviewStructures const* overview_structures = nullptr;
     /// True while a modal window sits over the game this frame (the settings menu, the loadout
     /// screen, or the connecting box) -- see `HudState::modal_open` (render/view_state.hpp) for
     /// what it gates. The caller (main.cpp, tools/scene_viewer) owns deciding this from its own
