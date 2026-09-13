@@ -12,6 +12,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -201,6 +202,24 @@ NanosecondI64 checkedGrappleRemainingNs(Reader& r) {
     return fromNanos(raw);
 }
 
+// PlayerState::grapple_target (PLAN-grapple-physics) is a GrappleTargetKind byte -- reject any
+// raw value at/past k_grapple_target_kind_count, same spirit as the checked* enum readers above.
+GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_grapple_target_kind_count) {
+        throw std::runtime_error("deserialize: bad grapple_target");
+    }
+    return static_cast<GrappleTargetKind>(raw);
+}
+
+// PlayerState::grapple_rest_length_mm (PLAN-grapple-physics) is a rounded centre-to-anchor
+// distance, never negative on any legitimately produced state.
+std::int32_t checkedGrappleRestLengthMm(Reader& r) {
+    std::int32_t const raw = r.i32();
+    if (raw < 0) throw std::runtime_error("deserialize: bad grapple_rest_length_mm");
+    return raw;
+}
+
 // PlayerState::view_pitch mirrors PlayerInputState::view_pitch's own CLAMPED convention
 // (core/angle.hpp) -- a forged/corrupt value outside the clamp bound is rejected here, same
 // spirit as the checked* enum readers above.
@@ -378,6 +397,9 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putBool(b, p.throw_requested_this_tick);
     putPoint(b, p.grapple_anchor);
     putNanos(b, p.grapple_remaining_ns);
+    putU8(b, static_cast<std::uint8_t>(p.grapple_target));
+    putU64(b, p.grapple_target_id);
+    putI32(b, p.grapple_rest_length_mm);
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
@@ -427,6 +449,9 @@ PlayerState getPlayer(Reader& r) {
     p.throw_requested_this_tick = r.boolean();
     p.grapple_anchor = getPoint(r);
     p.grapple_remaining_ns = checkedGrappleRemainingNs(r);
+    p.grapple_target = checkedGrappleTargetKind(r);
+    p.grapple_target_id = r.u64();
+    p.grapple_rest_length_mm = checkedGrappleRestLengthMm(r);
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();
