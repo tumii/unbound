@@ -10,7 +10,7 @@
   var KEY_TOOL = {
     v: "select", r: "raise", l: "lower", s: "smooth", b: "box", w: "wedge", a: "arc",
     1: "regionCircle", 2: "regionWall", 3: "regionPolygon",
-    4: "zoneCircle", 5: "zoneRectangle", 6: "zonePolygon",
+    4: "zoneCircle", 5: "zoneRectangle", 6: "zonePolygon", 7: "captureZone",
     f: "objective", o: "bounds", x: "observer",
   };
 
@@ -73,6 +73,7 @@
     state.model = mutator(state.model);
     pushUndo(before);
     render();
+    refreshPanel();
   }
 
   function undo() {
@@ -80,6 +81,7 @@
     state.redoStack.push(state.model);
     state.model = state.undoStack.pop();
     render();
+    refreshPanel();
   }
 
   function redo() {
@@ -87,6 +89,7 @@
     state.undoStack.push(state.model);
     state.model = state.redoStack.pop();
     render();
+    refreshPanel();
   }
 
   function currentRecord() {
@@ -95,12 +98,16 @@
     if (state.selection.kind === "structure") return m.structures[state.selection.index];
     if (state.selection.kind === "region") return m.regions[state.selection.index];
     if (state.selection.kind === "spawnZone") return m.spawnZones[state.selection.index];
+    if (state.selection.kind === "zone") return m.zones[state.selection.index];
     if (state.selection.kind === "objective") return m.objectives[state.selection.index];
     return null;
   }
 
   function arrayNameForKind(kind) {
-    return { structure: "structures", region: "regions", spawnZone: "spawnZones", objective: "objectives" }[kind];
+    return {
+      structure: "structures", region: "regions", spawnZone: "spawnZones", zone: "zones",
+      objective: "objectives",
+    }[kind];
   }
 
   function updateSelectedRecord(mutator) {
@@ -126,6 +133,7 @@
       return Object.assign({}, model, mkObj(arrayName, array));
     });
     state.selection = null;
+    refreshPanel();
   }
 
   function terrainZAt(x, y) {
@@ -163,7 +171,7 @@
     };
     if (kind === "structure") return Editor.geometry.structureAabb(record, terrainAt);
     if (kind === "region") return Editor.geometry.regionAabb(record, terrainAtLayer);
-    if (kind === "spawnZone") return Editor.geometry.zoneAabb(record, terrainAt);
+    if (kind === "spawnZone" || kind === "zone") return Editor.geometry.zoneAabb(record, terrainAt);
     if (kind === "objective") return Editor.geometry.objectiveAabb(record);
     return null;
   }
@@ -172,6 +180,9 @@
     var out = [];
     model.regions.forEach(function (r, i) {
       out.push({ kind: "region", index: i, record: r, aabb: computeAabbForRecord("region", r, model) });
+    });
+    model.zones.forEach(function (z, i) {
+      out.push({ kind: "zone", index: i, record: z, aabb: computeAabbForRecord("zone", z, model) });
     });
     model.spawnZones.forEach(function (z, i) {
       out.push({ kind: "spawnZone", index: i, record: z, aabb: computeAabbForRecord("spawnZone", z, model) });
@@ -223,25 +234,14 @@
     if (index === null) {
       state.selection = null;
       render();
+      refreshPanel();
       return;
     }
     var picked = objects[index];
     state.selection = { kind: picked.kind, index: picked.index };
     state.dragState = { mode: "move", startWorld: world, beforeModel: state.model };
     render();
-  }
-
-  function translatePlanShape(shape, dx, dy) {
-    var copy = Object.assign({}, shape);
-    if (shape.shape === "circle") {
-      copy.center_mm = [shape.center_mm[0] + dx, shape.center_mm[1] + dy];
-    } else if (shape.shape === "wall") {
-      copy.from_mm = [shape.from_mm[0] + dx, shape.from_mm[1] + dy];
-      copy.to_mm = [shape.to_mm[0] + dx, shape.to_mm[1] + dy];
-    } else if (shape.shape === "polygon") {
-      copy.points_mm = shape.points_mm.map(function (p) { return [p[0] + dx, p[1] + dy]; });
-    }
-    return copy;
+    refreshPanel();
   }
 
   function applyMove(world) {
@@ -258,7 +258,7 @@
     } else if (kind === "objective") {
       moved = Object.assign({}, record, { position_mm: [record.position_mm[0] + dx, record.position_mm[1] + dy, record.position_mm[2]] });
     } else {
-      moved = translatePlanShape(record, dx, dy);
+      moved = Editor.geometry.translatePlanShape(record, dx, dy);
     }
     var array = beforeArray.slice();
     array[index] = moved;
@@ -326,6 +326,7 @@
     if (!state.dragState) return;
     if (state.model !== state.dragState.beforeModel) pushUndo(state.dragState.beforeModel);
     state.dragState = null;
+    refreshPanel();
   }
 
   // --- section-view z handles --------------------------------------------------
@@ -337,18 +338,28 @@
     return view.zPanMm - (sy - view.height / 2) / view.zZoom;
   }
 
-  /** \brief The z-drag handle (if any) at section-canvas point (sx, sy) for the current
-   *   selection: box/wedge structures get topEdge/bottomEdge (half_mm[2]) and an interior
-   *   centerZ (center_mm[2]); arcs get centerZ only; layer_offset/z_span regions get
-   *   topEdge/bottomEdge (z_max_mm/z_min_mm); layer_gap regions and every other kind have no
-   *   section handle. */
+  /** \brief The world along-axis position ("x" for the x-section, "y" for the y-section) under
+   *   section-canvas x pixel `sx` -- the inverse of Editor.views.sectionWorldToScreen's first
+   *   coordinate. */
+  function sectionAlongOfPointer(axis, sx) {
+    var view = state.sectionViews[axis];
+    var pxPerMm = view.zoom / view.cellMm;
+    return (sx - view.width / 2) / pxPerMm + view.panAlongMm;
+  }
+
+  /** \brief The drag handle (if any) at section-canvas point (sx, sy) for the current selection.
+   *   `topEdge`/`bottomEdge` (box/wedge structures' half_mm[2]; layer_offset/z_span regions'
+   *   z_max_mm/z_min_mm) keep today's behaviour. `leftEdge`/`rightEdge` (box/wedge structures'
+   *   half_mm[0] on the x-section or half_mm[1] on the y-section; circle regions/spawn
+   *   zones/capture zones' radius_mm) sit at the footprint's along-axis extent, half way up the
+   *   z span. Every kind's interior is `move`. Along-axis tolerance = SECTION_EDGE_TOLERANCE_PX;
+   *   outside it entirely, null (no handle -- the caller falls back to selecting a different
+   *   object). */
   function sectionHandleAt(axis, sx, sy) {
     if (!state.selection) return null;
     var record = currentRecord();
     if (!record) return null;
     var kind = state.selection.kind;
-    if (kind !== "structure" && kind !== "region") return null;
-    if (kind === "region" && record.extent === "layer_gap") return null;
 
     var view = state.sectionViews[axis];
     var aabb = computeAabbForRecord(kind, record, state.model);
@@ -365,15 +376,28 @@
     var topPx = Math.min(topScreen[1], bottomScreen[1]);
     var bottomPx = Math.max(topScreen[1], bottomScreen[1]);
 
-    if (kind === "structure" && record.kind === "arc") {
-      if (sy >= topPx && sy <= bottomPx) return { role: "centerZ" };
-      return null;
+    var hasTopBottom = kind === "structure" ? (record.kind === "box" || record.kind === "wedge") :
+      (kind === "region" && record.extent !== "layer_gap");
+    if (hasTopBottom) {
+      if (Math.abs(sy - topScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "topEdge" };
+      if (Math.abs(sy - bottomScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "bottomEdge" };
     }
 
-    if (Math.abs(sy - topScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "topEdge" };
-    if (Math.abs(sy - bottomScreen[1]) <= SECTION_EDGE_TOLERANCE_PX) return { role: "bottomEdge" };
+    var hasLeftRight = (kind === "structure" && (record.kind === "box" || record.kind === "wedge")) ||
+      ((kind === "region" || kind === "spawnZone" || kind === "zone") && record.shape === "circle");
+    if (hasLeftRight) {
+      var midZ = (aabb.minZ + aabb.maxZ) / 2;
+      var leftScreen = Editor.views.sectionWorldToScreen(view, alongMin, midZ);
+      var rightScreen = Editor.views.sectionWorldToScreen(view, alongMax, midZ);
+      if (Math.abs(sx - leftScreen[0]) <= SECTION_EDGE_TOLERANCE_PX && sy >= topPx && sy <= bottomPx) {
+        return { role: "leftEdge" };
+      }
+      if (Math.abs(sx - rightScreen[0]) <= SECTION_EDGE_TOLERANCE_PX && sy >= topPx && sy <= bottomPx) {
+        return { role: "rightEdge" };
+      }
+    }
 
-    if (kind === "structure" && sy > topPx && sy < bottomPx) return { role: "centerZ" };
+    if (sy >= topPx && sy <= bottomPx) return { role: "move" };
     return null;
   }
 
@@ -386,13 +410,25 @@
     return Editor.model.heightMmAt(layer, model.cellSizeMm, cx, cy);
   }
 
+  /** \brief Pointer-down in a section view: a handle under the pointer starts a drag on the
+   *   current selection; otherwise a sectionHitTest against every selectable object picks a new
+   *   selection (or clears it, on an empty click) and the panel refreshes. */
   function onSectionPointerDown(axis, evt) {
     var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
     var point = canvasPointerPosition(canvas, evt);
     var sx = point[0];
     var sy = point[1];
     var handle = sectionHandleAt(axis, sx, sy);
-    if (!handle) return;
+    if (!handle) {
+      var alongMm = sectionAlongOfPointer(axis, sx);
+      var zMm = sectionZOfPointer(axis, sy);
+      var hit = Editor.geometry.sectionHitTest(selectableObjects(state.model), axis, alongMm, zMm);
+      state.selection = hit ? { kind: hit.kind, index: hit.index } : null;
+      state.selectedVertexIndex = null;
+      render();
+      refreshPanel();
+      return;
+    }
     var kind = state.selection.kind;
     var record = currentRecord();
     state.sectionDragState = {
@@ -400,32 +436,68 @@
       handle: handle,
       beforeModel: state.model,
       startPointerZ: sectionZOfPointer(axis, sy),
+      startPointerAlong: sectionAlongOfPointer(axis, sx),
       beforeAabb: computeAabbForRecord(kind, record, state.model),
       terrainBase: kind === "region" ? terrainBaseForRegion(record, state.model) : 0,
     };
   }
 
-  function applySectionDrag(sy) {
+  function applySectionDrag(sx, sy) {
     var s = state.sectionDragState;
     var pointerZ = sectionZOfPointer(s.axis, sy);
+    var pointerAlong = sectionAlongOfPointer(s.axis, sx);
     var kind = state.selection.kind;
     var index = state.selection.index;
     var arrayName = arrayNameForKind(kind);
     var beforeArray = s.beforeModel[arrayName];
-    var record = Object.assign({}, beforeArray[index]);
+    var beforeRecord = beforeArray[index];
+    var record = Object.assign({}, beforeRecord);
+    var axisIndex = s.axis === "x" ? 0 : 1;
 
-    if (kind === "structure") {
-      if (s.handle.role === "centerZ") {
-        var dz = pointerZ - s.startPointerZ;
-        record.center_mm = [record.center_mm[0], record.center_mm[1], record.center_mm[2] + dz];
-      } else {
+    if (s.handle.role === "topEdge" || s.handle.role === "bottomEdge") {
+      if (kind === "structure") {
         var absoluteCenterZ = (s.beforeAabb.minZ + s.beforeAabb.maxZ) / 2;
         var newHalfZ = s.handle.role === "topEdge" ? pointerZ - absoluteCenterZ : absoluteCenterZ - pointerZ;
         record.half_mm = [record.half_mm[0], record.half_mm[1], Math.max(1, Math.abs(newHalfZ))];
+      } else if (kind === "region") {
+        if (s.handle.role === "topEdge") record.z_max_mm = pointerZ - s.terrainBase;
+        else record.z_min_mm = pointerZ - s.terrainBase;
       }
-    } else if (kind === "region") {
-      if (s.handle.role === "topEdge") record.z_max_mm = pointerZ - s.terrainBase;
-      else if (s.handle.role === "bottomEdge") record.z_min_mm = pointerZ - s.terrainBase;
+    } else if (s.handle.role === "leftEdge" || s.handle.role === "rightEdge") {
+      if (kind === "structure") {
+        var fixedAlong = s.handle.role === "leftEdge" ?
+          (s.axis === "x" ? s.beforeAabb.maxX : s.beforeAabb.maxY) :
+          (s.axis === "x" ? s.beforeAabb.minX : s.beforeAabb.minY);
+        var center = beforeRecord.center_mm.slice();
+        center[axisIndex] = (pointerAlong + fixedAlong) / 2;
+        var half = beforeRecord.half_mm.slice();
+        half[axisIndex] = Math.max(1, Math.abs(fixedAlong - pointerAlong) / 2);
+        record.center_mm = center;
+        record.half_mm = half;
+      } else if (record.shape === "circle") {
+        var centerAlong = beforeRecord.center_mm[axisIndex];
+        record.radius_mm = Math.max(1, Math.abs(pointerAlong - centerAlong));
+      }
+    } else if (s.handle.role === "move") {
+      var alongDelta = pointerAlong - s.startPointerAlong;
+      var zDelta = pointerZ - s.startPointerZ;
+      var dx = s.axis === "x" ? alongDelta : 0;
+      var dy = s.axis === "x" ? 0 : alongDelta;
+      if (kind === "structure") {
+        var c = beforeRecord.center_mm.slice();
+        c[0] += dx;
+        c[1] += dy;
+        c[2] += zDelta;
+        record.center_mm = c;
+      } else if (kind === "objective") {
+        var p = beforeRecord.position_mm.slice();
+        p[0] += dx;
+        p[1] += dy;
+        p[2] += zDelta;
+        record.position_mm = p;
+      } else {
+        record = Editor.geometry.translatePlanShape(beforeRecord, dx, dy);
+      }
     }
 
     var array = beforeArray.slice();
@@ -436,8 +508,8 @@
   function onSectionPointerMove(axis, evt) {
     if (!state.sectionDragState || state.sectionDragState.axis !== axis) return;
     var canvas = axis === "x" ? dom.sectionXCanvas : dom.sectionYCanvas;
-    var sy = canvasPointerPosition(canvas, evt)[1];
-    applySectionDrag(sy);
+    var point = canvasPointerPosition(canvas, evt);
+    applySectionDrag(point[0], point[1]);
     render();
   }
 
@@ -445,6 +517,7 @@
     if (!state.sectionDragState) return;
     if (state.model !== state.sectionDragState.beforeModel) pushUndo(state.sectionDragState.beforeModel);
     state.sectionDragState = null;
+    refreshPanel();
   }
 
   // --- brushes -----------------------------------------------------------------
@@ -487,6 +560,7 @@
     state.rectDraft = null;
     highlightTool();
     render();
+    refreshPanel();
   }
 
   function placeStructure(kind, world) {
@@ -520,6 +594,19 @@
     setTool("select");
   }
 
+  /** \brief Places a new capture zone (world/spawn_zone.hpp's MapZone) from a polygon footprint,
+   *   named "zone N" (N = 1-based, the next free index) and owned by no one (team 0). */
+  function placeCaptureZone(pointsMm) {
+    var base = {
+      shape: "polygon", points_mm: pointsMm, kind: "capture", owner: 0,
+      name: "zone " + (state.model.zones.length + 1),
+    };
+    var record = Editor.model.captureZoneRecordFromManifest(base);
+    commitChange(function (model) { return Object.assign({}, model, { zones: model.zones.concat([record]) }); });
+    state.selection = { kind: "zone", index: state.model.zones.length - 1 };
+    setTool("select");
+  }
+
   function placeObjective(world) {
     var z = terrainZAt(world[0], world[1]);
     var record = Editor.model.objectiveRecordFromManifest({ kind: "flag_stand", team: 0, position_mm: [world[0], world[1], z] });
@@ -537,13 +624,16 @@
   function polygonStep(kind, world) {
     if (!state.polygonDraft || state.polygonDraft.kind !== kind) state.polygonDraft = { kind: kind, points: [] };
     state.polygonDraft.points.push(world);
+    setStatus("polygon: " + state.polygonDraft.points.length + " points -- Enter closes, Esc cancels");
     render();
   }
 
+  /** \brief Closes the in-progress polygon draft (regionPolygon or zonePolygon tool) into a
+   *   record; below 3 points, sets the status line and keeps the draft so Ctrl+Z/Esc still apply
+   *   to it rather than silently discarding the player's clicks. */
   function finishPolygon() {
     if (!state.polygonDraft || state.polygonDraft.points.length < 3) {
-      state.polygonDraft = null;
-      render();
+      setStatus("polygon needs 3 points");
       return;
     }
     var footprint = { shape: "polygon", points_mm: state.polygonDraft.points };
@@ -554,6 +644,7 @@
 
   function cancelPolygon() {
     state.polygonDraft = null;
+    setStatus("");
     render();
   }
 
@@ -606,7 +697,9 @@
   function deleteSelectionOrVertex() {
     if (!state.selection) return;
     var record = currentRecord();
-    if (record && (state.selection.kind === "region" || state.selection.kind === "spawnZone") &&
+    if (record &&
+        (state.selection.kind === "region" || state.selection.kind === "spawnZone" ||
+         state.selection.kind === "zone") &&
         record.shape === "polygon" && state.selectedVertexIndex !== null &&
         record.points_mm.length > 3) {
       var vertexIndex = state.selectedVertexIndex;
@@ -669,6 +762,9 @@
         break;
       case "zonePolygon":
         polygonStep("spawnZone", world);
+        break;
+      case "captureZone":
+        state.rectDraft = { start: world, current: world, kind: "captureZone" };
         break;
       case "objective":
         placeObjective(world);
@@ -736,6 +832,9 @@
       commitChange(function (model) {
         return Object.assign({}, model, { playBounds: { xMm: [minX, maxX], yMm: [minY, maxY] } });
       });
+    } else if (state.rectDraft.kind === "captureZone") {
+      var zonePoints = [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]];
+      placeCaptureZone(zonePoints);
     } else {
       var points = [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]];
       placeZone({ shape: "polygon", points_mm: points }, 0);
@@ -789,6 +888,7 @@
   function addNumberField(labelText, value, onCommit) {
     var input = document.createElement("input");
     input.type = "number";
+    input.step = "any";
     input.value = value;
     input.addEventListener("change", function () { onCommit(parseFloat(input.value)); });
     addField(labelText, input);
@@ -813,14 +913,6 @@
     input.checked = !!value;
     input.addEventListener("change", function () { onCommit(input.checked); });
     addField(labelText, input);
-  }
-
-  function readOnlyText(value) {
-    var input = document.createElement("input");
-    input.type = "text";
-    input.value = value;
-    input.disabled = true;
-    return input;
   }
 
   function addButton(labelText, onClick) {
@@ -1000,9 +1092,46 @@
     renderShapeFields(record);
   }
 
+  /** \brief The "<i>: <name>" select label for zone `i`, or the sentinel for unlinked. */
+  function zoneLinkLabel(index, model) {
+    if (index === null || index === undefined) return "(play field)";
+    var zone = model.zones[index];
+    return index + ": " + (zone ? zone.name : "?");
+  }
+
   function renderZonePanel(record) {
-    addNumberField("team", record.team, function (v) { updateSelectedRecord(function (r) { r.team = Math.round(v); return r; }); });
+    var options = ["(play field)"].concat(state.model.zones.map(function (z, i) { return zoneLinkLabel(i, state.model); }));
+    addSelectField("zone", options, zoneLinkLabel(record.zone, state.model), function (v) {
+      updateSelectedRecord(function (r) {
+        r.zone = v === "(play field)" ? null : parseInt(v, 10);
+        return r;
+      });
+    });
+    var teamLabel = record.zone === null || record.zone === undefined ? "team" : "team (0 = zone owner)";
+    addNumberField(teamLabel, record.team, function (v) { updateSelectedRecord(function (r) { r.team = Math.round(v); return r; }); });
     addCheckboxField("mirror", record.mirror, function (v) { updateSelectedRecord(function (r) { r.mirror = v; return r; }); });
+    renderShapeFields(record);
+  }
+
+  /** \brief The property panel for a capture zone (world/spawn_zone.hpp's MapZone): name, owner,
+   *   a polygon<->circle shape toggle (Editor.geometry.circleFromPolygon/polygonFromCircle), then
+   *   the shape's own fields. */
+  function renderCaptureZonePanel(record) {
+    var nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.value = record.name;
+    nameInput.addEventListener("change", function () {
+      updateSelectedRecord(function (r) { r.name = nameInput.value; return r; });
+    });
+    addField("name", nameInput);
+    addNumberField("owner", record.owner, function (v) { updateSelectedRecord(function (r) { r.owner = Math.round(v); return r; }); });
+    addSelectField("shape", ["polygon", "circle"], record.shape === "circle" ? "circle" : "polygon", function (v) {
+      updateSelectedRecord(function (r) {
+        if (v === "circle" && r.shape !== "circle") return Editor.geometry.circleFromPolygon(r);
+        if (v === "polygon" && r.shape !== "polygon") return Editor.geometry.polygonFromCircle(r);
+        return r;
+      });
+    });
     renderShapeFields(record);
   }
 
@@ -1082,10 +1211,44 @@
       commitChange(function (model) { return Object.assign({}, model, { cellSizeMm: Math.round(v) }); });
     });
 
-    addField("mirror", readOnlyText(state.model.mirror));
-    addField("flip_x", readOnlyText(String(state.model.flipX)));
-    addField("rotate_quarter_turns", readOnlyText(String(state.model.rotateQuarterTurns)));
-    addField("skybox", readOnlyText(state.model.skybox ? JSON.stringify(state.model.skybox) : "none"));
+    addSelectField(
+      "mirror", ["none", "n", "e", "s", "w", "ne", "nw", "se", "sw"], state.model.mirror,
+      function (v) { commitChange(function (model) { return Object.assign({}, model, { mirror: v }); }); });
+    addCheckboxField("flip_x", state.model.flipX, function (v) {
+      commitChange(function (model) { return Object.assign({}, model, { flipX: v }); });
+    });
+    addSelectField(
+      "rotate_quarter_turns", ["0", "1", "2", "3"], String(state.model.rotateQuarterTurns),
+      function (v) {
+        commitChange(function (model) {
+          return Object.assign({}, model, { rotateQuarterTurns: parseInt(v, 10) });
+        });
+      });
+
+    var equirectInput = document.createElement("input");
+    equirectInput.type = "text";
+    equirectInput.value = state.model.skybox ? state.model.skybox.equirect : "";
+    equirectInput.addEventListener("change", function () {
+      commitChange(function (model) {
+        if (!equirectInput.value) return Object.assign({}, model, { skybox: null });
+        var skybox = Object.assign(
+          { equirect: "", face_size: 512, yaw_deg: 0 }, model.skybox, { equirect: equirectInput.value });
+        return Object.assign({}, model, { skybox: skybox });
+      });
+    });
+    addField("skybox equirect", equirectInput);
+    if (state.model.skybox) {
+      addNumberField("skybox face_size", state.model.skybox.face_size || 512, function (v) {
+        commitChange(function (model) {
+          return Object.assign({}, model, { skybox: Object.assign({}, model.skybox, { face_size: Math.round(v) }) });
+        });
+      });
+      addNumberField("skybox yaw_deg", state.model.skybox.yaw_deg || 0, function (v) {
+        commitChange(function (model) {
+          return Object.assign({}, model, { skybox: Object.assign({}, model.skybox, { yaw_deg: v }) });
+        });
+      });
+    }
 
     addColorField("bounds color", state.model.boundsColor, Editor.model.DEFAULT_BOUNDS_COLOR, function (v) {
       commitChange(function (model) { return Object.assign({}, model, { boundsColor: v }); });
@@ -1157,7 +1320,16 @@
     if (state.selection.kind === "structure") renderStructurePanel(record);
     else if (state.selection.kind === "region") renderRegionPanel(record);
     else if (state.selection.kind === "spawnZone") renderZonePanel(record);
+    else if (state.selection.kind === "zone") renderCaptureZonePanel(record);
     else if (state.selection.kind === "objective") renderObjectivePanel(record);
+  }
+
+  /** \brief Rebuilds the property panel from current state. The one place that does -- render()
+   *   (called from every pointer-move) never calls this, so a field being typed into keeps focus
+   *   while the mouse moves over the plan; every place a mutation, selection change or tool
+   *   switch happens calls this explicitly instead. */
+  function refreshPanel() {
+    renderPropertyPanel();
   }
 
   // --- toolbar / file I/O ------------------------------------------------------------
@@ -1186,6 +1358,7 @@
       setStatus((model.name || model.manifestFileName) + ": " + model.layers.length + " layers, " +
         layer0.width + "x" + layer0.height);
       render();
+      refreshPanel();
     }).catch(function (err) {
       setStatus("open failed: " + err.message);
     });
@@ -1229,7 +1402,7 @@
         heightmapName: "layer0.png", kindMaskName: null, width: width, height: height, samples: samples,
         kindMask: null, zZeroMm: 0, zStepMm: 1, fillColor: null, gridColor: null, heightLineColor: null,
       }],
-      structures: [], regions: [], spawnZones: [], objectives: [],
+      structures: [], regions: [], zones: [], spawnZones: [], objectives: [],
       skybox: null, playBounds: null, boundsColor: null, boundsGridSpacingMm: null,
       structureFillColor: null, structureGridColor: null, structureOutlineColor: null,
       extra: {}, otherFiles: {},
@@ -1241,6 +1414,7 @@
     fitView();
     setStatus("new map: " + width + "x" + height);
     render();
+    refreshPanel();
   }
 
   function runCheck() {
@@ -1305,6 +1479,9 @@
         pointerWorldMm: state.pointerWorldMm,
         brushRadiusCells: state.brush.radiusCells,
         brushActive: state.tool === "raise" || state.tool === "lower" || state.tool === "smooth",
+        polygonDraft: state.polygonDraft,
+        rectDraft: state.rectDraft,
+        wallDraft: state.wallDraft,
       });
       state.sectionViews.x.width = dom.sectionXCanvas.width;
       state.sectionViews.x.height = dom.sectionXCanvas.height;
@@ -1317,11 +1494,88 @@
       dom.sectionXCanvas.style.display = sectionsVisible;
       dom.sectionYCanvas.style.display = sectionsVisible;
       if (state.model.editor.observerMm) {
-        Editor.views.drawSection(dom.sectionXCanvas.getContext("2d"), state.sectionViews.x, state.model, "x");
-        Editor.views.drawSection(dom.sectionYCanvas.getContext("2d"), state.sectionViews.y, state.model, "y");
+        Editor.views.drawSection(
+          dom.sectionXCanvas.getContext("2d"), state.sectionViews.x, state.model, "x", state.selection);
+        Editor.views.drawSection(
+          dom.sectionYCanvas.getContext("2d"), state.sectionViews.y, state.model, "y", state.selection);
       }
     }
-    renderPropertyPanel();
+  }
+
+  /** \brief The keyboard-nudge step: one grid cell, or a tenth of one while Alt is held. */
+  function nudgeStepMm(altHeld) {
+    return altHeld ? state.model.cellSizeMm / 10 : state.model.cellSizeMm;
+  }
+
+  /** \brief Moves the current selection by (dx, dy, dz) mm (Editor.geometry.moveRecordBy) as one
+   *   undo step, then refreshes the panel. No-op without a selection. */
+  function nudgeMove(dx, dy, dz) {
+    if (!state.selection) return;
+    var kind = state.selection.kind;
+    var arrayName = arrayNameForKind(kind);
+    commitChange(function (model) {
+      var array = model[arrayName].slice();
+      array[state.selection.index] = Editor.geometry.moveRecordBy(array[state.selection.index], kind, dx, dy, dz);
+      return Object.assign({}, model, mkObj(arrayName, array));
+    });
+  }
+
+  /** \brief Resizes the current selection along `axis` by `deltaMm` (Editor.geometry.resizeRecordBy)
+   *   as one undo step; a shape with no size on that axis sets the status line instead of
+   *   committing. No-op without a selection. */
+  function nudgeResize(axis, deltaMm) {
+    if (!state.selection) return;
+    var kind = state.selection.kind;
+    var arrayName = arrayNameForKind(kind);
+    var record = state.model[arrayName][state.selection.index];
+    var resized = Editor.geometry.resizeRecordBy(record, axis, deltaMm);
+    if (resized === null) {
+      setStatus("cannot resize this shape with keys");
+      return;
+    }
+    commitChange(function (model) {
+      var array = model[arrayName].slice();
+      array[state.selection.index] = resized;
+      return Object.assign({}, model, mkObj(arrayName, array));
+    });
+  }
+
+  /** \brief Arrow-key nudges (Design B5) on the current selection: plain arrows move one cell in
+   *   x/y (north-up: Up = +y); Shift+arrow grows/shrinks the size in that dimension; Ctrl+Up/Down
+   *   move in z; Ctrl+Shift+Up/Down grow/shrink the z size; Alt makes the step a tenth of a cell.
+   *   Each key press is one undo step. Returns false when the key was not an arrow (the caller
+   *   falls back to tool shortcuts). */
+  function handleNudgeKey(evt) {
+    if (evt.key !== "ArrowUp" && evt.key !== "ArrowDown" && evt.key !== "ArrowLeft" &&
+        evt.key !== "ArrowRight") {
+      return false;
+    }
+    if (!state.selection) return false;
+    evt.preventDefault();
+    var stepMm = nudgeStepMm(evt.altKey);
+
+    if (evt.ctrlKey && evt.shiftKey) {
+      if (evt.key === "ArrowUp") nudgeResize("z", stepMm);
+      else if (evt.key === "ArrowDown") nudgeResize("z", -stepMm);
+      return true;
+    }
+    if (evt.ctrlKey) {
+      if (evt.key === "ArrowUp") nudgeMove(0, 0, stepMm);
+      else if (evt.key === "ArrowDown") nudgeMove(0, 0, -stepMm);
+      return true;
+    }
+    if (evt.shiftKey) {
+      if (evt.key === "ArrowRight") nudgeResize("x", stepMm);
+      else if (evt.key === "ArrowLeft") nudgeResize("x", -stepMm);
+      else if (evt.key === "ArrowUp") nudgeResize("y", stepMm);
+      else if (evt.key === "ArrowDown") nudgeResize("y", -stepMm);
+      return true;
+    }
+    if (evt.key === "ArrowLeft") nudgeMove(-stepMm, 0, 0);
+    else if (evt.key === "ArrowRight") nudgeMove(stepMm, 0, 0);
+    else if (evt.key === "ArrowUp") nudgeMove(0, stepMm, 0);
+    else if (evt.key === "ArrowDown") nudgeMove(0, -stepMm, 0);
+    return true;
   }
 
   function onKeyDown(evt) {
@@ -1333,6 +1587,17 @@
     }
     if (evt.ctrlKey && evt.key.toLowerCase() === "z") {
       evt.preventDefault();
+      if (state.polygonDraft) {
+        state.polygonDraft.points.pop();
+        if (!state.polygonDraft.points.length) {
+          state.polygonDraft = null;
+          setStatus("");
+        } else {
+          setStatus("polygon: " + state.polygonDraft.points.length + " points -- Enter closes, Esc cancels");
+        }
+        render();
+        return;
+      }
       undo();
       return;
     }
@@ -1353,6 +1618,7 @@
       cancelPolygon();
       return;
     }
+    if (handleNudgeKey(evt)) return;
     var tool = KEY_TOOL[evt.key.toLowerCase()];
     if (tool) setTool(tool);
   }

@@ -483,13 +483,68 @@ static single-page map editor: classic `<script>` files (`png.js`, `zip.js`,
 directly from `file://` -- no server, no npm, no third-party code, no
 network access. It edits a `.unbmap` bundle's heightmap layers (raise/
 lower/smooth brushes, resize/rescale), structures (box/wedge/arc), regions
-(circle/wall/polygon), spawn zones, objectives, `play_bounds` and every
-per-layer/bounds colour, in a plan view plus two section views once an
+(circle/wall/polygon), spawn zones, zones, objectives, `play_bounds`,
+`mirror`/`flip_x`/`rotate_quarter_turns`, the skybox and every per-layer/
+bounds/structure colour, in a plan view plus two section views once an
 observer is placed, and saves back to a `.unbmap` the same `map_pack.py`
-round-trips. Laid out as a 2x2 grid: the plan view top-left (the largest
-cell), the x-section top-right, the y-section bottom-left (below the plan
-view), and the toolbar/tool palette/property panel/status in the
-bottom-right cell.
+round-trips. Laid out as a full-width toolbar (Open/Save/New/Undo/Redo/
+Check plus the status line) above a 2x2 grid: the plan view top-left (the
+largest cell), the x-section top-right, the y-section bottom-left (below the
+plan view), and the tool palette/property panel in the bottom-right cell.
+Every property-panel field (number, select, checkbox, text) commits on
+Enter/blur and keeps keyboard focus while the mouse moves over the plan --
+the panel only rebuilds on an explicit change (a commit, an undo/redo, a
+selection change, a tool switch), never on every pointer-move frame.
+
+**Zones and linked spawn zones.** `zones` (the `Zone [7]` tool, rectangle
+drag) are named, team-owned capturable areas (`kind: "capture"`, `owner` in
+[0, 4], a name unique among the map's zones) a mode can later hand between
+teams; nothing in the running game reads live ownership yet (map data plus a
+pure resolver, `world/spawn_zone.hpp`'s `effectiveSpawnZoneTeam`). A spawn
+zone's property panel gains a `zone` select ("(play field)" or `"<i>: <name>"`
+per declared zone); once linked, its `team` field means "0 = follow the
+zone's owner, else serve that team while the zone is open" (relabelled
+"team (0 = zone owner)"), the zone panel's `shape` select toggles a capture
+zone between polygon and circle (AABB centre/half-extent one way, the
+circumscribed square the other), and a linked spawn zone draws filled in its
+effective owner's colour with a thin dotted line to its zone's anchor.
+
+**Section-view editing.** Clicking inside either section view selects the
+object under the pointer (the smallest-area match, so a zone doesn't shadow
+a structure standing inside it) and deselects on an empty click; dragging a
+selected object's interior moves it along that section's axis (structures
+and objectives also move in z; a region's z stays put -- drag its top/bottom
+edge instead). A box/wedge's along-axis edges and a circle's radius (region,
+spawn zone or zone) are draggable handles that keep the opposite edge
+fixed, shifting the centre by half the drag; a structure's top/bottom (z)
+edges and a `layer_offset`/`z_span` region's top/bottom edges keep their
+existing behaviour.
+
+**Keyboard nudges** (a selection exists, no input field has focus): arrow
+keys move the selection one grid cell in x/y (Up = +y, north-up); Shift+arrow
+grows/shrinks the size in that dimension; Ctrl+Up/Down move it in z
+(structures/objectives; a region moves both `z_min_mm`/`z_max_mm` together;
+other kinds no-op); Ctrl+Shift+Up/Down grow/shrink the z size (box/wedge
+`half_mm[2]`, a region's `z_max_mm`; other kinds no-op); Alt makes the step a
+tenth of a cell. Each key press is one undo step; a shape with no size on an
+axis (a wall, or a non-rectangular polygon) reports "cannot resize this
+shape with keys" on the status line instead.
+
+**Drafts while drawing**: a polygon tool (region/spawn-zone) shows the
+placed points as a solid polyline, a dashed rubber band to the pointer, and
+(once >= 3 points) a dashed closing segment back to the first point -- Enter
+closes it (below 3 points, the status line says so and the draft stays so
+Ctrl+Z/Esc still apply), Esc cancels, Ctrl+Z removes the last placed point
+before falling back to undo. A rectangle tool (spawn zone/zone/bounds) shows
+a dashed rectangle from the first click to the pointer; the wall tool shows
+a dashed segment from its first click to the pointer.
+
+**Structure colours**: `structure_fill_color`/`structure_grid_color`/
+`structure_outline_color` (top-level map defaults) and each structure's own
+`fill_color`/`grid_color`/`outline_color` (overrides, absent = inherit the
+map default) are the six colour keys `map_compile_lib.cpp` reads; the map
+panel edits the three map-level ones and each structure's panel the three
+per-structure ones (all `[r, g, b, a]` in [0, 1] via a colour + alpha pair).
 
 **Bundle layout**: a `.unbmap` is a zip of one map source directory's files
 at the archive root, plus an optional `editor.json`
@@ -507,10 +562,8 @@ clipping code (`docs/ISSUES.md` "Polygon region clipping ... unexercised") --
 draw them, but expect the in-game result to need a look before shipping a
 map that relies on one.
 
-Kind-mask (hole) painting, skybox editing and `mirror`/`flip_x`/
-`rotate_quarter_turns` editing are out of scope for this tool: the editor
-shows those fields read-only and preserves their bytes/values verbatim on
-save.
+Kind-mask (hole) painting is out of scope for this tool: the editor
+preserves an existing mask's bytes verbatim on save but cannot paint one.
 
 ## Status (2026-09-04, second coder run -- PLAN-classic-maps.md remaining path)
 

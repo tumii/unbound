@@ -217,6 +217,153 @@
     return null;
   }
 
+  /** \brief A copy of a plan-shape-footprint record (region/spawn zone/capture zone) translated by
+   *   (dx, dy) mm: a circle's centre, a wall's two endpoints, or every polygon vertex. Pure. */
+  function translatePlanShape(shape, dx, dy) {
+    var copy = Object.assign({}, shape);
+    if (shape.shape === "circle") {
+      copy.center_mm = [shape.center_mm[0] + dx, shape.center_mm[1] + dy];
+    } else if (shape.shape === "wall") {
+      copy.from_mm = [shape.from_mm[0] + dx, shape.from_mm[1] + dy];
+      copy.to_mm = [shape.to_mm[0] + dx, shape.to_mm[1] + dy];
+    } else if (shape.shape === "polygon") {
+      copy.points_mm = shape.points_mm.map(function (p) { return [p[0] + dx, p[1] + dy]; });
+    }
+    return copy;
+  }
+
+  /** \brief The section-plane rectangle of an AABB: along = x for axis "x", y for "y". Pure. */
+  function sectionRectOf(aabb, axis) {
+    return {
+      alongMin: axis === "x" ? aabb.minX : aabb.minY,
+      alongMax: axis === "x" ? aabb.maxX : aabb.maxY,
+      zMin: aabb.minZ,
+      zMax: aabb.maxZ,
+    };
+  }
+
+  /** \brief The object under (alongMm, zMm) in a section: the smallest-area rect that contains the
+   *   point, or null. `objects` are {kind, index, aabb}. Pure. */
+  function sectionHitTest(objects, axis, alongMm, zMm) {
+    var best = null;
+    var bestArea = Infinity;
+    objects.forEach(function (o) {
+      var rect = sectionRectOf(o.aabb, axis);
+      if (alongMm < rect.alongMin || alongMm > rect.alongMax || zMm < rect.zMin || zMm > rect.zMax) {
+        return;
+      }
+      var area = (rect.alongMax - rect.alongMin) * (rect.zMax - rect.zMin);
+      if (area < bestArea) {
+        bestArea = area;
+        best = { kind: o.kind, index: o.index };
+      }
+    });
+    return best;
+  }
+
+  /** \brief A copy of `record` grown by `deltaMm` along "x" | "y" | "z" per Design B5 (negative
+   *   shrinks; sizes floor at 1 mm). Returns null for a shape that has no size on that axis. Pure.
+   *  \detail Dispatches on the record's own shape: `record.kind` in {"box","wedge","arc"} for a
+   *   structure, `record.extent !== undefined` for a region, else a plan-shape footprint
+   *   (`record.shape`). On "z": box/wedge grow half_mm[2] by deltaMm/2; a region's z_max_mm grows
+   *   by deltaMm; every other kind is a no-op. On "x"/"y": box/wedge grow half_mm[axis] by
+   *   deltaMm/2; an arc grows radius_mm by deltaMm/2 on "x" or length_mm by deltaMm on "y"; a
+   *   circle footprint grows radius_mm by deltaMm/2 on either axis; an axis-aligned rectangle
+   *   polygon grows its width ("x") or height ("y") by deltaMm about its centre; a wall or any
+   *   other polygon is a no-op. */
+  function resizeRecordBy(record, axis, deltaMm) {
+    function floor1(v) { return Math.max(1, v); }
+
+    if (axis === "z") {
+      if (record.kind === "box" || record.kind === "wedge") {
+        var half = record.half_mm.slice();
+        half[2] = floor1(half[2] + deltaMm / 2);
+        return Object.assign({}, record, { half_mm: half });
+      }
+      if (record.extent !== undefined) {
+        return Object.assign({}, record, { z_max_mm: record.z_max_mm + deltaMm });
+      }
+      return null;
+    }
+
+    if (record.kind === "box" || record.kind === "wedge") {
+      var idx = axis === "x" ? 0 : 1;
+      var h = record.half_mm.slice();
+      h[idx] = floor1(h[idx] + deltaMm / 2);
+      return Object.assign({}, record, { half_mm: h });
+    }
+    if (record.kind === "arc") {
+      if (axis === "x") return Object.assign({}, record, { radius_mm: floor1(record.radius_mm + deltaMm / 2) });
+      return Object.assign({}, record, { length_mm: floor1(record.length_mm + deltaMm) });
+    }
+    if (record.shape === "circle") {
+      return Object.assign({}, record, { radius_mm: floor1(record.radius_mm + deltaMm / 2) });
+    }
+    if (record.shape === "polygon" && isAxisAlignedRectangle(record.points_mm)) {
+      var xs = record.points_mm.map(function (p) { return p[0]; });
+      var ys = record.points_mm.map(function (p) { return p[1]; });
+      var cx = (Math.max.apply(null, xs) + Math.min.apply(null, xs)) / 2;
+      var cy = (Math.max.apply(null, ys) + Math.min.apply(null, ys)) / 2;
+      var width = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+      var heightMm = Math.max.apply(null, ys) - Math.min.apply(null, ys);
+      if (axis === "x") width = floor1(width + deltaMm); else heightMm = floor1(heightMm + deltaMm);
+      var hw = width / 2;
+      var hh = heightMm / 2;
+      var pts = [[cx - hw, cy - hh], [cx + hw, cy - hh], [cx + hw, cy + hh], [cx - hw, cy + hh]];
+      return Object.assign({}, record, { points_mm: pts });
+    }
+    return null;
+  }
+
+  /** \brief A copy of `record` moved by (dx, dy, dz) mm; dz applies to structures and objectives'
+   *   z and to regions' z_min/z_max together, and is ignored by every other kind. Pure. */
+  function moveRecordBy(record, kind, dx, dy, dz) {
+    if (kind === "structure") {
+      var center = record.center_mm.slice();
+      center[0] += dx;
+      center[1] += dy;
+      center[2] += dz;
+      return Object.assign({}, record, { center_mm: center });
+    }
+    if (kind === "objective") {
+      var pos = record.position_mm.slice();
+      pos[0] += dx;
+      pos[1] += dy;
+      pos[2] += dz;
+      return Object.assign({}, record, { position_mm: pos });
+    }
+    var moved = translatePlanShape(record, dx, dy);
+    if (kind === "region" && dz) {
+      moved.z_min_mm = record.z_min_mm + dz;
+      moved.z_max_mm = record.z_max_mm + dz;
+    }
+    return moved;
+  }
+
+  /** \brief Circle from a polygon's AABB (centre, radius = half the smaller extent). Pure. */
+  function circleFromPolygon(record) {
+    var aabb = planShapeAabb(record);
+    var out = Object.assign({}, record);
+    delete out.points_mm;
+    out.shape = "circle";
+    out.center_mm = [(aabb.minX + aabb.maxX) / 2, (aabb.minY + aabb.maxY) / 2];
+    out.radius_mm = Math.min(aabb.maxX - aabb.minX, aabb.maxY - aabb.minY) / 2;
+    return out;
+  }
+
+  /** \brief The circumscribed square of a circle (side = 2 * radius_mm). Pure. */
+  function polygonFromCircle(record) {
+    var cx = record.center_mm[0];
+    var cy = record.center_mm[1];
+    var r = record.radius_mm;
+    var out = Object.assign({}, record);
+    delete out.center_mm;
+    delete out.radius_mm;
+    out.shape = "polygon";
+    out.points_mm = [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]];
+    return out;
+  }
+
   window.Editor = window.Editor || {};
   window.Editor.geometry = {
     structureAabb: structureAabb,
@@ -229,5 +376,12 @@
     profile: profile,
     clipState: clipState,
     hitTest: hitTest,
+    translatePlanShape: translatePlanShape,
+    sectionRectOf: sectionRectOf,
+    sectionHitTest: sectionHitTest,
+    resizeRecordBy: resizeRecordBy,
+    moveRecordBy: moveRecordBy,
+    circleFromPolygon: circleFromPolygon,
+    polygonFromCircle: polygonFromCircle,
   };
 })();
