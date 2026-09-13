@@ -69,6 +69,7 @@ cc_library(
         "explosion.cpp",
         "flag_step.cpp",
         "grapple.cpp",
+        "grapple_step.cpp",
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
@@ -80,6 +81,7 @@ cc_library(
         "deployable_step.hpp",
         "flag_step.hpp",
         "grapple.hpp",
+        "grapple_step.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
