@@ -9,6 +9,7 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":slice_wars",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/sync:serialization",
