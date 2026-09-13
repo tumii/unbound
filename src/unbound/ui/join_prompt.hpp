@@ -156,4 +156,14 @@ inline constexpr char const* k_spawn_bounds_refusal_text =
     return JoinPrompt{};
 }
 
+/// \brief Where the map/spawn screen draws a prompt.
+enum class JoinPromptPlacement : std::uint8_t { k_centre, k_column };
+
+/// \brief `k_centre` for the team and loadout steps (`prompt.show && (step == 1 || step == 2)`),
+///   `k_column` for everything else (the spawn step, every refusal, SPECTATING, a hidden prompt).
+[[nodiscard]] constexpr JoinPromptPlacement joinPromptPlacement(JoinPrompt const& prompt) {
+    if (prompt.show && (prompt.step == 1 || prompt.step == 2)) return JoinPromptPlacement::k_centre;
+    return JoinPromptPlacement::k_column;
+}
+
 }  // namespace unbound::ui

@@ -171,5 +171,31 @@ TEST(JoinPromptTest, AcceptedPickLeavesTheFunnelPromptAlone) {
     }
 }
 
+// --- joinPromptPlacement ---------------------------------------------------
+
+TEST(JoinPromptPlacementTest, TeamAndLoadoutStepsDrawCentred) {
+    EXPECT_EQ(joinPromptPlacement(joinPromptFor(JoinStage::k_pick_team, true)),
+              JoinPromptPlacement::k_centre);
+    EXPECT_EQ(joinPromptPlacement(joinPromptFor(JoinStage::k_pick_loadout, true)),
+              JoinPromptPlacement::k_centre);
+}
+
+TEST(JoinPromptPlacementTest, SpawnStepEachRefusalWatchingAndHiddenDrawInTheColumn) {
+    EXPECT_EQ(joinPromptPlacement(joinPromptFor(JoinStage::k_pick_spawn, true)),
+              JoinPromptPlacement::k_column);
+    EXPECT_EQ(joinPromptPlacement(joinPromptFor(JoinStage::k_watching, true)),
+              JoinPromptPlacement::k_column);
+    EXPECT_EQ(joinPromptPlacement(spawnPickPromptFor(JoinStage::k_pick_spawn, true,
+                                                     SpawnPickRefusal::k_outside_zone)),
+              JoinPromptPlacement::k_column);
+    EXPECT_EQ(joinPromptPlacement(spawnPickPromptFor(JoinStage::k_pick_spawn, true,
+                                                     SpawnPickRefusal::k_reserved_nearby)),
+              JoinPromptPlacement::k_column);
+    EXPECT_EQ(joinPromptPlacement(spawnPickPromptFor(JoinStage::k_pick_spawn, true,
+                                                     SpawnPickRefusal::k_outside_bounds)),
+              JoinPromptPlacement::k_column);
+    EXPECT_EQ(joinPromptPlacement(JoinPrompt{}), JoinPromptPlacement::k_column);
+}
+
 }  // namespace
 }  // namespace unbound::ui
