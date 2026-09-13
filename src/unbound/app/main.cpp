@@ -1167,8 +1167,9 @@ int main(int argc, char** argv) {
                 reservations.push_back(unbound::SpawnPoint{m.origin.x, m.origin.y, m.team_id});
             }
         }
-        spawn_pick_refused = unbound::spawnPickRefusal(
-            map, picking_team(), point.x, point.y, reservations, session_reservation_distance_mm());
+        spawn_pick_refused =
+            unbound::spawnPickRefusal(map, picking_team(), {}, point.x, point.y, reservations,
+                                      session_reservation_distance_mm());
         return spawn_pick_refused == unbound::SpawnPickRefusal::k_none;
     };
 

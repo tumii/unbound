@@ -44,7 +44,8 @@ std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map, double arc_le
                                                int radial_rings, double lift_mm) {
     int const rings = std::max(1, radial_rings);
     std::vector<SpawnZoneFill> fills;
-    for (SpawnZone const& zone : map.spawn_zones) {
+    for (std::size_t zi = 0; zi < map.spawn_zones.size(); ++zi) {
+        SpawnZone const& zone = map.spawn_zones[zi];
         Region const carrier = footprintCarrier(zone.footprint);
         std::vector<BoundaryLoopVertex> const loop =
             regionBoundaryLoop(map, carrier, arc_length_mm);
@@ -52,7 +53,7 @@ std::vector<SpawnZoneFill> buildSpawnZoneFills(GameMap const& map, double arc_le
         std::size_t const n = loop.size() - 1;  // unique vertices (the loop is closed)
 
         SpawnZoneFill fill;
-        fill.team_id = zone.team_id;
+        fill.team_id = effectiveSpawnZoneTeam(map, {}, zi);
 
         auto const px = [&](std::size_t i) { return toMillimetersF64(loop[i].x_mm); };
         auto const py = [&](std::size_t i) { return toMillimetersF64(loop[i].y_mm); };
