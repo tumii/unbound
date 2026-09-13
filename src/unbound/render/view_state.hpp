@@ -6,6 +6,7 @@
 #include <string>
 
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
@@ -185,6 +186,9 @@ struct HudState {
     /// \brief The map's once-per-map height shading (world/overview_terrain.hpp); nullptr draws the
     ///   minimap without terrain. Non-owning.
     OverviewTerrain const* overview_terrain = nullptr;
+    /// \brief The map's once-per-map visible structure footprints (overview/
+    ///   overview_structures.hpp); nullptr draws none. Non-owning, like `overview_terrain`.
+    OverviewStructures const* overview_structures = nullptr;
     /// \brief Whether the world is on screen at all this frame (`sceneShowsWorldState`) -- the
     ///   gate for the `minimap` element type, wider than `gameplay_hud`: a free-flying spectator
     ///   has no body yet watches the world. Filled by each backend's drawFrame like the other two.

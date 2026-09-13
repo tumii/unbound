@@ -328,6 +328,78 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     EXPECT_LT(shifted.pixels_per_mm, baseline.pixels_per_mm);
 }
 
+// --- applyMapView (2D) / birdsEyeScreenToWorld / birdsEyeOverviewView: north-up -----------------
+
+TEST(ApplyMapViewBirdsEyeTest, IdentityStateReturnsTheFitCameraUnchanged) {
+    GameMap const map = makeSquareTestMap();
+    BirdsEyeCamera const fit = makeBirdsEyeCamera(map, 1600, 900);
+    BirdsEyeCamera const applied = applyMapView(fit, render::MapViewState{});
+    EXPECT_DOUBLE_EQ(applied.pixels_per_mm, fit.pixels_per_mm);
+    EXPECT_DOUBLE_EQ(applied.origin_screen_x, fit.origin_screen_x);
+    EXPECT_DOUBLE_EQ(applied.origin_screen_y, fit.origin_screen_y);
+}
+
+TEST(BirdsEyeScreenToWorldTest, WorldOriginMapsToTheCameraOrigin) {
+    GameMap const map = makeSquareTestMap();
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900);
+    Vec3d const world = birdsEyeScreenToWorld(camera, static_cast<float>(camera.origin_screen_x),
+                                              static_cast<float>(camera.origin_screen_y));
+    EXPECT_NEAR(world.x, 0.0, 1e-6);
+    EXPECT_NEAR(world.y, 0.0, 1e-6);
+}
+
+TEST(BirdsEyeScreenToWorldTest, WorldPlusYMapsToASmallerScreenY) {
+    GameMap const map = makeSquareTestMap();
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900);
+    render::OverviewView const view =
+        birdsEyeOverviewView(camera, map.width_m * 1000.0, map.depth_m * 1000.0);
+    render::OverviewScreenPoint const origin = render::overviewToScreen(view, 0.0, 0.0);
+    render::OverviewScreenPoint const north = render::overviewToScreen(view, 0.0, 100000.0);
+    EXPECT_LT(north.y, origin.y);
+}
+
+TEST(BirdsEyeOverviewViewTest, RectEqualsTheMapExtentsScreenBox) {
+    GameMap const map = makeSquareTestMap();
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900);
+    double const map_width_mm = map.width_m * 1000.0;
+    double const map_depth_mm = map.depth_m * 1000.0;
+    render::OverviewView const view = birdsEyeOverviewView(camera, map_width_mm, map_depth_mm);
+    EXPECT_NEAR(view.width, map_width_mm * camera.pixels_per_mm, 1e-6);
+    EXPECT_NEAR(view.height, map_depth_mm * camera.pixels_per_mm, 1e-6);
+    EXPECT_NEAR(view.left + view.width / 2.0, camera.origin_screen_x, 1e-3);
+    EXPECT_NEAR(view.top + view.height / 2.0, camera.origin_screen_y, 1e-3);
+}
+
+class BirdsEyeRoundTripTest : public ::testing::TestWithParam<std::pair<double, double>> {};
+
+TEST_P(BirdsEyeRoundTripTest, ScreenToWorldInvertsOverviewToScreenAtZoomOneAndPanned) {
+    auto const [zoom, unused] = GetParam();
+    (void)unused;
+    GameMap const map = makeSquareTestMap();
+    BirdsEyeCamera const fit = makeBirdsEyeCamera(map, 1600, 900);
+    render::MapViewState view_state;
+    view_state.zoom = zoom;
+    if (zoom > 1.0) {
+        view_state.center_x_mm = 50000.0;
+        view_state.center_y_mm = -30000.0;
+    }
+    BirdsEyeCamera const camera = applyMapView(fit, view_state);
+    render::OverviewView const view =
+        birdsEyeOverviewView(camera, map.width_m * 1000.0, map.depth_m * 1000.0);
+
+    for (double const x : {-390000.0, 0.0, 390000.0}) {
+        for (double const y : {-390000.0, 0.0, 390000.0}) {
+            render::OverviewScreenPoint const p = render::overviewToScreen(view, x, y);
+            Vec3d const back = birdsEyeScreenToWorld(camera, p.x, p.y);
+            EXPECT_NEAR(back.x, x, 1.0) << "zoom=" << zoom << " x=" << x << " y=" << y;
+            EXPECT_NEAR(back.y, y, 1.0) << "zoom=" << zoom << " x=" << x << " y=" << y;
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(ZoomOneAndZoomThreePanned, BirdsEyeRoundTripTest,
+                         ::testing::Values(std::pair{1.0, 0.0}, std::pair{3.0, 0.0}));
+
 // --- weaponAimDirFromWorldPoint ---------------------------------------------
 
 TEST(WeaponAimDirFromWorldPointTest, PointsFromTheCapsuleCenterTowardTheAimPoint) {

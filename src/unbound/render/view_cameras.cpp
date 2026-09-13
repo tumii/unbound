@@ -142,4 +142,13 @@ std::optional<unbound::Vec3d> pickMapWorld(unbound::render3d::Camera3D const& ma
     return unbound::Vec3d{hit.point.x, hit.point.y, hit.point.z};
 }
 
+unbound::render3d::Camera3D applyMapView(unbound::render3d::Camera3D const& fit,
+                                         MapViewState const& view) {
+    unbound::render3d::Camera3D cam = fit;
+    cam.ortho_half_height_mm = fit.ortho_half_height_mm / view.zoom;
+    cam.position.x = fit.position.x / view.zoom + view.center_x_mm;
+    cam.position.y = fit.position.y / view.zoom + view.center_y_mm;
+    return cam;
+}
+
 }  // namespace unbound::render
