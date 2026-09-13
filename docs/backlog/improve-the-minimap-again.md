@@ -1,0 +1,12 @@
+minimap (and in the logical extension spawn picker map) shall be improved as follows:
+- player symbols clearly differentiable (light: circle with triangle in it, medium: circle with vertical line in it, heavy: circle with thick double horizontal line in it)
+- structures (buildings etc.) shall also be drawn on the minimap (if they are visible from above)
+- the objectives (flag and flagstand for now) shall have a distinct symbol (a flag, white rimmed and colored by team for the flag, and for the flagstand the same symbol but only the contour is colored
+- height lines are not drawn on the minimap, that is what color coding is for.
+- grid lines are also not drawn on the minimap
+- minimap in map mode/spawn selection shall be zoomable (default to same as 2d zoom or 3d fov up/down, i.e., mousewheel) and dragable (right mouse button to hold)
+- while we touch the spawn picker:
+  - improve the layout of the team selection: teams below each other in first column, auto as large button over both columns, spectator in second column
+  - the hints to select team and loadout shall be drawn central (above the crosshair location) => it is fine that they block the view on the map, the user cannot click it yet anyway
+  - the select spawn location hint can stay where it is, the spawn here button shall move into that hint
+- bug on the side, if you catch it during the re-write: highlighting the loadout sometimes highlights multiple armors, not only the selected (it seems the same-highlighted always have the same heavy-ness)

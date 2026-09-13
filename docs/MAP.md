@@ -65,7 +65,7 @@ The map and everything derived from it, physics-free. `map_data.hpp`
 `region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp`,
 `play_bounds.hpp` (`PlayBoundsMm`, `BoundsStyle`, `boundsContain`; the optional
 inset play area, `effectivePlayBounds` in `map_data.hpp`),
-`structure_primitive.hpp` (box / wedge / pipe, each with a `StructureStyle`), `structure_style.hpp` (fill/grid/outline RGBA data leaf; `GameMap::structure_style` is the map default), `volume_sample.hpp`
+`structure_primitive.hpp` (box / wedge / pipe, each with a `StructureStyle`), `structure_footprint.hpp` (plan-view footprint + top z of a primitive, for the overviews), `structure_style.hpp` (fill/grid/outline RGBA data leaf; `GameMap::structure_style` is the map default), `volume_sample.hpp`
 (`solidIntervals`, `nearestBoundaries`, `sweepBoundaries`, `regionBoundaryLoop`),
 `structure_contains.hpp` (`structureContainsPoint`, point-in-primitive for
 box/wedge/pipe), `jet_clearance.hpp` (`clearanceAlong`: marching cast to the

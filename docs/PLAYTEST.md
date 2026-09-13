@@ -294,3 +294,20 @@ Settings: `./play`, 3D backend, map `rolling_hills_1600x1600`, third person.
 ### BJ addenda (fix round `a03cacc`, 2026-09-13)
 
 388. **Grid follows the structure.** On `rolling_hills` the decks' grid lines run along the deck edges (no diagonal crosses), pipes show rings and axis lines; on `tutorial` the base walls show a barely visible grid aligned to their edges in both directions. Say whether the default is now too faint to be useful at 5 m.
+
+## BK. Minimap again: glyphs, structures, flags, zoom/pan, spawn-picker layout (PLAN-minimap-again, merged 2026-09-13 `a0c677c`; viewer: map-select pennants and glyphs, 180 px glyph legibility and tutorial structure rims confirmed; zoom/pan, the 2D bird's-eye, the team funnel panel, the column prompt and the browser canvas are unphotographed)
+
+Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`. Steps 389–397 are the plan's own, renumbered.
+
+## Playtest steps
+
+389. `./play --map dangerous_crossing_t2` (3D). Press M. Expect: no grid lines and no contour lines on the terrain, structures still outlined; two stands (contour pennants in team colours) at the building centres. Wrong: grey grid visible, or contours; over-corrected: structure outlines gone too.
+390. Same screen: wheel up 5 notches — the map grows about the screen centre, the Loadout column stays clear of it; right-drag — the map follows the cursor 1:1; drag past the edge — it stops at the map border; wheel down until it stops — the whole map is back, centred. Right-click alone does nothing. Escape returns to play. Press K: the screen opens at the whole-map fit again.
+391. Zoomed 4× and panned: left-click a recognisable spot (a bridge end), drag, release; the spawn marker sits where the cursor was. Wrong: marker offset from the click.
+392. Same with `--2d`. Additionally check north-up: the team-2 spawn zone (authored at +y) shows in the UPPER half, the minimap in play and the bird's-eye agree on where a bot stands, and clicking in the upper zone is accepted.
+393. In play on `dangerous_crossing_t2` with bots (`--bots 4`), minimap: light bots show a triangle, medium a bar, heavy two bars, all inside their team-ringed disc; buildings appear as light-grey quads; both flags as filled pennants with a white rim on the stands. Grab the enemy flag: its filled pennant moves with you while the stand contour stays.
+394. Funnel panel: on a team mode the Auto button is wide over both columns, F1/F2 stacked left, F8 spectate right. Teamless (`--map rolling_hills`): `F1: play` left, spectate right, no Auto.
+395. Prompt placement: "CHOOSE YOUR TEAM" and "CHOOSE YOUR LOADOUT" sit centred just above the screen centre; "CHOOSE YOUR SPAWN POINT" sits in the column under the Loadout panel with the Spawn Here button inside it, disabled until a point is picked; there is no bottom-centre button. Alive + M: the column shows only the Set Spawn button.
+396. Loadout highlight: make loadouts 4 and 5 identical in the loadout screen, pick 4 with the key — only row 4 is tinted; click row 5 — only row 5.
+397. Browser (`./play --configure`, Play tab, watch a running host on `dangerous_crossing_t2`): two contour pennants at the stands, filled pennants when a flag is carried.
+
