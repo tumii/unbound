@@ -297,7 +297,11 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_h
     if (!prompt.show && !confirm.show) return;
 
     ui::JoinPromptPlacement const placement = ui::joinPromptPlacement(prompt);
-    bool const takes_input = confirm.show;
+    // The centre placement (team/loadout steps) never hosts a button, even if the caller passed
+    // confirm.show (the spawn step's own confirm spec never reaches here while a step-1/2 prompt
+    // is centred, but the placement is the authority regardless).
+    bool const show_confirm = confirm.show && placement == ui::JoinPromptPlacement::k_column;
+    bool const takes_input = show_confirm;
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
                              ImGuiWindowFlags_NoSavedSettings;
@@ -351,7 +355,7 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_h
         }
     }
 
-    if (confirm.show) {
+    if (show_confirm) {
         ImGui::BeginDisabled(!confirm.enabled);
         if (ImGui::Button(confirm.label, ImVec2(-FLT_MIN, 0.0f)) && confirm.on_click) {
             confirm.on_click();

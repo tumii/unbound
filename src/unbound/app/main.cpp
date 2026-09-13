@@ -1353,6 +1353,7 @@ int main(int argc, char** argv) {
             }
             if (app_mode == unbound::AppMode::k_connecting && !announced.map_name.empty()) {
                 app_mode = unbound::AppMode::k_birds_eye_select_spawn;
+                map_pan_active = false;
                 reset_map_view();
             }
         }
@@ -2079,6 +2080,7 @@ int main(int argc, char** argv) {
             // bodiless for long: awaiting_respawn is what covers the brief window between
             // publishing the RespawnRequest and the first snapshot showing the (held) body.
             map_edit_mode = false;
+            map_pan_active = false;
             app_mode = unbound::AppMode::k_birds_eye_select_spawn;
             apply_mouse_mode();  // died: the respawn picker needs the cursor back
             reset_map_view();
