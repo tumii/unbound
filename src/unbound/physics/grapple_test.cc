@@ -10,6 +10,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
@@ -172,6 +173,88 @@ TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
 
     EXPECT_NEAR(toMillimeters(anchor.x), 8000.0, 400.0);
     EXPECT_LT(toMillimeters(anchor.x), 20000.0) << "the nearer solid must win over the farther one";
+}
+
+// --- PLAN-grapple-physics: flag targets (grappleCast's \detail, extended for a k_dropped/
+// k_flying flag's pole capsule; a k_home/k_carried flag is never hit). ---
+
+// A dropped flag's pole (an upright capsule from its position to +k_flag_pole_height_mm, radius
+// k_grapple_flag_hit_radius_mm) straight ahead is hit: kind k_flag, target_id its index, anchor
+// EXACTLY the pole midpoint (not the sweep's contact point -- same "centre, not surface" rule as
+// an agent hit).
+TEST(GrappleCastTest, ADroppedFlagStraightAheadIsHitAtItsPoleMidpoint) {
+    FlagState flag;
+    flag.team_id = 1;
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
+    std::vector<FlagState> const flags = {flag};
+    std::vector<StructurePrimitive> const solids;
+    std::vector<PlayerState> const agents;
+
+    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
+                                       agents, /*self=*/0, std::span<FlagState const>{flags});
+
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_flag);
+    EXPECT_EQ(hit.target_id, 0u);
+    EXPECT_NEAR(toMillimeters(hit.anchor.x), 8000.0, 1.0);
+    EXPECT_NEAR(toMillimeters(hit.anchor.y), 0.0, 1.0);
+    EXPECT_NEAR(toMillimeters(hit.anchor.z), k_flag_pole_height_mm.numerical_value_in(mm) / 2.0,
+                1.0);
+}
+
+// Decision 2: a k_home flag "stays nailed to its stand" and a k_carried one is reached only by
+// hooking its carrier -- grappleCast itself never hits either phase, so the same pole geometry
+// that was a hit above is a clean miss (the full range end) in both phases.
+TEST(GrappleCastTest, AHomeOrCarriedFlagIsNeverHit) {
+    for (FlagPhase const phase : {FlagPhase::k_home, FlagPhase::k_carried}) {
+        FlagState flag;
+        flag.phase = phase;
+        flag.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
+        std::vector<FlagState> const flags = {flag};
+        std::vector<StructurePrimitive> const solids;
+        std::vector<PlayerState> const agents;
+
+        GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
+                                           agents, /*self=*/0, std::span<FlagState const>{flags});
+
+        EXPECT_EQ(hit.kind, GrappleTargetKind::k_none) << "phase " << static_cast<int>(phase);
+        double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
+        EXPECT_NEAR(toMillimeters(hit.anchor.x), expected_x_mm, 1.0)
+            << "phase " << static_cast<int>(phase);
+    }
+}
+
+// Ties: solids beat flags -- a box standing between the origin and a farther dropped flag wins.
+TEST(GrappleCastTest, AFlagBehindABoxYieldsTheBoxInstead) {
+    std::vector<StructurePrimitive> const solids = {makeBox(8500.0, 500.0, 1000.0, 1000.0)};
+    FlagState flag;
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = Vec3Point<ExactLength>{15000 * mm, 0 * mm, 0 * mm};
+    std::vector<FlagState> const flags = {flag};
+    std::vector<PlayerState> const agents;
+
+    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
+                                       agents, /*self=*/0, std::span<FlagState const>{flags});
+
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_world);
+    EXPECT_LT(toMillimeters(hit.anchor.x), 15000)
+        << "the nearer box must win over the farther flag";
+}
+
+// The nearest hit wins regardless of category: a flag closer than an agent beats the agent.
+TEST(GrappleCastTest, AFlagCloserThanAnAgentYieldsTheFlag) {
+    std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(7, 15000.0, 1000.0)};
+    FlagState flag;
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = Vec3Point<ExactLength>{8000 * mm, 0 * mm, 0 * mm};
+    std::vector<FlagState> const flags = {flag};
+    std::vector<StructurePrimitive> const solids;
+
+    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
+                                       agents, /*self=*/0, std::span<FlagState const>{flags});
+
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_flag);
+    EXPECT_EQ(hit.target_id, 0u);
 }
 
 }  // namespace

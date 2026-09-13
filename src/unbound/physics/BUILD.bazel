@@ -392,6 +392,17 @@ cc_test(
 )
 
 cc_test(
+    name = "grapple_step_test",
+    srcs = ["grapple_step_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "replay_test",
     srcs = ["replay_test.cc"],
     deps = [
