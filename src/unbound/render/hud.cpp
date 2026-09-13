@@ -990,9 +990,22 @@ bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& l
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              SuitType suit, std::uint8_t team_id, bool is_viewer, float heading_dx,
                              float heading_dy) {
-    float const luma = render::k_overview_suit_fill_luma[static_cast<std::size_t>(suit)];
-    int const grey = static_cast<int>(luma * 255.0f + 0.5f);
+    int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
     draw_list->AddCircleFilled(center, radius_px, IM_COL32(grey, grey, grey, 255));
+    render::OverviewSuitGlyph const glyph = render::overviewSuitGlyph(suit, radius_px, scale);
+    ImU32 const glyph_color = IM_COL32(255, 255, 255, 255);
+    if (glyph.has_triangle) {
+        draw_list->AddTriangleFilled(
+            ImVec2(center.x + glyph.triangle[0].x, center.y + glyph.triangle[0].y),
+            ImVec2(center.x + glyph.triangle[1].x, center.y + glyph.triangle[1].y),
+            ImVec2(center.x + glyph.triangle[2].x, center.y + glyph.triangle[2].y), glyph_color);
+    }
+    for (int i = 0; i < glyph.segment_count; ++i) {
+        render::OverviewGlyphSegment const& segment = glyph.segments[i];
+        draw_list->AddLine(ImVec2(center.x + segment.from.x, center.y + segment.from.y),
+                           ImVec2(center.x + segment.to.x, center.y + segment.to.y), glyph_color,
+                           segment.thickness_px);
+    }
     TeamHue const ring_hue = teamHue(team_id).value_or(k_no_team_hue);
     draw_list->AddCircle(
         center, radius_px,

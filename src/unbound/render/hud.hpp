@@ -69,14 +69,17 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
 
-/// \brief Draws one agent's overview symbol: a suit-filled disc, a team-hued ring, and -- only for
+/// \brief Draws one agent's overview symbol: a dark disc (`render::k_overview_agent_fill_luma`),
+///   the white suit glyph (`render::overviewSuitGlyph` -- a filled triangle for light, one
+///   vertical bar for medium, two horizontal bars for heavy), a team-hued ring, and -- only for
 ///   the viewer -- an outer white ring plus a heading tick.
 /// \detail Shared by the HUD minimap (`drawMinimapElement`, flat-projected via render/
 ///   minimap_layout.hpp) and the 3D map-select screen (perspective-projected through the map
 ///   camera) so both read identically. `center`/`radius_px` are already resolved screen pixels
 ///   (the caller's own projection, `render::overviewSuitRadiusPx` for the radius); `scale` is the
 ///   same symbol scale the caller sized `radius_px` from (`render::overviewSymbolScale`), used
-///   here only for the ring/tick line thicknesses and the viewer ring's radius offset.
+///   for the glyph's line thicknesses (`overviewSuitGlyph`'s own `scale` argument) as well as the
+///   ring/tick line thicknesses and the viewer ring's radius offset.
 ///   `heading_dx`/`heading_dy` are the ALREADY-SCALED screen-space heading tick vector (drawn only
 ///   when `is_viewer`; pass (0, 0) for a non-viewer or an agent below the overview's
 ///   heading-report speed floor -- see overview/overview.hpp's OverviewAgent). The HUD minimap's

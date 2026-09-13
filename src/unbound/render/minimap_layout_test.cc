@@ -230,5 +230,75 @@ TEST(MinimapHeadingDirectionTest, LeftTurnSweepsCounterClockwiseOnceMappedToScre
     }
 }
 
+// -- overviewSuitGlyph -----------------------------------------------------------
+
+TEST(OverviewSuitGlyphTest, LightIsAnUprightTriangleWithNoSegments) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 10.0f, 1.0f);
+    EXPECT_TRUE(glyph.has_triangle);
+    EXPECT_EQ(glyph.segment_count, 0);
+    EXPECT_LT(glyph.triangle[0].y, 0.0f);  // apex above centre (negative screen y)
+    EXPECT_FLOAT_EQ(glyph.triangle[1].y, glyph.triangle[2].y);
+    EXPECT_FLOAT_EQ(glyph.triangle[1].x, -glyph.triangle[2].x);  // symmetric in x
+}
+
+TEST(OverviewSuitGlyphTest, MediumIsOneVerticalSegmentAtScaledThickness) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_medium, 10.0f, 2.0f);
+    EXPECT_FALSE(glyph.has_triangle);
+    ASSERT_EQ(glyph.segment_count, 1);
+    EXPECT_FLOAT_EQ(glyph.segments[0].from.x, 0.0f);
+    EXPECT_FLOAT_EQ(glyph.segments[0].to.x, 0.0f);
+    EXPECT_FLOAT_EQ(glyph.segments[0].from.y, -glyph.segments[0].to.y);
+    EXPECT_FLOAT_EQ(glyph.segments[0].thickness_px, k_overview_glyph_line_px * 2.0f);
+}
+
+TEST(OverviewSuitGlyphTest, HeavyIsTwoHorizontalSegmentsAtScaledThickness) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 10.0f, 2.0f);
+    EXPECT_FALSE(glyph.has_triangle);
+    ASSERT_EQ(glyph.segment_count, 2);
+    for (int i = 0; i < 2; ++i) {
+        EXPECT_FLOAT_EQ(glyph.segments[i].from.y, glyph.segments[i].to.y);
+        EXPECT_FLOAT_EQ(glyph.segments[i].from.x, -glyph.segments[i].to.x);
+        EXPECT_FLOAT_EQ(glyph.segments[i].thickness_px, k_overview_heavy_bar_px * 2.0f);
+    }
+    EXPECT_FLOAT_EQ(glyph.segments[0].from.y, -glyph.segments[1].from.y);
+}
+
+TEST(OverviewSuitGlyphTest, ScaleDoublesThicknessesNotExtents) {
+    OverviewSuitGlyph const at_one = overviewSuitGlyph(SuitType::k_heavy, 10.0f, 1.0f);
+    OverviewSuitGlyph const at_two = overviewSuitGlyph(SuitType::k_heavy, 10.0f, 2.0f);
+    EXPECT_FLOAT_EQ(at_two.segments[0].thickness_px, at_one.segments[0].thickness_px * 2.0f);
+    EXPECT_FLOAT_EQ(at_two.segments[0].from.x, at_one.segments[0].from.x);
+}
+
+// -- overviewFlagSymbol -----------------------------------------------------------
+
+TEST(OverviewFlagSymbolTest, PoleTopIsHeightAboveBase) {
+    OverviewScreenPoint const base{5.0f, 20.0f};
+    OverviewFlagSymbol const symbol = overviewFlagSymbol(base, 12.0f);
+    EXPECT_FLOAT_EQ(symbol.pole_top.x, base.x);
+    EXPECT_FLOAT_EQ(symbol.pole_top.y, base.y - 12.0f);
+}
+
+TEST(OverviewFlagSymbolTest, PennantFirstPointIsThePoleTop) {
+    OverviewScreenPoint const base{0.0f, 0.0f};
+    OverviewFlagSymbol const symbol = overviewFlagSymbol(base, 12.0f);
+    EXPECT_FLOAT_EQ(symbol.pennant[0].x, symbol.pole_top.x);
+    EXPECT_FLOAT_EQ(symbol.pennant[0].y, symbol.pole_top.y);
+}
+
+TEST(OverviewFlagSymbolTest, TipIsRightOfAndBelowTheTop) {
+    OverviewScreenPoint const base{0.0f, 0.0f};
+    OverviewFlagSymbol const symbol = overviewFlagSymbol(base, 12.0f);
+    EXPECT_GT(symbol.pennant[1].x, symbol.pole_top.x);
+    EXPECT_GT(symbol.pennant[1].y, symbol.pole_top.y);
+}
+
+TEST(OverviewFlagSymbolTest, AttachPointIsOnThePoleAtHalfHeight) {
+    OverviewScreenPoint const base{0.0f, 0.0f};
+    OverviewFlagSymbol const symbol = overviewFlagSymbol(base, 12.0f);
+    EXPECT_FLOAT_EQ(symbol.pennant[2].x, symbol.pole_top.x);
+    EXPECT_FLOAT_EQ(symbol.pennant[2].y, symbol.pole_top.y + 6.0f);
+}
+
 }  // namespace
 }  // namespace unbound::render

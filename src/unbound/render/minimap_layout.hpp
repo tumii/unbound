@@ -19,12 +19,20 @@ inline constexpr float k_overview_reference_px = 180.0f;
 inline constexpr float k_overview_symbol_scale_min = 0.75f;
 inline constexpr float k_overview_symbol_scale_max = 2.5f;
 inline constexpr std::array<float, 3> k_overview_suit_radius_px{3.5f, 4.5f, 5.5f};
-inline constexpr std::array<float, 3> k_overview_suit_fill_luma{0.92f, 0.66f, 0.40f};
 inline constexpr float k_overview_team_ring_px = 1.5f;
 inline constexpr float k_overview_viewer_ring_px = 1.0f;
 inline constexpr float k_overview_heading_tick_factor = 2.5f;
 inline constexpr float k_overview_shot_radius_px = 1.5f;
 inline constexpr float k_overview_blast_min_radius_px = 3.0f;
+inline constexpr float k_overview_agent_fill_luma = 0.16f;
+inline constexpr float k_overview_glyph_extent = 0.60f;
+inline constexpr float k_overview_glyph_line_px = 1.5f;
+inline constexpr float k_overview_heavy_bar_px = 2.5f;
+inline constexpr float k_overview_heavy_bar_offset = 0.28f;
+inline constexpr float k_overview_flag_height_px = 12.0f;
+inline constexpr float k_overview_flag_rim_px = 1.0f;
+inline constexpr float k_overview_structure_outline_px = 1.0f;
+inline constexpr float k_overview_structure_rim_darken = 0.6f;
 
 /// \brief The world -> element-pixel mapping of one minimap draw: the element rect, the scale and
 ///   the world point shown at the rect's centre.
@@ -85,5 +93,42 @@ struct OverviewScreenPoint {
 ///   into screen space through the identical `overviewToScreen` mapping.
 [[nodiscard]] std::pair<double, double> minimapHeadingDirection(
     OverviewAgent const& agent, std::optional<double> viewer_heading_yaw);
+
+/// \brief One glyph segment in screen offsets from the disc centre (screen y down).
+struct OverviewGlyphSegment {
+    OverviewScreenPoint from;
+    OverviewScreenPoint to;
+    float thickness_px;
+};
+
+/// \brief The suit glyph drawn inside an agent's disc: a filled triangle (light) or 1-2 bars.
+struct OverviewSuitGlyph {
+    bool has_triangle = false;
+    std::array<OverviewScreenPoint, 3> triangle{};  ///< apex first, then base right, base left
+    int segment_count = 0;                          ///< 0, 1 (medium) or 2 (heavy)
+    std::array<OverviewGlyphSegment, 2> segments{};
+};
+
+/// \brief The glyph for `suit` inside a disc of `radius_px`, line thicknesses scaled by `scale`.
+/// \detail `e = k_overview_glyph_extent * radius_px`. Light: `has_triangle`, apex (0, -e), base
+///   (+0.866e, +0.5e) and (-0.866e, +0.5e), no segments. Medium: one segment (0, -e)..(0, +e),
+///   thickness `k_overview_glyph_line_px * scale`. Heavy: two segments (-e, -o)..(+e, -o) and
+///   (-e, +o)..(+e, +o) with `o = k_overview_heavy_bar_offset * radius_px`, thickness
+///   `k_overview_heavy_bar_px * scale`. All offsets are relative to the disc centre. Pure.
+/// \pre radius_px > 0 && scale > 0; `suit` is one of the three SuitType values.
+[[nodiscard]] OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale);
+
+/// \brief A pennant on a pole, in screen pixels.
+struct OverviewFlagSymbol {
+    OverviewScreenPoint pole_base;
+    OverviewScreenPoint pole_top;
+    std::array<OverviewScreenPoint, 3> pennant;  ///< top, outer tip, lower attach
+};
+
+/// \brief The pennant geometry for a pole standing at `base` with height `height_px`.
+/// \detail `pole_top = base - (0, height_px)`; pennant = `pole_top`, `pole_top + (0.75 h, 0.25 h)`,
+///   `pole_top + (0, 0.5 h)`. Pure.
+/// \pre height_px > 0.
+[[nodiscard]] OverviewFlagSymbol overviewFlagSymbol(OverviewScreenPoint base, float height_px);
 
 }  // namespace unbound::render
