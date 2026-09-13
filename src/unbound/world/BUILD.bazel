@@ -217,6 +217,18 @@ cc_test(
     ],
 )
 
+# PLAN-map-editor-v2: the pure resolver over GameMap::zones/spawn_zones, apart from map_data_test
+# (round trip) and map_compile_test (parse/bake/validate).
+cc_test(
+    name = "spawn_zone_test",
+    srcs = ["spawn_zone_test.cc"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "terrain_square_test",
     srcs = ["terrain_square_test.cc"],
