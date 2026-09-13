@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -372,6 +373,36 @@ TEST(FriendlyFireTest, PrunedFirerSplashStillHitsAnEnemy) {
                         /*friendly_fire=*/false);
 
     EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints - 200);
+}
+
+// events.hpp's DamageEvent::position/velocity (extended 2026-09-13 for
+// physics/flag_step.hpp's applyFlagHits): for a splash hit, position is the target's own
+// position (no single impactor position exists for a blast) and velocity is the zero vector --
+// the outward push is reported by the matching ExplosionEvent instead, not here.
+TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZeroVelocity) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_disc;
+
+    PlayerState enemy;
+    enemy.agent_id = 2;
+    enemy.team_id = 2;
+    enemy.position = Vec3Point<ExactLength>{1000 * mm, 500 * mm, 0 * mm};
+    std::vector<PlayerState> agents = {enemy};
+    std::vector<ProjectileState> projectiles;
+    std::vector<DamageEvent> damage;
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, 200.0, /*source_owner=*/1,
+                        /*source_team=*/1, &agents, &projectiles, &damage,
+                        /*friendly_fire=*/false);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_QUANTITY_EQ(enemy.position.x, damage[0].position.x);
+    EXPECT_QUANTITY_EQ(enemy.position.y, damage[0].position.y);
+    EXPECT_QUANTITY_EQ(enemy.position.z, damage[0].position.z);
+    EXPECT_EQ(damage[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(damage[0].velocity.y, 0 * mm / s);
+    EXPECT_EQ(damage[0].velocity.z, 0 * mm / s);
 }
 
 // --- applyExplosionForce with deployables -----------------------------------

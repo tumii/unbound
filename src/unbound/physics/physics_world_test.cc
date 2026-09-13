@@ -3953,6 +3953,30 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
     EXPECT_EQ(dmg[0].amount, spec.armor_damage);
 }
 
+// events.hpp's DamageEvent::position/velocity (extended 2026-09-13 for
+// physics/flag_step.hpp's applyFlagHits): for a melee hit, position is the attacker's own
+// position offset toward the target (there is no projectile to report an impact point) and
+// velocity is the swing's own knockback vector -- the same one applied to the target.
+TEST(ResolveMeleeHitsTest,
+     DamageEventCarriesTheAttackersPositionOffsetTowardTheTargetAndTheKnockback) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    PlayerState const attacker = meleeAttackerAt(1, 0.0, 0);
+    std::vector<PlayerState> agents = {
+        attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    ASSERT_EQ(dmg.size(), 1u);
+    EXPECT_GT(dmg[0].position.x, attacker.position.x)
+        << "offset toward the target, which sits in +x of the attacker";
+    EXPECT_QUANTITY_EQ(attacker.position.y, dmg[0].position.y);
+    EXPECT_QUANTITY_EQ(attacker.position.z, dmg[0].position.z);
+    EXPECT_QUANTITY_NEAR(spec.knockback, dmg[0].velocity.x, 1.0 * mm / s);
+    EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.y);
+    EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.z);
+}
+
 TEST(ResolveMeleeHitsTest, ShieldIsNeverTouchedOnlyArmorIs) {
     std::vector<PlayerState> agents = {
         meleeAttackerAt(1, 0.0, 0),

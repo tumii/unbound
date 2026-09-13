@@ -50,6 +50,37 @@ bool overTerrain(GameMap const& map, double x_mm, double y_mm) {
     return layer.kinds[idx] != CellKind::k_hole;
 }
 
+struct LocalXY {
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+};
+
+// A box's own local frame (structure_primitive.hpp: yaw is a rotation of the box about world
+// +z) -- undoes that rotation so half_x_mm/half_y_mm can be checked directly against a world
+// offset from the box's own center.
+LocalXY toBoxLocal(StructurePrimitive const& box, double world_x_mm, double world_y_mm) {
+    double const dx_mm = world_x_mm - box.center_x_mm;
+    double const dy_mm = world_y_mm - box.center_y_mm;
+    double const cos_yaw = std::cos(box.yaw_rad);
+    double const sin_yaw = std::sin(box.yaw_rad);
+    return LocalXY{dx_mm * cos_yaw + dy_mm * sin_yaw, -dx_mm * sin_yaw + dy_mm * cos_yaw};
+}
+
+bool boxFootprintContains(StructurePrimitive const& box, double world_x_mm, double world_y_mm) {
+    LocalXY const local = toBoxLocal(box, world_x_mm, world_y_mm);
+    constexpr double k_eps_mm = 1.0;
+    return std::abs(local.x_mm) <= box.half_x_mm + k_eps_mm &&
+           std::abs(local.y_mm) <= box.half_y_mm + k_eps_mm;
+}
+
+double boxTopZ(StructurePrimitive const& box) { return box.center_z_mm + box.half_z_mm; }
+double boxBottomZ(StructurePrimitive const& box) { return box.center_z_mm - box.half_z_mm; }
+
+// Whether a box's own vertical span overlaps [z_min_mm, z_max_mm] at all.
+bool boxOverlapsZRange(StructurePrimitive const& box, double z_min_mm, double z_max_mm) {
+    return boxBottomZ(box) < z_max_mm && boxTopZ(box) > z_min_mm;
+}
+
 class ClassicMapsTest : public ::testing::TestWithParam<std::string> {};
 
 TEST_P(ClassicMapsTest, HasExactlyTwoFlagStandObjectivesOneEachTeam) {
@@ -276,6 +307,106 @@ TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) 
         }
         EXPECT_TRUE(found_partner) << "arc at (" << arc->center_x_mm << ", " << arc->center_y_mm
                                    << ") has no point-symmetric partner";
+    }
+}
+
+// "dangerous_crossing_t2 bases are built wrong" (developer 2026-09-13): each base is the
+// original 16m x 16m x 24m block volume, tunnelled 5m x 5m through it 2m below the top, running
+// SIDE TO SIDE along the block's own local y -- modelled as four boxes (a bottom slab, a ceiling
+// cap, and two walls flanking the opening), with the flag stand on the tunnel floor. Checks
+// relations only (never the block's own pinned position/extents, which the developer retunes by
+// hand): the opening exists, the stand sits above the slab and below the cap, inside the block's
+// own footprint, and the opening's own walls run along local y rather than local x.
+TEST(DangerousCrossingT2BasesTest, EachBaseIsFourBoxesWithASideToSideOpeningAndTheFlagOnItsFloor) {
+    GameMap const map = loadMap(mapPath("dangerous_crossing_t2"));
+    ASSERT_EQ(map.objectives.size(), 2u);
+    double const flag_to_flag_mm = std::hypot(map.objectives[1].x_mm - map.objectives[0].x_mm,
+                                              map.objectives[1].y_mm - map.objectives[0].y_mm);
+    // Comfortably bigger than a base block's own footprint (its side walls sit roughly a
+    // half-footprint off center) yet a small fraction of the base-to-base gap, so it can never
+    // pull in the OTHER base or an unrelated structure (bridge deck, spawn pad).
+    double const cluster_radius_mm = 0.1 * flag_to_flag_mm;
+
+    for (MapObjective const& objective : map.objectives) {
+        std::vector<StructurePrimitive const*> base_boxes;
+        for (StructurePrimitive const& structure : map.structures) {
+            if (structure.kind != StructureKind::k_box) continue;
+            double const d_mm = std::hypot(structure.center_x_mm - objective.x_mm,
+                                           structure.center_y_mm - objective.y_mm);
+            if (d_mm <= cluster_radius_mm) base_boxes.push_back(&structure);
+        }
+        ASSERT_EQ(base_boxes.size(), 4u)
+            << "team " << int{objective.team_id} << ": expected the four-box tunnelled base";
+
+        std::vector<StructurePrimitive const*> spanning;  // contain the flag's own (x, y)
+        std::vector<StructurePrimitive const*> flanking;  // do not
+        for (StructurePrimitive const* box : base_boxes) {
+            (boxFootprintContains(*box, objective.x_mm, objective.y_mm) ? spanning : flanking)
+                .push_back(box);
+        }
+        ASSERT_EQ(spanning.size(), 2u) << "team " << int{objective.team_id}
+                                       << ": expected the slab and cap to span the flag's own "
+                                          "footprint";
+        ASSERT_EQ(flanking.size(), 2u)
+            << "team " << int{objective.team_id} << ": expected two walls flanking the opening";
+
+        StructurePrimitive const* floor =
+            spanning[0]->center_z_mm < spanning[1]->center_z_mm ? spanning[0] : spanning[1];
+        StructurePrimitive const* ceiling = floor == spanning[0] ? spanning[1] : spanning[0];
+
+        // The flag stand sits on the tunnel floor: seated on the slab's own top face, clear
+        // above its own bottom, and clear below the ceiling cap's own underside -- a real
+        // opening to stand in, not a sliver.
+        EXPECT_NEAR(objective.z_mm, boxTopZ(*floor), 5.0)
+            << "team " << int{objective.team_id} << ": the flag should be seated on the floor";
+        EXPECT_LT(boxBottomZ(*floor), objective.z_mm);
+        EXPECT_GT(boxBottomZ(*ceiling), objective.z_mm)
+            << "team " << int{objective.team_id} << ": headroom below the ceiling cap";
+
+        // Both the floor and the ceiling cap cover the flag's own horizontal position -- it
+        // stands inside the block's own footprint, not off to one side of it.
+        EXPECT_TRUE(boxFootprintContains(*floor, objective.x_mm, objective.y_mm));
+        EXPECT_TRUE(boxFootprintContains(*ceiling, objective.x_mm, objective.y_mm));
+
+        // The two flanking boxes are the tunnel's own side walls: their own vertical span
+        // overlaps the gap between the floor's top and the ceiling's underside (the tunnel's own
+        // height), they sit on OPPOSITE sides of the flag along the floor's own local x (one at
+        // a positive offset, one negative), and both stay centered (near-zero local y offset) --
+        // walling off local x while leaving local y clear, i.e. the opening runs SIDE TO SIDE
+        // along local y, not front to back.
+        double local_x_sign_sum = 0.0;
+        for (StructurePrimitive const* wall : flanking) {
+            EXPECT_TRUE(boxOverlapsZRange(*wall, boxTopZ(*floor), boxBottomZ(*ceiling)))
+                << "team " << int{objective.team_id}
+                << ": a flanking box should occupy the tunnel's own height band";
+            LocalXY const local = toBoxLocal(*floor, wall->center_x_mm, wall->center_y_mm);
+            EXPECT_LT(std::abs(local.y_mm), floor->half_y_mm * 0.1)
+                << "team " << int{objective.team_id}
+                << ": a flanking wall should stay centered along the block's own local y";
+            EXPECT_GT(std::abs(local.x_mm), 0.0)
+                << "team " << int{objective.team_id}
+                << ": a flanking wall should sit off to one side along local x";
+            local_x_sign_sum += local.x_mm > 0.0 ? 1.0 : -1.0;
+        }
+        EXPECT_EQ(local_x_sign_sum, 0.0) << "team " << int{objective.team_id}
+                                         << ": the two flanking walls should sit on opposite "
+                                            "sides";
+
+        // The opening persists along the run of local y (not just at the flag's own point): a
+        // point offset from the block's own center along local y, still well inside the
+        // floor/ceiling's own footprint, stays clear of both flanking walls.
+        double const probe_local_y_mm = floor->half_y_mm * 0.7;
+        double const cos_yaw = std::cos(floor->yaw_rad);
+        double const sin_yaw = std::sin(floor->yaw_rad);
+        double const probe_x_mm = floor->center_x_mm - probe_local_y_mm * sin_yaw;
+        double const probe_y_mm = floor->center_y_mm + probe_local_y_mm * cos_yaw;
+        ASSERT_TRUE(boxFootprintContains(*floor, probe_x_mm, probe_y_mm))
+            << "test setup: the probe point should stay inside the block's own footprint";
+        for (StructurePrimitive const* wall : flanking) {
+            EXPECT_FALSE(boxFootprintContains(*wall, probe_x_mm, probe_y_mm))
+                << "team " << int{objective.team_id}
+                << ": the opening should still be clear further along local y";
+        }
     }
 }
 
