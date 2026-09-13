@@ -37,6 +37,21 @@ cc_library(
     ],
 )
 
+# The slice-wars mode's map contract, front/owner arithmetic, capture test and protector
+# placement -- pure functions over map data + WorldState, never ticking anything; GameServer
+# carries the result across ticks as ordinary between-tick state.
+cc_library(
+    name = "slice_wars",
+    srcs = ["slice_wars.cpp"],
+    hdrs = ["slice_wars.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+    ],
+)
+
 cc_test(
     name = "spawn_select_test",
     srcs = ["spawn_select_test.cc"],
