@@ -311,3 +311,16 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 396. Loadout highlight: make loadouts 4 and 5 identical in the loadout screen, pick 4 with the key — only row 4 is tinted; click row 5 — only row 5.
 397. Browser (`./play --configure`, Play tab, watch a running host on `dangerous_crossing_t2`): two contour pennants at the stands, filled pennants when a flag is carried.
 
+
+## BL. Map editor v2 and map zones (PLAN-map-editor-v2, merged 2026-09-13 `fd373f4`; nothing in-game changed on checked-in maps; the editor is unexecuted in a browser)
+
+Setup as §BF (pack `maps/testbed_source`, open `index.html` in Firefox and Chromium).
+
+398. **Toolbar.** Open/Save/New/Undo/Redo/Check and the status line sit in a strip above the whole grid; the 2×2 grid below is unchanged. Wrong: the strip pushes the plan view off-screen.
+399. **Typing.** Select a box; click into `half x`, select all, type `3500`, Enter: the box widens and the field shows 3500; move the mouse over the plan while the field has focus and keep typing — the field keeps focus and its text. Map panel: set `mirror` to `e`, tick `flip_x`, set `rotate_quarter_turns` 1, skybox `equirect` to `skybox/x.png`; Save → unpack → the manifest has those keys.
+400. **Drafts.** Press 6, click three points: a yellow polyline follows the mouse; Enter closes it into a team-0 spawn zone. Press 5, drag: a dashed rectangle follows. Press 2, click once: a dashed segment follows to the second click. Esc mid-polygon cancels; Ctrl+Z mid-polygon removes the last point.
+401. **Sections.** Place the observer; in the x-section click a structure's rect: it is outlined yellow with edge handles and the panel shows it; drag its interior right: `center x` grows; drag its left edge: `half x` changes and the right edge stays; drag a circle zone's edge: `radius_mm` changes; click empty space: deselected.
+402. **Nudges.** Select a box: Right ×3 → `center x` +3 cells; Shift+Up ×2 → `half y` +1 cell; Ctrl+Up → `center z` +1 cell; Ctrl+Shift+Down → `half z` −½ cell; Alt+Right → +1/10 cell; each is one Ctrl+Z step; a wall region with Shift+Right shows `cannot resize this shape with keys`.
+403. **Zones.** Press 7, drag a rectangle over the north shore: a dashed zone named `zone 1`, owner 0; set `name = north`, `owner = 2` (blue dashed); set `shape = circle` (it becomes a circle), back to polygon. Select spawn zone 0, set `zone = 0: north` and `team = 0`: its fill turns blue and a dotted line joins it to the zone; set `team = 1`: the fill turns team 1's colour, the line stays. Check: clean. Set owner 5: Check reports `zone 0: owner must be in [0, 4]`. Set a second zone's name to `north`: `zone 1: duplicate name "north"`.
+404. **Round trip.** Save; `map_pack.py check` ok; unpack, `diff`: `zones` and `zone` present, `team` absent/0 on the linked spawn zone; copy over `maps/testbed_source/` (revert after), `bazel build //maps:testbed_fpsmap` succeeds; `./play --map testbed`, F2: the linked zone draws at full strength for team 2, dimmed for team 1, and a pick inside it is accepted for team 2 and refused for team 1.
+

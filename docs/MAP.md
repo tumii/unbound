@@ -62,7 +62,7 @@ projectile hue table — `render/visuals.hpp` and the browser JS derive from it)
 screen);
 The map and everything derived from it, physics-free. `map_data.hpp`
 (`GameMap`, layers, structures, regions, spawn zones, objectives; `.fpsmap` I/O),
-`region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp`,
+`region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp` (+ `spawn_zone.cpp`: `MapZone`, `SpawnZone::zone_index`, `effectiveSpawnZoneTeam` — the zone-ownership resolver, pure),
 `play_bounds.hpp` (`PlayBoundsMm`, `BoundsStyle`, `boundsContain`; the optional
 inset play area, `effectivePlayBounds` in `map_data.hpp`),
 `structure_primitive.hpp` (box / wedge / pipe, each with a `StructureStyle`), `structure_footprint.hpp` (plan-view footprint + top z of a primitive, for the overviews), `structure_style.hpp` (fill/grid/outline RGBA data leaf; `GameMap::structure_style` is the map default), `volume_sample.hpp`

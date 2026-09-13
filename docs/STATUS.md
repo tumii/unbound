@@ -1075,6 +1075,23 @@ history of `docs/plans/PLAN-keymapping.md`)
   radius (upward kick with falloff), never at home or in hand (`applyFlagHits`);
   the dangerous_crossing_t2 bases are the original 16 × 16 × 24 m block as four
   boxes with a 5 × 5 m side-to-side tunnel 2 m below the top.
+- **Map zones with linked spawn zones; editor v2** (landed 2026-09-13 `fd373f4`,
+  PLAN-map-editor-v2; design in git history of
+  `docs/plans/PLAN-map-editor-v2.md`; PLAYTEST §BL). `world/spawn_zone.hpp`:
+  `MapZone` (kind `capture`, name, footprint, authored `owner`), `GameMap::zones`,
+  `SpawnZone::zone_index` (`k_spawn_zone_unlinked` = the old behaviour),
+  `effectiveSpawnZoneTeam(map, zone_owners, i)` — unlinked → the zone's own
+  team (bit-identical to before), linked → the live owner from the span, else
+  the authored owner; `k_zone_closed` refuses every team. Manifest `zones`
+  array and `zone:` link on spawn zones (parse/validate/serialize/export,
+  `.fpsmap` round trip, all maps rebaked). `server/spawn_select`'s three
+  entry points and `render/spawn_zone_mesh` `buildSpawnZoneFills` take the
+  owners span (every caller passes `{}` today — no runtime ownership yet,
+  that is a game-mode plan's job). Browser editor v2 (`maps/tools/editor/`):
+  toolbar strip, editable property panel, drafts, section-view edge drags
+  (opposite edge fixed, z edges as before), keyboard nudges, capture zones
+  [7] with linked spawn zones. Nothing a player sees changed on the checked-in
+  maps (zero zones authored). Unexecuted in a browser.
 - **Map-side mode data: spawn zones and objectives.**
   `world/spawn_zone.hpp` (a leaf beside `region.hpp`, plain data) holds
   `SpawnZone` (a `PlanShape` footprint + a `team_id`) and `MapObjective`
