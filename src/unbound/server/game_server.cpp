@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -10,6 +11,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/sync/serialization.hpp"
 
 namespace unbound {
@@ -283,6 +285,38 @@ void GameServer::beginRound() {
     m_match_events.push_back(MatchEventData{MatchEventKind::k_round_start, m_round_index,
                                             front.empty() ? 0 : front[0],
                                             front.size() > 1 ? front[1] : 0, 0});
+    if (m_slice_wars_active) {
+        if (auto const slice_front = sliceWarsFrontOf(m_zone_owners)) {
+            if (sliceWarsDefendingTeam(*slice_front, m_map.zones.size())) {
+                std::ignore = addDeployable(sliceWarsProtector(m_map, *slice_front));
+            }
+        }
+    }
+}
+
+void GameServer::sliceWarsRoundEndReset(std::uint8_t front) {
+    for (std::uint64_t id : duelists()) removeAgent(id);
+    m_world.flags = initialFlags(m_map);
+    m_world.deployables.clear();
+    m_zone_owners = sliceWarsZoneOwners(m_map.zones.size(), front);
+}
+
+void GameServer::sliceWarsHandleCapture(std::uint64_t holder) {
+    std::uint8_t const winner_team = teamOf(holder);
+    if (winner_team != 0 && winner_team < m_team_scores.size()) m_team_scores[winner_team] += 1;
+    ++m_round_index;
+    m_match_events.push_back(
+        MatchEventData{MatchEventKind::k_round_end, m_round_index, holder, 0, winner_team});
+    m_match_events.push_back(
+        MatchEventData{MatchEventKind::k_match_end, m_round_index, holder, 0, winner_team});
+    m_match_over = true;
+    m_match_winner = holder;
+    m_world.phase = MatchPhase::k_intermission;
+    m_phase_ticks = 0;
+    m_eliminated.clear();
+    std::uint8_t const front =
+        sliceWarsFrontOf(m_zone_owners).value_or(sliceWarsInitialFront(m_map.zones.size()));
+    sliceWarsRoundEndReset(front);
 }
 
 std::optional<ChatLine> GameServer::postChat(std::uint64_t from_agent, ChatScope scope,
@@ -506,6 +540,22 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_world.phase = m_rules.kind == ModeKind::k_roam ? MatchPhase::k_live : MatchPhase::k_warmup;
     m_world.friendly_fire = m_rules.friendly_fire;
     m_world.flag_return_ns = static_cast<std::int64_t>(m_rules.flag_return_s) * 1'000'000'000 * ns;
+
+    m_zone_owners.assign(m_map.zones.size(), 0);
+    for (std::size_t i = 0; i < m_map.zones.size(); ++i) {
+        m_zone_owners[i] = m_map.zones[i].owner_team;
+    }
+    m_slice_wars_active =
+        m_rules.kind == ModeKind::k_slice_wars && !sliceWarsLayoutError(m_map).has_value();
+    if (m_slice_wars_active) {
+        m_zone_owners =
+            sliceWarsZoneOwners(m_map.zones.size(), sliceWarsInitialFront(m_map.zones.size()));
+    }
+}
+
+std::optional<std::uint8_t> GameServer::sliceWarsFront() const {
+    if (!m_slice_wars_active) return std::nullopt;
+    return sliceWarsFrontOf(m_zone_owners);
 }
 
 std::int64_t GameServer::phaseEndsNs() const {
@@ -584,6 +634,12 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             break;
         case MatchPhase::k_live: {
             if (roundBased()) {
+                if (m_slice_wars_active) {
+                    if (auto const capturer = sliceWarsCapturer(m_map, m_zone_owners, m_world)) {
+                        sliceWarsHandleCapture(*capturer);
+                        break;
+                    }
+                }
                 endRoundIfDecided();
                 break;
             }
@@ -620,6 +676,12 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
                 m_match_over = false;
                 m_round_index = 0;
             }
+            if (m_slice_wars_active) {
+                std::uint8_t const front = sliceWarsInitialFront(m_map.zones.size());
+                m_zone_owners = sliceWarsZoneOwners(m_map.zones.size(), front);
+                m_world.flags = initialFlags(m_map);
+                m_world.deployables.clear();
+            }
             break;
     }
 }
@@ -655,6 +717,14 @@ void GameServer::endRoundIfDecided() {
     // The round is over, so nobody is out of it any more: the intermission is
     // when the beaten player spawns back in.
     m_eliminated.clear();
+    if (m_slice_wars_active) {
+        std::size_t const zone_count = m_map.zones.size();
+        std::uint8_t const current_front =
+            sliceWarsFrontOf(m_zone_owners).value_or(sliceWarsInitialFront(zone_count));
+        std::uint8_t const new_front =
+            sliceWarsFrontAfterRound(current_front, zone_count, winner_team);
+        sliceWarsRoundEndReset(new_front);
+    }
 }
 
 std::vector<std::byte> GameServer::snapshot() const { return serializeWorldState(m_world); }
