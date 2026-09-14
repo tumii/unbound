@@ -2614,11 +2614,18 @@ int main(int argc, char** argv) {
                     }
                 }
                 // PLAN-ctf-hud: the three flag feed kinds ride the same event stream, into the
-                // `announce` element's own feed instead of the centre banner.
+                // `announce` element's own feed instead of the centre banner. `winner_team` is
+                // decodeMatchEvent-checked (<= k_max_teams) on the wire, but the host's own local
+                // events never cross that decode -- guard the index here too, the same "reject an
+                // out-of-range team id" contract decodeMatchEvent already enforces.
+                char const* const flag_team_name =
+                    tag.event.winner_team <= unbound::k_max_teams
+                        ? unbound::k_team_names[tag.event.winner_team]
+                        : "";
                 if (std::optional<unbound::ui::FlagAnnouncement> const line =
-                        unbound::ui::flagAnnouncementFor(
-                            tag.event, match.local_team, name_for(tag.event.subject_agent),
-                            unbound::k_team_names[tag.event.winner_team])) {
+                        unbound::ui::flagAnnouncementFor(tag.event, match.local_team,
+                                                         name_for(tag.event.subject_agent),
+                                                         flag_team_name)) {
                     double const alpha = unbound::ui::announcementAlpha(age_s);
                     if (alpha > 0.0) {
                         announcements.push_back(unbound::HudAnnouncement{

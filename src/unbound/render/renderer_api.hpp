@@ -74,11 +74,15 @@ struct CourseMarker {
 /// \brief One flag's status for the `score` HUD element's side columns (render/hud.cpp's
 ///   drawScoreElement), one per `FrameScene::flags` entry, same order.
 struct FlagStatusView {
-    std::uint8_t team_id = 0;  // the flag's own team
+    /// The flag's own team.
+    std::uint8_t team_id = 0;
     FlagPhase phase = FlagPhase::k_home;
-    std::string carrier_name;       // k_carried only (roster name, "bot_<suit>" or "player N")
-    std::uint8_t carrier_team = 0;  // k_carried only; 0 if the holder is not in view
-    double return_remaining_s = 0;  // k_flying/k_dropped only
+    /// `k_carried` only: the carrier's display name (roster name, "bot_<suit>" or "player N").
+    std::string carrier_name;
+    /// `k_carried` only: the carrier's own team; 0 if the holder is not in view.
+    std::uint8_t carrier_team = 0;
+    /// `k_flying`/`k_dropped` only: seconds until the flag returns home on its own.
+    double return_remaining_s = 0;
 };
 
 /// \brief The always-on match HUD (team scores + phase clock), the spectator's queue strip, and

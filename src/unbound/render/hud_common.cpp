@@ -220,8 +220,6 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
     ImGui::End();
 }
 
-namespace {}  // namespace
-
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {
     if (!match.show) return;
 
