@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/speed_unit.hpp"
@@ -21,6 +23,17 @@
 // anything upstream of this header.
 
 namespace unbound {
+
+// Forward-declared only: renderer_api.hpp (this header's own sibling in the
+// :api target) defines MatchHudView and itself includes this header, so a
+// full include here would cycle. HudState only ever holds a non-owning
+// pointer to it.
+struct MatchHudView;
+
+/// \brief The colour a feed line (ui/flag_announcement.hpp) draws in: neutral white, good
+///   (something in the viewer's favour) green, bad (something against the viewer) red -- the same
+///   three-way split as the match banner's own colour choice, one severity smaller.
+enum class AnnouncementTone : std::uint8_t { k_neutral, k_good, k_bad };
 
 // Which input mode main.cpp's event loop and render loop are in --
 // gates which keys/clicks do what and which view (playing vs. the
@@ -108,6 +121,14 @@ struct HudWeaponKeyLabels {
     std::array<std::string, 4> slot;
     std::string melee;
     std::string arm;
+};
+
+/// \brief One resolved feed line for the `announce` HUD element (ui/flag_announcement.hpp's
+///   FlagAnnouncement, aged into an alpha for this frame).
+struct HudAnnouncement {
+    std::string text;
+    AnnouncementTone tone = AnnouncementTone::k_neutral;
+    float alpha = 1.0f;
 };
 
 // Everything every HUD panel below needs, bundled so each function takes
@@ -237,6 +258,26 @@ struct HudState {
     ///   past `grenades_ready` as an ordinary empty (still-refilling) pip. From
     ///   `HudStateInput::live_owned_mines`.
     std::uint8_t live_owned_mines = 0;
+    /// \brief This frame's match view for the `score` element (drawScoreElement); nullptr or
+    ///   `!show` draws nothing. Non-owning, like `layout`/`overview`.
+    MatchHudView const* match = nullptr;
+    /// \brief The local viewer's own team (0 = no team, `k_spectator_team` = spectating), read by
+    ///   a `team_border=1` outline (`teamColor(local_team)`, `k_no_team_hue` when teamless) and by
+    ///   `drawScoreElement`'s carrier-name colouring.
+    std::uint8_t local_team = 0;
+    /// \brief This frame's flags (`FrameScene::flags`), for the `compass` element's flag ticks;
+    ///   nullptr draws no flag ticks (and gates `compass` off entirely -- see hud.hpp). Non-owning.
+    std::vector<FlagState> const* flags = nullptr;
+    /// \brief The horizontal field of view the `compass` element spans, in degrees
+    ///   (`GameConfig::fov_deg`).
+    double fov_deg = 90.0;
+    /// \brief Yaw the `compass` element is centred on: `yawFromQuantum(snapshot.view_yaw)` when
+    ///   `has_player_state`, else `nullopt` (a free-flying spectator has no facing to centre on).
+    ///   Set only by `app::buildHudState`, never by a backend.
+    std::optional<double> compass_yaw_rad;
+    /// \brief This frame's `announce` feed lines, newest first, already aged to an `alpha > 0` --
+    ///   an empty vector draws nothing.
+    std::vector<HudAnnouncement> announcements;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or
