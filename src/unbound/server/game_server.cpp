@@ -630,7 +630,8 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
                 kind = MatchEventKind::k_flag_captured;
                 break;
             default:
-                continue;  // k_dropped / k_thrown produce no announcement
+                // k_dropped / k_thrown produce no announcement.
+                continue;
         }
         m_match_events.push_back(MatchEventData{kind, m_round_index, e.agent, 0, e.flag_team});
     }

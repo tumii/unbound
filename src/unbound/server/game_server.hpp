@@ -295,8 +295,12 @@ class GameServer {
     [[nodiscard]] bool isEliminated(std::uint64_t agent_id) const;
 
     /// The match announcements produced by the most recent tick(), for the reliable one-shot
-    ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing, and
-    ///   always empty in a mode without rounds.
+    ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing.
+    ///   Round-taxonomy kinds (k_round_start/k_round_end/k_match_end/k_up_next/k_elimination)
+    ///   appear only in a round-based mode; k_flag_taken/k_flag_returned/k_flag_captured appear
+    ///   in ANY mode whose map has a flag stand, independent of roundBased() or the scoring kind
+    ///   (PLAN-ctf-hud) -- a flag stand present in tdm still announces, even though it never
+    ///   scores there.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every

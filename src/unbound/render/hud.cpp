@@ -1125,7 +1125,8 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
                           static_cast<double>(toMillimeters(snapshot.position.x));
         double const dy = static_cast<double>(toMillimeters(flag.position.y)) -
                           static_cast<double>(toMillimeters(snapshot.position.y));
-        if (std::sqrt(dx * dx + dy * dy) < 1000.0) continue;  // within 1 m: skip
+        // A flag within 1 m horizontally has no meaningful bearing to point at.
+        if (std::sqrt(dx * dx + dy * dy) < 1000.0) continue;
         targets.push_back(render::CompassTarget{std::atan2(dy, dx), flag.team_id});
     }
     double const fov_rad = hud_state.fov_deg * std::numbers::pi / 180.0;
