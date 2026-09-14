@@ -9,9 +9,11 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -258,6 +260,164 @@ TEST(AdvanceFlagsTest, NullEventsOutIsAccepted) {
 
     EXPECT_NO_THROW(advanceFlags(&next, map, k_dt, nullptr));
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+}
+
+// --- advanceFlags: PLAN-flag-physics additions (drag, landing, sliding) ---
+
+// Quadratic air drag on a flying flag with horizontal speed: vx strictly decreases every tick
+// and never crosses zero (it only ever slows the flag, it cannot reverse it).
+TEST(AdvanceFlagsTest, FlyingFlagWithHorizontalVelocityLosesSpeedEveryTickToDrag) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 50'000.0);  // high enough it never lands this test
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = next.flag_return_ns;
+    flag.velocity = Vec3<ExactSpeed>{30'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    next.flags = {flag};
+
+    double previous_vx = 30'000.0;
+    for (int tick = 0; tick < 10; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        double const vx = next.flags[0].velocity.x.numerical_value_in(mm / s);
+        EXPECT_LT(vx, previous_vx) << "tick " << tick;
+        EXPECT_GT(vx, 0.0) << "tick " << tick;
+        previous_vx = vx;
+    }
+}
+
+// With zero initial velocity, drag (proportional to |v| * v) contributes nothing: the flag falls
+// under gravity alone, vz decreasing by exactly k_gravity * dt every tick.
+TEST(AdvanceFlagsTest, FlyingFlagWithZeroVelocityFallsAtExactlyGravityTimesDtPerTick) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 50'000.0);
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = next.flag_return_ns;
+    next.flags = {flag};
+
+    double const dt_s = static_cast<double>(toNanos(k_dt)) / 1e9;
+    double const expected_delta_mm_s = k_gravity.numerical_value_in(mm / (s * s)) * dt_s;
+    double previous_vz = 0.0;
+    for (int tick = 0; tick < 10; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0)
+            << "no horizontal drag from zero velocity, tick " << tick;
+        double const vz = next.flags[0].velocity.z.numerical_value_in(mm / s);
+        EXPECT_NEAR(vz - previous_vz, -expected_delta_mm_s, 1.0) << "tick " << tick;
+        previous_vz = vz;
+    }
+}
+
+// Landing keeps the horizontal velocity (it used to be zeroed with the rest): a flag falling
+// from just above the floor with horizontal speed lands with that speed intact and vz zeroed.
+TEST(AdvanceFlagsTest, LandingKeepsHorizontalVelocityAndZeroesVerticalVelocity) {
+    GameMap const map = flatFloor();  // floor at z == 0
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 100.0);  // 0.1 m above the floor
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = next.flag_return_ns;
+    flag.velocity = Vec3<ExactSpeed>{5'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    next.flags = {flag};
+
+    bool landed = false;
+    for (int tick = 0; tick < 100 && !landed; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        if (next.flags[0].phase == FlagPhase::k_dropped) landed = true;
+    }
+    ASSERT_TRUE(landed) << "the flag never landed within 100 ticks";
+    EXPECT_EQ(next.flags[0].velocity.z.numerical_value_in(mm / s), 0);
+    EXPECT_GT(next.flags[0].velocity.x.numerical_value_in(mm / s), 0.0)
+        << "landing must keep the horizontal velocity, not zero it";
+}
+
+// A dropped flag with horizontal velocity slides farther in that direction, then comes to rest
+// (friction + stiction), staying k_dropped and seated on the ground throughout.
+TEST(AdvanceFlagsTest, DroppedFlagSlidesFartherThenComesToRestOnTheGround) {
+    GameMap const map = flatFloor();
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = next.flag_return_ns;
+    flag.velocity = Vec3<ExactSpeed>{5'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    next.flags = {flag};
+    std::int64_t const landing_x = toMillimeters(next.flags[0].position.x);
+
+    bool stopped = false;
+    for (int tick = 0; tick < 500 && !stopped; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        ASSERT_EQ(next.flags[0].phase, FlagPhase::k_dropped) << "tick " << tick;
+        if (next.flags[0].velocity.x.numerical_value_in(mm / s) == 0 &&
+            next.flags[0].velocity.y.numerical_value_in(mm / s) == 0) {
+            stopped = true;
+        }
+    }
+    ASSERT_TRUE(stopped) << "the flag never came to rest within 500 ticks";
+    EXPECT_GT(toMillimeters(next.flags[0].position.x), landing_x)
+        << "it must have slid farther in the direction of its velocity";
+    EXPECT_EQ(toMillimeters(next.flags[0].position.z), 0)
+        << "it stays seated on the (flat) ground while sliding";
+}
+
+// The stiction boundary: at/above k_stiction_speed only the plain friction term applies; well
+// below it, the extra stiction term (maxing out at v == 0, so comfortably clear of the 1 mm/s
+// storage rounding right at the boundary) adds strictly more deceleration.
+TEST(AdvanceFlagsTest, StictionAddsExtraDecelerationOnlyBelowTheStictionSpeed) {
+    GameMap const map = flatFloor();
+    double const stiction_mm_s = k_stiction_speed.numerical_value_in(mm / s);
+    double const dt_s = static_cast<double>(toNanos(k_dt)) / 1e9;
+    double const friction_loss_mm_s =
+        k_flag_ground_friction_decel.numerical_value_in(mm / (s * s)) * dt_s;
+
+    auto speed_loss_after_one_tick = [&](double start_speed_mm_s) {
+        WorldState next;
+        next.flag_return_ns = 30'000'000'000 * ns;
+        FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+        flag.phase = FlagPhase::k_dropped;
+        flag.return_remaining_ns = next.flag_return_ns;
+        flag.velocity =
+            Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(start_speed_mm_s)) * (mm / s),
+                             0 * (mm / s), 0 * (mm / s)};
+        next.flags = {flag};
+        advanceFlags(&next, map, k_dt, nullptr);
+        return start_speed_mm_s - next.flags[0].velocity.x.numerical_value_in(mm / s);
+    };
+
+    double const loss_above = speed_loss_after_one_tick(stiction_mm_s + 1.0);
+    // Half the stiction speed rather than "-1 mm/s": right at the boundary the extra term is a
+    // fraction of a mm/s per tick, smaller than the 1 mm/s the flag's velocity is stored at, so a
+    // 1 mm/s probe cannot observe it -- see the tester's own report for this Doxygen gap (no
+    // header promises a rounding granularity for the comparison).
+    double const loss_below = speed_loss_after_one_tick(stiction_mm_s / 2.0);
+
+    EXPECT_NEAR(loss_above, friction_loss_mm_s, 1.0)
+        << "at/above the stiction speed, only the plain friction term applies";
+    EXPECT_GT(loss_below, friction_loss_mm_s)
+        << "below the stiction speed, the extra stiction term must add strictly more decel";
+}
+
+// A sliding (k_dropped) flag reaching the play bounds stops on that axis, same as a flying one.
+TEST(AdvanceFlagsTest, DroppedFlagSlidingIntoThePlayBoundsStopsOnThatAxis) {
+    GameMap const map = flatFloor();
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, bounds.max_x_mm - 50.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = next.flag_return_ns;
+    flag.velocity = Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    next.flags = {flag};
+
+    advanceFlags(&next, map, k_dt, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_LE(toMillimeters(next.flags[0].position.x),
+              static_cast<std::int64_t>(std::llround(bounds.max_x_mm)));
+    EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
 }
 
 // --- resolveFlagTouches ---
@@ -850,6 +1010,30 @@ TEST(ResolveProjectileFlagHitsTest, EmptyFlagsIsANoOp) {
     EXPECT_TRUE(damage.empty());
 }
 
+// events.hpp's DamageEvent::impactor_mass: a direct hit on a flag carries the impacting
+// projectile's own mass (physicsPropertiesForProjectile), which applyFlagHits later reads for
+// the inelastic-collision share -- not a placeholder or the flag's own mass.
+TEST(ResolveProjectileFlagHitsTest, DamageEventCarriesTheProjectilesOwnMass) {
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    std::vector<FlagState> const flags = {flag};
+
+    ProjectileState round;
+    round.owner = 5;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = pointAt(0.0, 0.0, 0.0);
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    std::vector<ProjectileState> projectiles = {round};
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileFlagHits(&projectiles, flags, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_QUANTITY_EQ(physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).mass,
+                       damage[0].impactor_mass);
+}
+
 // (k) an empty projectiles vector is a no-op: nothing to iterate, no crash.
 TEST(ResolveProjectileFlagHitsTest, EmptyProjectilesIsANoOp) {
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -1246,6 +1430,143 @@ TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagSendsItFlyingInTheSameSte
     // not stuck.
     WorldState const after = stepWorld(next, input, map);
     EXPECT_TRUE(after.projectiles.empty()) << "the despawning round should be pruned by now";
+}
+
+// PLAN-flag-physics smoke test: the whole plan end to end, through the same entry point
+// (stepWorld) the app uses -- grab, throw, land, slide to rest, get shot while resting, fly
+// again, land again, and finally return home on its own timer. Asserts the FlagPhase sequence
+// is exactly carried -> flying -> dropped -> flying -> dropped -> home (advanceFlags,
+// resolveFlagTouches, launchFlag and applyFlagHits' own combined Doxygen contracts).
+TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDroppedHomeInOrder) {
+    GameMap const map = flatFloor();  // 16 m square (+/- 8000 mm)
+    // Started near the -x edge, well clear of it, so the arm-throw's own launch speed (tens of
+    // m/s) drifting the flag toward +x still lands inside the play bounds instead of getting
+    // clamped (and, at the exact boundary, a fired round can leave the map on its very first
+    // tick and vanish before resolveProjectileFlagHits ever sees it).
+    constexpr double k_start_x = -6000.0;
+    WorldState world;
+    world.flag_return_ns = 2'000'000'000 * ns;  // 2s: seeded fast rather than depending on the
+                                                // 60s default, so the test does not spend
+                                                // thousands of ticks waiting on it
+    world.flags = {homeFlag(2, k_start_x, 0.0, 0.0)};
+
+    PlayerState agent = agentAt(1, k_start_x, 0.0, 0.0);  // standing right on the enemy flag
+    agent.team_id = 1;
+    agent.arm_item = ArmItem::k_grenade;
+    world.agents = {agent};
+
+    // Aimed steeply down (mostly vertical, a small forward nudge only to stay clear of
+    // launchFlag's own "aim_target within 1 mm of the origin" fallback) rather than the
+    // near-horizontal aim a level view would give: the arm-throw's fixed launch speed (tens of
+    // m/s, weaponSpec(k_arm_throw)) covers this flat map's 16 m span in well under a second on a
+    // flat trajectory, so a level throw lands at or past the play bounds; a steep one lands
+    // almost on top of the thrower instead, comfortably inside them.
+    Vec3<double> const throw_view_dir = aimDirFromViewAngles(agent);
+    Vec3<Length> const throw_origin = throwOrigin(agent, throw_view_dir);
+    PlayerInputState player_input;
+    player_input.aim_target =
+        roundedToMm(throw_origin + Vec3<Length>{300.0 * mm, 0.0 * mm, -5000.0 * mm});
+    WorldInput input;
+    input.agent_inputs = {player_input};
+
+    std::vector<FlagPhase> observed;
+    auto record = [&]() {
+        ASSERT_FALSE(world.flags.empty());
+        FlagPhase const phase = world.flags[0].phase;
+        if (observed.empty() || observed.back() != phase) observed.push_back(phase);
+    };
+
+    // Grab: the agent already stands on the flag with a grab-capable arm.
+    world = stepWorld(world, input, map);
+    record();
+    ASSERT_EQ(observed.back(), FlagPhase::k_carried) << "the flag was not grabbed";
+
+    // Charge the throw, then release it (armSpinupNs(k_flag) == k_arm_spinup_ns, 0.5s at 100Hz).
+    player_input.throw_held = true;
+    input.agent_inputs = {player_input};
+    for (int t = 0; t < 60; ++t) {
+        world = stepWorld(world, input, map);
+        record();
+    }
+    player_input.throw_held = false;
+    input.agent_inputs = {player_input};
+    bool thrown = false;
+    for (int t = 0; t < 200 && !thrown; ++t) {
+        world = stepWorld(world, input, map);
+        record();
+        if (world.flags[0].phase == FlagPhase::k_flying) thrown = true;
+    }
+    ASSERT_TRUE(thrown) << "the flag never left the carrier";
+    // The thrown arm reverts to its stowed item (k_grenade, grab-capable -- launchFlag's own
+    // doc): were the agent left standing where the flag eventually lands, resolveFlagTouches
+    // would grab it right back the instant it settles, before this test ever observes k_dropped.
+    // Swap to a non-grabbing arm now that the throw itself is already confirmed above.
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].arm_item = ArmItem::k_weapon;
+
+    // Fly, then land.
+    bool landed = false;
+    for (int t = 0; t < 1000 && !landed; ++t) {
+        world = stepWorld(world, input, map);
+        record();
+        if (world.flags[0].phase == FlagPhase::k_dropped) landed = true;
+    }
+    ASSERT_TRUE(landed) << "the flag never landed";
+
+    // Slide to a stop.
+    for (int t = 0; t < 500; ++t) {
+        world = stepWorld(world, input, map);
+        record();
+        if (world.flags[0].velocity.x.numerical_value_in(mm / s) == 0 &&
+            world.flags[0].velocity.y.numerical_value_in(mm / s) == 0) {
+            break;
+        }
+    }
+
+    // Shoot the resting flag with a chaingun round: at (its own x/y, 200 mm above the map's true
+    // (flat) floor height) -- NOT 100 mm above the flag's own settled z, since the ground-probe
+    // settle can land a dropped flag up to k_flag_ground_probe_step_mm below the true surface
+    // (advanceFlags' own doc), which would put a round only 100 mm above THAT still underground
+    // and have stepProjectile despawn it as a ground hit before resolveProjectileFlagHits (which
+    // only ever consumes a still-live projectile) ever sees it. Still comfortably within
+    // flagTouches' vertical half-height either way. spawn_timestamp is set to the world's own
+    // current tick, not its default of 0, since by now many real ticks have elapsed and a round
+    // "spawned" at tick 0 would already be past its own fuse lifetime.
+    ProjectileState round;
+    round.owner = 99;
+    round.spawn_timestamp = world.tick;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position =
+        Vec3Point<ExactLength>{world.flags[0].position.x, world.flags[0].position.y, 200 * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    world.projectiles.push_back(round);
+    world = stepWorld(world, input, map);
+    record();
+    ASSERT_EQ(observed.back(), FlagPhase::k_flying)
+        << "the round must send the resting flag flying again";
+
+    // Land again.
+    bool landed_again = false;
+    for (int t = 0; t < 1000 && !landed_again; ++t) {
+        world = stepWorld(world, input, map);
+        record();
+        if (world.flags[0].phase == FlagPhase::k_dropped) landed_again = true;
+    }
+    ASSERT_TRUE(landed_again) << "the flag never landed the second time";
+
+    // The 2s return timer eventually returns it home.
+    bool home = false;
+    for (int t = 0; t < 400 && !home; ++t) {  // 200 ticks at 100Hz == 2s, generous margin
+        world = stepWorld(world, input, map);
+        record();
+        if (world.flags[0].phase == FlagPhase::k_home) home = true;
+    }
+    ASSERT_TRUE(home) << "the flag never returned home";
+
+    EXPECT_EQ(observed, (std::vector<FlagPhase>{FlagPhase::k_carried, FlagPhase::k_flying,
+                                                FlagPhase::k_dropped, FlagPhase::k_flying,
+                                                FlagPhase::k_dropped, FlagPhase::k_home}));
 }
 
 }  // namespace
