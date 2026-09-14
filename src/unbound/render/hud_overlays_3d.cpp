@@ -458,4 +458,59 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
     }
 }
 
+void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
+                      unbound::render3d::Vec3 const& base_mm, unbound::render3d::Vec3 const& top_mm,
+                      SDL_FColor color, char const* label) {
+    unbound::render3d::ScreenPoint const base_sp = unbound::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), base_mm);
+    unbound::render3d::ScreenPoint const top_sp = unbound::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), top_mm);
+    if (base_sp.behind || top_sp.behind) return;
+
+    constexpr float k_corner_len_px = 10.0f;
+    constexpr float k_corner_thickness_px = 2.0f;
+    constexpr float k_label_font_px = 14.0f;
+    constexpr float k_half_width_min_px = 12.0f;
+    constexpr float k_half_width_frac = 0.35f;
+
+    float const base_x = static_cast<float>(base_sp.x);
+    float const base_y = static_cast<float>(base_sp.y);
+    float const top_x = static_cast<float>(top_sp.x);
+    float const top_y = static_cast<float>(top_sp.y);
+    float const dx = top_x - base_x;
+    float const dy = top_y - base_y;
+    float const projected_len = std::sqrt(dx * dx + dy * dy);
+    float const half_width = std::max(k_half_width_min_px, k_half_width_frac * projected_len);
+
+    float const min_y = std::min(base_y, top_y);
+    float const max_y = std::max(base_y, top_y);
+    float const cx = (base_x + top_x) * 0.5f;
+    float const min_x = cx - half_width;
+    float const max_x = cx + half_width;
+
+    ImU32 const col =
+        IM_COL32(static_cast<int>(color.r * 255.0f), static_cast<int>(color.g * 255.0f),
+                 static_cast<int>(color.b * 255.0f), static_cast<int>(color.a * 255.0f));
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    auto const corner = [&](float x, float y, float dir_x, float dir_y) {
+        draw_list->AddLine(ImVec2(x, y), ImVec2(x + dir_x * k_corner_len_px, y), col,
+                           k_corner_thickness_px);
+        draw_list->AddLine(ImVec2(x, y), ImVec2(x, y + dir_y * k_corner_len_px), col,
+                           k_corner_thickness_px);
+    };
+    corner(min_x, min_y, 1.0f, 1.0f);
+    corner(max_x, min_y, -1.0f, 1.0f);
+    corner(min_x, max_y, 1.0f, -1.0f);
+    corner(max_x, max_y, -1.0f, -1.0f);
+
+    ImVec2 const text_size = ImGui::GetFont()->CalcTextSizeA(k_label_font_px, 1.0e9f, 0.0f, label);
+    ImVec2 const text_pos(cx - text_size.x * 0.5f, min_y - text_size.y - 4.0f);
+    ImU32 const halo = IM_COL32(0, 0, 0, 255);
+    draw_list->AddText(ImGui::GetFont(), k_label_font_px,
+                       ImVec2(text_pos.x - 1.0f, text_pos.y - 1.0f), halo, label);
+    draw_list->AddText(ImGui::GetFont(), k_label_font_px,
+                       ImVec2(text_pos.x + 1.0f, text_pos.y + 1.0f), halo, label);
+    draw_list->AddText(ImGui::GetFont(), k_label_font_px, text_pos, col, label);
+}
+
 }  // namespace unbound::render

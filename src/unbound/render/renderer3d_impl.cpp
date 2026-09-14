@@ -43,7 +43,9 @@
 #include "src/unbound/render/view_cameras.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/ui/flag_highlight.hpp"
 #include "src/unbound/ui/projectile_tracer.hpp"
+#include "src/unbound/world/game_mode.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
@@ -403,6 +405,37 @@ class Renderer3d final : public Renderer {
             }
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
+            }
+            // PLAN-ctf-hud: world-anchored CAPTURE/RETURN markers, gated like the nameplates
+            // above. A bodiless spectator reads as agent 0 on k_spectator_team (flagHighlights'
+            // own rule (a): every off-stand flag gets a marker, never a return one).
+            std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.agent_id : 0;
+            std::uint8_t const flag_viewer_team = s.ego_has_body ? s.ego.team_id : k_spectator_team;
+            for (ui::FlagHighlight const& highlight :
+                 ui::flagHighlights(s.flags, flag_viewer_agent_id, flag_viewer_team)) {
+                FlagState const& flag = s.flags[highlight.flag_index];
+                FlagPose pose;
+                if (highlight.at_stand) {
+                    pose = flagPoseAt(
+                        unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.stand.x)),
+                                              static_cast<double>(toMillimeters(flag.stand.y)),
+                                              static_cast<double>(toMillimeters(flag.stand.z))});
+                } else if (flag.phase == FlagPhase::k_carried) {
+                    PlayerState const* holder = findHolder(s, flag.holder);
+                    if (holder == nullptr) continue;
+                    pose = heldFlagPose(*holder, aimDirFromViewAngles(*holder));
+                } else {
+                    pose = flagPoseAt(
+                        unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
+                                              static_cast<double>(toMillimeters(flag.position.y)),
+                                              static_cast<double>(toMillimeters(flag.position.z))});
+                }
+                SDL_FColor const marker_color =
+                    teamColor(flag.team_id).value_or(k_spawn_zone_unbound_color);
+                char const* label =
+                    highlight.word == ui::FlagHighlightWord::k_capture ? "CAPTURE" : "RETURN";
+                render::drawFlagMarker3d(cam, m_width, m_height, toVec3(pose.pole_bottom),
+                                         toVec3(pose.pole_top), marker_color, label);
             }
         }
         if (!playing) drawOverviewSymbols3d(hud, cam);
