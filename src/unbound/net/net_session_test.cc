@@ -18,6 +18,7 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/match_event.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
 // GameClient exchanging *serialized* snapshots and inputs across a LoopbackLink
@@ -1023,6 +1024,109 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
         << "the server's flag never returned home";
     EXPECT_EQ(client.state().flags[0].phase, FlagPhase::k_home)
         << "the client's own decoded flag never returned home";
+}
+
+// PLAN-ctf-hud smoke test: the joining client's own agent starts exactly on the enemy (team 1)
+// stand, grabbing it on the host's very first tick -- the host's matchEvents() carries one
+// k_flag_taken and the stats wire round-trips a captures == 0 row for the carrier. Once the
+// carrier reaches its OWN team's stand (the ordinary server-authoritative reposition path,
+// GameServerTest's own capture fixture), the host's matchEvents() carries one k_flag_captured and
+// the stats wire round-trips captures == 1 -- and a few more exchanged snapshots bring the
+// client's own decoded world to agree that the (team 1) flag is home again.
+TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsOnTheWire) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 512);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+
+    // Exactly on team 1's stand -- an enemy (team 2) of that flag.
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 0.0));
+    ASSERT_TRUE(server.assignTeam(ego, 2));
+
+    GameClient client(map, ego, server.state(), 512);
+    LinkConditions cond;
+    cond.latency_ticks = 2;
+    cond.seed = 17;
+    LoopbackLink link(cond);
+
+    std::int64_t last_applied = -1;
+    auto step_once = [&](int t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_applied) {
+                client.applySnapshot(snap);
+                last_applied = toNanos(snap.tick);
+            }
+        }
+        PlayerInputState in;
+        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        PlayerInputState const stamped = client.predict(in);
+        link.client().send(serializePlayerInput(stamped));
+        for (auto const& [from, dg] : link.server().receive()) {
+            server.setInput(ego, deserializePlayerInput(dg));
+        }
+        server.tick();
+        link.server().send(server.snapshot());
+    };
+
+    step_once(1);  // the ego starts exactly on the stand, so this tick grabs it
+
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, ego).has_value())
+        << "test setup: the agent must actually grab the flag on the very first tick";
+    ASSERT_EQ(server.matchEvents().size(), 1u)
+        << "test setup: the grab itself must fire exactly one match event this tick";
+    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[0].subject_agent, ego);
+
+    // The stats wire round-trips a captures == 0 row for the carrier before it captures anything.
+    ScoreEntryData before_entry;
+    before_entry.agent_id = ego;
+    std::vector<ScoreEntryData> const decoded_before = decodeStats(encodeStats({before_entry}));
+    ASSERT_EQ(decoded_before.size(), 1u);
+    EXPECT_EQ(decoded_before[0].captures, 0);
+
+    // A few more ticks so the client actually receives and decodes a snapshot carrying the grab.
+    for (int t = 2; t <= 10; ++t) step_once(t);
+    ASSERT_TRUE(flagIndexHeldBy(client.state().flags, ego).has_value())
+        << "the client's own decoded snapshot never showed the flag carried by its own id";
+
+    // Teleport the carrier onto its own (team 2) stand.
+    PlayerState carrying = server.state().agents[0];
+    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    server.resetAgent(ego, carrying);
+    server.tick();  // captures
+    link.server().send(server.snapshot());
+
+    ASSERT_EQ(server.matchEvents().size(), 1u)
+        << "test setup: the capture itself must fire exactly one match event this tick";
+    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_captured);
+    EXPECT_EQ(server.matchEvents()[0].subject_agent, ego);
+
+    auto const stats_it = server.stats().find(ego);
+    ASSERT_NE(stats_it, server.stats().end());
+    EXPECT_EQ(stats_it->second.captures, 1);
+
+    // The capturer's captures == 1 round-trips over the same wire format the scoreboard uses.
+    ScoreEntryData after_entry;
+    after_entry.agent_id = ego;
+    after_entry.captures = stats_it->second.captures;
+    std::vector<ScoreEntryData> const decoded_after = decodeStats(encodeStats({after_entry}));
+    ASSERT_EQ(decoded_after.size(), 1u);
+    EXPECT_EQ(decoded_after[0].captures, 1);
+
+    // A few more exchanged snapshots so the client's own decoded world reflects the capture too --
+    // both sides agree, the same "both sides" check every other test in this file makes.
+    for (int t = 12; t <= 20; ++t) step_once(t);
+    ASSERT_FALSE(client.state().flags.empty());
+    EXPECT_EQ(client.state().flags[0].phase, FlagPhase::k_home)
+        << "the client's own decoded snapshot never showed team 1's flag home again";
 }
 
 }  // namespace
