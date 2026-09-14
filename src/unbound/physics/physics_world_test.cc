@@ -3953,10 +3953,12 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
     EXPECT_EQ(dmg[0].amount, spec.armor_damage);
 }
 
-// events.hpp's DamageEvent::position/velocity (extended 2026-09-13 for
+// events.hpp's DamageEvent::position/velocity/impactor_mass (extended 2026-09-13 for
 // physics/flag_step.hpp's applyFlagHits): for a melee hit, position is the attacker's own
-// position offset toward the target (there is no projectile to report an impact point) and
-// velocity is the swing's own knockback vector -- the same one applied to the target.
+// position offset toward the target (there is no projectile to report an impact point), velocity
+// is the swing's own knockback vector -- the same one applied to the target -- and impactor_mass
+// stays 0 (a melee swing is never a "projectile", so applyFlagHits must never move a flag from
+// one).
 TEST(ResolveMeleeHitsTest,
      DamageEventCarriesTheAttackersPositionOffsetTowardTheTargetAndTheKnockback) {
     MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
@@ -3975,6 +3977,7 @@ TEST(ResolveMeleeHitsTest,
     EXPECT_QUANTITY_NEAR(spec.knockback, dmg[0].velocity.x, 1.0 * mm / s);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.y);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.z);
+    EXPECT_QUANTITY_EQ(0.0 * kg, dmg[0].impactor_mass);
 }
 
 TEST(ResolveMeleeHitsTest, ShieldIsNeverTouchedOnlyArmorIs) {

@@ -22,7 +22,7 @@ namespace unbound {
 ///   stable agent id) removed `amount` hitpoints (shield + armor) from `target_agent`, at world
 ///   point `position` with the impactor's own `velocity` at the moment of the hit (extended
 ///   2026-09-13 for `physics/flag_step.hpp`'s `applyFlagHits`: a nearby dropped/flying flag reads
-///   these two fields to decide whether the hit also kicks it).
+///   these fields to decide whether the hit also kicks it).
 /// \detail `source_owner == target_agent` for self-damage (a disc jump catching its own blast) AND
 ///   for a direct hit on a flag (`physics/flag_step.hpp`'s `resolveProjectileFlagHits`, added
 ///   alongside the field doc above): no agent is actually hit, `amount` is 0, and naming the
@@ -43,6 +43,11 @@ struct DamageEvent {
     std::int32_t amount = 0;
     Vec3Point<ExactLength> position;
     Vec3<ExactSpeed> velocity;
+    /// \brief The impacting projectile's own mass (`physicsPropertiesForProjectile(kind).mass`)
+    ///   for a direct projectile hit (on an agent or a flag); 0 for a splash hit (the
+    ///   `ExplosionEvent` carries the push) and for a melee hit. Read by
+    ///   `physics/flag_step.hpp`'s `applyFlagHits` for the momentum a hit hands a free flag.
+    KilogramF64 impactor_mass = 0.0 * kg;
 };
 
 /// \brief An agent's armor reached 0 this tick and it was pruned.

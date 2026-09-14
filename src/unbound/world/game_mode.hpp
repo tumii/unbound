@@ -73,8 +73,8 @@ struct ModeRules {
     /// How long an unheld flag (flying or dropped) waits before it returns home on its own,
     /// seconds -- PLAN-flag, `WorldState::flag_return_ns` via `GameServer::setModeRules`. No
     /// preset overrides this; every mode shares the one default (`config::flag_return_s`, a
-    /// server config key, 0 keeps it).
-    std::uint32_t flag_return_s = 30;
+    /// server config key, 0 keeps it; 60s, PLAN-flag-physics).
+    std::uint32_t flag_return_s = 60;
 };
 
 /// \brief Named preset per mode.
