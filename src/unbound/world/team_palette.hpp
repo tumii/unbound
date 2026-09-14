@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 
@@ -44,5 +45,11 @@ inline constexpr TeamHue k_no_team_hue{0.78f, 0.80f, 0.86f};
     }
 }
 static_assert(k_max_teams == 4, "the team palette must cover every numbered team");
+
+/// \brief The colour word of each numbered team's hue, indexed by team id (0 = "", the
+///   "no team" sentinel), for HUD text such as "has the blue flag". Named from `teamHue`'s own
+///   table -- the one source of which team is which colour.
+inline constexpr std::array<char const*, k_max_teams + 1> k_team_names = {"", "red", "blue", "gold",
+                                                                          "green"};
 
 }  // namespace unbound
