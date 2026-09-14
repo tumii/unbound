@@ -220,52 +220,23 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
     ImGui::End();
 }
 
-namespace {
-
-// mm:ss for a phase clock; a phase with no clock running shows a dash.
-std::string clockText(double remaining_s) {
-    if (remaining_s <= 0.0) return "--:--";
-    int const total = static_cast<int>(remaining_s);
-    char buffer[16];
-    std::snprintf(buffer, sizeof(buffer), "%d:%02d", total / 60, total % 60);
-    return buffer;
-}
-
-}  // namespace
+namespace {}  // namespace
 
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height) {
     if (!match.show) return;
 
-    // Top CENTRE: the top-left corner belongs to the fps/ping readout and the
-    // chat stack under it, the bottom-left to the ego status bars, and the
-    // top-right to the map-select loadout panel.
+    // Top CENTRE, below the default `score` HUD element (PLAN-ctf-hud moved the team
+    // scores/phase clock there): the top-left corner belongs to the fps/ping readout and the
+    // chat stack under it, the bottom-left to the ego status bars, and the top-right to the
+    // map-select loadout panel.
     ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_hud_corner_margin_px),
+        ImVec2(static_cast<float>(window_width) * 0.5f, unbound::render::k_match_hud_top_px),
         ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(unbound::k_hud_panel_bg_alpha);
     ImGui::Begin("Match", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs);
-    for (std::size_t i = 0; i < match.team_scores.size(); ++i) {
-        if (i > 0) ImGui::SameLine();
-        unbound::RenderColor const c =
-            i < match.team_colors.size() ? match.team_colors[i] : unbound::RenderColor{};
-        ImGui::TextColored(ImVec4(c.r, c.g, c.b, 1.0f), "%lld",
-                           static_cast<long long>(match.team_scores[i]));
-        if (i + 1 < match.team_scores.size()) {
-            ImGui::SameLine();
-            ImGui::TextUnformatted("-");
-        }
-    }
-    if (!match.team_scores.empty()) ImGui::SameLine();
-    if (match.round_based) {
-        ImGui::Text("| round %u | %s %s", static_cast<unsigned>(match.round_index) + 1U,
-                    match.phase_name.c_str(), clockText(match.phase_remaining_s).c_str());
-    } else {
-        ImGui::Text("| %s %s", match.phase_name.c_str(),
-                    clockText(match.phase_remaining_s).c_str());
-    }
     // Slice wars' own readout, empty (drawn nothing) in every other mode.
     if (!match.front_label.empty()) ImGui::TextUnformatted(match.front_label.c_str());
     // Spectator strip: where you stand on the ladder and who is promoted next.

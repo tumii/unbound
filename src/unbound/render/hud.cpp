@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,11 +23,13 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/render/compass_layout.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -186,6 +189,15 @@ namespace {
 
 ImU32 colorU32(render::HudColor const& c) { return IM_COL32(c.r, c.g, c.b, c.a); }
 
+/// \brief The colour an element's border draws in: the local team's hue (`k_no_team_hue` when
+///   teamless) at `e.color`'s own alpha when `e.team_border` is set, else `e.color` unchanged.
+ImU32 borderColorU32(HudState const& hud_state, render::HudElement const& e) {
+    if (!e.team_border) return colorU32(e.color);
+    SDL_FColor const hue = teamColor(hud_state.local_team).value_or(k_spawn_zone_unbound_color);
+    return IM_COL32(static_cast<int>(hue.r * 255.0f), static_cast<int>(hue.g * 255.0f),
+                    static_cast<int>(hue.b * 255.0f), e.color.a);
+}
+
 std::string capitalizedToken(std::string_view token) {
     std::string out(token);
     if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
@@ -342,13 +354,14 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     }
 }
 
-void drawPanelElement(render::HudRect const& rect, render::HudElement const& e) {
+void drawPanelElement(HudState const& hud_state, render::HudRect const& rect,
+                      render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, colorU32(e.color), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
     }
 }
 
@@ -963,7 +976,223 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
 
     draw_list->PopClipRect();
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, colorU32(e.color), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+    }
+}
+
+// -- score / compass / announce (PLAN-ctf-hud) -------------------------------------------------
+
+/// \brief mm:ss for a phase clock; a phase with no clock running (`remaining_s <= 0`) reads
+///   "--:--". A separate copy of hud_common.cpp's own `clockText` -- render:hud may not depend on
+///   render:hud_common (see docs/MAP.md).
+std::string scoreClockText(double remaining_s) {
+    if (remaining_s <= 0.0) return "--:--";
+    int const total = static_cast<int>(remaining_s);
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "%d:%02d", total / 60, total % 60);
+    return buffer;
+}
+
+/// \brief The centre column's second row: the phase readout (`drawScoreElement`'s own \\brief).
+std::string scorePhaseText(MatchHudView const& match) {
+    std::string text;
+    if (match.phase_name == "warmup") {
+        text = "warmup";
+    } else if (match.phase_name == "intermission") {
+        text = "intermission " + scoreClockText(match.phase_remaining_s);
+    } else {
+        text = scoreClockText(match.phase_remaining_s);
+    }
+    if (match.round_based) text = "round " + std::to_string(match.round_index + 1) + " " + text;
+    return text;
+}
+
+void drawCenteredText(ImDrawList* draw_list, float center_x, float y, float font_px, ImU32 color,
+                      std::string const& text) {
+    ImVec2 const size = calcTextSizeAt(text.c_str(), font_px);
+    addTextWithShadow(draw_list, ImVec2(center_x - size.x * 0.5f, y), color, text.c_str(), font_px);
+}
+
+void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
+                      render::HudElement const& e) {
+    MatchHudView const& match = *hud_state.match;
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.border_px > 0.0f) {
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+    }
+
+    constexpr float k_score_ref_w = 440.0f;
+    constexpr float k_score_font_px = 28.0f;
+    constexpr float k_score_sub_font_px = 14.0f;
+    float const scale = rect.w / k_score_ref_w;
+    float const centre_x0 = rect.x + 160.0f * scale;
+    float const centre_x1 = rect.x + 280.0f * scale;
+    float const centre_cx = (centre_x0 + centre_x1) * 0.5f;
+
+    // Centre row 1: team scores, each in its own team colour, separated by white ':' glyphs.
+    struct ScoreSegment {
+        std::string text;
+        ImU32 color;
+    };
+    std::vector<ScoreSegment> segments;
+    if (match.team_scores.empty()) {
+        segments.push_back({"0", IM_COL32(255, 255, 255, 255)});
+    } else {
+        for (std::size_t i = 0; i < match.team_scores.size(); ++i) {
+            if (i > 0) segments.push_back({":", IM_COL32(255, 255, 255, 255)});
+            ImU32 const team_color =
+                i < match.team_colors.size()
+                    ? colorU32FromSDL(SDL_FColor{match.team_colors[i].r, match.team_colors[i].g,
+                                                 match.team_colors[i].b, 1.0f},
+                                      1.0f)
+                    : IM_COL32(255, 255, 255, 255);
+            segments.push_back({std::to_string(match.team_scores[i]), team_color});
+        }
+    }
+    float total_w = 0.0f;
+    for (ScoreSegment const& seg : segments)
+        total_w += calcTextSizeAt(seg.text.c_str(), k_score_font_px).x;
+    float cursor_x = centre_cx - total_w * 0.5f;
+    float const row1_y = rect.y + 4.0f;
+    for (ScoreSegment const& seg : segments) {
+        addTextWithShadow(draw_list, ImVec2(cursor_x, row1_y), seg.color, seg.text.c_str(),
+                          k_score_font_px);
+        cursor_x += calcTextSizeAt(seg.text.c_str(), k_score_font_px).x;
+    }
+
+    // Centre row 2: phase text.
+    drawCenteredText(draw_list, centre_cx, row1_y + k_score_font_px + 2.0f, k_score_sub_font_px,
+                     IM_COL32(220, 220, 220, 255), scorePhaseText(match));
+
+    // Side columns: team 1's flag on the left, team 2's on the right.
+    float const left_x = rect.x + 8.0f;
+    float const right_x = rect.x + rect.w - 8.0f;
+    float const side_row1_y = rect.y + 8.0f;
+    float const side_row2_y = side_row1_y + k_score_sub_font_px + 2.0f;
+    for (FlagStatusView const& flag : match.flags) {
+        bool const left_side = flag.team_id == 1;
+        if (!left_side && flag.team_id != 2) continue;
+
+        std::string row1_text;
+        std::string row2_text;
+        ImU32 row1_color = IM_COL32(255, 255, 255, 255);
+        if (flag.phase == FlagPhase::k_carried) {
+            row1_text = flag.carrier_name;
+            row2_text = "has the " + std::string(k_team_names[flag.team_id]) + " flag";
+            if (std::optional<SDL_FColor> const c = teamColor(flag.carrier_team)) {
+                row1_color = colorU32FromSDL(*c, 1.0f);
+            }
+        } else if (flag.phase == FlagPhase::k_flying || flag.phase == FlagPhase::k_dropped) {
+            row1_text = "dropped";
+            row2_text = "back in " +
+                        std::to_string(static_cast<long long>(std::ceil(flag.return_remaining_s))) +
+                        " s";
+        } else {
+            continue;
+        }
+
+        ImVec2 const row1_size = calcTextSizeAt(row1_text.c_str(), k_score_sub_font_px);
+        ImVec2 const row2_size = calcTextSizeAt(row2_text.c_str(), k_score_sub_font_px);
+        float const row1_x = left_side ? left_x : right_x - row1_size.x;
+        float const row2_x = left_side ? left_x : right_x - row2_size.x;
+        addTextWithShadow(draw_list, ImVec2(row1_x, side_row1_y), row1_color, row1_text.c_str(),
+                          k_score_sub_font_px);
+        addTextWithShadow(draw_list, ImVec2(row2_x, side_row2_y), IM_COL32(220, 220, 220, 255),
+                          row2_text.c_str(), k_score_sub_font_px);
+    }
+}
+
+void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
+                        render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+
+    PlayerState const& snapshot = hud_state.snapshot;
+    std::vector<render::CompassTarget> targets;
+    for (FlagState const& flag : *hud_state.flags) {
+        double const dx = static_cast<double>(toMillimeters(flag.position.x)) -
+                          static_cast<double>(toMillimeters(snapshot.position.x));
+        double const dy = static_cast<double>(toMillimeters(flag.position.y)) -
+                          static_cast<double>(toMillimeters(snapshot.position.y));
+        if (std::sqrt(dx * dx + dy * dy) < 1000.0) continue;  // within 1 m: skip
+        targets.push_back(render::CompassTarget{std::atan2(dy, dx), flag.team_id});
+    }
+    double const fov_rad = hud_state.fov_deg * std::numbers::pi / 180.0;
+    std::vector<render::CompassMark> const marks =
+        render::compassMarks(*hud_state.compass_yaw_rad, fov_rad, targets);
+
+    constexpr float k_baseline_frac = 0.70f;
+    float const baseline_y = rect.y + rect.h * k_baseline_frac;
+    draw_list->AddLine(ImVec2(rect.x, baseline_y), ImVec2(rect.x + rect.w, baseline_y),
+                       IM_COL32(255, 255, 255, 160), 1.0f);
+    for (render::CompassMark const& mark : marks) {
+        float const x = rect.x + mark.x_frac * rect.w;
+        switch (mark.kind) {
+            case render::CompassMarkKind::k_major:
+            case render::CompassMarkKind::k_minor: {
+                bool const major = mark.kind == render::CompassMarkKind::k_major;
+                float const tick_h = major ? 12.0f : 6.0f;
+                ImU32 const tick_color =
+                    major ? IM_COL32(255, 255, 255, 200) : IM_COL32(255, 255, 255, 120);
+                draw_list->AddLine(ImVec2(x, baseline_y), ImVec2(x, baseline_y - tick_h),
+                                   tick_color, 1.0f);
+                if (major && mark.label[0] != '\0') {
+                    ImVec2 const label_size = calcTextSizeAt(mark.label, 10.0f);
+                    addTextWithShadow(
+                        draw_list,
+                        ImVec2(x - label_size.x * 0.5f, baseline_y - tick_h - label_size.y - 2.0f),
+                        IM_COL32(255, 255, 255, 220), mark.label, 10.0f);
+                }
+                break;
+            }
+            case render::CompassMarkKind::k_target: {
+                ImU32 const color = colorU32FromSDL(
+                    teamColor(mark.team_id).value_or(k_spawn_zone_unbound_color), 1.0f);
+                if (mark.side == 0) {
+                    draw_list->AddRectFilled(ImVec2(x - 2.0f, rect.y),
+                                             ImVec2(x + 2.0f, rect.y + rect.h), color);
+                } else {
+                    float const arrow_x = mark.side < 0 ? rect.x : rect.x + rect.w;
+                    float const dir = mark.side < 0 ? 1.0f : -1.0f;
+                    float const cy = rect.y + rect.h * 0.5f;
+                    draw_list->AddTriangleFilled(ImVec2(arrow_x, cy - 5.0f),
+                                                 ImVec2(arrow_x, cy + 5.0f),
+                                                 ImVec2(arrow_x + dir * 8.0f, cy), color);
+                }
+                break;
+            }
+        }
+    }
+
+    if (e.border_px > 0.0f) {
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+    }
+}
+
+void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
+                         render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    float y = rect.y;
+    for (HudAnnouncement const& line : hud_state.announcements) {
+        SDL_FColor const tone_color = line.tone == AnnouncementTone::k_good ? k_banner_good_color
+                                      : line.tone == AnnouncementTone::k_bad
+                                          ? k_banner_bad_color
+                                          : k_banner_neutral_color;
+        ImU32 const color = colorU32FromSDL(tone_color, line.alpha);
+        ImU32 const halo_color = colorU32FromSDL(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f}, line.alpha);
+        ImVec2 const size = calcTextSizeAt(line.text.c_str(), e.font_px);
+        ImVec2 const pos(rect.x - size.x * 0.5f, y);
+        addTextAt(draw_list, ImVec2(pos.x - 1.0f, pos.y - 1.0f), halo_color, line.text.c_str(),
+                  e.font_px);
+        addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), halo_color, line.text.c_str(),
+                  e.font_px);
+        addTextAt(draw_list, pos, color, line.text.c_str(), e.font_px);
+        y += e.font_px + 6.0f;
     }
 }
 
@@ -974,8 +1203,11 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
 ///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
 ///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
 ///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
-///   `bar_stat_visible[element.stat]`; every other type (panel/weapons/debug_vectors) needs
-///   gameplay_hud; drawHudLayout skips chat before asking.
+///   `bar_stat_visible[element.stat]`; `score` requires `gameplay_hud && hud_state.match !=
+///   nullptr && hud_state.match->show`; `compass` requires `world_hud && has_player_state &&
+///   compass_yaw_rad && flags != nullptr`; `announce` requires `gameplay_hud` and draws nothing
+///   with an empty `announcements` (drawAnnounceElement's own check); every other type
+///   (panel/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before asking.
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
     switch (element.type) {
         case render::HudElementType::k_fps:
@@ -992,6 +1224,11 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_bar:
             return hud_state.gameplay_hud &&
                    hud_state.bar_stat_visible[static_cast<std::size_t>(element.stat)];
+        case render::HudElementType::k_score:
+            return hud_state.gameplay_hud && hud_state.match != nullptr && hud_state.match->show;
+        case render::HudElementType::k_compass:
+            return hud_state.world_hud && hud_state.has_player_state &&
+                   hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr;
         default:
             return hud_state.gameplay_hud;
     }
@@ -1128,9 +1365,9 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
         switch (element.type) {
             case render::HudElementType::k_panel:
                 if (panelBackdropsAWeaponsElement(*hud_state.layout, element)) {
-                    drawPanelElement(growWeaponsBackdropRect(hud_state, rect), element);
+                    drawPanelElement(hud_state, growWeaponsBackdropRect(hud_state, rect), element);
                 } else {
-                    drawPanelElement(rect, element);
+                    drawPanelElement(hud_state, rect, element);
                 }
                 break;
             case render::HudElementType::k_bar:
@@ -1166,6 +1403,15 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 break;
             case render::HudElementType::k_crosshair:
                 drawCrosshairElement(hud_state, rect, viewport_w, viewport_h);
+                break;
+            case render::HudElementType::k_score:
+                drawScoreElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_compass:
+                drawCompassElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_announce:
+                drawAnnounceElement(hud_state, rect, element);
                 break;
             case render::HudElementType::k_chat:
                 break;

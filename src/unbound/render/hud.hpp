@@ -65,7 +65,20 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   `currentWeapon(hud_state.snapshot)` when `has_player_state` and `std::nullopt` otherwise --
 ///   each element positioned as if the viewport centre were the crosshair element's own resolved
 ///   anchor point (its `offset` is relative to that point), through the same text/line/circle
-///   drawers an ordinary element uses.
+///   drawers an ordinary element uses. `score` requires `hud_state.gameplay_hud &&
+///   hud_state.match != nullptr && hud_state.match->show` and draws the team scores (each in its
+///   team colour, `:`-separated), the phase clock (`scorePhaseText`), and, per
+///   `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
+///   carrier name + "has the &lt;colour&gt; flag" while carried, "dropped" + "back in N s" while
+///   free, nothing while home. `compass` requires `hud_state.world_hud &&
+///   hud_state.has_player_state
+///   && hud_state.compass_yaw_rad && hud_state.flags != nullptr` and draws render/
+///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, team-hued).
+///   `announce` requires `hud_state.gameplay_hud` and draws `hud_state.announcements` (newest
+///   first) stacked downward from the element's own anchor, each line's colour by
+///   `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black halo. A
+///   `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
+///   local_team)` (`k_no_team_hue` when teamless) instead of `color`.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
