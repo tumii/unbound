@@ -749,11 +749,17 @@ void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
     render::HudKeySet const resolved_set = render::resolveKeySet(e.keyset, slice_view);
     auto const [cols, rows] = render::keymapGrid(resolved_set);
     constexpr float k_cell_gap = 2.0f;
-    float const cap_px =
-        std::min(rect.w / static_cast<float>(cols), rect.h / static_cast<float>(rows)) - k_cell_gap;
+    // Two half-cap-wide group gaps (draft "clearly split visually") are budgeted as one extra
+    // column's worth of width: bootstrap cap_px off (cols + 1) columns to size the group gap,
+    // then size the real cap_px against the width the group gaps actually consume.
+    float const cap_px_bootstrap = rect.w / static_cast<float>(cols + 1);
+    float const group_gap_px = 0.5f * cap_px_bootstrap;
+    float const cap_px = std::min((rect.w - 2.0f * group_gap_px) / static_cast<float>(cols),
+                                  rect.h / static_cast<float>(rows)) -
+                         k_cell_gap;
     std::vector<render::Keycap> const caps = render::keymapCaps(resolved_set, levels, labels);
     render::drawKeycaps(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), cap_px, k_cell_gap,
-                        caps, e.keys, colorU32(e.color));
+                        group_gap_px, caps, e.keys, colorU32(e.color));
 }
 
 // A camera-independent, fixed orthographic front view (x = screen right, z = screen up, y/depth
