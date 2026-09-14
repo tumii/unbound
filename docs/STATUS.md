@@ -1062,6 +1062,27 @@ history of `docs/plans/PLAN-keymapping.md`)
   (`region_index_offsets`/`region_index_ids`, a conservative AABB-overlap
   superset) are the only place a vertical face lives — every wall, shaft
   lining and divider in the game is one of these, never a per-cell record.
+- **Flag physics — the flag as a body** (landed 2026-09-15 `14d23e8`,
+  PLAN-flag-physics; design in git history of `docs/plans/PLAN-flag-physics.md`;
+  PLAYTEST §BO). `heldFlagPose` is anchored at the throwing arm's hand
+  (`armPose(...).hand`), leans in the yaw-only frame (pitch never enters: look
+  down-left and the patch leaves the first-person frame) and is pulled
+  `k_flag_charge_pullback_mm` straight back during windup. Flight: gravity +
+  quadratic drag (`k_flag_air_drag_coeff`); landing keeps the horizontal
+  velocity; `stepDroppedFlag` slides with Coulomb friction plus the agents'
+  stiction rule until rest, re-probing the ground. `applyFlagHits` sums every
+  hit this tick: a direct hit adds an inelastic share from the new
+  `DamageEvent::impactor_mass`, an explosion pushes along blast → centre of
+  mass (2 m up the pole), each contribution capped at 20 m/s; a pushed dropped
+  flag re-enters flight. `k_flag_mass_kg` = 10 (one source with the grapple
+  tether); unheld return default 60 s everywhere. Both renderers draw the pole
+  along `pole_top - pole_bottom` (3D fix `d0b34eb`, 2D `drawSegmentRect`).
+  Wire format unchanged (25). Reviewer: mergeable, nits only. Art critic (two
+  rounds, `/tmp/unbound_sv/flag-physics/`): round 1 blocked on the vertical 3D
+  pole cylinder; after the fix the carried flag reads as one object from the
+  hand over the shoulder, first person unobstructed, verdict mergeable;
+  unphotographed: flight/landing/slide (the viewer's thrower re-grabs the flag
+  on landing) and the 2D pole — ISSUES "Flag-physics leftovers".
 - **The flag — first pick-up-able object** (landed 2026-09-13 `ba2ba9a`,
   PLAN-flag; design in git history of `docs/plans/PLAN-flag.md`; PLAYTEST §BI).
   `physics/flag.hpp` (`:types` leaf): `FlagState` home/carried/flying/dropped,
