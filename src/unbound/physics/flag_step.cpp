@@ -466,13 +466,13 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
                 dir_y = dy / distance_mm;
                 dir_z = dz / distance_mm;
             }
-            double const impulse_mm_s_per_kg =
+            double const push_speed_mm_s =
                 yieldPropertiesForProjectile(event.kind)
                     .explosion_peak_impulse.numerical_value_in(kg * mm / s) *
                 k_flag_explosion_impulse_scale * falloff / flag_mass_kg;
-            double dvx = dir_x * impulse_mm_s_per_kg;
-            double dvy = dir_y * impulse_mm_s_per_kg;
-            double dvz = dir_z * impulse_mm_s_per_kg;
+            double dvx = dir_x * push_speed_mm_s;
+            double dvy = dir_y * push_speed_mm_s;
+            double dvz = dir_z * push_speed_mm_s;
             clampFlagVelocityDelta(&dvx, &dvy, &dvz);
             vx += dvx;
             vy += dvy;
