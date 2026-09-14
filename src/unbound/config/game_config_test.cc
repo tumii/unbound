@@ -1135,7 +1135,7 @@ TEST(GameConfigTest, GameModeAcceptsSliceWarsAndEveryOtherKnownMode) {
 
 // -- flag_return_s (PLAN-flag) ------------------------------------------------
 
-TEST(GameConfigTest, FlagReturnSDefaultsToThirty) { EXPECT_EQ(GameConfig{}.flag_return_s, 30); }
+TEST(GameConfigTest, FlagReturnSDefaultsToSixty) { EXPECT_EQ(GameConfig{}.flag_return_s, 60); }
 
 TEST(GameConfigTest, FlagReturnSParsesWithinItsRangeIncludingBothEnds) {
     std::vector<std::string> warnings;
@@ -1148,7 +1148,7 @@ TEST(GameConfigTest, FlagReturnSParsesWithinItsRangeIncludingBothEnds) {
 TEST(GameConfigTest, FlagReturnSAboveThirtySixHundredWarnsAndKeepsTheDefault) {
     std::vector<std::string> warnings;
     GameConfig const config = parseGameConfig("flag_return_s = 3601\n", &warnings);
-    EXPECT_EQ(config.flag_return_s, 30);
+    EXPECT_EQ(config.flag_return_s, 60);
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_NE(warnings[0].find("flag_return_s"), std::string::npos);
 }
@@ -1156,7 +1156,7 @@ TEST(GameConfigTest, FlagReturnSAboveThirtySixHundredWarnsAndKeepsTheDefault) {
 TEST(GameConfigTest, FlagReturnSNegativeWarnsAndKeepsTheDefault) {
     std::vector<std::string> warnings;
     GameConfig const config = parseGameConfig("flag_return_s = -1\n", &warnings);
-    EXPECT_EQ(config.flag_return_s, 30);
+    EXPECT_EQ(config.flag_return_s, 60);
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_NE(warnings[0].find("flag_return_s"), std::string::npos);
 }
