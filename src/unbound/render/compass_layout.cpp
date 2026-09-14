@@ -28,7 +28,7 @@ struct HeadingTick {
 std::array<HeadingTick, 24> const& headingTicks() {
     static std::array<char const*, 8> const k_major_labels{"E", "NE", "N", "NW",
                                                            "W", "SW", "S", "SE"};
-    static std::array<HeadingTick, 24> const ticks = [] {
+    static std::array<HeadingTick, 24> const k_ticks = [] {
         std::array<HeadingTick, 24> t{};
         for (int k = 0; k < 24; ++k) {
             double const bearing = static_cast<double>(k) * (std::numbers::pi / 12.0);
@@ -39,7 +39,7 @@ std::array<HeadingTick, 24> const& headingTicks() {
         }
         return t;
     }();
-    return ticks;
+    return k_ticks;
 }
 
 }  // namespace
