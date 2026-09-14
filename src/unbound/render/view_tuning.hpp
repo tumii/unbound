@@ -149,6 +149,11 @@ constexpr float k_join_prompt_centre_gap_px = 24.0f;
 // number so the three never drift out of alignment.
 constexpr float k_hud_corner_margin_px = 12.0f;
 
+// PLAN-ctf-hud: drawMatchHud's own top-centre window (front label, spectator strip, banner --
+// the scores/phase clock moved to the `score` HUD element) sits below the default `score`
+// element's own resolved rect (offset 8 + height 56 + an 8px gap).
+constexpr float k_match_hud_top_px = 72.0f;
+
 // Chat overlay (top-left, stacked under the fps/ping readout so it never
 // competes with the bottom-left status bars): how long a delivered line
 // stays fully opaque and how long it then takes to fade out. A line older
