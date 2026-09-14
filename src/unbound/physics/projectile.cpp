@@ -749,9 +749,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
             if (damage_out != nullptr && removed > 0) {
-                damage_out->push_back(DamageEvent{owner, agent.agent_id, removed,
-                                                  toExactLengthPoint(positions[i]),
-                                                  toExactSpeedVec(velocities[i])});
+                damage_out->push_back(
+                    DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
+                                toExactSpeedVec(velocities[i]), properties[i].mass});
             }
         }
         if (kind == ProjectileKind::k_test_ball) {

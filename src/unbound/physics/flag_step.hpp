@@ -16,19 +16,25 @@
 
 namespace unbound {
 
-/// \brief Advances every flag of `*next` by one tick: a carried flag follows its holder (looked
-///   up by id in `next->agents`) and drops where it is when the holder is missing or has
-///   `armor <= 0` (the holder's arm is restored when present); a flying flag falls under
-///   `k_gravity` with no drag, x/y clamped into `effectivePlayBounds(map)` (a clamped axis's
-///   velocity is zeroed), and settles to `k_dropped` at the first tick its pole base is at or below
-///   the ground found by `clearanceAlong` from `k_flag_ground_probe_up_mm` above it (no ground
-///   within `k_flag_ground_probe_range_mm` below keeps it flying); a flying or dropped flag's
-///   `return_remaining_ns` decays by `dt` and reaching 0 returns it home (`position = stand`,
-///   `k_home`, a `k_returned` event with `agent == 0`). A home flag is untouched.
+/// \brief Advances every flag of `*next` by one tick. `k_carried`: follows its holder (looked up
+///   by id in `next->agents`) and drops where it is when the holder is missing or has `armor <=
+///   0` (the holder's arm is restored when present; `k_dropped` event; the drop is `k_flying`
+///   with zero velocity and `return_remaining_ns = next->flag_return_ns`). `k_flying`: velocity
+///   gains `-k_gravity` and quadratic air drag `-k_flag_air_drag_coeff * |v| * v` over `dt`
+///   (semi-implicit Euler: velocity first, then position), x/y clamped into
+///   `effectivePlayBounds(map)` (a clamped axis's velocity zeroed); the first tick the pole base
+///   is at or below the ground found by `clearanceAlong` from `k_flag_ground_probe_up_mm` above
+///   it lands: `z = ground`, `vz = 0`, `vx`/`vy` KEPT, phase `k_dropped` (no ground within
+///   `k_flag_ground_probe_range_mm` keeps it flying). `k_dropped`: slides -- horizontal speed
+///   decreases by `k_flag_ground_friction_decel * dt`, plus `k_stiction_max_decel * (1 - speed /
+///   k_stiction_speed) * dt` while `speed < k_stiction_speed`, never below 0; position moves by
+///   the (reduced) velocity, x/y clamped as in flight, z re-probed onto the ground (unchanged when
+///   no ground is within range); the phase stays `k_dropped`. `k_flying`/`k_dropped` then decay
+///   `return_remaining_ns` by `dt`; reaching 0 returns the flag home (`position = stand`, velocity
+///   zero, `k_home`, a `k_returned` event with `agent == 0`). `k_home`: untouched.
 /// \pre `dt > 0`; `next->flag_return_ns >= 0`.
-/// \detail A drop sets `return_remaining_ns = next->flag_return_ns` and phase `k_flying` with
-///   zero velocity (so it settles to the ground through the ordinary flight rule). `events_out`
-///   may be null. Pure over its inputs; called by stepWorld before the death prune.
+/// \detail `events_out` may be null. Pure over its inputs; called by stepWorld before the death
+///   prune.
 void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                   WorldStepEvents* events_out);
 
@@ -70,13 +76,13 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
 ///   `FlagState::position`) is consumed exactly like a terrain hit: `should_despawn` is set (so
 ///   its own explosion, if its kind has one, still fires from `stepWorld`'s ordinary despawn
 ///   pipeline), and `damage_out` (optional) receives one `DamageEvent` -- `position` the segment's
-///   earliest in-cylinder sample, `velocity` the projectile's own velocity at that sample --
-///   which `applyFlagHits` below already knows how to consume. A `k_home`/`k_carried` flag is
-///   never a target (a flag in someone's hand or sitting on its own stand cannot be shot off it).
-///   Each projectile is consumed by at most the flag its path touches earliest (ties toward the
-///   lower `flags` index); a flag can be hit by more than one projectile in the same tick (only
-///   the first such `DamageEvent`, in `damage_out`'s own order, actually moves it --
-///   `applyFlagHits`'s own rule).
+///   earliest in-cylinder sample, `velocity` the projectile's own velocity at that sample,
+///   `impactor_mass` the projectile's own `physicsPropertiesForProjectile(kind).mass` -- which
+///   `applyFlagHits` below already knows how to consume. A `k_home`/`k_carried` flag is never a
+///   target (a flag in someone's hand or sitting on its own stand cannot be shot off it). Each
+///   projectile is consumed by at most the flag its path touches earliest (ties toward the lower
+///   `flags` index); a flag can be hit by more than one projectile in the same tick (every such
+///   `DamageEvent` contributes -- `applyFlagHits`'s own accumulation rule).
 /// \detail `source_owner == target_agent == ` the projectile's own `owner` and `amount == 0`: no
 ///   agent is actually hit, and every other consumer of `WorldStepEvents::damage`
 ///   (`GameServer`'s stats, the local/host hit-confirm ding, `stepWorld`'s own death-attribution
@@ -92,33 +98,25 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
                                std::vector<FlagState> const& flags,
                                std::vector<DamageEvent>* damage_out);
 
-/// \brief Physics reaction to a shot flag (developer finding 2026-09-13, "it can be shot and thus
-///   moved if, and only if, it is not in someone's hand and obviously not when it is on the flag
-///   stand"): for every `k_flying`/`k_dropped` flag of `next->flags` (a `k_home`/`k_carried` flag
-///   is never touched), the first element of `damage_events` whose `position` lands within
-///   `flagTouches` of the flag gives it `event.velocity * k_flag_hit_velocity_scale` and sets
-///   `k_flying`; failing that, the first element of `explosion_events` whose blast reaches the
-///   flag's own pole base -- `distance(flag, explosion) <=
-///   yieldPropertiesForProjectile(explosion.kind).explosion_radius_mm`, the SAME reach an agent's
-///   own splash damage/impulse uses, deliberately wider than `flagTouches` (a grenade going off
-///   4 m from a dropped flag still kicks it, unlike a direct hit, which must actually land on the
-///   flag) -- instead gives it straight up `k_flag_hit_up_mm_s`, scaled by `max(0, 1 -
-///   distance(flag, explosion) / explosion_radius_mm)` (a zero-radius kind's explosion never moves
-///   a flag), and sets `k_flying`. Either way `return_remaining_ns` is left exactly as
-///   `advanceFlags` set it earlier this same tick (never reset, never re-seeded) -- the timer
-///   keeps counting down through the hit. At most one impact moves a given flag this tick (the
-///   first match in each vector's own order; a `DamageEvent` match takes priority over an
-///   explosion match).
-/// \detail `damage_events`/`explosion_events` are the SAME `DamageEvent`/`ExplosionEvent` records
-///   `stepWorld` collects internally this tick regardless of whether its own caller asked for
-///   `WorldStepEvents` back (events are otherwise a side channel that never feeds back into
-///   `WorldState` -- this is the one exception, so the caller-visible `events_out` argument being
-///   null must never change what this function does; `stepWorld` always builds these two vectors
-///   before calling it). `damage_events` now includes both an ordinary agent hit that happens to
-///   land within a dropped/flying flag's own grab cylinder AND, since this fix, a direct hit
-///   `resolveProjectileFlagHits` recorded on the flag itself -- both take the same
-///   `flagTouches`-gated branch above, indistinguishably. Pure over its inputs; a map with no
-///   flags leaves `next->flags` empty and this a no-op.
+/// \brief Momentum a shot or blast hands a free flag. For every `k_flying`/`k_dropped` flag of
+///   `next->flags` (a `k_home`/`k_carried` flag is never touched), EVERY matching event this tick
+///   adds to `flag.velocity`: (a) each `DamageEvent` whose `position` passes `flagTouches` and
+///   whose `impactor_mass > 0` adds `event.velocity * (m / (m + k_flag_mass_kg))` (the round is
+///   absorbed: a perfectly inelastic collision); (b) each `ExplosionEvent` whose kind has
+///   `explosion_radius_mm > 0` and whose centre is within that radius of the flag's own centre of
+///   mass `com = position + (0, 0, k_flag_com_height_mm)` adds `normalize(com - centre) *
+///   (explosion_peak_impulse * k_flag_explosion_impulse_scale * (1 - distance / radius) /
+///   k_flag_mass_kg)` (`ẑ` when `com == centre`). Each single contribution is clamped to
+///   `k_flag_hit_max_delta_mm_s` before it is added; contributions accumulate (two hits in one
+///   tick add twice). A flag whose velocity is non-zero afterwards and was `k_dropped` becomes
+///   `k_flying` (`advanceFlags` re-lands it next tick if it is still on the ground, then it
+///   slides). `return_remaining_ns` is never changed here.
+/// \detail `damage_events`/`explosion_events` are the records `stepWorld` collects this tick
+///   regardless of whether its own caller asked for `WorldStepEvents` back (events are otherwise
+///   a side channel that never feeds back into `WorldState` -- this is the one exception, so the
+///   caller-visible `events_out` argument being null must never change what this function does).
+///   A zero-mass `DamageEvent` (melee, splash) contributes nothing. Pure; empty `next->flags` is a
+///   no-op.
 void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
                    std::vector<ExplosionEvent> const& explosion_events);
 

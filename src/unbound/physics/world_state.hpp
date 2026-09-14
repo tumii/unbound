@@ -77,7 +77,7 @@ struct WorldState {
     std::vector<FlagState> flags;
     /// How long an unheld flag (flying or dropped) waits before it returns home on its own --
     /// `ModeRules::flag_return_s` via `GameServer::setModeRules`, default
-    /// `k_flag_return_default_ns` (30s). A duration, never a timestamp. Rides every snapshot.
+    /// `k_flag_return_default_ns` (60s). A duration, never a timestamp. Rides every snapshot.
     NanosecondI64 flag_return_ns = k_flag_return_default_ns;
 };
 

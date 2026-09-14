@@ -2,6 +2,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/arm_pose.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -36,29 +37,33 @@ struct FlagPose {
     return FlagPose{base_mm, pole_top, tbar_axis, patch_center, cross(up, tbar_axis)};
 }
 
-/// \brief The pose of the flag `holder` carries at aim `aim_dir`, slung over the RIGHT shoulder and
-///   held by the arm (developer finding 2026-09-13): `pole_bottom = eyePoint(holder) -
-///   suitOffsetScale(holder.suit_type) * (forward * k_flag_held_anchor_behind_mm - right *
-///   k_flag_held_anchor_right_mm + up * k_flag_held_anchor_down_mm)` in the aim frame (the
-///   shoulder/back mount, suit-scaled since it is attached to the body -- see
-///   `k_flag_held_anchor_behind_mm`'s own doc), `pole_top = pole_bottom + k_flag_pole_height_mm *
-///   normalize(forward * k_flag_held_lean_forward_weight + right * k_flag_held_lean_right_weight +
-///   up * k_flag_held_lean_up_weight)` (leaning up and forward from the shoulder, NOT suit-scaled
-///   -- the pole's own length and lean are the same prop on every suit), `tbar_axis` = the aim
-///   frame's horizontal `right` (so the patch plane faces the camera, clear of the crosshair). See
-///   `k_flag_held_lean_forward_weight`'s own doc for the projection argument that fixed these
-///   numbers: the patch's near corner stays barely, but always, inside the frame's upper-right
-///   quadrant at a 90 degree horizontal FOV, on every suit.
-/// \pre `aim_dir` is a unit vector.
+/// \brief The pose of the flag `holder` carries: the pole's foot is the throwing arm's hand
+///   (`armPose(holder, aim_dir).hand`, `physics/arm_pose.hpp` -- so the pole starts where the
+///   drawn arm ends, through idle, windup, throw and return), pulled straight back against the
+///   holder's horizontal heading by `k_flag_charge_pullback_mm * progress` while
+///   `armMotion(holder).phase == ArmPhase::k_windup` (`progress` its own 0..1 windup progress; 0
+///   in every other phase); the pole leans from there along `normalize(forward *
+///   k_flag_held_lean_forward_weight + right * k_flag_held_lean_right_weight + up *
+///   k_flag_held_lean_up_weight)` in the YAW-ONLY frame (`detail::aimBasis(aimDirFromYawPitch(
+///   yawFromQuantum(holder.view_yaw), 0))`) -- the lean never follows view pitch, so looking
+///   down-left takes the patch out of the first-person frame and looking up-right brings more of
+///   it in (draft ctf-stuff: "decouple from view port"); `tbar_axis` is that yaw-only frame's
+///   `right`, `patch_center` hangs `k_flag_patch_mm / 2` below `pole_top`, `patch_normal =
+///   cross(up, tbar_axis)`.
+/// \pre `aim_dir` is a unit vector (`armPose`'s own precondition).
+/// \detail Pure. `|pole_top - pole_bottom| == k_flag_pole_height_mm` always. With
+///   `arm_charge_ns == 0` and `arm_cooldown_remaining == 0` the foot is the idle hand exactly.
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, Vec3<double> const& aim_dir) {
-    detail::AimBasis const basis = detail::aimBasis(aim_dir);
-    Vec3<Length> const eye = eyePoint(holder);
-    double const suit_scale = suitOffsetScale(holder.suit_type);
-    Vec3<Length> const anchor = eye - suit_scale * (basis.forward * k_flag_held_anchor_behind_mm -
-                                                    basis.right * k_flag_held_anchor_right_mm +
-                                                    basis.up * k_flag_held_anchor_down_mm);
-    Vec3<double> const pole_bottom{anchor.x.numerical_value_in(mm), anchor.y.numerical_value_in(mm),
-                                   anchor.z.numerical_value_in(mm)};
+    Vec3<Length> const hand = armPose(holder, aim_dir).hand;
+    Vec3<double> const yaw_forward = aimDirFromYawPitch(yawFromQuantum(holder.view_yaw), 0.0);
+    detail::AimBasis const basis = detail::aimBasis(yaw_forward);
+    ArmMotion const motion = armMotion(holder);
+    double const pullback = motion.phase == ArmPhase::k_windup ? motion.progress : 0.0;
+    Vec3<Length> const pole_bottom_len =
+        hand - basis.forward * (k_flag_charge_pullback_mm * pullback);
+    Vec3<double> const pole_bottom{pole_bottom_len.x.numerical_value_in(mm),
+                                   pole_bottom_len.y.numerical_value_in(mm),
+                                   pole_bottom_len.z.numerical_value_in(mm)};
     Vec3<double> const lean_dir = normalized(basis.forward * k_flag_held_lean_forward_weight +
                                              basis.right * k_flag_held_lean_right_weight +
                                              basis.up * k_flag_held_lean_up_weight);

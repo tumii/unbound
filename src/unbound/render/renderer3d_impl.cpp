@@ -982,8 +982,9 @@ class Renderer3d final : public Renderer {
                                        (pole_bottom.y + pole_top.y) * 0.5,
                                        (pole_bottom.z + pole_top.z) * 0.5};
                 Vec3 const up{0.0, 0.0, 1.0};
+                Vec3 const pole_axis = normalized(pole_top - pole_bottom);
                 m_entity->addOrientedCylinder(
-                    pole_center, up, toMillimetersF64(k_flag_pole_radius_mm),
+                    pole_center, pole_axis, toMillimetersF64(k_flag_pole_radius_mm),
                     toMillimetersF64(k_flag_pole_height_mm) * 0.5, k_flag_stand_color);
                 Vec3 const tbar_axis = toVec3(pose.tbar_axis);
                 m_entity->addOrientedCylinder(
