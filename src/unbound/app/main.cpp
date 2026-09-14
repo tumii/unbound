@@ -2737,9 +2737,9 @@ int main(int argc, char** argv) {
                 // A spectator is not playing: no live row (its stats survive
                 // server-side and come back when it picks a team again).
                 if (s.team_id == unbound::k_spectator_team) continue;
-                scene.scoreboard.push_back(unbound::ScoreRow{name_for(s.agent_id), s.team_id,
-                                                             s.kills, s.deaths, s.damage_dealt,
-                                                             s.damage_taken, s.top_speed_mm_s});
+                scene.scoreboard.push_back(unbound::ScoreRow{
+                    name_for(s.agent_id), s.team_id, s.kills, s.deaths, s.damage_dealt,
+                    s.damage_taken, s.top_speed_mm_s, s.captures, s.returns});
             }
             // Team first (so the draw can group and total contiguously), then
             // the usual kills-then-damage order inside each team.

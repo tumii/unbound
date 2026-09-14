@@ -254,6 +254,8 @@ struct ScoreRow {
     std::int64_t damage_dealt = 0;
     std::int64_t damage_taken = 0;
     std::int64_t top_speed_mm_s = 0;
+    std::int64_t captures = 0;
+    std::int64_t returns = 0;
 };
 
 }  // namespace unbound

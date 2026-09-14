@@ -99,7 +99,8 @@ struct ScoreboardBlockFrame {
 };
 
 void drawScoreboardStatCells(std::int64_t kills, std::int64_t deaths, std::int64_t damage_dealt,
-                             std::int64_t damage_taken, std::int64_t top_speed_mm_s) {
+                             std::int64_t damage_taken, std::int64_t top_speed_mm_s,
+                             std::int64_t captures, std::int64_t returns) {
     ImGui::TableSetColumnIndex(1);
     ImGui::Text("%lld", static_cast<long long>(kills));
     ImGui::TableSetColumnIndex(2);
@@ -110,6 +111,10 @@ void drawScoreboardStatCells(std::int64_t kills, std::int64_t deaths, std::int64
     ImGui::Text("%lld", static_cast<long long>(damage_taken));
     ImGui::TableSetColumnIndex(5);
     ImGui::Text("%.1f", static_cast<double>(top_speed_mm_s) / 1000.0);
+    ImGui::TableSetColumnIndex(6);
+    ImGui::Text("%lld", static_cast<long long>(captures));
+    ImGui::TableSetColumnIndex(7);
+    ImGui::Text("%lld", static_cast<long long>(returns));
 }
 
 }  // namespace
@@ -132,8 +137,8 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
     // can drift from another's -- the "single large table" the plan asks for.
     // No ImGuiTableFlags_Borders: the only frame drawn is the per-block
     // AddRect below, around that block's own row span.
-    if (ImGui::BeginTable("scores", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
-        for (char const* header : {"player", "K", "D", "dmg", "recv", "top m/s"}) {
+    if (ImGui::BeginTable("scores", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        for (char const* header : {"player", "K", "D", "dmg", "recv", "top m/s", "caps", "rets"}) {
             ImGui::TableSetupColumn(header);
         }
         for (std::size_t block_i = 0; block_i < blocks.size(); ++block_i) {
@@ -178,7 +183,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
                         ImGui::TableSetColumnIndex(0);
                         ImGui::TextUnformatted(s.name.c_str());
                         drawScoreboardStatCells(s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                                s.top_speed_mm_s);
+                                                s.top_speed_mm_s, s.captures, s.returns);
                         break;
                     }
                     case ui::ScoreboardRowKind::k_total: {
@@ -189,7 +194,8 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
                         ImGui::TextUnformatted("total");
                         drawScoreboardStatCells(row.totals.kills, row.totals.deaths,
                                                 row.totals.damage_dealt, row.totals.damage_taken,
-                                                row.totals.top_speed_mm_s);
+                                                row.totals.top_speed_mm_s, row.totals.captures,
+                                                row.totals.returns);
                         break;
                     }
                 }

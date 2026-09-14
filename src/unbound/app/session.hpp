@@ -268,6 +268,8 @@ struct PlayerScore {
     std::int64_t damage_dealt = 0;
     std::int64_t damage_taken = 0;
     std::int32_t top_speed_mm_s = 0;
+    std::int64_t captures = 0;
+    std::int64_t returns = 0;
     std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
 };
 
