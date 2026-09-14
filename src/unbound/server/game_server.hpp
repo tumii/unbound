@@ -29,13 +29,17 @@ namespace unbound {
 ///   event stream plus top-speed sampling.
 /// \detail Keyed by the stable agent id, so they persist across death/respawn (resetAgent keeps
 ///   the id). NOT part of WorldState / snapshots -- broadcast separately for the client
-///   scoreboard.
+///   scoreboard. `captures`/`returns` come from the flag event stream: a `FlagEvent::k_captured`
+///   credits its `agent` with a capture; a `FlagEvent::k_returned` with `agent != 0` credits its
+///   `agent` with a return; a timed return (`agent == 0`) credits nobody.
 struct PlayerStats {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
     std::int64_t damage_dealt = 0;  // to OTHER agents (self-damage excluded)
     std::int64_t damage_taken = 0;
     std::int32_t top_speed_mm_s = 0;
+    std::int64_t captures = 0;
+    std::int64_t returns = 0;
 };
 
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it

@@ -372,6 +372,8 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
         putU64le(payload, static_cast<std::uint64_t>(s.damage_dealt));
         putU64le(payload, static_cast<std::uint64_t>(s.damage_taken));
         putU64le(payload, static_cast<std::uint64_t>(static_cast<std::uint32_t>(s.top_speed_mm_s)));
+        putU64le(payload, static_cast<std::uint64_t>(s.captures));
+        putU64le(payload, static_cast<std::uint64_t>(s.returns));
         payload.push_back(static_cast<std::byte>(s.team_id));
     }
     return withType(MessageType::k_stats, std::move(payload));
@@ -393,6 +395,8 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
         s.damage_taken = static_cast<std::int64_t>(getU64le(datagram, &pos));
         s.top_speed_mm_s =
             static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
+        s.captures = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.returns = static_cast<std::int64_t>(getU64le(datagram, &pos));
         if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
         s.team_id = static_cast<std::uint8_t>(datagram[pos++]);
         scores.push_back(s);
