@@ -41,6 +41,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_tuning.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -489,6 +490,33 @@ int main(int argc, char** argv) {
     // scene_input.flags (the 3D world's own flag pose renderer).
     world.flags = scene_flags;
 
+    // --match (PLAN-ctf-hud): a scripted MatchHudView for the `score` HUD element -- two team
+    // scores, phase "live" with 4:20 remaining, and (with --flags) the carried team-2 flag shown
+    // held by "guy". Built once, outside render_tick, since nothing about it changes per tick.
+    unbound::MatchHudView scripted_match;
+    if (script.match) {
+        scripted_match.show = true;
+        scripted_match.phase_name = "live";
+        scripted_match.phase_remaining_s = 4.0 * 60.0 + 20.0;
+        scripted_match.round_based = false;
+        scripted_match.team_scores = {1, 0};
+        for (std::uint8_t team = 1; team <= 2; ++team) {
+            SDL_FColor const c =
+                unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+            scripted_match.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
+        }
+        for (unbound::FlagState const& f : scene_flags) {
+            unbound::FlagStatusView status;
+            status.team_id = f.team_id;
+            status.phase = f.phase;
+            if (f.phase == unbound::FlagPhase::k_carried) {
+                status.carrier_name = "guy";
+                status.carrier_team = world.agents.empty() ? 0 : world.agents.front().team_id;
+            }
+            scripted_match.flags.push_back(status);
+        }
+    }
+
     // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn
     // (world +x from it -- the agent's own default view_yaw 0 facing, unless a scripted `look`
     // action turns it), resting on the ground the same way `placeSpawnHeight` grounded the agent
@@ -683,6 +711,10 @@ int main(int argc, char** argv) {
         }
         hud_input.overview_terrain = &overview_terrain;
         hud_input.overview_structures = &overview_structures;
+        hud_input.match = script.match ? &scripted_match : nullptr;
+        hud_input.local_team = world.agents.empty() ? 0 : world.agents.front().team_id;
+        hud_input.flags = &scene_flags;
+        hud_input.fov_deg = static_cast<double>(config.fov_deg);
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         if (want_screenshot) renderer->requestScreenshot();

@@ -3,9 +3,11 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/view_state.hpp"
 
@@ -88,6 +90,20 @@ struct HudStateInput {
     /// `kind == DeployableKind::k_mine && owner == snapshot.agent_id && hitpoints > 0`. Copied
     /// through by `buildHudState` unchanged.
     std::uint8_t live_owned_mines = 0;
+    /// This frame's match view (see `HudState::match`); copied through by `buildHudState`
+    /// unchanged. Non-owning, may be null.
+    MatchHudView const* match = nullptr;
+    /// The local viewer's own team (see `HudState::local_team`); copied through unchanged.
+    std::uint8_t local_team = 0;
+    /// This frame's flags (see `HudState::flags`); copied through unchanged. Non-owning, may be
+    /// null.
+    std::vector<FlagState> const* flags = nullptr;
+    /// The `compass` element's FOV span in degrees (see `HudState::fov_deg`); copied through
+    /// unchanged.
+    double fov_deg = 90.0;
+    /// This frame's `announce` feed lines (see `HudState::announcements`); copied through
+    /// unchanged.
+    std::vector<HudAnnouncement> announcements;
 };
 
 /// \brief Builds a frame's `HudState` from `input`.
@@ -100,7 +116,11 @@ struct HudStateInput {
 ///   left at their defaults -- each backend's `drawFrame` fills them from the `FrameScene`, not
 ///   the caller.
 ///   `modal_open` is copied straight from `input.modal_open` (it is the caller's own decision, not
-///   derived from anything else here). Pure.
+///   derived from anything else here). `compass_yaw_rad = has_player_state ?
+///   yawFromQuantum(snapshot.view_yaw) : nullopt` (with `snapshot` the followed agent's state when
+///   following, per the rule above) -- the one derived field besides `has_player_state`/
+///   `snapshot`; `match`, `local_team`, `flags`, `fov_deg`, `announcements` are copied through like
+///   every other field. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 }  // namespace unbound::app
