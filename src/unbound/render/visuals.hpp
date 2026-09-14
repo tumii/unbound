@@ -544,6 +544,11 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
                                    "OPPONENT DOWN"};
             }
             break;
+        case MatchEventKind::k_flag_taken:
+        case MatchEventKind::k_flag_returned:
+        case MatchEventKind::k_flag_captured:
+            // Feed lines (ui/flag_announcement.hpp), not centre banners.
+            break;
     }
     return MatchBanner{};
 }

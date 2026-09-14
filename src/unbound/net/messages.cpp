@@ -649,7 +649,7 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
         throw std::runtime_error("net message: truncated match event");
     std::size_t pos = 1;
     auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
-    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_elimination))
+    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_flag_captured))
         throw std::runtime_error("net message: bad match event kind");
     MatchEventData event;
     event.kind = static_cast<MatchEventKind>(kind);
