@@ -31,9 +31,12 @@ inline constexpr std::size_t k_flag_phase_count = 4;
 ///   objective of the map, in objective order (`initialFlags`).
 /// \detail Fixed-point like `PlayerState`. `position` is the pole base: equals `stand` while
 ///   `k_home`, the holder's capsule centre while `k_carried` (the renderer alone offsets the held
-///   pose), a ballistic point while `k_flying`, the settled ground point while `k_dropped`.
+///   pose), a ballistic point while `k_flying`, the ground point while `k_dropped` (sliding to
+///   rest, `stepDroppedFlag`).
 ///   `holder` is meaningful only while `k_carried` (0 is a valid id: the host's own ego);
-///   `velocity` only while `k_flying`; `return_remaining_ns` only while `k_flying`/`k_dropped`.
+///   `velocity` while `k_flying` (ballistic) AND `k_dropped` (a slide's own horizontal velocity,
+///   `physics/flag_step.hpp`'s `stepDroppedFlag`); `return_remaining_ns` only while
+///   `k_flying`/`k_dropped`.
 struct FlagState {
     std::uint8_t team_id = 1;
     FlagPhase phase = FlagPhase::k_home;
