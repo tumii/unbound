@@ -1008,16 +1008,11 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                                       static_cast<double>(toMillimeters(flag.position.y)),
                                       static_cast<double>(toMillimeters(flag.position.z))});
         }
-        StructurePrimitive pole;
-        pole.center_x_mm = pose.pole_bottom.x;
-        pole.center_y_mm = pose.pole_bottom.y;
-        pole.center_z_mm = (pose.pole_bottom.z + pose.pole_top.z) * 0.5;
-        pole.half_x_mm = toMillimetersF64(k_flag_pole_radius_mm);
-        pole.half_y_mm = toMillimetersF64(k_flag_pole_radius_mm);
-        pole.half_z_mm = toMillimetersF64(k_flag_pole_height_mm) * 0.5;
-        std::array<StructurePrimitive, 1> const pole_solid{pole};
-        drawStructureSlices(renderer, camera, pole_solid, slice, k_flag_stand_color,
-                            k_structure_slice_outline);
+        double const pole_bottom_s = sliceCoordinate(slice, pose.pole_bottom.x, pose.pole_bottom.y);
+        double const pole_top_s = sliceCoordinate(slice, pose.pole_top.x, pose.pole_top.y);
+        drawSegmentRect(renderer, camera, pole_bottom_s, pose.pole_bottom.z, pole_top_s,
+                        pose.pole_top.z, toMillimetersF64(k_flag_pole_radius_mm),
+                        k_flag_stand_color);
 
         StructurePrimitive patch;
         patch.center_x_mm = pose.patch_center.x;
