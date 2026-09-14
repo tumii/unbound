@@ -13,7 +13,7 @@
 namespace unbound::render {
 namespace {
 
-constexpr double k_k_pi = std::numbers::pi;
+constexpr double k_pi = std::numbers::pi;
 
 CompassMark const* findLabel(std::vector<CompassMark> const& marks, std::string_view label) {
     for (CompassMark const& m : marks) {
@@ -33,7 +33,7 @@ std::vector<CompassMark const*> findTargets(std::vector<CompassMark> const& mark
 // -- looking exactly north, a 90 degree FOV: NE/NW sit exactly on the inclusive edges -----------
 
 TEST(CompassMarksTest, LookingNorthWithNinetyDegreeFovCentresNAndKeepsNEAndNWOnTheInclusiveEdges) {
-    std::vector<CompassMark> const marks = compassMarks(k_k_pi / 2, k_k_pi / 2, {});
+    std::vector<CompassMark> const marks = compassMarks(k_pi / 2, k_pi / 2, {});
     EXPECT_EQ(marks.size(), 7u);  // N, NE, NW, and 4 minors between them
 
     CompassMark const* n = findLabel(marks, "N");
@@ -58,7 +58,7 @@ TEST(CompassMarksTest, LookingNorthWithNinetyDegreeFovCentresNAndKeepsNEAndNWOnT
 }
 
 TEST(CompassMarksTest, LookingSlightlyLeftOfNorthDriftsNRightOfCentre) {
-    std::vector<CompassMark> const marks = compassMarks(k_k_pi / 2 + 0.1, k_k_pi / 2, {});
+    std::vector<CompassMark> const marks = compassMarks(k_pi / 2 + 0.1, k_pi / 2, {});
     CompassMark const* n = findLabel(marks, "N");
     ASSERT_NE(n, nullptr);
     EXPECT_GT(n->x_frac, 0.5);
@@ -68,7 +68,7 @@ TEST(CompassMarksTest, LookingSlightlyLeftOfNorthDriftsNRightOfCentre) {
 
 TEST(CompassMarksTest, TargetJustOutsideTheRightEdgeOfTheFovGetsSideMinusOne) {
     double const view_yaw = 0.0;
-    double const fov = k_k_pi / 2;
+    double const fov = k_pi / 2;
     std::vector<CompassTarget> const targets{CompassTarget{view_yaw + fov / 2 + 0.1, 2}};
     std::vector<CompassMark> const marks = compassMarks(view_yaw, fov, targets);
     std::vector<CompassMark const*> const found = findTargets(marks);
@@ -79,7 +79,7 @@ TEST(CompassMarksTest, TargetJustOutsideTheRightEdgeOfTheFovGetsSideMinusOne) {
 
 TEST(CompassMarksTest, TargetJustOutsideTheLeftEdgeOfTheFovGetsSidePlusOne) {
     double const view_yaw = 0.0;
-    double const fov = k_k_pi / 2;
+    double const fov = k_pi / 2;
     std::vector<CompassTarget> const targets{CompassTarget{view_yaw - fov / 2 - 0.1, 1}};
     std::vector<CompassMark> const marks = compassMarks(view_yaw, fov, targets);
     std::vector<CompassMark const*> const found = findTargets(marks);
@@ -89,7 +89,7 @@ TEST(CompassMarksTest, TargetJustOutsideTheLeftEdgeOfTheFovGetsSidePlusOne) {
 
 TEST(CompassMarksTest, TargetExactlyAheadIsCentredAndInView) {
     double const view_yaw = 0.3;
-    double const fov = k_k_pi / 2;
+    double const fov = k_pi / 2;
     std::vector<CompassTarget> const targets{CompassTarget{view_yaw, 3}};
     std::vector<CompassMark> const marks = compassMarks(view_yaw, fov, targets);
     std::vector<CompassMark const*> const found = findTargets(marks);
@@ -108,8 +108,8 @@ TEST(CompassMarksTest, TargetExactlyAheadIsCentredAndInView) {
 // "5*pi - bearing" and "pi - bearing" instead of testing what this test is for.
 TEST(CompassMarksTest, ViewYawFivePiBehavesAsPi) {
     double const fov = 1.0;
-    std::vector<CompassMark> const wrapped = compassMarks(5 * k_k_pi, fov, {});
-    std::vector<CompassMark> const plain = compassMarks(k_k_pi, fov, {});
+    std::vector<CompassMark> const wrapped = compassMarks(5 * k_pi, fov, {});
+    std::vector<CompassMark> const plain = compassMarks(k_pi, fov, {});
     ASSERT_EQ(wrapped.size(), plain.size());
     for (std::size_t i = 0; i < wrapped.size(); ++i) {
         EXPECT_EQ(wrapped[i].kind, plain[i].kind) << i;
@@ -118,9 +118,9 @@ TEST(CompassMarksTest, ViewYawFivePiBehavesAsPi) {
 }
 
 TEST(CompassMarksTest, BearingsAtPlusAndMinusPiProduceTheSameMark) {
-    double const fov = 2 * k_k_pi;  // full circle so both bearings are in view
-    std::vector<CompassTarget> const at_plus_pi{CompassTarget{k_k_pi, 1}};
-    std::vector<CompassTarget> const at_minus_pi{CompassTarget{-k_k_pi, 1}};
+    double const fov = 2 * k_pi;  // full circle so both bearings are in view
+    std::vector<CompassTarget> const at_plus_pi{CompassTarget{k_pi, 1}};
+    std::vector<CompassTarget> const at_minus_pi{CompassTarget{-k_pi, 1}};
     std::vector<CompassMark const*> const plus_marks =
         findTargets(compassMarks(0.0, fov, at_plus_pi));
     std::vector<CompassMark const*> const minus_marks =
@@ -134,7 +134,7 @@ TEST(CompassMarksTest, BearingsAtPlusAndMinusPiProduceTheSameMark) {
 // -- full circle: every heading tick, eight of them labelled -------------------------------------
 
 TEST(CompassMarksTest, FullCircleFovShowsAllTwentyFourHeadingTicksEightLabelled) {
-    std::vector<CompassMark> const marks = compassMarks(0.0, 2 * k_k_pi, {});
+    std::vector<CompassMark> const marks = compassMarks(0.0, 2 * k_pi, {});
     EXPECT_EQ(marks.size(), 24u);
     int labelled = 0;
     for (CompassMark const& m : marks) {
@@ -160,11 +160,11 @@ TEST(CompassMarksTest, MajorLabelsSitAtTheirDocumentedBearings) {
         double bearing_rad;
     };
     std::vector<Expected> const expected = {
-        {"N", k_k_pi / 2},  {"NE", k_k_pi / 4},      {"E", 0.0}, {"SE", -k_k_pi / 4},
-        {"S", -k_k_pi / 2}, {"SW", -3 * k_k_pi / 4}, {"W", k_k_pi}, {"NW", 3 * k_k_pi / 4},
+        {"N", k_pi / 2},  {"NE", k_pi / 4},      {"E", 0.0},  {"SE", -k_pi / 4},
+        {"S", -k_pi / 2}, {"SW", -3 * k_pi / 4}, {"W", k_pi}, {"NW", 3 * k_pi / 4},
     };
     double const view_yaw = 0.001;
-    double const fov = 2 * k_k_pi;
+    double const fov = 2 * k_pi;
     std::vector<CompassMark> const marks = compassMarks(view_yaw, fov, {});
     for (Expected const& e : expected) {
         CompassMark const* m = findLabel(marks, e.label);
@@ -180,7 +180,7 @@ TEST(CompassMarksTest, MajorLabelsSitAtTheirDocumentedBearings) {
 // -- ordering: ticks by increasing x_frac, then targets in input order --------------------------
 
 TEST(CompassMarksTest, TicksComeFirstInIncreasingXFracOrderThenTargetsInInputOrder) {
-    double const fov = k_k_pi / 2;
+    double const fov = k_pi / 2;
     std::vector<CompassTarget> const targets{CompassTarget{0.0, 1}, CompassTarget{0.05, 2}};
     std::vector<CompassMark> const marks = compassMarks(0.0, fov, targets);
 
@@ -202,7 +202,7 @@ TEST(CompassMarksTest, TicksComeFirstInIncreasingXFracOrderThenTargetsInInputOrd
 }
 
 TEST(CompassMarksTest, EmptyTargetsProduceNoTargetMarks) {
-    std::vector<CompassMark> const marks = compassMarks(0.0, k_k_pi / 2, {});
+    std::vector<CompassMark> const marks = compassMarks(0.0, k_pi / 2, {});
     EXPECT_TRUE(findTargets(marks).empty());
 }
 

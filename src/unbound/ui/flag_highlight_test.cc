@@ -13,9 +13,9 @@
 namespace unbound::ui {
 namespace {
 
-constexpr std::uint64_t k_k_viewer = 7;
-constexpr std::uint64_t k_k_other = 9;
-constexpr std::uint8_t k_k_viewer_team = 1;
+constexpr std::uint64_t k_viewer = 7;
+constexpr std::uint64_t k_other = 9;
+constexpr std::uint8_t k_viewer_team = 1;
 
 std::vector<FlagState> makeFlags() {
     FlagState team1;
@@ -29,14 +29,14 @@ std::vector<FlagState> makeFlags() {
 
 TEST(FlagHighlightsTest, BothFlagsHomeYieldsNoMarkers) {
     std::vector<FlagState> const flags = makeFlags();
-    EXPECT_TRUE(flagHighlights(flags, k_k_viewer, k_k_viewer_team).empty());
+    EXPECT_TRUE(flagHighlights(flags, k_viewer, k_viewer_team).empty());
 }
 
 TEST(FlagHighlightsTest, EnemyFlagOffStandGetsACaptureMarkerOnTheFlagItself) {
     std::vector<FlagState> flags = makeFlags();
     flags[1].phase = FlagPhase::k_dropped;
 
-    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_k_viewer, k_k_viewer_team);
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
     EXPECT_EQ(highlights[0].flag_index, 1u);
     EXPECT_FALSE(highlights[0].at_stand);
@@ -47,7 +47,7 @@ TEST(FlagHighlightsTest, OwnFlagOffStandGetsAReturnMarkerOnTheFlagItself) {
     std::vector<FlagState> flags = makeFlags();
     flags[0].phase = FlagPhase::k_dropped;
 
-    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_k_viewer, k_k_viewer_team);
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
     EXPECT_EQ(highlights[0].flag_index, 0u);
     EXPECT_FALSE(highlights[0].at_stand);
@@ -60,9 +60,9 @@ TEST(FlagHighlightsTest, OwnFlagOffStandGetsAReturnMarkerOnTheFlagItself) {
 TEST(FlagHighlightsTest, CarryingTheEnemyFlagMarksOwnHomeStandForCaptureInstead) {
     std::vector<FlagState> flags = makeFlags();
     flags[1].phase = FlagPhase::k_carried;
-    flags[1].holder = k_k_viewer;
+    flags[1].holder = k_viewer;
 
-    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_k_viewer, k_k_viewer_team);
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
     EXPECT_EQ(highlights[0].flag_index, 0u);
     EXPECT_TRUE(highlights[0].at_stand);
@@ -72,9 +72,9 @@ TEST(FlagHighlightsTest, CarryingTheEnemyFlagMarksOwnHomeStandForCaptureInstead)
 TEST(FlagHighlightsTest, EnemyFlagCarriedBySomeoneElseStillGetsACaptureMarker) {
     std::vector<FlagState> flags = makeFlags();
     flags[1].phase = FlagPhase::k_carried;
-    flags[1].holder = k_k_other;
+    flags[1].holder = k_other;
 
-    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_k_viewer, k_k_viewer_team);
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
     EXPECT_EQ(highlights[0].flag_index, 1u);
     EXPECT_FALSE(highlights[0].at_stand);
@@ -87,9 +87,9 @@ TEST(FlagHighlightsTest, CarryingTheEnemyFlagWhileOwnFlagIsAlsoOffStandSkipsTheS
     std::vector<FlagState> flags = makeFlags();
     flags[0].phase = FlagPhase::k_dropped;
     flags[1].phase = FlagPhase::k_carried;
-    flags[1].holder = k_k_viewer;
+    flags[1].holder = k_viewer;
 
-    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_k_viewer, k_k_viewer_team);
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, k_viewer_team);
     ASSERT_EQ(highlights.size(), 1u);
     EXPECT_EQ(highlights[0].flag_index, 0u);
     EXPECT_FALSE(highlights[0].at_stand);
@@ -101,7 +101,7 @@ TEST(FlagHighlightsTest, TeamlessViewerGetsACaptureMarkerForEveryOffStandFlagInI
     flags[0].phase = FlagPhase::k_dropped;
     flags[1].phase = FlagPhase::k_dropped;
 
-    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_k_viewer, 0);
+    std::vector<FlagHighlight> const highlights = flagHighlights(flags, k_viewer, 0);
     ASSERT_EQ(highlights.size(), 2u);
     EXPECT_EQ(highlights[0].flag_index, 0u);
     EXPECT_EQ(highlights[0].word, FlagHighlightWord::k_capture);
@@ -114,8 +114,8 @@ TEST(FlagHighlightsTest, SpectatorSentinelViewerBehavesLikeATeamlessViewer) {
     flags[0].phase = FlagPhase::k_dropped;
     flags[1].phase = FlagPhase::k_dropped;
 
-    std::vector<FlagHighlight> const spectator = flagHighlights(flags, k_k_viewer, k_spectator_team);
-    std::vector<FlagHighlight> const teamless = flagHighlights(flags, k_k_viewer, 0);
+    std::vector<FlagHighlight> const spectator = flagHighlights(flags, k_viewer, k_spectator_team);
+    std::vector<FlagHighlight> const teamless = flagHighlights(flags, k_viewer, 0);
     ASSERT_EQ(spectator.size(), teamless.size());
     for (std::size_t i = 0; i < spectator.size(); ++i) {
         EXPECT_EQ(spectator[i].flag_index, teamless[i].flag_index) << i;
