@@ -1751,6 +1751,175 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 
+// -- PLAN-ctf-hud: flag match events + capture/return stats -----------------
+
+// A grab alone (before any capture) already produces one k_flag_taken match event naming the
+// grabber and the flag's own (not the grabber's) team.
+TEST(GameServerTest, GrabProducesAFlagTakenMatchEvent) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
+    ASSERT_TRUE(server.assignTeam(id, 2));                          // an enemy of team 1's flag
+
+    server.tick();  // grabs team 1's flag
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    ASSERT_EQ(server.matchEvents().size(), 1u)
+        << "test setup: the grab itself must fire exactly one match event this tick";
+    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[0].winner_team, 1) << "the FLAG's own team, not the grabber's";
+}
+
+// The capture itself produces a k_flag_captured match event AND credits the capturer's own
+// stats row with one capture (server/game_server.hpp's PlayerStats doc).
+TEST(GameServerTest, CaptureProducesAFlagCapturedMatchEventAndCreditsTheCapturersStats) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    ASSERT_TRUE(server.assignTeam(id, 2));
+
+    server.tick();  // grabs team 1's flag
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    PlayerState carrying = server.state().agents[0];
+    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};  // to its own stand
+    server.resetAgent(id, carrying);
+    server.tick();  // captures
+
+    ASSERT_EQ(server.matchEvents().size(), 1u)
+        << "test setup: the capture itself must fire exactly one match event this tick";
+    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_captured);
+    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[0].winner_team, 1);
+
+    auto const stats_it = server.stats().find(id);
+    ASSERT_NE(stats_it, server.stats().end());
+    EXPECT_EQ(stats_it->second.captures, 1);
+}
+
+// A same-team agent touching its own off-stand (k_dropped) flag returns it: one k_flag_returned
+// match event naming the returner, and a credited return in that agent's own stats.
+TEST(GameServerTest, TouchReturnProducesAFlagReturnedMatchEventAndCreditsTheReturnersStats) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.slice = Slice{};
+    FlagState flag;
+    flag.team_id = 1;
+    flag.phase = FlagPhase::k_dropped;
+    flag.stand = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    flag.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};  // off its own stand
+    flag.return_remaining_ns = 30'000'000'000 * ns;  // plenty left: not a timeout
+    initial.flags = {flag};
+    initial.flag_return_ns = 30'000'000'000 * ns;
+
+    GameServer server(map, initial, 16);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    server.setModeRules(rules);
+    std::uint64_t const id = server.addAgent(makeAgent(5000.0, 0.0));  // exactly on the flag
+    ASSERT_TRUE(server.assignTeam(id, 1));  // the flag's OWN team: touch returns it, doesn't grab
+
+    server.tick();
+
+    ASSERT_EQ(server.state().flags.size(), 1u);
+    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home)
+        << "test setup: the touch must actually return the flag";
+
+    ASSERT_EQ(server.matchEvents().size(), 1u)
+        << "test setup: the touch-return itself must fire exactly one match event this tick";
+    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_returned);
+    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[0].winner_team, 1);
+
+    auto const stats_it = server.stats().find(id);
+    ASSERT_NE(stats_it, server.stats().end());
+    EXPECT_EQ(stats_it->second.returns, 1);
+}
+
+// A flag whose return_remaining_ns decays to 0 with nobody touching it returns home on its own:
+// one k_flag_returned event with subject 0 (PlayerStats' own doc: "a timed return credits
+// nobody").
+TEST(GameServerTest, TimedReturnProducesAFlagReturnedMatchEventWithNoSubjectAndCreditsNobody) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.slice = Slice{};
+    FlagState flag;
+    flag.team_id = 1;
+    flag.phase = FlagPhase::k_dropped;
+    flag.stand = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    flag.position = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 0 * mm};  // far from anyone
+    flag.return_remaining_ns = k_test_tick_ns * ns;  // exactly one tick's dt left
+    initial.flags = {flag};
+    initial.flag_return_ns = 30'000'000'000 * ns;
+
+    GameServer server(map, initial, 16);  // no agents at all -- nobody can touch it
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    server.setModeRules(rules);
+    server.tick();
+
+    ASSERT_EQ(server.state().flags.size(), 1u);
+    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home)
+        << "test setup: return_remaining_ns must actually reach 0 this tick";
+
+    ASSERT_EQ(server.matchEvents().size(), 1u)
+        << "test setup: the timed return itself must fire exactly one match event this tick";
+    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_returned);
+    EXPECT_EQ(server.matchEvents()[0].subject_agent, 0u);
+    EXPECT_TRUE(server.stats().empty()) << "a timed return must credit nobody";
+}
+
+// The flag match-event stream is unconditional on scoring mode: tdm (kills scoring, no flag
+// scoring at all) still announces a grab, and the score table stays untouched by it.
+TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_tdm;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_kills;
+    server.setModeRules(rules);
+
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
+    ASSERT_TRUE(server.assignTeam(id, 2));                          // an enemy of team 1's flag
+
+    server.tick();  // grabs team 1's flag
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    ASSERT_EQ(server.matchEvents().size(), 1u)
+        << "test setup: the grab itself must fire exactly one match event this tick";
+    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
+    for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
+}
+
 // -- PLAN-slice-wars: the round hooks (server/slice_wars.hpp) ---------------
 // A minimal 3-slice slice-wars-legal map, built on flatFloor() (9x9 cells, 2000mm apart, so x/y
 // each span [-8000, 8000] mm): zones[0]/[1]/[2] are 2500mm-radius circles centered at

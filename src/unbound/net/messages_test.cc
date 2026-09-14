@@ -251,6 +251,32 @@ TEST(MessagesTest, StatsRoundTrip) {
     EXPECT_THROW(decodeStats(encodeServerInfoRequest()), std::runtime_error);
 }
 
+// PLAN-ctf-hud: ScoreEntryData gained captures/returns after top_speed_mm_s (before team_id) --
+// both round-trip, and a payload one byte short of the new fixed row size is rejected outright
+// (the same truncation discipline as PlayerInfoRoundTrips above), not silently zero-filled.
+TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
+    ScoreEntryData entry;
+    entry.agent_id = 7;
+    entry.kills = 3;
+    entry.deaths = 1;
+    entry.damage_dealt = 450;
+    entry.damage_taken = 120;
+    entry.top_speed_mm_s = 42000;
+    entry.captures = 3;
+    entry.returns = 2;
+    entry.team_id = 1;
+    std::vector<std::byte> const msg = encodeStats({entry});
+    std::vector<ScoreEntryData> const round = decodeStats(msg);
+    ASSERT_EQ(round.size(), 1u);
+    EXPECT_EQ(round[0].captures, 3);
+    EXPECT_EQ(round[0].returns, 2);
+    EXPECT_EQ(round[0].team_id, 1u);
+
+    std::vector<std::byte> truncated = msg;
+    truncated.pop_back();
+    EXPECT_THROW(decodeStats(truncated), std::runtime_error);
+}
+
 TEST(MessagesTest, ServerInfoRoundTrips) {
     ServerInfoData info;
     info.server_name = "unbound test server";
@@ -586,6 +612,27 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
     std::vector<std::byte> bad_team = datagram;
     bad_team.back() = static_cast<std::byte>(k_spectator_team);
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
+}
+
+// PLAN-ctf-hud: MatchEventKind grew three flag kinds (5/6/7) -- all three round-trip, and decode
+// still rejects anything past the new top of the range (8).
+TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindEight) {
+    MatchEventData const taken{MatchEventKind::k_flag_taken, 5, 11, 0, 2};
+    EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(taken)).kind, MatchEventKind::k_flag_taken);
+
+    MatchEventData const returned{MatchEventKind::k_flag_returned, 5, 0, 0, 2};
+    EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(returned)).kind, MatchEventKind::k_flag_returned);
+
+    MatchEventData const captured{MatchEventKind::k_flag_captured, 5, 11, 0, 2};
+    std::vector<std::byte> const captured_datagram = encodeMatchEvent(captured);
+    MatchEventData const got = decodeMatchEvent(captured_datagram);
+    EXPECT_EQ(got.kind, MatchEventKind::k_flag_captured);
+    EXPECT_EQ(got.subject_agent, 11u);
+    EXPECT_EQ(got.winner_team, 2);
+
+    std::vector<std::byte> bad_kind = captured_datagram;
+    bad_kind[1] = static_cast<std::byte>(8);
+    EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
 // A join refusal names a reason the client can act on, and decode rejects a

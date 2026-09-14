@@ -124,6 +124,16 @@ cc_library(
     deps = ["//src/unbound/core"],
 )
 
+cc_test(
+    name = "compass_layout_test",
+    srcs = ["compass_layout_test.cc"],
+    deps = [
+        ":compass_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A `bar` element's reading (PLAN-hud-editor): pure fraction/label helpers over PlayerState, no
 # ImGui/SDL, extracted out of hud.cpp so the split status bars are testable without a GPU.
 # hud_bar_values_test (testing hudBarFraction/hudBarLabel/armFillFraction from this header) is

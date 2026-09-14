@@ -7,7 +7,8 @@ namespace {
 
 unbound::ScoreRow makeRow(char const* name, std::uint8_t team_id, std::int64_t kills,
                           std::int64_t deaths, std::int64_t damage_dealt, std::int64_t damage_taken,
-                          std::int64_t top_speed_mm_s) {
+                          std::int64_t top_speed_mm_s, std::int64_t captures = 0,
+                          std::int64_t returns = 0) {
     unbound::ScoreRow row;
     row.name = name;
     row.team_id = team_id;
@@ -16,6 +17,8 @@ unbound::ScoreRow makeRow(char const* name, std::uint8_t team_id, std::int64_t k
     row.damage_dealt = damage_dealt;
     row.damage_taken = damage_taken;
     row.top_speed_mm_s = top_speed_mm_s;
+    row.captures = captures;
+    row.returns = returns;
     return row;
 }
 
@@ -121,6 +124,25 @@ TEST(ScoreboardLayoutTest, NoTeamGroupInsideATeamedBoardStillGetsANameRow) {
     // Still teamed overall (a numbered team is present), so even the team_id
     // == 0 group gets its own name row.
     EXPECT_EQ(blocks[0].rows[0].kind, ScoreboardRowKind::k_team_name);
+}
+
+// -- captures/returns columns (PLAN-ctf-hud) -----------------------------------------------
+
+TEST(ScoreboardLayoutTest, HasSevenColumnsIncludingCapturesAndReturns) {
+    EXPECT_EQ(k_scoreboard_columns.size(), 7u);
+}
+
+TEST(ScoreboardLayoutTest, CapturesAndReturnsSumIntoTheBlocksTotal) {
+    std::vector<unbound::ScoreRow> const rows{
+        makeRow("alice", 1, 0, 0, 0, 0, 0, /*captures=*/2, /*returns=*/1),
+        makeRow("bob", 1, 0, 0, 0, 0, 0, /*captures=*/1, /*returns=*/3),
+    };
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    ASSERT_EQ(blocks.size(), 1U);
+    ScoreboardTotals const& totals = blocks[0].rows.back().totals;
+    EXPECT_EQ(totals.captures, 3);
+    EXPECT_EQ(totals.returns, 4);
 }
 
 TEST(ScoreboardLayoutTest, SinglePlayerTotalEqualsThatPlayersRow) {

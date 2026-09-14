@@ -156,6 +156,7 @@ cc_test(
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

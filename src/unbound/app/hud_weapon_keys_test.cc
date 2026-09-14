@@ -172,6 +172,31 @@ TEST(HudKeyLabelsTest, SkiFallsBackToTheElementalSkiOnlyWhenSkiDownIsFullyUnboun
     EXPECT_EQ(hudKeyLabels(config).ski, "Left Shift");
 }
 
+// -- jet's bind_up_jump_jet fallback and jump's third-level fallback (PLAN-ctf-hud) --------------
+
+TEST(HudKeyLabelsTest, JetFallsBackToUpJumpJetWhenBindJetIsFullyUnbound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump_jet = {"Mouse Right", ""};
+    EXPECT_EQ(hudKeyLabels(config).jet, "Mouse Right");
+}
+
+TEST(HudKeyLabelsTest, JetPrefersBindJetOverUpJumpJetWhenBothAreBound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_jet = {"Mouse Right", ""};
+    config.bind_up_jump_jet = {"J", ""};
+    EXPECT_EQ(hudKeyLabels(config).jet, "Mouse Right");
+}
+
+// jump's own two-level rule (bind_up_jump then bind_jump) gains a third fallback to
+// bind_up_jump_jet -- so a player who binds only the up+jet composite still sees a key under UP.
+TEST(HudKeyLabelsTest, JumpFallsBackToUpJumpJetWhenBothUpJumpAndJumpAreUnbound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"", ""};
+    config.bind_jump = {"", ""};
+    config.bind_up_jump_jet = {"Mouse Right", ""};
+    EXPECT_EQ(hudKeyLabels(config).jump, "Mouse Right");
+}
+
 TEST(HudKeyLabelsTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
     HudKeyLabels const labels = hudKeyLabels(allBindingsUnbound());
     EXPECT_TRUE(labels.move_left.empty());
