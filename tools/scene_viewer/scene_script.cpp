@@ -219,6 +219,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.flags = true;
             continue;
         }
+        if (flag == "--match") {
+            script.match = true;
+            continue;
+        }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 

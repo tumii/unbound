@@ -152,6 +152,11 @@ struct SceneScript {
     /// k_flag`, `stowed_arm_item = k_grenade`) -- off by default. With `--map
     /// dangerous_crossing_t2` the map's own flag stands draw in addition.
     bool flags = false;
+    /// `--match` (PLAN-ctf-hud): scene_viewer.cpp fills a scripted `MatchHudView` for the `score`
+    /// HUD element -- two team scores (1, 0), phase "live" with 4:20 remaining, and (with
+    /// `--flags`) the team-2 flag shown carried by "guy" -- off by default (`HudState::match`
+    /// stays null, so `score` draws nothing).
+    bool match = false;
     /// `--box <mm>` (PLAN-arm-alternatives): scene_viewer.cpp seeds one 2m-cube map structure
     /// directly ahead of the spawn (the agent's default +x facing, view_yaw 0, unless a scripted
     /// `look` action turns it), this many mm out, resting on the ground -- an aim target for

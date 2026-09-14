@@ -71,6 +71,16 @@ struct CourseMarker {
     RenderColor color;
 };
 
+/// \brief One flag's status for the `score` HUD element's side columns (render/hud.cpp's
+///   drawScoreElement), one per `FrameScene::flags` entry, same order.
+struct FlagStatusView {
+    std::uint8_t team_id = 0;  // the flag's own team
+    FlagPhase phase = FlagPhase::k_home;
+    std::string carrier_name;       // k_carried only (roster name, "bot_<suit>" or "player N")
+    std::uint8_t carrier_team = 0;  // k_carried only; 0 if the holder is not in view
+    double return_remaining_s = 0;  // k_flying/k_dropped only
+};
+
 /// \brief The always-on match HUD (team scores + phase clock), the spectator's queue strip, and
 ///   this frame's transient round banner -- all resolved by the shell from the server's own
 ///   broadcast, so a backend only lays them out.
@@ -99,6 +109,9 @@ struct MatchHudView {
     std::string banner_text;
     RenderColor banner_color;
     float banner_alpha = 0.0f;
+
+    /// \brief One entry per `FrameScene::flags`, same order (PLAN-ctf-hud's `score` element).
+    std::vector<FlagStatusView> flags;
 };
 
 /// \brief The whole SDL-free per-frame scene the renderer turns into pixels. The shell fills it
