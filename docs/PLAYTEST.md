@@ -353,3 +353,14 @@ Settings: `./play --serve` or local; loadout arm = Grapple (`loadout_N_arm_item 
 434. **Death.** Hook a bot, kill it → the cord disappears the next tick. Die while hooked → after respawn no cord.
 435. **2D slice view.** The cord draws to the hooked agent's centre and follows it.
 
+## BO. Flag physics (PLAN-flag-physics, merged 2026-09-15 `14d23e8`; viewer: hand anchor, yaw-only lean, pitch decoupling, windup, release off the hand and the 3D pole along its axis confirmed by the art critic; flight/landing/slide and the 2D pole are unphotographed)
+
+Setup: `bazel build //...`; 3D backend, `--host` on `dangerous_crossing_t2`, team 1, grenade arm. The unheld return is now 60 s by default (`flag_return_s`).
+
+436. **Held pose.** Grab the enemy flag. Level view: the patch is up-right; the pole visibly starts at the arm's hand. Look 45° down-left: the patch leaves the frame. Look up-right: more of it is in view. Wrong: the patch stays glued to the same screen spot regardless of pitch. Say whether the patch (about 11 % of the frame, 16 % on a heavy) is too much on screen — ISSUES "Flag-physics leftovers" (d).
+437. **Windup.** Hold F: the pole moves back over ~0.5 s; release: the flag flies in the view direction. Wrong: no motion while holding, or the flag leaves from a point unrelated to the hand. Known: in first person the pullback reads as the patch growing toward the corner (ISSUES (c)) — say if that bothers you.
+438. **Slide.** Throw the flag down a slope: it falls, lands and slides a metre or two before stopping (not an instant stop). Over-corrected: it slides for more than ~5 s on flat ground. PrintScreen a resting flag on the ground (is it upright, sunk, or hovering?) — the critic's owed picture.
+439. **Shots.** Shoot the resting flag with the chaingun (5–10 rounds): it scoots a few metres per burst; it does not fly across the bridge. Shoot it with a disc: it flies visibly but lands within ~20 m. Wrong: one round launches it out of sight; a second hit mid-air freezes it.
+440. **Blast.** Fire a grenade so it lands beside a dropped flag: the flag lifts and lands nearby. Wrong: no reaction, or a straight-up kick with no sideways component when the blast was to the side.
+441. **Return.** Leave a flag dropped: it returns after 60 s (the PLAN-ctf-hud score bar shows the countdown once that lands).
+442. **2D backend** (`--//src/unbound/render:backend=2d`): the carried pole draws as a leaning segment from the hand, not as a vertical box beside it. PrintScreen it.
