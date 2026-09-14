@@ -706,12 +706,13 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCr
     EXPECT_EQ(crosshair, 1);
 }
 
-TEST(DefaultHudLinesTest, ExactlyFourteenNonEmptyLinesTheRestEmpty) {
+// PLAN-ctf-hud adds three lines (score, compass, announce) after the keymap.
+TEST(DefaultHudLinesTest, ExactlySeventeenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 14; ++i) {
+    for (std::size_t i = 0; i < 17; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 14; i < 64; ++i) {
+    for (std::size_t i = 17; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
@@ -731,9 +732,11 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 // \brief) -- PLAN-hud-polish's corner re-lay. Element 14 (index 13) is the `keys` keymap
 // (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`. Element 11 (index 10) is
 // the one `crosshair` element (PLAN-hud-crosshair-file), replacing the four former center lines.
+// PLAN-ctf-hud appends score/compass/announce after `keys` without disturbing any of these
+// indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 14u);
+    ASSERT_EQ(layout.elements.size(), 17u);
     EXPECT_EQ(layout.elements[10].type, HudElementType::k_crosshair);
     EXPECT_EQ(layout.elements[10].name, "crosshair");
     EXPECT_EQ(layout.elements[10].file, "default");
@@ -745,11 +748,17 @@ TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtO
     EXPECT_EQ(layout.elements[13].type, HudElementType::k_keymap);
     EXPECT_EQ(layout.elements[13].name, "keys");
     EXPECT_EQ(layout.elements[13].keyset, HudKeySet::k_auto);
+    EXPECT_EQ(layout.elements[14].type, HudElementType::k_score);
+    EXPECT_EQ(layout.elements[14].name, "score");
+    EXPECT_EQ(layout.elements[15].type, HudElementType::k_compass);
+    EXPECT_EQ(layout.elements[15].name, "compass");
+    EXPECT_EQ(layout.elements[16].type, HudElementType::k_announce);
+    EXPECT_EQ(layout.elements[16].name, "announce");
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 14u);
+    ASSERT_EQ(layout.elements.size(), 17u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }

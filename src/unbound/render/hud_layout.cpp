@@ -185,6 +185,9 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "keymap") return HudElementType::k_keymap;
     if (s == "minimap") return HudElementType::k_minimap;
     if (s == "crosshair") return HudElementType::k_crosshair;
+    if (s == "score") return HudElementType::k_score;
+    if (s == "compass") return HudElementType::k_compass;
+    if (s == "announce") return HudElementType::k_announce;
     return std::nullopt;
 }
 
@@ -216,6 +219,12 @@ std::string_view typeToString(HudElementType t) {
             return "minimap";
         case HudElementType::k_crosshair:
             return "crosshair";
+        case HudElementType::k_score:
+            return "score";
+        case HudElementType::k_compass:
+            return "compass";
+        case HudElementType::k_announce:
+            return "announce";
     }
     return "text";
 }
@@ -229,6 +238,8 @@ bool typeRequiresSize(HudElementType t) {
         case HudElementType::k_debug_vectors:
         case HudElementType::k_keymap:
         case HudElementType::k_minimap:
+        case HudElementType::k_score:
+        case HudElementType::k_compass:
             return true;
         default:
             return false;
@@ -359,6 +370,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_shots = false;
     bool seen_set = false;
     bool seen_file = false;
+    bool seen_team_border = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
         std::string const& key = tokens[i].key;
@@ -525,6 +537,15 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
             }
             e.keyset = *keyset;
             seen_set = true;
+        } else if (key == "team_border") {
+            if (value == "0") {
+                e.team_border = false;
+            } else if (value == "1") {
+                e.team_border = true;
+            } else {
+                return HudParseError{line_index, "team_border must be 0 or 1"};
+            }
+            seen_team_border = true;
         } else {
             return HudParseError{line_index, "unknown key: " + key};
         }
@@ -565,6 +586,15 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     } else if (seen_file) {
         return HudParseError{line_index, "unknown key: file"};
     }
+    if (e.type == HudElementType::k_announce && seen_size) {
+        return HudParseError{line_index, "unknown key: size"};
+    }
+    bool const team_border_allowed =
+        e.type == HudElementType::k_panel || e.type == HudElementType::k_minimap ||
+        e.type == HudElementType::k_score || e.type == HudElementType::k_compass;
+    if (!team_border_allowed && seen_team_border) {
+        return HudParseError{line_index, "unknown key: team_border"};
+    }
     return e;
 }
 
@@ -587,6 +617,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (e.border_px != 0.0f || e.type == HudElementType::k_circle) {
         out << " border=" << formatFloat(e.border_px);
     }
+    if (e.team_border) out << " team_border=1";
     if (e.font_px != 16.0f) out << " font=" << formatFloat(e.font_px);
     if (e.type == HudElementType::k_line || e.from_x != 0.0f || e.from_y != 0.0f) {
         out << " from=" << formatFloat(e.from_x) << "," << formatFloat(e.from_y);
@@ -921,6 +952,8 @@ std::array<std::string, 64> defaultHudLines() {
     status_panel.width = 186.0f;
     status_panel.height = 112.0f;
     status_panel.bg = HudColor{0, 0, 0, 0x70};
+    status_panel.border_px = 1.0f;
+    status_panel.team_border = true;
     lines[next++] = serializeHudElement(status_panel);
 
     HudElement shield_bar;
@@ -980,6 +1013,8 @@ std::array<std::string, 64> defaultHudLines() {
     weapons_box.width = 216.0f;
     weapons_box.height = 176.0f;
     weapons_box.bg = HudColor{0, 0, 0, 0x70};
+    weapons_box.border_px = 1.0f;
+    weapons_box.team_border = true;
     lines[next++] = serializeHudElement(weapons_box);
 
     HudElement weapons;
@@ -1044,6 +1079,7 @@ std::array<std::string, 64> defaultHudLines() {
     minimap.height = 180.0f;
     minimap.bg = HudColor{0, 0, 0, 0x80};
     minimap.border_px = 1.0f;
+    minimap.team_border = true;
     lines[next++] = serializeHudElement(minimap);
 
     // Bottom-right, 16px left of the weapons box's own 216px width plus its own -16 margin
@@ -1057,10 +1093,54 @@ std::array<std::string, 64> defaultHudLines() {
     keys.pivot = HudAnchor::k_bottom_right;
     keys.offset_x = -248.0f;
     keys.offset_y = -24.0f;
-    keys.width = 180.0f;
+    keys.width = 230.0f;
     keys.height = 90.0f;
     keys.keyset = HudKeySet::k_auto;
     lines[next++] = serializeHudElement(keys);
+
+    // PLAN-ctf-hud: the central match score bar -- team scores, match clock, and each flag's
+    // carrier/return status beside its own team's colour column.
+    HudElement score;
+    score.type = HudElementType::k_score;
+    score.name = "score";
+    score.anchor = HudAnchor::k_top;
+    score.pivot = HudAnchor::k_top;
+    score.offset_x = 0.0f;
+    score.offset_y = 8.0f;
+    score.width = 440.0f;
+    score.height = 56.0f;
+    score.bg = HudColor{0, 0, 0, 0x70};
+    score.border_px = 1.0f;
+    score.team_border = true;
+    lines[next++] = serializeHudElement(score);
+
+    // PLAN-ctf-hud: the bottom navigation bar -- heading ticks plus own/enemy flag bearings,
+    // spanning the FOV and turning with the ego.
+    HudElement compass;
+    compass.type = HudElementType::k_compass;
+    compass.name = "compass";
+    compass.anchor = HudAnchor::k_bottom;
+    compass.pivot = HudAnchor::k_bottom;
+    compass.offset_x = 0.0f;
+    compass.offset_y = -16.0f;
+    compass.width = 320.0f;
+    compass.height = 36.0f;
+    compass.bg = HudColor{0, 0, 0, 0x70};
+    compass.border_px = 1.0f;
+    compass.team_border = true;
+    lines[next++] = serializeHudElement(compass);
+
+    // PLAN-ctf-hud: the flag taken/returned/captured feed, top quarter of the screen, content-sized
+    // (never takes size=).
+    HudElement announce;
+    announce.type = HudElementType::k_announce;
+    announce.name = "announce";
+    announce.anchor = HudAnchor::k_top;
+    announce.pivot = HudAnchor::k_top;
+    announce.offset_x = 0.0f;
+    announce.offset_y = 270.0f;
+    announce.font_px = 20.0f;
+    lines[next++] = serializeHudElement(announce);
 
     return lines;
 }

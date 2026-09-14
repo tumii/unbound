@@ -228,9 +228,9 @@ const k_hud_anchor_fraction = {
   'bottom-left': [0, 1], 'bottom': [0.5, 1], 'bottom-right': [1, 1],
 };
 
-// The `type=`s render/hud_layout.hpp derives their extent from at draw time (fps/ping/text
-// measured text, line/circle their own from/to/radius) rather than a `size=` token.
-const k_hud_content_sized_types = new Set(['fps', 'ping', 'text', 'line', 'circle']);
+// The `type=`s render/hud_layout.hpp derives their extent from at draw time (fps/ping/text/
+// announce measured text, line/circle their own from/to/radius) rather than a `size=` token.
+const k_hud_content_sized_types = new Set(['fps', 'ping', 'text', 'line', 'circle', 'announce']);
 const k_hud_content_pad = 6;
 
 // Colour reference: hud.cpp's naturalBarColor, copied by value (the preview has no C++ to read
@@ -265,7 +265,8 @@ function hudColorRgba(hex) {
 }
 
 // Same anchor+pivot+offset+size -> rect shape as resolveHudRect (render/hud_layout.hpp), for a
-// type that carries an explicit `size=` token (panel/bar/weapons/chat/debug_vectors/keymap).
+// type that carries an explicit `size=` token (panel/bar/weapons/chat/debug_vectors/keymap/
+// minimap/score/compass).
 function resolveHudRectPreview(tokens) {
   const anchor = hudAnchorPoint(tokens);
   const pivotFrac = k_hud_anchor_fraction[tokens.pivot || tokens.anchor] || [0, 0];
@@ -299,6 +300,7 @@ function hudContentRect(ctx, tokens) {
   }
   const fontPx = Number(tokens.font) || 16;
   const sample = tokens.type === 'fps' ? '999 fps' : tokens.type === 'ping' ? '999 ms' :
+                 tokens.type === 'announce' ? 'enemy flag was taken by player' :
                  (tokens.text || '');
   ctx.font = fontPx + 'px monospace';
   const w = ctx.measureText(sample).width;
