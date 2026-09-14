@@ -196,7 +196,8 @@ std::vector<ScoreEntryData> GameHost::scores() const {
     entries.reserve(m_server.stats().size());
     for (auto const& [id, s] : m_server.stats()) {
         entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                         s.top_speed_mm_s, m_server.teamOf(id)});
+                                         s.top_speed_mm_s, s.captures, s.returns,
+                                         m_server.teamOf(id)});
     }
     return entries;
 }
