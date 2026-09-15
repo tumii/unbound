@@ -1130,15 +1130,16 @@ std::array<std::string, 64> defaultHudLines() {
     compass.team_border = true;
     lines[next++] = serializeHudElement(compass);
 
-    // PLAN-ctf-hud: the flag taken/returned/captured feed, top quarter of the screen, content-sized
-    // (never takes size=).
+    // PLAN-ctf-hud fix round 3: the flag taken/returned/captured feed, content-sized (never takes
+    // size=). 200 px down from the top (~26% at 768, ~19% at 1080) clears the score bar and sits
+    // above the nameplate/marker-label band a lower offset (270) landed in.
     HudElement announce;
     announce.type = HudElementType::k_announce;
     announce.name = "announce";
     announce.anchor = HudAnchor::k_top;
     announce.pivot = HudAnchor::k_top;
     announce.offset_x = 0.0f;
-    announce.offset_y = 270.0f;
+    announce.offset_y = 200.0f;
     announce.font_px = 20.0f;
     lines[next++] = serializeHudElement(announce);
 

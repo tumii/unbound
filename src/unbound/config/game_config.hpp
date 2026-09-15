@@ -343,7 +343,7 @@ struct GameConfig {
     std::string hud_element_16 =
         "type=compass name=compass anchor=bottom offset=0,-16 size=320,36 bg=#00000070 border=1 "
         "team_border=1";
-    std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,270 font=20";
+    std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_18;
     std::string hud_element_19;
     std::string hud_element_20;
