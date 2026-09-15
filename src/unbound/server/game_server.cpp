@@ -64,6 +64,25 @@ GameServer::GameServer(GameMap map, WorldState initial, std::size_t history_capa
     m_history.record(m_world, WorldInput{});
 }
 
+void GameServer::resetWorld(GameMap map, WorldState initial) {
+    m_map = std::move(map);
+    m_world = std::move(initial);
+    if (m_world.flags.empty()) m_world.flags = initialFlags(m_map);
+    m_history.clear();
+    m_history.record(m_world, WorldInput{});
+    m_inputs.clear();
+    m_queued.clear();
+    m_pending_slot_grant.clear();
+    m_late_inputs_dropped = 0;
+    m_stats.clear();
+    m_agent_uid.clear();
+    m_uid_archive.clear();
+    m_eliminated.clear();
+    m_match_over = false;
+    m_match_winner = 0;
+    setModeRules(m_rules);
+}
+
 std::uint64_t GameServer::addDeployable(DeployableState state) {
     if (state.half_extents.x <= 0 * mm || state.half_extents.y <= 0 * mm ||
         state.half_extents.z <= 0 * mm) {
