@@ -541,16 +541,54 @@ int main(int argc, char** argv) {
         }
     }
 
-    // --match's own scripted `announce` feed (PLAN-ctf-hud fix round 2): three lines at
-    // decreasing alpha, one per AnnouncementTone.
+    // Team 1/2's own hues (already computed into scripted_match.team_colors when --match is on,
+    // but this lambda stands alone so the two scripted feeds below don't depend on that block's
+    // own loop order) -- what a name segment's colour comes from in both scripted feeds, the same
+    // roster-colour role app/main.cpp fills from PlayerTag/bot team.
+    auto const scripted_name_color = [](std::uint8_t team) -> unbound::SegmentColor {
+        SDL_FColor const c = unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+        return unbound::SegmentColor{static_cast<std::uint8_t>(c.r * 255.0f),
+                                     static_cast<std::uint8_t>(c.g * 255.0f),
+                                     static_cast<std::uint8_t>(c.b * 255.0f)};
+    };
+
+    // --match's own scripted `announce` feed (PLAN-ctf-hud fix round 2, PLAN-scoreboard-event-log
+    // fix round 1): three lines at decreasing alpha, one per AnnouncementTone -- "guy"'s name is
+    // its own segment, in team 1's colour, exactly how app/main.cpp resolves a real roster name.
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
+        unbound::HudTextSegment const guy{"guy", scripted_name_color(1)};
         scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"enemy flag was taken by guy"}}, unbound::AnnouncementTone::k_good, 1.0f});
+            {{"enemy flag was taken by "}, guy}, unbound::AnnouncementTone::k_good, 1.0f});
         scripted_announcements.push_back(unbound::HudAnnouncement{
             {{"your flag was returned"}}, unbound::AnnouncementTone::k_good, 0.6f});
         scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"your flag was captured by guy"}}, unbound::AnnouncementTone::k_bad, 0.2f});
+            {{"your flag was captured by "}, guy}, unbound::AnnouncementTone::k_bad, 0.2f});
+    }
+
+    // --match's own scripted `eventlog` feed (PLAN-scoreboard-event-log fix round 1): four lines
+    // at decreasing alpha, one per ui/event_log.hpp text shape -- a kill naming the weapon (killer
+    // "guy" team 1, victim "bot_medium" team 2, each its own coloured segment), a self/environment
+    // death ("k.o.'d out"), a flag grab with speed, and a team join, so a `--hud default --match`
+    // shot shows player-coloured names in both the announce and eventlog feeds at once.
+    std::vector<unbound::HudAnnouncement> scripted_event_log;
+    if (script.match) {
+        unbound::HudTextSegment const killer{"guy", scripted_name_color(1)};
+        unbound::HudTextSegment const victim{"bot_medium", scripted_name_color(2)};
+        unbound::HudTextSegment const grabber{"guy", scripted_name_color(1)};
+        unbound::HudTextSegment const joiner{"bot_light", scripted_name_color(2)};
+        scripted_event_log.push_back(
+            unbound::HudAnnouncement{{killer, {" killed "}, victim, {" with disc"}},
+                                     unbound::AnnouncementTone::k_neutral,
+                                     1.0f});
+        scripted_event_log.push_back(unbound::HudAnnouncement{
+            {victim, {" k.o.'d out"}}, unbound::AnnouncementTone::k_bad, 0.75f});
+        scripted_event_log.push_back(
+            unbound::HudAnnouncement{{grabber, {" grabbed the enemy flag with 143 km/h"}},
+                                     unbound::AnnouncementTone::k_good,
+                                     0.5f});
+        scripted_event_log.push_back(unbound::HudAnnouncement{
+            {joiner, {" joined blue"}}, unbound::AnnouncementTone::k_neutral, 0.25f});
     }
 
     // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn
@@ -752,6 +790,7 @@ int main(int argc, char** argv) {
         hud_input.flags = &scene_flags;
         hud_input.fov_deg = static_cast<double>(config.fov_deg);
         hud_input.announcements = scripted_announcements;
+        hud_input.event_log = scripted_event_log;
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         if (want_screenshot) renderer->requestScreenshot();
