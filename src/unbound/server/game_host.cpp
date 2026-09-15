@@ -4,10 +4,12 @@
 #include <exception>
 #include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -232,12 +234,65 @@ void GameHost::deliverChat(ChatLine const& line) {
     }
 }
 
+void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
+                                  std::string_view text) {
+    std::variant<std::monostate, ChatLine, CommandReply> result =
+        handleChatOrCommand(m_server, from_agent, scope, text, m_map_names);
+    if (auto* line = std::get_if<ChatLine>(&result)) {
+        deliverChat(*line);
+    } else if (auto* reply = std::get_if<CommandReply>(&result)) {
+        deliverPrivateChat(from_agent, reply->lines);
+        if (reply->map_to_load) m_pending_map_change = std::move(reply->map_to_load);
+    }
+}
+
 void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
-    std::optional<ChatLine> const line = m_server.postChat(k_ego_agent_id, scope, text);
-    if (line) deliverChat(*line);
+    routeChatOrCommand(k_ego_agent_id, scope, text);
 }
 
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
+
+void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines) {
+    if (agent == k_ego_agent_id) {
+        for (std::string const& line : lines) {
+            m_local_chat.push_back(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line});
+        }
+        return;
+    }
+    Joiner* const joiner = joinerForAgent(agent);
+    if (joiner == nullptr) return;
+    for (std::string const& line : lines) {
+        joiner->reliable.send(
+            encodeChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line}));
+    }
+}
+
+std::optional<std::string> GameHost::takePendingMapChange() {
+    return std::exchange(m_pending_map_change, std::nullopt);
+}
+
+void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) {
+    m_server.resetWorld(std::move(map), std::move(initial));
+    m_server_info_base.map_name = map_name;
+    for (Joiner& joiner : m_joiners) {
+        joiner.spawn_marker.reset();
+        joiner.last_spawn_request.reset();
+        joiner.last_acked_ns.reset();
+        joiner.sent_snapshots.clear();
+        joiner.snapshots_sent = 0;
+        joiner.event_sender.reset();
+    }
+    m_local_spawn_marker.reset();
+    m_local_last_spawn_request.reset();
+    m_spawn_markers_dirty = true;
+    SessionInfoData const session_info{m_server.state().constraint, m_respawn_delay_s,
+                                       m_reservation_mm / 1000.0, m_server_info_base.map_name};
+    for (Joiner& joiner : m_joiners) {
+        m_link->sendTo(joiner.peer, encodeSessionInfo(session_info));
+        m_link->sendTo(joiner.peer, encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
+                                                  m_server.state()));
+    }
+}
 
 void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only) {
     // The host's ego picks its spot in the same picker a joiner uses, so it
@@ -473,12 +528,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's
             // recipients and owns the sanitized text -- the client's own bytes
-            // are never forwarded verbatim.
+            // are never forwarded verbatim. A leading '/' is a server command,
+            // answered privately to this joiner alone (see routeChatOrCommand).
             if (!joiner->agent_id) break;
             ChatMessage const message = decodeChat(datagram);
-            std::optional<ChatLine> const line =
-                m_server.postChat(*joiner->agent_id, message.scope, message.text);
-            if (line) deliverChat(*line);
+            routeChatOrCommand(*joiner->agent_id, message.scope, message.text);
             break;
         }
         case MessageType::k_event_ack:
