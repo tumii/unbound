@@ -228,3 +228,206 @@ class BakeJob:
         """The current JSON-able status dict, as documented on the class."""
         with self._lock:
             return dict(self._state)
+
+
+def _content_type(filename):
+    for suffix, mime in _STATIC_MIME_TYPES.items():
+        if filename.endswith(suffix):
+            return mime
+    return "application/octet-stream"
+
+
+def _json_response(status, payload):
+    body = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Length": str(len(body)),
+        "Cache-Control": "no-store",
+    }
+    return status, headers, body
+
+
+def handle_request(maps_dir, editor_dir, bake_job, repo_root, method, path, body):
+    """The whole request/response mapping of the HTTP contract, without a socket:
+    routes `method, path` (route()), then serves static files from editor_dir, the
+    /api/maps listing, the /maps/<name>.unbmap GET/PUT and the /api/bake[/<name>]
+    endpoints against maps_dir and bake_job (a BakeJob; its background bake's cwd
+    is repo_root). Returns (status:int, headers:dict, body:bytes). `body` is the
+    request body, only used for bundle_put. Every JSON response carries
+    Content-Type: application/json; charset=utf-8 and Cache-Control: no-store;
+    every static response carries Cache-Control: no-store and a MIME type by
+    extension (.html/.js; else application/octet-stream). This is the tested
+    surface for the handler (maps_editor_server_test.py); the http.server.Handler
+    class below only reads the socket and calls this."""
+    kind, name = route(method, path)
+
+    if kind == "static":
+        file_path = os.path.join(editor_dir, name)
+        if not os.path.isfile(file_path):
+            return _json_response(404, {"error": "not found"})
+        with open(file_path, "rb") as f:
+            data = f.read()
+        headers = {
+            "Content-Type": _content_type(name),
+            "Content-Length": str(len(data)),
+            "Cache-Control": "no-store",
+        }
+        return 200, headers, data
+
+    if kind == "maps_list":
+        maps = [
+            {
+                "name": stem,
+                "dir": f"maps/{stem}_source",
+                "bakeTarget": f"//maps:{stem}_fpsmap_gen",
+            }
+            for stem in list_map_sources(maps_dir)
+        ]
+        return _json_response(200, {"maps": maps})
+
+    if kind == "bundle_get":
+        try:
+            data = bundle_bytes(maps_dir, name)
+        except (FileNotFoundError, ValueError) as e:
+            return _json_response(404, {"error": str(e)})
+        headers = {
+            "Content-Type": "application/octet-stream",
+            "Content-Length": str(len(data)),
+            "Content-Disposition": f'attachment; filename="{name}.unbmap"',
+            "Cache-Control": "no-store",
+        }
+        return 200, headers, data
+
+    if kind == "bundle_put":
+        try:
+            written = save_bundle(maps_dir, name, body)
+        except ValueError as e:
+            return _json_response(400, {"error": str(e)})
+        return _json_response(200, {"written": written, "dir": f"maps/{name}_source"})
+
+    if kind == "bake_post":
+        started = bake_job.start(name, repo_root)
+        if not started:
+            running_name = bake_job.status().get("name", name)
+            return _json_response(
+                409, {"error": f"bake already running: {running_name}"}
+            )
+        return _json_response(202, {"target": f"//maps:{name}_fpsmap_gen"})
+
+    if kind == "bake_get":
+        return _json_response(200, bake_job.status())
+
+    if kind == "method_not_allowed":
+        return _json_response(405, {"error": "not found"})
+
+    return _json_response(404, {"error": "not found"})
+
+
+def _log_error_line(method, path, status, body):
+    """Emits the one stdout line the plan asks for on an error response to a
+    /maps/* request, extracting the 'error' field from a JSON body when present."""
+    if status < 400 or not path.startswith("/maps/"):
+        return
+    message = ""
+    try:
+        message = json.loads(body.decode("utf-8")).get("error", "")
+    except (ValueError, UnicodeDecodeError):
+        pass
+    print(f"{method} {path} -> {status} {message}")
+
+
+class Handler(BaseHTTPRequestHandler):
+    """\brief The http.server glue: reads the request off the socket, calls
+    handle_request with the server's maps_dir/editor_dir/bake_job/repo_root, and
+    writes the response back. All behaviour lives in handle_request; this class
+    adds nothing that needs testing beyond the socket plumbing."""
+
+    protocol_version = "HTTP/1.1"
+
+    def _dispatch(self, method):
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        body = self.rfile.read(length) if length else b""
+        status, headers, response_body = handle_request(
+            self.server.maps_dir,
+            self.server.editor_dir,
+            self.server.bake_job,
+            self.server.repo_root,
+            method,
+            self.path,
+            body,
+        )
+        _log_error_line(method, self.path, status, response_body)
+        self.send_response(status)
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.end_headers()
+        if response_body:
+            self.wfile.write(response_body)
+
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_PUT(self):
+        self._dispatch("PUT")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_DELETE(self):
+        self._dispatch("DELETE")
+
+    def log_message(self, format, *args):
+        pass
+
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_DEFAULT_REPO_ROOT = os.path.dirname(os.path.dirname(_THIS_DIR))
+_DEFAULT_MAPS_DIR = os.path.join(_DEFAULT_REPO_ROOT, "maps")
+_DEFAULT_EDITOR_DIR = os.path.join(_THIS_DIR, "editor")
+
+
+def main(argv=None):
+    """Parses --port (default 8765), --no-browser, --maps-dir (default <repo>/maps,
+    where <repo> is two levels above this file), --editor-dir (default <this
+    file's dir>/editor); binds 127.0.0.1:<port>; prints "map editor at
+    http://127.0.0.1:<port>/ (maps: <maps_dir>)"; opens the browser unless
+    --no-browser; serves until KeyboardInterrupt. Returns 0, or 2 when the port
+    is in use (message on stderr)."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--maps-dir", default=_DEFAULT_MAPS_DIR)
+    parser.add_argument("--editor-dir", default=_DEFAULT_EDITOR_DIR)
+    args = parser.parse_args(argv)
+
+    maps_dir = os.path.abspath(args.maps_dir)
+    editor_dir = os.path.abspath(args.editor_dir)
+    repo_root = _DEFAULT_REPO_ROOT
+
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as e:
+        print(f"map_editor_server: could not bind 127.0.0.1:{args.port}: {e}", file=sys.stderr)
+        return 2
+
+    httpd.maps_dir = maps_dir
+    httpd.editor_dir = editor_dir
+    httpd.bake_job = BakeJob()
+    httpd.repo_root = repo_root
+
+    url = f"http://127.0.0.1:{args.port}/"
+    print(f"map editor at {url} (maps: {maps_dir})")
+    if not args.no_browser:
+        webbrowser.open(url)
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
