@@ -136,7 +136,9 @@ struct RosterEntryData {
 ///   server-side (GameServer stats) and broadcast to every client on cadence,
 ///   like the roster.
 /// \detail Never part of the sim/snapshot. Names/colors come from the roster;
-///   this carries only the numbers, keyed by agent id.
+///   this carries only the numbers, keyed by agent id. `score` is the mode's own SCORE column
+///   (world/score_rules.hpp's `scoreFor`), computed authoritatively by the host from these same
+///   stats -- a client never recomputes it.
 struct ScoreEntryData {
     std::uint64_t agent_id = 0;
     std::int64_t kills = 0;
@@ -146,6 +148,7 @@ struct ScoreEntryData {
     std::int32_t top_speed_mm_s = 0;
     std::int64_t captures = 0;
     std::int64_t returns = 0;
+    std::int64_t score = 0;
     // The team the server has this agent on (0 = no team) -- so a team-grouped
     // scoreboard groups dead players too, whose bodies carry no team_id.
     std::uint8_t team_id = 0;

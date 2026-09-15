@@ -9,16 +9,20 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "src/unbound/world/score_rules.hpp"
 
 // End-to-end netcode over the transport seam: a headless GameServer and
 // GameClient exchanging *serialized* snapshots and inputs across a LoopbackLink
@@ -1080,10 +1084,12 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
 
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, ego).has_value())
         << "test setup: the agent must actually grab the flag on the very first tick";
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // grab's k_flag_taken follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the grab itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, ego);
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, ego);
 
     // The stats wire round-trips a captures == 0 row for the carrier before it captures anything.
     ScoreEntryData before_entry;
@@ -1127,6 +1133,192 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
     ASSERT_FALSE(client.state().flags.empty());
     EXPECT_EQ(client.state().flags[0].phase, FlagPhase::k_home)
         << "the client's own decoded snapshot never showed team 1's flag home again";
+}
+
+// PLAN-scoreboard-event-log: a joiner's connect (identity + spawn) and later disconnect each
+// reach every OTHER connected client as one k_match_event over its own reliable stream --
+// k_player_joined the tick both its id and its identity are known (game_host.hpp's Joiner doc),
+// k_player_left the tick the host's liveness watchdog releases it.
+TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;  // no pre-existing ego -- both parties are remote joiners
+    LoopbackLink link;
+    Channel& observer_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    // The observer connects and spawns first, but never announces its own identity, so its own
+    // arrival never becomes a k_player_joined (Joiner::joined_announced needs both an id AND an
+    // identity) -- it exists purely to watch the wire for the SECOND joiner's events.
+    observer_link.send(encodeHello());
+    std::uint64_t observer_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && observer_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : observer_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                observer_link.send(
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+            } else {
+                observer_id = id;
+            }
+        }
+    }
+    ASSERT_NE(observer_id, k_unspawned_agent_id);
+
+    ReliableStream observer_stream;
+    std::vector<MatchEventData> observed;
+    auto const drain_observer = [&]() {
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, dg] : observer_link.receive()) {
+            observer_stream.unwrap(std::move(dg), &datagrams);
+        }
+        for (std::vector<std::byte> const& dg : datagrams) {
+            if (messageType(dg) == MessageType::k_match_event) {
+                observed.push_back(decodeMatchEvent(dg));
+            }
+        }
+    };
+
+    // A second joiner connects and spawns, then (like a real client, only once it has a real id)
+    // announces its own identity.
+    link.client().send(encodeHello());
+    std::uint64_t joiner_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && joiner_id == k_unspawned_agent_id; ++t) {
+        observer_link.send(encodeInputs({PlayerInputState{}}));  // keep the observer alive
+        link.advance();
+        host.poll();
+        host.tick();
+        drain_observer();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                link.client().send(
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+            } else {
+                joiner_id = id;
+            }
+        }
+    }
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+    ASSERT_NE(joiner_id, observer_id);
+    link.client().send(encodePlayerInfo(PlayerInfoData{"newbie", 10, 20, 30}));
+
+    // A few more ticks so the reliable k_player_joined has time to reach the observer.
+    for (int t = 0; t < 20; ++t) {
+        observer_link.send(encodeInputs({PlayerInputState{}}));
+        link.client().send(encodeInputs({PlayerInputState{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+        drain_observer();
+    }
+    int joined_count = 0;
+    for (MatchEventData const& e : observed) {
+        if (e.kind == MatchEventKind::k_player_joined && e.subject_agent == joiner_id) {
+            ++joined_count;
+        }
+    }
+    EXPECT_EQ(joined_count, 1)
+        << "the observer never saw exactly one k_player_joined for the second joiner";
+
+    // Now the second joiner goes silent; past the host's liveness timeout (well under 510 ticks
+    // == 5.1s at the 100 Hz test tick) it is released, and the observer sees its k_player_left.
+    observed.clear();
+    for (int t = 0; t < 510; ++t) {
+        observer_link.send(encodeInputs({PlayerInputState{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+        drain_observer();
+    }
+    int left_count = 0;
+    for (MatchEventData const& e : observed) {
+        if (e.kind == MatchEventKind::k_player_left && e.subject_agent == joiner_id) ++left_count;
+    }
+    EXPECT_EQ(left_count, 1)
+        << "the observer never saw exactly one k_player_left for the departed joiner";
+}
+
+// PLAN-scoreboard-event-log smoke: a listen-server host and one real client, tdm; the client
+// kills a bot (a body seeded directly in the world, never a joiner) and receives the k_kill event
+// over its own reliable stream; its own decoded scoreboard row's score equals what
+// world/score_rules.hpp's own scoreFor reports for that row's stats -- the wire never lets the
+// client recompute it independently.
+TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeScore) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    PlayerState bot = makeAgent(0.0, 0.0, /*id=*/2);  // a body, never a joiner
+    bot.armor = 1;
+    bot.shield = 0;
+    initial.agents = {bot};
+    ProjectileState round;  // owned by the joiner's own (predictable) id 3 -- ids continue past
+                            // the seeded bot's id 2 (GameServer's own doc)
+    round.owner = 3;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+
+    // Spawn the joiner via poll() alone (no tick), so the seeded round is still aloft when the
+    // first tick runs it into the bot -- game_host_test.cc's ConfirmsAJoinerHitToThePeer's own
+    // technique.
+    link.client().send(encodeHello());
+    link.advance();
+    host.poll();
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    link.advance();
+    host.poll();
+    ASSERT_EQ(host.clientIds().size(), 1U);
+    ASSERT_EQ(host.clientIds().front(), 3u)
+        << "test setup: ids continue past the seeded bot's id 2";
+    std::uint64_t const joiner_id = host.clientIds().front();
+    (void)link.client().receive();  // drain the welcomes
+
+    ReliableStream peer_stream;
+    bool kill_seen = false;
+    for (int t = 0; t < 10 && !kill_seen; ++t) {
+        host.tick();
+        link.advance();
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, dg] : link.client().receive()) {
+            peer_stream.unwrap(std::move(dg), &datagrams);
+        }
+        for (std::vector<std::byte> const& dg : datagrams) {
+            if (messageType(dg) != MessageType::k_match_event) continue;
+            MatchEventData const event = decodeMatchEvent(dg);
+            if (event.kind != MatchEventKind::k_kill) continue;
+            EXPECT_EQ(event.subject_agent, 2u);  // the bot
+            EXPECT_EQ(event.other_agent, joiner_id);
+            kill_seen = true;
+        }
+    }
+    ASSERT_TRUE(kill_seen) << "the client never received the k_kill event for its own kill";
+
+    std::vector<ScoreEntryData> const rows = host.scores();
+    ScoreEntryData const* joiner_row = nullptr;
+    for (ScoreEntryData const& row : rows) {
+        if (row.agent_id == joiner_id) joiner_row = &row;
+    }
+    ASSERT_NE(joiner_row, nullptr);
+    std::vector<ScoreEntryData> const decoded = decodeStats(encodeStats({*joiner_row}));
+    ASSERT_EQ(decoded.size(), 1u);
+    ASSERT_EQ(decoded[0].kills, 1);
+    ScoreWeights const tdm_weights = scoreWeightsFor(ScoringKind::k_kills);
+    EXPECT_EQ(decoded[0].score, scoreFor(decoded[0].kills, decoded[0].damage_dealt,
+                                         decoded[0].captures, decoded[0].returns, tdm_weights));
 }
 
 }  // namespace

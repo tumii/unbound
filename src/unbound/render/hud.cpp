@@ -1217,20 +1217,94 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
     }
 }
 
+/// \brief The tone's own colour (render/visuals.hpp's k_banner_good/bad/neutral_color), what a
+///   segment with no colour of its own (`HudTextSegment::color == nullopt`) draws in.
+SDL_FColor toneColor(AnnouncementTone tone) {
+    if (tone == AnnouncementTone::k_good) return k_banner_good_color;
+    if (tone == AnnouncementTone::k_bad) return k_banner_bad_color;
+    return k_banner_neutral_color;
+}
+
+/// \brief One segment's resolved draw colour: its own `color` (a player's roster/team colour) if
+///   set, else `tone_color` -- both at `alpha`.
+ImU32 segmentColorU32(HudTextSegment const& segment, SDL_FColor const& tone_color, float alpha) {
+    if (segment.color) {
+        SDL_FColor const c{static_cast<float>(segment.color->r) / 255.0f,
+                           static_cast<float>(segment.color->g) / 255.0f,
+                           static_cast<float>(segment.color->b) / 255.0f, 1.0f};
+        return colorU32FromSDL(c, alpha);
+    }
+    return colorU32FromSDL(tone_color, alpha);
+}
+
+/// \brief Total on-screen width of `segments`' text, concatenated, at `font_px` -- what a centred
+///   line (drawAnnounceElement) needs before it can place its first segment.
+float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) {
+    float width = 0.0f;
+    for (HudTextSegment const& segment : segments) {
+        width += calcTextSizeAt(segment.text.c_str(), font_px).x;
+    }
+    return width;
+}
+
+/// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
+///   (segmentColorU32), returning the cursor x past the last one.
+float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
+                       float y, float font_px, SDL_FColor const& tone_color, float alpha) {
+    float cursor_x = x;
+    for (HudTextSegment const& segment : segments) {
+        ImU32 const color = segmentColorU32(segment, tone_color, alpha);
+        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px,
+                        alpha);
+        cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
+    }
+    return cursor_x;
+}
+
 void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     float y = rect.y;
     for (HudAnnouncement const& line : hud_state.announcements) {
-        SDL_FColor const tone_color = line.tone == AnnouncementTone::k_good ? k_banner_good_color
-                                      : line.tone == AnnouncementTone::k_bad
-                                          ? k_banner_bad_color
-                                          : k_banner_neutral_color;
-        ImU32 const color = colorU32FromSDL(tone_color, line.alpha);
-        ImVec2 const size = calcTextSizeAt(line.text.c_str(), e.font_px);
-        ImVec2 const pos(rect.x - size.x * 0.5f, y);
-        addTextWithHalo(draw_list, pos, color, line.text.c_str(), e.font_px, line.alpha);
+        SDL_FColor const tone_color = toneColor(line.tone);
+        float const width = segmentsWidth(line.segments, e.font_px);
+        drawTextSegments(draw_list, line.segments, rect.x - width * 0.5f, y, e.font_px, tone_color,
+                         line.alpha);
         y += e.font_px + 6.0f;
+    }
+}
+
+/// \brief Draws the `eventlog` element: `hud_state.event_log`'s lines, newest first, top-aligned
+///   top-to-bottom and RIGHT-aligned (flush with the box's own right edge) within each line -- the
+///   mirror of drawAnnounceElement's centred layout, but right- rather than centre-aligned since
+///   this box sits flush against the screen's own right edge, not its middle.
+/// \detail Backed by the same translucent plate `chat` draws (`k_hud_panel_bg_alpha`, unless
+///   `bg=` overrides it) so a line does not get lost against the 3D scene's own grid lines behind
+///   it, and clipped to the box (PushClipRect) so a line longer than the box -- an oversized
+///   name, say -- never spills out over whatever sits to the box's own left rather than running
+///   off past it; a clipped line reads as its own right-hand (newest-content) end, effectively
+///   ellipsised at the left without literal ellipsis glyphs.
+void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
+                         render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    ImU32 const plate_color =
+        e.bg.a != 0 ? colorU32(e.bg)
+                    : IM_COL32(0, 0, 0, static_cast<int>(k_hud_panel_bg_alpha * 255.0f + 0.5f));
+    draw_list->AddRectFilled(box_min, box_max, plate_color);
+    draw_list->PushClipRect(box_min, box_max, true);
+    float y = rect.y;
+    for (HudAnnouncement const& line : hud_state.event_log) {
+        SDL_FColor const tone_color = toneColor(line.tone);
+        float const width = segmentsWidth(line.segments, e.font_px);
+        drawTextSegments(draw_list, line.segments, rect.x + rect.w - width, y, e.font_px,
+                         tone_color, line.alpha);
+        y += e.font_px + 6.0f;
+    }
+    draw_list->PopClipRect();
+    if (e.border_px > 0.0f) {
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
     }
 }
 
@@ -1244,8 +1318,10 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   `bar_stat_visible[element.stat]`; `score` requires `gameplay_hud && hud_state.match !=
 ///   nullptr && hud_state.match->show`; `compass` requires `world_hud && has_player_state &&
 ///   compass_yaw_rad && flags != nullptr`; `announce` requires `gameplay_hud` and draws nothing
-///   with an empty `announcements` (drawAnnounceElement's own check); every other type
-///   (panel/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before asking.
+///   with an empty `announcements` (drawAnnounceElement's own check); `eventlog` requires
+///   `gameplay_hud || world_hud` (a spectator watches the combat log too) and likewise draws
+///   nothing with an empty `event_log`; every other type (panel/weapons/debug_vectors) needs
+///   gameplay_hud; drawHudLayout skips chat before asking.
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
     switch (element.type) {
         case render::HudElementType::k_fps:
@@ -1267,6 +1343,10 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_compass:
             return hud_state.world_hud && hud_state.has_player_state &&
                    hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr;
+        case render::HudElementType::k_eventlog:
+            // Wider than the rest of the gameplay HUD: a spectator (world_hud, no gameplay_hud)
+            // still watches the combat log.
+            return hud_state.gameplay_hud || hud_state.world_hud;
         default:
             return hud_state.gameplay_hud;
     }
@@ -1450,6 +1530,9 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 break;
             case render::HudElementType::k_announce:
                 drawAnnounceElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_eventlog:
+                drawEventLogElement(hud_state, rect, element);
                 break;
             case render::HudElementType::k_chat:
                 break;

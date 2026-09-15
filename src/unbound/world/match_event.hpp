@@ -19,7 +19,19 @@ enum class MatchEventKind : std::uint8_t {
     k_flag_taken = 5,
     k_flag_returned = 6,
     k_flag_captured = 7,
+    k_kill = 8,
+    k_player_joined = 9,
+    k_player_left = 10,
+    k_team_joined = 11,
 };
+
+/// \brief `MatchEventData::detail` for a k_kill whose damage cause was a melee swing -- above
+///   every `ProjectileKind` byte (physics/projectile_kind.hpp), so a raw projectile kind and this
+///   sentinel never collide.
+inline constexpr std::uint8_t k_kill_detail_melee = 250;
+/// \brief `MatchEventData::detail` for a k_kill whose damage cause was environmental (including
+///   every self-kill, regardless of its actual cause -- see GameServer::advanceMatchPhase).
+inline constexpr std::uint8_t k_kill_detail_environment = 251;
 
 /// \brief One announcement. Which fields carry meaning depends on `kind`.
 /// \detail Server-assigned ids start at 1, so 0 reads as "none" -- with the
@@ -34,16 +46,26 @@ enum class MatchEventKind : std::uint8_t {
 ///                  winner_team = the slot it took -- its cue to pick a spawn
 ///   k_elimination  subject = the agent knocked out of this round,
 ///                  other = its killer (equal to subject on a suicide)
-///   k_flag_taken   subject = the grabbing agent, winner_team = the flag's own team, other = 0
+///   k_flag_taken   subject = the grabbing agent, winner_team = the flag's own team, other = 0,
+///                  value = the grabber's speed at the event tick, mm/s
 ///   k_flag_returned subject = the returning agent (0 = a timed return with no credited agent),
 ///                  winner_team = the flag's own team, other = 0
 ///   k_flag_captured subject = the capturing agent, winner_team = the flag's own team, other = 0
+///   k_kill         subject = the victim, other = the killer (equal to subject on a suicide),
+///                  winner_team = the killer's team, detail = k_kill_detail_melee /
+///                  k_kill_detail_environment / the raw ProjectileKind byte
+///   k_player_joined subject = the joining agent
+///   k_player_left  subject = the departing agent
+///   k_team_joined  subject = the agent, winner_team = the team it joined (k_spectator_team for
+///                  spectating)
 struct MatchEventData {
     MatchEventKind kind = MatchEventKind::k_round_start;
     std::uint32_t round_index = 0;
     std::uint64_t subject_agent = 0;
     std::uint64_t other_agent = 0;
     std::uint8_t winner_team = 0;
+    std::uint8_t detail = 0;
+    std::int32_t value = 0;
 };
 
 }  // namespace unbound

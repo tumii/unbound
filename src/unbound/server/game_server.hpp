@@ -429,6 +429,10 @@ class GameServer {
     // Entrants out of the current round, cleared at every round start.
     std::vector<std::uint64_t> m_eliminated;
     std::vector<MatchEventData> m_match_events;  // produced by the last tick()
+    // k_team_joined events from an assignTeam/assignSpectator/assignAutoTeam call made BETWEEN
+    // ticks -- advanceMatchPhase (called from tick()) drains this into m_match_events right
+    // after clearing it, so a team pick makes its announcement on the very next tick().
+    std::vector<MatchEventData> m_pending_match_events;
     // Set when a duelist reaches score_limit: the intermission that follows is
     // the MATCH's, so it rotates the ladder and returns to warmup instead of
     // starting another round.

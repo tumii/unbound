@@ -40,6 +40,7 @@
 #include "src/unbound/ui/attach_support.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/score_rules.hpp"
 
 namespace unbound {
 
@@ -401,9 +402,11 @@ void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatL
     chat_lines_buffer->publish(std::vector<ChatLineTag>(ring->begin(), ring->end()));
 }
 
-// Recent match announcements kept for the render thread. Banners age out far
-// inside this; the ring only bounds memory.
-constexpr std::size_t k_max_match_event_backlog = 8;
+// Recent match announcements kept for the render thread. Banners age out far inside this; the
+// ring only bounds memory -- raised from 8 to 32 (PLAN-scoreboard-event-log) so the new
+// `eventlog` element's kill feed has enough backlog to fill k_event_log_max_visible (8) lines
+// even with the round/flag announcements also riding this same ring.
+constexpr std::size_t k_max_match_event_backlog = 32;
 
 void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                     std::deque<MatchEventTag>* ring) {
@@ -715,9 +718,13 @@ static SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& e) {
 static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     std::vector<PlayerScore> out;
     out.reserve(server.stats().size());
+    ScoreWeights const weights = scoreWeightsFor(server.modeRules().scoring);
     for (auto const& [id, s] : server.stats()) {
+        std::int64_t const score =
+            scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
         out.push_back(PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                  s.top_speed_mm_s, s.captures, s.returns, server.teamOf(id)});
+                                  s.top_speed_mm_s, s.captures, s.returns, score,
+                                  server.teamOf(id)});
     }
     return out;
 }
@@ -1448,7 +1455,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         for (ScoreEntryData const& e : host.scores()) {
             scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
                                          e.damage_taken, e.top_speed_mm_s, e.captures, e.returns,
-                                         e.team_id});
+                                         e.score, e.team_id});
         }
         stats_buffer->publish(std::move(scores));
         std::int64_t const host_now_ns = nowNs();
@@ -1932,7 +1939,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             if (e.agent_id == local_id) session_team = e.team_id;
                             scores.push_back(PlayerScore{
                                 e.agent_id, e.kills, e.deaths, e.damage_dealt, e.damage_taken,
-                                e.top_speed_mm_s, e.captures, e.returns, e.team_id});
+                                e.top_speed_mm_s, e.captures, e.returns, e.score, e.team_id});
                         }
                         stats_buffer->publish(std::move(scores));
                         break;

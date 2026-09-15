@@ -585,13 +585,17 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         for (PlayerState const& agent : next.agents) {
             if (agent.armor > 0) continue;
             std::uint64_t killer = agent.agent_id;
+            DamageSource cause = DamageSource::k_environment;
+            ProjectileKind kind = ProjectileKind::k_test_ball;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
                 if (it->target_agent == agent.agent_id) {
                     killer = it->source_owner;
+                    cause = it->source;
+                    kind = it->kind;
                     break;
                 }
             }
-            events_out->deaths.push_back(DeathEvent{killer, agent.agent_id});
+            events_out->deaths.push_back(DeathEvent{killer, agent.agent_id, cause, kind});
         }
         events_out->damage = std::move(local_damage);
         events_out->explosions = std::move(local_explosions);

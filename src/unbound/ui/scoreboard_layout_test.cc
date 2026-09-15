@@ -128,8 +128,9 @@ TEST(ScoreboardLayoutTest, NoTeamGroupInsideATeamedBoardStillGetsANameRow) {
 
 // -- captures/returns columns (PLAN-ctf-hud) -----------------------------------------------
 
-TEST(ScoreboardLayoutTest, HasSevenColumnsIncludingCapturesAndReturns) {
-    EXPECT_EQ(k_scoreboard_columns.size(), 7u);
+TEST(ScoreboardLayoutTest, HasEightColumnsIncludingCapturesReturnsAndScoreLast) {
+    EXPECT_EQ(k_scoreboard_columns.size(), 8u);
+    EXPECT_EQ(k_scoreboard_columns.back().id, ScoreboardColumnId::k_score);
 }
 
 TEST(ScoreboardLayoutTest, CapturesAndReturnsSumIntoTheBlocksTotal) {
@@ -156,6 +157,94 @@ TEST(ScoreboardLayoutTest, SinglePlayerTotalEqualsThatPlayersRow) {
     EXPECT_EQ(totals.damage_dealt, 500);
     EXPECT_EQ(totals.damage_taken, 250);
     EXPECT_EQ(totals.top_speed_mm_s, 12000);
+}
+
+// PLAN-scoreboard-event-log: `score` aggregates the same way as kills/deaths/damage -- a sum over
+// the block's own player rows, per k_scoreboard_columns' own ScoreboardAggregate::k_sum entry for
+// k_score -- not a second tally kept beside the rows it totals.
+TEST(ScoreboardLayoutTest, ScoreSumsIntoTheBlocksTotal) {
+    unbound::ScoreRow alice = makeRow("alice", 1, 0, 0, 0, 0, 0);
+    alice.score = 300;
+    unbound::ScoreRow bob = makeRow("bob", 1, 0, 0, 0, 0, 0);
+    bob.score = 150;
+    std::vector<unbound::ScoreRow> const rows{alice, bob};
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+
+    ASSERT_EQ(blocks.size(), 1U);
+    EXPECT_EQ(blocks.back().rows.back().totals.score, 450);
+}
+
+// -- visibleScoreboardColumns (PLAN-scoreboard-event-log) --------------------------------------
+
+TEST(VisibleScoreboardColumnsTest, CtfShowsAllEightColumnsEndingWithScore) {
+    std::vector<ScoreboardColumn> const columns = visibleScoreboardColumns(ModeKind::k_ctf);
+    std::vector<ScoreboardColumnId> const expected{
+        ScoreboardColumnId::k_kills,        ScoreboardColumnId::k_deaths,
+        ScoreboardColumnId::k_damage_dealt, ScoreboardColumnId::k_damage_taken,
+        ScoreboardColumnId::k_top_speed,    ScoreboardColumnId::k_captures,
+        ScoreboardColumnId::k_returns,      ScoreboardColumnId::k_score,
+    };
+    ASSERT_EQ(columns.size(), expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_EQ(columns[i].id, expected[i]) << "column " << i;
+    }
+}
+
+TEST(VisibleScoreboardColumnsTest, NonCtfModesOmitCapturesAndReturnsButKeepScoreLast) {
+    for (ModeKind mode :
+         {ModeKind::k_roam, ModeKind::k_tdm, ModeKind::k_duel, ModeKind::k_slice_wars}) {
+        std::vector<ScoreboardColumn> const columns = visibleScoreboardColumns(mode);
+        std::vector<ScoreboardColumnId> const expected{
+            ScoreboardColumnId::k_kills,        ScoreboardColumnId::k_deaths,
+            ScoreboardColumnId::k_damage_dealt, ScoreboardColumnId::k_damage_taken,
+            ScoreboardColumnId::k_top_speed,    ScoreboardColumnId::k_score,
+        };
+        ASSERT_EQ(columns.size(), expected.size()) << static_cast<int>(mode);
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            EXPECT_EQ(columns[i].id, expected[i]) << static_cast<int>(mode) << " column " << i;
+        }
+        for (ScoreboardColumn const& c : columns) {
+            EXPECT_NE(c.id, ScoreboardColumnId::k_captures) << static_cast<int>(mode);
+            EXPECT_NE(c.id, ScoreboardColumnId::k_returns) << static_cast<int>(mode);
+        }
+    }
+}
+
+// -- scoreRowBefore (PLAN-scoreboard-event-log) -------------------------------------------------
+
+TEST(ScoreRowBeforeTest, OrdersByScoreThenKillsThenDamageThenNameAscending) {
+    unbound::ScoreRow high_score = makeRow("a", 0, 5, 0, 100, 0, 0);
+    high_score.score = 200;
+    unbound::ScoreRow low_score = makeRow("b", 0, 5, 0, 100, 0, 0);
+    low_score.score = 100;
+    EXPECT_TRUE(scoreRowBefore(high_score, low_score)) << "higher score sorts first";
+    EXPECT_FALSE(scoreRowBefore(low_score, high_score));
+
+    // Tied score -> more kills sorts first.
+    unbound::ScoreRow more_kills = makeRow("c", 0, 10, 0, 0, 0, 0);
+    more_kills.score = 100;
+    unbound::ScoreRow fewer_kills = makeRow("d", 0, 5, 0, 0, 0, 0);
+    fewer_kills.score = 100;
+    EXPECT_TRUE(scoreRowBefore(more_kills, fewer_kills)) << "tied score: more kills sorts first";
+
+    // Tied score and kills -> more damage_dealt sorts first.
+    unbound::ScoreRow more_damage = makeRow("e", 0, 5, 0, 500, 0, 0);
+    more_damage.score = 100;
+    unbound::ScoreRow less_damage = makeRow("f", 0, 5, 0, 100, 0, 0);
+    less_damage.score = 100;
+    EXPECT_TRUE(scoreRowBefore(more_damage, less_damage))
+        << "tied score and kills: more damage sorts first";
+
+    // Fully tied on score/kills/damage -> name ascending is the final tiebreak.
+    unbound::ScoreRow alice = makeRow("alice", 0, 5, 0, 100, 0, 0);
+    alice.score = 100;
+    unbound::ScoreRow bob = makeRow("bob", 0, 5, 0, 100, 0, 0);
+    bob.score = 100;
+    EXPECT_TRUE(scoreRowBefore(alice, bob)) << "fully tied: name ascending sorts first";
+    EXPECT_FALSE(scoreRowBefore(bob, alice));
+
+    // Irreflexive: a strict weak ordering never puts an element before itself.
+    EXPECT_FALSE(scoreRowBefore(alice, alice));
 }
 
 }  // namespace
