@@ -122,6 +122,31 @@ TEST(FlagAnnouncementForTest, CapturedOwnEnemyNeutralAndSpectatorTexts) {
     EXPECT_EQ(concatText(*spectator), "red flag was captured by guy");
 }
 
+// -- name segment agent id ---------------------------------------------------------------------
+
+// PLAN-scoreboard-event-log: the acting player's name is its OWN segment, carrying
+// event.subject_agent -- what lets the HUD draw it in that player's own roster colour instead of
+// the line's tone colour. True for all three flag kinds, regardless of viewer relation.
+TEST(FlagAnnouncementForTest, NameSegmentCarriesTheEventsSubjectAgentId) {
+    for (MatchEventKind kind : {MatchEventKind::k_flag_taken, MatchEventKind::k_flag_returned,
+                                MatchEventKind::k_flag_captured}) {
+        MatchEventData const event = makeEvent(kind, /*subject_agent=*/7, /*winner_team=*/2);
+        std::optional<FlagAnnouncement> const announcement =
+            flagAnnouncementFor(event, 2, "guy", "red");
+        ASSERT_TRUE(announcement.has_value()) << static_cast<int>(kind);
+
+        bool name_segment_seen = false;
+        for (TextSegment const& segment : announcement->segments) {
+            if (segment.agent == 0) continue;
+            EXPECT_EQ(segment.agent, 7u) << static_cast<int>(kind);
+            EXPECT_EQ(segment.text, "guy") << static_cast<int>(kind);
+            name_segment_seen = true;
+        }
+        EXPECT_TRUE(name_segment_seen)
+            << "no name segment at all for kind " << static_cast<int>(kind);
+    }
+}
+
 // -- every other kind -------------------------------------------------------------------------
 
 TEST(FlagAnnouncementForTest, EveryNonFlagKindReturnsNullopt) {

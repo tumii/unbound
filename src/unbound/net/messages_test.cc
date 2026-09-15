@@ -277,6 +277,20 @@ TEST(MessagesTest, StatsRoundTripsCapturesAndReturnsAndRejectsATruncatedRow) {
     EXPECT_THROW(decodeStats(truncated), std::runtime_error);
 }
 
+// PLAN-scoreboard-event-log: ScoreEntryData gained `score` (the mode's own SCORE column,
+// world/score_rules.hpp's scoreFor, computed authoritatively by the host) -- a non-zero value
+// round-trips exactly like every other stat.
+TEST(MessagesTest, StatsRoundTripsANonZeroScore) {
+    ScoreEntryData entry;
+    entry.agent_id = 7;
+    entry.kills = 1;
+    entry.damage_dealt = 250;
+    entry.score = 12345;
+    std::vector<ScoreEntryData> const round = decodeStats(encodeStats({entry}));
+    ASSERT_EQ(round.size(), 1u);
+    EXPECT_EQ(round[0].score, 12345);
+}
+
 TEST(MessagesTest, ServerInfoRoundTrips) {
     ServerInfoData info;
     info.server_name = "unbound test server";
@@ -632,6 +646,65 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindEight) {
     EXPECT_EQ(got.winner_team, 2);
 
     std::vector<std::byte> bad_kind = captured_datagram;
+    bad_kind[1] = static_cast<std::byte>(12);  // past k_team_joined (11), the current top
+    EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
+}
+
+// PLAN-scoreboard-event-log: MatchEventKind grew four more kinds (8-11) alongside two new fields
+// (detail, value) -- all four round-trip with NON-ZERO detail/value (proving the wire actually
+// carries them, not just leaves them at their zero default), and decode still rejects anything
+// past the new top of the range.
+TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDetailAndValue) {
+    MatchEventData const kill{MatchEventKind::k_kill, 3, 9, 4, 1, /*detail=*/2, /*value=*/77};
+    MatchEventData const kill_got = decodeMatchEvent(encodeMatchEvent(kill));
+    EXPECT_EQ(kill_got.kind, MatchEventKind::k_kill);
+    EXPECT_EQ(kill_got.subject_agent, 9u);
+    EXPECT_EQ(kill_got.other_agent, 4u);
+    EXPECT_EQ(kill_got.winner_team, 1);
+    EXPECT_EQ(kill_got.detail, 2);
+    EXPECT_EQ(kill_got.value, 77);
+
+    MatchEventData const joined{MatchEventKind::k_player_joined,
+                                0,
+                                5,
+                                0,
+                                0,
+                                /*detail=*/9,
+                                /*value=*/123};
+    MatchEventData const joined_got = decodeMatchEvent(encodeMatchEvent(joined));
+    EXPECT_EQ(joined_got.kind, MatchEventKind::k_player_joined);
+    EXPECT_EQ(joined_got.subject_agent, 5u);
+    EXPECT_EQ(joined_got.detail, 9);
+    EXPECT_EQ(joined_got.value, 123);
+
+    MatchEventData const left{MatchEventKind::k_player_left,
+                              0,
+                              6,
+                              0,
+                              0,
+                              /*detail=*/10,
+                              /*value=*/456};
+    MatchEventData const left_got = decodeMatchEvent(encodeMatchEvent(left));
+    EXPECT_EQ(left_got.kind, MatchEventKind::k_player_left);
+    EXPECT_EQ(left_got.subject_agent, 6u);
+    EXPECT_EQ(left_got.detail, 10);
+    EXPECT_EQ(left_got.value, 456);
+
+    MatchEventData const team_joined{MatchEventKind::k_team_joined,
+                                     0,
+                                     8,
+                                     0,
+                                     3,
+                                     /*detail=*/11,
+                                     /*value=*/-99};
+    MatchEventData const team_got = decodeMatchEvent(encodeMatchEvent(team_joined));
+    EXPECT_EQ(team_got.kind, MatchEventKind::k_team_joined);
+    EXPECT_EQ(team_got.subject_agent, 8u);
+    EXPECT_EQ(team_got.winner_team, 3);
+    EXPECT_EQ(team_got.detail, 11);
+    EXPECT_EQ(team_got.value, -99);
+
+    std::vector<std::byte> bad_kind = encodeMatchEvent(team_joined);
     bad_kind[1] = static_cast<std::byte>(12);  // past k_team_joined (11), the current top
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
