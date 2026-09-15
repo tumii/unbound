@@ -477,7 +477,12 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
 
         PlayerInputState grapple_in;
         grapple_in.timestamp = railgun_in.timestamp;
-        grapple_in.aim_target = Vec3Point<ExactLength>{-3000 * mm, 0 * mm, 900 * mm};
+        // Upward and away: the original straight-down aim (z=900) now lands a k_ground cast under
+        // PLAN-grapple-rope's own ground-outcome check (its own k_grapple_retract_ns timer) since
+        // the flat map's floor sits at z=0 -- this test is only about the cast reaching the host
+        // on the release tick, so it aims somewhere the flat floor can never intercept regardless
+        // of the arm hand's own height offset above the feet.
+        grapple_in.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
         grapple_in.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
         PlayerInputState const grapple_stamped = grapple_client.predict(grapple_in);
         link.client(1).send(serializePlayerInput(grapple_stamped));
