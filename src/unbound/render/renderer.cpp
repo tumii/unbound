@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "src/unbound/physics/arm_pose.hpp"
+#include "src/unbound/physics/grapple_pose.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -1247,28 +1248,35 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        static_cast<int>(hand_indices.size()));
 }
 
-// The grapple cord (2D, PLAN-arm-alternatives; gate updated by PLAN-grapple-physics): a single
-// line from the arm's hand (physics/arm_pose.hpp's armPose(state, aim_dir).hand) to
-// state.grapple_anchor, projected the same way drawArm's segments are (sliceCoordinate for the
-// horizontal axis, z as-is), while grappleCordVisible(state) -- the same gate the 3D backend's
-// addGrappleLine uses; grapple_anchor follows a hooked agent/flag every tick, so this line stays
-// attached to it, not a fixed cast point.
+// The grapple cord (2D, PLAN-arm-alternatives; polyline/fade added by PLAN-grapple-rope): draws
+// physics/grapple_pose.hpp's grappleRopeGeometry(state, armPose(state, aim_dir).hand) as a chain
+// of line segments, each pair of consecutive points projected the same way drawArm's segments are
+// (sliceCoordinate for the horizontal axis, z as-is), in k_grapple_line_color with the rope's own
+// alpha applied -- the same geometry the 3D backend's addGrappleLine draws (as cylinders instead
+// of lines); a rope's anchor leg follows a hooked agent/flag every tick, so it stays attached to
+// it, not a fixed cast point.
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir) {
-    if (!grappleCordVisible(state)) return;
     ArmPose const pose = armPose(state, aim_dir);
-    double const hand_s = sliceCoordinate(slice, pose.hand.x.numerical_value_in(mm),
-                                          pose.hand.y.numerical_value_in(mm));
-    double const hand_z = pose.hand.z.numerical_value_in(mm);
-    double const anchor_s =
-        sliceCoordinate(slice, static_cast<double>(state.grapple_anchor.x.numerical_value_in(mm)),
-                        static_cast<double>(state.grapple_anchor.y.numerical_value_in(mm)));
-    double const anchor_z = static_cast<double>(state.grapple_anchor.z.numerical_value_in(mm));
-    SDL_FPoint const from = worldToScreen(camera, hand_s, hand_z);
-    SDL_FPoint const to = worldToScreen(camera, anchor_s, anchor_z);
-    SDL_SetRenderDrawColorFloat(renderer, k_grapple_line_color.r, k_grapple_line_color.g,
-                                k_grapple_line_color.b, k_grapple_line_color.a);
-    SDL_RenderLine(renderer, from.x, from.y, to.x, to.y);
+    Vec3<double> const hand_mm{pose.hand.x.numerical_value_in(mm),
+                               pose.hand.y.numerical_value_in(mm),
+                               pose.hand.z.numerical_value_in(mm)};
+    GrappleRope const rope = grappleRopeGeometry(state, hand_mm);
+    if (rope.points_mm.size() < 2) return;
+
+    SDL_FColor color = k_grapple_line_color;
+    color.a = static_cast<float>(color.a * rope.alpha);
+    SDL_SetRenderDrawColorFloat(renderer, color.r, color.g, color.b, color.a);
+
+    for (std::size_t i = 0; i + 1 < rope.points_mm.size(); ++i) {
+        Vec3<double> const& from_mm = rope.points_mm[i];
+        Vec3<double> const& to_mm = rope.points_mm[i + 1];
+        double const from_s = sliceCoordinate(slice, from_mm.x, from_mm.y);
+        double const to_s = sliceCoordinate(slice, to_mm.x, to_mm.y);
+        SDL_FPoint const from = worldToScreen(camera, from_s, from_mm.z);
+        SDL_FPoint const to = worldToScreen(camera, to_s, to_mm.z);
+        SDL_RenderLine(renderer, from.x, from.y, to.x, to.y);
+    }
 }
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
