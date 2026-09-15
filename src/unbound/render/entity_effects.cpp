@@ -336,7 +336,19 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                      std::max(near_camera_distance_mm, k_grapple_line_min_camera_distance_mm) *
                          half_angle_rad);
 
-        entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
+        // A k_flying_off leg fades (rope.alpha < 1): addOrientedCylinder is the OPAQUE pass
+        // (entity_renderer.hpp's own doc), so its alpha is never blended -- route a genuinely
+        // translucent leg through addOrientedCylinder's translucent twin instead (same
+        // placement/validity rules, alpha-blended and depth-sorted with the other translucent
+        // draws), same convention as addThrusters' idle-outlet/addSkiingGlow shells. The attached
+        // (alpha == 1, opaque colour) and k_retracting (alpha == 1 too) legs keep calling
+        // addOrientedCylinder exactly as before -- byte-identical.
+        if (color.a < 1.0f) {
+            entity_renderer.addTranslucentOrientedCylinder(midpoint, dir, radius_mm, length * 0.5,
+                                                           color);
+        } else {
+            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
+        }
     }
 }
 
