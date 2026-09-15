@@ -16,6 +16,7 @@
 #include <thread>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/client/game_client.hpp"
@@ -32,6 +33,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/spawn_select.hpp"
@@ -39,7 +41,9 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/ui/attach_support.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
+#include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "src/unbound/world/score_rules.hpp"
 
 namespace unbound {
 
@@ -269,6 +273,13 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
     return world;
 }
 
+namespace {
+/// \brief The catalogue path for a /map command's resolved stem (map_catalog.hpp's own
+///   vocabulary), e.g. "cave" -> "maps/cave.fpsmap" -- the same shape GameConfig::map_path/
+///   ServeSettings::map_name already carry.
+std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".fpsmap"; }
+}  // namespace
+
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         double respawn_delay_s, double spawn_reservation_distance_m, int bots,
@@ -296,8 +307,14 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 
     constexpr std::size_t k_history_capacity = 256;
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
-    auto spawn_factory = [map, respawn_delay_s](Loadout const& loadout, double x, double y) {
-        return makeSpawnState(*map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
+    // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
+    // spawn_factory (below) and every future spawnBots call on this thread must place bodies
+    // against the CURRENT map too -- see runHostThread's identical active_map/owned_map pair.
+    std::optional<GameMap> owned_map;
+    GameMap const* active_map = map;
+    auto spawn_factory = [&active_map, respawn_delay_s](Loadout const& loadout, double x,
+                                                        double y) {
+        return makeSpawnState(*active_map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
     };
     GameHost host(*map, std::move(world), &link, spawn_factory, k_history_capacity,
                   k_snapshot_period_ticks);
@@ -306,6 +323,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setSpawnReservationDistance(spawn_reservation_distance_m);
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/false);
+    host.setMapCatalog(discoverMapNames(platform::resolveRuntimePath("maps")));
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     // The minimap watch queries (browser panel, out-of-band like server info above): the terrain
@@ -326,6 +344,29 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     while (true) {
         host.poll();
         host.tick();
+        // A joiner's /map resolved a unique map (server/chat_commands.hpp): load it and hand the
+        // served session a fresh world -- GameHost::changeMap re-Welcomes every joiner bodiless
+        // on it. GameHost itself never touches disk (PLAN-chat-commands "map loading is I/O on
+        // the session thread, never in stepWorld").
+        if (std::optional<std::string> const stem = host.takePendingMapChange()) {
+            try {
+                GameMap new_map = loadMap(platform::resolveRuntimePath(mapPathForStem(*stem)));
+                WorldState initial;
+                initial.slice = Slice{};
+                initial.constraint = session_constraint;
+                for (PlayerState const& bot :
+                     spawnBots(new_map, initial.slice, session_constraint, bot_rng, bots,
+                               resolved_bot_team, spawn_hold)) {
+                    initial.agents.push_back(bot);
+                }
+                owned_map = std::move(new_map);
+                active_map = &*owned_map;
+                host.changeMap(*stem, *active_map, std::move(initial));
+                std::printf("[serve] map changed to %s\n", stem->c_str());
+            } catch (std::exception const& e) {
+                std::printf("[serve] map '%s' failed to load: %s\n", stem->c_str(), e.what());
+            }
+        }
         std::vector<std::uint64_t> const ids = host.clientIds();
         if (ids != served_ids) {
             for (std::uint64_t const id : ids) {
@@ -401,9 +442,11 @@ void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatL
     chat_lines_buffer->publish(std::vector<ChatLineTag>(ring->begin(), ring->end()));
 }
 
-// Recent match announcements kept for the render thread. Banners age out far
-// inside this; the ring only bounds memory.
-constexpr std::size_t k_max_match_event_backlog = 8;
+// Recent match announcements kept for the render thread. Banners age out far inside this; the
+// ring only bounds memory -- raised from 8 to 32 (PLAN-scoreboard-event-log) so the new
+// `eventlog` element's kill feed has enough backlog to fill k_event_log_max_visible (8) lines
+// even with the round/flag announcements also riding this same ring.
+constexpr std::size_t k_max_match_event_backlog = 32;
 
 void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                     std::deque<MatchEventTag>* ring) {
@@ -715,9 +758,13 @@ static SpawnMarkerTag toSpawnMarkerTag(SpawnMarkerEntryData const& e) {
 static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     std::vector<PlayerScore> out;
     out.reserve(server.stats().size());
+    ScoreWeights const weights = scoreWeightsFor(server.modeRules().scoring);
     for (auto const& [id, s] : server.stats()) {
+        std::int64_t const score =
+            scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
         out.push_back(PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                  s.top_speed_mm_s, s.captures, s.returns, server.teamOf(id)});
+                                  s.top_speed_mm_s, s.captures, s.returns, score,
+                                  server.teamOf(id)});
     }
     return out;
 }
@@ -781,11 +828,20 @@ void runPhysicsThread(
     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
     SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
     SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
-    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    SnapshotBuffer<SessionInfo>* session_info_buffer, SoundQueue* sound_queue,
+    LoopQueue* loop_queue, GameMap const* map, std::string map_name, PlayerState initial_state,
     Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
     double respawn_delay_s, int bots, int bot_team, app::TutorialChannels tutorial) {
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
+    // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
+    // own bot placement/sound production must read the CURRENT one too.
+    std::optional<GameMap> owned_map;
+    GameMap const* active_map = map;
+    std::vector<std::string> const map_names =
+        discoverMapNames(platform::resolveRuntimePath("maps"));
+    session_info_buffer->publish(SessionInfo{false, respawn_delay_s, 0.0, map_name});
+    std::string loaded_map_name = std::move(map_name);
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
@@ -842,8 +898,8 @@ void runPhysicsThread(
 
     // The session always STARTS clamped to initial_slice (session_constraint below is declared
     // clampedTo(initial_slice) too) -- matched here explicitly since it is not yet in scope.
-    GameServer server(*map,
-                      makeWorld(initial_state, initial_slice, clampedTo(initial_slice), *map,
+    GameServer server(*active_map,
+                      makeWorld(initial_state, initial_slice, clampedTo(initial_slice), *active_map,
                                 bot_rng, bots, resolved_bot_team, bot_spawn_hold),
                       k_history_capacity);
     server.setModeRules(mode_rules);
@@ -876,6 +932,9 @@ void runPhysicsThread(
                                                                       : ui::BodilessKind::k_owed;
     };
     std::uint64_t last_chat_request_id = 0;
+    // A /map command's resolved stem, owed to this loop's own map-change step below (kept apart
+    // from the chat-handling block so a failure's private reply can name the actual sender).
+    std::optional<std::string> pending_map_change;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
     // A round-based ladder promotes into a duelist slot without building a
@@ -912,7 +971,7 @@ void runPhysicsThread(
         LinkConditions conditions;
         conditions.latency_ticks = k_latency_ticks;
         link.emplace(conditions);
-        client.emplace(*map, k_ego_agent_id, server.state(), k_history_capacity);
+        client.emplace(*active_map, k_ego_agent_id, server.state(), k_history_capacity);
         // The fresh predicted client inherits the session's movement mode --
         // snapshots can't carry it (see GameClient's constraint-override
         // landmine), so the sticky override is how it survives every
@@ -962,8 +1021,9 @@ void runPhysicsThread(
             // agent's own projectile-id counter reset); a new GameServer
             // replaces the old, dropping its history. The client + link are
             // rebuilt from the fresh server state so prediction restarts clean.
-            WorldState world = makeWorld(respawn.initial_state, respawn.slice, session_constraint,
-                                         *map, bot_rng, bots, resolved_bot_team, bot_spawn_hold);
+            WorldState world =
+                makeWorld(respawn.initial_state, respawn.slice, session_constraint, *active_map,
+                          bot_rng, bots, resolved_bot_team, bot_spawn_hold);
             world.constraint = session_constraint;
             // The team outlives the body everywhere else (it is kept per stable
             // id); a whole-server rebuild has to carry it across by hand --
@@ -973,7 +1033,7 @@ void runPhysicsThread(
             for (PlayerState& agent : world.agents) {
                 if (agent.agent_id == k_ego_agent_id) agent.team_id = session_team;
             }
-            server = GameServer(*map, std::move(world), k_history_capacity);
+            server = GameServer(*active_map, std::move(world), k_history_capacity);
             server.setModeRules(mode_rules);  // a fresh server must keep the match's rules
             scheduled_explosions.clear();     // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
@@ -1021,15 +1081,61 @@ void runPhysicsThread(
             (void)server.killAgent(k_ego_agent_id);
         }
 
-        // Chat: local play is its own server, so the line takes the same
-        // postChat path a joiner's would and comes straight back to the
-        // overlay (the ego is always a recipient of its own line).
+        // Chat / server commands: local play is its own server, so a plain line takes the same
+        // postChat path a joiner's would and comes straight back to the overlay (the ego is
+        // always a recipient of its own line); a leading '/' is a command (server/
+        // chat_commands.hpp), answered privately -- which, for local play, is simply "shown to
+        // the overlay" too, since the ego is the only viewer there is to keep private from.
         ChatRequest const chat_request = chat_buffer->read();
         if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
             last_chat_request_id = chat_request.request_id;
-            std::optional<ChatLine> const line =
-                server.postChat(k_ego_agent_id, chat_request.scope, chat_request.text);
-            if (line) publishChatLine(*line, nowNs(), &chat_ring, chat_lines_buffer);
+            std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
+                server, k_ego_agent_id, chat_request.scope, chat_request.text, map_names);
+            if (auto* line = std::get_if<ChatLine>(&result)) {
+                publishChatLine(*line, nowNs(), &chat_ring, chat_lines_buffer);
+            } else if (auto* reply = std::get_if<CommandReply>(&result)) {
+                for (std::string const& text : reply->lines) {
+                    publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, text},
+                                    nowNs(), &chat_ring, chat_lines_buffer);
+                }
+                if (reply->map_to_load) pending_map_change = std::move(reply->map_to_load);
+            }
+        }
+
+        // A /map command just resolved a unique map: load it and hand the session a fresh world
+        // (GameServer::resetWorld). Map I/O happens here, on the session thread -- never inside
+        // stepWorld, never in GameServer/GameHost themselves. Team assignment, chat and the
+        // roster (single-player: just the ego) all persist; only the world/map and stats reset.
+        if (pending_map_change) {
+            std::string const stem = *pending_map_change;
+            pending_map_change.reset();
+            try {
+                GameMap new_map = loadMap(platform::resolveRuntimePath(mapPathForStem(stem)));
+                WorldState initial;
+                initial.slice = Slice{};
+                initial.constraint = session_constraint;
+                for (PlayerState const& bot :
+                     spawnBots(new_map, initial.slice, session_constraint, bot_rng, bots,
+                               resolved_bot_team, bot_spawn_hold)) {
+                    initial.agents.push_back(bot);
+                }
+                owned_map = std::move(new_map);
+                active_map = &*owned_map;
+                server.resetWorld(*active_map, std::move(initial));
+                scheduled_explosions.clear();
+                if (k_networked) rebuild_client();
+                publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
+                             projectile_buffer, explosion_buffer, deployable_buffer, flag_buffer,
+                             Vec3i{}, current_bodiless_kind(), session_team);
+                loaded_map_name = mapPathForStem(stem);
+                session_info_buffer->publish(SessionInfo{!session_constraint.clamped(),
+                                                         respawn_delay_s, 0.0, loaded_map_name});
+                std::printf("[session] map changed to %s\n", stem.c_str());
+            } catch (std::exception const& e) {
+                publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
+                                         "failed to load " + stem + ": " + e.what()},
+                                nowNs(), &chat_ring, chat_lines_buffer);
+            }
         }
 
         // Live identity edit (config menu): re-publish the roster tag so the
@@ -1206,7 +1312,7 @@ void runPhysicsThread(
             sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
                               SoundOrigin::k_local, sound_now_ns, sound_queue);
         } else {
-            produceAuthoritativeSounds(server.state(), server.events(), ego_input, *map,
+            produceAuthoritativeSounds(server.state(), server.events(), ego_input, *active_map,
                                        sound_now_ns, &scheduled_explosions, sound_queue);
         }
         // Continuous loops (jet/attach) for every audible agent, from this
@@ -1225,31 +1331,29 @@ void runPhysicsThread(
 // height); the joiner picks a spot via the bird's-eye picker and SpawnRequests
 // it. The host's own respawn resets its ego in place, keeping the world (bots,
 // joiner) intact so the joiner isn't disturbed.
-void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                   SnapshotBuffer<LocalPlayerView>* state_buffer,
-                   SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                   SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                   SnapshotBuffer<IdentityRequest>* identity_buffer,
-                   SnapshotBuffer<ConstraintRequest>* constraint_buffer,
-                   SnapshotBuffer<TeamRequest>* team_buffer,
-                   SnapshotBuffer<SuicideRequest>* suicide_buffer,
-                   SnapshotBuffer<ChatRequest>* chat_buffer,
-                   SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                   SnapshotBuffer<MatchViewState>* match_buffer,
-                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                   SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                   SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                   SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                   SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                   SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
-                   SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-                   Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
-                   std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                   int bot_team) {
+void runHostThread(
+    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+    SnapshotBuffer<LocalPlayerView>* state_buffer,
+    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+    SnapshotBuffer<IdentityRequest>* identity_buffer,
+    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
+    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
+    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+    SnapshotBuffer<MatchViewState>* match_buffer,
+    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
+    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
+    SnapshotBuffer<HitConfirmation>* hit_buffer, SnapshotBuffer<SessionInfo>* session_info_buffer,
+    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
+    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
+    double respawn_delay_s, double spawn_reservation_distance_m, int bots, int bot_team) {
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -1262,11 +1366,17 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     constexpr std::size_t k_history_capacity = 256;
     constexpr int k_snapshot_period_ticks = 100 / k_snapshot_hz;
 
+    // A /map command's new copy: GameHost::changeMap replaces its OWN GameServer's map, but
+    // spawn_factory (below) and every future spawnBots call on this thread must place bodies
+    // against the CURRENT map too.
+    std::optional<GameMap> owned_map;
+    GameMap const* active_map = map;
     // Server owns spawn placement: resolve the ground height for the requested
     // suit/position (the same makeSpawnState the local game uses), stamped with
     // the session's own hold every time (respawn_delay_s is session-fixed).
-    auto spawn_factory = [map, respawn_delay_s](Loadout const& loadout, double x, double y) {
-        return makeSpawnState(*map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
+    auto spawn_factory = [&active_map, respawn_delay_s](Loadout const& loadout, double x,
+                                                        double y) {
+        return makeSpawnState(*active_map, x, y, loadout, spawnHoldFromDelay(respawn_delay_s));
     };
 
     // The listen-host runs (and announces) the config-chosen session mode:
@@ -1290,6 +1400,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // player (listen-server).
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/true);
+    host.setMapCatalog(discoverMapNames(platform::resolveRuntimePath("maps")));
+    session_info_buffer->publish(SessionInfo{!session_constraint.clamped(), respawn_delay_s,
+                                             spawn_reservation_distance_m,
+                                             serve_settings.map_name});
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     // The minimap watch queries, same standing as server info above: the terrain shading is
@@ -1425,6 +1539,33 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
+        // A /map command (the host's own chat, or a joiner's over k_chat) resolved a unique
+        // map: load it and hand the served session a fresh world. GameHost::changeMap
+        // re-Welcomes every joiner bodiless on it and re-sends k_session_info; this thread
+        // announces the same change to the render thread on session_info_buffer, the channel a
+        // joining client already used to learn the served map.
+        if (std::optional<std::string> const stem = host.takePendingMapChange()) {
+            try {
+                GameMap new_map = loadMap(platform::resolveRuntimePath(mapPathForStem(*stem)));
+                WorldState initial;
+                initial.slice = Slice{};
+                initial.constraint = session_constraint;
+                for (PlayerState const& bot :
+                     spawnBots(new_map, initial.slice, session_constraint, bot_rng, bots,
+                               resolved_bot_team, bot_spawn_hold)) {
+                    initial.agents.push_back(bot);
+                }
+                owned_map = std::move(new_map);
+                active_map = &*owned_map;
+                host.changeMap(*stem, *active_map, std::move(initial));
+                session_info_buffer->publish(
+                    SessionInfo{!session_constraint.clamped(), respawn_delay_s,
+                                spawn_reservation_distance_m, mapPathForStem(*stem)});
+                std::printf("[net] map changed to %s\n", stem->c_str());
+            } catch (std::exception const& e) {
+                std::printf("[net] map '%s' failed to load: %s\n", stem->c_str(), e.what());
+            }
+        }
         WorldStepTiming step_timing;
         host.tick(&step_timing);
         publishTiming(step_timing, timing_buffer);
@@ -1448,7 +1589,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         for (ScoreEntryData const& e : host.scores()) {
             scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
                                          e.damage_taken, e.top_speed_mm_s, e.captures, e.returns,
-                                         e.team_id});
+                                         e.score, e.team_id});
         }
         stats_buffer->publish(std::move(scores));
         std::int64_t const host_now_ns = nowNs();
@@ -1475,8 +1616,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, hit_buffer);
-        produceAuthoritativeSounds(host.state(), host.events(), local_input, *map, host_now_ns,
-                                   &scheduled_explosions, sound_queue);
+        produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
+                                   host_now_ns, &scheduled_explosions, sound_queue);
         loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer, deployable_buffer, flag_buffer, Vec3i{},
@@ -1540,30 +1681,67 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::optional<GameMap> reloaded_map;
     GameMap const* active_map = map;
     std::string loaded_map_name = initial_map_name;
+    // The ego's team as the host has it, learned from the authoritative scoreboard rows -- a
+    // spectator has no body, so no snapshot carries it. Declared here (rather than after the
+    // handshake loop, its ordinary first use) so adopt_session_info below -- called from BOTH
+    // the handshake loop and the main loop -- can name it too.
+    std::uint8_t session_team = 0;
+    // Set by adopt_session_info when an announced map change drops an already-built `client`;
+    // consumed by the next k_welcome, which then bypasses the ordinary staleness guard (the
+    // fresh world's tick starts back near zero, like a genuine reconnect) and rebuilds the
+    // remote-event receiver/reconstructor/explosion-feed in lockstep with the host's own
+    // GameHost::changeMap (a fresh ReliableEventSender per joiner).
+    bool awaiting_map_welcome = false;
+    // Set when a re-Hello is sent while awaiting_map_welcome (the map-change k_session_info/
+    // k_welcome pair was lost): GameHost::onHello resets that joiner's reliable-stream sequence
+    // unconditionally, so the eventual k_welcome must reset ours too, exactly like a genuine
+    // reconnect -- see that Welcome case's own reliable.reset() comment.
+    bool map_wait_hello_sent = false;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
     // client after every (re)build and reconcile -- otherwise a deserialized
     // snapshot would silently re-clamp an unclamped session. nullopt until the
     // first announcement (assume clamped, the default) arrives.
     std::optional<MovementConstraint> announced_constraint;
+    // Loads `name` (a SessionInfo::map_name) into reloaded_map/active_map when it names a map
+    // not already loaded; a no-op otherwise. Idempotent, so the k_welcome case below may call it
+    // defensively even when adopt_session_info most likely already did.
+    auto const reload_map_for = [&](std::string const& name) {
+        if (name.empty() || name == loaded_map_name) return;
+        try {
+            std::string const path = platform::resolveRuntimePath(name);
+            reloaded_map = loadMap(path);
+            active_map = &*reloaded_map;
+            loaded_map_name = name;
+            std::printf("[net] server map '%s' -- loaded\n", name.c_str());
+        } catch (std::exception const& e) {
+            std::printf("[net] server map '%s' -- failed to load: %s\n", name.c_str(), e.what());
+        }
+    };
+    // The map named by the most recently received SessionInfo, updated unconditionally -- what
+    // the k_welcome case below reloads defensively for, since a Welcome may (rarely) be
+    // processed before the SessionInfo the same host tick sent alongside it.
+    std::string last_announced_map_name = initial_map_name;
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
         session_info_buffer->publish(SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
                                                  info.spawn_reservation_distance_m, info.map_name});
         if (client) client->setConstraintOverride(info.constraint);
-        if (!info.map_name.empty() && info.map_name != loaded_map_name) {
-            try {
-                std::string const path = platform::resolveRuntimePath(info.map_name);
-                reloaded_map = loadMap(path);
-                active_map = &*reloaded_map;
-                loaded_map_name = info.map_name;
-                std::printf("[net] server map '%s' -- loaded\n", info.map_name.c_str());
-            } catch (std::exception const& e) {
-                std::printf("[net] server map '%s' -- failed to load: %s\n", info.map_name.c_str(),
-                            e.what());
-            }
+        bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;
+        if (!info.map_name.empty()) last_announced_map_name = info.map_name;
+        if (map_changing && client) {
+            // The world we are predicting is about to be replaced under us (PLAN-chat-commands'
+            // /map): drop it and wait for the fresh k_welcome the host sends in the same tick --
+            // client.emplace there rebuilds against the NEW map, never this stale one.
+            client.reset();
+            local_id = k_unspawned_agent_id;
+            awaiting_map_welcome = true;
+            publishWorld(WorldState{}, k_unspawned_agent_id, state_buffer, bots_buffer,
+                         projectile_buffer, explosion_buffer, deployable_buffer, flag_buffer,
+                         Vec3i{}, ui::BodilessKind::k_owed, session_team);
         }
+        reload_map_for(info.map_name);
     };
     // The announced sim rules (phase + friendly_fire): a snapshot never
     // carries them (see WorldState::phase), so this sticky value re-applies
@@ -1628,9 +1806,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
     std::uint64_t last_suicide_request_id = 0;
-    // The ego's team as the host has it, learned from the authoritative
-    // scoreboard rows -- a spectator has no body, so no snapshot carries it.
-    std::uint8_t session_team = 0;
+    // session_team is declared above (with adopt_session_info, which also needs it).
     // Whether the last team pick WE sent was a spectate request, mirrored the
     // instant it is sent (this client is the only source of its own intent,
     // so there is no round trip to wait out here) -- session_team alone
@@ -1727,6 +1903,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // feeds the correction smoother, re-anchors the lead target, stores the
     // baseline, and acks the tick.
     auto const apply_authoritative = [&](WorldState snapshot, SnapshotSections sections) {
+        // A snapshot in flight from before an announced map change, arriving after
+        // adopt_session_info dropped `client` and before the fresh k_welcome rebuilds it: there
+        // is nothing to apply it to yet.
+        if (!client) return;
         std::int64_t const snapshot_ns = toNanos(snapshot.tick);
         if (snapshot_ns <= last_applied_snapshot_ns) return;
         bool const full = (sections == SnapshotSections::k_full);
@@ -1790,10 +1970,20 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // clock begins near zero again, so the staleness guard
                         // (and every tick-keyed cache) must not compare across
                         // the outage.
+                        // A server-administered map change (PLAN-chat-commands) is the same kind
+                        // of clock reset as a restart: the fresh world's tick starts back near
+                        // zero, so the staleness guard must not compare across it either.
                         WorldState world = decodeWelcomeWorld(datagram);
                         std::int64_t const world_ns = toNanos(world.tick);
-                        if (!connection_lost && world_ns <= last_welcome_ns) break;
+                        if (!connection_lost && !awaiting_map_welcome &&
+                            world_ns <= last_welcome_ns) {
+                            break;
+                        }
                         bool const was_reconnect = connection_lost;
+                        bool const was_map_change = std::exchange(awaiting_map_welcome, false);
+                        // Consumed unconditionally (never left stale-true) regardless of which
+                        // branch below actually resets `reliable` for it.
+                        bool const had_map_wait_hello = std::exchange(map_wait_hello_sent, false);
                         if (connection_lost) {
                             std::printf("[net] reconnected\n");
                             connection_lost = false;
@@ -1804,6 +1994,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             // Our Hello restarted the host's reliable sequence
                             // at 1; keeping the old delivered mark would reject
                             // the whole new stream as duplicates.
+                            reliable.reset();
+                        } else if (had_map_wait_hello) {
+                            // The map-change Welcome/SessionInfo pair was lost, so we re-Helloed
+                            // while waiting (see the !client branch below) -- GameHost::onHello
+                            // restarts this joiner's reliable sequence exactly like a genuine
+                            // reconnect's Hello does, so ours must restart too.
                             reliable.reset();
                         }
                         last_welcome_ns = world_ns;
@@ -1827,6 +2023,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 break;
                             }
                         }
+                        // Ordinarily adopt_session_info already reloaded active_map (SessionInfo
+                        // and this Welcome are sent the same host tick, in that order); this is
+                        // the defensive fallback for the rare reorder where the Welcome is
+                        // processed first -- a no-op once the right map is already loaded.
+                        reload_map_for(last_announced_map_name);
                         client.emplace(*active_map, local_id, std::move(world),
                                        k_input_log_capacity);
                         // Re-arm the sticky clamp on the rebuilt client (the
@@ -1860,14 +2061,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // 2026-08-10). Only a genuine reconnect (the server's
                         // own event_sender truly restarted, via Hello) may
                         // reset the receiver.
-                        if (was_reconnect) event_receiver = ReliableEventReceiver{};
+                        // A map change resets the host's per-joiner ReliableEventSender exactly
+                        // like a reconnect resets it (GameHost::changeMap/onHello) -- the
+                        // receiver must restart its own seq expectation in lockstep.
+                        if (was_reconnect || was_map_change)
+                            event_receiver = ReliableEventReceiver{};
                         // The reconstructor and the explosion feed hold no seq
                         // state -- just cached remote entities -- so it's safe
                         // (and, for the reconstructor, necessary to start
                         // filtering OUR shots under the new id) to also
                         // rebuild them the one time we learn our first real
                         // agent id.
-                        if (was_reconnect || first_real_id) {
+                        if (was_reconnect || first_real_id || was_map_change) {
                             remote_reconstructor = RemoteProjectileReconstructor{local_id};
                             remote_explosions.reset();
                         }
@@ -1932,7 +2137,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             if (e.agent_id == local_id) session_team = e.team_id;
                             scores.push_back(PlayerScore{
                                 e.agent_id, e.kills, e.deaths, e.damage_dealt, e.damage_taken,
-                                e.top_speed_mm_s, e.captures, e.returns, e.team_id});
+                                e.top_speed_mm_s, e.captures, e.returns, e.score, e.team_id});
                         }
                         stats_buffer->publish(std::move(scores));
                         break;
@@ -2047,6 +2252,27 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             link.send(std::move(outgoing));
         }
 
+        // Everything below reads/predicts/publishes the predicted client -- absent while a
+        // just-announced map change is awaiting its fresh k_welcome (PLAN-chat-commands); this
+        // iteration simply skips it (adopt_session_info already published a bodiless view, and
+        // the host resends the Welcome within the same tick it dropped SessionInfo, so this
+        // branch normally lasts zero iterations). If the pair was lost outright, re-Hello on
+        // the same 500ms cadence the initial handshake uses -- GameHost::onHello answers a
+        // known peer with a fresh k_session_info + k_welcome for its KEPT id (never a new one),
+        // so this recovers without a full reconnect.
+        if (!client) {
+            if (awaiting_map_welcome) {
+                auto const now = std::chrono::steady_clock::now();
+                if (now - last_hello >= std::chrono::milliseconds(500)) {
+                    link.send(encodeHello());
+                    last_hello = now;
+                    map_wait_hello_sent = true;
+                }
+            }
+            next_tick += std::chrono::nanoseconds(k_tick_ns);
+            std::this_thread::sleep_until(next_tick);
+            continue;
+        }
         // Liveness: declare the host lost after a silent stretch no healthy
         // session ever shows (snapshots alone arrive every 50ms).
         auto const loop_now = std::chrono::steady_clock::now();
@@ -2224,7 +2450,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // Advance reconstructed remote projectiles to the client's tick.
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
-            remote_reconstructor.step(client->tick(), *map, constraint, render_world.deployables);
+            remote_reconstructor.step(client->tick(), *active_map, constraint,
+                                      render_world.deployables);
         }
         // Remote projectiles are the reconstructor's full-rate output; own
         // predicted shots come from GameClient.

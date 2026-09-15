@@ -464,6 +464,30 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   preview canvas redrawn from the rows, drag rewrites the row's `offset`,
   colour input with alpha; save is the ordinary domain save.
 - `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
+- **Scoreboard SCORE column, event stream causes, event log** (landed
+  2026-09-15 `5345754`, PLAN-scoreboard-event-log; design in git history of
+  `docs/plans/PLAN-scoreboard-event-log.md`; PLAYTEST §BS).
+  `world/score_rules.hpp` (`scoreWeightsFor`: ctf {10/kill, 1000/capture,
+  100/return}, every other mode {100/kill, 1 per 100 damage}; `scoreFor`) is
+  computed by the host/local session into `ScoreEntryData::score`; the client
+  never recomputes. `ui/scoreboard_layout.hpp` has eight ids with `ctf_only`
+  captures/returns, `visibleScoreboardColumns(mode)`, `scoreRowBefore`
+  (score, kills, damage, name); `drawScoreboard(rows, mode, w, h)`.
+  `physics/events.hpp`: `DamageSource` + `ProjectileKind` on every
+  `DamageEvent`/`DeathEvent` (all four emitters). `world/match_event.hpp`
+  kinds 8–11 (`k_kill` with weapon detail 250 melee / 251 world / kind byte,
+  `k_player_joined`, `k_player_left`, `k_team_joined`) plus `detail`/`value`
+  (a grab's speed); wire `k_match_event` extended, decode rejects kind > 11;
+  the server queues team-join events for the next tick and emits kills in
+  every mode including roam; the host adds joined/left. `ui/event_log.hpp`
+  (`TextSegment`, `eventLogLineFor`, `killWeaponName`, `eventLogAlpha`;
+  `projectileKindName` in `physics/projectile_kind.hpp`); announcements are
+  segments too. HUD: `k_eventlog` element (default top-right, y 294 below the
+  announce band, right-aligned, clipped, on a `k_hud_panel_bg_alpha` plate),
+  `HudTextSegment`/`SegmentColor`, name segments in the player's roster
+  colour. Scene viewer `--match` seeds four event-log lines. Reviewer:
+  mergeable; art critic: mergeable after the 1280-wide overlap fix (done);
+  leftovers in ISSUES "Event-log leftovers".
 - **CTF HUD: score bar, compass, announcements, flag markers, team borders,
   captures/returns, keycap re-sort** (landed 2026-09-15 `77cd644`,
   PLAN-ctf-hud; design in git history of `docs/plans/PLAN-ctf-hud.md`;
@@ -806,6 +830,24 @@ history of `docs/plans/PLAN-keymapping.md`)
   starts 0.3 m from the camera and reads as a cone in first person, a shot
   fired dead away from the chase camera is edge-on and invisible, the Heavy's
   joints scale with the suit while the segments do not (a bead chain) — ISSUES.
+- **Grapple rope: bends around structures, legible misses** (landed 2026-09-15
+  `e6f7c27`, PLAN-grapple-rope; design in git history of
+  `docs/plans/PLAN-grapple-rope.md`; PLAYTEST §BR). `grappleCast` takes the map
+  and returns `GrappleCastOutcome` (`k_attached` / `k_ground` via
+  `clearanceAlong` / `k_miss`); a ground hit retracts the hook to the hand over
+  `k_grapple_retract_ns` (400 ms), a miss flies the whole cord off along the
+  aim at `k_grapple_flyoff_speed_mm_s` and fades over `k_grapple_line_ns`.
+  While attached, `updateGrappleBends` (`grapple_step.hpp`) wraps the rope
+  around `worldSolids` (up to `k_grapple_max_bends` = 2 bends, one wrap and one
+  unwrap per tick, self-touch excluded with a 1 mm-padded probe) and
+  `applyGrappleTethers` pulls from `grapple_bends[0]` with the rest length
+  reduced by the tail; a third bend cuts like F. `PlayerState` carries
+  `grapple_bends/_bend_count/_miss/_cast_origin`; wire format 26.
+  `physics/grapple_pose.hpp` `grappleRopeGeometry` is the one polyline both
+  renderers draw (the 3D fly-off leg goes through the translucent pass).
+  Reviewer: mergeable as is; art critic: mergeable after the fade fix (done);
+  leftovers in ISSUES "Grapple-rope leftovers". Two replay scenarios pin a
+  wrap→unwrap and a three-pillar cut.
 - **Grapple physics — a rubber band with a hard stop** (landed 2026-09-13
   `461f37d`, PLAN-grapple-physics; design in git history of
   `docs/plans/PLAN-grapple-physics.md`; PLAYTEST §BN). The hook attaches to a
@@ -2172,6 +2214,29 @@ history of `docs/plans/PLAN-keymapping.md`)
   back when they pick a team. Leaving spectate is just picking a real team,
   after which the ordinary spawn flow works again.
 
+- **Chat commands: `/map`** (landed 2026-09-15 `41111be`, PLAN-chat-commands;
+  design in git history of `docs/plans/PLAN-chat-commands.md`; PLAYTEST §BT).
+  A chat line starting with `/` is a server command answered privately to its
+  sender as `k_server_chat_agent_id` ("server", light grey in the overlay),
+  never stored in the ring or broadcast. `world/chat_command.hpp`
+  (`isChatCommand`, `parseChatCommand`, `matchMapNames`), `world/map_catalog.hpp`
+  (`discoverMapNames` over `maps/*.fpsmap`, read once at thread start),
+  `server/chat_commands.hpp` (`runChatCommand`: `/map` lists, `/map <needle>`
+  changes on a unique case-insensitive match else lists matches, unknown →
+  "unknown command /x"; `handleChatOrCommand` is the single sanitising entry
+  for every chat path). `GameServer::resetWorld` (between ticks; keeps teams,
+  chat, ladder, id counter, rules; clears history, inputs, stats, uid archive,
+  scores, eliminations; re-seeds via `setModeRules`) and `GameHost::changeMap`
+  (re-Welcomes every joiner bodiless with its kept id, next snapshot FULL,
+  event ring reset; announces `maps/<stem>.fpsmap`). The session thread does
+  the I/O: all three thread mains own `owned_map`/`active_map`, respawn bots
+  as at start and publish `SessionInfo` on the new `session_info_buffer`
+  param; `runClientThread` drops the predicting client on the announced name
+  and rebuilds on the re-sent Welcome, re-Hello-ing every 500 ms until it
+  arrives (a lost Welcome is recovered). main.cpp's map-swap block is generic
+  for all roles and returns a playing client to the spawn picker. Reviewer:
+  mergeable after one round (done); leftovers in ISSUES "Chat-command
+  leftovers". No art-critic round (nothing visual beyond the grey name).
 - **Chat (all / team).** `world/chat.hpp` is the dependency-free leaf
   (`ChatScope`, `ChatMessage`, `ChatLine`, `k_max_chat_text_bytes` = 128,
   `k_max_chat_backlog` = 16, `sanitizeChatText`). Wire: `k_chat` (26, client →

@@ -144,19 +144,28 @@ cc_test(
 cc_test(
     name = "net_session_test",
     srcs = ["net_session_test.cc"],
+    # PLAN-chat-commands' GameHost::changeMap smoke: a second, distinct real map to change to.
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:testbed_fpsmap",
+    ],
     deps = [
         ":messages",
         ":net",
         ":reliable_events",
+        ":reliable_stream",
         "//src/unbound/client:game_client",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
+        "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:score_rules",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -220,6 +220,25 @@ std::int32_t checkedGrappleRestLengthMm(Reader& r) {
     return raw;
 }
 
+// PlayerState::grapple_bend_count (PLAN-grapple-rope) never legitimately exceeds
+// k_grapple_max_bends -- reject any raw value past it, same spirit as the checked* enum readers
+// above.
+std::uint8_t checkedGrappleBendCount(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw > k_grapple_max_bends) throw std::runtime_error("deserialize: bad grapple_bend_count");
+    return raw;
+}
+
+// PlayerState::grapple_miss (PLAN-grapple-rope) is a GrappleMissKind byte -- reject any raw value
+// at/past k_grapple_miss_kind_count, same spirit as the checked* enum readers above.
+GrappleMissKind checkedGrappleMissKind(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw >= k_grapple_miss_kind_count) {
+        throw std::runtime_error("deserialize: bad grapple_miss");
+    }
+    return static_cast<GrappleMissKind>(raw);
+}
+
 // PlayerState::view_pitch mirrors PlayerInputState::view_pitch's own CLAMPED convention
 // (core/angle.hpp) -- a forged/corrupt value outside the clamp bound is rejected here, same
 // spirit as the checked* enum readers above.
@@ -247,6 +266,22 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
     ExactLength const y = getLen(r);
     ExactLength const z = getLen(r);
     return Vec3Point<ExactLength>{x, y, z};
+}
+
+// A narrower point encoding (i32 per axis, PLAN-grapple-rope's own wire spec) for
+// PlayerState::grapple_bends/grapple_cast_origin -- these never legitimately leave a map's own
+// +-2.1km-plus range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope
+// never needs.
+void putI32Point(Bytes& b, Vec3Point<ExactLength> const& p) {
+    putI32(b, static_cast<std::int32_t>(toMillimeters(p.x)));
+    putI32(b, static_cast<std::int32_t>(toMillimeters(p.y)));
+    putI32(b, static_cast<std::int32_t>(toMillimeters(p.z)));
+}
+Vec3Point<ExactLength> getI32Point(Reader& r) {
+    std::int32_t const x = r.i32();
+    std::int32_t const y = r.i32();
+    std::int32_t const z = r.i32();
+    return Vec3Point<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
 }
 
 void putVel(Bytes& b, Vec3<ExactSpeed> const& v) {
@@ -400,6 +435,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, static_cast<std::uint8_t>(p.grapple_target));
     putU64(b, p.grapple_target_id);
     putI32(b, p.grapple_rest_length_mm);
+    putU8(b, p.grapple_bend_count);
+    for (Vec3Point<ExactLength> const& bend : p.grapple_bends) putI32Point(b, bend);
+    putU8(b, static_cast<std::uint8_t>(p.grapple_miss));
+    putI32Point(b, p.grapple_cast_origin);
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
@@ -452,6 +491,10 @@ PlayerState getPlayer(Reader& r) {
     p.grapple_target = checkedGrappleTargetKind(r);
     p.grapple_target_id = r.u64();
     p.grapple_rest_length_mm = checkedGrappleRestLengthMm(r);
+    p.grapple_bend_count = checkedGrappleBendCount(r);
+    for (Vec3Point<ExactLength>& bend : p.grapple_bends) bend = getI32Point(r);
+    p.grapple_miss = checkedGrappleMissKind(r);
+    p.grapple_cast_origin = getI32Point(r);
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();

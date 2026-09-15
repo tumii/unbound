@@ -204,6 +204,7 @@ render:hud_common -> render:keycaps
 render:hud_common -> render:view_tuning
 render:hud_common -> render:visuals
 render:hud_common -> ui
+render:hud_common -> world
 
 render:hud_overlay_tuning -> core
 render:hud_overlay_tuning -> physics
@@ -347,6 +348,9 @@ ui -> render:camera3d
 ui -> core
 ui -> physics
 ui -> render:api
+# ui:event_log formats a flag grab's speed through render:speed_unit's SpeedUnit/speedInUnit/
+# speedUnitCaption -- a dependency-free leaf (PLAN-scoreboard-event-log), not a deviation.
+ui -> render:speed_unit
 ui -> world
 
 world -> core

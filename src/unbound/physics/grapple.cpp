@@ -10,6 +10,8 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/world/jet_clearance.hpp"
+#include "src/unbound/world/map_data.hpp"
 
 namespace unbound {
 
@@ -122,19 +124,32 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
     return best;
 }
 
+// The nearest attach candidate found across every segment (solids/agents/flags), carrying its own
+// distance from `origin` along `dir` so grappleCast can compare it against clearanceAlong's own
+// ground distance (PLAN-grapple-rope's "d_solid <= d_ground" tie rule).
+struct AttachCandidate {
+    double distance_mm = 0.0;
+    Vec3Point<ExactLength> anchor;
+    GrappleTargetKind kind = GrappleTargetKind::k_none;
+    std::uint64_t target_id = 0;
+};
+
 }  // namespace
 
 GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
-                       MilliMeterF64 range_mm, std::span<StructurePrimitive const> solids,
+                       MilliMeterF64 range_mm, GameMap const& map,
+                       std::span<StructurePrimitive const> solids,
                        std::vector<PlayerState> const& agents, std::uint64_t self,
                        std::span<FlagState const> flags) {
     Vec3<Length> const p0 = toLengthVec(origin);
     Vec3<Length> const p1 = p0 + dir * range_mm;
+    double const range_mm_raw = range_mm.numerical_value_in(mm);
 
     int const segment_count = std::max(
         1, static_cast<int>(
                std::ceil((range_mm / k_segment_length_mm).numerical_value_in(mp_units::one))));
 
+    std::optional<AttachCandidate> attach;
     for (int segment = 0; segment < segment_count; ++segment) {
         double const t_start = static_cast<double>(segment) / segment_count;
         double const t_end = static_cast<double>(segment + 1) / segment_count;
@@ -145,15 +160,36 @@ GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const&
             searchSegment(seg_start, seg_end, solids, agents, self, flags);
         if (!hit.has_value()) continue;
 
+        double const global_t = t_start + (t_end - t_start) * hit->hit_t;
+        double const distance_mm = global_t * range_mm_raw;
         if (hit->kind == GrappleTargetKind::k_world) {
-            double const global_t = t_start + (t_end - t_start) * hit->hit_t;
             Vec3<Length> const anchor = p0 + (p1 - p0) * global_t;
-            return GrappleHit{toExactLengthPoint(anchor), GrappleTargetKind::k_world, 0};
+            attach = AttachCandidate{distance_mm, toExactLengthPoint(anchor),
+                                     GrappleTargetKind::k_world, 0};
+        } else {
+            attach = AttachCandidate{distance_mm, toExactLengthPoint(hit->center), hit->kind,
+                                     hit->target_id};
         }
-        return GrappleHit{toExactLengthPoint(hit->center), hit->kind, hit->target_id};
+        break;
     }
 
-    return GrappleHit{toExactLengthPoint(p1), GrappleTargetKind::k_none, 0};
+    Vec3<double> const origin_raw{static_cast<double>(origin.x.numerical_value_in(mm)),
+                                  static_cast<double>(origin.y.numerical_value_in(mm)),
+                                  static_cast<double>(origin.z.numerical_value_in(mm))};
+    ClearanceHit const ground =
+        clearanceAlong(map, origin_raw, dir, range_mm_raw, k_grapple_ground_step_mm, 0.0);
+
+    if (attach.has_value() && (!ground.hit || attach->distance_mm <= ground.distance_mm)) {
+        return GrappleHit{attach->anchor, attach->kind, attach->target_id,
+                          GrappleCastOutcome::k_attached};
+    }
+    if (ground.hit && ground.distance_mm < range_mm_raw) {
+        Vec3<Length> const anchor = p0 + dir * (ground.distance_mm * mm);
+        return GrappleHit{toExactLengthPoint(anchor), GrappleTargetKind::k_none, 0,
+                          GrappleCastOutcome::k_ground};
+    }
+    return GrappleHit{toExactLengthPoint(p1), GrappleTargetKind::k_none, 0,
+                      GrappleCastOutcome::k_miss};
 }
 
 }  // namespace unbound

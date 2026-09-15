@@ -18,6 +18,12 @@ namespace unbound {
 // headers), so the deep physics functions that know the events can emit into it
 // without an include cycle -- projectile.hpp includes this, not the reverse.
 
+/// \brief What kind of contact delivered a hit -- named separately from `ProjectileKind` so a
+///   melee swing or an environmental death (no projectile at all) can still say what happened.
+/// \detail `k_projectile`/`k_explosion` are the two cases where `DamageEvent::kind` (below) also
+///   names a real `ProjectileKind`; `k_melee`/`k_environment` carry no meaningful kind.
+enum class DamageSource : std::uint8_t { k_projectile, k_explosion, k_melee, k_environment };
+
 /// \brief One hit landed: `source_owner` (the projectile/explosion owner, i.e. the attacker's
 ///   stable agent id) removed `amount` hitpoints (shield + armor) from `target_agent`, at world
 ///   point `position` with the impactor's own `velocity` at the moment of the hit (extended
@@ -48,14 +54,28 @@ struct DamageEvent {
     ///   `ExplosionEvent` carries the push) and for a melee hit. Read by
     ///   `physics/flag_step.hpp`'s `applyFlagHits` for the momentum a hit hands a free flag.
     KilogramF64 impactor_mass = 0.0 * kg;
+    /// \brief What delivered this hit. Every emitter sets it: resolveProjectileCollisions and
+    ///   resolveProjectileFlagHits set `k_projectile` (with `kind` the firing projectile's own),
+    ///   applyExplosionForce sets `k_explosion` (with `kind` the exploding projectile's own,
+    ///   `Explosion::source_projectile_kind`), resolveMeleeHits sets `k_melee` (`kind`
+    ///   meaningless).
+    DamageSource source = DamageSource::k_projectile;
+    /// \brief The impacting projectile's own kind, meaningful only when `source` is
+    ///   `k_projectile` or `k_explosion`.
+    ProjectileKind kind = ProjectileKind::k_test_ball;
 };
 
 /// \brief An agent's armor reached 0 this tick and it was pruned.
 /// \detail `killer` is the source of the fatal damage; it equals `victim` for a self-kill (only own
-///   or environmental damage that tick).
+///   or environmental damage that tick). `cause`/`kind` are copied from the DamageEvent that
+///   `killer` is attributed from (world_step.cpp); a death with no matching DamageEvent this tick
+///   (should not happen -- every armor-zeroing hit goes through applyDamage's events) defaults to
+///   `k_environment`.
 struct DeathEvent {
     std::uint64_t killer = 0;
     std::uint64_t victim = 0;
+    DamageSource cause = DamageSource::k_environment;
+    ProjectileKind kind = ProjectileKind::k_test_ball;
 };
 
 /// \brief A projectile was spawned this tick.

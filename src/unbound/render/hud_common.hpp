@@ -10,6 +10,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/game_mode.hpp"
 
 // The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
 // marker, the screen-space spawn-selection ring, and the Tab scoreboard. No
@@ -29,14 +30,16 @@ void drawHitMarker(float center_x, float center_y);
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
                            SDL_Color ring, char const* name, float heading_dx, float heading_dy);
 
-/// \brief Draws the Tab-held scoreboard: pre-joined `rows` (name + authoritative stats), sorted by
-///   kills then damage.
+/// \brief Draws the Tab-held scoreboard: pre-joined `rows` (name + authoritative stats, already
+///   sorted by the caller -- see ui::scoreRowBefore), one column per `ui::visibleScoreboardColumns
+///   (mode)` (K/D/DMG/TAKEN/TOP/SCORE always; CAP/RET only for `ModeKind::k_ctf`), SCORE always
+///   right-most.
 /// \detail The roster/bots join happens upstream (the render loop). One team per standalone block
 ///   (ui/scoreboard_layout.hpp decides the row grouping/order and derives each block's total)
 ///   inside a single shared ImGui table, so every block's columns share one set of widths; a
 ///   teamless board (no row carries a nonzero team_id) draws as one block.
-void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width,
-                    int window_height);
+void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
+                    int window_width, int window_height);
 
 /// \brief Draws the always-on match HUD: the slice-wars front label at the top centre (below the
 ///   `score` HUD element, which now draws the team scores and phase clock -- PLAN-ctf-hud), a

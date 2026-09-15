@@ -4,13 +4,16 @@
 #include <exception>
 #include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/world/score_rules.hpp"
 
 namespace unbound {
 
@@ -194,9 +197,12 @@ std::vector<SpawnMarkerEntryData> GameHost::spawnMarkers() const {
 std::vector<ScoreEntryData> GameHost::scores() const {
     std::vector<ScoreEntryData> entries;
     entries.reserve(m_server.stats().size());
+    ScoreWeights const weights = scoreWeightsFor(m_server.modeRules().scoring);
     for (auto const& [id, s] : m_server.stats()) {
+        std::int64_t const score =
+            scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
         entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                         s.top_speed_mm_s, s.captures, s.returns,
+                                         s.top_speed_mm_s, s.captures, s.returns, score,
                                          m_server.teamOf(id)});
     }
     return entries;
@@ -228,12 +234,68 @@ void GameHost::deliverChat(ChatLine const& line) {
     }
 }
 
+void GameHost::routeChatOrCommand(std::uint64_t from_agent, ChatScope scope,
+                                  std::string_view text) {
+    std::variant<std::monostate, ChatLine, CommandReply> result =
+        handleChatOrCommand(m_server, from_agent, scope, text, m_map_names);
+    if (auto* line = std::get_if<ChatLine>(&result)) {
+        deliverChat(*line);
+    } else if (auto* reply = std::get_if<CommandReply>(&result)) {
+        deliverPrivateChat(from_agent, reply->lines);
+        if (reply->map_to_load) m_pending_map_change = std::move(reply->map_to_load);
+    }
+}
+
 void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
-    std::optional<ChatLine> const line = m_server.postChat(k_ego_agent_id, scope, text);
-    if (line) deliverChat(*line);
+    routeChatOrCommand(k_ego_agent_id, scope, text);
 }
 
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
+
+void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines) {
+    if (agent == k_ego_agent_id) {
+        for (std::string const& line : lines) {
+            m_local_chat.push_back(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line});
+        }
+        return;
+    }
+    Joiner* const joiner = joinerForAgent(agent);
+    if (joiner == nullptr) return;
+    for (std::string const& line : lines) {
+        joiner->reliable.send(
+            encodeChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line}));
+    }
+}
+
+std::optional<std::string> GameHost::takePendingMapChange() {
+    return std::exchange(m_pending_map_change, std::nullopt);
+}
+
+void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) {
+    m_server.resetWorld(std::move(map), std::move(initial));
+    // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
+    // GameConfig::map_path): "maps/<stem>.fpsmap", never the bare catalogue stem this function
+    // itself takes.
+    m_server_info_base.map_name = "maps/" + map_name + ".fpsmap";
+    for (Joiner& joiner : m_joiners) {
+        joiner.spawn_marker.reset();
+        joiner.last_spawn_request.reset();
+        joiner.last_acked_ns.reset();
+        joiner.sent_snapshots.clear();
+        joiner.snapshots_sent = 0;
+        joiner.event_sender.reset();
+    }
+    m_local_spawn_marker.reset();
+    m_local_last_spawn_request.reset();
+    m_spawn_markers_dirty = true;
+    SessionInfoData const session_info{m_server.state().constraint, m_respawn_delay_s,
+                                       m_reservation_mm / 1000.0, m_server_info_base.map_name};
+    for (Joiner& joiner : m_joiners) {
+        m_link->sendTo(joiner.peer, encodeSessionInfo(session_info));
+        m_link->sendTo(joiner.peer, encodeWelcome(joiner.agent_id.value_or(k_unspawned_agent_id),
+                                                  m_server.state()));
+    }
+}
 
 void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only) {
     // The host's ego picks its spot in the same picker a joiner uses, so it
@@ -469,12 +531,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's
             // recipients and owns the sanitized text -- the client's own bytes
-            // are never forwarded verbatim.
+            // are never forwarded verbatim. A leading '/' is a server command,
+            // answered privately to this joiner alone (see routeChatOrCommand).
             if (!joiner->agent_id) break;
             ChatMessage const message = decodeChat(datagram);
-            std::optional<ChatLine> const line =
-                m_server.postChat(*joiner->agent_id, message.scope, message.text);
-            if (line) deliverChat(*line);
+            routeChatOrCommand(*joiner->agent_id, message.scope, message.text);
             break;
         }
         case MessageType::k_event_ack:
@@ -596,10 +657,16 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     // tick, so a long silence means it's gone -- remove its body and free its
     // slot (a returning client Hellos and spawns fresh with a new id via the
     // picker). One client timing out leaves every other one untouched.
+    std::vector<MatchEventData> host_events;
     for (std::size_t i = 0; i < m_joiners.size();) {
         Joiner& joiner = m_joiners[i];
         ++joiner.ticks_without_traffic;
         if (joiner.ticks_without_traffic > k_client_timeout_ticks) {
+            // A joiner that never spawned was never announced joined either -- no left to match.
+            if (joiner.agent_id) {
+                host_events.push_back(
+                    MatchEventData{MatchEventKind::k_player_left, 0, *joiner.agent_id});
+            }
             releaseJoiner(joiner);
             m_joiners.erase(m_joiners.begin() + static_cast<std::ptrdiff_t>(i));
             m_roster_dirty = true;
@@ -609,6 +676,17 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     }
     m_server.tick(timing_out);
     ++m_ticks_since_start;
+    // k_player_joined fires the tick a joiner's roster entry first has BOTH an id (its first
+    // spawn) and an identity (its own k_player_info) -- whichever of the two arrives last.
+    for (Joiner& joiner : m_joiners) {
+        if (!joiner.joined_announced && joiner.agent_id && joiner.identity) {
+            host_events.push_back(
+                MatchEventData{MatchEventKind::k_player_joined, 0, *joiner.agent_id});
+            joiner.joined_announced = true;
+        }
+    }
+    m_match_events = m_server.matchEvents();
+    m_match_events.insert(m_match_events.end(), host_events.begin(), host_events.end());
     // Spawn-on-promotion: a warmup/intermission tick can hand an entrant (the
     // ego or a joiner) a duelist slot, but promoteFromQueue only reassigns its
     // team -- it builds no body (GameServer is pure and owns no spawn
@@ -616,16 +694,15 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     // promotion fires is what opens resetAgent's spectator gate and lets
     // warmup/intermission actually end -- without it duelistsPresent() can
     // never see a body and the round never goes live.
-    for (MatchEventData const& event : m_server.matchEvents()) {
+    for (MatchEventData const& event : m_match_events) {
         if (event.kind == MatchEventKind::k_up_next) spawnPromoted(event.subject_agent);
     }
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) {
-            // Match announcements (round transitions, promotions, eliminations)
-            // are one-shots: nothing restates them later, so they ride each
-            // client's reliable stream. The local ego reads the same set from
-            // matchEvents().
-            for (MatchEventData const& event : m_server.matchEvents()) {
+            // Match announcements (round transitions, promotions, eliminations, kills, team
+            // picks, joins/leaves) are one-shots: nothing restates them later, so they ride each
+            // client's reliable stream. The local ego reads the same set from matchEvents().
+            for (MatchEventData const& event : m_match_events) {
                 joiner.reliable.send(encodeMatchEvent(event));
             }
             // Tell a joiner when ITS shot damaged another agent this tick, so it

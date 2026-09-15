@@ -299,11 +299,11 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..17 default to
+    // reported and the last good layout is kept. hud_element_1..18 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
-    // hud_element_18..64 are empty (no element) until the user (or the browser panel) adds more.
+    // hud_element_19..64 are empty (no element) until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
     std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
     std::string hud_element_3 =
@@ -344,7 +344,8 @@ struct GameConfig {
         "type=compass name=compass anchor=bottom offset=0,-16 size=320,36 bg=#00000070 border=1 "
         "team_border=1";
     std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,200 font=20";
-    std::string hud_element_18;
+    std::string hud_element_18 =
+        "type=eventlog name=eventlog anchor=top-right offset=-16,294 size=520,240";
     std::string hud_element_19;
     std::string hud_element_20;
     std::string hud_element_21;

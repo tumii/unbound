@@ -56,6 +56,7 @@ enum class HudElementType : std::uint8_t {
     k_score,     ///< the match score bar (render/hud.cpp's drawScoreElement; reads HudState::match)
     k_compass,   ///< the navigation bar (drawCompassElement; render/compass_layout.hpp)
     k_announce,  ///< the flag announcement feed (drawAnnounceElement; HudState::announcements)
+    k_eventlog,  ///< the kill/join/flag event feed (drawEventLogElement; HudState::event_log)
 };
 
 /// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are
@@ -83,8 +84,10 @@ struct HudColor {
 
 /// \brief One parsed HUD element line: every token the grammar accepts. Type-specific tokens a
 ///   given `type` does not use are left at their default. `width`/`height` of 0 means "no `size=`
-///   token was given" -- resolveHudRect falls back to the caller's content size for the five types
-///   that draw content-sized (fps, ping, text, line, circle); every other type requires `size=` at
+///   token was given" -- resolveHudRect falls back to the caller's content size for the seven
+///   types that always draw content-sized (fps, ping, text, line, circle, crosshair, announce --
+///   the last two REJECT `size=` outright, "unknown key: size"); every other type (panel, bar,
+///   weapons, chat, debug_vectors, keymap, minimap, score, compass, eventlog) requires `size=` at
 ///   parse time (parseHudElement errors if it is missing).
 struct HudElement {
     HudElementType type = HudElementType::k_text;
@@ -180,10 +183,10 @@ struct HudParseError {
 ///   unknown key, a missing required key
 ///   -- is an error naming the offending token. Never throws: every failure returns a
 ///   HudParseError instead. Pure.
-/// \detail `score` and `compass` require `size=`, like `panel`; `announce` never takes `size=`
-///   ("unknown key: size"), like `crosshair`. `team_border=0|1` (the `enabled` 0/1 rule) is
-///   accepted on `panel`, `minimap`, `score` and `compass`, and is "unknown key: team_border" on
-///   every other type.
+/// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce` never
+///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` (the `enabled` 0/1
+///   rule) is accepted on `panel`, `minimap`, `score` and `compass`, and is "unknown key:
+///   team_border" on every other type.
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
 
@@ -293,15 +296,19 @@ struct CrosshairSet {
 ///   zero errors.
 [[nodiscard]] std::vector<std::string> defaultCrosshairLines();
 
-/// \brief The 64 lines `default.hud.cfg` seeds from: 14 elements -- ping/fps top-right; a
+/// \brief The 64 lines `default.hud.cfg` seeds from: 18 elements -- ping/fps top-right; a
 ///   `status` group of one panel and shield/health/energy bars bottom-left, each bar sized and
 ///   pitched exactly like a weapons row's own bar (render/hud_row_geometry.hpp); a vertical speed
 ///   bar right-centre (`anchor=right offset=-16,0`), leaving room for its own unit caption below
 ///   it; a `weapons` group of one backdrop panel and the `weapons` element bottom-right; chat
 ///   top-left, below the minimap; ONE `crosshair` element named `crosshair` at center with
 ///   `file=default`; a disabled `debug_vectors` top-right below fps/ping; an enabled 180x180
-///   `minimap` top-left; and a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
-///   weapons box -- every one carrying a `name=`; lines 15..64 empty. Parses with zero errors.
+///   `minimap` top-left; a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
+///   weapons box; the central `score` bar (team scores + match clock, PLAN-ctf-hud); the bottom
+///   `compass` navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`);
+///   and `eventlog` top-right (PLAN-scoreboard-event-log), the same width/height as `chat`'s
+///   mirror on the left but offset down clear of the `announce` band above it -- every one
+///   carrying a `name=`; lines 19..64 empty. Parses with zero errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 }  // namespace unbound::render

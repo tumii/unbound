@@ -376,3 +376,31 @@ Setup: `bazel build //src/unbound/world:map_compile` once (so the first bake is 
 458. **Bad name.** New → empty name → Save: status `save failed: map name must match [a-z0-9_]+ …`, no request in the network tab.
 459. **file:// unchanged.** Open `maps/tools/editor/index.html` directly: no select, no Bake, Save downloads as in §BF; the network tab shows zero requests.
 460. **Two bakes and exit.** Press Bake twice quickly: the second says `bake already running`. Ctrl-C the terminal: the server exits cleanly.
+
+## BR. Grapple rope: bends and misses (PLAN-grapple-rope, merged 2026-09-15 `e6f7c27`; viewer: the sky fly-off with fade, the ground retract and the straight attach confirmed; the wrap, the pull from the bend and the third-bend cut are pinned by replay tests only and need a human)
+
+Settings: `./play` on `dangerous_crossing_t2`, loadout arm = Grapple (`loadout_N_arm_item = grapple`), light suit, third person.
+
+436. **Sky miss.** Fire F into the sky. Correct: the pink cord detaches from you and flies away along your aim, fading out within about a second. Wrong: a static line for 1 s (old behaviour), or a cord that stays full-bright and pops out.
+437. **Ground miss.** Fire at open ground. Correct: a short cord runs out to the ground and the hook end comes straight back to your hand within half a second; you do not move. Wrong: the cord stays, or you get pulled.
+438. **Wrap and unwrap.** Hook a base wall, jet sideways so a pillar or box gets between you and the anchor. Correct: the cord folds at the pillar's edge and you are pulled toward that edge (you swing around it); move back into line and the fold vanishes. Wrong: cord through the pillar, or a fold that never releases. Over-corrected: a fold appearing on a clear line, or the fold jittering on and off every tick.
+439. **Third fold cuts.** Weave past three separate structures while hooked. Correct: at the third fold the cord drops exactly as if you pressed F (same 1.5 s cooldown). Wrong: a third fold that holds, or a cut without cooldown.
+
+## BS. Scoreboard SCORE column and the event log (PLAN-scoreboard-event-log, merged 2026-09-15 `5345754`; viewer: the event log with player-coloured names at 1080p and 720p and the announce feed confirmed; the Tab board, kill lines from real play and the connect/disconnect lines need a human)
+
+Settings: `./play --host` plus a second machine `--connect`, tdm with 2 bots; then ctf on `dangerous_crossing_t2`.
+
+440. **tdm columns.** Tab: columns K D DMG TAKEN TOP SCORE, no CAP/RET. A kill adds 100 plus damage/100 (250 damage → +2). Wrong: CAP/RET shown; SCORE not right-most; the score changing on the client before the host's stats cadence.
+441. **ctf columns.** Switch to ctf: CAP and RET appear left of SCORE; a capture adds 1000, a return 100, a kill 10.
+442. **Kill and grab lines.** Right side, below the announce band: "You killed bot_medium with disc" with the names in the players' own colours even on a green/red line; a grab shows "… grabbed the enemy flag with 143 km/h"; a self-kill or fall reads "k.o.'d out". Wrong: names in the tone colour; a kill line without a weapon; the log covering the minimap or the speed column (ISSUES "Event-log leftovers" (a)); the log overprinting the announce feed at 1280 wide.
+443. **Connect, team, disconnect.** The joiner connecting shows "<name> connected" on the host; picking a team shows "<name> joined blue"; closing the client shows "<name> disconnected" within a few seconds. Both ends see the same lines.
+
+## BT. Chat commands: `/map` (PLAN-chat-commands, merged 2026-09-15 `41111be`; unit/loopback-tested end to end incl. a real `runClientThread` rebuild; never run over real UDP between two machines)
+
+Settings: host (`./play --host`) plus one joiner on a second machine.
+
+444. **Private listing.** Joiner types `/map` (Y, then the line). Correct: only the joiner sees "server: maps: arx_novena_ta, cave, …" in light grey; the host sees nothing; a third player joining later does not see it in the replayed ring. Wrong: the line broadcast, or the "server" name in a team colour.
+445. **Change.** Joiner types `/map arx`. Correct: within a second both screens drop to the spawn picker of Arx Novena; names and colours in the roster unchanged; Tab board zeroed; chat history still there; bots respawn as at start; both spawn and play. Wrong: a client stuck in "connecting"; the old map still rendered; bots missing.
+446. **Matching.** `/map crossing` → "matches: dangerous_crossing_t1, dangerous_crossing_t2, dangerous_crossing_ta"; `/map crossing_t2` changes the map; `/map zzz` → "no map matches 'zzz'"; `/foo` → "unknown command /foo".
+447. **Dedicated.** `./play --serve` + two joiners: a joiner's `/map cave` changes the server; both joiners land in the picker on `cave`.
+

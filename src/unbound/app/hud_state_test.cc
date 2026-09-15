@@ -416,11 +416,15 @@ TEST(BuildHudStateTest, CompassYawRadIsNulloptWhileFreeFlying) {
 
 // -- buildHudState: match/local_team/flags/fov_deg/announcements (PLAN-ctf-hud) ------------------
 
-TEST(BuildHudStateTest, MatchLocalTeamFlagsFovDegAndAnnouncementsCopyThrough) {
+TEST(BuildHudStateTest, MatchLocalTeamFlagsFovDegAnnouncementsAndEventLogCopyThrough) {
     MatchHudView const match;
     std::vector<FlagState> const flags(2);
     std::vector<HudAnnouncement> const announcements = {
-        HudAnnouncement{"enemy flag was taken by guy", AnnouncementTone::k_good, 1.0f}};
+        HudAnnouncement{{{"enemy flag was taken by "}, {"guy", SegmentColor{1, 2, 3}}},
+                        AnnouncementTone::k_good,
+                        1.0f}};
+    std::vector<HudAnnouncement> const event_log = {
+        HudAnnouncement{{{"guy"}, {" connected"}}, AnnouncementTone::k_neutral, 1.0f}};
 
     HudStateInput input;
     input.match = &match;
@@ -428,6 +432,7 @@ TEST(BuildHudStateTest, MatchLocalTeamFlagsFovDegAndAnnouncementsCopyThrough) {
     input.flags = &flags;
     input.fov_deg = 110.0;
     input.announcements = announcements;
+    input.event_log = event_log;
 
     HudState const state = buildHudState(input);
 
@@ -436,18 +441,23 @@ TEST(BuildHudStateTest, MatchLocalTeamFlagsFovDegAndAnnouncementsCopyThrough) {
     EXPECT_EQ(state.flags, &flags);
     EXPECT_EQ(state.fov_deg, 110.0);
     ASSERT_EQ(state.announcements.size(), 1u);
-    EXPECT_EQ(state.announcements[0].text, announcements[0].text);
+    ASSERT_EQ(state.announcements[0].segments.size(), announcements[0].segments.size());
+    EXPECT_EQ(state.announcements[0].segments[1].text, announcements[0].segments[1].text);
     EXPECT_EQ(state.announcements[0].tone, announcements[0].tone);
     EXPECT_EQ(state.announcements[0].alpha, announcements[0].alpha);
+    ASSERT_EQ(state.event_log.size(), 1u);
+    EXPECT_EQ(state.event_log[0].segments.size(), event_log[0].segments.size());
 }
 
-TEST(BuildHudStateTest, MatchAndFlagsDefaultToNullFovDegDefaultsToNinetyAnnouncementsDefaultEmpty) {
+TEST(BuildHudStateTest,
+     MatchAndFlagsDefaultToNullFovDegDefaultsToNinetyAnnouncementsAndEventLogDefaultEmpty) {
     HudState const state = buildHudState(HudStateInput{});
 
     EXPECT_EQ(state.match, nullptr);
     EXPECT_EQ(state.flags, nullptr);
     EXPECT_EQ(state.fov_deg, 90.0);
     EXPECT_TRUE(state.announcements.empty());
+    EXPECT_TRUE(state.event_log.empty());
 }
 
 }  // namespace
