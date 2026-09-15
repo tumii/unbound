@@ -1147,16 +1147,21 @@ std::array<std::string, 64> defaultHudLines() {
     announce.font_px = 20.0f;
     lines[next++] = serializeHudElement(announce);
 
-    // PLAN-scoreboard-event-log: the kill/join/flag event feed, top-right -- the mirror of
-    // `chat` (top-left, same offset magnitude/size), so it sits under the top-right elements
-    // (the loadout panel) exactly like chat sits under the minimap.
+    // PLAN-scoreboard-event-log fix round 2: the kill/join/flag event feed, top-right, same
+    // offset magnitude/width/height as `chat`'s mirror on the left -- but placed BELOW the
+    // `announce` band above rather than beside it (announce is centred and, at 1280 wide, its
+    // longer lines reach far enough right to sit under a naive offset=212). announce's own worst
+    // case bottom edge is its offset_y (200) plus drawAnnounceElement's own per-line advance
+    // (font_px 20 + 6 px gap) times ui::k_announce_max_visible (3): 200 + 3 * 26 = 278; +16 px
+    // clearance (the same gap chat leaves under the minimap) puts eventlog's own top at 294,
+    // clear of announce at both 1280x720 and 1280x768 (the offset is height-independent).
     HudElement eventlog;
     eventlog.type = HudElementType::k_eventlog;
     eventlog.name = "eventlog";
     eventlog.anchor = HudAnchor::k_top_right;
     eventlog.pivot = HudAnchor::k_top_right;
     eventlog.offset_x = -16.0f;
-    eventlog.offset_y = 212.0f;
+    eventlog.offset_y = 294.0f;
     eventlog.width = 520.0f;
     eventlog.height = 240.0f;
     eventlog.font_px = 16.0f;

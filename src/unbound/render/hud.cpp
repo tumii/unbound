@@ -1275,24 +1275,36 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 }
 
 /// \brief Draws the `eventlog` element: `hud_state.event_log`'s lines, newest first, top-aligned
-///   inside `rect` and left-to-right within each line -- the mirror of drawAnnounceElement's
-///   centred layout.
+///   top-to-bottom and RIGHT-aligned (flush with the box's own right edge) within each line -- the
+///   mirror of drawAnnounceElement's centred layout, but right- rather than centre-aligned since
+///   this box sits flush against the screen's own right edge, not its middle.
+/// \detail Backed by the same translucent plate `chat` draws (`k_hud_panel_bg_alpha`, unless
+///   `bg=` overrides it) so a line does not get lost against the 3D scene's own grid lines behind
+///   it, and clipped to the box (PushClipRect) so a line longer than the box -- an oversized
+///   name, say -- never spills out over whatever sits to the box's own left rather than running
+///   off past it; a clipped line reads as its own right-hand (newest-content) end, effectively
+///   ellipsised at the left without literal ellipsis glyphs.
 void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    if (e.bg.a != 0) {
-        draw_list->AddRectFilled(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h),
-                                 colorU32(e.bg));
-    }
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    ImU32 const plate_color =
+        e.bg.a != 0 ? colorU32(e.bg)
+                    : IM_COL32(0, 0, 0, static_cast<int>(k_hud_panel_bg_alpha * 255.0f + 0.5f));
+    draw_list->AddRectFilled(box_min, box_max, plate_color);
+    draw_list->PushClipRect(box_min, box_max, true);
     float y = rect.y;
     for (HudAnnouncement const& line : hud_state.event_log) {
         SDL_FColor const tone_color = toneColor(line.tone);
-        drawTextSegments(draw_list, line.segments, rect.x, y, e.font_px, tone_color, line.alpha);
+        float const width = segmentsWidth(line.segments, e.font_px);
+        drawTextSegments(draw_list, line.segments, rect.x + rect.w - width, y, e.font_px,
+                         tone_color, line.alpha);
         y += e.font_px + 6.0f;
     }
+    draw_list->PopClipRect();
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h),
-                           borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
     }
 }
 
