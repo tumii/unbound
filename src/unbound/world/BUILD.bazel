@@ -218,6 +218,17 @@ cc_library(
 )
 
 cc_test(
+    name = "score_rules_test",
+    srcs = ["score_rules_test.cc"],
+    deps = [
+        ":game_mode",
+        ":score_rules",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],
     deps = [

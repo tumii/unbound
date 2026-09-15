@@ -84,6 +84,7 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_score, "type=score anchor=top offset=0,8 size=440,56"},
         {HudElementType::k_compass, "type=compass anchor=bottom offset=0,-16 size=320,36"},
         {HudElementType::k_announce, "type=announce anchor=top offset=0,270"},
+        {HudElementType::k_eventlog, "type=eventlog anchor=top-right offset=16,212 size=520,240"},
     };
     return k_lines;
 }
