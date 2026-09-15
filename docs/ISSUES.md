@@ -242,6 +242,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   spectator strip shows queue place + who is up next only; the spectating
   CSV's "hotkeys for players/places/flags + mini stats" bar is still unbuilt
   (see the spectator-camera item above).
+- **Chat-command leftovers** (PLAN-chat-commands, merged 2026-09-15 `41111be`): (a) admin rights / passwords — every player may run `/map` (plan's Out list); (b) on a listen host or dedicated server a map that fails to load after a `/map` only logs to the console (`takePendingMapChange` returns no requester id), local play gets the private "failed to load" line; (c) the browser watch view (`buildOverviewFrame`/`buildOverviewTerrain`) keeps the thread's original map pointer after a change — stale terrain/dimensions in the browser panel until restart; (d) the map-change `k_session_info`/`k_welcome` are unreliable sends; the client's re-Hello cadence covers a lost Welcome, a lost SessionInfo is covered by the cadence resend; (e) other commands (score limits, mode switch) — `runChatCommand` is the seam; (f) the map choice is not persisted into config.
 - **Chat has no mute**, and a joiner that Hellos before it has an id receives
   the all-scope backlog only (its team is unknown at that moment). (The old
   "host-ego + one joiner only" caveat here is **stale**: `GameHost` keeps a

@@ -2214,6 +2214,29 @@ history of `docs/plans/PLAN-keymapping.md`)
   back when they pick a team. Leaving spectate is just picking a real team,
   after which the ordinary spawn flow works again.
 
+- **Chat commands: `/map`** (landed 2026-09-15 `41111be`, PLAN-chat-commands;
+  design in git history of `docs/plans/PLAN-chat-commands.md`; PLAYTEST §BT).
+  A chat line starting with `/` is a server command answered privately to its
+  sender as `k_server_chat_agent_id` ("server", light grey in the overlay),
+  never stored in the ring or broadcast. `world/chat_command.hpp`
+  (`isChatCommand`, `parseChatCommand`, `matchMapNames`), `world/map_catalog.hpp`
+  (`discoverMapNames` over `maps/*.fpsmap`, read once at thread start),
+  `server/chat_commands.hpp` (`runChatCommand`: `/map` lists, `/map <needle>`
+  changes on a unique case-insensitive match else lists matches, unknown →
+  "unknown command /x"; `handleChatOrCommand` is the single sanitising entry
+  for every chat path). `GameServer::resetWorld` (between ticks; keeps teams,
+  chat, ladder, id counter, rules; clears history, inputs, stats, uid archive,
+  scores, eliminations; re-seeds via `setModeRules`) and `GameHost::changeMap`
+  (re-Welcomes every joiner bodiless with its kept id, next snapshot FULL,
+  event ring reset; announces `maps/<stem>.fpsmap`). The session thread does
+  the I/O: all three thread mains own `owned_map`/`active_map`, respawn bots
+  as at start and publish `SessionInfo` on the new `session_info_buffer`
+  param; `runClientThread` drops the predicting client on the announced name
+  and rebuilds on the re-sent Welcome, re-Hello-ing every 500 ms until it
+  arrives (a lost Welcome is recovered). main.cpp's map-swap block is generic
+  for all roles and returns a playing client to the spawn picker. Reviewer:
+  mergeable after one round (done); leftovers in ISSUES "Chat-command
+  leftovers". No art-critic round (nothing visual beyond the grey name).
 - **Chat (all / team).** `world/chat.hpp` is the dependency-free leaf
   (`ChatScope`, `ChatMessage`, `ChatLine`, `k_max_chat_text_bytes` = 128,
   `k_max_chat_backlog` = 16, `sanitizeChatText`). Wire: `k_chat` (26, client →

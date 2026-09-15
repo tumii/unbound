@@ -395,3 +395,12 @@ Settings: `./play --host` plus a second machine `--connect`, tdm with 2 bots; th
 442. **Kill and grab lines.** Right side, below the announce band: "You killed bot_medium with disc" with the names in the players' own colours even on a green/red line; a grab shows "… grabbed the enemy flag with 143 km/h"; a self-kill or fall reads "k.o.'d out". Wrong: names in the tone colour; a kill line without a weapon; the log covering the minimap or the speed column (ISSUES "Event-log leftovers" (a)); the log overprinting the announce feed at 1280 wide.
 443. **Connect, team, disconnect.** The joiner connecting shows "<name> connected" on the host; picking a team shows "<name> joined blue"; closing the client shows "<name> disconnected" within a few seconds. Both ends see the same lines.
 
+## BT. Chat commands: `/map` (PLAN-chat-commands, merged 2026-09-15 `41111be`; unit/loopback-tested end to end incl. a real `runClientThread` rebuild; never run over real UDP between two machines)
+
+Settings: host (`./play --host`) plus one joiner on a second machine.
+
+444. **Private listing.** Joiner types `/map` (Y, then the line). Correct: only the joiner sees "server: maps: arx_novena_ta, cave, …" in light grey; the host sees nothing; a third player joining later does not see it in the replayed ring. Wrong: the line broadcast, or the "server" name in a team colour.
+445. **Change.** Joiner types `/map arx`. Correct: within a second both screens drop to the spawn picker of Arx Novena; names and colours in the roster unchanged; Tab board zeroed; chat history still there; bots respawn as at start; both spawn and play. Wrong: a client stuck in "connecting"; the old map still rendered; bots missing.
+446. **Matching.** `/map crossing` → "matches: dangerous_crossing_t1, dangerous_crossing_t2, dangerous_crossing_ta"; `/map crossing_t2` changes the map; `/map zzz` → "no map matches 'zzz'"; `/foo` → "unknown command /foo".
+447. **Dedicated.** `./play --serve` + two joiners: a joiner's `/map cave` changes the server; both joiners land in the picker on `cave`.
+

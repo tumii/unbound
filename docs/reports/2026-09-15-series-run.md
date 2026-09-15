@@ -57,3 +57,6 @@ Developer instruction: orchestrate the seven plans in order, max one sub-agent a
 ## Developer input mid-run (2026-09-15, after plan 4's review)
 
 - Plan 1 unblocked: arm segment lengths and thickness scale with the suit; joints not much thicker than segments; slight capsule clipping accepted; do not over-invest (spheres are stand-ins). Recorded in the plan's Design section. New order: after plan 4 → plan 1 (arm) → plan 6 (weapon-presentation) → plan 5 → plan 7 → re-read `docs/plans/` for the weapon/loadout plans and continue in the same mode.
+- Coder round 1 (`dcc771d`): re-Hello every 500 ms while awaiting the map-change Welcome (host's `onHello` keeps the id; client mirrors the reliable-stream reset), linkage, sanitising chokepoint in `handleChatOrCommand`, line clamp, inline comments removed, rules line. 166/166; dependency check clean apart from the known structural item.
+- **MERGED** `41111be`, `bazel test //...` on main 166/166. Write-back: STATUS "Chat commands", ISSUES "Chat-command leftovers", PLAYTEST §BT (444–447), MAP world/server bullets; plan deleted.
+
