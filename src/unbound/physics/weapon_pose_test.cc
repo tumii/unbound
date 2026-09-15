@@ -351,7 +351,10 @@ TEST(WeaponPoseTest, BackMountLateralOffsetsAndSpineDistanceAreUnchanged) {
 // weapon that suit can actually carry there, and never pokes out above the capsule's own top
 // (PLAN-visual-fidelity-weapons-arm, draft: "weapons stored on the back sometimes clip with the
 // main booster jet"). The heavy carries every slot category, so it also stands in for "every
-// WeaponType the catalogue has" (excluding the two never-mounted sentinels).
+// WeaponType the catalogue has" (excluding the two never-mounted sentinels and the railgun, which
+// PLAN-weapon-presentation grew into a 1.1m envelope now that it is held by the arm -- it is never
+// validly carried in `k_small`/`k_medium`/`k_large`, only `InventorySlot::k_arm`, whose own idle
+// presentation is the arm-held pose, not this mount).
 TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEverySuitAndWeapon) {
     auto const check_fits = [](SuitType suit, InventorySlot slot, WeaponType weapon) {
         PlayerState state;
@@ -393,7 +396,9 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
 
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const w = static_cast<WeaponType>(i);
-        if (w == WeaponType::k_arm_throw || w == WeaponType::k_none) continue;
+        if (w == WeaponType::k_arm_throw || w == WeaponType::k_none || w == WeaponType::k_railgun) {
+            continue;
+        }
         check_fits(SuitType::k_heavy, InventorySlot::k_large, w);
     }
 }

@@ -140,8 +140,13 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   capsule_center.z + back.offset_fraction.z * half_segment + back.radius_fraction * radius +
 ///   gap + half_extents.z`, with `back = thrusterLayout(suit)[0]` and `half_segment =
 ///   (suitHeightMm(suit) - 2 * radius) / 2`. For every suit and every weapon `validateLoadout`
-///   lets it carry, the box top stays below the capsule top (`feet.z + suitHeightMm`). Pure;
-///   either handedness may come out.
+///   lets it carry, the box top stays below the capsule top (`feet.z + suitHeightMm`).
+///   `k_left_shoulder_stowed` (PLAN-weapon-presentation "Heavy weapon stow"): `forward` tilted 20
+///   degrees back from vertical (`world_up * cos20 - heading.horizontal * sin20`), `right =
+///   heading.right`, `up = cross(forward, right)`; centre pulled back by `radius + half_extents.y
+///   + k_stow_gap_mm`, left by `radius * 0.55`, and set to the shoulder thrusters' own height
+///   (`shoulder_mid_fraction.z * half_segment`, as `arm_pose.hpp`'s root uses) plus `half_extents.z
+///   * cos20 - k_stow_drop_mm`. Pure; either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
                                               InventorySlot slot, WeaponMount mount) {
     WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
@@ -175,6 +180,25 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     Vec3<Length> const capsule_center =
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
     Length const radius = suitRadiusMm(state.suit_type);
+
+    if (mount == WeaponMount::k_left_shoulder_stowed) {
+        Vec3<double> const world_up{0.0, 0.0, 1.0};
+        double const tilt_rad = 20.0 * std::numbers::pi_v<double> / 180.0;
+        Vec3<double> const stow_forward =
+            normalized(world_up * std::cos(tilt_rad) - heading.horizontal * std::sin(tilt_rad));
+        Vec3<double> const stow_right = heading.right;
+        Vec3<double> const stow_up = cross(stow_forward, stow_right);
+        Length const half_segment = (suitHeightMm(state.suit_type) - 2.0 * radius) * 0.5;
+        std::span<ThrusterSpec const> const thrusters = thrusterLayout(state.suit_type);
+        Vec3<double> const shoulder_mid_fraction =
+            (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
+        Length const shoulder_z = shoulder_mid_fraction.z * half_segment;
+        Vec3<Length> const stow_center =
+            capsule_center - heading.horizontal * (radius + half_extents.y + k_stow_gap_mm) -
+            heading.right * (radius * 0.55) +
+            world_up * (shoulder_z + half_extents.z * std::cos(tilt_rad) - k_stow_drop_mm);
+        return WeaponBoxPose{stow_center, stow_forward, stow_right, stow_up, half_extents};
+    }
 
     Vec3<Length> center{};
     if (mount == WeaponMount::k_left_side) {
@@ -289,15 +313,19 @@ struct WeaponPartPoses {
 }
 
 /// \brief Where a fired round spawns: `heldWeaponPose(...).center + forward * half_extents.z`,
-///   i.e. `eye + suitOffsetScale * (hand or shoulder muzzle offset)`. Outside the firer's own
-///   capsule for every suit and every aim direction (the Light lateral offsets exceed the Light
-///   radius in the straight-up/-down worst case; other suits follow by similarity).
+///   i.e. `eye + suitOffsetScale * (hand or shoulder muzzle offset)`, plus `up *
+///   chaingunRingRadiusMm(currentWeapon(state))` for `k_chaingun_s/m/l` (PLAN-weapon-presentation:
+///   a round leaves the topmost barrel of the ring rather than the envelope's own centre; 0 for
+///   every other weapon, so the formula is unchanged for them). Outside the firer's own capsule
+///   for every suit and every aim direction (the Light lateral offsets exceed the Light radius in
+///   the straight-up/-down worst case; other suits follow by similarity).
 /// \pre As `heldWeaponPose`; `currentWeapon(state)` is a projectile weapon (not
 /// `k_melee`/`k_none`).
 [[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     WeaponBoxPose const pose = heldWeaponPose(state, aim_dir);
-    return pose.center + pose.forward * pose.half_extents.z;
+    MilliMeterF64 const ring_radius = chaingunRingRadiusMm(currentWeapon(state));
+    return pose.center + pose.forward * pose.half_extents.z + pose.up * ring_radius;
 }
 
 /// \brief `muzzlePoint(firer, normalized(velocity))` -- the muzzle a beam-style round (the
@@ -342,6 +370,22 @@ struct WeaponPartPoses {
     double const f = suitOffsetScale(state.suit_type);
     return eye + f * (basis.forward * k_throw_origin_forward_mm +
                       basis.right * k_throw_origin_right_mm + basis.up * k_throw_origin_up_mm);
+}
+
+/// \brief The arm-slot launcher's own muzzle -- today's `k_right_shoulder` muzzle formula, read
+///   independently of whatever `state.weapons[k_arm]`/`state.current_slot` actually are: `eye +
+///   suitOffsetScale * (forward * k_shoulder_muzzle_forward_mm + right * k_shoulder_muzzle_left_mm
+///   + up * k_shoulder_muzzle_up_mm)`. The grapple's own cast origin (PLAN-weapon-presentation,
+///   `world_step.cpp`) and the rope's player end in both renderers (`grappleRopeGeometry(state,
+///   grappleMuzzlePoint(state, aim_dir))`).
+/// \pre `aim_dir` is a unit vector.
+[[nodiscard]] inline Vec3<Length> grappleMuzzlePoint(PlayerState const& state,
+                                                     Vec3<double> const& aim_dir) {
+    Vec3<Length> const eye = eyePoint(state);
+    detail::AimBasis const basis = detail::aimBasis(aim_dir);
+    double const f = suitOffsetScale(state.suit_type);
+    return eye + f * (basis.forward * k_shoulder_muzzle_forward_mm +
+                      basis.right * k_shoulder_muzzle_left_mm + basis.up * k_shoulder_muzzle_up_mm);
 }
 
 /// \brief Fraction of the swap animation elapsed: `1 - slot_switch_ticks / k_slot_switch_ticks`,
@@ -420,13 +464,15 @@ struct WeaponPartPoses {
 }
 
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
-///   slot holding `k_none`.
-/// \detail Per occupied slot: the melee slot -> `meleeBladePose` while `meleeSwingProgress` is
-///   below 1, else its idle pose; the current slot -> `blendWeaponPose(idle, held,
+///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
+///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
+///   mount-based -- callers draw it separately, the same way they draw the arm itself).
+/// \detail Per other occupied slot: the melee slot -> `meleeBladePose` while `meleeSwingProgress`
+///   is below 1, else its idle pose; the current slot -> `blendWeaponPose(idle, held,
 ///   slotSwitchProgress)`; `previous_slot` (when it differs from `current_slot`, is occupied and
 ///   `slot_switch_ticks > 0`) -> `blendWeaponPose(held-as-if-current, idle, slotSwitchProgress)`;
 ///   every other slot -> its idle pose. Colour is the caller's (`weaponColor(state.weapons[i])`).
-///   Pure; both renderers draw exactly this set.
+///   Pure; both renderers draw exactly this set (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim_dir` is a unit vector; `state.current_slot`, `state.previous_slot` <
 ///   `k_inventory_slot_count`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
@@ -438,6 +484,7 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (state.weapons[i] == WeaponType::k_none) continue;
         auto const slot = static_cast<InventorySlot>(i);
+        if (slot == InventorySlot::k_arm) continue;
 
         if (slot == InventorySlot::k_melee) {
             result[i] = (swing.has_value() && *swing < 1.0) ? meleeBladePose(state, *swing)
