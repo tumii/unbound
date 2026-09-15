@@ -9,6 +9,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -113,6 +114,22 @@ inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
 // (PLAN-arm-alternatives) to cover the railgun slug's own trail window, the longest one.
 inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;  // 1.5s
 inline constexpr float k_trail_start_alpha = 0.5f;
+
+/// \brief The drawn radius of a live `k_chaingun_round`'s own head sphere -- PLAN-weapon-
+///   presentation, draft "bullet may be smaller but still visible trace": thinner than the
+///   round's own physics/hit radius (`physicsPropertiesForProjectile`, unchanged) so the visible
+///   bullet reads as small-calibre while the trail (`trailWindowNsForProjectile`, still sized off
+///   the physics radius) keeps the trace itself visible at range.
+inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
+
+/// \brief The drawn radius of a live round's own head sphere: `k_chaingun_round_draw_radius_mm`
+///   for `k_chaingun_round`, else `physicsPropertiesForProjectile(kind).radius_mm` (every other
+///   kind, unchanged). Distinct from the trail/streak radius, which both render backends keep
+///   reading off the physics radius directly.
+[[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(ProjectileKind kind) {
+    if (kind == ProjectileKind::k_chaingun_round) return k_chaingun_round_draw_radius_mm;
+    return physicsPropertiesForProjectile(kind).radius_mm;
+}
 
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
 ///   impact/despawn point) instead of the general per-kind streak of intermediate samples.

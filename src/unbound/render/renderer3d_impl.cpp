@@ -1075,6 +1075,7 @@ class Renderer3d final : public Renderer {
                 render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
+                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArm(*m_entity, agent.state, remote_aim, color, effect);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1125,6 +1126,7 @@ class Renderer3d final : public Renderer {
                         ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
+                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1249,7 +1251,9 @@ class Renderer3d final : public Renderer {
                 m_entity->addOrientedCylinder(head, axis, disc.radius_mm, disc.half_thickness_mm,
                                               color);
             } else {
-                m_entity->addSphere(head, radius_mm, color);
+                double const head_radius_mm =
+                    projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
+                m_entity->addSphere(head, head_radius_mm, color);
             }
         }
 
