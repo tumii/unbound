@@ -492,7 +492,12 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
 ///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
 ///   publishing `tutorial.view_out`. `RespawnRequest` is otherwise unchanged (main.cpp never
-///   publishes one while a tutorial runs).
+///   publishes one while a tutorial runs). `map_name` (the catalogue-relative path, e.g.
+///   "maps/cave.fpsmap") is published on `session_info_buffer` at start and again on every
+///   `/map` command this session's chat accepts (PLAN-chat-commands): the map/world are
+///   reloaded/rebuilt in place (GameServer::resetWorld) and every OTHER `map` argument above is
+///   used only to build the FIRST world -- from then on this thread reads its own freshly
+///   loaded copy.
 void runPhysicsThread(
     std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     SnapshotBuffer<LocalPlayerView>* state_buffer,
@@ -511,7 +516,8 @@ void runPhysicsThread(
     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
     SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
     SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
-    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    SnapshotBuffer<SessionInfo>* session_info_buffer, SoundQueue* sound_queue,
+    LoopQueue* loop_queue, GameMap const* map, std::string map_name, PlayerState initial_state,
     Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
     double respawn_delay_s, int bots, int bot_team, app::TutorialChannels tutorial = {});
 
@@ -530,32 +536,33 @@ void runPhysicsThread(
 ///   `GameHost::respawnLocal`'s own `m_local_last_spawn_request` (also unconditional) and a
 ///   joiner's `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler,
 ///   likewise unconditional), so a promotion landing right after an M-while-alive re-pick
-///   spawns the ego at the LATEST pick, never a stale pre-re-pick one.
-void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                   SnapshotBuffer<LocalPlayerView>* state_buffer,
-                   SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                   SnapshotBuffer<RespawnRequest>* respawn_buffer,
-                   SnapshotBuffer<IdentityRequest>* identity_buffer,
-                   SnapshotBuffer<ConstraintRequest>* constraint_buffer,
-                   SnapshotBuffer<TeamRequest>* team_buffer,
-                   SnapshotBuffer<SuicideRequest>* suicide_buffer,
-                   SnapshotBuffer<ChatRequest>* chat_buffer,
-                   SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                   SnapshotBuffer<MatchViewState>* match_buffer,
-                   SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                   SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                   SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                   SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-                   SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                   SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                   SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
-                   SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
-                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-                   Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
-                   std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                   int bot_team);
+///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. `session_info_buffer`
+///   is published at start (`serve_settings.map_name`) and again on every `/map` command this
+///   session's chat accepts (PLAN-chat-commands), alongside `GameHost::changeMap` -- the same
+///   channel a joining client already used to learn the served map.
+void runHostThread(
+    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+    SnapshotBuffer<LocalPlayerView>* state_buffer,
+    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+    SnapshotBuffer<RespawnRequest>* respawn_buffer,
+    SnapshotBuffer<IdentityRequest>* identity_buffer,
+    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
+    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
+    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
+    SnapshotBuffer<MatchViewState>* match_buffer,
+    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
+    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
+    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
+    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
+    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
+    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
+    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
+    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
+    SnapshotBuffer<HitConfirmation>* hit_buffer, SnapshotBuffer<SessionInfo>* session_info_buffer,
+    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
+    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
+    double respawn_delay_s, double spawn_reservation_distance_m, int bots, int bot_team);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
