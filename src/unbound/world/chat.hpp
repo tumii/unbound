@@ -23,6 +23,11 @@ inline constexpr std::size_t k_max_chat_text_bytes = 128;
 /// connect so it is not talking into a void.
 inline constexpr std::size_t k_max_chat_backlog = 16;
 
+/// \brief The sender id stamped on a `/`-command's private reply -- never minted by
+///   GameServer::addAgent (agent ids start at 1) and distinct from k_unspawned_agent_id, so a
+///   client can tell the server's own voice apart from any real or sentinel agent.
+inline constexpr std::uint64_t k_server_chat_agent_id = 0xFFFFFFFFFFFFFFFEULL;
+
 /// \brief What a client asks the server to say.
 struct ChatMessage {
     ChatScope scope = ChatScope::k_all;
