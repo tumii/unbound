@@ -1181,8 +1181,20 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
                 ImU32 const color = colorU32FromSDL(
                     teamColor(mark.team_id).value_or(k_spawn_zone_unbound_color), 1.0f);
                 if (mark.side == 0) {
-                    draw_list->AddRectFilled(ImVec2(x - 2.0f, rect.y),
-                                             ImVec2(x + 2.0f, rect.y + rect.h), color);
+                    // Inset 3 px off the top/bottom borders with a small triangular head, own and
+                    // enemy ticks alike -- a full-height tick in the local team's own hue is the
+                    // same colour as a team_border=1 outline and, run edge to edge, visually
+                    // splits the bar into two boxes instead of reading as a mark on it.
+                    constexpr float k_flag_tick_inset_px = 3.0f;
+                    constexpr float k_flag_tick_half_w_px = 2.0f;
+                    constexpr float k_flag_tick_head_px = 6.0f;
+                    float const tick_top = rect.y + k_flag_tick_inset_px;
+                    float const tick_bottom = rect.y + rect.h - k_flag_tick_inset_px;
+                    draw_list->AddRectFilled(ImVec2(x - k_flag_tick_half_w_px, tick_top),
+                                             ImVec2(x + k_flag_tick_half_w_px, tick_bottom), color);
+                    draw_list->AddTriangleFilled(ImVec2(x - k_flag_tick_half_w_px - 1.0f, tick_top),
+                                                 ImVec2(x + k_flag_tick_half_w_px + 1.0f, tick_top),
+                                                 ImVec2(x, tick_top - k_flag_tick_head_px), color);
                 } else {
                     // Inset 1 px off the exact edge so the whole triangle sits inside the bar,
                     // flush to the border stroke drawn below rather than straddling it.
