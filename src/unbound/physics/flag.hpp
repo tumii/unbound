@@ -124,12 +124,16 @@ inline constexpr MilliMeterF64 k_flag_ground_probe_step_mm = 250.0 * mm;
 ///   independent of the holder's view pitch -- normalized then scaled by `k_flag_pole_height_mm`
 ///   to place `pole_top`) -- engineering choice (developer finding 2026-09-13: "leaning up and
 ///   forward"; unchanged by PLAN-flag-physics' re-anchor to the throwing arm's hand, draft
-///   ctf-stuff "attach pole and decouple from view port").
-inline constexpr double k_flag_held_lean_forward_weight = 0.77;
+///   ctf-stuff "attach pole and decouple from view port"). PLAN-weapon-presentation retuned all
+///   three (measured with a throwaway driver against `flag_pose.hpp`'s `projectedPatchFraction`,
+///   the same "no closed form" situation `arm_pose.hpp`'s own pacing constants document) so the
+///   patch covers ~5% of a level, 90-degree, 16:9 frame on the medium suit -- more looking up,
+///   less looking down.
+inline constexpr double k_flag_held_lean_forward_weight = 0.8;
 /// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_right_weight = 0.29;
+inline constexpr double k_flag_held_lean_right_weight = 0.2;
 /// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_up_weight = 0.568;
+inline constexpr double k_flag_held_lean_up_weight = 0.5;
 
 /// \brief One `FlagState` at home per `ObjectiveKind::k_flag_stand` objective of `map`, in the
 ///   objectives' own order, `team_id` and `stand` copied from the objective (x/y/z rounded to mm).
