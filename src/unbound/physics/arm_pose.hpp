@@ -406,17 +406,30 @@ namespace detail {
 ///   (`idle_posture.joint[3]`) to the arm-slot weapon's own held grip point (today's
 ///   `k_right_shoulder` box's `center - forward * (half_extents.z - k_arm_grip_inset_mm)`) by
 ///   `slotSwitchProgress(state)` while the arm slot is becoming current, the reverse while it is
-///   becoming the previous slot, or sits at the idle hand otherwise; `solvePosture` (not
-///   `posturePath`) reaches that instantaneous target directly, so `postureViolation == k_none`
-///   holds by `solvePosture`'s own contract regardless of the lerp. `armWeaponBoxPose` (below,
-///   this header -- it needs `armPose` itself, so it cannot live in `weapon_pose.hpp` without an
-///   upward dependency) reads this same hand back to place the box, so the two are attached by
-///   construction at every progress value, not just the two endpoints.
+///   becoming the previous slot; while the arm slot is neither current nor the just-left previous
+///   slot the posture stays exactly `idle_posture` (`solvePosture` is skipped entirely, so the
+///   idle hand is bit-exact, not merely within a tolerance). When it does run, `solvePosture` (not
+///   `posturePath`) reaches the instantaneous target directly, so `postureViolation == k_none`
+///   holds by `solvePosture`'s own contract regardless of the lerp -- but "reaches" there means
+///   `solvePosture`'s own documented tolerance (`k_arm_chain_target_tolerance_mm`), same as the
+///   `k_throw` release boundary above, not bit-exact: at `slot_switch_ticks == 0` and
+///   `current_slot == InventorySlot::k_arm` the target IS the held grip point exactly, but the
+///   solved hand lands within that tolerance of it, not necessarily on it to the bit.
+///   `armWeaponBoxPose` (below, this header -- it needs `armPose` itself, so it cannot live in
+///   `weapon_pose.hpp` without an upward dependency) reads this same hand back to place the box,
+///   so the two are attached by construction at every progress value, not just the two endpoints.
 ///   `state.arm_item == ArmItem::k_grapple`: the hand always targets the launcher's own held grip
 ///   point (the same `k_right_shoulder`-style muzzle formula, `grappleMuzzlePoint`, pulled back by
 ///   `weaponBoxHalfExtents(k_railgun).z - k_arm_grip_inset_mm`) regardless of `armMotion`'s own
 ///   phase -- "idle == held == the firing posture", the charge/throw/return timeline shows only in
-///   the HUD, never as an arm swing.
+///   the HUD, never as an arm swing. Unlike `throwOrigin` (whose own eye-frame offsets were tuned
+///   alongside the chain's own suit-scaled reach so a horizontal-aim target stays reachable on
+///   every suit), this grip point's own pull-back distance (the railgun's 550mm half-length) was
+///   not retuned for reach parity -- on a Medium/Heavy suit at some aims the target sits past the
+///   chain's own `900mm * f` reach, in which case `solvePosture`'s own documented fallback applies
+///   (the hand lands on the reach sphere toward the target, not on it): `postureViolation ==
+///   k_none` still holds (`solvePosture`'s own contract), but the launcher can read as held closer
+///   to the body than the grip formula's own literal target on those suits.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
@@ -444,6 +457,14 @@ namespace detail {
         point.z = std::clamp(point.z, z_floor, z_ceiling);
         return point;
     };
+    // Raises the ceiling to the point's own z when that exceeds the ordinary suit-height ceiling
+    // (developer's 2026-09-15 finding, `throwOrigin`'s own overshoot -- see `release_target`
+    // below); reused for the arm-slot weapon's own held grip and the grapple's own firing grip,
+    // both of which sit above the shoulder muzzle offset the same way `throwOrigin` does.
+    auto const clamp_z_reaching = [&](Vec3<Length> point) {
+        point.z = std::clamp(point.z, z_floor, std::max(z_ceiling, point.z));
+        return point;
+    };
 
     ArmChainSpec const idle_spec = utilityArmSpec(f);
     ArmKeyframes const keyframes = armKeyframes(state.arm_item);
@@ -457,8 +478,7 @@ namespace detail {
         clamp_z(detail::armBodyPoint(root, heading, keyframes.windup_target_mm * f));
     Vec3<Length> const raw_release_target = throwOrigin(state, aim_dir);
     Length const release_z_ceiling = std::max(z_ceiling, raw_release_target.z);
-    Vec3<Length> const release_target{raw_release_target.x, raw_release_target.y,
-                                      std::clamp(raw_release_target.z, z_floor, release_z_ceiling)};
+    Vec3<Length> const release_target = clamp_z_reaching(raw_release_target);
 
     double const spinup_s = static_cast<double>(toNanos(k_arm_spinup_ns)) / 1e9;
     double const swing_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
@@ -481,20 +501,19 @@ namespace detail {
         bool const arm_previous =
             state.previous_slot == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
             state.previous_slot != state.current_slot && state.slot_switch_ticks > 0;
-        double const switch_t = slotSwitchProgress(state);
-        Vec3<Length> target = idle_posture.joint[3];
-        if (arm_current) {
-            target = idle_posture.joint[3] + (held_grip - idle_posture.joint[3]) * switch_t;
-        } else if (arm_previous) {
-            target = held_grip + (idle_posture.joint[3] - held_grip) * switch_t;
+        if (arm_current || arm_previous) {
+            double const switch_t = slotSwitchProgress(state);
+            Vec3<Length> const target =
+                arm_current ? idle_posture.joint[3] + (held_grip - idle_posture.joint[3]) * switch_t
+                            : held_grip + (idle_posture.joint[3] - held_grip) * switch_t;
+            posture = solvePosture(idle_spec, root, clamp_z_reaching(target), idle_posture);
         }
-        posture = solvePosture(idle_spec, root, clamp_z(target), idle_posture);
     } else if (state.arm_item == ArmItem::k_grapple) {
         Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim_dir);
         Vec3<Length> const grip =
             muzzle -
             aim_dir * (weaponBoxHalfExtents(WeaponType::k_railgun).z - k_arm_grip_inset_mm);
-        posture = solvePosture(idle_spec, root, clamp_z(grip), idle_posture);
+        posture = solvePosture(idle_spec, root, clamp_z_reaching(grip), idle_posture);
     } else {
         switch (motion.phase) {
             case ArmPhase::k_idle:
@@ -533,16 +552,22 @@ namespace detail {
 }
 
 /// \brief The arm-slot weapon's own box for `state`: grip point (`center - forward *
-///   (half_extents.z - k_arm_grip_inset_mm)`) equals `armPose(state, aim_dir).hand` exactly, at
-///   every progress value, not just the two endpoints (both read the identical `slotSwitchProgress`
-///   -driven target -- see `armPose`'s own `\detail` for `ArmItem::k_weapon`); `forward`/`right`/
-///   `up` are `blendWeaponPose`'s own orientation-only interpolation (dummy, zero-centre boxes)
-///   between the idle tilt (behind-and-up, "Railgun held by the arm") and the held
-///   `k_right_shoulder` aim-frame basis, driven by the same progress. At `slot_switch_ticks == 0`
-///   and `current_slot == InventorySlot::k_arm` this equals `heldWeaponPose(state, aim_dir)`
-///   exactly (both the hand and the orientation reach their own `to` endpoint); while the arm slot
-///   is neither current nor the just-left previous slot, this is the idle box (grip at the idle
-///   hand, tilted-up-and-back orientation).
+///   (half_extents.z - k_arm_grip_inset_mm)`) equals `armPose(state, aim_dir).hand` (both read the
+///   identical `slotSwitchProgress`-driven target -- see `armPose`'s own `\detail` for
+///   `ArmItem::k_weapon` -- so the box never detaches from the drawn hand, at every progress
+///   value, not just the two endpoints); `forward`/`right`/`up` are `blendWeaponPose`'s own
+///   orientation-only interpolation (dummy, zero-centre boxes) between the idle tilt
+///   (behind-and-up, "Railgun held by the arm") and the held `k_right_shoulder` aim-frame basis,
+///   driven by the same progress. While the arm slot is neither current nor the just-left previous
+///   slot, the target is exactly the idle hand (`solvePosture` is skipped, so the grip equality is
+///   bit-exact there); at `slot_switch_ticks == 0` and `current_slot == InventorySlot::k_arm` the
+///   orientation reaches `heldWeaponPose(state, aim_dir)`'s own basis exactly
+///   (`blendWeaponPose`'s own `t >= 1` contract) and the grip lands within
+///   `k_arm_chain_target_tolerance_mm` of its own held-grip target (the target IS
+///   `heldWeaponPose`'s own grip point, but `armPose` reaches it through `solvePosture`, whose own
+///   contract is "within the tolerance", not bit-exact -- the same tolerance the pre-existing
+///   throw-release boundary already measures against, `arm_pose_test.cc`'s
+///   `HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumentedReachSphere`).
 /// \pre `aim_dir` is a unit vector; `state.weapons[InventorySlot::k_arm] != WeaponType::k_none`.
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state,
                                                     Vec3<double> const& aim_dir) {
