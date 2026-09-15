@@ -132,9 +132,12 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     EXPECT_EQ(original_arm.root.x, decoded_arm.root.x);
     EXPECT_EQ(original_arm.root.y, decoded_arm.root.y);
     EXPECT_EQ(original_arm.root.z, decoded_arm.root.z);
-    EXPECT_EQ(original_arm.elbow.x, decoded_arm.elbow.x);
-    EXPECT_EQ(original_arm.elbow.y, decoded_arm.elbow.y);
-    EXPECT_EQ(original_arm.elbow.z, decoded_arm.elbow.z);
+    EXPECT_EQ(original_arm.joint_1.x, decoded_arm.joint_1.x);
+    EXPECT_EQ(original_arm.joint_1.y, decoded_arm.joint_1.y);
+    EXPECT_EQ(original_arm.joint_1.z, decoded_arm.joint_1.z);
+    EXPECT_EQ(original_arm.joint_2.x, decoded_arm.joint_2.x);
+    EXPECT_EQ(original_arm.joint_2.y, decoded_arm.joint_2.y);
+    EXPECT_EQ(original_arm.joint_2.z, decoded_arm.joint_2.z);
     EXPECT_EQ(original_arm.hand.x, decoded_arm.hand.x);
     EXPECT_EQ(original_arm.hand.y, decoded_arm.hand.y);
     EXPECT_EQ(original_arm.hand.z, decoded_arm.hand.z);

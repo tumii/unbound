@@ -62,6 +62,24 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+/// \brief One arm segment cylinder from `start_joint` to `end_joint`, trimmed at each end by that
+///   end's own joint sphere radius (`start_trim_mm`/`end_trim_mm`) so the drawn cylinder starts
+///   and ends flush with the joint spheres rather than poking into them.
+void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::render3d::Vec3 const& start_joint,
+                   unbound::render3d::Vec3 const& end_joint, double start_trim_mm,
+                   double end_trim_mm, double segment_radius_mm, SDL_FColor color) {
+    unbound::render3d::Vec3 const delta = end_joint - start_joint;
+    double const full_length_mm = unbound::render3d::length(delta);
+    unbound::render3d::Vec3 const dir =
+        full_length_mm > 1e-6 ? delta * (1.0 / full_length_mm) : unbound::render3d::Vec3{0, 0, 1};
+    double const trimmed_length_mm = std::max(0.0, full_length_mm - start_trim_mm - end_trim_mm);
+    double const half_length_mm = trimmed_length_mm * 0.5;
+    unbound::render3d::Vec3 const segment_start = start_joint + dir * start_trim_mm;
+    unbound::render3d::Vec3 const mid = segment_start + dir * half_length_mm;
+    entity_renderer.addOrientedCylinder(mid, dir, segment_radius_mm, half_length_mm, color);
+}
+
 }  // namespace
 
 void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
@@ -216,59 +234,30 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     unbound::ArmPose const pose = unbound::armPose(state, aim_dir);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
-    unbound::Length const root_joint_radius =
-        pose.segment_radius * unbound::k_arm_root_joint_radius_scale;
-    double const root_joint_radius_mm = root_joint_radius.numerical_value_in(unbound::mm);
-    unbound::Length const elbow_joint_radius =
-        pose.segment_radius * unbound::k_arm_elbow_joint_radius_scale;
-    double const elbow_joint_radius_mm = elbow_joint_radius.numerical_value_in(unbound::mm);
+    double const root_joint_radius_mm =
+        (pose.segment_radius * unbound::k_arm_root_joint_radius_scale)
+            .numerical_value_in(unbound::mm);
+    double const joint_radius_mm = (pose.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
+                                       .numerical_value_in(unbound::mm);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
 
     unbound::render3d::Vec3 const root = toRenderVec3(pose.root);
-    unbound::render3d::Vec3 const elbow = toRenderVec3(pose.elbow);
+    unbound::render3d::Vec3 const joint_1 = toRenderVec3(pose.joint_1);
+    unbound::render3d::Vec3 const joint_2 = toRenderVec3(pose.joint_2);
     unbound::render3d::Vec3 const hand = toRenderVec3(pose.hand);
 
     entity_renderer.addSphere(root, root_joint_radius_mm, darkened);
-    entity_renderer.addSphere(elbow, elbow_joint_radius_mm, darkened);
+    entity_renderer.addSphere(joint_1, joint_radius_mm, darkened);
+    entity_renderer.addSphere(joint_2, joint_radius_mm, darkened);
 
-    unbound::Vec3<unbound::Length> const root_to_elbow = pose.elbow - pose.root;
-    double const root_to_elbow_length_mm =
-        unbound::magnitude(root_to_elbow).numerical_value_in(unbound::mm);
-    unbound::Vec3<double> const root_to_elbow_dir = root_to_elbow_length_mm > 0.0
-                                                        ? unbound::normalized(root_to_elbow)
-                                                        : unbound::Vec3<double>{0.0, 0.0, 1.0};
-    unbound::Vec3<double> const elbow_to_hand_dir = unbound::normalized(pose.hand - pose.elbow);
-    double const elbow_to_hand_length_mm =
-        unbound::magnitude(pose.hand - pose.elbow).numerical_value_in(unbound::mm);
+    addArmSegment(entity_renderer, root, joint_1, root_joint_radius_mm, joint_radius_mm,
+                  segment_radius_mm, darkened);
+    addArmSegment(entity_renderer, joint_1, joint_2, joint_radius_mm, joint_radius_mm,
+                  segment_radius_mm, darkened);
+    addArmSegment(entity_renderer, joint_2, hand, joint_radius_mm, 0.0, segment_radius_mm,
+                  darkened);
 
-    double const first_segment_length_mm =
-        std::max(0.0, root_to_elbow_length_mm - root_joint_radius_mm - elbow_joint_radius_mm);
-    double const first_segment_half_length_mm = 0.5 * first_segment_length_mm;
-    unbound::render3d::Vec3 const first_segment_start = {
-        root.x + root_to_elbow_dir.x * root_joint_radius_mm,
-        root.y + root_to_elbow_dir.y * root_joint_radius_mm,
-        root.z + root_to_elbow_dir.z * root_joint_radius_mm};
-    unbound::render3d::Vec3 const first_segment_mid = {
-        first_segment_start.x + root_to_elbow_dir.x * first_segment_half_length_mm,
-        first_segment_start.y + root_to_elbow_dir.y * first_segment_half_length_mm,
-        first_segment_start.z + root_to_elbow_dir.z * first_segment_half_length_mm};
-    double const second_segment_length_mm =
-        std::max(0.0, elbow_to_hand_length_mm - elbow_joint_radius_mm);
-    double const elbow_to_hand_half_length_mm = 0.5 * second_segment_length_mm;
-    unbound::render3d::Vec3 const second_segment_start = {
-        elbow.x + elbow_to_hand_dir.x * elbow_joint_radius_mm,
-        elbow.y + elbow_to_hand_dir.y * elbow_joint_radius_mm,
-        elbow.z + elbow_to_hand_dir.z * elbow_joint_radius_mm};
-    unbound::render3d::Vec3 const elbow_hand_mid = {
-        second_segment_start.x + elbow_to_hand_dir.x * elbow_to_hand_half_length_mm,
-        second_segment_start.y + elbow_to_hand_dir.y * elbow_to_hand_half_length_mm,
-        second_segment_start.z + elbow_to_hand_dir.z * elbow_to_hand_half_length_mm};
-
-    entity_renderer.addOrientedCylinder(first_segment_mid, toRenderDir(root_to_elbow_dir),
-                                        segment_radius_mm, first_segment_half_length_mm, darkened);
-    entity_renderer.addOrientedCylinder(elbow_hand_mid, toRenderDir(elbow_to_hand_dir),
-                                        segment_radius_mm, elbow_to_hand_half_length_mm, darkened);
-    entity_renderer.addSphere(hand, hand_radius_mm, effect_color);
+    entity_renderer.addSphere(hand, hand_radius_mm, darkened);
 }
 
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,

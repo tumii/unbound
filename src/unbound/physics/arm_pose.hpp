@@ -1,11 +1,15 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <numbers>
 #include <span>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/arm_chain.hpp"
+#include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -15,13 +19,15 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
-// The two-segment throwing arm the CSV's "multi-functional 3rd arm(-array)" describes: a phase/
-// progress readout from PlayerState alone (armMotion) and the world-space root/elbow/hand pose
-// that phase implies (armPose), rooted between the shoulders on the back. Pure, header-only, and
-// a function of state (plus a caller-supplied aim direction) alone -- no camera state, no render
-// types -- so both renderers and a joined client draw an identical throw. See
-// docs/plans/PLAN-visual-fidelity-weapons-arm.md's Design section ("Arm body frame" / "Arm IK" /
-// "Arm timeline").
+// The three-segment throwing arm (PLAN-arm-kinematics) the CSV's "multi-functional 3rd
+// arm(-array)" describes: a phase/progress readout from PlayerState alone (armMotion), the
+// per-item keyframe triangle/windup target (armKeyframes) and the world-space chain pose that
+// phase implies (armPose), rooted between the shoulders on the back and solved on
+// physics/arm_chain.hpp's FABRIK chain (a base joint, two hinge joints, an effector). Pure,
+// header-only, and a function of state (plus a caller-supplied aim direction) alone -- no camera
+// state, no render types -- so both renderers and a joined client draw an identical throw. See
+// docs/plans/PLAN-arm-kinematics.md's Design section ("Chain model" / "The utility arm on the
+// chain").
 namespace unbound {
 
 /// \brief Where the arm is in its throw cycle (Design "Arm timeline").
@@ -69,89 +75,290 @@ struct ArmMotion {
     return {ArmPhase::k_idle, 0.0};
 }
 
-/// \brief The two-segment arm in world space: `root` on the capsule's own back surface, between
-///   the suit's two shoulder thrusters and at their height, `elbow`, `hand`, and the segment
-///   radius (`k_arm_segment_radius_mm * suitOffsetScale`).
+/// \brief The chain's world-space joints for the current phase: `root` (unchanged formula),
+///   `joint_1`, `joint_2`, `hand`, and the drawn segment radius
+///   (`k_arm_segment_radius_mm * suitOffsetScale`).
 struct ArmPose {
     Vec3<Length> root;
-    Vec3<Length> elbow;
+    Vec3<Length> joint_1;
+    Vec3<Length> joint_2;
     Vec3<Length> hand;
     Length segment_radius;
 };
 
+/// \brief The utility arm's chain spec at `suit_scale` (`suitOffsetScale(state.suit_type)`):
+///   segment length 300 mm x `suit_scale` x 3 segments (`k_arm_segment_length_mm`), bends limited
+///   to 160 deg at joint_1/joint_2 (a near-fold, never a straight reversal), a 150 deg root cone
+///   about straight down (`(0, 0, -1)`; the arm's body-frame "up" axis is world up regardless of
+///   heading, so this is also the world-space cone axis every call solves with), a 40 rad/s
+///   joint-rate cap.
+/// \detail Developer's 2026-09-15 decision (unblocking the art-critic): "scale arm segment
+///   lengths to the suit sizes (same overall picture)" -- only `segment_length` scales with the
+///   suit; the angles and the rate are a shape/pace, not a size, and stay the same for every suit
+///   (a bigger suit sweeps the same angles at the same angular rate, over longer segments).
+///   Engineering choices (Design "The utility arm on the chain"): `max_rate_rad_s` from "a 120 deg
+///   segment turn in the 60 ms swing needs 35 rad/s"; the root cone wide enough for the
+///   windup/throw swing to reach up and behind the shoulder without binding.
+[[nodiscard]] constexpr ArmChainSpec utilityArmSpec(double suit_scale) {
+    Length const segment_length = k_arm_segment_length_mm * suit_scale;
+    return ArmChainSpec{
+        .segment_length = {segment_length, segment_length, segment_length},
+        .bend_max_rad = {160.0 * std::numbers::pi_v<double> / 180.0,
+                         160.0 * std::numbers::pi_v<double> / 180.0},
+        .root_cone_half_angle_rad = 150.0 * std::numbers::pi_v<double> / 180.0,
+        .rest_direction = Vec3<double>{0.0, 0.0, -1.0},
+        .max_rate_rad_s = 40.0,
+    };
+}
+
+/// \brief Extra pacing margin `armPhaseSpec` applies to `k_windup` alone, on top of the
+///   swing-duration ratio: the idle->windup reorientation is smaller, relative to the 500ms
+///   spin-up it is given, than the windup->release one is relative to the 60ms swing
+///   `max_rate_rad_s` is sized for, so scaling by that ratio alone (`k_arm_throw_swing_ns` over
+///   `k_arm_spinup_ns`, both read in seconds) reached the windup keyframe by ~400ms (Light) /
+///   ~410ms (Heavy) of the 500ms charge and then held still for the remainder -- still visibly
+///   "still charging" but with a flat tail (art-critic should-fix, PLAN-arm-kinematics fix round
+///   3). Dividing the windup's own effective pacing duration by this margin (equivalently,
+///   multiplying its rate by it) stretches completion to ~490ms (Light) / the full 500ms (Heavy)
+///   instead -- measured with a throwaway driver, not derived from a closed-form total rotation
+///   angle (Design "The utility arm on the chain"'s keyframes have no such closed form short of
+///   running the FABRIK solve itself).
+inline constexpr double k_arm_windup_pace_margin = 0.8;
+
+/// \brief `utilityArmSpec(suit_scale)` with `max_rate_rad_s` scaled by `k_arm_throw_swing_ns /
+///   phase_duration`, both read in seconds (`phase_duration` being `phase`'s own timeline
+///   duration -- `k_arm_spinup_ns` for `k_windup`, `k_arm_throw_swing_ns` itself for `k_throw`,
+///   `k_arm_throw_return_ns` for `k_return`; `k_idle` returns the base spec unchanged since
+///   `k_idle` never calls `posturePath`), and by `k_arm_windup_pace_margin` for `k_windup` alone.
+///   Every other field is `utilityArmSpec`'s own, unchanged.
+/// \detail `max_rate_rad_s = 40` is sized for the 60ms `k_throw` swing alone ("a 120 deg segment
+///   turn in 60ms needs 35 rad/s"); applied unscaled to the much longer `k_windup` (500ms) and
+///   `k_return` (200ms) phases too, the chain reached its solved posture well before either
+///   phase's own end and then held still for the remainder ("snap, then hold") rather than easing
+///   across the whole phase (PLAN-arm-kinematics coder report). Scaling by the phase's own
+///   duration relative to the swing's spreads the SAME angular budget the swing uses per second
+///   over each phase's own full length instead: ~4.8 rad/s over the 500ms windup before
+///   `k_arm_windup_pace_margin` (~3.84 rad/s after), ~12 rad/s over the 200ms return (already
+///   uses close to the full 200ms without an extra margin -- measured, not scaled further), exactly
+///   40 rad/s (unscaled) for the 60ms throw itself.
+[[nodiscard]] constexpr ArmChainSpec armPhaseSpec(ArmPhase phase, double suit_scale) {
+    double phase_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
+    double extra_margin = 1.0;
+    switch (phase) {
+        case ArmPhase::k_idle:
+            return utilityArmSpec(suit_scale);
+        case ArmPhase::k_windup:
+            phase_s = static_cast<double>(toNanos(k_arm_spinup_ns)) / 1e9;
+            extra_margin = k_arm_windup_pace_margin;
+            break;
+        case ArmPhase::k_throw:
+            break;
+        case ArmPhase::k_return:
+            phase_s = static_cast<double>(toNanos(k_arm_throw_return_ns)) / 1e9;
+            break;
+    }
+    double const swing_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
+    ArmChainSpec spec = utilityArmSpec(suit_scale);
+    spec.max_rate_rad_s = spec.max_rate_rad_s * (swing_s / phase_s) * extra_margin;
+    return spec;
+}
+
+/// \brief The body-frame keyframes for `item`, in Light-suit mm (`armPose` multiplies every
+///   offset by `suitOffsetScale(state.suit_type)` before placing it, so the picture is identical
+///   at every suit size): the idle posture's three non-root joints (`idle_offsets_mm[0..2]` =
+///   joint_1, joint_2, hand, each an offset from `root` along the heading frame's own right/
+///   forward/up axes) and the windup phase's own effector target (`windup_target_mm`, same
+///   frame). This plan returns the identical triangle/windup for every `item`;
+///   PLAN-weapon-presentation differentiates them per item.
+struct ArmKeyframes {
+    std::array<Vec3<double>, 3> idle_offsets_mm;
+    Vec3<double> windup_target_mm;
+};
+
+/// \brief `armKeyframes(item)`'s own values (Design "The utility arm on the chain"): the idle
+///   fold -- "base -> left down -> almost 180 deg back past the base (130mm further out from the
+///   back, so nothing clips) -> right down" -- and the windup target above/behind the right
+///   shoulder, as far back as the root cone allows. Pure; every `ArmItem` shares these numbers
+///   (`item` unused) until PLAN-weapon-presentation differentiates them.
+/// \detail The three idle offsets are draft numbers, in Light-suit mm, whose consecutive segments
+///   are close to, but not exactly, 300 mm apart (`armPose` re-scales each one to exactly
+///   `utilityArmSpec`'s own segment length while preserving its own direction,
+///   `detail::rescaleChainExact`); the resulting turn angles are ~155 deg at joint_1 and ~115 deg
+///   at joint_2 (both under the spec's 160 deg bend limit) and the base segment sits ~34 deg off
+///   straight down (inside the spec's 150 deg root cone) -- for every suit, since scaling every
+///   offset by the same factor changes no angle.
+[[nodiscard]] constexpr ArmKeyframes armKeyframes(ArmItem item) {
+    (void)item;
+    return ArmKeyframes{
+        .idle_offsets_mm = {Vec3<double>{-150.0, -60.0, -255.0}, Vec3<double>{0.0, -130.0, -10.0},
+                            Vec3<double>{150.0, -170.0, -265.0}},
+        .windup_target_mm = Vec3<double>{250.0, -450.0, 350.0},
+    };
+}
+
 namespace detail {
 
-/// \brief `p*p*(3 - 2*p)`, the cubic smoothstep `armPose` eases its windup/return blends with.
-[[nodiscard]] constexpr double armSmoothstep(double p) { return p * p * (3.0 - 2.0 * p); }
+/// \brief `root` displaced by `offset_mm` along the heading frame's own right (`heading.right`),
+///   forward (`heading.horizontal`) and world-up axes.
+[[nodiscard]] inline Vec3<Length> armBodyPoint(Vec3<Length> const& root,
+                                               HeadingBasis const& heading,
+                                               Vec3<double> const& offset_mm) {
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    return root + (heading.right * offset_mm.x + heading.horizontal * offset_mm.y +
+                   world_up * offset_mm.z) *
+                      mm;
+}
+
+/// \brief `raw` (four world points, base first) rebuilt so each consecutive segment has exactly
+///   `spec.segment_length[i]`, preserving each segment's own direction -- "each offset re-scaled
+///   to exactly 300mm per segment" (Design "The utility arm on the chain").
+[[nodiscard]] inline ArmPosture rescaleChainExact(ArmChainSpec const& spec,
+                                                  std::array<Vec3<Length>, 4> const& raw) {
+    std::array<Vec3<Length>, 4> result;
+    result[0] = raw[0];
+    for (int i = 0; i < 3; ++i) {
+        Vec3<double> const dir = normalized(raw[i + 1] - result[i]);
+        result[i + 1] = result[i] + dir * spec.segment_length[i];
+    }
+    return ArmPosture{result};
+}
+
+/// \brief `original_joint`'s own direction from `original_parent`, re-anchored at `length` from
+///   `corrected_parent` -- so a downstream joint keeps its own shape (relative direction, exact
+///   length) when an upstream correction pass moves its parent, instead of silently drifting off
+///   its own exact length.
+[[nodiscard]] inline Vec3<Length> reanchorJoint(Vec3<Length> const& original_parent,
+                                                Vec3<Length> const& corrected_parent,
+                                                Vec3<Length> const& original_joint, Length length) {
+    Vec3<double> const direction = normalized(original_joint - original_parent);
+    return corrected_parent + direction * length;
+}
+
+/// \brief `joint` pulled toward `parent` in the vertical plane the two already span, so its own z
+///   sits at `std::clamp(joint.z, z_floor, z_ceiling)`, with `|joint - parent|` held exactly at
+///   `length` (the segment's own horizontal offset from `parent` is rescaled to whatever a right
+///   triangle of hypotenuse `length` and the clamped vertical leg allows; the horizontal
+///   direction itself is unchanged). `joint` itself if already inside the band.
+/// \pre `|joint - parent| == length` (call `reanchorJoint` first if `parent` moved since `joint`
+///   was computed).
+[[nodiscard]] inline Vec3<Length> clampJointIntoZBand(Vec3<Length> const& parent,
+                                                      Vec3<Length> const& joint, Length length,
+                                                      Length z_floor, Length z_ceiling) {
+    Length const clamped_z = std::clamp(joint.z, z_floor, z_ceiling);
+    if (clamped_z == joint.z) return joint;
+
+    Vec3<Length> const delta = joint - parent;
+    double const horizontal_mm =
+        magnitude(Vec3<Length>{delta.x, delta.y, 0.0 * mm}).numerical_value_in(mm);
+    double const dz_mm = (clamped_z - parent.z).numerical_value_in(mm);
+    double const length_mm = length.numerical_value_in(mm);
+    double const new_horizontal_mm =
+        std::sqrt(std::max(0.0, length_mm * length_mm - dz_mm * dz_mm));
+    Vec3<double> const horizontal_dir =
+        horizontal_mm > 1e-6 ? Vec3<double>{delta.x.numerical_value_in(mm) / horizontal_mm,
+                                            delta.y.numerical_value_in(mm) / horizontal_mm, 0.0}
+                             : Vec3<double>{1.0, 0.0, 0.0};
+    return parent + Vec3<Length>{horizontal_dir.x * new_horizontal_mm * mm,
+                                 horizontal_dir.y * new_horizontal_mm * mm, dz_mm * mm};
+}
+
+/// \brief `posture`'s joint_1, joint_2 and hand pulled into `[z_floor, z_ceiling]` in turn (base
+///   to tip, each first `reanchorJoint`-ed onto its own already-clamped parent, then
+///   `clampJointIntoZBand`) -- so a joint the chain solve left outside the band (Design "The
+///   utility arm on the chain": "if a solved joint leaves the band, rotate the chain about the
+///   base in its bend plane") is pulled back in without disturbing any segment's own exact length,
+///   even when an earlier joint in the chain moved.
+[[nodiscard]] inline ArmPosture clampPostureIntoZBand(ArmChainSpec const& spec,
+                                                      ArmPosture const& posture, Length z_floor,
+                                                      Length z_ceiling) {
+    Vec3<Length> const joint_1 = clampJointIntoZBand(posture.joint[0], posture.joint[1],
+                                                     spec.segment_length[0], z_floor, z_ceiling);
+    Vec3<Length> const joint_2_anchored =
+        reanchorJoint(posture.joint[1], joint_1, posture.joint[2], spec.segment_length[1]);
+    Vec3<Length> const joint_2 =
+        clampJointIntoZBand(joint_1, joint_2_anchored, spec.segment_length[1], z_floor, z_ceiling);
+    Vec3<Length> const hand_anchored =
+        reanchorJoint(posture.joint[2], joint_2, posture.joint[3], spec.segment_length[2]);
+    Vec3<Length> const hand =
+        clampJointIntoZBand(joint_2, hand_anchored, spec.segment_length[2], z_floor, z_ceiling);
+    return ArmPosture{{posture.joint[0], joint_1, joint_2, hand}};
+}
 
 }  // namespace detail
 
-/// \brief The arm's pose for `state` at aim `aim_dir` (Design "Arm body frame" / "Arm IK" / "Arm
-///   timeline"; root formula and throw timeline per the 2026-09-07 developer playtest, round 4;
-///   root re-shoot correction, round 5): root sits on the capsule's own back surface --
-///   `heading.right * shoulder_mid_fraction.x * radius` (between the suit's two shoulder
-///   thrusters, `thrusterLayout(state.suit_type)[1]`/`[2]`, physics/thruster_layout.hpp;
-///   `shoulder_mid_fraction` is their averaged `offset_fraction`, whose x cancels to 0 by
-///   construction since the pair is mirrored) plus `-heading.horizontal * (radius +
-///   root_joint_radius)` (pushed straight back out of the body, past the surface, by the capsule
-///   radius plus the root joint sphere's own radius -- `k_arm_root_joint_radius_scale *
-///   segment_radius`, weapon_shape.hpp -- so that sphere sits ON the surface instead of inside
-///   it) plus `world_up * shoulder_mid_fraction.z * half_segment` (the thrusters' own height);
-///   hand from the phase's keyframes (idle/windup fractions in the body frame,
-///   `throwOrigin(state, aim_dir)` at release), z-clamped into `[feet.z + k_arm_pose_z_margin_mm,
-///   feet.z + suitHeightMm - k_arm_pose_z_margin_mm]`; elbow by two-link IK with `L =
-///   k_arm_segment_length_mm` (the SAME for every suit -- see that constant's own doc), bent
-///   toward `k_arm_elbow_hint_idle` at idle, blended to `k_arm_elbow_hint_windup` across
-///   `k_windup`, then to `k_arm_elbow_hint` for `k_throw` (held fixed) and back to
-///   `k_arm_elbow_hint_idle` across `k_return` (each blend continuous with the hand's own phase
-///   blend, so the bend never pops), then rotated within its own bend plane (preserving both
-///   segment lengths exactly) just far enough to bring its own z into the same clamp.
+/// \brief The arm's pose for `state` at aim `aim_dir` (Design "Arm body frame" / "Timeline"; root
+///   formula and throw timeline per the 2026-09-07 developer playtest, round 4; root re-shoot
+///   correction, round 5; PLAN-arm-kinematics replaced the two-link elbow IK with the chain
+///   below): root sits on the capsule's own back surface -- `heading.right *
+///   shoulder_mid_fraction.x * radius` (between the suit's two shoulder thrusters,
+///   `thrusterLayout(state.suit_type)[1]`/`[2]`, physics/thruster_layout.hpp; `shoulder_mid_
+///   fraction` is their averaged `offset_fraction`, whose x cancels to 0 by construction since the
+///   pair is mirrored) plus `-heading.horizontal * (radius + root_joint_radius)` (pushed straight
+///   back out of the body, past the surface, by the capsule radius plus the root joint sphere's
+///   own radius -- `k_arm_root_joint_radius_scale * segment_radius`, weapon_shape.hpp -- so that
+///   sphere sits on the surface instead of inside it) plus `world_up * shoulder_mid_fraction.z *
+///   half_segment` (the thrusters' own height). `joint_1`/`joint_2`/`hand` come from
+///   `armKeyframes(state.arm_item)` (each offset multiplied by `f = suitOffsetScale(
+///   state.suit_type)` first, so the picture is identical at every suit size) solved on
+///   `armPhaseSpec(phase, f)` of the active phase (Design "Timeline"; each phase paces its own
+///   reorientation across its own full duration -- see `armPhaseSpec`'s own doc): `k_idle` is the
+///   scaled keyframe triangle placed at `root` and exactly re-scaled to `utilityArmSpec(f)`'s
+///   segment lengths (`detail::rescaleChainExact`); `k_windup` is `posturePath` on
+///   `armPhaseSpec(k_windup, f)` from the idle posture toward the (z-clamped) windup target for
+///   `progress * spinup_s` (`k_arm_spinup_ns`, read in seconds); `k_throw` is `posturePath` on
+///   `armPhaseSpec(k_throw, f)` from the fully wound posture (the windup path, on its own
+///   `armPhaseSpec(k_windup, f)`, run its own full `spinup_s`, regardless of how far `progress`
+///   reached -- a tap-throw still swings from the full windup) toward the (z-clamped) release
+///   target (`throwOrigin(state, aim_dir)`) for `progress * swing_s` (`k_arm_throw_swing_ns`,
+///   read in seconds); `k_return` is `posturePath` on `armPhaseSpec(k_return, f)` from the fully
+///   released posture (the throw path, on its own `armPhaseSpec(k_throw, f)`, run its own full
+///   `swing_s`) back toward the idle hand for `progress * return_s` (`k_arm_throw_return_ns`,
+///   read in seconds).
 /// \pre `aim_dir` is a unit vector.
-/// \detail Round-5 developer re-shoot correction: `root` sits strictly outside the capsule --
-///   `dot(root - capsule_center, -heading.horizontal) == radius + root_joint_radius` exactly (on
-///   the back surface plus the joint sphere's own radius, never inside it), at
-///   `shoulder_mid_fraction.y`'s own lateral position between the two shoulder thrusters and
-///   `shoulder_mid_fraction.z`'s own height, so the drawn joint sphere and the folded idle arm
-///   both sit visibly clear of the body from every camera angle, including dead astern.
-///   Invariants: `|elbow - root| == L` and `|hand - elbow| == L` (1e-6 relative) whenever
-///   the target hand is within `2L` of the root; a farther target is pulled onto the sphere of
-///   radius `2L` (then elbow = midpoint). `k_idle` hand = `root + L * k_arm_hand_idle_fraction`
-///   (body frame, near-vertical fold: idle elbow below root, idle hand above elbow -- "in idle
-///   its first joint points down, the second up"). `k_windup` at progress 1 = `root + L *
-///   k_arm_hand_windup_fraction` (a small, purely horizontal offset behind root -- paired with
-///   `k_arm_elbow_hint_windup`, this is what puts the elbow almost directly above root and the
-///   hand almost back down to root's own height beside it, "seg1 EXACTLY UP, seg2 almost
-///   completely DOWN", 2026-09-07 art-critic fix round 1). `k_throw` is a quadratic Bezier in
-///   `progress` from the windup keyframe through `root + L * k_arm_throw_arc_apex_fraction` to
-///   `throwOrigin(state, aim_dir)` at progress 1, releasing exactly at `throwOrigin` (reachable
-///   for every suit and the four horizontal cardinal aims); the elbow hint stays fixed at
-///   `k_arm_elbow_hint` throughout `k_throw` (a behind-dominant direction -- see that constant's
-///   own doc for why this, not the "up" the developer's own description of the visible motion
-///   would suggest, is what the two-link solve needs to stay outside the capsule for THIS phase,
-///   unlike `k_windup`). Every keyframe is z-clamped before the two-link solve, which only ever
-///   moves a keyframe that would otherwise leave the suit's own height band (round-2 art-critic
-///   finding: the windup/return swing put the hand below the feet). `hand.z` and `elbow.z` both
-///   land in `[feet.z + k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]`
-///   for every suit, phase and progress. Round-3 developer correction (fold tightly, never
-///   broaden the silhouette laterally while idle): `hand` and `elbow` stay within
-///   `suitRadiusMm(state.suit_type) + 50 mm` of `root` along the heading's own `right` axis while
-///   `k_idle`, and within `suitRadiusMm(state.suit_type) * 2.05` of it during the active swing
-///   (`k_windup`/`k_throw`/`k_return`, which legitimately reaches further toward `throwOrigin`).
-///   2026-09-07 developer finding ("the arm should not clip the player") plus the 2026-09-07
-///   art-critic fix round 1 that followed it (`k_arm_segment_length_mm` no longer suit-scaled,
-///   the windup keyframe/hint retuned again): for every suit and every aim direction with a
-///   well-defined horizontal component (`headingBasis`'s own fallback for a
-///   near-vertical `aim_dir` is a fixed default, not a fit to the actual aim -- the same carve-out
-///   `PoseIsFiniteForAVerticalAim` already only checks finiteness for), `elbow` and `hand` -- and
-///   every point along the `root`-`elbow` and `elbow`-`hand` segments -- stay at least
-///   `suitRadiusMm(state.suit_type) + segment_radius` from the capsule's own axis, for every
-///   phase and progress; verified over the four horizontal cardinal aims, where the tightest case
-///   (a Heavy at the exact release instant, `k_throw` progress 1) still clears by 54mm.
+/// \detail Both the windup target and the release target are z-clamped into `[feet.z +
+///   k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` before being handed
+///   to `posturePath` as the effector target (the same clamp the old two-link solve applied to
+///   its own hand keyframes); the idle triangle's own offsets already keep every joint inside that
+///   band for every suit without clamping (verified by `arm_pose_test.cc`). Because each phase's
+///   own `armPhaseSpec` rate and duration are fixed and the seed posture at the start of each
+///   phase is itself always a `postureViolation == k_none` posture, `posturePath`'s own guarantee
+///   carries through for the solved posture: exact `300mm * f` segments, both turn angles within
+///   160 deg and the base segment within the 150 deg root cone (the bend/cone limits themselves
+///   are `armPhaseSpec`'s own `utilityArmSpec` values, suit-scale-independent -- only
+///   `segment_length` scales with `f`, `max_rate_rad_s` differs per phase). An in-between point
+///   along the swing can still carry `hand`/`joint_1`/`joint_2` outside the z band even though
+///   both the phase's own start and end targets are clamped into it (the arc between two in-band
+///   points is not itself bound to stay in-band); for every non-idle phase
+///   `detail::clampPostureIntoZBand` pulls any such joint back into the band afterward, base to
+///   tip, preserving every segment's own exact length exactly (Design "The utility arm on the
+///   chain": "if a solved joint leaves the band, rotate the chain about the base in its bend
+///   plane") -- at the cost of the bend/root-cone guarantee above for that one corrected posture
+///   (not re-verified after this pass; only the idle posture and the exact segment lengths are
+///   pinned outside of it). The same in-between-point risk applies to capsule clearance -- an
+///   intermediate swing point can pass closer to the capsule's own vertical axis than
+///   `suitRadiusMm(state.suit_type) + segment_radius` even though the chain solve itself never
+///   places a JOINT there deliberately; the developer's 2026-09-15 decision made this a tolerance
+///   rather than a hard rule ("slight clipping with the capsule is accepted -- the capsule
+///   over-approximates the suit"), and with segments and keyframes both suit-scaled the measured
+///   dip (PLAN-arm-kinematics fix round 2, ~24mm for a Medium/Heavy during `k_return`) stays
+///   within `k_arm_capsule_clip_tolerance_mm`, so no correction pass runs for it (fix round 3
+///   dropped the one fix round 2 added, per "don't over-invest").
+///   Invariants pinned by `arm_pose_test.cc`: every point on all three segments stays at least
+///   `suitRadiusMm(state.suit_type) + segment_radius - k_arm_capsule_clip_tolerance_mm` from the
+///   capsule's own vertical axis, for every suit, phase and progress, at the four horizontal
+///   cardinal aims; `hand`, `joint_1` and `joint_2` stay inside the z band above for the same
+///   sweep; while `k_idle`, every joint stays within `suitRadiusMm(state.suit_type) + 50mm` of
+///   `root` along the heading's own `right` axis (the tight fold, "never broadening the
+///   silhouette laterally"); at `k_throw` progress 1 the hand is within
+///   `k_arm_chain_target_tolerance_mm` of `throwOrigin(state, aim_dir)` if that (z-clamped) target
+///   is within the chain's own `900mm * f` reach of `root` (true for every suit and the four
+///   horizontal cardinal aims, since `throwOrigin`'s own suit-scaled eye-frame offsets and the
+///   chain's own reach now scale by the same factor), else -- the documented fallback, kept for a
+///   future retune that reopens the gap -- on the `900mm * f` reach sphere in the target's own
+///   direction.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    Vec3<double> const arm_right = heading.right;
-    Vec3<double> const arm_forward = heading.horizontal;
 
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
     Length const radius = suitRadiusMm(state.suit_type);
@@ -160,146 +367,76 @@ namespace detail {
         feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(state.suit_type) * 0.5};
 
     double const f = suitOffsetScale(state.suit_type);
-    // Unlike every other length below, the segment length is NOT suit-scaled (2026-09-07
-    // art-critic fix round 1: "the plan says 400mm each with no per-suit scaling") -- see
-    // k_arm_segment_length_mm's own doc.
-    Length const segment_length = k_arm_segment_length_mm;
     Length const segment_radius = k_arm_segment_radius_mm * f;
     Length const root_joint_radius = segment_radius * k_arm_root_joint_radius_scale;
 
     std::span<ThrusterSpec const> const thrusters = thrusterLayout(state.suit_type);
     Vec3<double> const shoulder_mid_fraction =
         (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
-    // 2026-09-07 developer re-shoot finding: the two shoulder thrusters are mirrored left/right,
-    // so their raw midpoint's own lateral (x) component cancels to 0 -- landing ON the capsule's
-    // central axis, deep inside the body, not on its surface. The root -- and the stand-off
-    // sphere drawn at it (k_arm_root_joint_radius_scale) -- must sit OUTSIDE the capsule: keep
-    // the midpoint's lateral (between the two thrusters) and height (at the thrusters' own z),
-    // but push the depth (along -heading.horizontal, "behind") out to the capsule radius plus
-    // the stand-off sphere's own radius, so the sphere sits on the back surface and the folded
-    // arm hangs visibly clear of the body and the back-mounted weapon stack.
     Vec3<Length> const root = capsule_center + heading.right * (shoulder_mid_fraction.x * radius) -
                               heading.horizontal * (radius + root_joint_radius) +
                               world_up * (shoulder_mid_fraction.z * half_segment);
 
     Length const z_floor = feet.z + k_arm_pose_z_margin_mm;
     Length const z_ceiling = feet.z + suitHeightMm(state.suit_type) - k_arm_pose_z_margin_mm;
-
-    auto const body_point = [&](Vec3<double> const& fraction) {
-        return root + segment_length * (arm_right * fraction.x + arm_forward * fraction.y +
-                                        world_up * fraction.z);
+    auto const clamp_z = [&](Vec3<Length> point) {
+        point.z = std::clamp(point.z, z_floor, z_ceiling);
+        return point;
     };
-    Vec3<Length> const idle_hand = body_point(k_arm_hand_idle_fraction);
-    Vec3<Length> const windup_hand = body_point(k_arm_hand_windup_fraction);
-    Vec3<Length> const throw_arc_apex = body_point(k_arm_throw_arc_apex_fraction);
-    Vec3<Length> const release_hand = throwOrigin(state, aim_dir);
+
+    ArmChainSpec const idle_spec = utilityArmSpec(f);
+    ArmKeyframes const keyframes = armKeyframes(state.arm_item);
+    std::array<Vec3<Length>, 4> const idle_raw = {
+        root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0] * f),
+        detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1] * f),
+        detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[2] * f)};
+    ArmPosture const idle_posture = detail::rescaleChainExact(idle_spec, idle_raw);
+
+    Vec3<Length> const windup_target =
+        clamp_z(detail::armBodyPoint(root, heading, keyframes.windup_target_mm * f));
+    Vec3<Length> const release_target = clamp_z(throwOrigin(state, aim_dir));
+
+    double const spinup_s = static_cast<double>(toNanos(k_arm_spinup_ns)) / 1e9;
+    double const swing_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
+    double const return_s = static_cast<double>(toNanos(k_arm_throw_return_ns)) / 1e9;
+
+    ArmChainSpec const windup_spec = armPhaseSpec(ArmPhase::k_windup, f);
+    ArmChainSpec const throw_spec = armPhaseSpec(ArmPhase::k_throw, f);
+    ArmChainSpec const return_spec = armPhaseSpec(ArmPhase::k_return, f);
 
     ArmMotion const motion = armMotion(state);
-    Vec3<Length> hand = idle_hand;
+    ArmPosture posture = idle_posture;
     switch (motion.phase) {
         case ArmPhase::k_idle:
-            hand = idle_hand;
+            posture = idle_posture;
             break;
         case ArmPhase::k_windup:
-            hand = idle_hand + (windup_hand - idle_hand) * detail::armSmoothstep(motion.progress);
+            posture =
+                posturePath(windup_spec, idle_posture, windup_target, motion.progress * spinup_s);
             break;
         case ArmPhase::k_throw: {
-            double const p = motion.progress;
-            double const w0 = (1.0 - p) * (1.0 - p);
-            double const w1 = 2.0 * (1.0 - p) * p;
-            double const w2 = p * p;
-            hand = windup_hand * w0 + throw_arc_apex * w1 + release_hand * w2;
+            ArmPosture const full_windup =
+                posturePath(windup_spec, idle_posture, windup_target, spinup_s);
+            posture =
+                posturePath(throw_spec, full_windup, release_target, motion.progress * swing_s);
             break;
         }
-        case ArmPhase::k_return:
-            hand =
-                release_hand + (idle_hand - release_hand) * detail::armSmoothstep(motion.progress);
+        case ArmPhase::k_return: {
+            ArmPosture const full_windup =
+                posturePath(windup_spec, idle_posture, windup_target, spinup_s);
+            ArmPosture const full_release =
+                posturePath(throw_spec, full_windup, release_target, swing_s);
+            posture = posturePath(return_spec, full_release, idle_posture.joint[3],
+                                  motion.progress * return_s);
             break;
-    }
-    hand.z = std::clamp(hand.z, z_floor, z_ceiling);
-
-    Vec3<Length> const to_hand = hand - root;
-    Length const d = magnitude(to_hand);
-    Length const two_l = 2.0 * segment_length;
-    Vec3<Length> const clamped_hand = d > two_l ? root + to_hand * (two_l / d) : hand;
-    Vec3<Length> const clamped_to_hand = clamped_hand - root;
-    Length const clamped_d = magnitude(clamped_to_hand);
-
-    Vec3<Length> const midpoint = root + clamped_to_hand * 0.5;
-    Length const half_d = clamped_d * 0.5;
-    double const segment_length_mm = segment_length.numerical_value_in(mm);
-    double const half_d_mm = half_d.numerical_value_in(mm);
-    double const h_sq_mm2 = segment_length_mm * segment_length_mm - half_d_mm * half_d_mm;
-    Length const h = std::sqrt(std::max(0.0, h_sq_mm2)) * mm;
-
-    Vec3<double> const d_hat =
-        clamped_d > 0.0 * mm ? normalized(clamped_to_hand) : Vec3<double>{1.0, 0.0, 0.0};
-
-    Vec3<double> hint_local = k_arm_elbow_hint_idle;
-    switch (motion.phase) {
-        case ArmPhase::k_idle:
-            hint_local = k_arm_elbow_hint_idle;
-            break;
-        case ArmPhase::k_windup:
-            hint_local = k_arm_elbow_hint_idle + (k_arm_elbow_hint_windup - k_arm_elbow_hint_idle) *
-                                                     detail::armSmoothstep(motion.progress);
-            break;
-        case ArmPhase::k_throw:
-            hint_local = k_arm_elbow_hint;
-            break;
-        case ArmPhase::k_return:
-            hint_local = k_arm_elbow_hint + (k_arm_elbow_hint_idle - k_arm_elbow_hint) *
-                                                detail::armSmoothstep(motion.progress);
-            break;
-    }
-    Vec3<double> const hint_world =
-        arm_right * hint_local.x + arm_forward * hint_local.y + world_up * hint_local.z;
-    Vec3<double> n_raw = hint_world - d_hat * dot(hint_world, d_hat);
-    double n_len = magnitude(n_raw);
-    if (n_len < 1e-6) {
-        n_raw = world_up - d_hat * dot(world_up, d_hat);
-        n_len = magnitude(n_raw);
-    }
-    if (n_len < 1e-6) {
-        n_raw = Vec3<double>{1.0, 0.0, 0.0} - d_hat * dot(Vec3<double>{1.0, 0.0, 0.0}, d_hat);
-        n_len = magnitude(n_raw);
-    }
-    Vec3<double> n = n_len >= 1e-12 ? n_raw * (1.0 / n_len) : Vec3<double>{0.0, 0.0, 1.0};
-
-    // Rotate n within the plane perpendicular to d_hat (preserving |n| == 1, hence both segment
-    // lengths exactly) just far enough that midpoint.z + h*n.z lands in [z_floor, z_ceiling]:
-    // e1 is the normalized in-plane projection of world_up (the direction of maximum achievable
-    // n.z); e2 = cross(d_hat, e1) is then exactly perpendicular to world_up too (e2.z == 0), so
-    // n.z == cos(theta) * |up_perp_raw| for n = cos(theta)*e1 + sin(theta)*e2 -- clamping
-    // cos(theta) into the interval the z-bounds imply, at the same sign of sin(theta), is the
-    // smallest rotation off the hint-driven n that satisfies both bounds.
-    if (h > 0.0 * mm) {
-        Vec3<double> const up_perp_raw = world_up - d_hat * dot(world_up, d_hat);
-        double const z_max = magnitude(up_perp_raw);
-        if (z_max > 1e-6) {
-            Vec3<double> const e1 = up_perp_raw * (1.0 / z_max);
-            Vec3<double> const e2 = cross(d_hat, e1);
-            double const cos0 = dot(n, e1);
-            double const sin0 = dot(n, e2);
-            double const h_mm = h.numerical_value_in(mm);
-            double const mid_z_mm = midpoint.z.numerical_value_in(mm);
-            double const floor_mm = z_floor.numerical_value_in(mm);
-            double const ceiling_mm = z_ceiling.numerical_value_in(mm);
-            double const n_z_lo = std::clamp((floor_mm - mid_z_mm) / h_mm, -1.0, 1.0);
-            double const n_z_hi = std::clamp((ceiling_mm - mid_z_mm) / h_mm, -1.0, 1.0);
-            double const cos_lo = std::clamp(n_z_lo / z_max, -1.0, 1.0);
-            double const cos_hi = std::clamp(n_z_hi / z_max, -1.0, 1.0);
-            double const cos_target = std::clamp(cos0, cos_lo, cos_hi);
-            if (cos_target != cos0) {
-                double const sin_mag = std::sqrt(std::max(0.0, 1.0 - cos_target * cos_target));
-                double const sin_target = sin0 >= 0.0 ? sin_mag : -sin_mag;
-                n = e1 * cos_target + e2 * sin_target;
-            }
         }
     }
+    if (motion.phase != ArmPhase::k_idle) {
+        posture = detail::clampPostureIntoZBand(idle_spec, posture, z_floor, z_ceiling);
+    }
 
-    Vec3<Length> const elbow = midpoint + n * h;
-    return ArmPose{root, elbow, clamped_hand, segment_radius};
+    return ArmPose{posture.joint[0], posture.joint[1], posture.joint[2], posture.joint[3],
+                   segment_radius};
 }
 
 }  // namespace unbound

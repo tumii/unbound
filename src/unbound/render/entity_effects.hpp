@@ -62,17 +62,22 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
 
-/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): a root joint
-///   sphere of `segment_radius * k_arm_root_joint_radius_scale` at `root` and an elbow joint
-///   sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at `elbow` (both scales from
-///   physics/weapon_shape.hpp), the root->elbow cylinder trimmed to start at the root sphere's
-///   own surface and the elbow->hand cylinder trimmed to start at the elbow sphere's own surface
-///   (so both folded segments read as standing proud of their own joint sphere rather than
-///   embedded in it, with no faceted seam where a segment meets the elbow), both cylinders of
-///   `segment_radius`, in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
-///   `k_arm_darken_scale`; the hand sphere (`segment_radius * k_arm_hand_radius_scale`) in
-///   `effect_color`. Drawn in every phase (the idle arm is part of the silhouette). From state
-///   alone, so a joined client draws a remote throw identically.
+/// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): three segment
+///   cylinders (root->joint_1, joint_1->joint_2, joint_2->hand) of `segment_radius`, the first
+///   two trimmed to start and end at their own joints' sphere surfaces and the third trimmed to
+///   start at joint_2's sphere surface only (so a segment reads as standing proud of its own
+///   joint sphere rather than embedded in it, with no faceted seam where two segments meet);
+///   joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at `root` and
+///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint_1` and `joint_2`, and the hand
+///   sphere (`segment_radius * k_arm_hand_radius_scale`) -- all four in `body_color` scaled by
+///   `render/entity_visual_tuning.hpp`'s `k_arm_darken_scale` (both scales from
+///   physics/weapon_shape.hpp; the hand reads in the darkened body colour rather than
+///   `effect_color`, PLAN-arm-kinematics fix round 3's art-critic fix, since a bright hand sphere
+///   read as merging with the stowed railgun's own similarly-coloured body in
+///   `arm_e_railgun_back_idle` -- `effect_color` is unused here but kept for the same signature
+///   every other `add*` entity-effect function in this header shares). Drawn in every phase (the
+///   idle arm is part of the silhouette). From state alone, so a joined client draws a remote
+///   throw identically.
 /// \pre `aim_dir` is a unit vector.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);

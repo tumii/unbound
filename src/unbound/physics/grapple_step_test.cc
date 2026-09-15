@@ -903,9 +903,16 @@ TEST(StepWorldGrappleSmokeTest,
     PlayerState hooked = world.agents.front();
     // Lift well clear of the ground before swinging -- the tether's own max length allows a
     // vertical excursion large enough to reach the flat floor at z = 0 otherwise, which would
-    // introduce ground contact into what is meant to be a pure tether-kernel exercise.
+    // introduce ground contact into what is meant to be a pure tether-kernel exercise. The
+    // k_world anchor is an immovable fixed point (grapple_step.hpp's own \detail), never
+    // re-derived from the map, so lifting it by the same amount keeps the cord's own 3D length --
+    // and so tetherImpulse's hard stop, a 3D radius -- exactly what it was pre-lift, instead of
+    // opening up an enormous vertical overstretch (the anchor stayed at the box's own height,
+    // roughly ground level) that would swamp the tangential push this test exercises.
+    ExactLength const original_z = hooked.position.z;
     hooked.position.z = 50'000 * mm;
     hooked.prev_position = hooked.position;
+    hooked.grapple_anchor.z = hooked.grapple_anchor.z + (hooked.position.z - original_z);
 
     double const anchor_x = static_cast<double>(toMillimeters(hooked.grapple_anchor.x));
     double const anchor_y = static_cast<double>(toMillimeters(hooked.grapple_anchor.y));
@@ -918,6 +925,13 @@ TEST(StepWorldGrappleSmokeTest,
         static_cast<std::int64_t>(-cord_y / cord_len * tangential_speed_mm_s) * mm / s,
         static_cast<std::int64_t>(cord_x / cord_len * tangential_speed_mm_s) * mm / s, 0 * mm / s};
     world.agents = {hooked};
+    // WorldState::constraint defaults to CLAMPED (the 2D origin/+x slice, world_state.hpp's own
+    // \detail): every tick would otherwise project position and horizontal velocity back onto
+    // y = 0, killing this scenario's whole y-tangent push (the box, and so the anchor, sits at
+    // y = 0 too, so the tangential direction here is almost entirely along y) and turning it into
+    // a degenerate 2D drop under gravity instead of the free orbit "never reverses rotation" means
+    // to exercise.
+    world.constraint = freeHeading();
 
     Length const rest = static_cast<double>(hooked.grapple_rest_length_mm) * mm;
     double const max_len_mm = grappleMaxLength(rest).numerical_value_in(mm);
