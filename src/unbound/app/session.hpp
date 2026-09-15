@@ -469,7 +469,13 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   announced the same way (k_session_info) so every joiner's respawn countdown/picker
 ///   refusal matches. `bots`/`bot_team` (GameConfig::bots/bot_team) are plumbed to spawnBots,
 ///   with bot_team resolved against mode_rules.team_count here (spawnBots itself is dumb about
-///   modes) -- NOT a ModeRules option. Blocks forever; terminate the process to stop.
+///   modes) -- NOT a ModeRules option. Polls `GameHost::takePendingMapChange()` every loop
+///   (PLAN-chat-commands' `/map`, run by any joiner): loads the resolved map, composes a fresh
+///   bots-only world (spawnBots again, same bots/bot_team/hold) and calls `GameHost::changeMap`,
+///   which re-Welcomes every joiner bodiless on it; a load failure is logged and changes
+///   nothing. `map`'s own copy is used only to build the FIRST world -- from then on this
+///   thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
+///   the process to stop.
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         double respawn_delay_s, double spawn_reservation_distance_m, int bots,
@@ -577,7 +583,11 @@ void runHostThread(
 ///   unconditionally, `reserve_only` included -- matching `GameHost::respawnLocal`'s
 ///   `m_local_last_spawn_request` and a joiner's `Joiner::last_spawn_request` (both themselves
 ///   unconditional), so a promotion landing right after an M-while-alive re-pick replays the
-///   LATEST pick, never a stale pre-re-pick one.
+///   LATEST pick, never a stale pre-re-pick one. A server-administered map change
+///   (PLAN-chat-commands' `/map`) announces a new SessionInfo::map_name: the predicting client
+///   is dropped (a bodiless LocalPlayerView republished immediately) and rebuilt from the fresh
+///   k_welcome the host sends the same tick, on the newly reloaded map -- k_welcome may thus
+///   arrive more than once per connection (see net/messages.hpp).
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<LocalPlayerView>* state_buffer,
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
