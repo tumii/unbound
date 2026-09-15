@@ -89,13 +89,41 @@ void detach(PlayerState& owner) {
     owner.grapple_bend_count = 0;
 }
 
+// `solids` with every element currently touching (within k_grapple_hook_radius_mm of) `point`
+// removed -- every updateGrappleBends sweep below starts at a point (far_end or an existing bend)
+// that is ITSELF already resting exactly one hook radius off the surface of the solid it is
+// attached to/wraps around (grappleCast's own anchor rule; this function's own inserted bend
+// points). Sweeping the full solids span from that exact point would immediately re-detect that
+// SAME solid as a spurious contact at (or within rounding of) hit_t == 0 -- not a new obstruction
+// found "along the way" but the tangent point the rope already rests at. Excluding whatever is
+// already touching the start point (by index, from a static query at the same radius) before
+// sweeping keeps a genuinely different solid anywhere along the segment detectable while never
+// re-triggering on the one the rope already rests against.
+std::vector<StructurePrimitive> solidsNotTouching(std::span<StructurePrimitive const> solids,
+                                                  Vec3<Length> const& point) {
+    std::vector<SurfaceContact> const touching =
+        queryStructureContacts(solids, point, point, k_grapple_hook_radius_mm);
+    if (touching.empty()) return {solids.begin(), solids.end()};
+    std::vector<StructurePrimitive> out;
+    out.reserve(solids.size());
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        bool const touched =
+            std::any_of(touching.begin(), touching.end(),
+                        [i](SurfaceContact const& c) { return c.solid_index == i; });
+        if (!touched) out.push_back(solids[i]);
+    }
+    return out;
+}
+
 // True when a k_grapple_hook_radius_mm sphere swept from `from` to `to` finds no solid in the
-// way -- shared by updateGrappleBends's own unwrap and wrap checks below.
+// way (excluding whatever `from` already rests against) -- shared by updateGrappleBends's own
+// unwrap and wrap checks below.
 bool sweepIsClear(std::span<StructurePrimitive const> solids, Vec3<Length> const& from,
                   Vec3<Length> const& to) {
+    std::vector<StructurePrimitive> const others = solidsNotTouching(solids, from);
     double hit_t = 0.0;
     std::vector<SurfaceContact> const contacts =
-        sweptStructureContacts(solids, from, from, to, to, k_grapple_hook_radius_mm, &hit_t);
+        sweptStructureContacts(others, from, from, to, to, k_grapple_hook_radius_mm, &hit_t);
     return contacts.empty();
 }
 
@@ -166,9 +194,10 @@ bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
 
     Vec3<Length> const wrap_from =
         owner->grapple_bend_count > 0 ? toLengthVec(owner->grapple_bends[0]) : far_end;
+    std::vector<StructurePrimitive> const wrap_solids = solidsNotTouching(solids, wrap_from);
     double hit_t = 0.0;
     std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-        solids, wrap_from, wrap_from, owner_end, owner_end, k_grapple_hook_radius_mm, &hit_t);
+        wrap_solids, wrap_from, wrap_from, owner_end, owner_end, k_grapple_hook_radius_mm, &hit_t);
     if (contacts.empty()) return false;
 
     Length const segment_length = magnitude(owner_end - wrap_from);
