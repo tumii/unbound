@@ -47,6 +47,8 @@ struct ScoreboardTotals {
     std::int64_t damage_dealt = 0;
     std::int64_t damage_taken = 0;
     std::int64_t top_speed_mm_s = 0;
+    std::int64_t captures = 0;
+    std::int64_t returns = 0;
 };
 
 /// \brief One column's plain-old-data description: where to read it from a
@@ -62,13 +64,15 @@ struct ScoreboardColumn {
 ///   totals pass below walks this table instead of hand-summing each field,
 ///   so a column's aggregation is data attached to the column, not a rule
 ///   the algorithm special-cases per field.
-inline constexpr std::array<ScoreboardColumn, 5> k_scoreboard_columns{{
+inline constexpr std::array<ScoreboardColumn, 7> k_scoreboard_columns{{
     {&unbound::ScoreRow::kills, &ScoreboardTotals::kills, ScoreboardAggregate::k_sum},
     {&unbound::ScoreRow::deaths, &ScoreboardTotals::deaths, ScoreboardAggregate::k_sum},
     {&unbound::ScoreRow::damage_dealt, &ScoreboardTotals::damage_dealt, ScoreboardAggregate::k_sum},
     {&unbound::ScoreRow::damage_taken, &ScoreboardTotals::damage_taken, ScoreboardAggregate::k_sum},
     {&unbound::ScoreRow::top_speed_mm_s, &ScoreboardTotals::top_speed_mm_s,
      ScoreboardAggregate::k_max},
+    {&unbound::ScoreRow::captures, &ScoreboardTotals::captures, ScoreboardAggregate::k_sum},
+    {&unbound::ScoreRow::returns, &ScoreboardTotals::returns, ScoreboardAggregate::k_sum},
 }};
 
 /// \brief One row of a block.

@@ -53,6 +53,9 @@ enum class HudElementType : std::uint8_t {
     k_keymap,
     k_minimap,    ///< top-down overview of the live world (render/hud.cpp's drawMinimapElement)
     k_crosshair,  ///< the per-weapon crosshair drawn from a `configs/<file>.crosshair.cfg` set
+    k_score,     ///< the match score bar (render/hud.cpp's drawScoreElement; reads HudState::match)
+    k_compass,   ///< the navigation bar (drawCompassElement; render/compass_layout.hpp)
+    k_announce,  ///< the flag announcement feed (drawAnnounceElement; HudState::announcements)
 };
 
 /// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are
@@ -133,6 +136,9 @@ struct HudElement {
     /// \brief `crosshair` only: the crosshair file's name (`configs/<file>.crosshair.cfg`); the
     ///   config-name character rule (`[A-Za-z0-9_-]+`). Required for `crosshair`; empty otherwise.
     std::string file;
+    /// \brief `panel`/`minimap`/`score`/`compass` only: draw the `border` in the local team's hue
+    ///   (`teamColor(HudState::local_team)`, `k_no_team_hue` when teamless) instead of `color`.
+    bool team_border = false;
 };
 
 /// \brief One line that failed to parse: its index into the 64-line array and a human-readable
@@ -174,6 +180,10 @@ struct HudParseError {
 ///   unknown key, a missing required key
 ///   -- is an error naming the offending token. Never throws: every failure returns a
 ///   HudParseError instead. Pure.
+/// \detail `score` and `compass` require `size=`, like `panel`; `announce` never takes `size=`
+///   ("unknown key: size"), like `crosshair`. `team_border=0|1` (the `enabled` 0/1 rule) is
+///   accepted on `panel`, `minimap`, `score` and `compass`, and is "unknown key: team_border" on
+///   every other type.
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
 
@@ -189,7 +199,8 @@ struct HudParseError {
 ///   `stat=` is emitted only for `bar`; `range=` is emitted only when non-zero, `terrain=0`/
 ///   `shots=0` only when false (both default true, so a `minimap` line with the defaults emits
 ///   neither); `set=` is emitted whenever `keyset != HudKeySet::k_free` (so `set=auto` round-trips
-///   the same as `set=slice`). Round-trip identity holds: parseHudElement(serializeHudElement(e))
+///   the same as `set=slice`); `team_border=1` is emitted right after `border=` only when true.
+///   Round-trip identity holds: parseHudElement(serializeHudElement(e))
 ///   == e for any `e` a real parse could have produced.
 [[nodiscard]] std::string serializeHudElement(HudElement const& e);
 

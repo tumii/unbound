@@ -144,6 +144,8 @@ struct ScoreEntryData {
     std::int64_t damage_dealt = 0;
     std::int64_t damage_taken = 0;
     std::int32_t top_speed_mm_s = 0;
+    std::int64_t captures = 0;
+    std::int64_t returns = 0;
     // The team the server has this agent on (0 = no team) -- so a team-grouped
     // scoreboard groups dead players too, whose bodies carry no team_id.
     std::uint8_t team_id = 0;

@@ -77,6 +77,7 @@
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -86,6 +87,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
 // per-frame FrameScene assembly it hands to the abstract render:api Renderer.
@@ -2513,6 +2515,160 @@ int main(int argc, char** argv) {
         unbound::PlayerState const* const followed =
             spectating ? unbound::ui::followedAgent(bots, spectate) : nullptr;
 
+        // Display name for any agent id (roster name, or a locally-derived bot name) -- shared by
+        // the scoreboard, the score element's flag carrier name and the flag announcement feed
+        // (PLAN-ctf-hud).
+        auto const name_for = [&](std::uint64_t id) -> std::string {
+            if (unbound::PlayerTag const* tag = findTag(roster, id); tag != nullptr) {
+                return tag->name;
+            }
+            for (unbound::PlayerState const& b : bots) {
+                if (b.agent_id == id) return unbound::render::botName(b.suit_type);
+            }
+            // Not currently alive: a pruned dead bot has no row in `bots` this frame, so fall
+            // back to its remembered suit rather than the anonymous "agent <id>" -- see
+            // bot_suit_memory.
+            if (auto const it = bot_suit_memory.find(id); it != bot_suit_memory.end()) {
+                return unbound::render::botName(it->second);
+            }
+            return "agent " + std::to_string(id);
+        };
+
+        // Always-on match HUD + this frame's round banner + the `score`/`announce` HUD elements'
+        // own data (PLAN-ctf-hud): every number here is the server's own (session.cpp's
+        // MatchViewState), the shell only resolves team colours, roster names and the fade/
+        // ageing. Built here (ahead of HudStateInput, unlike before this plan) so `HudState::match`
+        // can point at it; `scene.match` below is filled from the very same value, never
+        // recomputed.
+        unbound::MatchHudView match_view;
+        std::vector<unbound::HudAnnouncement> announcements;
+        std::uint8_t match_local_team = 0;
+        {
+            auto const match_shared = match_buffer.readShared();
+            unbound::MatchViewState const& match = *match_shared;
+            unbound::MatchHudView& view = match_view;
+            match_local_team = match.local_team;
+            view.show = match.round_based || match.team_count > 0;
+            switch (match.phase) {
+                case unbound::MatchPhase::k_warmup:
+                    view.phase_name = "warmup";
+                    break;
+                case unbound::MatchPhase::k_live:
+                    view.phase_name = "live";
+                    break;
+                case unbound::MatchPhase::k_intermission:
+                    view.phase_name = "intermission";
+                    break;
+            }
+            view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
+            view.round_index = match.round_index;
+            view.round_based = match.round_based;
+            view.front_label.clear();
+            if (match.mode == unbound::ModeKind::k_slice_wars && !match.zone_owners.empty()) {
+                if (auto const front = unbound::sliceWarsFrontOf(match.zone_owners)) {
+                    view.front_label = "front: slice " + std::to_string(*front + 1) + "/" +
+                                       std::to_string(match.zone_owners.size());
+                }
+            }
+            for (std::uint8_t team = 1; team <= match.team_count; ++team) {
+                view.team_scores.push_back(match.team_scores[team]);
+                SDL_FColor const c =
+                    unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+                view.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
+            }
+            view.spectating = spectating;
+            for (std::size_t i = 0; i < match.queue.size(); ++i) {
+                if (match.queue[i] != match.local_agent_id) continue;
+                view.queue_position = static_cast<int>(i) + 1;
+                break;
+            }
+            if (match.queue.size() > match.team_count) {
+                std::uint64_t const up_next = match.queue[match.team_count];
+                unbound::PlayerTag const* tag = findTag(roster, up_next);
+                view.up_next_name =
+                    tag != nullptr ? tag->name : "player " + std::to_string(up_next);
+            }
+            // Banners age on the session's own steady_clock epoch (nowNs), the
+            // same convention the hit marker compares against.
+            std::int64_t const banner_now_ns =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
+                    .count();
+            unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
+            for (unbound::MatchEventTag const& tag : match.events) {
+                double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
+                unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);
+                if (banner.kind != unbound::MatchBannerKind::k_none) {
+                    double const fade = age_s <= unbound::k_match_banner_hold_s
+                                            ? 1.0
+                                            : 1.0 - (age_s - unbound::k_match_banner_hold_s) /
+                                                        unbound::k_match_banner_fade_s;
+                    if (fade > 0.0) {
+                        // Newest wins: later entries simply overwrite earlier ones.
+                        view.banner_text = banner.text;
+                        if (banner.shows_round) {
+                            view.banner_text += " " + std::to_string(tag.event.round_index + 1);
+                        }
+                        view.banner_color = unbound::RenderColor{banner.color.r, banner.color.g,
+                                                                 banner.color.b, 1.0f};
+                        view.banner_alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
+                    }
+                }
+                // PLAN-ctf-hud: the three flag feed kinds ride the same event stream, into the
+                // `announce` element's own feed instead of the centre banner. `winner_team` is
+                // decodeMatchEvent-checked (<= k_max_teams) on the wire, but the host's own local
+                // events never cross that decode -- guard the index here too, the same "reject an
+                // out-of-range team id" contract decodeMatchEvent already enforces.
+                char const* const flag_team_name =
+                    tag.event.winner_team <= unbound::k_max_teams
+                        ? unbound::k_team_names[tag.event.winner_team]
+                        : "";
+                if (std::optional<unbound::ui::FlagAnnouncement> const line =
+                        unbound::ui::flagAnnouncementFor(tag.event, match.local_team,
+                                                         name_for(tag.event.subject_agent),
+                                                         flag_team_name)) {
+                    double const alpha = unbound::ui::announcementAlpha(age_s);
+                    if (alpha > 0.0) {
+                        announcements.push_back(unbound::HudAnnouncement{
+                            line->text, line->tone, static_cast<float>(alpha)});
+                    }
+                }
+            }
+            // `match.events` is oldest-first; the feed wants newest-first, at most
+            // k_announce_max_visible lines.
+            std::reverse(announcements.begin(), announcements.end());
+            if (announcements.size() > unbound::ui::k_announce_max_visible) {
+                announcements.resize(unbound::ui::k_announce_max_visible);
+            }
+
+            // PLAN-ctf-hud: one FlagStatusView per `flags`, same order, for the `score` element's
+            // side columns. carrier_team is the holder's own team_id among this frame's live
+            // agents (ego + bots); 0 when the holder is not currently in view.
+            for (unbound::FlagState const& flag : flags) {
+                unbound::FlagStatusView status;
+                status.team_id = flag.team_id;
+                status.phase = flag.phase;
+                if (flag.phase == unbound::FlagPhase::k_carried) {
+                    status.carrier_name = name_for(flag.holder);
+                    status.carrier_team = 0;
+                    if (local_view.has_body && snapshot.agent_id == flag.holder) {
+                        status.carrier_team = snapshot.team_id;
+                    } else {
+                        for (unbound::PlayerState const& b : bots) {
+                            if (b.agent_id == flag.holder) {
+                                status.carrier_team = b.team_id;
+                                break;
+                            }
+                        }
+                    }
+                } else if (flag.phase == unbound::FlagPhase::k_flying ||
+                           flag.phase == unbound::FlagPhase::k_dropped) {
+                    status.return_remaining_s =
+                        static_cast<double>(unbound::toNanos(flag.return_remaining_ns)) / 1e9;
+                }
+                view.flags.push_back(status);
+            }
+        }
+
         // --- HUD snapshot for the backend's overlays ---
         unbound::app::HudStateInput hud_input;
         hud_input.snapshot = snapshot;
@@ -2575,6 +2731,11 @@ int main(int argc, char** argv) {
         hud_input.overview = &overview_frame;
         hud_input.overview_terrain = &overview_terrain;
         hud_input.overview_structures = &overview_structures;
+        hud_input.match = &match_view;
+        hud_input.local_team = match_local_team;
+        hud_input.flags = &flags;
+        hud_input.fov_deg = static_cast<double>(config.fov_deg);
+        hud_input.announcements = announcements;
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
@@ -2718,28 +2879,16 @@ int main(int argc, char** argv) {
         scene.show_scoreboard = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB];
         if (scene.show_scoreboard) {
             auto const stats_shared = stats_buffer.readShared();
-            auto const name_for = [&](std::uint64_t id) -> std::string {
-                if (unbound::PlayerTag const* tag = findTag(roster, id); tag != nullptr)
-                    return tag->name;
-                for (unbound::PlayerState const& b : bots) {
-                    if (b.agent_id == id) return unbound::render::botName(b.suit_type);
-                }
-                // Not currently alive: a pruned dead bot has no row in `bots`
-                // this frame, so fall back to its remembered suit rather than
-                // the anonymous "agent <id>" -- see bot_suit_memory.
-                if (auto const it = bot_suit_memory.find(id); it != bot_suit_memory.end()) {
-                    return unbound::render::botName(it->second);
-                }
-                return "agent " + std::to_string(id);
-            };
+            // name_for is the one hoisted above (PLAN-ctf-hud), shared with the score element's
+            // flag carrier name and the flag announcement feed.
             scene.scoreboard.reserve(stats_shared->size());
             for (unbound::PlayerScore const& s : *stats_shared) {
                 // A spectator is not playing: no live row (its stats survive
                 // server-side and come back when it picks a team again).
                 if (s.team_id == unbound::k_spectator_team) continue;
-                scene.scoreboard.push_back(unbound::ScoreRow{name_for(s.agent_id), s.team_id,
-                                                             s.kills, s.deaths, s.damage_dealt,
-                                                             s.damage_taken, s.top_speed_mm_s});
+                scene.scoreboard.push_back(unbound::ScoreRow{
+                    name_for(s.agent_id), s.team_id, s.kills, s.deaths, s.damage_dealt,
+                    s.damage_taken, s.top_speed_mm_s, s.captures, s.returns});
             }
             // Team first (so the draw can group and total contiguously), then
             // the usual kills-then-damage order inside each team.
@@ -2751,78 +2900,10 @@ int main(int argc, char** argv) {
                       });
         }
 
-        // Always-on match HUD + this frame's round banner. Every number here
-        // is the server's own (session.cpp's MatchViewState); the shell only
-        // resolves team colours, roster names and the banner's fade.
-        {
-            auto const match_shared = match_buffer.readShared();
-            unbound::MatchViewState const& match = *match_shared;
-            unbound::MatchHudView& view = scene.match;
-            view.show = match.round_based || match.team_count > 0;
-            switch (match.phase) {
-                case unbound::MatchPhase::k_warmup:
-                    view.phase_name = "warmup";
-                    break;
-                case unbound::MatchPhase::k_live:
-                    view.phase_name = "live";
-                    break;
-                case unbound::MatchPhase::k_intermission:
-                    view.phase_name = "intermission";
-                    break;
-            }
-            view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
-            view.round_index = match.round_index;
-            view.round_based = match.round_based;
-            view.front_label.clear();
-            if (match.mode == unbound::ModeKind::k_slice_wars && !match.zone_owners.empty()) {
-                if (auto const front = unbound::sliceWarsFrontOf(match.zone_owners)) {
-                    view.front_label = "front: slice " + std::to_string(*front + 1) + "/" +
-                                       std::to_string(match.zone_owners.size());
-                }
-            }
-            for (std::uint8_t team = 1; team <= match.team_count; ++team) {
-                view.team_scores.push_back(match.team_scores[team]);
-                SDL_FColor const c =
-                    unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-                view.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
-            }
-            view.spectating = spectating;
-            for (std::size_t i = 0; i < match.queue.size(); ++i) {
-                if (match.queue[i] != match.local_agent_id) continue;
-                view.queue_position = static_cast<int>(i) + 1;
-                break;
-            }
-            if (match.queue.size() > match.team_count) {
-                std::uint64_t const up_next = match.queue[match.team_count];
-                unbound::PlayerTag const* tag = findTag(roster, up_next);
-                view.up_next_name =
-                    tag != nullptr ? tag->name : "player " + std::to_string(up_next);
-            }
-            // Banners age on the session's own steady_clock epoch (nowNs), the
-            // same convention the hit marker compares against.
-            std::int64_t const banner_now_ns =
-                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
-                    .count();
-            unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
-            for (unbound::MatchEventTag const& tag : match.events) {
-                unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);
-                if (banner.kind == unbound::MatchBannerKind::k_none) continue;
-                double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
-                double const fade = age_s <= unbound::k_match_banner_hold_s
-                                        ? 1.0
-                                        : 1.0 - (age_s - unbound::k_match_banner_hold_s) /
-                                                    unbound::k_match_banner_fade_s;
-                if (fade <= 0.0) continue;
-                // Newest wins: later entries simply overwrite earlier ones.
-                view.banner_text = banner.text;
-                if (banner.shows_round) {
-                    view.banner_text += " " + std::to_string(tag.event.round_index + 1);
-                }
-                view.banner_color =
-                    unbound::RenderColor{banner.color.r, banner.color.g, banner.color.b, 1.0f};
-                view.banner_alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
-            }
-        }
+        // Always-on match HUD + this frame's round banner: computed above (ahead of
+        // HudStateInput, PLAN-ctf-hud) so HudState::match can point at the very same value;
+        // FrameScene::match is simply that value copied through.
+        scene.match = match_view;
 
         renderer->drawFrame(scene, hud_state);
 

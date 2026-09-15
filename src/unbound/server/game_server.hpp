@@ -29,13 +29,17 @@ namespace unbound {
 ///   event stream plus top-speed sampling.
 /// \detail Keyed by the stable agent id, so they persist across death/respawn (resetAgent keeps
 ///   the id). NOT part of WorldState / snapshots -- broadcast separately for the client
-///   scoreboard.
+///   scoreboard. `captures`/`returns` come from the flag event stream: a `FlagEvent::k_captured`
+///   credits its `agent` with a capture; a `FlagEvent::k_returned` with `agent != 0` credits its
+///   `agent` with a return; a timed return (`agent == 0`) credits nobody.
 struct PlayerStats {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
     std::int64_t damage_dealt = 0;  // to OTHER agents (self-damage excluded)
     std::int64_t damage_taken = 0;
     std::int32_t top_speed_mm_s = 0;
+    std::int64_t captures = 0;
+    std::int64_t returns = 0;
 };
 
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
@@ -291,8 +295,12 @@ class GameServer {
     [[nodiscard]] bool isEliminated(std::uint64_t agent_id) const;
 
     /// The match announcements produced by the most recent tick(), for the reliable one-shot
-    ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing, and
-    ///   always empty in a mode without rounds.
+    ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing.
+    ///   Round-taxonomy kinds (k_round_start/k_round_end/k_match_end/k_up_next/k_elimination)
+    ///   appear only in a round-based mode; k_flag_taken/k_flag_returned/k_flag_captured appear
+    ///   in ANY mode whose map has a flag stand, independent of roundBased() or the scoring kind
+    ///   (PLAN-ctf-hud) -- a flag stand present in tdm still announces, even though it never
+    ///   scores there.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every

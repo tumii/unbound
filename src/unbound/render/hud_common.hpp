@@ -38,9 +38,9 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width,
                     int window_height);
 
-/// \brief Draws the always-on match HUD: team scores + the phase clock at the top centre (clear of
-///   the top-left fps/ping + chat stack and the bottom-left status bars), a spectator's queue
-///   strip under it, and the transient round banner lower on screen.
+/// \brief Draws the always-on match HUD: the slice-wars front label at the top centre (below the
+///   `score` HUD element, which now draws the team scores and phase clock -- PLAN-ctf-hud), a
+///   spectator's queue strip under it, and the transient round banner lower on screen.
 /// \detail A `match.show`-false view draws nothing.
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);
 

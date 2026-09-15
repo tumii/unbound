@@ -495,6 +495,13 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
         m_stats[e.victim].deaths += 1;
         if (e.killer != e.victim) m_stats[e.killer].kills += 1;
     }
+    for (FlagEvent const& e : events.flags) {
+        if (e.kind == FlagEventKind::k_captured) {
+            m_stats[e.agent].captures += 1;
+        } else if (e.kind == FlagEventKind::k_returned && e.agent != 0) {
+            m_stats[e.agent].returns += 1;
+        }
+    }
     for (PlayerState const& agent : m_world.agents) {
         std::int64_t const vx = agent.velocity.x.numerical_value_in(mm / s);
         std::int64_t const vy = agent.velocity.y.numerical_value_in(mm / s);
@@ -606,6 +613,27 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             if (e.kind != FlagEventKind::k_captured) continue;
             if (e.agent_team < m_team_scores.size()) m_team_scores[e.agent_team] += 1;
         }
+    }
+    // Flag announcements ride the match-event feed in EVERY mode (a flag stand
+    // present in tdm still announces), independent of whether this mode scores
+    // captures at all -- that gate stays on the team-score bump above.
+    for (FlagEvent const& e : events.flags) {
+        MatchEventKind kind;
+        switch (e.kind) {
+            case FlagEventKind::k_grabbed:
+                kind = MatchEventKind::k_flag_taken;
+                break;
+            case FlagEventKind::k_returned:
+                kind = MatchEventKind::k_flag_returned;
+                break;
+            case FlagEventKind::k_captured:
+                kind = MatchEventKind::k_flag_captured;
+                break;
+            default:
+                // k_dropped / k_thrown produce no announcement.
+                continue;
+        }
+        m_match_events.push_back(MatchEventData{kind, m_round_index, e.agent, 0, e.flag_team});
     }
     // Round-based elimination: an entrant that dies inside a live round is out
     // of it. Warmup is free play (a death there costs nothing), and only ladder

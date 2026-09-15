@@ -11,12 +11,15 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 
@@ -371,6 +374,80 @@ TEST(BuildHudStateTest, BarStatVisibleCopiesThroughFieldByField) {
     input.bar_stat_visible = {false, true, false, true, false};
 
     EXPECT_EQ(buildHudState(input).bar_stat_visible, input.bar_stat_visible);
+}
+
+// -- buildHudState: compass_yaw_rad (PLAN-ctf-hud) -----------------------------------------------
+
+TEST(BuildHudStateTest, CompassYawRadEqualsYawFromQuantumOfTheEgosOwnSnapshotWithABody) {
+    HudStateInput input;
+    input.snapshot = makeSnapshot(7, 1000);
+    input.snapshot.view_yaw = 16384;  // pi/2
+    input.spectating = false;
+    input.followed = nullptr;
+
+    HudState const state = buildHudState(input);
+
+    ASSERT_TRUE(state.compass_yaw_rad.has_value());
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(input.snapshot.view_yaw));
+}
+
+TEST(BuildHudStateTest, CompassYawRadUsesTheFollowedAgentsOwnYawWhileSpectating) {
+    PlayerState other = makeSnapshot(42, 2000);
+    other.view_yaw = 8192;  // pi/4
+    HudStateInput input;
+    input.snapshot = makeSnapshot(7, 1000);
+    input.snapshot.view_yaw = 16384;  // must NOT be read while a followed agent is present
+    input.spectating = true;
+    input.followed = &other;
+
+    HudState const state = buildHudState(input);
+
+    ASSERT_TRUE(state.compass_yaw_rad.has_value());
+    EXPECT_EQ(*state.compass_yaw_rad, yawFromQuantum(other.view_yaw));
+}
+
+TEST(BuildHudStateTest, CompassYawRadIsNulloptWhileFreeFlying) {
+    HudStateInput input;
+    input.spectating = true;
+    input.followed = nullptr;
+
+    EXPECT_EQ(buildHudState(input).compass_yaw_rad, std::nullopt);
+}
+
+// -- buildHudState: match/local_team/flags/fov_deg/announcements (PLAN-ctf-hud) ------------------
+
+TEST(BuildHudStateTest, MatchLocalTeamFlagsFovDegAndAnnouncementsCopyThrough) {
+    MatchHudView const match;
+    std::vector<FlagState> const flags(2);
+    std::vector<HudAnnouncement> const announcements = {
+        HudAnnouncement{"enemy flag was taken by guy", AnnouncementTone::k_good, 1.0f}};
+
+    HudStateInput input;
+    input.match = &match;
+    input.local_team = 2;
+    input.flags = &flags;
+    input.fov_deg = 110.0;
+    input.announcements = announcements;
+
+    HudState const state = buildHudState(input);
+
+    EXPECT_EQ(state.match, &match);
+    EXPECT_EQ(state.local_team, 2);
+    EXPECT_EQ(state.flags, &flags);
+    EXPECT_EQ(state.fov_deg, 110.0);
+    ASSERT_EQ(state.announcements.size(), 1u);
+    EXPECT_EQ(state.announcements[0].text, announcements[0].text);
+    EXPECT_EQ(state.announcements[0].tone, announcements[0].tone);
+    EXPECT_EQ(state.announcements[0].alpha, announcements[0].alpha);
+}
+
+TEST(BuildHudStateTest, MatchAndFlagsDefaultToNullFovDegDefaultsToNinetyAnnouncementsDefaultEmpty) {
+    HudState const state = buildHudState(HudStateInput{});
+
+    EXPECT_EQ(state.match, nullptr);
+    EXPECT_EQ(state.flags, nullptr);
+    EXPECT_EQ(state.fov_deg, 90.0);
+    EXPECT_TRUE(state.announcements.empty());
 }
 
 }  // namespace

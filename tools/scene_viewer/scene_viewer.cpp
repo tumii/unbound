@@ -41,6 +41,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_tuning.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -395,6 +396,9 @@ int main(int argc, char** argv) {
     world.tick = unbound::tickFromNanos(0);
     world.constraint = unbound::freeHeading();
     world.agents.push_back(initial_state);
+    // --ego-team (PLAN-ctf-hud fix round 2): unconditional (not gated on --flags), so a plain
+    // team-border shot needs no flags of its own.
+    world.agents[0].team_id = static_cast<std::uint8_t>(script.ego_team);
 
     // --deployables: a fixed protector + mine near the agent's own spawn point, purely for
     // visual reference (never stepped through stepWorld, since scene_viewer's own agent never
@@ -451,7 +455,6 @@ int main(int argc, char** argv) {
     std::vector<unbound::FlagState> scene_flags;
     std::vector<unbound::MapObjective> scene_flag_stands = flagStandObjectives(map);
     if (script.flags) {
-        world.agents[0].team_id = 1;
         world.agents[0].arm_item = unbound::ArmItem::k_flag;
         world.agents[0].stowed_arm_item = unbound::ArmItem::k_grenade;
         world.agents[0].grenades_ready = 1;
@@ -483,11 +486,72 @@ int main(int argc, char** argv) {
         // this at its default (world origin) would draw a spurious third stand there.
         carried_flag.stand = stand_point;
         scene_flags.push_back(carried_flag);
+
+        // --flag-dropped (PLAN-ctf-hud fix round 2): a third, team-1 flag, settled 6m ahead and
+        // 2.5m to the left of the spawn (mirroring the team-2 home flag's own ahead-right offset),
+        // still counting down its own timed return -- exercises the score element's "dropped" /
+        // "back in N s" side column and the 3D marker's RETURN word for a team-1 ego.
+        if (script.flag_dropped) {
+            unbound::Vec3Point<unbound::ExactLength> const dropped_point{
+                initial_state.position.x + unbound::exactLengthFromMm(6000),
+                initial_state.position.y + unbound::exactLengthFromMm(2500),
+                initial_state.position.z};
+            unbound::FlagState dropped_flag;
+            dropped_flag.team_id = 1;
+            dropped_flag.phase = unbound::FlagPhase::k_dropped;
+            dropped_flag.stand = dropped_point;
+            dropped_flag.position = dropped_point;
+            dropped_flag.return_remaining_ns = unbound::fromNanos(42LL * 1'000'000'000LL);
+            scene_flags.push_back(dropped_flag);
+        }
     }
     // buildOverviewFrame's WorldState overload (below, for the minimap/map-select overview) reads
     // WorldState::flags directly, so the scripted flags above must land there too, not just in
     // scene_input.flags (the 3D world's own flag pose renderer).
     world.flags = scene_flags;
+
+    // --match (PLAN-ctf-hud): a scripted MatchHudView for the `score` HUD element -- two team
+    // scores, phase "live" with 4:20 remaining, and (with --flags) the carried team-2 flag shown
+    // held by "guy". Built once, outside render_tick, since nothing about it changes per tick.
+    unbound::MatchHudView scripted_match;
+    if (script.match) {
+        scripted_match.show = true;
+        scripted_match.phase_name = "live";
+        scripted_match.phase_remaining_s = 4.0 * 60.0 + 20.0;
+        scripted_match.round_based = false;
+        scripted_match.team_scores = {1, 0};
+        for (std::uint8_t team = 1; team <= 2; ++team) {
+            SDL_FColor const c =
+                unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+            scripted_match.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
+        }
+        for (unbound::FlagState const& f : scene_flags) {
+            unbound::FlagStatusView status;
+            status.team_id = f.team_id;
+            status.phase = f.phase;
+            if (f.phase == unbound::FlagPhase::k_carried) {
+                status.carrier_name = "guy";
+                status.carrier_team = world.agents.empty() ? 0 : world.agents.front().team_id;
+            } else if (f.phase == unbound::FlagPhase::k_flying ||
+                       f.phase == unbound::FlagPhase::k_dropped) {
+                status.return_remaining_s =
+                    static_cast<double>(unbound::toNanos(f.return_remaining_ns)) / 1e9;
+            }
+            scripted_match.flags.push_back(status);
+        }
+    }
+
+    // --match's own scripted `announce` feed (PLAN-ctf-hud fix round 2): three lines at
+    // decreasing alpha, one per AnnouncementTone.
+    std::vector<unbound::HudAnnouncement> scripted_announcements;
+    if (script.match) {
+        scripted_announcements.push_back(unbound::HudAnnouncement{
+            "enemy flag was taken by guy", unbound::AnnouncementTone::k_good, 1.0f});
+        scripted_announcements.push_back(unbound::HudAnnouncement{
+            "your flag was returned", unbound::AnnouncementTone::k_good, 0.6f});
+        scripted_announcements.push_back(unbound::HudAnnouncement{
+            "your flag was captured by guy", unbound::AnnouncementTone::k_bad, 0.2f});
+    }
 
     // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn
     // (world +x from it -- the agent's own default view_yaw 0 facing, unless a scripted `look`
@@ -683,6 +747,11 @@ int main(int argc, char** argv) {
         }
         hud_input.overview_terrain = &overview_terrain;
         hud_input.overview_structures = &overview_structures;
+        hud_input.match = script.match ? &scripted_match : nullptr;
+        hud_input.local_team = world.agents.empty() ? 0 : world.agents.front().team_id;
+        hud_input.flags = &scene_flags;
+        hud_input.fov_deg = static_cast<double>(config.fov_deg);
+        hud_input.announcements = scripted_announcements;
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         if (want_screenshot) renderer->requestScreenshot();

@@ -141,6 +141,8 @@ render:common -> render:terrain_mesh
 render:common -> render:view_tuning
 render:common -> render:visuals
 
+render:compass_layout -> core
+
 render:disc_pose -> core
 render:disc_pose -> physics
 
@@ -167,6 +169,7 @@ render:heightfield_pick -> world
 render:hud -> overview
 render:hud -> physics
 render:hud -> render:api
+render:hud -> render:compass_layout
 render:hud -> render:hud_bar_values
 render:hud -> render:hud_layout
 render:hud -> render:hud_row_geometry

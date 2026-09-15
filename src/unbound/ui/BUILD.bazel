@@ -231,3 +231,56 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-ctf-hud: pure text for the `announce` HUD element's flag feed lines --
+# world/match_event.hpp's three flag kinds resolved into a per-viewer string
+# and tone (render/view_state.hpp's AnnouncementTone; render:hud may not
+# depend on ui, so the tone enum lives on the render side).
+# flag_announcement_test is added by the tester, per the plan's test contract.
+cc_library(
+    name = "flag_announcement",
+    hdrs = ["flag_announcement.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:api",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+    ],
+)
+
+cc_test(
+    name = "flag_announcement_test",
+    srcs = ["flag_announcement_test.cc"],
+    deps = [
+        ":flag_announcement",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-ctf-hud: which flags a viewer gets a world-anchored CAPTURE/RETURN
+# marker for (render/hud_overlays_3d.hpp's drawFlagMarker3d draws the result).
+# flag_highlight_test is added by the tester, per the plan's test contract.
+cc_library(
+    name = "flag_highlight",
+    hdrs = ["flag_highlight.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+cc_test(
+    name = "flag_highlight_test",
+    srcs = ["flag_highlight_test.cc"],
+    deps = [
+        ":flag_highlight",
+        "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
