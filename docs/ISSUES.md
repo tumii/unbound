@@ -1,7 +1,7 @@
 # Known issues & smaller TODOs
 
 Open, self-contained items — safe to hand to a cheap agent or pick off between
-larger work. Closed items are not kept here (see git history). "Next big thing"
+larger work. Closed items are not kept here (see git history; compacted 2026-09-15 — every fully closed entry removed, closed entries with open leftovers kept). "Next big thing"
 lives in [TARGET.md](TARGET.md)'s feature horizon, not here.
 
 Organized by theme and, within each theme, by priority (real defects first,
@@ -16,7 +16,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
 - **Spawn still comes up with melee on current main** — CLOSED 2026-09-07 (findings merge): root cause was the tutorial director's own `resetAgent` spawns bypassing the `RespawnRequest` guard; `TutorialDirectorInterface::takeFreshEgoSlot()` now arms `ego_slot_override` after every director spawn. Every other `resetAgent` site was audited and already guarded. PLAYTEST 276 re-test.
 - **Investigate shotgun tracer visibility in the 2D view** (developer 2026-09-09, moved out of PLAN-tutorial-key-setup): "boss still does not shoot his shotgun. The behavior changes (he throws the grenades), even takes out the shotgun, but never fires?" Facts: `k_boss_volley_slots = {4, 3, 2, 1}` fires the shotgun as the **last** of four shots, ≈ 4 s after the boss lands and after a 3 s jet climb each cycle; the shotgun row is 6 `k_chaingun_round` pellets at 833 m/s with a 900 ms cooldown — in the slice view a handful of near-invisible dots. The entry below proves the branch fires; suspect presentation (tracer draw in the 2D backend, `render`), not the boss script.
 - **Tutorial boss never fires the shotgun at a player behind it** (developer 2026-09-07): NO CODE DEFECT FOUND — `bossLoadout()` carries the shotgun in the sidearm slot and a real-`stepWorld` test now proves the behind-target branch fires a six-pellet volley. Next suspects if it persists in play: arena line of sight / the boss's aim target vs. the player's actual position under the roof, or the sidearm's slot switch (15 ticks) never completing because the alternation flips back too early. PLAYTEST 281 re-test with the player clearly behind and level.
-- **3D side view: the ego model does not follow the aim** — CLOSED 2026-09-07 (findings merge): the ego's parts/arm aimed from `look_heading_yaw`/`look_view_pitch`, which main.cpp freezes at the slice direction in the side view; now aimed from `PlayerState::view_yaw/view_pitch` like remotes. No viewer seam (the viewer has no `ViewMode::k_side`); PLAYTEST 294.
 
 - **Agent-clock slaving is pinned** (closed 2026-09-03): `physics_world_test.cc`
   has `AgentTimestampIsSlavedToTheWorldTick` (stale past, from `addf492`) and
@@ -134,11 +133,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Weapons / gunplay
 
-- **Melee throws a grenade — CLOSED**: code half 2026-09-03 (`2f36e21`),
-  visualization half 2026-09-04 (`d5ae478`: blade + fading trail). `stepArm`
-  takes `release_locked` and never launches during a swing with `throw_held`
-  false (pinned in `physics_world_test`). The "no visualization of the swing"
-  half is the developer's weapon-models backlog (swing animation with trail).
 - **Melee and grenade as equip *or* direct-use** (user 2026-09-03, design).
   "Both melee and grenade slots shall be usable as equipment slots (press that
   slot button, weapon is on hand, fire triggers attack) or direct-use (press
@@ -150,9 +144,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
 - **Weapon HUD: melee and grenade look different from the guns** (user
   2026-09-03). Ask the developer for specifics once PLAN-hud-layout has
   landed; until then the arm row is a plain extra row.
-- **Blast radii +50% — CLOSED 2026-09-03 (`2f36e21`)**: every explosion radius in
-  `physics/projectile.hpp`'s entity classes and `projectile_properties.hpp`
-  ×1.5 (disc ~4.5 m, mortar ~9 m). PLAYTEST §AB 148.
 - **Damage balance pass — first cut CLOSED 2026-09-03 (`2f36e21`)**: bullets got
   `WeaponSpec::flat_hit_damage` (pistol ~16, chaingun S ~35 per hit), the
   thumper row landed, radii ×1.5. **Follow-up**: recompute the TTK table that
@@ -251,7 +242,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
   spectator strip shows queue place + who is up next only; the spectating
   CSV's "hotkeys for players/places/flags + mini stats" bar is still unbuilt
   (see the spectator-camera item above).
-- **The chat overlay's fade compares two different clocks.** — CLOSED 2026-09-04 (`091e211`): chat lines age against `frame_start`'s epoch like the hit marker; 12 s hold + 3 s fade unchanged. PLAYTEST §AF 176.
 - **Chat has no mute**, and a joiner that Hellos before it has an id receives
   the all-scope backlog only (its team is unknown at that moment). (The old
   "host-ego + one joiner only" caveat here is **stale**: `GameHost` keeps a
@@ -302,7 +292,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Stats / scoreboard (mostly done)
 
-- **Team top speed must aggregate as MAX, not sum** — CLOSED 2026-09-04 (`091e211`): `ui/scoreboard_layout.hpp` `ScoreboardAggregate`/`ScoreboardColumn`/`k_scoreboard_columns` drive the totals pass; `top_speed_mm_s` is the block's max, pinned in `scoreboard_layout_test`. PLAYTEST §AF 177.
 - **Per-mode scoreboard columns and total score** (user, playtest 2026-08-09; PARTLY CLOSED `77cd644` PLAN-ctf-hud: `captures`/`returns` columns exist unconditionally with sums; the mode-dependent column *set* and the weighted total stay open;
   backlog, post-v0). The column set and the total are mode-dependent (`ctf`:
   flags grabbed / returned / captured; each mode weights its counters
@@ -375,8 +364,6 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 - **Config/front-end mini findings** (developer 2026-09-07): (a) `fov_min_deg`/`fov_deg`/`fov_max_deg` hard limits are 20..120 (`config/game_config_fields.cpp` L184–186) — widen to 10..180, and the out-of-range report must name the hard limits, not only say the value was wrong (applies to every `IntField`/`FloatField` range message). (b) Input web editor: some true/false flags render as free text — they are booleans and belong in a dropdown (`serve/config_server.cpp` field kinds). (c) Loadout web editor: hide the weapon slots the selected armour does not have (light: no medium/large). (d) Rename the slots from s/m/l to slot 1/2/3 and make placement a free choice under the capacity rule (at most one medium on a medium suit, wherever it sits); the weapon dropdowns should enforce it live — a medium in slot 1 leaves slots 2/3 offering only small; likewise the arm item: chassis/payload dropdowns only when it is a grenade. Note: (d) touches `physics/loadout.hpp`'s slot model (`InventorySlot` category per slot) and waits until PLAN-arm-alternatives (which adds the arm as a sixth slot) has merged; (a)–(c) are independent and can go now. Backlog candidate for a plan of its own once (d) is in scope.
 
-- **K on the map screen does not respawn at the last selected spawn** — CLOSED 2026-09-04 (`091e211`): K while dead at the spawn-pick stage with a remembered spawn and no countdown re-issues the spawn request (`app/main.cpp` `bind_respawn`); alive or mid-countdown unchanged. PLAYTEST §AF 175.
-- **Simplify spawn selection** — CLOSED 2026-09-05 (`2fb12bc`): click places, drag sets the heading, release confirms; free look inside the shell. PLAYTEST §AT.
 - **Key mapper leftovers** (PLAN-keymapping, merged 2026-09-02). (a) The
   mapper sets `thrust_z` from up/down alone; the plan's test contract had
   said "only with jet held". Harmless — `step()` reads `thrust_z` only while
@@ -445,19 +432,7 @@ follow-ups below remain.
 - **Loadouts tab** in the browser panel is still a placeholder (documented in
   the page); the HUD tab landed 2026-09-03 (PLAN-hud-layout).
 - **Crosshair legibility** (art critic 2026-09-12 on `/tmp/unbound_sv/crosshair/`, pre-existing in `drawLineElement`, now player-facing because crosshairs are authored by eye): (a) white at alpha 220 with no dark outline vanishes into the yellow out-of-bounds grid (`default_hud_railgun/300.png`: the vertical arms are only findable numerically) — a 1 px dark halo or an `outline=` token; (b) no thickness rasterises crisply: 1.5 px is one solid row plus a 25 % fringe on one side (centre of mass ¼ px down-right of the aim point), 2 px is 0.5/1.0/0.5 over three rows — snap line ends to pixel centres for integer thickness; (c) in third person the centred crosshair lands on the own suit's visor and reads as eyes (`critic_third_disc/300.png`); (d) the `fps` counter over a grid line is barely readable (same cause as (a)); (e) the weapon model runs under the keymap widget in first person (`critic_chaingun/300.png`). Browser panel follow-ups from the plan's Out list: in-game ImGui crosshair editing, an in-game error line for crosshair parse errors.
-- **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03; weapons backdrop and corner re-lay done by PLAN-hud-polish `00aca87`, whose remaining nit is: no `m/s`/`mph` shot evidenced (pixel pins relational since `aae157f`) — `speedInUnit` and the speed captions fixed `a2260f6`): font
-  type per element; minimap (landed `5ff0f5b`); artificial horizon; inheritance indicator;
-  curved bars; per-weapon crosshairs (CLOSED 2026-09-12 `a527e72`, PLAN-hud-crosshair-file); crosshair import from file; in-game
-  drag (today only the browser preview drags); preview resize handles
-  rewriting `size=` (PLAN-hud-editor follow-up, `1bf5071`); unique-name
-  validation across lines (names are labels today); the preview strokes a
-  `circle` even at `border=0` (1 px, cosmetic); scaling an element's contents
-  beyond font size; nameplates / spawn markers / attach indicator / hit
-  marker / scoreboard / match banner / join prompt / spawn dialogs are not
-  layout elements (world-anchored or modal) and keep their old code paths.
-  Small: `HudColor`'s defaulted `operator==` (render/hud_layout.hpp) lost the
-  `[[nodiscard]]` the old free operators had (reviewer nit).
-- **Shield-regen gate logic lives in three render files** — CLOSED 2026-09-04 (`273831a`): one `render:shield_regen` leaf, `shieldRegenerating(PlayerState const&)`, used by `hud.cpp`, `renderer.cpp`, `suit_render.cpp`; pinned in `shield_regen_test` (inclusive delay boundary). Placed as its own leaf on `physics:types` rather than in `suit_render` to avoid a new `hud`/`backend_2d` → `suit_render` edge; the reviewer notes it does mp-units arithmetic inside `render/` — a pre-existing pattern the leaf now contains.
+- **HUD layout follow-ups** (postponed by PLAN-hud-layout, 2026-09-03; minimap and per-weapon crosshairs since landed): font type per element; artificial horizon; inheritance indicator; curved bars; crosshair import from file; in-game drag (today only the browser preview drags); preview resize handles rewriting `size=` (`1bf5071`); unique-name validation across lines (names are labels today); the preview strokes a `circle` even at `border=0` (1 px, cosmetic); scaling an element's contents beyond font size; nameplates / spawn markers / attach indicator / hit marker / scoreboard / match banner / join prompt / spawn dialogs are not layout elements (world-anchored or modal) and keep their old code paths. Small: `HudColor`'s defaulted `operator==` (render/hud_layout.hpp) lost the `[[nodiscard]]` the old free operators had.
 - **No first-launch setup flow — planned pre-ship work.** Today a fresh
   checkout just seeds `default.*.cfg` from schema defaults and plays with
   whatever's there (see `ensureConfigDir`). Before shipping, a first run with
@@ -487,7 +462,6 @@ follow-ups below remain.
   `makeSpawnState`). Accepted with its documented justification; the
   non-virtual alternative is extracting `makeSpawnState` into its own
   target — do that if a third exception ever appears.
-- **The overview (minimap) model should be its own package** — CLOSED 2026-09-05 (`52110bf`): `src/unbound/overview/` (`//src/unbound/overview`), consumers repointed, rules updated; behaviour byte-identical.
 - **Housekeep re-cut leftovers** (PLAN-housekeep-architecture, 2026-09-03):
   (a) `render/camera3d.hpp` bundles the untyped `Vec3`/`Vec4` math types with
   the camera code, so `ui:projectile_tracer` (and hence `ui`) depends on
@@ -502,20 +476,7 @@ follow-ups below remain.
   graphviz and rerun `scripts/dependency-graph.sh --out docs/graphs` for
   legible graphs.
 
-- **Tuning-constant rebuild fanout — FIXED at the header level.** The feel knobs
-  in `physics/constants.hpp` were pulled by `state.hpp` (the most-included
-  header), so retuning rebuilt nearly the whole tree. Split: the fundamental,
-  interface-facing quantities (tick, gravity, shield pool) now live in
-  `physics/sim_constants.hpp`, which the DATA/interface headers (`state.hpp`,
-  render/net/sync/app) include; `constants.hpp` re-exports it and holds only the
-  tuning knobs, included from `.cpp` (and `physics_world.hpp`'s two
-  `resolveImpact*` default args) alone. Measured: a `constants.hpp` edit rebuilds
-  ~16 actions vs ~46 for a `sim_constants.hpp` edit. GUI affordance thresholds
-  are no longer read as raw constants either — `isWalkableFace` /
-  `isFreshGrabbableFace` (`surface_contact.hpp`) are the public API the HUD calls.
-- **`//src/unbound/physics` back-compat alias** — CLOSED 2026-09-04: the alias no longer exists and nothing names the bare target (checked by a coder 2026-09-04).
 - **`physics_world.hpp` still includes `constants.hpp`** — CLOSED 2026-09-04: already split into 2-/3-arg overloads with the default sourced in `physics_world.cpp`; the header excludes `constants.hpp` and says so (checked 2026-09-04).
-- **`spawn_select`'s ring search banks distance off the slice a CLAMPED session throws away** — CLOSED 2026-09-06 (`2bc2de1`): `selectSpawn` takes the session's clamp plane (`std::optional<Slice>`) and, when clamped, relocates only along the slice; `GameHost` passes its constraint and `spawnBots`/`makeWorld` take a `MovementConstraint`. The test the entry named had already gone with PLAN-spawn-funnel; new pins in spawn_select_test and session_test.
 ## 3D render path (deferred, non-blocking)
 
 - **Runtime `2d ↔ 3d` backend switching — implemented, then PARKED with a
@@ -557,9 +518,6 @@ follow-ups below remain.
 - **Backfire sphere swallows the suit** (`k_thruster_backfire_max_radius_mm` 3000, alpha 0.18): faceted rim, washes out the faction colour.
 - **No contact shadow under the suit**; no anti-aliasing; lateral map edges show void under structures ending at y = ±40 m (all pre-existing).
 
-- **Scene viewer: jet input never moves the agent** — CLOSED 2026-09-06 (`7126c1c`): it was the sim's hover dispatch (previous entry), not the viewer.
-- **Scene viewer draws the debug overlay the game hides** — CLOSED 2026-09-06 (`7126c1c`): `--debug-overlay` (default off) sets `FrameScene::debug_overlay`. Default fixed `aae157f`.
-- **Force widget: labels pile up with no arrows** — CLOSED 2026-09-06 (`f99dfd9`): labels only for arrows ≥ `k_force_arrow_min_length_px`, coinciding tips nudged sideways (`hud_overlay_tuning.hpp`); untestable ImGui path, viewer-check with `--debug-overlay`.
 - **Art-critic one-liners (2026-09-05, pre-existing, out of hud-polish scope)**: thruster hemispheres/columns when jetting in third person are near-white, tens of metres, off-palette (blocker when judged on its own); terrain far edge is a hard notched sawtooth against sky, no haze; minimap terrain is a blurred checkerboard and the white ego marker vanishes on bright patches; audit items 7, 8, 9, 19, 21 unchanged.
 - **Weapon-models-2 leftovers** (reviewer, 2026-09-04, `d5ae478`): (a) double
   blade draw, (b) unused `k_projectile_spawn_clearance_mm`, (c) `serve` arm
@@ -575,89 +533,14 @@ follow-ups below remain.
   term less than the lateral ones or use a separate third-person pose.
 - **Weapon-box follow-ups** (PLAN-weapon-models Phase B, 2026-09-03): (a) CLOSED 2026-09-07 `7b956e5` (view angles on the wire); (b) `WeaponBoxPose::center` is `Vec3<Length>` for a world position — `Vec3Point<ExactLength>` would keep the affine discipline; (c) `EntityRenderer` has no unit-testable seam — `addOrientedBox`/`addOrientedCylinder` are checked by the checked-in scenes `tools/scene_viewer/scenes/weapons_*.sh`, `arm_a_throw.sh`, `stack_a_back_clearance_jet.sh`. (d) closed 2026-09-03.
 - **Models v3 leftovers** (art critic 2026-09-07, `/tmp/unbound_sv/visual-fidelity3/`): (a) redone again 2026-09-08 per the developer's third decision (400 mm segments, exact keyframes, elbow sphere, no capsule clipping pinned); new: the Heavy's joint spheres still scale with the suit while the segments do not, so its arm reads as a bead chain — slim the joints on the Heavy (`k_arm_root_joint_radius_scale`/`k_arm_elbow_joint_radius_scale` × `suitOffsetScale`). Earlier: (a) DONE 2026-09-07 per developer decision (findings merge): idle is a near-vertical zigzag beside the body (elbow below root, hand above elbow, lateral ≤ suit radius + 50 mm in every phase, pinned), throw over the shoulder; re-shot `/tmp/unbound_sv/arm-fold/`. Was: the idle arm folds up-and-out over the right shoulder — 1.1 m past the suit's width, ~0.3 m above the head — a raised tail rather than "folded along the pack"; the fixed 1400 mm segment length forces a near-full elbow bend whenever the hand is near the root (`physics/arm_pose.hpp` `k_arm_elbow_hint_idle`, `k_arm_hand_idle_fraction`; a shorter idle segment or a third joint would fix it). (b) The disc's translucent bead streak outsizes the disc head so a disc in flight still reads as a comet (`drawProjectiles`). (c) The cyan hand sphere renders as a crescent where the forearm cylinder passes through it. (d) chaingun_l was never shown with both 4-barrel clusters visible in any scene (first person puts large weapons in the top-left corner, third person hides the held box behind the body); pinned by `weapon_shape_test` only — PLAYTEST §AY 3. (e) barrels resized 2026-09-08 to fit their rounds (M reads as barrels in a side view); still one flat colour with rounded caps — a darker muzzle face or ring and a value break from the body would make them read on lit terrain; the L's two 4-barrel clusters still read as one blob; `weapons_c_chaingun_l.sh` samples the 4-barrel ring 90° apart, which is its own image — the spin check there is unfalsifiable. (f) The minimap's remote heading still uses the velocity proxy (`overview/overview.hpp`) — one-line switch to `view_yaw`. (g) Bots send `view_yaw = 0` and face +x when idle.
-- **scene_viewer hang in `SDL_CreateWindow` — CLOSED 2026-09-03 (`0736d71`,
-  hidden window + offscreen `renderFrame`; see STATUS "Scene viewer").**
-  Kept for the diagnosis. Nit left open: `GpuContext::renderFrame`'s `\brief`
-  still says "swapchain texture"; the `\detail` carries the hidden-window
-  exception. Original entry: `bazel run //tools/scene_viewer -- --out D --suit light
-  --camera front --at 0,500 --do fire@100` prints nothing, writes nothing and
-  never exits. gdb: main thread in `SDL_CreateWindow` → `SDL_FinishWindowCreation`
-  → `SDL_ShowWindow` → `X11_ShowWindow` → `XIfEvent` → `xcb_wait_for_event`,
-  i.e. waiting for a MapNotify that never comes. `SDL_LOGGING=*=verbose`:
-  "Detected XWayland", "SDL chose video backend 'x11'"; the hermetic SDL has no
-  Wayland backend (`SDL_VIDEO_DRIVER=wayland` → "wayland not available"). The
-  viewer needs no visible window (it renders to `.bmp` via the GPU swapchain
-  path); the fix is in `tools/scene_viewer/scene_viewer.cpp`'s window creation,
-  not in the game. In the sandbox the viewer cannot run at all (no display
-  socket, no `/dev/dri`, no software Vulkan ICD — `vulkan-swrast`/lavapipe is
-  not installed); the orchestrator runs it outside the sandbox.
-- **Weapon model does not track the aim / view direction** — CLOSED 2026-09-04 (`2fd4882`): 3D via `aimDirFromLook` (models v2), 2D via `render/renderer.hpp` `weaponAimDirFromWorldPoint` (ego, mouse-derived world point, same capsule-centre rule as the fire direction) and `weaponAimDirFromVelocity` (remotes). PLAYTEST §AG 180.
-- **Bots spawn outside spawn zones** — CLOSED 2026-09-04 (`cfd4908`): `spawnBots` (app/session) used a raw ±40 m random offset and never called `selectSpawn`; it now feeds that offset as the request to `selectSpawn` — team zone, map extent clamp, clearance against earlier bots and the ego's body (seeded from `makeWorld`). Teamless bots (`team_id == 0`) get `minEnemyClearanceMm()`. PLAYTEST §AN 211.
+- **scene_viewer hidden-window nit** (hang CLOSED 2026-09-03 `0736d71`; diagnosis in git history): `GpuContext::renderFrame`'s `\brief` still says "swapchain texture"; the `\detail` carries the hidden-window exception. The sandbox cannot run the viewer (no display socket, no `/dev/dri`, no software Vulkan ICD); the orchestrator runs it outside.
 - **Weapons HUD prints inventory numbers that are not the keys** — CLOSED 2026-09-04 (`cfd4908`): `app/hud_weapon_keys.hpp` builds `render::HudWeaponKeyLabels` from the bindings (recomputed on rebind) into `HudState::weapon_keys`; `drawWeaponsElement` prints the bound key for the n-th occupied non-melee slot (`nthWeaponSlot` ranking), melee/arm their own binding, nothing when unbound or `keys=0`. Leftover: the ranking is re-walked in hud.cpp rather than shared with `nthWeaponSlot`. PLAYTEST §AN 212.
-- **Spawn should equip the largest weapon** — CLOSED 2026-09-04 (`cfd4908`): `physics/loadout.hpp` `defaultSpawnSlot(weapons)`: highest category on the sidearm<small<medium<large ladder, ties → highest slot index, never melee/arm; `makeSpawnState` uses it — a Heavy now spawns holding the mortar. PLAYTEST §AN 213.
 - **Explosion drawn off-centre from where the disc was heading** — CLOSED 2026-09-04 (`bb994a9`): `stepProjectile` bisects an airborne projectile's tick segment to the true ground/ceiling crossing (20 iterations, sub-mm, deterministic); a body already within `k_ground_epsilon_mm` keeps the old clamp so it still slides. `stepProjectile`'s omitted constraint now defaults to `freeHeading()` (production always passes the session's). PLAYTEST §AM 210.
-- **Heightmap pack decode was wrong — the T2 maps are terraced** — CLOSED 2026-09-04 (`bf3385e`): `read_heightmap_png` decodes `height = G ·
-  HEIGHTMAP_PNG_METRES_PER_UNIT` (≈ 0.6587 m/unit, a seed that keeps the old
-  range: 0–168 m; the pack's true scale would need the `.ter`), B == R kept
-  as a format check; `stub_mission_from_heightmap` sizes the area
-  `(size−1)·CELL_M` (the 4 m off-centre leftover), so the crop reads 255
-  samples and the flags sit at cross-axis 4000 mm in manifest space (4 m off
-  the manifest origin, symmetric in the world). The three maps are
-  regenerated at ×2 (509², 4 m). Viewer-compared: rolling hills, no risers.
+
 - **Fast projectiles can tunnel past an agent above a ground hit** — CLOSED 2026-09-04 (`bb994a9`): `resolveProjectileCollisions` runs the direct-hit sweep over the corrected segment even on a despawn tick (only the proximity check is skipped); pinned by a chaingun-through-a-capsule test. Leftover: the two duel fixtures retargeted to z = 1500 mm were not moved back — try z = 1000 when next touched.
-- **Fired projectiles no longer hit the crosshair — CLOSED 2026-09-04
-  (`031ab81`, HIGH)**: `spawnFiredProjectile`/`spawnThrownProjectile` launch
-  along `normalize(aim_target − spawn_position)` (muzzle/throw origin) with a
-  documented fallback to the capsule-centre `aim_direction` when the aim
-  point is behind the spawn or within `k_degenerate_aim_from_spawn_mm`
-  (5 mm, public in `projectile.hpp`); pellet spread rotates about the
-  corrected direction; pinned for every suit, hand/shoulder/throw, level and
-  downward aims. Leftover: the 5 mm "too close" sub-condition is unreachable
-  with today's mount offsets (the "behind" clause always fires first; tester
-  proved it by grid search) — a defensive backstop, note it in the constant's
-  Doxygen when next touched. PLAYTEST §AM 209.
-- **Tribes 2 terrain is faceted — flat surfaces and sheer straight corners** — first half CLOSED 2026-09-04 (`2fc561f`): the sim (`sampleGround`/`layerSurfaceAt`)
-  and the render mesh now share `world/terrain_square.hpp` — Torque's exact
-  two-triangle rule with the per-square diagonal (`|h_bl−h_tr| < |h_br−h_tl|`
-  → 45°), replacing the sim's bilinear and the mesh's fixed diagonal; the NaN
-  hole case is narrower (a query in the triangle away from a hole corner is
-  finite). What the developer saw is mostly the 8 m sample spacing plus flat
-  shading with hard creases, which this does not change (viewer-compared).
-  **Second half CLOSED 2026-09-04 (`af5cfd0`)**: `ter_to_source.py --upsample <f>`
-  (separable Catmull-Rom, clamped edges, exact at the originals, C¹) and the
-  three T2 sources regenerated at factor 2 (511², 4 m cells; `.fpsmap` ~11.8 MB
-  each, mostly the sky faces). Viewer-compared: ridges rounder, no 8 m
-  creases. Leftovers: (a) `stub_mission_from_heightmap` sizes the mission
-  area as `size·CELL_M` instead of `(size−1)·CELL_M`, a 4 m off-centre of the
-  crop on the heightmap-pack route — the three T2 maps carry it; fix with the
-  next regeneration (spawn strips/flags move 4 m). (b) No tool reads a PNG16
-  source back into the converter (the coder reconstructed the 256² input by
-  hand); a `--from-png16` route would make regeneration reproducible.
-  (c) No CLI-level test for `--upsample`.
-  Leftovers closed `cc7d326` (fixture via `terrainSquareSplit45`; test comment reworded).
-  **Research (orchestrator, 2026-09-04, Torque3D source — the same terrain
-  code lineage as T2's TGE):** `TerrainBlock::getHeight(pos)` finds the
-  square, takes the fractional `(xp, yp)` inside it and interpolates on one
-  of two triangles: with `Split45` (diagonal bottom-left→top-right)
-  `xp > yp` → `zBL + xp·(zBR−zBL) + yp·(zTR−zBR)` else
-  `zBL + xp·(zTR−zTL) + yp·(zTL−zBL)`; without it (diagonal
-  bottom-right→top-left) `1−xp > yp` → `zBR + (1−xp)·(zBL−zBR) + yp·(zTL−zBL)`
-  else `zBR + (1−xp)·(zTL−zTR) + yp·(zTR−zBR)`. The per-square flag is chosen
-  in `TerrainFile::_buildGridMap` as `split45 = mindev45 < mindev135`; at the
-  leaf level that reduces to comparing the two diagonals' endpoint height
-  gaps, `|h_bl − h_tr| < |h_br − h_tl|` → Split45 (reviewer-verified against
-  the source; ties → the 135° diagonal). Height
-  unit 1/32 m, 8 m squares, 256² samples, edges wrap. Recommendation: bake
-  the same rule (two triangles per square, least-deviation diagonal) into
-  our heightfield mesh and collision so terrain matches the original; plain
-  bilinear is an acceptable first cut if the pipeline only has one
-  interpolation hook. Sources: `Engine/source/terrain/terrData.cpp`,
-  `terrFile.cpp`, `terrCollision.cpp` (TorqueGameEngines/Torque3D).- **Debug view renders over the minimap** — CLOSED 2026-09-04 (`7a7d950`): it was the F3 force widget in `render/hud_overlays_3d.cpp`, hardcoded to the old top-right spot; it now draws at the `debug_vectors` HUD element's rect (default below the minimap) whenever F3 is on, regardless of the element's `enabled` (which gates only the passive layout copy), falling back to the default line's rect when a personal 14-line `.hud.cfg` lacks it; the in-game HUD tab shows a hint when the personal file predates line 15. PLAYTEST §AL 204.
-- **Spawn-screen map shows no overview symbols** — CLOSED 2026-09-04 (`7a7d950`): both map screens draw the overview symbols — the 3D map-select through the map camera (`drawOverviewSymbols3d`), the 2D bird's-eye in screen space — via three shared drawers in `render/hud.hpp` (`drawOverviewAgentSymbol/ShotSymbol/BlastSymbol`); 2D rings are 1 px (SDL lines). PLAYTEST §AL 205.
-- **M while spectating cannot return to spectating** — CLOSED 2026-09-04 (`7a7d950`): a third arm in `app/main.cpp`'s M handler returns a `JoinFunnel::watching` viewer from the map screen to free-fly. PLAYTEST §AL 206.
-- **Shot origin is not viewport-relative across armours — CLOSED 2026-09-04
-  (`d5ae478`)**: every eye-frame offset scales by `suitOffsetScale(suit)`, pinned
-  by `MuzzleDirectionFromEyeIsSuitInvariantForTheSameWeaponAndAim`.
+- **`k_degenerate_aim_from_spawn_mm` is unreachable** (leftover of the crosshair fix `031ab81`): the 5 mm "too close" sub-condition in `spawnFiredProjectile` never fires with today's mount offsets (the "behind" clause always wins; tester proved it by grid search) — a defensive backstop; say so in the constant's Doxygen when next touched.
+- **T2 terrain leftovers** (faceting and upsampling CLOSED 2026-09-04 `2fc561f`/`af5cfd0`; the Torque split-45 research is in git history of this entry): (b) no tool reads a PNG16 source back into the converter (the coder reconstructed the 256² input by hand); a `--from-png16` route would make regeneration reproducible; (c) no CLI-level test for `ter_to_source.py --upsample`.
+- **Debug view renders over the minimap** — CLOSED 2026-09-04 (`7a7d950`): it was the F3 force widget in `render/hud_overlays_3d.cpp`, hardcoded to the old top-right spot; it now draws at the `debug_vectors` HUD element's rect (default below the minimap) whenever F3 is on, regardless of the element's `enabled` (which gates only the passive layout copy), falling back to the default line's rect when a personal 14-line `.hud.cfg` lacks it; the in-game HUD tab shows a hint when the personal file predates line 15. PLAYTEST §AL 204.
 - **Fired projectile does not start at the muzzle while moving; own fire
   origin must be authoritative** (developer playtest 2026-09-03, verbatim:
   "when moving, you can see even as host that the spawning position is not
@@ -677,24 +560,7 @@ follow-ups below remain.
   are predicted; the server's confirmed origin must not replace the predicted
   one). Design intent, developer's words: shooter's advantage, as in hitscan
   games.
-- **scene_viewer usability batch — (g), (h), (i), (l) CLOSED 2026-09-04
-  (`e6bb0a0`)**: cameras orbit independently of the aim
-  (`FrameScene::third_person_camera_yaw/pitch`, `updateThirdPersonCamera`
-  `position_pitch_rad`), `--spawn ground|air` (default ground, resting height
-  via `classifyVolumeContact`), `--camera top` really overhead, debug panel
-  off unless `--debug-panel`. Verified on the developer's display.
-  **Leftovers**: (m) `--debug-panel` — CLOSED `cc7d326`: ImGui hides a just-created window for its first frame; the viewer spends one throwaway frame when the flag is set (confirmed on the display); (n) the
-  default map is `flatSlabWithShaft` — a 3 m shaft at the origin, so the
-  agent stands on the shaft floor and the slab reads as a ceiling in every
-  ground shot; give the viewer a plain-slab default or spawn beside the
-  shaft; (o) `SceneSpawn::k_ground`'s Doxygen names `spawnSurfaceHeight`
-  where the code uses `classifyVolumeContact`; (p) seen from the side/back,
-  a Heavy's idle sidearm box floats ~1 m in front of the body — check the
-  right-arm idle mount offset in `physics/weapon_shape.hpp` — resolved
-  2026-09-04: it was the *held* sidearm at the hand mount, see "A Heavy's held
-  weapon floats" under Weapons / gunplay. (n), (o) CLOSED `d5d9907`: the
-  viewer's default map is `testing::flatFloor()` (no shaft), the `k_ground`
-  Doxygen names `classifyVolumeContact`.
+
 - **scene_viewer: what the first pictures showed** (orchestrator, 2026-09-03,
   contact sheet sent to the developer; every frame is `light`/`heavy` on
   `flat`, 1280×720): (g) an ImGui "Player Debug / spectating: free fly" panel
@@ -722,17 +588,10 @@ follow-ups below remain.
   ground clearance (backfire sphere, ground-effect gain) needs the agent to
   fall ~1.4 s first. Fix: a `--spawn ground` (or `--start-z`) viewer option
   that places the agent on the surface.
-- **Katabatic and Raindance skies replaced by flat/gradient generated skies** — CLOSED 2026-09-04 (`7a7d950`): `maps/tools/gen_sky.py` (stdlib, deterministic) writes 256×128 gradient equirects — Raindance rainy grey, Katabatic blue-black night (no sprinkle; the engine's stars draw over it); viewer-checked. PLAYTEST §AL 207.
-- **T:A maps are not smooth** — CLOSED 2026-09-04 (`aefdef9`): the `.r16` route had no `--upsample`; the five `_ta` sources are regenerated at ×2 (2 m cells). The raw data is smooth (run lengths 10–18 samples), so no extra smoothing; the giant flat facet is real source data — Katabatic's north edge is 82 % one value (a plateau/skirt inside the spawn strips), Drydock has flat edge bands. Merged on the coder's viewer-checked regeneration without a separate review (data + one test expectation). PLAYTEST §AO 217 note.
-- **Status bars: labels invisible, drawn behind the fill** — CLOSED 2026-09-04 (`fbb4422`): `drawBarElement` draws the label after the fill, above the bar; default shield/health/energy bars are 200×12 at a 40 px pitch (offsets −104/−64/−24), defaults regenerated. PLAYTEST §AP 221.
-- **Weapon keys must sit left of the bar and include melee/grenade** — CLOSED 2026-09-04 (`fbb4422`): a 30 px key column left of bar and name when `keys=1`; melee/arm labels from `bind_melee`/`bind_throw` with the slot bindings as fallback. PLAYTEST §AP 222.
-- **Minimap heading arrow is wrong** — CLOSED 2026-09-05 (`cc7d326`): the viewer's tick now uses `HudState::viewer_heading_yaw_override` (3D: mouselook yaw; 2D: mouse aim), filled only while the local ego is the viewer row; remotes keep the velocity proxy; the world→screen mapping was already right. PLAYTEST 223.
 - **Status bars still taller than weapon bars, name not above** — CLOSED 2026-09-05 (`513bbd0`): status bars are weapon rows — name above (`hudBarStatName`), `k_bar_h` bar, numbers inside (`hudBarValueText`); defaults regenerated. If yours still looks old, your personal `.hud.cfg` carries the old lines (the hint only fires on a missing line 15). PLAYTEST 240 re-check. Finished by PLAN-hud-polish `00aca87` (shared row geometry, backdrop, corners).
 - **Spawn weapon still melee, not the heaviest** — CLOSED 2026-09-05 (`513bbd0`): `GameServer::tick()`'s no-input fallback used `PlayerInputState{}` (`desired_slot = 0`) one tick after every spawn, switching to melee; it now seeds `desired_slot` from `current_slot`; pinned. PLAYTEST 213 re-check.
 - **Client prediction defaults `desired_slot = 0` for non-ego agents** — CLOSED 2026-09-05 (`9f0702f`): `GameClient::buildInput` and `heldInputForEgo` seed it from each agent's `current_slot`. Same merge: `drawAttachIndicator3d` gated on `modal_open`; the stale-`.hud.cfg` hint also fires when a default line's `type=`/`name=` differs from `defaultHudLines()` (offsets/colours ignored).
 - **UI rendering defects the viewer caught** — CLOSED 2026-09-05 (`513bbd0`): `HudState::modal_open` (from `buildHudState`) gates the gameplay/aim/world HUD in both backends and the nameplates/force widget now draw to the foreground list but not under a modal; the loadout window fits the viewport with a scroll region and wrapping combos; the speed bar sits bottom-right beside the weapons and force labels keep a minimum separation. Items 6–21 of `docs/audits/2026-09-05-ui-art.md` remain plan material. Leftovers: `drawAttachIndicator3d` gates only on `playing`; the personal-`.hud.cfg` staleness hint only fires on a missing line 15.
-- **Minimap heading is mirrored** — CLOSED 2026-09-05 (`9df01d9`): root cause was the map itself: `overviewToScreen` mapped world +y to screen-down (a mirrored map), so every left turn read as a right turn; it now maps +y up (north-up) for terrain, symbols and the browser canvas alike, and `minimapHeadingDirection` (public) uses plain world-space `(cos yaw, sin yaw)` for the viewer and the velocity vector for remotes; pinned (cardinals, CCW sweep). PLAYTEST 223 re-run.
-- **HUD: key caps per weapon row, thinner status bars, numbers inside** — CLOSED 2026-09-05 (`9df01d9`): rounded key caps centred per weapon row (`drawWeaponKeyCap`), status bars 12 px at a 16 px pitch (panel 60 px), numbers inside bottom-right after the fill; defaults regenerated. PLAYTEST 240.
 - **Explosion sound on button-down when firing the slot-2 weapon — UNCONFIRMED, partial mitigation `9df01d9`**: the coder could not reproduce it; it fixed a real bug in `produceAuthoritativeSounds`' look-ahead, which applied the ego's held input positionally to `world.agents[0]` (now `heldInputForEgo` by id) — with bots present that could fire another body's explosive weapon in the look-ahead on your button press. Retest (PLAYTEST 241): with bots and without, default bindings, and note whether you fire the spawn weapon (largest, exploding) right before switching to slot 2. (developer
   2026-09-05: "if I start firing the slot 2 weapon, I always get an explosion
   sound first (independent whether there is a disc, chain or other weapon
@@ -742,38 +601,8 @@ follow-ups below remain.
   `synthesize()` timbre for the small-slot kinds, and whether the grenade
   chassis/`fire_pressed` path emits an explosion event on press.
 - **Classic-maps-t1-ta leftovers** — CLOSED 2026-09-05 (`cc7d326`): module docstring lists all four routes; last-column wrap-check test added; the per-map flag tolerances are the recorded rule.
-- **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`; (a) stbi flip state and (b) `write_png16` test CLOSED `a2260f6`; (c) closed 283713b): (a)
-  `stbi_set_flip_vertically_on_load` is global state set differently by
-  `loadHeightmapPng`/`loadKindMaskPng` (1) and `loadSkyboxImage` (0) — works
-  because `compileMap` calls them in sequence; fragile. (b) `write_png16` in
-  `maps/tools/ter_to_source.py` has no direct test (exercised only by a real
-  bake); the two spawn-strip axis tests check one team's axis only — `.py`
-  is outside the tester's path guard. (c) The coder role is path-guarded from
-  `maps/<name>_source/` (`.claude/agents/coder.md`), which blocked the three
-  classic maps; decide per plan whether generated map sources are agent-
-  writable. (d) The developer's heightmap pack (256×256 RGB PNGs, height =
-  R·256+G in 1/32 m, B mirrors R) needs a `--heightmap-png` input route plus
-  hand-authored mission metadata (origin, spawn strips) since it has no
-  `.mis`; Pillow only on that route. **(c), (d) CLOSED 2026-09-04 (`93f84c7`)**:
-  the guard is relaxed (coder may write `maps/<name>_source/`) and the
-  `--heightmap-png` route landed. New: (e) the session's Edit/Write guard is
-  not hot-reloaded — a coder started before the `coder.md` change still had
-  the old deny pattern and wrote via Bash instead; start coders fresh after
-  a guard change. (f) inside Bazel's py_test sandbox Pillow is not on
-  `sys.path`, so the two Pillow cases in `ter_to_source_test.py` skip there
-  (`OK (skipped=2)`); they run under plain `python3 -m unittest`.
-- **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03; the HUD/menus half of the developer's 2026-09-05 draft landed `b40da4f`, PNG (a) `a16dd03`; `scene_viewer → net` via `app:session` is pre-existing and stays):
-  (a) CLOSED `a16dd03` — PNG via the vendored `stb_image_write.h`.
-  (b) `--camera top` is the third-person camera at its pitch limit, not a
-  true overhead: the third-person offset is horizontal-only, so a straight-
-  down pitch looks past the agent; a real top view needs a camera path
-  exposed through `FrameScene`. (c) Spawn is always the origin, never the
-  map's first spawn zone. (d) `k_tick_ms` is derived twice
-  (`scene_script.cpp`, `scene_viewer.cpp`); one home. (e) `FrameSceneInput`'s
-  Doxygen does not state the roster `int` → `RenderColor` conversion, so the
-  tests pin names only. (f) `--loadout N` reads the real `configs/` and mints
-  a `player_uid` on a fresh checkout exactly like a game launch.
-
+- **Classic-maps engine-half leftovers** (reviewer 2026-09-04, `f2c4c84`; (a)–(d) CLOSED): (e) the session's Edit/Write guard is not hot-reloaded — a coder started before a `coder.md` change still had the old deny pattern and wrote via Bash instead; start coders fresh after a guard change; (f) inside Bazel's py_test sandbox Pillow is not on `sys.path`, so the two Pillow cases in `ter_to_source_test.py` skip there (`OK (skipped=2)`); they run under plain `python3 -m unittest`.
+- **scene_viewer follow-ups** (PLAN-weapon-models Phase A, 2026-09-03; PNG and the HUD/menus half landed): (b) `--camera top` is the third-person camera at its pitch limit, not a true overhead — a real top view needs a camera path exposed through `FrameScene`; (c) spawn is always the origin, never the map's first spawn zone (`--ego-team`, `--flag-dropped` since `77cd644` seed relative to it); (d) `k_tick_ms` is derived twice (`scene_script.cpp`, `scene_viewer.cpp`); (e) `FrameSceneInput`'s Doxygen does not state the roster `int` → `RenderColor` conversion; (f) `--loadout N` reads the real `configs/` and mints a `player_uid` on a fresh checkout exactly like a game launch; (g) a thrown flag is re-grabbed on landing because the thrower's arm reverts to the grenade — flight cannot be photographed without an arm swap.
 - **Team colours should become configurable** (user, 2026-08-04; not wanted
   now, but the code must not paint itself into a corner). Players should be
   able to pick their own, or take canonical colours that may vary per map /
@@ -849,7 +678,6 @@ follow-ups below remain.
 
 - **Structure style leftovers** (art critic + reviewer 2026-09-13, PLAN-structure-style `b955180`, pictures under `/tmp/unbound_sv/structure_style2/`): (a) map select: structures thinner than ~5 m (the rolling_hills arc rails) rasterise into disconnected fragments — the grey fill drops out between samples and the crease outline turns the object into a dotted trail; decks of 10 m and wider read fine; needs coverage (MSAA or a minimum-width pass) in the overview camera, not a shader change in the structure pass (`rh_overview/100.png`). (b) scene_viewer `--distance` above 20 m is silently clamped by the third-person dolly limit (`k_chase_distance_max_mm`, `render/view_tuning.hpp`), so no scripted shot can frame a whole 10 m wall or a mid-distance target; raise the clamp for the viewer or add a free camera placement flag (joins the missing spawn-position override). (c) rolling_hills rails sink into the hillside; the crease outline now traces the intersection as a dotted purple fringe with dark scalloped fragments that read like depth fighting a few metres from the player (`rh_back_8m/500.png`) — the burial is map authoring, the conspicuousness is new. (d) the world x/y grid draws two families of arcs on cylindrical surfaces, overlapping into a chain-link pattern on the rolling_hills rails — the busiest element on the main traversal surface (taste). (e) at a grazing angle a 0.6 m deck face is filled edge to edge by its own outlines (taste). (f) walls carry vertical grid lines only, so a wall's height has no reference, and a metre-aligned small box shows no line at all on its faces — the cost of dropping the z-lines (developer decision; judge in the playtest). (g) CLOSED `fd373f4` (README lists the six colour keys) — was: `maps/tools/README.md` does not yet list the six colour keys. (h) 2D backend slices ignore `StructureStyle`; the minimap half CLOSED 2026-09-13 `a0c677c` (PLAN-minimap-again draws footprints in the style's fill).
 - **Parcours geometry leftovers** (art critic 2026-09-12 on `mapselect/100.png`, PLAN-tutorial-3d-parcours `b4bbcc3`; all from the plan's own §4 table, none from the retune; the human map maker's playground, decide before handing it over): (a) CLOSED 2026-09-12 `84dfff3` (developer: "pipes must be aligned, it is not working as is"): pipes now `yaw = θ`, tangent to the track; the `k_p_grind` / `k_p_pipe` checkpoints moved 3 m back / 14 m forward to clear the pipe rims (`spawnSurfaceHeight` treats an arc as a full ring regardless of sweep — a remaining sharp edge for any future placement). Was: **the four half-pipes lie across the route** — an `arc`'s `length_mm` runs along local y, so the table's `yaw = θ+90°` points the 40 m run radially; four transverse barrels 23 m apart covering half the 80 m corridor instead of a pipe run along it (`rolling_hills.json`'s ring uses `yaw = polar angle`). (b) **the dash wall is collinear with the grind walls** — 60 m along the tangent, one continuous ~250 m hairline from above, no readable gate. (c) **the five grind walls interpenetrate** — 40 m long, 23 m apart along their axis, centrelines 1.21 m apart laterally, 2 m thick: ~17 m overlap at each junction and a 1.21 m sideways step every 23 m (expect doubled faces; no picture yet). (d) `stationFlatWeight` zeroes the rollers continuously from θ 51° to 112°, so the dash→grind→pipe leg (~230 m) is a constant-slope ramp; the shoulders rise ~8 m over 40 m (≈11°), so the corridor's edges do not read as edges from above. (e) θ 112°–180° (speed gate, beacon, home) has no built landmark. (f) `k_p_grind`/`k_p_pipe` respawn on the previous obstacle's own top (7 m / 17.5 m up). (g) from the start spawn a 13 px sky sliver shows on the west wall at the top of the 2.2 m entry slot: a sight line under `tunnel_wall` out of the base's open ±40 m side, not a mesh crack — the base is open at its sides now that the world extends past y = ±40 m. (h) the 26.6° → 81° lip is physically intact (zero fillet) but reads as a soft brow under smooth normals; a structure box at the lip would give a real edge.
-- **Map editor: click offset** — FIXED 2026-09-12 (merge of `ffa98e2`: `canvasPointerPosition` scales by `canvas.width / rect.width`; layout is now the 2×2 grid; unverified in a browser — PLAYTEST §BF 337/338). Was (developer 2026-09-12, first browser run): "clicking has an offset, if I place the observer position, the actual selected position is always to the bottom right of the actual click (the further away from the top left corner, the more distance between click and view point)". A scale error: screen→canvas conversion in `maps/tools/editor/editor.js` ignores `canvas.width / boundingRect.width` (CSS box vs. backing store). Same round: the developer's layout — plan view top-left, x-section to its right, y-section below it, info/controls bottom-right.
 - **Map editor launcher leftovers** (PLAN-map-editor-launcher `caccab3`, 2026-09-15): (a) the editor page has still never run in a browser — PLAYTEST §BQ is the first execution of `server.js` and the new `editor.js` paths (no JS harness on this machine: no node/qjs); (b) a map created with New and saved gets its `maps/<name>_source/` but no genrule, so Bake fails with Bazel's "no such target" — registering it is a manual `maps/BUILD.bazel` edit (plan's Out list; follow-up: a glob-driven `maps_sources()` macro); (c) `pollBake` re-arms on every state other than `done`, so a server that ever reports a new state would poll forever — fine while the server only knows idle/running/done; (d) the tester agent's guard regex (`.claude/agents/tester.md` `GUARD_ALLOW_RE='(_test\.cc|BUILD\.bazel|…)$'`) blocks Write/Edit on `_test.py`; the tester wrote through Bash heredocs — extend the regex with `_test\.py$` before the next Python plan; (e) commit `c3a098f`'s message says "163/163 targets" — the verified count is 160/160 (prose typo, history not rewritten); (f) `docs/MAP.md`'s map bullet and the plan said 16 maps; `slice_valley` makes 17 (`list_map_sources` never hard-codes a count).
 - **Browser map editor leftovers** (reviewer 2026-09-12, PLAN-map-editor-web `ed1d143`; the editor is unexecuted — PLAYTEST §BF first): (a) `png.js` and `zip.js` each carry their own CRC32; (b) `map_pack_test.py`'s smoke test asserts `check_bundle` clean, not the byte-exact pack→unpack diff the acceptance criterion names (the orchestrator ran that diff by hand on all 16 sources: identical); (c) the test reads the module-private `_PNG_SIGNATURE`; (d) (confirmed 2026-09-13 not a one-liner: a stroke always replaces the active layer's samples, so the win needs per-layer min/max caching in `terrainMinMax`) `updateSectionZFit` rescans every sample of every layer once per brush-stroke frame because a stroke replaces the `layers` array (identity cache misses) — cache by layer sample identity instead; (e) the plan's fixture asked for 2 layers, but `bakeMap` needs an odd layer count (layers past 0 come in ceiling/ground pairs), so the fixture has 3 — a plan bug, code correct. Design section in git history of the plan.
 - **Scene viewer cannot start away from the origin** (2026-09-12, PLAN-tutorial-3d-parcours R3): `scene_viewer.cpp` calls `makeSpawnState(map, 0.0, 0.0, …)`; the tutorial's parcours stations sit 190–240 m from the origin behind the arc's shoulder, so the only way to picture them is a scripted 25 s+ jet flight (scripts under `/tmp/unbound_sv/tutorial-retune/scripts/`), and the `top` orbit camera clamps against nearby geometry (150 m and 320 m `--distance` gave the same frame). Wanted: `--spawn-xy <x_mm>,<y_mm>` and an orbit distance that ignores collision. Same need for every `rolling_hills`-size map.
@@ -1050,19 +878,12 @@ follow-ups below remain.
   the first ctf map, not before.
 - **Flag: developer findings 2026-09-13** — CLOSED `f29bcb4` (patch centred on the pole; `heldFlagPose` anchored 0.3 m behind / 0.35 m right / 0.1 m below the eye (suit-scaled) leaning up-forward-right so the patch's near corner projects inside the upper-right quadrant on every suit (tan ratios light 0.36/0.30, medium 0.53/0.30, heavy 0.74/0.29); `applyFlagHits`: a direct hit within `flagTouches` gives a free flag the impactor's velocity × 0.5, an explosion within its own `explosion_radius_mm` a 2000 mm/s upward kick with distance falloff, return timer untouched, never on home/carried; `DamageEvent` gained position/velocity, always collected in `stepWorld` — see the 2D pole note under "Flag leftovers"). Was (first look after `ba2ba9a`): (a) "flag model has the flag not centered on the T but to the side" — `physics/flag_pose.hpp` `FlagPose::patch_center` hangs the patch from the T-bar's +axis half; centre it on the pole. (b) "flag model is held in front of ego rather than on the back: it should be held there by the arm and held from the back over the right shoulder such that it is barely (but still always) visible from first person view" — `heldFlagPose` (2.6 m ahead of the eye since `71cfd6a`); wanted: anchored behind the right shoulder, pole leaning up-forward so the patch's edge stays in the first-person frame's top-right corner. (c) "flag object shall be affected by physics, i.e., it can be shot and this moved if, and only if, it is not in someone's hand and obviously not when it is on the flag stand, but when it is in the air or at the ground" — `physics/flag_step.cpp` `advanceFlags`: a projectile hit or explosion on a `k_flying`/`k_dropped` flag applies an impulse and sends it `k_flying` again; never on `k_home`/`k_carried`.
 - **dangerous_crossing_t2 bases are built wrong** — CLOSED `f29bcb4` (four ground-relative boxes per base: bottom slab, ceiling slab, two walls; 5 m × 5 m tunnel z 17–22 m under a 24 m block top, open on local ±y; stand at z 17 m relative; `classic_maps_test` pins the relations). Was (developer 2026-09-13): "they should be reverted to the blocks from before, but now make a tunnel through that block (maybe 5x5m) 2m below the ceiling of the block. also the direction shall be orthogonal to what you did now (side to side, not back to front) — I guess you will model this as 4 blocks, front wall, back wall, bottom block and ceiling block." `maps/dangerous_crossing_t2_source/dangerous_crossing_t2.json`: the PLAN-flag three-box version (tunnel along the bridge direction at ground level) is replaced by the original 16 m × 16 m × 24 m block volume as four boxes with a 5 m × 5 m tunnel running side to side (local y), its ceiling 2 m below the block top; the flag stand on the tunnel floor.
-- **Structure grid lines look bad** — CLOSED `a03cacc` (`StructureVertex` gained `local_position` (52 B); `structure.frag` grids the structure-local x/y/z every 1 m with the axis guard on the local flat normal, arcs use developed arc length / axis / radius so rings fall every 1 m of arc; default grid 0.744 vs fill 0.80, ≈7 % darker; scene viewer `--box-yaw`; known: an arc whose local angle range straddles ±π shows one seam line). Was (developer 2026-09-13): "they should be aligned to the structure's coordinates. right now a flat bridge has diagonal crosses on them that are not even aligned with the terrain grid. => re align to object coordinate systems (i.e., a wall has the grid aligned to its edges) — also dim the default color such that the difference between the fill and the grid is very small." `render/shaders/structure.frag` draws the grid in world x/y (PLAN-structure-style's choice); wanted: grid in each structure's local frame (a yawed deck gets lines along its own edges, a pipe along its axis and around it), and `StructureStyle` default grid alpha reduced to a barely-there difference.
 - **Tutorial map: human pass first** (developer 2026-09-13): "tutorial map still has issues, but a human will fix them, let's not use more time there until there was that human pass." No further agent rounds on `maps/tutorial_source/` or the parcours until then; PLAYTEST §BG stays as the map maker's checklist.
 - **Flag not shootable off-stand** — CLOSED `c2aa740` (`resolveProjectileFlagHits` in the projectile step: a live round whose swept segment enters a free flag's grab cylinder is despawned and yields a sentinel `DamageEvent` (`source_owner == target_agent == owner`, amount 0) that `applyFlagHits` consumes; no kill/damage/hit-confirm from it; the round lingers one tick past its terrain-hit equivalent before the prune — `world_state.hpp`'s `stepWorld` doc does not yet place the two flag passes in the tick). Was (developer 2026-09-13): "flag is still not shootable when off-stand". Cause: `applyFlagHits` consumes `DamageEvent`s, which only projectile-vs-agent/deployable impacts produce; a round aimed at a dropped or flying flag never collides with it (the flag is not a collision target in `resolveProjectileCollisions`), so only explosions could ever move it. Fix: test each live projectile against the free flag's grab cylinder in the projectile step and consume it as a hit on the flag (impact position/velocity → the same velocity rule).
-- **dangerous_crossing_t2 red base malformed** — CLOSED `c2aa740` (the two walls' relative z re-derived so all four boxes bake to the slab's ground sample; `classic_maps_test` pins both bases' walls level within 200 mm). Was (developer 2026-09-13): "dangerous crossing t2's red base is malformed (blue looks good, there the blocks match up)". Root cause (coder 2026-09-13, verified in the baked `.fpsmap`): every box is `ground_relative` and samples the terrain at its own centre; team 1's terrain slopes steeply across the 16 m footprint, so its two walls baked ~0.95 m below / ~2.35 m above the slab's frame (team 2's slope error is ~50 mm, invisible). Not a yaw/offset sign. Fix in flight: the walls' relative z re-derived so all four boxes bake to the slab's own ground sample. Class of bug: any multi-box `ground_relative` structure on a slope; a structure `group` sharing one ground sample would remove it.
 - **CTF HUD leftovers** (PLAN-ctf-hud `77cd644`, reviewer + art critic 2026-09-15, pictures `/tmp/unbound_sv/ctf-hud/`): (a) the score bar says "has the blue flag" — a colour word that a local colour override (backlog `add-advanced-customizable-color-handling.md`) would falsify; the announce lines use your/enemy, the score bar does not, even for the viewer's own flag — developer's call (the plan asked for the colour word); (b) the flag highlight box is ~3× wider than the flag (half-width 0.35 × pole height on a 0.25:1 object): corners sit in empty space, two markers interleave into eight brackets (`j_team2_back_markers`), and at 1080p the 10 px legs are specks on a 470 px box — hug the flag and scale the legs; (c) score bar: the side columns' second row sits higher than the centre clock, and the left third is empty with one flag off-stand (`crops/k_score.png`); (d) five saturated team-coloured borders at once while the speed bar stays borderless and looks orphaned — default taste, configurable; (e) the ATT keycap renders empty because `bind_attach` is unbound in `configs/default.input.cfg` — dim or hatch an unbound cap; (f) green feed lines over green terrain are the weakest of the three tones on `dangerous_crossing_t2` (the halo carries them); (g) `scoreClockText` in `hud.cpp` duplicates the clock formatter removed from `hud_common.cpp` because `render:hud` may not depend on `render:hud_common` — a shared leaf would remove the copy; (h) a dropped flag is drawn perfectly upright, identical to a home flag except for the marker (viewer-synthesised pose; check in play); (i) the carried flag's minimap pennant sits on top of the player's own marker (`a_hud_720_first`); (j) the coder's first commit `7f2888f` lacks the attribution trailer (history not rewritten). Pre-existing, seen in these shots: the carried flag covers ~11 % of the first-person frame directly under the score bar's right column; the banner is a quad skewered down its middle by the pole so a stand reads as a road sign; the nameplate is drawn across the banner with no halo; a grey structure on `dangerous_crossing_t2` floats with sky under one corner (`crops/f_slab.png`, medium confidence); suit art follows neither faction palette.
 - **Flag-physics leftovers** (PLAN-flag-physics `14d23e8`, reviewer + art critic 2026-09-15, pictures `/tmp/unbound_sv/flag-physics/`): (a) flight, landing, slide and the resting flag have no viewer picture — the scene viewer's thrower reverts to the grenade arm and re-grabs the flag the moment it lands within 1.5 m (`n_throw_far/` shows the thrown flag standing beside the agent); a `--arm-item weapon` swap after the throw or a longer floor would fix the scene — developer playtest §BO 3–5 covers it in play; (b) the 2D backend's leaning pole segment is unphotographed (§BO 7); (c) in first person the windup pullback reads as the patch growing and sliding toward the top-right corner, not as an arm pulling back (`a_first_level` vs `d_first_windup`); the third-person read is fine — a corrected picture would drop the patch slightly instead of enlarging it (taste); (d) the carried patch covers ~11 % of the frame at both 720p and 1080p and ~16 % on the heavy suit, and in the viewer's layout it sits in front of the distant home stand, blue on blue — the "visible rather than barely visible" note under "Flag leftovers (2)" still stands; (e) `j_side_throw_seq/800.png` shows two flag icons on the minimap while the world still draws the carried pose — either the free flag is drawn with the carried lean for a tick or the minimap leads the world by one tick (medium confidence; check with `--at 700,720,...,800`); (f) the arm-slot bar for "Flag" is orange under a blue flag (PLAN-ctf-hud territory); (g) plan wording: `DamageEvent::impactor_mass` for deployables does not exist because deployable hits use `DeployableDamageEvent` — the header doc is right, the plan's acceptance line was not; (h) tests pin `10.0` and `20000` literally for the mass share and hit cap instead of reading `k_flag_mass_kg`/`k_flag_hit_max_delta_mm_s`, and no focused test covers the return timer decaying *while sliding* (the smoke test does end-to-end). Art critic, pre-existing: the viewer suit shows four or five hues (mauve body, brown spheres, yellow box, cyan disc, blue plate) with no faction reading, against the three-colour rule in `csvs/unbound - artwork prompt draft.md`, and class silhouette is not legible from behind.
 - **Flag leftovers (2)** (f29bcb4): ~~the 2D backend draws the pole as an axis-aligned box~~ (CLOSED `14d23e8`, PLAN-flag-physics: both backends draw the pole along its axis). Held-pose framing on a medium suit is "visible" rather than "barely visible" in the viewer (`/tmp/unbound_sv/flag4/flag_b_first_medium/300.png`) — developer to judge in play.
 - **Flag leftovers** (PLAN-flag `ba2ba9a`, art critic + reviewer + tester 2026-09-13): (a) ~~the carried flag floats 2.6 m ahead~~ (CLOSED `14d23e8`: the pole now starts at the throwing arm's hand); (b) unphotographed: the tunnelled bases and the stand on sloped terrain (the 5 cm disc's underside is coplanar with the ground — z-fighting possible), and the 2D backend while carrying (developer screenshots, PLAYTEST §BI 369/372); (c) `spawnSurfaceHeight`'s `k_arc` case treats every arc as a full ring regardless of sweep (bit the tutorial pipe checkpoints 2026-09-12); (d) `classic_maps_test` `SpawnZonesSitBehindTheirFlag` gained a 2000 mm slack constant because dangerous_crossing_t2's stands moved to the building centres — calibrated to this map, not a relation; (e) Doxygen gaps: `game_server.hpp` does not state the capture→score rule, `spawn_zone.hpp`'s `MapObjective` doc still says "nothing reads it yet", `serialization.hpp` `deserializeWorldState` does not list the flag rejections; (f) `flagStandObjectives` duplicated in main.cpp and scene_viewer.cpp; (g) the editor has no model test for the `ground_relative` round trip (no JS harness). Plan's own Out list: ~~announcements~~, minimap flag icon (CLOSED `a0c677c`, PLAN-minimap-again), ~~per-mode scoreboard columns, grab/return/capture stats~~ (announcements, captures/returns columns and stats CLOSED `77cd644` PLAN-ctf-hud), slow return without the normal arm, grapple-to-flag, forced drop on kinetic/emp hits, ctf overtime/base protection.
-- **Map objectives carry no logic** — CLOSED 2026-09-13 `ba2ba9a` (PLAN-flag: `initialFlags` reads them; `dangerous_crossing_t2` declares two). Was (2026-08-04). `MapObjective` /
-  `ObjectiveKind::k_flag_stand` are baked, validated and round-tripped, but
-  nothing reads them and every map's list is empty — deliberate: the format is
-  ready so ctf/control need no format change. The flag entity, carry/capture
-  rules and scoring are the mode work itself.
 - **Spawn flow leftovers** (the flow itself is landed — see STATUS.md "Spawn
   flow"): picking a NEW spot during an active countdown is not treated as a
   re-pick/reset (the confirm is committed, further confirms ignored — the
@@ -1207,24 +1028,12 @@ here.
   confirm the cave triangles sit on genuinely walkable floor (they were fitted
   to the rim radius by reading `gen_cave.py`, not by walking the map), and that
   testbed's six circles feel spread rather than cramped.
-- **The join funnel redesign** (landed 2026-08-09) — and one part of it could
-  NOT be verified without playing. The `is_spectator` conflation it fixes was
-  confirmed by reading, and two concrete bugs found alongside it (a watcher's
-  team keys being dead, M from the spectator view silently swallowing the
-  spawn) are pinned by unit tests. But **no `--host`-specific mechanism was
-  ever identified**: `runPhysicsThread` and `runHostThread` are structurally
-  symmetric here (both spectate their ego immediately, both start at the
-  spectator sentinel), so why the symptom was reported for `--host` and not
-  local play is still unexplained. Confirm on a real `--host` start that you
-  land in the funnel; if you still do not, the cause is something neither the
-  ISSUES entry nor this pass named, and it wants fresh eyes rather than another
-  patch. Also confirm a watcher can get back into play with F1-F4/K/M.
+- **The join funnel redesign** (landed 2026-08-09): no `--host`-specific mechanism was ever identified for the reported "bypassed funnel" (`runPhysicsThread` and `runHostThread` are symmetric); confirm on a real `--host` start that you land in the funnel and that a watcher gets back into play with F1-F4/K/M (PLAYTEST §D/§N). If it recurs it wants fresh eyes, not another patch.
 - **In-game config menu feel** (Escape; live rebinds/sensitivity/identity).
 - Remote-entity interpolation + own-shot prediction feel.
 - Correction smoothing feel on a jittery link.
 - Two-machine LAN play generally (the transport only became LAN-capable after
   the INADDR_ANY fix; earlier "two-machine" tests were same-host).
-
 
 ## MISC / to-be sorted:
 
