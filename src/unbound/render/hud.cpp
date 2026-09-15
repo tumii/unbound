@@ -221,6 +221,19 @@ void addTextWithShadow(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char cons
     addTextAt(draw_list, pos, color, text, font_px);
 }
 
+// A fuller 1 px dark halo (both diagonal offsets, not just one) at the SAME alpha as `color`'s own
+// -- what the `announce` element's feed lines already draw with, needed wherever a HUD text
+// glyph can sit directly over bright sky through a translucent panel (the score element's digits/
+// clock/carrier name, the compass bar's tick labels): a single fixed-alpha shadow
+// (addTextWithShadow above) is not dark enough at low contrast to read against a bright background.
+void addTextWithHalo(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
+                     float font_px, float alpha = 1.0f) {
+    ImU32 const halo = IM_COL32(0, 0, 0, static_cast<int>(alpha * 255.0f));
+    addTextAt(draw_list, ImVec2(pos.x - 1.0f, pos.y - 1.0f), halo, text, font_px);
+    addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), halo, text, font_px);
+    addTextAt(draw_list, pos, color, text, font_px);
+}
+
 // The extent every content-sized element type (render/hud_layout.hpp: fps, ping, text -- line and
 // circle are positioned by their own from/to/radius tokens relative to the anchor, not by a
 // bounding box) needs before resolveHudRect can place it; 0,0 for every other type (resolveHudRect
@@ -1016,7 +1029,7 @@ std::string scorePhaseText(MatchHudView const& match) {
 void drawCenteredText(ImDrawList* draw_list, float center_x, float y, float font_px, ImU32 color,
                       std::string const& text) {
     ImVec2 const size = calcTextSizeAt(text.c_str(), font_px);
-    addTextWithShadow(draw_list, ImVec2(center_x - size.x * 0.5f, y), color, text.c_str(), font_px);
+    addTextWithHalo(draw_list, ImVec2(center_x - size.x * 0.5f, y), color, text.c_str(), font_px);
 }
 
 void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
@@ -1064,8 +1077,8 @@ void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
     float cursor_x = centre_cx - total_w * 0.5f;
     float const row1_y = rect.y + 4.0f;
     for (ScoreSegment const& seg : segments) {
-        addTextWithShadow(draw_list, ImVec2(cursor_x, row1_y), seg.color, seg.text.c_str(),
-                          k_score_font_px);
+        addTextWithHalo(draw_list, ImVec2(cursor_x, row1_y), seg.color, seg.text.c_str(),
+                        k_score_font_px);
         cursor_x += calcTextSizeAt(seg.text.c_str(), k_score_font_px).x;
     }
 
@@ -1104,10 +1117,10 @@ void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
         ImVec2 const row2_size = calcTextSizeAt(row2_text.c_str(), k_score_sub_font_px);
         float const row1_x = left_side ? left_x : right_x - row1_size.x;
         float const row2_x = left_side ? left_x : right_x - row2_size.x;
-        addTextWithShadow(draw_list, ImVec2(row1_x, side_row1_y), row1_color, row1_text.c_str(),
-                          k_score_sub_font_px);
-        addTextWithShadow(draw_list, ImVec2(row2_x, side_row2_y), IM_COL32(220, 220, 220, 255),
-                          row2_text.c_str(), k_score_sub_font_px);
+        addTextWithHalo(draw_list, ImVec2(row1_x, side_row1_y), row1_color, row1_text.c_str(),
+                        k_score_sub_font_px);
+        addTextWithHalo(draw_list, ImVec2(row2_x, side_row2_y), IM_COL32(220, 220, 220, 255),
+                        row2_text.c_str(), k_score_sub_font_px);
     }
 }
 
@@ -1146,14 +1159,21 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
                 float const tick_h = major ? 12.0f : 6.0f;
                 ImU32 const tick_color =
                     major ? IM_COL32(255, 255, 255, 200) : IM_COL32(255, 255, 255, 120);
+                // A 1 px dark halo under the tick line itself, the same reason the labels get
+                // one: a thin white line barely registers against a bright sky.
+                draw_list->AddLine(ImVec2(x, baseline_y), ImVec2(x, baseline_y - tick_h),
+                                   IM_COL32(0, 0, 0, 160), 3.0f);
                 draw_list->AddLine(ImVec2(x, baseline_y), ImVec2(x, baseline_y - tick_h),
                                    tick_color, 1.0f);
                 if (major && mark.label[0] != '\0') {
                     ImVec2 const label_size = calcTextSizeAt(mark.label, 10.0f);
-                    addTextWithShadow(
-                        draw_list,
-                        ImVec2(x - label_size.x * 0.5f, baseline_y - tick_h - label_size.y - 2.0f),
-                        IM_COL32(255, 255, 255, 220), mark.label, 10.0f);
+                    // Clamped inside the bar's own rect -- an edge tick's label would otherwise
+                    // start outside the left border or run under the right one.
+                    float const label_x =
+                        std::clamp(x - label_size.x * 0.5f, rect.x, rect.x + rect.w - label_size.x);
+                    addTextWithHalo(draw_list,
+                                    ImVec2(label_x, baseline_y - tick_h - label_size.y - 2.0f),
+                                    IM_COL32(255, 255, 255, 220), mark.label, 10.0f);
                 }
                 break;
             }
@@ -1164,7 +1184,11 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
                     draw_list->AddRectFilled(ImVec2(x - 2.0f, rect.y),
                                              ImVec2(x + 2.0f, rect.y + rect.h), color);
                 } else {
-                    float const arrow_x = mark.side < 0 ? rect.x : rect.x + rect.w;
+                    // Inset 1 px off the exact edge so the whole triangle sits inside the bar,
+                    // flush to the border stroke drawn below rather than straddling it.
+                    constexpr float k_arrow_border_inset_px = 1.0f;
+                    float const arrow_x = mark.side < 0 ? rect.x + k_arrow_border_inset_px
+                                                        : rect.x + rect.w - k_arrow_border_inset_px;
                     float const dir = mark.side < 0 ? 1.0f : -1.0f;
                     float const cy = rect.y + rect.h * 0.5f;
                     draw_list->AddTriangleFilled(ImVec2(arrow_x, cy - 5.0f),
@@ -1191,14 +1215,9 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
                                           ? k_banner_bad_color
                                           : k_banner_neutral_color;
         ImU32 const color = colorU32FromSDL(tone_color, line.alpha);
-        ImU32 const halo_color = colorU32FromSDL(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f}, line.alpha);
         ImVec2 const size = calcTextSizeAt(line.text.c_str(), e.font_px);
         ImVec2 const pos(rect.x - size.x * 0.5f, y);
-        addTextAt(draw_list, ImVec2(pos.x - 1.0f, pos.y - 1.0f), halo_color, line.text.c_str(),
-                  e.font_px);
-        addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), halo_color, line.text.c_str(),
-                  e.font_px);
-        addTextAt(draw_list, pos, color, line.text.c_str(), e.font_px);
+        addTextWithHalo(draw_list, pos, color, line.text.c_str(), e.font_px, line.alpha);
         y += e.font_px + 6.0f;
     }
 }

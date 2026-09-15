@@ -67,7 +67,11 @@ void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_p
                  ImU32 lit_color) {
     constexpr float k_label_font_px = 12.0f;
     constexpr float k_key_name_font_px = 9.0f;
-    constexpr float k_side_margin_px = 2.0f;
+    // A small cap (the 5-column free-set re-sort, PLAN-ctf-hud, can shrink this to ~36 px) with a
+    // key-name tag drawn flush at 2 px from the cell's own left edge clips the first glyph's own
+    // left-side bearing against the cell's clip rect (e.g. "JET" reading as ")ET") -- a couple more
+    // pixels of inset keeps every tag glyph fully inside the clip.
+    constexpr float k_side_margin_px = 4.0f;
     constexpr ImU32 k_unlit_fill = IM_COL32(40, 40, 40, 200);
     constexpr ImU32 k_border = IM_COL32(200, 200, 200, 255);
     constexpr ImU32 k_lit_text = IM_COL32(10, 10, 10, 255);
