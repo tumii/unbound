@@ -465,25 +465,23 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
     }
 }
 
-// No pop: the hand never moves farther in one `k_arm_chain_step_s` tick than
-// `k_utility_arm_spec.max_rate_rad_s` lets a 3x300mm chain sweep in that time (a bound derived
-// from the spec itself, `2 * 3 * k_arm_segment_length_mm * sin(max_rate_rad_s * step_s / 2)`,
-// so it holds regardless of how those constants are retuned) -- catching a discontinuous jump
-// (e.g. a bend-plane side flip) rather than pinning a specific millisecond-scale animation curve.
-// NOTE (PLAN-arm-kinematics): measured at this per-tick granularity, every phase (windup, throw,
-// return) actually reaches its target and holds well before its own phase duration elapses (e.g.
-// the 500ms windup settles by ~60ms) -- one shared `max_rate_rad_s` (sized for the 60ms throw
-// swing) acting on a 300mm lever produces a fast "snap-then-hold" rather than an animation eased
-// across the FULL phase duration, so the plan's own "the hand moves < 60mm between successive
-// progress samples 0.05 apart" acceptance line does not hold read as "any two samples 0.05
-// progress apart" (0.05 of the 500ms windup is 25ms, well inside the fast part -- per-tick
-// deltas up to ~300mm were measured there); it does hold at the one-tick granularity below. See
-// this plan's coder report for a suggested follow-up (a per-phase rate or an eased progress).
+// No pop: the hand never moves farther in one `k_arm_chain_step_s` tick than that phase's own
+// `armPhaseSpec(phase).max_rate_rad_s` lets a 3x300mm chain sweep in that time (a bound derived
+// from the spec itself, `2 * 3 * k_arm_segment_length_mm * sin(max_rate_rad_s * step_s / 2)`, so
+// it holds regardless of how those constants are retuned) -- catching a discontinuous jump (e.g.
+// a bend-plane side flip) rather than pinning a specific millisecond-scale animation curve.
+// PLAN-arm-kinematics fix round 1: each phase now paces its own reorientation across its own
+// full duration (`armPhaseSpec`'s own doc) instead of sharing the throw swing's 40 rad/s
+// uniformly, so the bound is per-phase too (windup ~4.8 rad/s, throw 40 rad/s, return ~12 rad/s).
 TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
-    Length const k_max_step =
-        2.0 * 3.0 * k_arm_segment_length_mm *
-        std::sin(k_utility_arm_spec.max_rate_rad_s * k_arm_chain_step_s / 2.0);
+    auto const max_step_for = [](ArmPhase phase) {
+        return 2.0 * 3.0 * k_arm_segment_length_mm *
+               std::sin(armPhaseSpec(phase).max_rate_rad_s * k_arm_chain_step_s / 2.0);
+    };
+    Length const windup_max_step = max_step_for(ArmPhase::k_windup);
+    Length const throw_max_step = max_step_for(ArmPhase::k_throw);
+    Length const return_max_step = max_step_for(ArmPhase::k_return);
     NanosecondI64 const swing = k_arm_throw_swing_ns;
     NanosecondI64 const ret = k_arm_throw_return_ns;
     auto const tick_ns = static_cast<std::int64_t>(k_arm_chain_step_s * 1e9);
@@ -513,10 +511,11 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
             return_hands.push_back(armPose(state, aim).hand);
         }
 
-        for (std::vector<Vec3<Length>> const* hands :
-             {&windup_hands, &throw_hands, &return_hands}) {
+        for (auto const& [hands, max_step] :
+             {std::pair{&windup_hands, windup_max_step}, std::pair{&throw_hands, throw_max_step},
+              std::pair{&return_hands, return_max_step}}) {
             for (std::size_t i = 1; i < hands->size(); ++i) {
-                EXPECT_LE(magnitude((*hands)[i] - (*hands)[i - 1]), k_max_step)
+                EXPECT_LE(magnitude((*hands)[i] - (*hands)[i - 1]), max_step)
                     << static_cast<int>(suit) << " i=" << i;
             }
         }
