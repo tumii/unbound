@@ -1,11 +1,13 @@
 #pragma once
 
 #include <optional>
+#include <span>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
 
 // The grapple cord's per-tick pull (PLAN-grapple-physics): a rubber band below its rest length is
 // slack, between rest and its hard stop it is a linear spring, at the hard stop it is an
@@ -55,25 +57,60 @@ struct TetherImpulse {
 [[nodiscard]] TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
                                           Length max, SecondF64 dt);
 
-/// \brief The per-tick tether pass of `stepWorld` (PLAN-grapple-physics): for every agent of
-///   `next->agents` with `grapple_target != k_none`, in vector order, resolves the far end,
-///   applies `tetherImpulse` to both ends' velocities and rewrites the owner's `grapple_anchor`
-///   to the far end's live centre.
+/// \brief One wrap/unwrap pass over `owner`'s rope against `solids` (PLAN-grapple-rope): at most
+///   one unwrap then at most one wrap per call. Returns true when a third bend would have formed
+///   (the caller cuts the cord instead).
+/// \pre `owner` non-null; `owner->grapple_target != k_none`; `owner->grapple_bend_count <=
+///   k_grapple_max_bends`.
+/// \detail Unwrap: if `grapple_bend_count > 0`, sweep a `k_grapple_hook_radius_mm` sphere from the
+///   point after `grapple_bends[0]` (`grapple_bends[1]` if `grapple_bend_count == 2`, else
+///   `far_end`) to `owner_end`; if the sweep finds no contact, drop `grapple_bends[0]` (shifting
+///   `grapple_bends[1]` down when there were two) and decrement `grapple_bend_count`. Wrap: sweep
+///   the same radius from the point after `owner_end` (`grapple_bends[0]` if any bend remains
+///   after the unwrap step, else `far_end`) to `owner_end`; a contact at point `c` with outward
+///   normal `n` strictly more than one hook radius short of `owner_end` inserts `round(c + n *
+///   k_grapple_hook_radius_mm)` at the front of `grapple_bends` (nearest the owner) and increments
+///   `grapple_bend_count` -- unless `grapple_bend_count` is already at `k_grapple_max_bends`, in
+///   which case the state is left untouched and this returns true. Pure apart from writing
+///   `owner->grapple_bends`/`grapple_bend_count`.
+[[nodiscard]] bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
+                                      Vec3<Length> const& far_end,
+                                      std::span<StructurePrimitive const> solids);
+
+/// \brief The per-tick tether pass of `stepWorld` (PLAN-grapple-physics, bends added by
+///   PLAN-grapple-rope): for every agent of `next->agents` with `grapple_target != k_none`, in
+///   vector order, resolves the far end, wraps/unwraps against `solids`
+///   (`updateGrappleBends`), applies `tetherImpulse` to both ends' velocities and rewrites the
+///   owner's `grapple_anchor` to the far end's live centre.
 /// \pre `next` non-null; `dt > 0`.
 /// \detail Far end by `grapple_target`: `k_world` -- `grapple_anchor`, immovable. `k_agent` --
 ///   the agent whose `agent_id == grapple_target_id`; absent, `spawn_hold_remaining_ns > 0` or
 ///   `armor <= 0` DETACHES (the owner's `grapple_target = k_none`, `grapple_target_id = 0`,
-///   `grapple_rest_length_mm = 0`, `grapple_remaining_ns = 0`; the anchor is left as it was) --
-///   otherwise its capsule centre (`position + (0,0,suitHeightMm(suit_type)/2)`), its velocity and
-///   `massForSuitType`. `k_flag` -- `next->flags[grapple_target_id]` if the index is in range and
-///   the phase is `k_dropped` or `k_flying`, else DETACHES; end = pole midpoint (`position +
-///   (0,0,k_flag_pole_height_mm/2)`), `flag.velocity`, `k_flag_mass_kg`. The owner's end is its
-///   own capsule centre, velocity and suit mass. Rest = `grapple_rest_length_mm`, max =
-///   `grappleMaxLength(rest)`. Velocities (owner, hooked agent, flag) are updated by the impulse
-///   rounded through `toExactSpeedVec`; a `k_dropped` flag receiving a non-zero impulse becomes
-///   `k_flying` (same rule as `applyFlagHits`). Positions are never written. An owner hooked by
-///   another agent and hooking one itself is handled by two independent tethers in vector order.
-///   A map with no tethers is a no-op, byte-identical to before this plan (`replay_test`).
-void applyGrappleTethers(WorldState* next, SecondF64 dt);
+///   `grapple_rest_length_mm = 0`, `grapple_remaining_ns = 0`, `grapple_bend_count = 0`; the
+///   anchor is left as it was) -- otherwise its capsule centre (`position +
+///   (0,0,suitHeightMm(suit_type)/2)`), its velocity and `massForSuitType`. `k_flag` --
+///   `next->flags[grapple_target_id]` if the index is in range and the phase is `k_dropped` or
+///   `k_flying`, else DETACHES (same fields); end = pole midpoint (`position +
+///   (0,0,k_flag_pole_height_mm/2)`), `flag.velocity`, `k_flag_mass_kg`. Once the far end is
+///   resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS
+///   the cord (same fields as the F-cut DETACHES above, plus `arm_charge_ns = 0` and
+///   `arm_cooldown_remaining = max(arm_cooldown_remaining, k_grapple_fire_cooldown_ns)`, matching
+///   step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
+///   `grapple_bend_count == 0` the pull is owner-centre to far-end exactly as before
+///   (`rest = grapple_rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass
+///   as resolved above). With `grapple_bend_count > 0` the pull is owner-centre to
+///   `grapple_bends[0]` as an immovable end (`mass = nullopt`); the owner's own rest/max are
+///   `grapple_rest_length_mm`/`grappleMaxLength(grapple_rest_length_mm)` each reduced by the
+///   polyline length from `grapple_bends[0]` through the intervening bends to the far end
+///   (floored at 0 for rest, at `rest + 1mm` for max) -- the far end itself (a hooked agent or
+///   flag) receives no impulse this tick while bent (deliberate simplification: the rope is
+///   pinned at the bend). Every velocity write is rounded through `toExactSpeedVec`; a `k_dropped`
+///   flag receiving a non-zero impulse becomes `k_flying` (same rule as `applyFlagHits`).
+///   `grapple_anchor` is always rewritten to the TRUE far end's live centre regardless of bends.
+///   Positions are never written. An owner hooked by another agent and hooking one itself is
+///   handled by two independent tethers in vector order. A map with no tethers is a no-op,
+///   byte-identical to before PLAN-grapple-physics (`replay_test`).
+void applyGrappleTethers(WorldState* next, SecondF64 dt,
+                         std::span<StructurePrimitive const> solids);
 
 }  // namespace unbound

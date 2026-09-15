@@ -362,7 +362,7 @@ TEST(ApplyGrappleTethersTest, NoTetheredAgentLeavesTheWorldUnchanged) {
     world.flags = {flag};
 
     WorldState const before = world;
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 1u);
     EXPECT_EQ(toMillimeters(world.agents[0].position.x),
@@ -384,7 +384,7 @@ TEST(ApplyGrappleTethersTest,
     owner.grapple_anchor = anchor;
     world.agents = {owner};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 1u);
     PlayerState const& after = world.agents[0];
@@ -405,7 +405,7 @@ TEST(ApplyGrappleTethersTest,
     PlayerState target = agentAt(2, 6000.0, 0.0, 0.0, SuitType::k_heavy);
     world.agents = {owner, target};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 2u);
     PlayerState const& owner_after = world.agents[0];
@@ -438,7 +438,7 @@ TEST(ApplyGrappleTethersTest, HookedAgentGoneDetachesTheOwner) {
     owner.grapple_anchor = pointAt(6000.0, 0.0, 0.0);
     world.agents = {owner};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 1u);
     PlayerState const& after = world.agents[0];
@@ -459,7 +459,7 @@ TEST(ApplyGrappleTethersTest, HookedAgentSpawnHeldDetachesTheOwnerAndLeavesTheTa
     Vec3<ExactSpeed> const target_velocity_before = target.velocity;
     world.agents = {owner, target};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 2u);
     EXPECT_EQ(world.agents[0].grapple_target, GrappleTargetKind::k_none);
@@ -481,7 +481,7 @@ TEST(ApplyGrappleTethersTest, HookedAgentDeadDetachesTheOwnerAndLeavesTheTargetU
     Vec3<ExactSpeed> const target_velocity_before = target.velocity;
     world.agents = {owner, target};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 2u);
     EXPECT_EQ(world.agents[0].grapple_target, GrappleTargetKind::k_none);
@@ -501,7 +501,7 @@ TEST(ApplyGrappleTethersTest,
     world.agents = {owner};
     world.flags = {flag};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.flags.size(), 1u);
     FlagState const& flag_after = world.flags[0];
@@ -527,7 +527,7 @@ TEST(ApplyGrappleTethersTest, HookedFlagSlackStaysDropped) {
     world.agents = {owner};
     world.flags = {flag};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.flags.size(), 1u);
     EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
@@ -541,7 +541,7 @@ TEST(ApplyGrappleTethersTest, HookedFlagIndexOutOfRangeDetachesTheOwner) {
     owner.grapple_rest_length_mm = 5000;
     world.agents = {owner};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 1u);
     EXPECT_EQ(world.agents[0].grapple_target, GrappleTargetKind::k_none);
@@ -562,7 +562,7 @@ TEST(ApplyGrappleTethersTest, HookedFlagHomeOrCarriedDetachesTheOwner) {
         world.agents = {owner};
         world.flags = {flag};
 
-        applyGrappleTethers(&world, k_dt);
+        applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
         EXPECT_EQ(world.agents[0].grapple_target, GrappleTargetKind::k_none)
             << "phase " << static_cast<int>(phase);
@@ -581,7 +581,7 @@ TEST(ApplyGrappleTethersTest, TwoAgentsHookingEachOtherBothTrackTheOthersAnchorA
     second.grapple_rest_length_mm = 5000;
     world.agents = {first, second};
 
-    applyGrappleTethers(&world, k_dt);
+    applyGrappleTethers(&world, k_dt, std::span<StructurePrimitive const>{});
 
     ASSERT_EQ(world.agents.size(), 2u);
     Vec3<Length> const first_center = capsuleCenter(first);
