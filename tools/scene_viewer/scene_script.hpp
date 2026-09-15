@@ -148,10 +148,34 @@ struct SceneScript {
     /// default -- most scenes have no use for either).
     bool deployables = false;
     /// `--flags` (PLAN-flag): scene_viewer.cpp seeds a team-2 home flag on a stand 4m ahead of the
-    /// spawn and makes the agent (forced to team 1) carry a second team-2 flag (`arm_item =
+    /// spawn and makes the agent (forced to `ego_team`) carry a second team-2 flag (`arm_item =
     /// k_flag`, `stowed_arm_item = k_grenade`) -- off by default. With `--map
     /// dangerous_crossing_t2` the map's own flag stands draw in addition.
     bool flags = false;
+    /// `--ego-team <1|2>` (PLAN-ctf-hud fix round 2): the team `--flags` forces the agent onto
+    /// (default 1, unconditionally -- set regardless of `--flags`, so a bodiless-team-border shot
+    /// needs no flags of its own). With `--flags`, ego team 2 owns the scene's own team-2 flags,
+    /// so `flagHighlights` marks its carried flag RETURN (rule (b): the viewer's own off-stand
+    /// flag) and its home stand CAPTURE (rule (c): the viewer holds a flag, so its own team's
+    /// home flag is marked too) -- the reverse of the ego-team-1 default, where those same two
+    /// team-2 flags are "another team"'s and would-be CAPTURE markers are suppressed only because
+    /// the ego itself is the holder (flagHighlights' own "not held by the viewer" clause).
+    int ego_team = 1;
+    /// `--match` (PLAN-ctf-hud): scene_viewer.cpp fills a scripted `MatchHudView` for the `score`
+    /// HUD element -- two team scores (1, 0), phase "live" with 4:20 remaining, and (with
+    /// `--flags`) the team-2 flag shown carried by "guy" -- off by default (`HudState::match`
+    /// stays null, so `score` draws nothing). Also fills `HudStateInput::announcements` with three
+    /// scripted feed lines at alphas 1.0/0.6/0.2 (PLAN-ctf-hud fix round 2), exercising all three
+    /// `AnnouncementTone`s: "enemy flag was taken by guy" (k_good), "your flag was returned"
+    /// (k_good), "your flag was captured by guy" (k_bad).
+    bool match = false;
+    /// `--flag-dropped` (PLAN-ctf-hud fix round 2): with `--flags`, seeds a THIRD flag -- team 1,
+    /// `k_dropped`, 6m ahead and 2.5m to the left of the spawn (mirroring the team-2 home flag's
+    /// own ahead-right offset), `return_remaining_ns` = 42s -- so the `score` element's own team-1
+    /// column reads "dropped" / "back in 42 s" (with `--match`) and the 3D marker shows RETURN for
+    /// a team-1 ego (`flagHighlights` rule (b): the viewer's own off-stand flag). No effect
+    /// without `--flags`.
+    bool flag_dropped = false;
     /// `--box <mm>` (PLAN-arm-alternatives): scene_viewer.cpp seeds one 2m-cube map structure
     /// directly ahead of the spawn (the agent's default +x facing, view_yaw 0, unless a scripted
     /// `look` action turns it), this many mm out, resting on the ground -- an aim target for

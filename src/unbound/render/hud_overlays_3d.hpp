@@ -49,6 +49,14 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                         unbound::PlayerState const& state, HudLayout const* layout);
 
+/// \brief Draws a world-anchored flag marker (PLAN-ctf-hud): four box corners around the
+///   projected segment `base_mm`..`top_mm` (half-width `max(12 px, 0.35 x projected height)`) in
+///   `color`, `label` centred above with a 1 px dark halo. Draws nothing when either point
+///   projects `behind`.
+void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
+                      unbound::render3d::Vec3 const& base_mm, unbound::render3d::Vec3 const& top_mm,
+                      SDL_FColor color, char const* label);
+
 }  // namespace unbound::render
 
 #endif  // UNBOUND_APP_HUD_OVERLAYS_HPP

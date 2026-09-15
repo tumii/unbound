@@ -25,10 +25,14 @@ namespace unbound::app {
 
 /// \brief Reads `config`'s movement/jet/ski/attach/fire bindings into a `HudKeyLabels` (the
 ///   `keymap` HUD element's key-name row).
-/// \detail `move_left/move_right/move_forward/move_back/jet/attach/fire` are each that binding's
+/// \detail `move_left/move_right/move_forward/move_back/attach/fire` are each that binding's
 ///   primary name, else secondary, else empty (unbound). `jump` prefers the composite
-///   `bind_up_jump`, falling back to the elemental `bind_jump` only when `bind_up_jump`'s primary
-///   AND secondary are both empty; `ski` is the same rule over `bind_ski_down`/`bind_ski`. Pure.
+///   `bind_up_jump`, falling back to the elemental `bind_jump`, and finally to `bind_up_jump_jet`
+///   (PLAN-ctf-hud) when both are empty; `ski` is the `bind_up_jump`-style two-level rule over
+///   `bind_ski_down`/`bind_ski` (no `bind_up_jump_jet` fallback). `jet` reads `bind_jet`, falling
+///   back to `bind_up_jump_jet` when `bind_jet`'s primary AND secondary are both empty -- so a
+///   player who binds only `bind_up_jump_jet` (the one composite that includes jet) sees the same
+///   key under both the UP and JET caps. Pure.
 [[nodiscard]] HudKeyLabels hudKeyLabels(GameConfig const& config);
 
 /// \brief Reads `config`'s bindings into a `ui::TutorialKeyNames` (the tutorial panel's

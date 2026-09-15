@@ -1,5 +1,7 @@
 #include "src/unbound/app/hud_state.hpp"
 
+#include "src/unbound/core/angle.hpp"
+
 namespace unbound::app {
 
 std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config) {
@@ -83,6 +85,15 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.speed_unit = input.speed_unit;
     hud_state.bar_stat_visible = input.bar_stat_visible;
     hud_state.live_owned_mines = input.live_owned_mines;
+    hud_state.match = input.match;
+    hud_state.local_team = input.local_team;
+    hud_state.flags = input.flags;
+    hud_state.fov_deg = input.fov_deg;
+    hud_state.compass_yaw_rad =
+        hud_state.has_player_state
+            ? std::optional<double>(yawFromQuantum(hud_state.snapshot.view_yaw))
+            : std::nullopt;
+    hud_state.announcements = input.announcements;
     return hud_state;
 }
 

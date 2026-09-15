@@ -59,6 +59,7 @@ cc_binary(
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:speed_unit",
         "//src/unbound/render:view_tuning",
+        "//src/unbound/render:visuals",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",

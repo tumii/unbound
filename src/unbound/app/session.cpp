@@ -717,7 +717,7 @@ static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     out.reserve(server.stats().size());
     for (auto const& [id, s] : server.stats()) {
         out.push_back(PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                  s.top_speed_mm_s, server.teamOf(id)});
+                                  s.top_speed_mm_s, s.captures, s.returns, server.teamOf(id)});
     }
     return out;
 }
@@ -1447,7 +1447,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         std::vector<PlayerScore> scores;
         for (ScoreEntryData const& e : host.scores()) {
             scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
-                                         e.damage_taken, e.top_speed_mm_s, e.team_id});
+                                         e.damage_taken, e.top_speed_mm_s, e.captures, e.returns,
+                                         e.team_id});
         }
         stats_buffer->publish(std::move(scores));
         std::int64_t const host_now_ns = nowNs();
@@ -1929,9 +1930,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::vector<PlayerScore> scores;
                         for (ScoreEntryData const& e : decodeStats(datagram)) {
                             if (e.agent_id == local_id) session_team = e.team_id;
-                            scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths,
-                                                         e.damage_dealt, e.damage_taken,
-                                                         e.top_speed_mm_s, e.team_id});
+                            scores.push_back(PlayerScore{
+                                e.agent_id, e.kills, e.deaths, e.damage_dealt, e.damage_taken,
+                                e.top_speed_mm_s, e.captures, e.returns, e.team_id});
                         }
                         stats_buffer->publish(std::move(scores));
                         break;

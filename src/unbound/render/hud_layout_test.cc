@@ -53,7 +53,8 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.horizontal == b.horizontal && a.label == b.label && a.box == b.box &&
            a.keys == b.keys && a.keyset == b.keyset && a.range_m == b.range_m &&
            a.terrain == b.terrain && a.shots == b.shots && a.text == b.text && a.stat == b.stat &&
-           a.name == b.name && a.group == b.group && a.file == b.file;
+           a.name == b.name && a.group == b.group && a.file == b.file &&
+           a.team_border == b.team_border;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -80,6 +81,9 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_keymap, "type=keymap anchor=top-left offset=0,0 size=100,100"},
         {HudElementType::k_minimap, "type=minimap anchor=top-right offset=-16,16 size=180,180"},
         {HudElementType::k_crosshair, "type=crosshair anchor=center offset=0,0 file=default"},
+        {HudElementType::k_score, "type=score anchor=top offset=0,8 size=440,56"},
+        {HudElementType::k_compass, "type=compass anchor=bottom offset=0,-16 size=320,36"},
+        {HudElementType::k_announce, "type=announce anchor=top offset=0,270"},
     };
     return k_lines;
 }
@@ -340,6 +344,51 @@ TEST(ParseHudElementTest, SizeOnCrosshairErrorsAsUnknownKey) {
     EXPECT_NE(err.message.find("size"), std::string::npos) << err.message;
 }
 
+// -- score/compass/announce (PLAN-ctf-hud) -----------------------------------
+
+TEST(ParseHudElementTest, ScoreWithoutSizeErrorsNamingSize) {
+    HudParseError const err = parseErr("type=score anchor=top offset=0,8");
+    EXPECT_EQ(err.message, "missing required key: size");
+}
+
+TEST(ParseHudElementTest, CompassWithoutSizeErrorsNamingSize) {
+    HudParseError const err = parseErr("type=compass anchor=bottom offset=0,-16");
+    EXPECT_EQ(err.message, "missing required key: size");
+}
+
+TEST(ParseHudElementTest, AnnounceWithSizeErrorsAsUnknownKey) {
+    HudParseError const err = parseErr("type=announce anchor=top offset=0,270 size=1,1");
+    EXPECT_EQ(err.message, "unknown key: size");
+}
+
+// -- team_border (PLAN-ctf-hud) -----------------------------------------------
+
+TEST(ParseHudElementTest, TeamBorderParsesOnPanelMinimapScoreAndCompass) {
+    for (char const* line : {
+             "type=panel anchor=top-left offset=0,0 size=100,50 border=1 team_border=1",
+             "type=minimap anchor=top-right offset=-16,16 size=180,180 border=1 team_border=1",
+             "type=score anchor=top offset=0,8 size=440,56 border=1 team_border=1",
+             "type=compass anchor=bottom offset=0,-16 size=320,36 border=1 team_border=1",
+         }) {
+        HudElement const e = parseOk(line);
+        EXPECT_TRUE(e.team_border) << line;
+    }
+}
+
+TEST(ParseHudElementTest, TeamBorderOnAnotherTypeErrorsAsUnknownKeyNamingIt) {
+    HudParseError const err =
+        parseErr("type=bar anchor=top-left offset=0,0 size=20,100 stat=health team_border=1");
+    EXPECT_EQ(err.message, "unknown key: team_border");
+}
+
+// The exact wording of the team_border= boolean-parse error isn't spelled out in
+// hud_layout.hpp's Doxygen (only that it follows "the enabled 0/1 rule") -- this only pins that
+// an out-of-range value is rejected, not a specific message (same convention as
+// MinimapTerrainNotZeroOrOneErrors above).
+TEST(ParseHudElementTest, TeamBorderNotZeroOrOneErrors) {
+    parseErr("type=panel anchor=top-left offset=0,0 size=100,50 team_border=2");
+}
+
 TEST(ParseHudElementTest, GroupWithColonSelectorSyntaxParsesOnAnyType) {
     HudElement const kind_group =
         parseOk("type=line anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1 group=kind:disc");
@@ -395,6 +444,19 @@ TEST(SerializeHudElementTest, MinimapOmitsDefaultRangeTerrainShotsIncludesWhenSe
     EXPECT_NE(custom_serialized.find("shots=0"), std::string::npos) << custom_serialized;
     HudElement const round = parseOk(custom_serialized);
     EXPECT_TRUE(sameElement(custom, round));
+}
+
+TEST(SerializeHudElementTest, OmitsTeamBorderWhenFalseIncludesWhenTrue) {
+    HudElement const off = parseOk("type=panel anchor=top-left offset=0,0 size=100,50 border=1");
+    EXPECT_EQ(serializeHudElement(off).find("team_border="), std::string::npos);
+
+    HudElement const on =
+        parseOk("type=panel anchor=top-left offset=0,0 size=100,50 border=1 team_border=1");
+    ASSERT_TRUE(on.team_border);
+    std::string const serialized = serializeHudElement(on);
+    EXPECT_NE(serialized.find("team_border=1"), std::string::npos) << serialized;
+    HudElement const round = parseOk(serialized);
+    EXPECT_TRUE(sameElement(on, round));
 }
 
 TEST(SerializeHudElementTest, OmitsColourTokensAtDefaultIncludesWhenSet) {
@@ -706,12 +768,13 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCr
     EXPECT_EQ(crosshair, 1);
 }
 
-TEST(DefaultHudLinesTest, ExactlyFourteenNonEmptyLinesTheRestEmpty) {
+// PLAN-ctf-hud adds three lines (score, compass, announce) after the keymap.
+TEST(DefaultHudLinesTest, ExactlySeventeenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 14; ++i) {
+    for (std::size_t i = 0; i < 17; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 14; i < 64; ++i) {
+    for (std::size_t i = 17; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
@@ -731,9 +794,11 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 // \brief) -- PLAN-hud-polish's corner re-lay. Element 14 (index 13) is the `keys` keymap
 // (PLAN-improve-first-half-of-tutorial), bottom-right with `set=auto`. Element 11 (index 10) is
 // the one `crosshair` element (PLAN-hud-crosshair-file), replacing the four former center lines.
+// PLAN-ctf-hud appends score/compass/announce after `keys` without disturbing any of these
+// indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 14u);
+    ASSERT_EQ(layout.elements.size(), 17u);
     EXPECT_EQ(layout.elements[10].type, HudElementType::k_crosshair);
     EXPECT_EQ(layout.elements[10].name, "crosshair");
     EXPECT_EQ(layout.elements[10].file, "default");
@@ -745,11 +810,17 @@ TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtO
     EXPECT_EQ(layout.elements[13].type, HudElementType::k_keymap);
     EXPECT_EQ(layout.elements[13].name, "keys");
     EXPECT_EQ(layout.elements[13].keyset, HudKeySet::k_auto);
+    EXPECT_EQ(layout.elements[14].type, HudElementType::k_score);
+    EXPECT_EQ(layout.elements[14].name, "score");
+    EXPECT_EQ(layout.elements[15].type, HudElementType::k_compass);
+    EXPECT_EQ(layout.elements[15].name, "compass");
+    EXPECT_EQ(layout.elements[16].type, HudElementType::k_announce);
+    EXPECT_EQ(layout.elements[16].name, "announce");
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 14u);
+    ASSERT_EQ(layout.elements.size(), 17u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }

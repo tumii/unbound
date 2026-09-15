@@ -113,6 +113,27 @@ cc_test(
     ],
 )
 
+# PLAN-ctf-hud: pure heading-tick/target layout for the `compass` HUD element, no ImGui/SDL;
+# render/hud.cpp's drawCompassElement is the one drawer. compass_layout_test is added by the
+# tester, per the plan's test contract.
+cc_library(
+    name = "compass_layout",
+    srcs = ["compass_layout.cpp"],
+    hdrs = ["compass_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/core"],
+)
+
+cc_test(
+    name = "compass_layout_test",
+    srcs = ["compass_layout_test.cc"],
+    deps = [
+        ":compass_layout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # A `bar` element's reading (PLAN-hud-editor): pure fraction/label helpers over PlayerState, no
 # ImGui/SDL, extracted out of hud.cpp so the split status bars are testable without a GPU.
 # hud_bar_values_test (testing hudBarFraction/hudBarLabel/armFillFraction from this header) is
@@ -661,6 +682,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":api",
+        ":compass_layout",
         ":hud_bar_values",
         ":hud_layout",
         ":hud_row_geometry",
@@ -804,8 +826,10 @@ cc_library(
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",
         "//src/unbound/world",
+        "//src/unbound/world:game_mode",
         "//third_party/sdl3",
         "@imgui",
         "@imgui//:imgui_sdl3",

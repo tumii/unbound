@@ -299,16 +299,16 @@ struct GameConfig {
     // anchor=... offset=...` line per element, order = draw order, an empty line = no element), the
     // `hud` domain's whole surface. The running game re-reads its active `.hud.cfg` file about once
     // a second and reparses it into a render::HudLayout (main.cpp); a line that fails to parse is
-    // reported and the last good layout is kept. hud_element_1..14 default to
+    // reported and the last good layout is kept. hud_element_1..17 default to
     // render::defaultHudLines()'s seeded layout, SPELLED OUT INDEPENDENTLY here (this module stays
     // free of a `render` dependency, world only, see docs/MAP.md) -- same reasoning as the loadout
     // defaults below matching physics/loadout.hpp's defaultLoadout without including it.
-    // hud_element_15..64 are empty (no element) until the user (or the browser panel) adds more.
+    // hud_element_18..64 are empty (no element) until the user (or the browser panel) adds more.
     std::string hud_element_1 = "type=ping name=ping anchor=top-right offset=-12,12";
     std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
     std::string hud_element_3 =
         "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=186,112 "
-        "bg=#00000070";
+        "bg=#00000070 border=1 team_border=1";
     std::string hud_element_4 =
         "type=bar name=shield group=status anchor=bottom-left offset=24,-88 size=170,12 "
         "stat=shield";
@@ -322,7 +322,7 @@ struct GameConfig {
         "type=bar name=speed anchor=right offset=-16,0 size=28,144 orientation=v stat=speed";
     std::string hud_element_8 =
         "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-16,-16 "
-        "size=216,176 bg=#00000070";
+        "size=216,176 bg=#00000070 border=1 team_border=1";
     std::string hud_element_9 =
         "type=weapons name=weapons group=weapons anchor=bottom-right offset=-24,-24 "
         "size=200,160";
@@ -334,12 +334,16 @@ struct GameConfig {
         "size=160,160";
     std::string hud_element_13 =
         "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
-        "border=1";
+        "border=1 team_border=1";
     std::string hud_element_14 =
-        "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=180,90 set=auto";
-    std::string hud_element_15;
-    std::string hud_element_16;
-    std::string hud_element_17;
+        "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=230,90 set=auto";
+    std::string hud_element_15 =
+        "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
+        "team_border=1";
+    std::string hud_element_16 =
+        "type=compass name=compass anchor=bottom offset=0,-16 size=320,36 bg=#00000070 border=1 "
+        "team_border=1";
+    std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_18;
     std::string hud_element_19;
     std::string hud_element_20;
