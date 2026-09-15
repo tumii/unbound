@@ -70,7 +70,7 @@ inset play area, `effectivePlayBounds` in `map_data.hpp`),
 `structure_contains.hpp` (`structureContainsPoint`, point-in-primitive for
 box/wedge/pipe), `jet_clearance.hpp` (`clearanceAlong`: marching cast to the
 first solid sample, terrain + regions + structures; read by `physics:sim`),
-`game_mode.hpp`, `match_event.hpp` (kinds incl. kill/joined/left/team-joined, `detail`/`value`) and `score_rules.hpp` (`scoreWeightsFor`/`scoreFor`, the per-mode SCORE formula) (dependency-free leaves), `chat.hpp`
+`game_mode.hpp`, `match_event.hpp` (kinds incl. kill/joined/left/team-joined, `detail`/`value`) and `score_rules.hpp` (`scoreWeightsFor`/`scoreFor`, the per-mode SCORE formula) (dependency-free leaves), `chat_command.hpp` (`/`-command parsing and map-name matching, pure), `map_catalog.hpp` (`discoverMapNames`, filesystem), `chat.hpp`
 (data + sanitizer). Build tools `map_compile` / `map_export` bake
 `maps/<name>_source/` (JSON + 16-bit PNG) into `maps/<name>.fpsmap`; their
 stb/json deps never enter the game graph. Tests include the baked integration
@@ -129,7 +129,7 @@ through a real link) and per-transport session tests.
 `slice_wars.hpp` (`:slice_wars`, pure: the slice-wars map contract, front, zone owners, capturer, protector; deps core, physics:types, world) — read by `game_server` and both binaries' startup refusal.
 The authoritative headless sim. `game_server.hpp` (`GameServer`: tick, inputs,
 roster, stats, modes), `spawn_select.hpp` (`selectSpawn`, `spawnPickAllowed`;
-pure, team-aware placement over spawn zones), `game_host.hpp` (`GameHost`:
+pure, team-aware placement over spawn zones), `chat_commands.hpp` (`runChatCommand`/`handleChatOrCommand`: the private `/map` reply and the one chat entry), `game_host.hpp` (`GameHost`:
 listen server over the wire protocol, event broadcast, admission). No SDL, no
 render deps, by construction.
 
