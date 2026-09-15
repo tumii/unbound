@@ -77,6 +77,7 @@
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -2543,6 +2544,7 @@ int main(int argc, char** argv) {
         // recomputed.
         unbound::MatchHudView match_view;
         std::vector<unbound::HudAnnouncement> announcements;
+        std::vector<unbound::HudAnnouncement> event_log;
         std::uint8_t match_local_team = 0;
         {
             auto const match_shared = match_buffer.readShared();
@@ -2596,6 +2598,51 @@ int main(int argc, char** argv) {
                 std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
                     .count();
             unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
+            // A feed name segment's colour (PLAN-scoreboard-event-log): the roster's own colour,
+            // the bot's own team colour when the id names a live bot, else white -- never the
+            // line's tone colour, unlike a segment with no agent id at all.
+            auto const segment_color_for =
+                [&](std::uint64_t agent_id) -> std::optional<unbound::SegmentColor> {
+                if (unbound::PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) {
+                    return unbound::SegmentColor{static_cast<std::uint8_t>(tag->color_r),
+                                                 static_cast<std::uint8_t>(tag->color_g),
+                                                 static_cast<std::uint8_t>(tag->color_b)};
+                }
+                for (unbound::PlayerState const& b : bots) {
+                    if (b.agent_id != agent_id) continue;
+                    SDL_FColor const hue =
+                        unbound::teamColor(b.team_id).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+                    return unbound::SegmentColor{
+                        static_cast<std::uint8_t>(std::clamp(hue.r, 0.0f, 1.0f) * 255.0f),
+                        static_cast<std::uint8_t>(std::clamp(hue.g, 0.0f, 1.0f) * 255.0f),
+                        static_cast<std::uint8_t>(std::clamp(hue.b, 0.0f, 1.0f) * 255.0f)};
+                }
+                return unbound::SegmentColor{255, 255, 255};
+            };
+            auto const to_hud_segments =
+                [&](std::vector<unbound::ui::TextSegment> const& segments) {
+                    std::vector<unbound::HudTextSegment> out;
+                    out.reserve(segments.size());
+                    for (unbound::ui::TextSegment const& segment : segments) {
+                        out.push_back(unbound::HudTextSegment{
+                            segment.text,
+                            segment.agent != 0 ? segment_color_for(segment.agent) : std::nullopt});
+                    }
+                    return out;
+                };
+            // The sender's team for an event-log actor -- the stats roster is the one place that
+            // still knows a spectating or dead agent's team, same source as the chat overlay's own
+            // team_of_sender.
+            auto const event_stats_shared = stats_buffer.readShared();
+            auto const team_of_agent = [&](std::uint64_t agent_id) -> std::uint8_t {
+                for (unbound::PlayerScore const& s : *event_stats_shared) {
+                    if (s.agent_id == agent_id) return s.team_id;
+                }
+                return 0;
+            };
+            unbound::render::SpeedUnit const event_speed_unit =
+                unbound::render::speedUnitFromToken(config.speed_unit)
+                    .value_or(unbound::render::SpeedUnit::k_kmh);
             for (unbound::MatchEventTag const& tag : match.events) {
                 double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
                 unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);
@@ -2630,8 +2677,29 @@ int main(int argc, char** argv) {
                                                          flag_team_name)) {
                     double const alpha = unbound::ui::announcementAlpha(age_s);
                     if (alpha > 0.0) {
-                        announcements.push_back(unbound::HudAnnouncement{
-                            line->text, line->tone, static_cast<float>(alpha)});
+                        announcements.push_back(
+                            unbound::HudAnnouncement{to_hud_segments(line->segments), line->tone,
+                                                     static_cast<float>(alpha)});
+                    }
+                }
+                // PLAN-scoreboard-event-log: the right-hand `eventlog` feed mirrors the same
+                // stream one level richer (kills, joins/leaves, team picks, and the three flag
+                // kinds again with more detail) -- every event but the round taxonomy (which the
+                // banner above already shows). Names are stored (not passed as temporaries) so
+                // `actors`' string_views stay valid past this statement.
+                std::string const event_subject_name = name_for(tag.event.subject_agent);
+                std::string const event_other_name = name_for(tag.event.other_agent);
+                unbound::ui::EventActors const actors{
+                    event_subject_name, event_other_name, team_of_agent(tag.event.subject_agent),
+                    team_of_agent(tag.event.other_agent), flag_team_name};
+                if (std::optional<unbound::ui::EventLogLine> const log_line =
+                        unbound::ui::eventLogLineFor(tag.event, match.local_agent_id,
+                                                     match.local_team, actors, event_speed_unit)) {
+                    double const alpha = unbound::ui::eventLogAlpha(age_s);
+                    if (alpha > 0.0) {
+                        event_log.push_back(
+                            unbound::HudAnnouncement{to_hud_segments(log_line->segments),
+                                                     log_line->tone, static_cast<float>(alpha)});
                     }
                 }
             }
@@ -2640,6 +2708,10 @@ int main(int argc, char** argv) {
             std::reverse(announcements.begin(), announcements.end());
             if (announcements.size() > unbound::ui::k_announce_max_visible) {
                 announcements.resize(unbound::ui::k_announce_max_visible);
+            }
+            std::reverse(event_log.begin(), event_log.end());
+            if (event_log.size() > unbound::ui::k_event_log_max_visible) {
+                event_log.resize(unbound::ui::k_event_log_max_visible);
             }
 
             // PLAN-ctf-hud: one FlagStatusView per `flags`, same order, for the `score` element's
@@ -2738,6 +2810,7 @@ int main(int argc, char** argv) {
         hud_input.flags = &flags;
         hud_input.fov_deg = static_cast<double>(config.fov_deg);
         hud_input.announcements = announcements;
+        hud_input.event_log = event_log;
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing

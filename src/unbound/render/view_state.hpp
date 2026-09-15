@@ -123,10 +123,31 @@ struct HudWeaponKeyLabels {
     std::string arm;
 };
 
-/// \brief One resolved feed line for the `announce` HUD element (ui/flag_announcement.hpp's
-///   FlagAnnouncement, aged into an alpha for this frame).
-struct HudAnnouncement {
+/// \brief A plain 0-255 RGB colour -- view_state.hpp's own copy of render:api's `RenderColor`
+///   (renderer_api.hpp includes THIS header, so naming `RenderColor` here would cycle; NOT the
+///   same type as render/hud_layout.hpp's own, unrelated `render::HudColor`, an RGBA HUD-grammar
+///   token).
+struct SegmentColor {
+    std::uint8_t r = 255;
+    std::uint8_t g = 255;
+    std::uint8_t b = 255;
+};
+
+/// \brief One run of a feed line's text (the HUD-side counterpart of ui/event_log.hpp's/
+///   ui/flag_announcement.hpp's `TextSegment`, resolved to an actual colour by main.cpp from the
+///   roster instead of carrying an agent id).
+/// \detail `color` set means "draw this run in `color`" (a player's own roster/team colour);
+///   `nullopt` means "draw it in the line's own tone colour" (see `HudAnnouncement::tone`).
+struct HudTextSegment {
     std::string text;
+    std::optional<SegmentColor> color;
+};
+
+/// \brief One resolved feed line for the `announce`/`eventlog` HUD elements (ui/
+///   flag_announcement.hpp's FlagAnnouncement / ui/event_log.hpp's EventLogLine, aged into an
+///   alpha for this frame), drawn segment by segment left to right.
+struct HudAnnouncement {
+    std::vector<HudTextSegment> segments;
     AnnouncementTone tone = AnnouncementTone::k_neutral;
     float alpha = 1.0f;
 };
@@ -278,6 +299,10 @@ struct HudState {
     /// \brief This frame's `announce` feed lines, newest first, already aged to an `alpha > 0` --
     ///   an empty vector draws nothing.
     std::vector<HudAnnouncement> announcements;
+    /// \brief This frame's `eventlog` feed lines (kills, knock-outs, flag grabs/returns/captures,
+    ///   connects, disconnects, team joins -- ui/event_log.hpp), newest first, already aged to an
+    ///   `alpha > 0`. An empty vector draws nothing.
+    std::vector<HudAnnouncement> event_log;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

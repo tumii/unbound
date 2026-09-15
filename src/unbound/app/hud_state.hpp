@@ -104,6 +104,8 @@ struct HudStateInput {
     /// This frame's `announce` feed lines (see `HudState::announcements`); copied through
     /// unchanged.
     std::vector<HudAnnouncement> announcements;
+    /// This frame's `eventlog` feed lines (see `HudState::event_log`); copied through unchanged.
+    std::vector<HudAnnouncement> event_log;
 };
 
 /// \brief Builds a frame's `HudState` from `input`.
@@ -119,8 +121,8 @@ struct HudStateInput {
 ///   derived from anything else here). `compass_yaw_rad = has_player_state ?
 ///   yawFromQuantum(snapshot.view_yaw) : nullopt` (with `snapshot` the followed agent's state when
 ///   following, per the rule above) -- the one derived field besides `has_player_state`/
-///   `snapshot`; `match`, `local_team`, `flags`, `fov_deg`, `announcements` are copied through like
-///   every other field. Pure.
+///   `snapshot`; `match`, `local_team`, `flags`, `fov_deg`, `announcements`, `event_log` are
+///   copied through like every other field. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 }  // namespace unbound::app

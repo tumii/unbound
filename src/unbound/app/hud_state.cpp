@@ -94,6 +94,7 @@ HudState buildHudState(HudStateInput const& input) {
             ? std::optional<double>(yawFromQuantum(hud_state.snapshot.view_yaw))
             : std::nullopt;
     hud_state.announcements = input.announcements;
+    hud_state.event_log = input.event_log;
     return hud_state;
 }
 

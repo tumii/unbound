@@ -744,6 +744,7 @@ cc_binary(
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
         "//src/unbound/sync",
+        "//src/unbound/ui:event_log",
         "//src/unbound/ui:flag_announcement",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",

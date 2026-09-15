@@ -769,12 +769,12 @@ TEST(DefaultHudLinesTest, ContainsExactlyOneOfEachSingletonElementIncludingTheCr
 }
 
 // PLAN-ctf-hud adds three lines (score, compass, announce) after the keymap.
-TEST(DefaultHudLinesTest, ExactlySeventeenNonEmptyLinesTheRestEmpty) {
+TEST(DefaultHudLinesTest, ExactlyEighteenNonEmptyLinesTheRestEmpty) {
     std::array<std::string, 64> const lines = defaultHudLines();
-    for (std::size_t i = 0; i < 17; ++i) {
+    for (std::size_t i = 0; i < 18; ++i) {
         EXPECT_FALSE(lines[i].empty()) << "line " << i;
     }
-    for (std::size_t i = 17; i < 64; ++i) {
+    for (std::size_t i = 18; i < 64; ++i) {
         EXPECT_TRUE(lines[i].empty()) << "line " << i;
     }
 }
@@ -798,7 +798,7 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 // indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 17u);
+    ASSERT_EQ(layout.elements.size(), 18u);
     EXPECT_EQ(layout.elements[10].type, HudElementType::k_crosshair);
     EXPECT_EQ(layout.elements[10].name, "crosshair");
     EXPECT_EQ(layout.elements[10].file, "default");
@@ -816,11 +816,13 @@ TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtO
     EXPECT_EQ(layout.elements[15].name, "compass");
     EXPECT_EQ(layout.elements[16].type, HudElementType::k_announce);
     EXPECT_EQ(layout.elements[16].name, "announce");
+    EXPECT_EQ(layout.elements[17].type, HudElementType::k_eventlog);
+    EXPECT_EQ(layout.elements[17].name, "eventlog");
 }
 
 TEST(DefaultHudLinesTest, EveryElementCarriesANonEmptyName) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
-    ASSERT_EQ(layout.elements.size(), 17u);
+    ASSERT_EQ(layout.elements.size(), 18u);
     for (HudElement const& e : layout.elements) {
         EXPECT_FALSE(e.name.empty()) << "element type " << static_cast<int>(e.type);
     }

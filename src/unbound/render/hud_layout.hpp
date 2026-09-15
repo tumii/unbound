@@ -56,6 +56,7 @@ enum class HudElementType : std::uint8_t {
     k_score,     ///< the match score bar (render/hud.cpp's drawScoreElement; reads HudState::match)
     k_compass,   ///< the navigation bar (drawCompassElement; render/compass_layout.hpp)
     k_announce,  ///< the flag announcement feed (drawAnnounceElement; HudState::announcements)
+    k_eventlog,  ///< the kill/join/flag event feed (drawEventLogElement; HudState::event_log)
 };
 
 /// \brief Which player reading a `bar` element shows; the grammar's `stat=` words are

@@ -188,6 +188,7 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "score") return HudElementType::k_score;
     if (s == "compass") return HudElementType::k_compass;
     if (s == "announce") return HudElementType::k_announce;
+    if (s == "eventlog") return HudElementType::k_eventlog;
     return std::nullopt;
 }
 
@@ -225,6 +226,8 @@ std::string_view typeToString(HudElementType t) {
             return "compass";
         case HudElementType::k_announce:
             return "announce";
+        case HudElementType::k_eventlog:
+            return "eventlog";
     }
     return "text";
 }
@@ -240,6 +243,7 @@ bool typeRequiresSize(HudElementType t) {
         case HudElementType::k_minimap:
         case HudElementType::k_score:
         case HudElementType::k_compass:
+        case HudElementType::k_eventlog:
             return true;
         default:
             return false;
@@ -1142,6 +1146,21 @@ std::array<std::string, 64> defaultHudLines() {
     announce.offset_y = 200.0f;
     announce.font_px = 20.0f;
     lines[next++] = serializeHudElement(announce);
+
+    // PLAN-scoreboard-event-log: the kill/join/flag event feed, top-right -- the mirror of
+    // `chat` (top-left, same offset magnitude/size), so it sits under the top-right elements
+    // (the loadout panel) exactly like chat sits under the minimap.
+    HudElement eventlog;
+    eventlog.type = HudElementType::k_eventlog;
+    eventlog.name = "eventlog";
+    eventlog.anchor = HudAnchor::k_top_right;
+    eventlog.pivot = HudAnchor::k_top_right;
+    eventlog.offset_x = -16.0f;
+    eventlog.offset_y = 212.0f;
+    eventlog.width = 520.0f;
+    eventlog.height = 240.0f;
+    eventlog.font_px = 16.0f;
+    lines[next++] = serializeHudElement(eventlog);
 
     return lines;
 }
