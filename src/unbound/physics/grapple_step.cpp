@@ -89,6 +89,18 @@ void detach(PlayerState& owner) {
     owner.grapple_bend_count = 0;
 }
 
+// queryStructureContacts/capsuleStructureOverlap only ever report a contact for STRICT
+// penetration (dist < radius; see collision.cpp's capsuleBoxOverlap: "if (!inside && dist >=
+// radius_mm) return false"), so a probe at exactly the query radius from a surface -- precisely
+// where updateGrappleBends places every bend it inserts (contact.point + normal *
+// k_grapple_hook_radius_mm, an exact tangent, zero penetration by construction) -- is reported as
+// NOT touching anything. solidsNotTouching below must therefore probe with a strictly LARGER
+// radius than the sweep itself uses, or it would never exclude the very bend point it is meant to
+// exclude. The margin only has to clear rounding noise (grapple_bends is stored rounded to whole
+// mm), so a small fixed pad is enough; solids are never packed closer than that around a live
+// bend in practice.
+inline constexpr MilliMeterF64 k_touch_probe_pad_mm = 1.0 * mm;
+
 // `solids` with every element currently touching (within k_grapple_hook_radius_mm of) `point`
 // removed -- every updateGrappleBends sweep below starts at a point (far_end or an existing bend)
 // that is ITSELF already resting exactly one hook radius off the surface of the solid it is
@@ -96,13 +108,14 @@ void detach(PlayerState& owner) {
 // points). Sweeping the full solids span from that exact point would immediately re-detect that
 // SAME solid as a spurious contact at (or within rounding of) hit_t == 0 -- not a new obstruction
 // found "along the way" but the tangent point the rope already rests at. Excluding whatever is
-// already touching the start point (by index, from a static query at the same radius) before
-// sweeping keeps a genuinely different solid anywhere along the segment detectable while never
-// re-triggering on the one the rope already rests against.
+// already touching the start point (by index, from a static query padded past the sweep's own
+// radius, see k_touch_probe_pad_mm) before sweeping keeps a genuinely different solid anywhere
+// along the segment detectable while never re-triggering on the one the rope already rests
+// against.
 std::vector<StructurePrimitive> solidsNotTouching(std::span<StructurePrimitive const> solids,
                                                   Vec3<Length> const& point) {
-    std::vector<SurfaceContact> const touching =
-        queryStructureContacts(solids, point, point, k_grapple_hook_radius_mm);
+    std::vector<SurfaceContact> const touching = queryStructureContacts(
+        solids, point, point, k_grapple_hook_radius_mm + k_touch_probe_pad_mm);
     if (touching.empty()) return {solids.begin(), solids.end()};
     std::vector<StructurePrimitive> out;
     out.reserve(solids.size());
