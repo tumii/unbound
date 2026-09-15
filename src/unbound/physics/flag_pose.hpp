@@ -56,7 +56,14 @@ struct FlagPose {
 ///   it in (draft ctf-stuff: "decouple from view port"); `tbar_axis` is that yaw-only frame's
 ///   `right`, `patch_center` hangs `k_flag_patch_mm / 2` below `pole_top`, `patch_normal =
 ///   cross(up, tbar_axis)`.
-/// \pre `aim_dir` is a unit vector (`armPose`'s own precondition).
+/// \pre `aim_dir` is a unit vector (`armPose`'s own precondition). For the foot to be the flag's
+///   own dedicated carry hand (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, "above and behind
+///   the right shoulder") rather than whatever OTHER item's idle/held hand `armPose` computes,
+///   `holder.arm_item` must be `ArmItem::k_flag` -- true of every real carrier
+///   (`physics/flag_step.hpp`'s `resolveFlagTouches` sets it on a grab) but NOT implied by any
+///   other field on `holder` (a `PlayerState` constructed without it, e.g. a bare
+///   default-constructed one, still returns a well-defined, finite pose -- just the OTHER item's
+///   own hand position, not the flag's own).
 /// \detail Pure. `|pole_top - pole_bottom| == k_flag_pole_height_mm` always. With
 ///   `arm_charge_ns == 0` and `arm_cooldown_remaining == 0` the foot is the idle hand exactly.
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, Vec3<double> const& aim_dir) {
@@ -143,6 +150,20 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 /// \detail The patch's own pose never depends on pitch (`heldFlagPose`'s own \detail) -- only the
 ///   camera does, so sweeping `pitch_rad` here moves the camera over a fixed patch, not the other
 ///   way around.
+/// \detail To reproduce the first-person render's own number (Design "Flag framing", the plan's
+///   pinned Numbers-table figure): `pose = heldFlagPose(holder, aim_dir)` with `holder.arm_item ==
+///   ArmItem::k_flag` (`heldFlagPose`'s own `\pre` -- any other `arm_item` gives a DIFFERENT,
+///   equally well-defined pose, not the flag's own carry posture, and this function has no way to
+///   tell the difference); `eye_mm` = `physics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
+///   both renderers place the first-person camera at, `render/view_cameras.hpp`'s own
+///   `firstPersonEyeHeightMm` shares `eyePoint`'s `eyeHeightMm` source); `yaw_rad`/`pitch_rad` =
+///   the holder's own view angles (`yawFromQuantum(holder.view_yaw)` /
+///   `pitchFromQuantum(holder.view_pitch)`), NOT `aim_dir` itself (`aim_dir` only drives
+///   `heldFlagPose`'s own arm/heading placement -- see that function's own doc -- it need not be
+///   the SAME direction the camera looks, though the plan's own worked example uses a level aim
+///   equal to a level view for simplicity); `fov_h_deg`/`aspect` are the frame's own HORIZONTAL
+///   FOV and width/height ratio (90 and 16/9 in the plan's pinned figures) -- passing the vertical
+///   FOV instead, or `aspect` inverted, changes the result.
 [[nodiscard]] inline double projectedPatchFraction(FlagPose const& pose, Vec3<double> const& eye_mm,
                                                    double yaw_rad, double pitch_rad,
                                                    double fov_h_deg, double aspect) {
