@@ -1859,12 +1859,13 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     victim.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0, 7);
     initial.agents = {victim, attacker};
-    ProjectileState round;  // owned by 7, overlapping the victim -- a kill, for stats()
-    round.owner = 7;
-    round.kind = ProjectileKind::k_chaingun_round;
-    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
-    round.prev_position = round.position;
-    initial.projectiles = {round};
+    // Owned by 7, overlapping the victim: a kill, for stats().
+    ProjectileState killing_round;
+    killing_round.owner = 7;
+    killing_round.kind = ProjectileKind::k_chaingun_round;
+    killing_round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    killing_round.prev_position = killing_round.position;
+    initial.projectiles = {killing_round};
 
     GameServer server(map, initial, 64);
     ModeRules rules;
@@ -1872,9 +1873,11 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
     server.setModeRules(rules);
-    ASSERT_TRUE(server.assignTeam(7, 2));  // first assignment: survives (the attacker's own body)
+    // First assignment: survives (the attacker's own body).
+    ASSERT_TRUE(server.assignTeam(7, 2));
 
-    for (int t = 0; t < 5; ++t) server.tick();  // the kill lands; victim pruned
+    // The kill lands; victim pruned.
+    for (int t = 0; t < 5; ++t) server.tick();
     ASSERT_GT(server.stats().count(7), 0u);
     ASSERT_GE(server.stats().at(7).kills, 1);
     ASSERT_EQ(server.state().agents.size(), 1u) << "test setup: only the attacker survives";

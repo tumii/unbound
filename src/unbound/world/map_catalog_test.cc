@@ -41,9 +41,12 @@ class TempMapDir : public ::testing::Test {
 TEST_F(TempMapDir, DiscoversRegularFpsmapFilesSortedAndDeduplicated) {
     touchFile("b.fpsmap");
     touchFile("a.fpsmap");
-    touchFile("a.fpsmap");  // same stem again -- must not appear twice
-    touchFile("c.txt");     // wrong extension -- skipped
-    touchDir("d.fpsmap");   // a directory, not a regular file -- skipped
+    std::string const duplicate_stem_file = "a.fpsmap";
+    std::string const wrong_extension_file = "c.txt";
+    std::string const directory_not_a_regular_file = "d.fpsmap";
+    touchFile(duplicate_stem_file);
+    touchFile(wrong_extension_file);
+    touchDir(directory_not_a_regular_file);
 
     EXPECT_EQ(discoverMapNames(dir()), (std::vector<std::string>{"a", "b"}));
 }

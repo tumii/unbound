@@ -587,7 +587,11 @@ void runHostThread(
 ///   (PLAN-chat-commands' `/map`) announces a new SessionInfo::map_name: the predicting client
 ///   is dropped (a bodiless LocalPlayerView republished immediately) and rebuilt from the fresh
 ///   k_welcome the host sends the same tick, on the newly reloaded map -- k_welcome may thus
-///   arrive more than once per connection (see net/messages.hpp).
+///   arrive more than once per connection (see net/messages.hpp). If that k_session_info/
+///   k_welcome pair is lost outright, this thread re-Hellos on the same 500ms cadence the
+///   initial handshake uses until one lands -- GameHost::onHello answers an already-admitted
+///   peer with a fresh Welcome for its KEPT agent id (never a new one), so recovery never
+///   re-joins from scratch.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<LocalPlayerView>* state_buffer,
                      SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
