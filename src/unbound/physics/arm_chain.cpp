@@ -1,6 +1,7 @@
 #include "src/unbound/physics/arm_chain.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <numbers>
 
@@ -158,6 +159,7 @@ ArmPosture solvePosture(ArmChainSpec const& spec, Vec3<Length> const& base,
 
 ArmPosture advancePosture(ArmChainSpec const& spec, ArmPosture const& from,
                           Vec3<Length> const& target, SecondF64 dt) {
+    assert(dt > 0.0 * s);
     ArmPosture const solved = solvePosture(spec, from.joint[0], target, from);
     double const max_angle_rad = spec.max_rate_rad_s * dt.numerical_value_in(s);
 
