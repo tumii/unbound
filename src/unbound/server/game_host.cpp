@@ -273,7 +273,10 @@ std::optional<std::string> GameHost::takePendingMapChange() {
 
 void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) {
     m_server.resetWorld(std::move(map), std::move(initial));
-    m_server_info_base.map_name = map_name;
+    // The wire/browser form every OTHER map_name field already carries (ServeSettings::map_name,
+    // GameConfig::map_path): "maps/<stem>.fpsmap", never the bare catalogue stem this function
+    // itself takes.
+    m_server_info_base.map_name = "maps/" + map_name + ".fpsmap";
     for (Joiner& joiner : m_joiners) {
         joiner.spawn_marker.reset();
         joiner.last_spawn_request.reset();
