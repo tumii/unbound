@@ -464,6 +464,36 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   preview canvas redrawn from the rows, drag rewrites the row's `offset`,
   colour input with alpha; save is the ordinary domain save.
 - `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
+- **CTF HUD: score bar, compass, announcements, flag markers, team borders,
+  captures/returns, keycap re-sort** (landed 2026-09-15 `77cd644`,
+  PLAN-ctf-hud; design in git history of `docs/plans/PLAN-ctf-hud.md`;
+  PLAYTEST §BP). Three new `hud` element types (`render/hud_layout.hpp`):
+  `score` (team-coloured scores, `warmup`/`mm:ss`/`intermission`, carrier name
+  + "has the <colour> flag" or "dropped / back in N s" per side; reads
+  `HudState::match`, a `MatchHudView` with `FlagStatusView`s), `compass`
+  (`render/compass_layout.hpp` `compassMarks`: 24 heading ticks every 15°,
+  N = +y, flag ticks with a triangular head, edge arrows for out-of-view
+  flags; centred on `HudState::compass_yaw_rad`, FOV-wide), `announce`
+  (`ui/flag_announcement.hpp` `flagAnnouncementFor`/`announcementAlpha`:
+  own/enemy/neutral wording, 2 s hold + 0.5 s fade, three lines max, default
+  offset 0,200). `team_border=1` token on panel/minimap/score/compass; the
+  default layout sets it on status_box, weapons_box, minimap, score, compass.
+  `drawMatchHud` keeps only front label, spectator strip and banner (top at
+  72 px). Wire: `MatchEventKind` 5..7 (`k_flag_taken/returned/captured`,
+  emitted by `GameServer` in every mode with a stand; `matchEvents()` doc
+  fixed), `ScoreEntryData`/`PlayerStats`/`ScoreRow` gain `captures`/`returns`
+  (credited to the capturer / non-timed returner), scoreboard has 8 columns.
+  `ui/flag_highlight.hpp` `flagHighlights` → `drawFlagMarker3d` (box corners
+  + CAPTURE/RETURN over off-stand flags; own home stand gets CAPTURE while
+  carrying; 3D only). Keycaps: `k_free` is a 5×2 grid in three groups
+  (Up/Down | Left/Fwd/Back/Right | Jet/Att) with `group_gap_px`; `jet` falls
+  back to `bind_up_jump_jet`; every text glyph in score/compass carries a 1 px
+  dark halo. Scene viewer: `--match` (scores 1:0, live 4:20, carrier "guy",
+  three feed lines), `--ego-team 1|2`, `--flag-dropped`. Reviewer: mergeable
+  after one doc fix (done). Art critic (three rounds,
+  `/tmp/unbound_sv/ctf-hud/`): contrast blocker fixed with the halo, labels
+  clamped, arrows inset, markers/feed/dropped state all photographed; verdict
+  mergeable; leftovers in ISSUES "CTF HUD leftovers".
 - **Minimap again: glyphs, structures, flags, zoom/pan, spawn-picker layout**
   (landed 2026-09-13 `a0c677c`, PLAN-minimap-again; design in git history of
   `docs/plans/PLAN-minimap-again.md`; PLAYTEST §BK). Every overview drawer (HUD
