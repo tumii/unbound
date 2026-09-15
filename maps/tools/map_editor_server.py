@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Serves the browser map editor (maps/tools/editor/) over HTTP so it can list, open,
 save-in-place and bake the maps under maps/*_source/ (PLAN-map-editor-launcher.md).
-Pure stdlib (argparse, http.server, json, os, pathlib, re, subprocess, threading,
+Pure stdlib (argparse, http.server, json, os, re, subprocess, threading,
 webbrowser, urllib.parse); imports map_pack from its own directory.
 
 Usage:
@@ -118,10 +118,13 @@ def route(method, path):
 
 
 def bundle_bytes(maps_dir, name):
-    """map_pack.pack_dir of the map's source directory. Raises FileNotFoundError
-    when the directory is absent and ValueError when it is not a map source (both
-    map to 404 in the handler)."""
-    source_dir = os.path.join(maps_dir, name + "_source")
+    """map_pack.pack_dir of the map's source directory. Raises ValueError when
+    name does not match MAP_NAME_RE, FileNotFoundError when the directory is
+    absent, and ValueError when it is not a map source (all three map to 404 in
+    the handler)."""
+    source_dir = source_dir_for(maps_dir, name)
+    if source_dir is None:
+        raise ValueError(f"invalid map name: {name}")
     if not os.path.isdir(source_dir):
         raise FileNotFoundError(source_dir)
     return map_pack.pack_dir(source_dir)
@@ -131,11 +134,15 @@ def save_bundle(maps_dir, name, data):
     """Unpacks data into source_dir_for(maps_dir, name): replaces files with
     matching entry names, leaves other files alone, creates the directory and
     subdirectories as needed. Returns the number of files written. Raises
-    ValueError (handler: 400) when data is not a zip, an entry name is unsafe
-    (map_pack.unpack_bytes), the manifest entry is not '<name>.json', or
-    map_pack.check_bundle reports findings (message: findings joined by "; "). On
-    ValueError nothing has been written."""
+    ValueError (handler: 400) when name does not match MAP_NAME_RE, data is not
+    a zip, an entry name is unsafe (map_pack.unpack_bytes), the manifest entry
+    is not '<name>.json', or map_pack.check_bundle reports findings (message:
+    findings joined by "; "). On ValueError nothing has been written."""
     import zipfile
+
+    source_dir = source_dir_for(maps_dir, name)
+    if source_dir is None:
+        raise ValueError(f"invalid map name: {name}")
 
     try:
         files = map_pack.unpack_bytes(data)
@@ -153,7 +160,6 @@ def save_bundle(maps_dir, name, data):
     if findings:
         raise ValueError("; ".join(findings))
 
-    source_dir = source_dir_for(maps_dir, name)
     for entry_name, content in files.items():
         dest = os.path.join(source_dir, *entry_name.split("/"))
         os.makedirs(os.path.dirname(dest) or source_dir, exist_ok=True)
@@ -184,7 +190,10 @@ class BakeJob:
     False without starting when a bake is running. status() is the JSON-able dict
     documented in the plan's HTTP table ({"state": "idle"} / "running" / "done"
     with exitCode and tail = last tail_lines lines). Constructor takes
-    runner=subprocess.run for tests to inject a fake and tail_lines=20."""
+    runner=subprocess.run for tests to inject a fake and tail_lines=20. When the
+    runner itself raises (bazel missing from PATH, an injected runner failing),
+    the job still ends in "done" with exitCode -1 and tail = str(exception), so
+    a raising runner never wedges the job in "running" forever."""
 
     def __init__(self, runner=subprocess.run, tail_lines=20):
         self._runner = runner
@@ -204,19 +213,24 @@ class BakeJob:
             self._state = {"state": "running", "name": name}
 
         def run():
-            result = self._runner(
-                bake_command(name),
-                cwd=cwd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            output = result.stdout or ""
+            try:
+                result = self._runner(
+                    bake_command(name),
+                    cwd=cwd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+                exit_code = result.returncode
+                output = result.stdout or ""
+            except Exception as e:
+                exit_code = -1
+                output = str(e)
             with self._lock:
                 self._state = {
                     "state": "done",
                     "name": name,
-                    "exitCode": result.returncode,
+                    "exitCode": exit_code,
                     "tail": tail_lines(output, self._tail_lines),
                 }
                 self._running = False

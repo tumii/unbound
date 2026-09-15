@@ -245,6 +245,20 @@ class SaveBundleTest(unittest.TestCase):
             with open(os.path.join(result_dir, "gen_testbed.py"), "rb") as f:
                 self.assertEqual(f.read(), fixture_gen)
 
+    def test_pregenerated_file_not_in_bundle_survives_save(self):
+        data = _valid_bundle_bytes("testbed")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "testbed_source")
+            os.makedirs(dest)
+            gen_path = os.path.join(dest, "gen_testbed.py")
+            gen_contents = b"# generator, not part of the uploaded bundle\n"
+            with open(gen_path, "wb") as f:
+                f.write(gen_contents)
+            written = s.save_bundle(tmp, "testbed", data)
+            self.assertEqual(written, 2)
+            with open(gen_path, "rb") as f:
+                self.assertEqual(f.read(), gen_contents)
+
     def test_new_map_creates_dir_with_nested_entry(self):
         data = _valid_bundle_bytes("newmap", extra={"skybox/deco.png": b"deco"})
         with tempfile.TemporaryDirectory() as tmp:
@@ -368,6 +382,19 @@ class BakeJobTest(unittest.TestCase):
         self.assertEqual(job.status()["name"], "other")
         fake.release()
         self.assertTrue(_wait_until(lambda: job.status()["state"] == "done"))
+
+    def test_raising_runner_still_reaches_done(self):
+        def raising_runner(argv, cwd=None, stdout=None, stderr=None, text=None):
+            raise FileNotFoundError("bazel: command not found")
+
+        job = s.BakeJob(runner=raising_runner)
+        self.assertTrue(job.start("testbed", "/repo"))
+        self.assertTrue(_wait_until(lambda: job.status()["state"] == "done"))
+        status = job.status()
+        self.assertEqual(status["exitCode"], -1)
+        self.assertIn("bazel: command not found", status["tail"])
+        # A raising runner must not wedge the job in "running" forever.
+        self.assertTrue(job.start("testbed", "/repo"))
 
 
 # --- handle_request (the tested surface for the HTTP handler) ---------------
