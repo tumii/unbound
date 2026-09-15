@@ -121,13 +121,13 @@ class GameHost {
     void setMapCatalog(std::vector<std::string> map_names) { m_map_names = std::move(map_names); }
 
     /// \brief Switches the served session to `map`: resets the server world (see
-    ///   GameServer::resetWorld) under the new map_name, then clears every joiner's spawn
+    ///   GameServer::resetWorld), announces it as "maps/<map_name>.fpsmap" (serverInfo()'s own
+    ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
     ///   reservation, last-requested spawn, snapshot delta baseline (so its next snapshot is a
     ///   FULL) and reliable EVENT sender (a fresh seq run -- its client rebuilds its own receiver
-    ///   on the Welcome below), plus the host's own local reservation memory. Every joiner (and,
-    ///   for the local ego's own view, nobody else -- the caller re-Welcomes itself only over the
-    ///   wire) then receives a fresh k_session_info and a k_welcome carrying its KEPT agent id (or
-    ///   the unspawned sentinel) over the new, bodiless world -- so every screen lands back on the
+    ///   on the Welcome below), plus the host's own local reservation memory. Every joiner then
+    ///   receives a fresh k_session_info and a k_welcome carrying its KEPT agent id (or the
+    ///   unspawned sentinel) over the new, bodiless world -- so every screen lands back on the
     ///   spawn picker with its roster/team assignment intact.
     /// \pre Between ticks; `map_name` is the catalogue stem (no path, no extension).
     void changeMap(std::string map_name, GameMap map, WorldState initial);
