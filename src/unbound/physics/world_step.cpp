@@ -403,11 +403,13 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveAgentCollisions(&next.agents);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
-    // The grapple tether pass (PLAN-grapple-physics): after resolveAgentCollisions so it sees this
-    // tick's final positions, before the mine pass -- velocity-only, so the next tick's step()
-    // integrates and resolves collisions as usual (the positional drift of a velocity-level rope
-    // constraint is removed by the hard-stop's Baumgarte bias term instead).
-    applyGrappleTethers(&next, k_physics_tick);
+    // The grapple tether pass (PLAN-grapple-physics, wrap/unwrap added by PLAN-grapple-rope):
+    // after resolveAgentCollisions so it sees this tick's final positions, before the mine pass --
+    // velocity-only, so the next tick's step() integrates and resolves collisions as usual (the
+    // positional drift of a velocity-level rope constraint is removed by the hard-stop's
+    // Baumgarte bias term instead). `solids` is the same span the cast above already built, so a
+    // deployable placed/destroyed earlier this tick is wrapped around exactly as a map structure.
+    applyGrappleTethers(&next, k_physics_tick, solids);
 
     // Mine pass: every live mine arms/detonates against this tick's final agent positions (after
     // melee/projectile/agent collisions above have all resolved). A detonating mine is only
