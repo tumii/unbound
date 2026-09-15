@@ -1614,8 +1614,8 @@ void runHostThread(
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, hit_buffer);
-        produceAuthoritativeSounds(host.state(), host.events(), local_input, *map, host_now_ns,
-                                   &scheduled_explosions, sound_queue);
+        produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
+                                   host_now_ns, &scheduled_explosions, sound_queue);
         loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
         publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
                      explosion_buffer, deployable_buffer, flag_buffer, Vec3i{},

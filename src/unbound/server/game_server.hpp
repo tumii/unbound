@@ -70,10 +70,11 @@ class GameServer {
     /// \detail Replaces `m_map` and `m_world`; `initial.flags` empty is seeded from `map`'s own
     ///   `k_flag_stand` objectives (`initialFlags`), same as the constructors. Clears the history
     ///   (re-recording the fresh state as its baseline, like a constructor), every
-    ///   buffered/queued input, the pending slot-grant table, `stats()`, the uid archive/map,
-    ///   `teamScores()`, the current round's eliminations, and the match-over flag/winner.
-    ///   KEEPS team assignments (`teamOf`), `recentChat()`, the match queue/ladder, the next
-    ///   agent id counter, the active ModeRules and the auto-join parity cursor. Finishes by
+    ///   buffered/queued input, the pending slot-grant table, `lateInputsDropped()`, `stats()`,
+    ///   the uid archive/map, `teamScores()`, the current round's eliminations, and the
+    ///   match-over flag/winner. KEEPS team assignments (`teamOf`), `recentChat()`, the match
+    ///   queue/ladder, the next agent id counter, the active ModeRules and the auto-join parity
+    ///   cursor. Finishes by
     ///   calling `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for
     ///   k_roam), `m_world.friendly_fire`/`flag_return_ns`, the round index and the live zone
     ///   owners against the NEW map's own zones.
