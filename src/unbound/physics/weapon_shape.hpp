@@ -20,8 +20,10 @@ namespace unbound {
 
 /// \brief Where a weapon box hangs on the capsule: in the hand (lower right of the first-person
 ///   view), on the shoulder (top left), standing at the left or right side, standing in the back
-///   stack, or on the right shoulder (top right, PLAN-arm-alternatives: the arm-slot weapon's own
-///   held mount, mirroring the large slot's `k_shoulder`). Which one applies is
+///   stack, on the right shoulder (top right, PLAN-arm-alternatives: the arm-slot weapon's own
+///   held mount, mirroring the large slot's `k_shoulder`), or behind the left shoulder
+///   (PLAN-weapon-presentation: the large-category weapon's own idle mount, replacing `k_back` for
+///   that category so a heavy weapon no longer stands in the back stack). Which one applies is
 ///   `heldMount`/`idleMount` of the weapon's own category for slots `k_sidearm`..`k_large`, or
 ///   `heldMountForSlot`/`idleMountForSlot` for `InventorySlot::k_arm`.
 enum class WeaponMount : std::uint8_t {
@@ -30,22 +32,17 @@ enum class WeaponMount : std::uint8_t {
     k_left_side,
     k_right_side,
     k_back,
-    k_right_shoulder
+    k_right_shoulder,
+    k_left_shoulder_stowed
 };
 
-/// \brief Clearance a chaingun barrel's own tube wall keeps beyond the round it fires, added to
-///   the round's physics radius below to get the barrel's own drawn radius.
-inline constexpr MilliMeterF64 k_chaingun_barrel_wall_mm = 10.0 * mm;
-
-/// \brief A chaingun barrel's own drawn radius (every size fires the same `k_chaingun_round`,
-///   so this is one value for s/m/l alike): the round's own physics radius
-///   (`physicsPropertiesForProjectile`) plus `k_chaingun_barrel_wall_mm`, so the barrel can
-///   plausibly contain the round it fires (2026-09-07 developer finding "increase their size so
-///   they would fit the bullets" -- the previous 14mm barrels were thinner than half the round's
-///   own 60mm radius).
-inline constexpr MilliMeterF64 k_chaingun_barrel_radius_mm =
-    physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).radius_mm +
-    k_chaingun_barrel_wall_mm;
+/// \brief A chaingun barrel's own drawn radius (every size fires the same `k_chaingun_round`, so
+///   this is one value for s/m/l alike) -- PLAN-weapon-presentation, draft "barrels too thick":
+///   decoupled from the round's own physics radius (`physicsPropertiesForProjectile`, unchanged),
+///   which the previous `k_chaingun_barrel_radius_mm` (round radius plus a wall clearance) was
+///   sized to contain. Purely a drawn thickness now; the part tables (`k_chaingun_{s,m,l}_parts`)
+///   and the derived envelope (`weaponBoxHalfExtents`) are regrown from this smaller value.
+inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 12.0 * mm;
 
 /// \brief Box half extents per `WeaponType` -- (half width along `right`, half height along `up`,
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
@@ -53,16 +50,13 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_radius_mm =
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
 ///   grenade launcher) every component strictly increases with size; the pistol is longer and
 ///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin"). The
-///   railgun (PLAN-arm-alternatives) is a plain cylinder envelope (draft "cylinder as mock") --
-///   deliberately compact (smaller than every other weapon's own envelope): fix round 1
-///   (art-critic) shrank it from 40/40/300mm to 22/22/170mm and fix round 2 shrinks it again to
-///   16/16/130mm, so the shoulder-mounted mock's first-person footprint clears the HUD's own
-///   top-right ping/fps corner text without touching the shared muzzle-offset constants
-///   (`k_shoulder_muzzle_left_mm`/`up_mm`) other weapons, the pinned right-shoulder/shoulder
-///   mirror (`WeaponPoseTest.RightShoulderMirrorsTheShoulderMountForALevelAimOnEverySuit`), and
-///   `throwOrigin` all depend on. The chaingun s/m/l width/height (x/y) grew (2026-09-07 developer
-///   finding, see `k_chaingun_barrel_radius_mm`) to stay wide enough to contain the enlarged
-///   barrel cluster (`weaponParts`) at every spin angle; the forward length (z) is unchanged.
+///   railgun (PLAN-arm-alternatives) is a plain cylinder envelope (draft "cylinder as mock").
+///   PLAN-weapon-presentation grows it again (draft "larger than its beam") now that the arm holds
+///   it rather than a HUD-corner-constrained mock. The chaingun s/m/l width/height (x/y) shrank
+///   (PLAN-weapon-presentation, `k_chaingun_barrel_draw_radius_mm`) to the new, thinner barrel
+///   cluster's own bound (ring radius plus draw radius, plus L's own cluster axis offset); the
+///   forward length (z) is unchanged. L's own height (y) keeps a margin over that tight bound so
+///   the family stays strictly increasing s->m->l on every axis.
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
         case WeaponType::k_melee:
@@ -76,11 +70,11 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_radius_mm =
         case WeaponType::k_ball_launcher:
             return {55.0 * mm, 55.0 * mm, 130.0 * mm};
         case WeaponType::k_chaingun_s:
-            return {160.0 * mm, 160.0 * mm, 200.0 * mm};
+            return {97.0 * mm, 97.0 * mm, 200.0 * mm};
         case WeaponType::k_chaingun_m:
-            return {200.0 * mm, 200.0 * mm, 260.0 * mm};
+            return {137.0 * mm, 137.0 * mm, 260.0 * mm};
         case WeaponType::k_chaingun_l:
-            return {370.0 * mm, 225.0 * mm, 320.0 * mm};
+            return {307.0 * mm, 150.0 * mm, 320.0 * mm};
         case WeaponType::k_disc_launcher_s:
             return {90.0 * mm, 22.0 * mm, 200.0 * mm};
         case WeaponType::k_disc_launcher_m:
@@ -96,7 +90,7 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_radius_mm =
         case WeaponType::k_mortar:
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
         case WeaponType::k_railgun:
-            return {16.0 * mm, 16.0 * mm, 130.0 * mm};
+            return {60.0 * mm, 60.0 * mm, 550.0 * mm};
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             break;
@@ -122,7 +116,8 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_radius_mm =
 }
 
 /// \brief The mount of a weapon of `category` while it is NOT the equipped slot: melee -> left
-///   side, sidearm -> right side, small/medium/large -> back.
+///   side, sidearm -> right side, small/medium -> back, large -> behind the left shoulder
+///   (PLAN-weapon-presentation: the large-category weapon no longer stands in the back stack).
 [[nodiscard]] constexpr WeaponMount idleMount(SlotCategory category) {
     switch (category) {
         case SlotCategory::k_melee:
@@ -131,8 +126,9 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_radius_mm =
             return WeaponMount::k_right_side;
         case SlotCategory::k_small:
         case SlotCategory::k_medium:
-        case SlotCategory::k_large:
             return WeaponMount::k_back;
+        case SlotCategory::k_large:
+            return WeaponMount::k_left_shoulder_stowed;
     }
     return WeaponMount::k_back;
 }
@@ -145,11 +141,12 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_radius_mm =
     return heldMount(category);
 }
 
-/// \brief `idleMount(category)`, except `slot == InventorySlot::k_arm` -> `k_back` (the arm
-///   weapon idles in the back stack at its own lateral index, `InventorySlot::k_arm`'s wire
-///   index).
+/// \brief `idleMount(category)`, except `slot == InventorySlot::k_arm` -> `k_right_shoulder`
+///   (PLAN-weapon-presentation: the arm-slot weapon is never in the back stack -- its idle
+///   presentation is the arm-held pose `arm_pose.hpp`'s `armWeaponBoxPose` computes, not a
+///   `weaponPose` mount; this fallback only keeps the function total for a direct caller).
 [[nodiscard]] constexpr WeaponMount idleMountForSlot(InventorySlot slot, SlotCategory category) {
-    if (slot == InventorySlot::k_arm) return WeaponMount::k_back;
+    if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
     return idleMount(category);
 }
 
@@ -229,6 +226,21 @@ inline constexpr MilliMeterF64 k_back_mount_thruster_gap_mm = 40.0 * mm;
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
 
+/// \brief `WeaponMount::k_left_shoulder_stowed`'s own clearance beyond the capsule surface plus
+///   the box's own half depth (`half_extents.y`) -- the stowed box's inner face sits this far off
+///   the capsule (PLAN-weapon-presentation "Heavy weapon stow").
+inline constexpr MilliMeterF64 k_stow_gap_mm = 60.0 * mm;
+
+/// \brief `WeaponMount::k_left_shoulder_stowed`'s own drop below the shoulder thrusters' own
+///   height (PLAN-weapon-presentation "Heavy weapon stow") -- pulls the stowed box down from the
+///   thruster line so it reads as hanging off the shoulder rather than floating above it.
+inline constexpr MilliMeterF64 k_stow_drop_mm = 150.0 * mm;
+
+/// \brief How far forward of a held box's own rear face the arm's hand grips it (`arm_pose.hpp`'s
+///   `armWeaponBoxPose`/the grapple's own held grip) -- PLAN-weapon-presentation "Railgun held by
+///   the arm": the hand sits just inside the box's own back end, not exactly on it.
+inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 150.0 * mm;
+
 /// \brief A weapon part's solid: a box (half extents along right/up/forward) or a cylinder whose
 ///   axis is the weapon's `forward` (`half_extents = (radius, radius, half_length)`).
 enum class WeaponPartShape : std::uint8_t { k_box, k_cylinder };
@@ -262,31 +274,29 @@ inline constexpr std::array<WeaponPart, 2> k_shotgun_parts{{
 inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
     {WeaponPartShape::k_cylinder,
      {0.0 * mm, 0.0 * mm, 0.0 * mm},
-     {16.0 * mm, 16.0 * mm, 130.0 * mm}},
+     {60.0 * mm, 60.0 * mm, 550.0 * mm}},
 }};
 
 // Ring offsets (right, up) for each family's barrel angles, precomputed (CSV barrel counts;
-// angles per the Design section's "Numbers" table) so weaponParts stays data-only, no trig. Ring
-// radii grew alongside the envelope (weaponBoxHalfExtents) to keep k_chaingun_barrel_radius_mm's
-// enlarged barrels both clear of each other and inside their envelope at every spin angle
-// (2026-09-07 developer finding, "increase their size so they would fit the bullets").
+// angles per the Design section's "Numbers" table) so weaponParts stays data-only, no trig. The
+// ring radii themselves are unchanged by PLAN-weapon-presentation's barrel-radius shrink (only
+// each barrel's own drawn thickness, k_chaingun_barrel_draw_radius_mm, shrank) -- the block's own
+// half extents and the derived envelope (weaponBoxHalfExtents) are what shrank to match.
 inline constexpr std::array<WeaponPart, 4> k_chaingun_s_parts{{
-    {WeaponPartShape::k_box,
-     {0.0 * mm, 0.0 * mm, -120.0 * mm},
-     {160.0 * mm, 160.0 * mm, 80.0 * mm}},
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, -120.0 * mm}, {97.0 * mm, 97.0 * mm, 80.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {0.0 * mm, 85.0 * mm, 80.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 120.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 120.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {-73.61215932167728 * mm, -42.50000000000001 * mm, 80.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 120.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 120.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {73.61215932167727 * mm, -42.500000000000036 * mm, 80.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 120.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 120.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
 }};
@@ -294,30 +304,30 @@ inline constexpr std::array<WeaponPart, 4> k_chaingun_s_parts{{
 inline constexpr std::array<WeaponPart, 6> k_chaingun_m_parts{{
     {WeaponPartShape::k_box,
      {0.0 * mm, 0.0 * mm, -160.0 * mm},
-     {200.0 * mm, 200.0 * mm, 100.0 * mm}},
+     {137.0 * mm, 137.0 * mm, 100.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {0.0 * mm, 125.0 * mm, 100.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 160.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 160.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {-118.88206453689419 * mm, 38.62712429686844 * mm, 100.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 160.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 160.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {-73.47315653655916 * mm, -101.12712429686842 * mm, 100.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 160.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 160.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {73.47315653655912 * mm, -101.12712429686844 * mm, 100.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 160.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 160.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {118.8820645368942 * mm, 38.627124296868395 * mm, 100.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 160.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 160.0 * mm},
      true,
      {0.0 * mm, 0.0 * mm, 0.0 * mm}},
 }};
@@ -325,45 +335,45 @@ inline constexpr std::array<WeaponPart, 6> k_chaingun_m_parts{{
 inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
     {WeaponPartShape::k_box,
      {0.0 * mm, 0.0 * mm, -200.0 * mm},
-     {190.0 * mm, 190.0 * mm, 120.0 * mm}},
+     {190.0 * mm, 140.0 * mm, 120.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {190.0 * mm + 74.24621202458749 * mm, 74.24621202458748 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {190.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {190.0 * mm + -74.24621202458748 * mm, 74.24621202458749 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {190.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {190.0 * mm + -74.2462120245875 * mm, -74.24621202458748 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {190.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {190.0 * mm + 74.24621202458748 * mm, -74.2462120245875 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {190.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {-190.0 * mm + 74.24621202458749 * mm, 74.24621202458748 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {-190.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {-190.0 * mm + -74.24621202458748 * mm, 74.24621202458749 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {-190.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {-190.0 * mm + -74.2462120245875 * mm, -74.24621202458748 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {-190.0 * mm, 0.0 * mm, 0.0 * mm}},
     {WeaponPartShape::k_cylinder,
      {-190.0 * mm + 74.24621202458748 * mm, -74.2462120245875 * mm, 120.0 * mm},
-     {k_chaingun_barrel_radius_mm, k_chaingun_barrel_radius_mm, 200.0 * mm},
+     {k_chaingun_barrel_draw_radius_mm, k_chaingun_barrel_draw_radius_mm, 200.0 * mm},
      true,
      {-190.0 * mm, 0.0 * mm, 0.0 * mm}},
 }};
@@ -404,6 +414,19 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
         default:
             return 0;
     }
+}
+
+/// \brief The largest `up` offset (`WeaponPart::offset.y`) among `type`'s spinning barrel parts --
+///   the topmost point of the barrel cluster, independent of the spin angle -- 0 for a non-
+///   chaingun (`weaponParts` has no spinning parts). `muzzlePoint` uses this so a chaingun round
+///   spawns at the top of the barrel ring rather than the envelope's own centre. Pure, constexpr.
+[[nodiscard]] constexpr MilliMeterF64 chaingunRingRadiusMm(WeaponType type) {
+    MilliMeterF64 max_up = 0.0 * mm;
+    for (WeaponPart const& part : weaponParts(type)) {
+        if (!part.spins) continue;
+        if (part.offset.y > max_up) max_up = part.offset.y;
+    }
+    return max_up;
 }
 
 /// \brief The drawn radius of a `k_disc` launched by `weapon`: 100 / 130 / 160 mm for the s/m/l
