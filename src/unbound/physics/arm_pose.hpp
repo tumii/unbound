@@ -103,6 +103,39 @@ inline constexpr ArmChainSpec k_utility_arm_spec = {
     .max_rate_rad_s = 40.0,
 };
 
+/// \brief `k_utility_arm_spec` with `max_rate_rad_s` scaled by `k_arm_throw_swing_s / phase_s`
+///   (`phase_s` being `phase`'s own timeline duration -- `k_arm_spinup_s` for `k_windup`,
+///   `k_arm_throw_swing_s` for `k_throw`, `k_arm_throw_return_s` for `k_return`; `k_idle` returns
+///   the base spec unchanged since `k_idle` never calls `posturePath`). Every other field is
+///   `k_utility_arm_spec`'s own, unchanged.
+/// \detail `max_rate_rad_s = 40` is sized for the 60ms `k_throw` swing alone ("a 120 deg segment
+///   turn in 60ms needs 35 rad/s"); applied unscaled to the much longer `k_windup` (500ms) and
+///   `k_return` (200ms) phases too, the chain reached its solved posture within the phase's own
+///   first 40-80ms and then held still for the remainder ("snap, then hold") rather than easing
+///   across the whole phase (PLAN-arm-kinematics coder report). Scaling by the phase's own
+///   duration relative to the swing's spreads the SAME angular budget the swing uses per second
+///   over each phase's own full length instead: ~4.8 rad/s over the 500ms windup, ~12 rad/s over
+///   the 200ms return, exactly 40 rad/s (unscaled) for the 60ms throw itself.
+[[nodiscard]] constexpr ArmChainSpec armPhaseSpec(ArmPhase phase) {
+    double phase_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
+    switch (phase) {
+        case ArmPhase::k_idle:
+            return k_utility_arm_spec;
+        case ArmPhase::k_windup:
+            phase_s = static_cast<double>(toNanos(k_arm_spinup_ns)) / 1e9;
+            break;
+        case ArmPhase::k_throw:
+            break;
+        case ArmPhase::k_return:
+            phase_s = static_cast<double>(toNanos(k_arm_throw_return_ns)) / 1e9;
+            break;
+    }
+    double const swing_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
+    ArmChainSpec spec = k_utility_arm_spec;
+    spec.max_rate_rad_s = k_utility_arm_spec.max_rate_rad_s * (swing_s / phase_s);
+    return spec;
+}
+
 /// \brief The body-frame keyframes for `item`: the idle posture's three non-root joints
 ///   (`idle_offsets_mm[0..2]` = joint_1, joint_2, hand, each an offset from `root` in mm along the
 ///   heading frame's right/forward/up axes) and the windup phase's own effector target
@@ -217,26 +250,31 @@ namespace detail {
 ///   own radius -- `k_arm_root_joint_radius_scale * segment_radius`, weapon_shape.hpp -- so that
 ///   sphere sits on the surface instead of inside it) plus `world_up * shoulder_mid_fraction.z *
 ///   half_segment` (the thrusters' own height). `joint_1`/`joint_2`/`hand` come from
-///   `armKeyframes(state.arm_item)` solved on `k_utility_arm_spec` (Design "Timeline"): `k_idle`
-///   is the keyframe triangle placed at `root` and exactly re-scaled to the spec's segment
-///   lengths (`detail::rescaleChainExact`); `k_windup` is `posturePath` from the idle posture
-///   toward the (z-clamped) windup target for `progress * k_arm_spinup_s`; `k_throw` is
-///   `posturePath` from the fully wound posture (the windup path run its own full
-///   `k_arm_spinup_s`, regardless of how far `progress` reached -- a tap-throw still swings from
-///   the full windup) toward the (z-clamped) release target (`throwOrigin(state, aim_dir)`) for
-///   `progress * k_arm_throw_swing_s`; `k_return` is `posturePath` from the fully released posture
-///   (the throw path run its own full `k_arm_throw_swing_s`) back toward the idle hand for
-///   `progress * k_arm_throw_return_s`.
+///   `armKeyframes(state.arm_item)` solved on `armPhaseSpec` of the active phase (Design
+///   "Timeline"; each phase paces its own reorientation across its own full duration -- see
+///   `armPhaseSpec`'s own doc): `k_idle` is the keyframe triangle placed at `root` and exactly
+///   re-scaled to `k_utility_arm_spec`'s segment lengths (`detail::rescaleChainExact`); `k_windup`
+///   is `posturePath` on `armPhaseSpec(k_windup)` from the idle posture toward the (z-clamped)
+///   windup target for `progress * k_arm_spinup_s`; `k_throw` is `posturePath` on
+///   `armPhaseSpec(k_throw)` from the fully wound posture (the windup path, on its own
+///   `armPhaseSpec(k_windup)`, run its own full `k_arm_spinup_s`, regardless of how far `progress`
+///   reached -- a tap-throw still swings from the full windup) toward the (z-clamped) release
+///   target (`throwOrigin(state, aim_dir)`) for `progress * k_arm_throw_swing_s`; `k_return` is
+///   `posturePath` on `armPhaseSpec(k_return)` from the fully released posture (the throw path, on
+///   its own `armPhaseSpec(k_throw)`, run its own full `k_arm_throw_swing_s`) back toward the idle
+///   hand for `progress * k_arm_throw_return_s`.
 /// \pre `aim_dir` is a unit vector.
 /// \detail Both the windup target and the release target are z-clamped into `[feet.z +
 ///   k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` before being handed
 ///   to `posturePath` as the effector target (the same clamp the old two-link solve applied to
 ///   its own hand keyframes); the idle triangle's own offsets already keep every joint inside that
-///   band for every suit without clamping (verified by `arm_pose_test.cc`). Because
-///   `k_utility_arm_spec.max_rate_rad_s` and the phase durations are fixed and the seed posture at
-///   the start of each phase is itself always a `postureViolation == k_none` posture,
-///   `posturePath`'s own guarantee carries through for the solved posture: exact 300mm segments,
-///   both turn angles within 160 deg and the base segment within the 150 deg root cone. An
+///   band for every suit without clamping (verified by `arm_pose_test.cc`). Because each phase's
+///   own `armPhaseSpec` rate and duration are fixed and the seed posture at the start of each
+///   phase is itself always a `postureViolation == k_none` posture, `posturePath`'s own guarantee
+///   carries through for the solved posture: exact 300mm segments, both turn angles within 160 deg
+///   and the base segment within the 150 deg root cone (the bend/cone limits themselves are
+///   `armPhaseSpec`'s own `k_utility_arm_spec` values, unscaled -- only `max_rate_rad_s` differs
+///   per phase). An
 ///   in-between point along the swing can still carry `hand`/`joint_1`/`joint_2` outside the z
 ///   band even though both the phase's own start and end targets are clamped into it (the arc
 ///   between two in-band points is not itself bound to stay in-band); for every non-idle phase
@@ -300,6 +338,10 @@ namespace detail {
     double const swing_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
     double const return_s = static_cast<double>(toNanos(k_arm_throw_return_ns)) / 1e9;
 
+    ArmChainSpec const windup_spec = armPhaseSpec(ArmPhase::k_windup);
+    ArmChainSpec const throw_spec = armPhaseSpec(ArmPhase::k_throw);
+    ArmChainSpec const return_spec = armPhaseSpec(ArmPhase::k_return);
+
     ArmMotion const motion = armMotion(state);
     ArmPosture posture = idle_posture;
     switch (motion.phase) {
@@ -307,22 +349,22 @@ namespace detail {
             posture = idle_posture;
             break;
         case ArmPhase::k_windup:
-            posture = posturePath(k_utility_arm_spec, idle_posture, windup_target,
-                                  motion.progress * spinup_s);
+            posture =
+                posturePath(windup_spec, idle_posture, windup_target, motion.progress * spinup_s);
             break;
         case ArmPhase::k_throw: {
             ArmPosture const full_windup =
-                posturePath(k_utility_arm_spec, idle_posture, windup_target, spinup_s);
-            posture = posturePath(k_utility_arm_spec, full_windup, release_target,
-                                  motion.progress * swing_s);
+                posturePath(windup_spec, idle_posture, windup_target, spinup_s);
+            posture =
+                posturePath(throw_spec, full_windup, release_target, motion.progress * swing_s);
             break;
         }
         case ArmPhase::k_return: {
             ArmPosture const full_windup =
-                posturePath(k_utility_arm_spec, idle_posture, windup_target, spinup_s);
+                posturePath(windup_spec, idle_posture, windup_target, spinup_s);
             ArmPosture const full_release =
-                posturePath(k_utility_arm_spec, full_windup, release_target, swing_s);
-            posture = posturePath(k_utility_arm_spec, full_release, idle_posture.joint[3],
+                posturePath(throw_spec, full_windup, release_target, swing_s);
+            posture = posturePath(return_spec, full_release, idle_posture.joint[3],
                                   motion.progress * return_s);
             break;
         }
