@@ -86,43 +86,70 @@ struct ArmPose {
     Length segment_radius;
 };
 
-/// \brief The utility arm's chain spec: 300 mm x 3 segments (`k_arm_segment_length_mm`), bends
-///   limited to 160 deg at joint_1/joint_2 (a near-fold, never a straight reversal), a 150 deg
-///   root cone about straight down (`(0, 0, -1)`; the arm's body-frame "up" axis is world up
-///   regardless of heading, so this is also the world-space cone axis every call solves with), a
-///   40 rad/s joint-rate cap.
-/// \detail Engineering choices (Design "The utility arm on the chain"): `max_rate_rad_s` from "a
-///   120 deg segment turn in the 60 ms swing needs 35 rad/s"; the root cone wide enough for the
+/// \brief The utility arm's chain spec at `suit_scale` (`suitOffsetScale(state.suit_type)`):
+///   segment length 300 mm x `suit_scale` x 3 segments (`k_arm_segment_length_mm`), bends limited
+///   to 160 deg at joint_1/joint_2 (a near-fold, never a straight reversal), a 150 deg root cone
+///   about straight down (`(0, 0, -1)`; the arm's body-frame "up" axis is world up regardless of
+///   heading, so this is also the world-space cone axis every call solves with), a 40 rad/s
+///   joint-rate cap.
+/// \detail Developer's 2026-09-15 decision (unblocking the art-critic): "scale arm segment
+///   lengths to the suit sizes (same overall picture)" -- only `segment_length` scales with the
+///   suit; the angles and the rate are a shape/pace, not a size, and stay the same for every suit
+///   (a bigger suit sweeps the same angles at the same angular rate, over longer segments).
+///   Engineering choices (Design "The utility arm on the chain"): `max_rate_rad_s` from "a 120 deg
+///   segment turn in the 60 ms swing needs 35 rad/s"; the root cone wide enough for the
 ///   windup/throw swing to reach up and behind the shoulder without binding.
-inline constexpr ArmChainSpec k_utility_arm_spec = {
-    .segment_length = {k_arm_segment_length_mm, k_arm_segment_length_mm, k_arm_segment_length_mm},
-    .bend_max_rad = {160.0 * std::numbers::pi_v<double> / 180.0,
-                     160.0 * std::numbers::pi_v<double> / 180.0},
-    .root_cone_half_angle_rad = 150.0 * std::numbers::pi_v<double> / 180.0,
-    .rest_direction = Vec3<double>{0.0, 0.0, -1.0},
-    .max_rate_rad_s = 40.0,
-};
+[[nodiscard]] constexpr ArmChainSpec utilityArmSpec(double suit_scale) {
+    Length const segment_length = k_arm_segment_length_mm * suit_scale;
+    return ArmChainSpec{
+        .segment_length = {segment_length, segment_length, segment_length},
+        .bend_max_rad = {160.0 * std::numbers::pi_v<double> / 180.0,
+                         160.0 * std::numbers::pi_v<double> / 180.0},
+        .root_cone_half_angle_rad = 150.0 * std::numbers::pi_v<double> / 180.0,
+        .rest_direction = Vec3<double>{0.0, 0.0, -1.0},
+        .max_rate_rad_s = 40.0,
+    };
+}
 
-/// \brief `k_utility_arm_spec` with `max_rate_rad_s` scaled by `k_arm_throw_swing_s / phase_s`
-///   (`phase_s` being `phase`'s own timeline duration -- `k_arm_spinup_s` for `k_windup`,
-///   `k_arm_throw_swing_s` for `k_throw`, `k_arm_throw_return_s` for `k_return`; `k_idle` returns
-///   the base spec unchanged since `k_idle` never calls `posturePath`). Every other field is
-///   `k_utility_arm_spec`'s own, unchanged.
+/// \brief Extra pacing margin `armPhaseSpec` applies to `k_windup` alone, on top of the
+///   swing-duration ratio: the idle->windup reorientation is smaller, relative to the 500ms
+///   spin-up it is given, than the windup->release one is relative to the 60ms swing
+///   `max_rate_rad_s` is sized for, so scaling by that ratio alone (`k_arm_throw_swing_ns` over
+///   `k_arm_spinup_ns`, both read in seconds) reached the windup keyframe by ~400ms (Light) /
+///   ~410ms (Heavy) of the 500ms charge and then held still for the remainder -- still visibly
+///   "still charging" but with a flat tail (art-critic should-fix, PLAN-arm-kinematics fix round
+///   3). Dividing the windup's own effective pacing duration by this margin (equivalently,
+///   multiplying its rate by it) stretches completion to ~490ms (Light) / the full 500ms (Heavy)
+///   instead -- measured with a throwaway driver, not derived from a closed-form total rotation
+///   angle (Design "The utility arm on the chain"'s keyframes have no such closed form short of
+///   running the FABRIK solve itself).
+inline constexpr double k_arm_windup_pace_margin = 0.8;
+
+/// \brief `utilityArmSpec(suit_scale)` with `max_rate_rad_s` scaled by `k_arm_throw_swing_ns /
+///   phase_duration`, both read in seconds (`phase_duration` being `phase`'s own timeline
+///   duration -- `k_arm_spinup_ns` for `k_windup`, `k_arm_throw_swing_ns` itself for `k_throw`,
+///   `k_arm_throw_return_ns` for `k_return`; `k_idle` returns the base spec unchanged since
+///   `k_idle` never calls `posturePath`), and by `k_arm_windup_pace_margin` for `k_windup` alone.
+///   Every other field is `utilityArmSpec`'s own, unchanged.
 /// \detail `max_rate_rad_s = 40` is sized for the 60ms `k_throw` swing alone ("a 120 deg segment
 ///   turn in 60ms needs 35 rad/s"); applied unscaled to the much longer `k_windup` (500ms) and
-///   `k_return` (200ms) phases too, the chain reached its solved posture within the phase's own
-///   first 40-80ms and then held still for the remainder ("snap, then hold") rather than easing
+///   `k_return` (200ms) phases too, the chain reached its solved posture well before either
+///   phase's own end and then held still for the remainder ("snap, then hold") rather than easing
 ///   across the whole phase (PLAN-arm-kinematics coder report). Scaling by the phase's own
 ///   duration relative to the swing's spreads the SAME angular budget the swing uses per second
-///   over each phase's own full length instead: ~4.8 rad/s over the 500ms windup, ~12 rad/s over
-///   the 200ms return, exactly 40 rad/s (unscaled) for the 60ms throw itself.
-[[nodiscard]] constexpr ArmChainSpec armPhaseSpec(ArmPhase phase) {
+///   over each phase's own full length instead: ~4.8 rad/s over the 500ms windup before
+///   `k_arm_windup_pace_margin` (~3.84 rad/s after), ~12 rad/s over the 200ms return (already
+///   uses close to the full 200ms without an extra margin -- measured, not scaled further), exactly
+///   40 rad/s (unscaled) for the 60ms throw itself.
+[[nodiscard]] constexpr ArmChainSpec armPhaseSpec(ArmPhase phase, double suit_scale) {
     double phase_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
+    double extra_margin = 1.0;
     switch (phase) {
         case ArmPhase::k_idle:
-            return k_utility_arm_spec;
+            return utilityArmSpec(suit_scale);
         case ArmPhase::k_windup:
             phase_s = static_cast<double>(toNanos(k_arm_spinup_ns)) / 1e9;
+            extra_margin = k_arm_windup_pace_margin;
             break;
         case ArmPhase::k_throw:
             break;
@@ -131,16 +158,18 @@ inline constexpr ArmChainSpec k_utility_arm_spec = {
             break;
     }
     double const swing_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
-    ArmChainSpec spec = k_utility_arm_spec;
-    spec.max_rate_rad_s = k_utility_arm_spec.max_rate_rad_s * (swing_s / phase_s);
+    ArmChainSpec spec = utilityArmSpec(suit_scale);
+    spec.max_rate_rad_s = spec.max_rate_rad_s * (swing_s / phase_s) * extra_margin;
     return spec;
 }
 
-/// \brief The body-frame keyframes for `item`: the idle posture's three non-root joints
-///   (`idle_offsets_mm[0..2]` = joint_1, joint_2, hand, each an offset from `root` in mm along the
-///   heading frame's right/forward/up axes) and the windup phase's own effector target
-///   (`windup_target_mm`, same frame). This plan returns the identical triangle/windup for every
-///   `item`; PLAN-weapon-presentation differentiates them per item.
+/// \brief The body-frame keyframes for `item`, in Light-suit mm (`armPose` multiplies every
+///   offset by `suitOffsetScale(state.suit_type)` before placing it, so the picture is identical
+///   at every suit size): the idle posture's three non-root joints (`idle_offsets_mm[0..2]` =
+///   joint_1, joint_2, hand, each an offset from `root` along the heading frame's own right/
+///   forward/up axes) and the windup phase's own effector target (`windup_target_mm`, same
+///   frame). This plan returns the identical triangle/windup for every `item`;
+///   PLAN-weapon-presentation differentiates them per item.
 struct ArmKeyframes {
     std::array<Vec3<double>, 3> idle_offsets_mm;
     Vec3<double> windup_target_mm;
@@ -151,12 +180,13 @@ struct ArmKeyframes {
 ///   back, so nothing clips) -> right down" -- and the windup target above/behind the right
 ///   shoulder, as far back as the root cone allows. Pure; every `ArmItem` shares these numbers
 ///   (`item` unused) until PLAN-weapon-presentation differentiates them.
-/// \detail The three idle offsets are draft numbers whose consecutive segments are close to, but
-///   not exactly, 300 mm apart (`armPose` re-scales each one to exactly
-///   `k_arm_segment_length_mm` while preserving its own direction, `detail::rescaleChainExact`);
-///   the resulting turn angles are ~155 deg at joint_1 and ~115 deg at joint_2 (both under the
-///   spec's 160 deg bend limit) and the base segment sits ~34 deg off straight down (inside the
-///   spec's 150 deg root cone).
+/// \detail The three idle offsets are draft numbers, in Light-suit mm, whose consecutive segments
+///   are close to, but not exactly, 300 mm apart (`armPose` re-scales each one to exactly
+///   `utilityArmSpec`'s own segment length while preserving its own direction,
+///   `detail::rescaleChainExact`); the resulting turn angles are ~155 deg at joint_1 and ~115 deg
+///   at joint_2 (both under the spec's 160 deg bend limit) and the base segment sits ~34 deg off
+///   straight down (inside the spec's 150 deg root cone) -- for every suit, since scaling every
+///   offset by the same factor changes no angle.
 [[nodiscard]] constexpr ArmKeyframes armKeyframes(ArmItem item) {
     (void)item;
     return ArmKeyframes{
@@ -254,79 +284,6 @@ namespace detail {
     return ArmPosture{{posture.joint[0], joint_1, joint_2, hand}};
 }
 
-/// \brief `joint` pushed away from the capsule's own vertical axis (through `axis_x`, `axis_y`)
-///   toward exactly `clearance`, along `joint`'s own current radial direction from that axis
-///   (world +x if `joint` sits exactly on the axis) -- `|joint - parent|` held exactly at `length`
-///   by solving `parent`'s own z-offset to the pushed-out point (the same right-triangle trick
-///   `clampJointIntoZBand` uses, with the roles of the horizontal and vertical legs swapped: here
-///   the horizontal (x, y) position is pinned first, at `joint`'s own z, and the z-offset from
-///   `parent` is whatever a right triangle of hypotenuse `length` and that horizontal leg allows,
-///   signed to match `joint`'s original side of `parent`). If `parent` is too far horizontally
-///   from that pushed-out point for `length` to reach it at all (rare -- only when `parent` itself
-///   sits close to the axis), the horizontal target is pulled back in along the same direction,
-///   toward `parent`, until it is exactly `length` away at zero z-offset -- less clearance than
-///   the full push in that case, but never a length longer than `length`. `joint` itself if
-///   already clear.
-/// \pre `|joint - parent| == length` (call `reanchorJoint` first if `parent` moved since `joint`
-///   was computed).
-[[nodiscard]] inline Vec3<Length> clampJointOutsideCapsule(Length axis_x, Length axis_y,
-                                                           Vec3<Length> const& parent,
-                                                           Vec3<Length> const& joint, Length length,
-                                                           Length clearance) {
-    Length const dx = joint.x - axis_x;
-    Length const dy = joint.y - axis_y;
-    Length const radius = magnitude(Vec3<Length>{dx, dy, 0.0 * mm});
-    if (radius >= clearance) return joint;
-
-    double const radius_mm = radius.numerical_value_in(mm);
-    double const dir_x = radius_mm > 1e-6 ? dx.numerical_value_in(mm) / radius_mm : 1.0;
-    double const dir_y = radius_mm > 1e-6 ? dy.numerical_value_in(mm) / radius_mm : 0.0;
-    double const clearance_mm = clearance.numerical_value_in(mm);
-    Length target_x = axis_x + dir_x * clearance_mm * mm;
-    Length target_y = axis_y + dir_y * clearance_mm * mm;
-
-    double horizontal_from_parent_mm =
-        magnitude(Vec3<Length>{target_x - parent.x, target_y - parent.y, 0.0 * mm})
-            .numerical_value_in(mm);
-    double const length_mm = length.numerical_value_in(mm);
-    double dz_magnitude_mm = 0.0;
-    if (horizontal_from_parent_mm > length_mm) {
-        double const scale = length_mm / horizontal_from_parent_mm;
-        target_x = parent.x + (target_x - parent.x) * scale;
-        target_y = parent.y + (target_y - parent.y) * scale;
-        horizontal_from_parent_mm = length_mm;
-    } else {
-        dz_magnitude_mm = std::sqrt(std::max(
-            0.0, length_mm * length_mm - horizontal_from_parent_mm * horizontal_from_parent_mm));
-    }
-    double const original_dz_mm = (joint.z - parent.z).numerical_value_in(mm);
-    double const signed_dz_mm = original_dz_mm >= 0.0 ? dz_magnitude_mm : -dz_magnitude_mm;
-
-    return Vec3<Length>{target_x, target_y, parent.z + signed_dz_mm * mm};
-}
-
-/// \brief `posture`'s joint_1, joint_2 and hand pushed to at least `clearance` from the capsule's
-///   own vertical axis (through `axis_x`, `axis_y`) in turn (base to tip, each first
-///   `reanchorJoint`-ed onto its own already-corrected parent, then `clampJointOutsideCapsule`) --
-///   preserving every segment's own exact length (`spec.segment_length`) even when an earlier
-///   joint in the chain moved.
-[[nodiscard]] inline ArmPosture clampPostureOutsideCapsule(Length axis_x, Length axis_y,
-                                                           ArmChainSpec const& spec,
-                                                           ArmPosture const& posture,
-                                                           Length clearance) {
-    Vec3<Length> const joint_1 = clampJointOutsideCapsule(
-        axis_x, axis_y, posture.joint[0], posture.joint[1], spec.segment_length[0], clearance);
-    Vec3<Length> const joint_2_anchored =
-        reanchorJoint(posture.joint[1], joint_1, posture.joint[2], spec.segment_length[1]);
-    Vec3<Length> const joint_2 = clampJointOutsideCapsule(axis_x, axis_y, joint_1, joint_2_anchored,
-                                                          spec.segment_length[1], clearance);
-    Vec3<Length> const hand_anchored =
-        reanchorJoint(posture.joint[2], joint_2, posture.joint[3], spec.segment_length[2]);
-    Vec3<Length> const hand = clampJointOutsideCapsule(axis_x, axis_y, joint_2, hand_anchored,
-                                                       spec.segment_length[2], clearance);
-    return ArmPosture{{posture.joint[0], joint_1, joint_2, hand}};
-}
-
 }  // namespace detail
 
 /// \brief The arm's pose for `state` at aim `aim_dir` (Design "Arm body frame" / "Timeline"; root
@@ -341,19 +298,22 @@ namespace detail {
 ///   own radius -- `k_arm_root_joint_radius_scale * segment_radius`, weapon_shape.hpp -- so that
 ///   sphere sits on the surface instead of inside it) plus `world_up * shoulder_mid_fraction.z *
 ///   half_segment` (the thrusters' own height). `joint_1`/`joint_2`/`hand` come from
-///   `armKeyframes(state.arm_item)` solved on `armPhaseSpec` of the active phase (Design
-///   "Timeline"; each phase paces its own reorientation across its own full duration -- see
-///   `armPhaseSpec`'s own doc): `k_idle` is the keyframe triangle placed at `root` and exactly
-///   re-scaled to `k_utility_arm_spec`'s segment lengths (`detail::rescaleChainExact`); `k_windup`
-///   is `posturePath` on `armPhaseSpec(k_windup)` from the idle posture toward the (z-clamped)
-///   windup target for `progress * k_arm_spinup_s`; `k_throw` is `posturePath` on
-///   `armPhaseSpec(k_throw)` from the fully wound posture (the windup path, on its own
-///   `armPhaseSpec(k_windup)`, run its own full `k_arm_spinup_s`, regardless of how far `progress`
+///   `armKeyframes(state.arm_item)` (each offset multiplied by `f = suitOffsetScale(
+///   state.suit_type)` first, so the picture is identical at every suit size) solved on
+///   `armPhaseSpec(phase, f)` of the active phase (Design "Timeline"; each phase paces its own
+///   reorientation across its own full duration -- see `armPhaseSpec`'s own doc): `k_idle` is the
+///   scaled keyframe triangle placed at `root` and exactly re-scaled to `utilityArmSpec(f)`'s
+///   segment lengths (`detail::rescaleChainExact`); `k_windup` is `posturePath` on
+///   `armPhaseSpec(k_windup, f)` from the idle posture toward the (z-clamped) windup target for
+///   `progress * spinup_s` (`k_arm_spinup_ns`, read in seconds); `k_throw` is `posturePath` on
+///   `armPhaseSpec(k_throw, f)` from the fully wound posture (the windup path, on its own
+///   `armPhaseSpec(k_windup, f)`, run its own full `spinup_s`, regardless of how far `progress`
 ///   reached -- a tap-throw still swings from the full windup) toward the (z-clamped) release
-///   target (`throwOrigin(state, aim_dir)`) for `progress * k_arm_throw_swing_s`; `k_return` is
-///   `posturePath` on `armPhaseSpec(k_return)` from the fully released posture (the throw path, on
-///   its own `armPhaseSpec(k_throw)`, run its own full `k_arm_throw_swing_s`) back toward the idle
-///   hand for `progress * k_arm_throw_return_s`.
+///   target (`throwOrigin(state, aim_dir)`) for `progress * swing_s` (`k_arm_throw_swing_ns`,
+///   read in seconds); `k_return` is `posturePath` on `armPhaseSpec(k_return, f)` from the fully
+///   released posture (the throw path, on its own `armPhaseSpec(k_throw, f)`, run its own full
+///   `swing_s`) back toward the idle hand for `progress * return_s` (`k_arm_throw_return_ns`,
+///   read in seconds).
 /// \pre `aim_dir` is a unit vector.
 /// \detail Both the windup target and the release target are z-clamped into `[feet.z +
 ///   k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]` before being handed
@@ -362,38 +322,40 @@ namespace detail {
 ///   band for every suit without clamping (verified by `arm_pose_test.cc`). Because each phase's
 ///   own `armPhaseSpec` rate and duration are fixed and the seed posture at the start of each
 ///   phase is itself always a `postureViolation == k_none` posture, `posturePath`'s own guarantee
-///   carries through for the solved posture: exact 300mm segments, both turn angles within 160 deg
-///   and the base segment within the 150 deg root cone (the bend/cone limits themselves are
-///   `armPhaseSpec`'s own `k_utility_arm_spec` values, unscaled -- only `max_rate_rad_s` differs
-///   per phase). An
-///   in-between point along the swing can still carry `hand`/`joint_1`/`joint_2` outside the z
-///   band even though both the phase's own start and end targets are clamped into it (the arc
-///   between two in-band points is not itself bound to stay in-band); for every non-idle phase
+///   carries through for the solved posture: exact `300mm * f` segments, both turn angles within
+///   160 deg and the base segment within the 150 deg root cone (the bend/cone limits themselves
+///   are `armPhaseSpec`'s own `utilityArmSpec` values, suit-scale-independent -- only
+///   `segment_length` scales with `f`, `max_rate_rad_s` differs per phase). An in-between point
+///   along the swing can still carry `hand`/`joint_1`/`joint_2` outside the z band even though
+///   both the phase's own start and end targets are clamped into it (the arc between two in-band
+///   points is not itself bound to stay in-band); for every non-idle phase
 ///   `detail::clampPostureIntoZBand` pulls any such joint back into the band afterward, base to
 ///   tip, preserving every segment's own exact length exactly (Design "The utility arm on the
 ///   chain": "if a solved joint leaves the band, rotate the chain about the base in its bend
-///   plane"). The same in-between-point risk applies to capsule clearance -- an intermediate
-///   swing point can pass closer to the capsule's own vertical axis than
+///   plane") -- at the cost of the bend/root-cone guarantee above for that one corrected posture
+///   (not re-verified after this pass; only the idle posture and the exact segment lengths are
+///   pinned outside of it). The same in-between-point risk applies to capsule clearance -- an
+///   intermediate swing point can pass closer to the capsule's own vertical axis than
 ///   `suitRadiusMm(state.suit_type) + segment_radius` even though the chain solve itself never
-///   places a JOINT there deliberately (PLAN-arm-kinematics fix round 2: the slower `k_return`
-///   pacing below made this a measured, not just theoretical, failure for the Medium/Heavy
-///   suits); `detail::clampPostureOutsideCapsule` runs right after the z-band pass, same base-to-
-///   tip style, pushing any joint closer than that clearance radially out to it
-///   (`detail::clampJointOutsideCapsule`) while keeping every segment's own exact length -- both
-///   at the cost of the bend/root-cone guarantee above for that one corrected posture (not
-///   re-verified after either pass; only the idle posture and the exact segment lengths are
-///   pinned outside of them).
+///   places a JOINT there deliberately; the developer's 2026-09-15 decision made this a tolerance
+///   rather than a hard rule ("slight clipping with the capsule is accepted -- the capsule
+///   over-approximates the suit"), and with segments and keyframes both suit-scaled the measured
+///   dip (PLAN-arm-kinematics fix round 2, ~24mm for a Medium/Heavy during `k_return`) stays
+///   within `k_arm_capsule_clip_tolerance_mm`, so no correction pass runs for it (fix round 3
+///   dropped the one fix round 2 added, per "don't over-invest").
 ///   Invariants pinned by `arm_pose_test.cc`: every point on all three segments stays at least
-///   `suitRadiusMm(state.suit_type) + segment_radius` from the capsule's own vertical axis, for
-///   every suit, phase and progress, at the four horizontal cardinal aims; `hand`, `joint_1` and
-///   `joint_2` stay inside the z band above for the same sweep; while `k_idle`, every joint stays
-///   within `suitRadiusMm(state.suit_type) + 50mm` of `root` along the heading's own `right` axis
-///   (the tight fold, "never broadening the silhouette laterally"); at `k_throw` progress 1 the
-///   hand is within `k_arm_chain_target_tolerance_mm` of `throwOrigin(state, aim_dir)` if that
-///   (z-clamped) target is within the chain's own fixed 900mm reach of `root`, else on the 900mm
-///   reach sphere in the target's own direction (a suit-scaled `throwOrigin` can sit past the
-///   arm's own suit-independent reach for a Medium/Heavy), for every
-///   suit and the four horizontal cardinal aims.
+///   `suitRadiusMm(state.suit_type) + segment_radius - k_arm_capsule_clip_tolerance_mm` from the
+///   capsule's own vertical axis, for every suit, phase and progress, at the four horizontal
+///   cardinal aims; `hand`, `joint_1` and `joint_2` stay inside the z band above for the same
+///   sweep; while `k_idle`, every joint stays within `suitRadiusMm(state.suit_type) + 50mm` of
+///   `root` along the heading's own `right` axis (the tight fold, "never broadening the
+///   silhouette laterally"); at `k_throw` progress 1 the hand is within
+///   `k_arm_chain_target_tolerance_mm` of `throwOrigin(state, aim_dir)` if that (z-clamped) target
+///   is within the chain's own `900mm * f` reach of `root` (true for every suit and the four
+///   horizontal cardinal aims, since `throwOrigin`'s own suit-scaled eye-frame offsets and the
+///   chain's own reach now scale by the same factor), else -- the documented fallback, kept for a
+///   future retune that reopens the gap -- on the `900mm * f` reach sphere in the target's own
+///   direction.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, Vec3<double> const& aim_dir) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
@@ -422,24 +384,25 @@ namespace detail {
         return point;
     };
 
+    ArmChainSpec const idle_spec = utilityArmSpec(f);
     ArmKeyframes const keyframes = armKeyframes(state.arm_item);
     std::array<Vec3<Length>, 4> const idle_raw = {
-        root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0]),
-        detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1]),
-        detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[2])};
-    ArmPosture const idle_posture = detail::rescaleChainExact(k_utility_arm_spec, idle_raw);
+        root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0] * f),
+        detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1] * f),
+        detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[2] * f)};
+    ArmPosture const idle_posture = detail::rescaleChainExact(idle_spec, idle_raw);
 
     Vec3<Length> const windup_target =
-        clamp_z(detail::armBodyPoint(root, heading, keyframes.windup_target_mm));
+        clamp_z(detail::armBodyPoint(root, heading, keyframes.windup_target_mm * f));
     Vec3<Length> const release_target = clamp_z(throwOrigin(state, aim_dir));
 
     double const spinup_s = static_cast<double>(toNanos(k_arm_spinup_ns)) / 1e9;
     double const swing_s = static_cast<double>(toNanos(k_arm_throw_swing_ns)) / 1e9;
     double const return_s = static_cast<double>(toNanos(k_arm_throw_return_ns)) / 1e9;
 
-    ArmChainSpec const windup_spec = armPhaseSpec(ArmPhase::k_windup);
-    ArmChainSpec const throw_spec = armPhaseSpec(ArmPhase::k_throw);
-    ArmChainSpec const return_spec = armPhaseSpec(ArmPhase::k_return);
+    ArmChainSpec const windup_spec = armPhaseSpec(ArmPhase::k_windup, f);
+    ArmChainSpec const throw_spec = armPhaseSpec(ArmPhase::k_throw, f);
+    ArmChainSpec const return_spec = armPhaseSpec(ArmPhase::k_return, f);
 
     ArmMotion const motion = armMotion(state);
     ArmPosture posture = idle_posture;
@@ -469,9 +432,7 @@ namespace detail {
         }
     }
     if (motion.phase != ArmPhase::k_idle) {
-        posture = detail::clampPostureIntoZBand(k_utility_arm_spec, posture, z_floor, z_ceiling);
-        posture = detail::clampPostureOutsideCapsule(feet.x, feet.y, k_utility_arm_spec, posture,
-                                                     radius + segment_radius);
+        posture = detail::clampPostureIntoZBand(idle_spec, posture, z_floor, z_ceiling);
     }
 
     return ArmPose{posture.joint[0], posture.joint[1], posture.joint[2], posture.joint[3],
