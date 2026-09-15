@@ -17,6 +17,20 @@ cc_library(
     ],
 )
 
+# PLAN-arm-kinematics's own Test contract for the chain kernel (postureViolation, solvePosture,
+# advancePosture, posturePath) -- :arm_chain + core only, no state/map/render types, matching the
+# library's own dependency direction.
+cc_test(
+    name = "arm_chain_test",
+    srcs = ["arm_chain_test.cc"],
+    deps = [
+        ":arm_chain",
+        "//src/unbound/core",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "types",
     hdrs = [
