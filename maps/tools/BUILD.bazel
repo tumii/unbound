@@ -33,3 +33,20 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The local HTTP server behind ./run_map_editor (PLAN-map-editor-launcher.md): lists,
+# opens, saves and bakes maps/*_source/ for the browser editor.
+py_test(
+    name = "map_editor_server_test",
+    srcs = [
+        "map_editor_server.py",
+        "map_editor_server_test.py",
+        "map_pack.py",
+    ],
+    data = ["//maps:testbed_source_files"],
+    legacy_create_init = False,
+    main = "map_editor_server_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
