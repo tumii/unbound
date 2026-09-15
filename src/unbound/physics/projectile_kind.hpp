@@ -59,6 +59,27 @@ static_assert(k_projectile_kind_count == k_projectile_hue_count,
     return "test_ball";
 }
 
+/// \brief `k`'s player-facing display name -- what a kill line (ui/event_log.hpp's
+///   killWeaponName) or any other player-visible text names the weapon by.
+/// \pre `k` is a valid ProjectileKind.
+[[nodiscard]] constexpr std::string_view projectileKindName(ProjectileKind k) {
+    switch (k) {
+        case ProjectileKind::k_test_ball:
+            return "ball";
+        case ProjectileKind::k_chaingun_round:
+            return "chaingun";
+        case ProjectileKind::k_disc:
+            return "disc";
+        case ProjectileKind::k_grenade:
+            return "grenade";
+        case ProjectileKind::k_mortar:
+            return "mortar";
+        case ProjectileKind::k_rail_slug:
+            return "rail slug";
+    }
+    return "ball";
+}
+
 /// \brief The inverse of projectileKindToken: the kind whose token equals `token` exactly
 ///   (case-sensitive, no trimming), std::nullopt for any other string (including "").
 [[nodiscard]] constexpr std::optional<ProjectileKind> projectileKindFromToken(

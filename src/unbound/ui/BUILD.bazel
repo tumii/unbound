@@ -245,7 +245,23 @@ cc_library(
     hdrs = ["flag_announcement.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":event_log",
         "//src/unbound/render:api",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+    ],
+)
+
+# The right-hand event-log feed: kills, knock-outs, flag grabs/returns/captures with speed,
+# connects, disconnects and team joins -- pure text, renderer-free, shared by every backend.
+cc_library(
+    name = "event_log",
+    hdrs = ["event_log.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:speed_unit",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
     ],

@@ -402,9 +402,11 @@ void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatL
     chat_lines_buffer->publish(std::vector<ChatLineTag>(ring->begin(), ring->end()));
 }
 
-// Recent match announcements kept for the render thread. Banners age out far
-// inside this; the ring only bounds memory.
-constexpr std::size_t k_max_match_event_backlog = 8;
+// Recent match announcements kept for the render thread. Banners age out far inside this; the
+// ring only bounds memory -- raised from 8 to 32 (PLAN-scoreboard-event-log) so the new
+// `eventlog` element's kill feed has enough backlog to fill k_event_log_max_visible (8) lines
+// even with the round/flag announcements also riding this same ring.
+constexpr std::size_t k_max_match_event_backlog = 32;
 
 void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                     std::deque<MatchEventTag>* ring) {

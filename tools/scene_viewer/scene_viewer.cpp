@@ -546,11 +546,11 @@ int main(int argc, char** argv) {
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
         scripted_announcements.push_back(unbound::HudAnnouncement{
-            "enemy flag was taken by guy", unbound::AnnouncementTone::k_good, 1.0f});
+            {{"enemy flag was taken by guy"}}, unbound::AnnouncementTone::k_good, 1.0f});
         scripted_announcements.push_back(unbound::HudAnnouncement{
-            "your flag was returned", unbound::AnnouncementTone::k_good, 0.6f});
+            {{"your flag was returned"}}, unbound::AnnouncementTone::k_good, 0.6f});
         scripted_announcements.push_back(unbound::HudAnnouncement{
-            "your flag was captured by guy", unbound::AnnouncementTone::k_bad, 0.2f});
+            {{"your flag was captured by guy"}}, unbound::AnnouncementTone::k_bad, 0.2f});
     }
 
     // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn

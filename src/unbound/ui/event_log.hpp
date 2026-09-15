@@ -1,0 +1,221 @@
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/match_event.hpp"
+
+// Pure text for the right-hand event log element (render/hud_layout.hpp's k_eventlog): kills,
+// knock-outs, flag grabs/returns/captures with speed, connects, disconnects and team joins,
+// mirroring ui/flag_announcement.hpp's shape one level richer -- both files build the same
+// TextSegment vocabulary (a name segment carries the agent id so the HUD draws it in that
+// player's own colour, resolved by the caller from the roster) so main.cpp composes both feeds
+// the same way.
+
+namespace unbound::ui {
+
+/// \brief One run of a feed line's text: `agent != 0` marks it as the acting player's own name,
+///   to be drawn in that player's colour rather than the line's tone colour.
+struct TextSegment {
+    std::string text;
+    std::uint64_t agent = 0;
+};
+
+/// \brief One resolved event-log line: its text, run by run, and the tone it draws in.
+struct EventLogLine {
+    std::vector<TextSegment> segments;
+    AnnouncementTone tone = AnnouncementTone::k_neutral;
+};
+
+/// \brief Names/teams eventLogLineFor needs, resolved by the caller from the roster.
+/// \detail `subject_name`/`other_name` are `event.subject_agent`/`event.other_agent`'s display
+///   names; `subject_team`/`other_team` their teams. `flag_team_name` is the colour word for
+///   whichever team `event.winner_team` names (the flag's own team for the three flag kinds, the
+///   destination team for k_team_joined) -- unused, and safe to leave empty, for every other kind
+///   and for a k_team_joined that names the spectator sentinel.
+struct EventActors {
+    std::string_view subject_name;
+    std::string_view other_name;
+    std::uint8_t subject_team = 0;
+    std::uint8_t other_team = 0;
+    std::string_view flag_team_name;
+};
+
+/// \brief At most this many event-log lines are kept on screen at once, newest first.
+inline constexpr std::size_t k_event_log_max_visible = 8;
+
+/// \brief Mirrors render/view_tuning.hpp's k_chat_line_hold_s/k_chat_line_fade_s by value (ui may
+///   not depend on render:common -- see docs/MAP.md) -- the event log fades on the same schedule
+///   as the chat log it sits under.
+inline constexpr double k_event_log_hold_s = 12.0;
+inline constexpr double k_event_log_fade_s = 3.0;
+
+/// \brief Whether `team` is one of the numbered teams `[1, k_max_teams]` (excludes 0/"no team"
+///   and the spectator sentinel) -- the event-log counterpart of ui/flag_announcement.hpp's own
+///   inline check.
+[[nodiscard]] constexpr bool eventLogNumberedTeam(std::uint8_t team) {
+    return team >= 1 && team <= k_max_teams;
+}
+
+/// \brief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
+///   other byte past the last `ProjectileKind`, else `projectileKindName` of the raw kind byte.
+[[nodiscard]] constexpr std::string_view killWeaponName(std::uint8_t detail) {
+    if (detail == k_kill_detail_melee) return "melee";
+    if (detail < k_projectile_kind_count) {
+        return projectileKindName(static_cast<ProjectileKind>(detail));
+    }
+    return "the world";
+}
+
+namespace event_log_detail {
+
+// Own/enemy/neutral tone for the three flag kinds, viewed from `viewer_team` -- the same table
+// ui/flag_announcement.hpp's flagAnnouncementFor uses, kept local so this header does not depend
+// on that one.
+[[nodiscard]] constexpr AnnouncementTone flagTone(MatchEventKind kind, std::uint8_t viewer_team,
+                                                  std::uint8_t flag_team) {
+    bool const numbered = eventLogNumberedTeam(viewer_team);
+    bool const own = numbered && viewer_team == flag_team;
+    bool const enemy = numbered && !own;
+    bool const own_is_bad = kind != MatchEventKind::k_flag_returned;
+    if (own) return own_is_bad ? AnnouncementTone::k_bad : AnnouncementTone::k_good;
+    if (enemy) return own_is_bad ? AnnouncementTone::k_good : AnnouncementTone::k_bad;
+    return AnnouncementTone::k_neutral;
+}
+
+// "your" / "enemy" / the colour word, for a numbered viewer vs. a teamless/spectating one --
+// shared by the three flag-event branches of eventLogLineFor.
+[[nodiscard]] inline std::string flagPossessive(std::uint8_t viewer_team, std::uint8_t flag_team,
+                                                std::string_view flag_team_name) {
+    if (!eventLogNumberedTeam(viewer_team)) return std::string(flag_team_name);
+    return viewer_team == flag_team ? "your" : "enemy";
+}
+
+}  // namespace event_log_detail
+
+/// \brief The event-log line `event` shows a viewer on `viewer_team` (with stable id
+///   `viewer_agent`), or nullopt for the round-taxonomy kinds (0-4), which the match banner shows
+///   instead.
+/// \detail Texts (name segments carry the id noted in brackets):
+///   - k_kill, subject_agent == other_agent (a suicide) OR detail == k_kill_detail_environment:
+///     "[subject] k.o.'d out"; tone k_bad if subject_team == viewer_team (numbered), else neutral.
+///   - k_kill, otherwise: "[other] killed [subject] with {killWeaponName(detail)}"; tone k_good if
+///     other_agent == viewer_agent or other_team == viewer_team (numbered), k_bad if
+///     subject_team == viewer_team (numbered), else neutral.
+///   - k_flag_taken: "[subject] grabbed the {your|enemy|colour} flag with {speed} {unit}", speed
+///     via render::speedInUnit(event.value, speed_unit) rounded to the nearest integer; tone as
+///     ui/flag_announcement.hpp's flagAnnouncementFor.
+///   - k_flag_returned/k_flag_captured: "[subject] returned/captured the {..} flag"; with
+///     subject_agent == 0 (a timed return), "the {..} flag returned" instead, no name segment.
+///   - k_player_joined: "[subject] connected"; k_player_left: "[subject] disconnected"; both
+///     neutral.
+///   - k_team_joined: "[subject] is spectating" when winner_team == k_spectator_team, else
+///     "[subject] joined {flag_team_name}"; neutral.
+[[nodiscard]] inline std::optional<EventLogLine> eventLogLineFor(MatchEventData const& event,
+                                                                 std::uint64_t viewer_agent,
+                                                                 std::uint8_t viewer_team,
+                                                                 EventActors const& actors,
+                                                                 render::SpeedUnit speed_unit) {
+    using event_log_detail::flagPossessive;
+    using event_log_detail::flagTone;
+
+    switch (event.kind) {
+        case MatchEventKind::k_round_start:
+        case MatchEventKind::k_round_end:
+        case MatchEventKind::k_match_end:
+        case MatchEventKind::k_up_next:
+        case MatchEventKind::k_elimination:
+            return std::nullopt;
+        case MatchEventKind::k_kill: {
+            bool const numbered = eventLogNumberedTeam(viewer_team);
+            if (event.subject_agent == event.other_agent ||
+                event.detail == k_kill_detail_environment) {
+                AnnouncementTone const tone = numbered && actors.subject_team == viewer_team
+                                                  ? AnnouncementTone::k_bad
+                                                  : AnnouncementTone::k_neutral;
+                return EventLogLine{
+                    {TextSegment{std::string(actors.subject_name), event.subject_agent},
+                     TextSegment{" k.o.'d out"}},
+                    tone};
+            }
+            bool const killer_is_viewer =
+                event.other_agent == viewer_agent || (numbered && actors.other_team == viewer_team);
+            bool const victim_is_viewer_team = numbered && actors.subject_team == viewer_team;
+            AnnouncementTone const tone = killer_is_viewer        ? AnnouncementTone::k_good
+                                          : victim_is_viewer_team ? AnnouncementTone::k_bad
+                                                                  : AnnouncementTone::k_neutral;
+            return EventLogLine{{TextSegment{std::string(actors.other_name), event.other_agent},
+                                 TextSegment{" killed "},
+                                 TextSegment{std::string(actors.subject_name), event.subject_agent},
+                                 TextSegment{" with " + std::string(killWeaponName(event.detail))}},
+                                tone};
+        }
+        case MatchEventKind::k_flag_taken: {
+            std::string const flag_word =
+                flagPossessive(viewer_team, event.winner_team, actors.flag_team_name);
+            double const speed = render::speedInUnit(static_cast<double>(event.value), speed_unit);
+            std::string const speed_text =
+                std::to_string(static_cast<long long>(std::llround(speed))) + " " +
+                std::string(render::speedUnitCaption(speed_unit));
+            return EventLogLine{
+                {TextSegment{std::string(actors.subject_name), event.subject_agent},
+                 TextSegment{" grabbed the " + flag_word + " flag with " + speed_text}},
+                flagTone(event.kind, viewer_team, event.winner_team)};
+        }
+        case MatchEventKind::k_flag_returned:
+        case MatchEventKind::k_flag_captured: {
+            std::string const flag_word =
+                flagPossessive(viewer_team, event.winner_team, actors.flag_team_name);
+            char const* const verb =
+                event.kind == MatchEventKind::k_flag_returned ? "returned" : "captured";
+            AnnouncementTone const tone = flagTone(event.kind, viewer_team, event.winner_team);
+            if (event.subject_agent == 0) {
+                return EventLogLine{{TextSegment{"the " + flag_word + " flag " + verb}}, tone};
+            }
+            return EventLogLine{
+                {TextSegment{std::string(actors.subject_name), event.subject_agent},
+                 TextSegment{std::string(" ") + verb + " the " + flag_word + " flag"}},
+                tone};
+        }
+        case MatchEventKind::k_player_joined:
+            return EventLogLine{{TextSegment{std::string(actors.subject_name), event.subject_agent},
+                                 TextSegment{" connected"}},
+                                AnnouncementTone::k_neutral};
+        case MatchEventKind::k_player_left:
+            return EventLogLine{{TextSegment{std::string(actors.subject_name), event.subject_agent},
+                                 TextSegment{" disconnected"}},
+                                AnnouncementTone::k_neutral};
+        case MatchEventKind::k_team_joined: {
+            if (event.winner_team == k_spectator_team) {
+                return EventLogLine{
+                    {TextSegment{std::string(actors.subject_name), event.subject_agent},
+                     TextSegment{" is spectating"}},
+                    AnnouncementTone::k_neutral};
+            }
+            return EventLogLine{{TextSegment{std::string(actors.subject_name), event.subject_agent},
+                                 TextSegment{" joined " + std::string(actors.flag_team_name)}},
+                                AnnouncementTone::k_neutral};
+        }
+    }
+    return std::nullopt;
+}
+
+/// \brief Opacity of an event-log line `age_s` after it was received: 1 until `k_event_log_hold_s`,
+///   then linear to 0 over `k_event_log_fade_s`; a negative age reads as 0 age (still full
+///   opacity). Pure.
+[[nodiscard]] constexpr double eventLogAlpha(double age_s) {
+    double const age = age_s < 0.0 ? 0.0 : age_s;
+    if (age <= k_event_log_hold_s) return 1.0;
+    if (age >= k_event_log_hold_s + k_event_log_fade_s) return 0.0;
+    return 1.0 - (age - k_event_log_hold_s) / k_event_log_fade_s;
+}
+
+}  // namespace unbound::ui
