@@ -98,7 +98,11 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 ///   own distance to the camera and `viewport_px_per_radian` (`viewport_height_px /
 ///   vertical_fov_rad` of the camera drawing this frame) so each leg subtends a near-constant
 ///   `render::k_grapple_line_target_px` on screen at any range, floored at
-///   `render::k_grapple_line_min_radius_mm`.
+///   `render::k_grapple_line_min_radius_mm`. A leg with `rope.alpha < 1` (the `k_flying_off`
+///   fade) is submitted through `EntityRenderer::addTranslucentOrientedCylinder` instead of
+///   `addOrientedCylinder` (art critic finding, review round 2: the opaque pass never blends
+///   alpha, so the cord popped out instead of fading) -- every other leg (`alpha == 1`: attached,
+///   `k_retracting`) keeps calling `addOrientedCylinder` exactly as before.
 /// \pre `aim_dir` is a unit vector; `viewport_px_per_radian > 0`.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
