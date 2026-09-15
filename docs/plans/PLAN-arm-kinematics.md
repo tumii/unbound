@@ -33,6 +33,8 @@ The throwing arm becomes a kinematically honest chain: a base joint, two hinge j
 
 ## Design
 
+**Developer decision 2026-09-15 (unblocks the art-critic blocker):** the segment lengths scale with the suit (`k_arm_segment_length_mm` × the suit's scale, so the same picture at every size and the hand reaches the suit-scaled `throwOrigin`); the segment radius scales with the suit as well; joint spheres are not much thicker than the segments (drop the 1.75 root scale and the elbow scale to ≈ 1.0–1.2); slight clipping with the capsule is accepted (the capsule over-approximates the suit) — the capsule-clearance invariant becomes a tolerance, not a hard rule. Do not over-invest: the spheres are stand-ins for the real models; only the movement has to fit.
+
 ### Modules and dependency direction
 
 - New `physics/arm_chain.hpp` / `arm_chain.cpp`, Bazel target `//src/unbound/physics:arm_chain`, deps `//src/unbound/core` only (typed `Vec3<Length>`, doubles). No state, no map, no render types. `physics:types` (`arm_pose.hpp`) depends on it — a new intra-package edge, no cross-package edge (MAP.md unchanged).
