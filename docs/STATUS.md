@@ -806,6 +806,24 @@ history of `docs/plans/PLAN-keymapping.md`)
   starts 0.3 m from the camera and reads as a cone in first person, a shot
   fired dead away from the chase camera is edge-on and invisible, the Heavy's
   joints scale with the suit while the segments do not (a bead chain) — ISSUES.
+- **Grapple rope: bends around structures, legible misses** (landed 2026-09-15
+  `e6f7c27`, PLAN-grapple-rope; design in git history of
+  `docs/plans/PLAN-grapple-rope.md`; PLAYTEST §BR). `grappleCast` takes the map
+  and returns `GrappleCastOutcome` (`k_attached` / `k_ground` via
+  `clearanceAlong` / `k_miss`); a ground hit retracts the hook to the hand over
+  `k_grapple_retract_ns` (400 ms), a miss flies the whole cord off along the
+  aim at `k_grapple_flyoff_speed_mm_s` and fades over `k_grapple_line_ns`.
+  While attached, `updateGrappleBends` (`grapple_step.hpp`) wraps the rope
+  around `worldSolids` (up to `k_grapple_max_bends` = 2 bends, one wrap and one
+  unwrap per tick, self-touch excluded with a 1 mm-padded probe) and
+  `applyGrappleTethers` pulls from `grapple_bends[0]` with the rest length
+  reduced by the tail; a third bend cuts like F. `PlayerState` carries
+  `grapple_bends/_bend_count/_miss/_cast_origin`; wire format 26.
+  `physics/grapple_pose.hpp` `grappleRopeGeometry` is the one polyline both
+  renderers draw (the 3D fly-off leg goes through the translucent pass).
+  Reviewer: mergeable as is; art critic: mergeable after the fade fix (done);
+  leftovers in ISSUES "Grapple-rope leftovers". Two replay scenarios pin a
+  wrap→unwrap and a three-pillar cut.
 - **Grapple physics — a rubber band with a hard stop** (landed 2026-09-13
   `461f37d`, PLAN-grapple-physics; design in git history of
   `docs/plans/PLAN-grapple-physics.md`; PLAYTEST §BN). The hook attaches to a

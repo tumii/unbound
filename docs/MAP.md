@@ -96,7 +96,7 @@ pure checks) under `weapon.hpp` (table reads), `projectile_kind.hpp` (data
 leaf), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 (algorithms, `:sim`),
-`explosion.hpp`, `grapple_state.hpp` (`GrappleTargetKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `applyGrappleTethers` — the tether's spring/hard-stop impulses), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast, `:sim`), `events.hpp` (`WorldStepEvents`: damage, deaths, fire),
+`explosion.hpp`, `grapple_state.hpp` (`GrappleTargetKind`, `GrappleCastOutcome`, `GrappleMissKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `updateGrappleBends`, `applyGrappleTethers` — the tether's spring/hard-stop impulses, wrapped around structures), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast with ground/miss outcomes, `:sim`), `grapple_pose.hpp` (`:types`, `grappleRopeGeometry` — the rope polyline both renderers draw), `events.hpp` (`WorldStepEvents`: damage, deaths, fire),
 `movement.hpp`, `movement_constraint.hpp` (clamped slice vs. free heading),
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
