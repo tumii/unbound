@@ -217,6 +217,7 @@ TEST(ProjectedPatchFractionTest,
      MediumLevelNinetyDegreeSixteenByNineFrameIsFivePercentPlusMinusOne) {
     PlayerState holder;
     holder.suit_type = SuitType::k_medium;
+    holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     FlagPose const pose = heldFlagPose(holder, aim_dir);
     Vec3<Length> const eye_length = eyePoint(holder);
@@ -235,6 +236,7 @@ TEST(ProjectedPatchFractionTest,
 TEST(ProjectedPatchFractionTest, PitchingUpThirtyDegreesGrowsCoverageAndPitchingDownShrinksIt) {
     PlayerState holder;
     holder.suit_type = SuitType::k_medium;
+    holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's dedicated carry hand.
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     FlagPose const pose = heldFlagPose(holder, aim_dir);
     Vec3<Length> const eye_length = eyePoint(holder);
@@ -258,6 +260,7 @@ TEST(ProjectedPatchFractionTest, LightAndHeavyStayWithinTheDesignsBandAtLevelPit
     for (SuitType suit : {SuitType::k_light, SuitType::k_heavy}) {
         PlayerState holder;
         holder.suit_type = suit;
+        holder.arm_item = ArmItem::k_flag;  // heldFlagPose's own \pre: the flag's own carry hand.
         FlagPose const pose = heldFlagPose(holder, aim_dir);
         Vec3<Length> const eye_length = eyePoint(holder);
         Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
