@@ -347,6 +347,9 @@ ui -> render:camera3d
 ui -> core
 ui -> physics
 ui -> render:api
+# ui:event_log formats a flag grab's speed through render:speed_unit's SpeedUnit/speedInUnit/
+# speedUnitCaption -- a dependency-free leaf (PLAN-scoreboard-event-log), not a deviation.
+ui -> render:speed_unit
 ui -> world
 
 world -> core
