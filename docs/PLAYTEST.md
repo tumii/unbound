@@ -376,3 +376,13 @@ Setup: `bazel build //src/unbound/world:map_compile` once (so the first bake is 
 458. **Bad name.** New → empty name → Save: status `save failed: map name must match [a-z0-9_]+ …`, no request in the network tab.
 459. **file:// unchanged.** Open `maps/tools/editor/index.html` directly: no select, no Bake, Save downloads as in §BF; the network tab shows zero requests.
 460. **Two bakes and exit.** Press Bake twice quickly: the second says `bake already running`. Ctrl-C the terminal: the server exits cleanly.
+
+## BR. Grapple rope: bends and misses (PLAN-grapple-rope, merged 2026-09-15 `e6f7c27`; viewer: the sky fly-off with fade, the ground retract and the straight attach confirmed; the wrap, the pull from the bend and the third-bend cut are pinned by replay tests only and need a human)
+
+Settings: `./play` on `dangerous_crossing_t2`, loadout arm = Grapple (`loadout_N_arm_item = grapple`), light suit, third person.
+
+436. **Sky miss.** Fire F into the sky. Correct: the pink cord detaches from you and flies away along your aim, fading out within about a second. Wrong: a static line for 1 s (old behaviour), or a cord that stays full-bright and pops out.
+437. **Ground miss.** Fire at open ground. Correct: a short cord runs out to the ground and the hook end comes straight back to your hand within half a second; you do not move. Wrong: the cord stays, or you get pulled.
+438. **Wrap and unwrap.** Hook a base wall, jet sideways so a pillar or box gets between you and the anchor. Correct: the cord folds at the pillar's edge and you are pulled toward that edge (you swing around it); move back into line and the fold vanishes. Wrong: cord through the pillar, or a fold that never releases. Over-corrected: a fold appearing on a clear line, or the fold jittering on and off every tick.
+439. **Third fold cuts.** Weave past three separate structures while hooked. Correct: at the third fold the cord drops exactly as if you pressed F (same 1.5 s cooldown). Wrong: a third fold that holds, or a cut without cooldown.
+
