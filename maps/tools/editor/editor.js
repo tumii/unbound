@@ -16,6 +16,8 @@
 
   var HANDLE_TOLERANCE_PX = 8;
   var UNDO_LIMIT = 64;
+  var BAKE_POLL_MS = 1000;
+  var MAP_NAME_RE = /^[a-z0-9_]+$/;
 
   var dom = {};
   var state = {
@@ -1350,10 +1352,13 @@
     state.view.panYMm = 0;
   }
 
-  function openFile(file) {
-    file.arrayBuffer().then(function (buf) {
-      return Editor.zip.read(new Uint8Array(buf));
-    }).then(function (entries) {
+  /** \brief Loads `bytes` (a .unbmap bundle) into state.model, resetting undo/redo/selection and
+   *   fitting the view, the shared tail of openFile and openFromServer. `label`, when given, is
+   *   appended in parentheses to the status line (openFromServer's "maps/<name>_source"); omitted
+   *   for openFile so the file:// status line is unchanged. Returns the promise so callers attach
+   *   their own "open failed: ..." catch. */
+  function openBytes(bytes, label) {
+    return Editor.zip.read(bytes).then(function (entries) {
       return Editor.model.fromBundle(entries);
     }).then(function (model) {
       state.model = model;
@@ -1362,10 +1367,27 @@
       state.selection = null;
       fitView();
       var layer0 = model.layers[0];
-      setStatus((model.name || model.manifestFileName) + ": " + model.layers.length + " layers, " +
-        layer0.width + "x" + layer0.height);
+      var summary = (model.name || model.manifestFileName) + ": " + model.layers.length +
+        " layers, " + layer0.width + "x" + layer0.height;
+      setStatus(label ? summary + " (" + label + ")" : summary);
       render();
       refreshPanel();
+    });
+  }
+
+  function openFile(file) {
+    file.arrayBuffer().then(function (buf) {
+      return openBytes(new Uint8Array(buf));
+    }).catch(function (err) {
+      setStatus("open failed: " + err.message);
+    });
+  }
+
+  /** \brief Opens the map named `name` from the running ./run_map_editor server: fetches its
+   *   bundle and loads it exactly as openFile does, discarding unsaved edits without a prompt. */
+  function openFromServer(name) {
+    Editor.server.fetchBundle(name).then(function (bytes) {
+      return openBytes(bytes, "maps/" + name + "_source");
     }).catch(function (err) {
       setStatus("open failed: " + err.message);
     });
@@ -1376,17 +1398,46 @@
     return name.slice(-5) === ".json" ? name.slice(0, -5) : name;
   }
 
+  /** \brief Repopulates #mapSelect from the server's map list, keeping the current selection when
+   *   it is still listed. Must only be called when Editor.server.available(). */
+  function refreshMapList() {
+    return Editor.server.listMaps().then(function (names) {
+      var current = dom.mapSelect.value;
+      while (dom.mapSelect.options.length > 1) dom.mapSelect.remove(1);
+      names.forEach(function (name) {
+        var option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        dom.mapSelect.appendChild(option);
+      });
+      if (names.indexOf(current) !== -1) dom.mapSelect.value = current;
+    }).catch(function (err) {
+      setStatus("map list failed: " + err.message);
+    });
+  }
+
   function save() {
     if (!state.model) return;
+    var stem = manifestStem(state.model);
+    if (Editor.server.available() && !MAP_NAME_RE.test(stem)) {
+      setStatus("save failed: map name must match [a-z0-9_]+ (set name in the map panel)");
+      return;
+    }
     Editor.model.toBundle(state.model).then(function (entries) {
       var names = Object.keys(entries).sort();
       return Editor.zip.write(names.map(function (name) { return { name: name, bytes: entries[name] }; }));
     }).then(function (bytes) {
+      if (Editor.server.available()) {
+        return Editor.server.putBundle(stem, bytes).then(function (result) {
+          setStatus("saved " + result.dir + " (" + result.written + " files) — Bake to rebuild");
+          return refreshMapList();
+        });
+      }
       var blob = new Blob([bytes], { type: "application/octet-stream" });
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
-      a.download = manifestStem(state.model) + ".unbmap";
+      a.download = stem + ".unbmap";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1394,6 +1445,47 @@
       setStatus("saved " + a.download);
     }).catch(function (err) {
       setStatus("save failed: " + err.message);
+    });
+  }
+
+  /** \brief Polls GET /api/bake every BAKE_POLL_MS until the bake of `stem` reaches "done", then
+   *   reports the outcome on the status line (full tail to console.error on failure) and
+   *   re-enables #bakeButton. */
+  function pollBake(stem) {
+    Editor.server.bakeStatus().then(function (status) {
+      if (status.state !== "done") {
+        window.setTimeout(function () { pollBake(stem); }, BAKE_POLL_MS);
+        return;
+      }
+      dom.bakeButton.disabled = false;
+      if (status.exitCode === 0) {
+        setStatus("bake ok: //maps:" + stem + "_fpsmap_gen — restart ./play to load it");
+      } else {
+        var lines = status.tail ? status.tail.split("\n") : [];
+        var lastLine = lines.length ? lines[lines.length - 1] : "";
+        setStatus("bake failed (exit " + status.exitCode + "): " + lastLine);
+        console.error(status.tail);
+      }
+    }).catch(function (err) {
+      dom.bakeButton.disabled = false;
+      setStatus("bake status failed: " + err.message);
+    });
+  }
+
+  /** \brief Bakes the on-disk maps/<name>_source (the Bazel genrule), not the in-memory model --
+   *   Save first if the edit should be included. Disables #bakeButton until the bake (or its
+   *   rejection) resolves. */
+  function bake() {
+    if (!state.model || !Editor.server.available()) return;
+    var stem = manifestStem(state.model);
+    dom.bakeButton.disabled = true;
+    setStatus("baking //maps:" + stem + "_fpsmap_gen…");
+    Editor.server.startBake(stem).then(function () {
+      pollBake(stem);
+    }).catch(function (err) {
+      dom.bakeButton.disabled = false;
+      setStatus(err.message === "bake already running" ? "bake already running" :
+        "bake failed to start: " + err.message);
     });
   }
 
@@ -1642,6 +1734,8 @@
     dom.statusLine = document.getElementById("statusLine");
     dom.toolButtons = document.querySelectorAll("[data-tool]");
     dom.openInput = document.getElementById("openInput");
+    dom.mapSelect = document.getElementById("mapSelect");
+    dom.bakeButton = document.getElementById("bakeButton");
 
     dom.planCanvas.addEventListener("pointerdown", onPlanPointerDown);
     dom.planCanvas.addEventListener("pointermove", onPlanPointerMove);
@@ -1669,9 +1763,15 @@
     document.getElementById("undoButton").addEventListener("click", undo);
     document.getElementById("redoButton").addEventListener("click", redo);
     document.getElementById("checkButton").addEventListener("click", runCheck);
+    dom.mapSelect.addEventListener("change", function () {
+      if (dom.mapSelect.value) openFromServer(dom.mapSelect.value);
+    });
+    dom.bakeButton.addEventListener("click", bake);
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+
+    if (Editor.server.available()) refreshMapList();
 
     highlightTool();
     render();
