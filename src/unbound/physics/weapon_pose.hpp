@@ -143,8 +143,13 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   lets it carry, the box top stays below the capsule top (`feet.z + suitHeightMm`).
 ///   `k_left_shoulder_stowed` (PLAN-weapon-presentation "Heavy weapon stow"): `forward` tilted 20
 ///   degrees back from vertical (`world_up * cos20 - heading.horizontal * sin20`), `right =
-///   heading.right`, `up = cross(forward, right)`; centre pulled back by `radius + half_extents.y
-///   + k_stow_gap_mm`, left by `radius * 0.55`, and set to the shoulder thrusters' own height
+///   heading.right`, `up = cross(forward, right)` (which works out to `sin20 * world_up + cos20 *
+///   heading.horizontal` -- forward FROM the body, opposite `forward`'s own backward lean); centre
+///   pulled back by `radius + half_extents.y * cos20 + half_extents.z * sin20 + k_stow_gap_mm`
+///   (cancelling the tilted box's own worst-case horizontal footprint exactly, so every corner
+///   clears the capsule by at least `k_stow_gap_mm` regardless of the weapon's own half extents --
+///   the plan's own literal `half_extents.y` alone left some suit/weapon combinations up to ~50mm
+///   inside the capsule), left by `radius * 0.55`, and set to the shoulder thrusters' own height
 ///   (`shoulder_mid_fraction.z * half_segment`, as `arm_pose.hpp`'s root uses) plus `half_extents.z
 ///   * cos20 - k_stow_drop_mm`. Pure; either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
@@ -193,8 +198,17 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
         Vec3<double> const shoulder_mid_fraction =
             (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
         Length const shoulder_z = shoulder_mid_fraction.z * half_segment;
+        // The backward pull cancels the tilted box's own worst-case horizontal footprint exactly
+        // (half_extents.y's own contribution along the tilted "up" axis, cos(tilt), plus
+        // half_extents.z's own contribution along the tilted "forward" axis, sin(tilt) -- see this
+        // function's own \detail) rather than the plan's literal `half_extents.y` alone, which
+        // left the box up to ~50mm inside the capsule for some suit/weapon combinations (developer
+        // finding: the acceptance criterion is "no corner inside the capsule", not this one
+        // formula).
         Vec3<Length> const stow_center =
-            capsule_center - heading.horizontal * (radius + half_extents.y + k_stow_gap_mm) -
+            capsule_center -
+            heading.horizontal * (radius + half_extents.y * std::cos(tilt_rad) +
+                                  half_extents.z * std::sin(tilt_rad) + k_stow_gap_mm) -
             heading.right * (radius * 0.55) +
             world_up * (shoulder_z + half_extents.z * std::cos(tilt_rad) - k_stow_drop_mm);
         return WeaponBoxPose{stow_center, stow_forward, stow_right, stow_up, half_extents};
