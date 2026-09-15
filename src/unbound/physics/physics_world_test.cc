@@ -750,7 +750,12 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
 
     PlayerInputState held;
     held.throw_held = true;
-    held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 900 * mm};
+    // Level with the cast origin (throwOrigin, near the shoulder) rather than at a fixed low
+    // z: PLAN-arm-kinematics moved the grapple's cast origin from the drawn hand to throwOrigin
+    // (physics/world_step.cpp), which sits higher, so an aim tilted down at a fixed low target
+    // now crosses the ground within k_grapple_range_mm -- a k_ground cast, not the open-air miss
+    // this test means to exercise.
+    held.aim_target = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 1900 * mm};
     WorldInput held_input;
     held_input.agent_inputs = {held};
 
