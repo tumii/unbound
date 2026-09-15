@@ -60,3 +60,15 @@ Developer instruction: orchestrate the seven plans in order, max one sub-agent a
 - Coder round 1 (`dcc771d`): re-Hello every 500 ms while awaiting the map-change Welcome (host's `onHello` keeps the id; client mirrors the reliable-stream reset), linkage, sanitising chokepoint in `handleChatOrCommand`, line clamp, inline comments removed, rules line. 166/166; dependency check clean apart from the known structural item.
 - **MERGED** `41111be`, `bazel test //...` on main 166/166. Write-back: STATUS "Chat commands", ISSUES "Chat-command leftovers", PLAYTEST §BT (444–447), MAP world/server bullets; plan deleted.
 
+### 1. PLAN-arm-kinematics, resumed after the developer's decision
+
+- Coder round 3 (`bc0f8e7` merge of main, `8afc982` physics_world_test aim fix — a second test that depended on the old low cast origin, `a43a62d`, `0f8eb54`, `ffc7335`, `6428178`): segment length and radius scale with `suitOffsetScale`, keyframes scaled too, joint scales 1.1/1.2, `k_arm_capsule_clip_tolerance_mm` 60 and the clearance pass removed, all reviewer must-fixes, windup pace margin 0.8 (light completes at ~490 ms, heavy at 500 ms), hand drawn in the darkened body colour. Hand reaches throwOrigin on all suits/aims (exact branch). 167/167.
+- Orchestrator shots `/tmp/unbound_sv/arm-kinematics-r3/`: heavy idle is a clear lambda from behind; release swing extends over the shoulder.
+- Art critic round 2: MERGEABLE. Resolved: release reach (laterally), sphere-pile fold, cyan hand, windup pacing, heavy follow-through, suit scaling gives the same picture on all suits. Leftovers: (1) the release target is z-clamped to the head band while `throwOrigin` sits above the head, so the grenade leaves 180/347/513 mm (light/medium/heavy) above the hand — pre-existing `k_throw_origin_up_mm`, should-fix for PLAN-weapon-presentation; (3) the arm still sweeps through the back-stack weapon boxes mid-cycle (unconfirmed top view); (4) the idle hand now parks on the stowed railgun and hides it; (A) exposed flat cylinder cap at the root, arm floats ~0.1 m off the back at the root; (B) the throw port is 0.7 m out in open air on the heavy (`k_throw_origin_right_mm` × scale) — sideways signpost fling, silhouette 1.6 body widths (taste, weapon plan); (C) `--camera top` frames the suit half off-screen (viewer tool defect); (D/E) no far-distance, flag-carry or grapple-line shot this round; (F) grenade afterimage ribbon extends past its spawn (pre-existing effects); (H) hand indistinguishable from joints now — the weapon plan needs it distinguishable; (I) plan's playtest step 3 wording reversed by the decision.
+- Reviewer round 2 (delta only): mergeable as is; nits: `\pre suit_scale > 0` missing; `k_arm_windup_pace_margin` unrequested but in scope.
+- **MERGED** `51926be`, `bazel test //...` on main 167/167. Write-back: STATUS "Arm kinematics", ISSUES "Arm-kinematics leftovers" (Models v3 (a) closed), PLAYTEST §BU (448–451), MAP physics bullet; plan deleted.
+
+### 6. PLAN-weapon-presentation
+
+- Coder spawned from `51926be` with the arm critic's hand-offs (release height gap, idle hand on the stowed railgun, hand colour, root cap).
+

@@ -101,7 +101,7 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
-`weapon_shape.hpp` (mounts, silhouettes, weapon parts, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), `arm_pose.hpp` (the throwing arm's two-segment pose from `PlayerState`; pure),
+`weapon_shape.hpp` (mounts, silhouettes, weapon parts, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), `arm_chain.hpp` (`:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, suit-scaled keyframes; pure),
 `suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source),
 `tutorial_course.hpp` (`:tutorial_course`, data leaf: the tutorial's phases,
 section spawns, zones, per-phase loadouts/visibility, course constants).

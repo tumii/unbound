@@ -868,6 +868,28 @@ history of `docs/plans/PLAN-keymapping.md`)
   stretched agent tether and a world-anchor tether bit-for-bit. Critic
   2026-09-13 (two rounds): cord persists, endpoints correct, pull confirmed;
   leftovers in ISSUES "Grapple leftovers".
+- **Arm kinematics: a three-segment constrained chain** (landed 2026-09-15
+  `51926be`, PLAN-arm-kinematics; design in git history of
+  `docs/plans/PLAN-arm-kinematics.md`; PLAYTEST §BU). `physics/arm_chain.hpp`
+  (`//src/unbound/physics:arm_chain`, deps `core` only): `ArmChainSpec`
+  (segment lengths, bend limits, root cone, rate cap), `ArmPosture`,
+  `postureViolation`, `solvePosture` (FABRIK, ≤ 16 passes, constraint
+  projection), `advancePosture` (rate-limited step), `posturePath` (pure,
+  stateless path in 10 ms sub-steps). `physics/arm_pose.hpp` rebuilt on it:
+  `ArmPose{root, joint_1, joint_2, hand}`, `armKeyframes(ArmItem)` (idle
+  triangle behind the back, windup above the right shoulder, release at
+  `throwOrigin`), `utilityArmSpec(suit_scale)` / `armPhaseSpec(phase,
+  suit_scale)` — developer decision 2026-09-15: segment length (300 mm),
+  radius and keyframes scale with `suitOffsetScale`, joints ≈ segment
+  thickness (1.1/1.2), slight capsule clipping tolerated
+  (`k_arm_capsule_clip_tolerance_mm` 60); windup and return are paced over
+  their whole phase (`k_arm_windup_pace_margin`), the throw swing at 40 rad/s.
+  Both renderers draw three segments and four spheres; the hand is drawn in
+  the darkened body colour. Sim change: the grapple cast origin in
+  `world_step.cpp` is `throwOrigin` (was the drawn hand). Reviewer: two rounds,
+  mergeable; art critic: two rounds, mergeable (hand reaches the port on every
+  suit, fold reads as a triangle); leftovers in ISSUES "Arm-kinematics
+  leftovers".
 - **Arm alternatives: the arm as a weapon slot (railgun) and the grappling-hook
   dummy** (landed 2026-09-07 `9a70d34`; design in git history of
   `docs/plans/PLAN-arm-alternatives.md`; PLAYTEST §BB). `ArmItem` gains

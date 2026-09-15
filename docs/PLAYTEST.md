@@ -404,3 +404,12 @@ Settings: host (`./play --host`) plus one joiner on a second machine.
 446. **Matching.** `/map crossing` → "matches: dangerous_crossing_t1, dangerous_crossing_t2, dangerous_crossing_ta"; `/map crossing_t2` changes the map; `/map zzz` → "no map matches 'zzz'"; `/foo` → "unknown command /foo".
 447. **Dedicated.** `./play --serve` + two joiners: a joiner's `/map cave` changes the server; both joiners land in the picker on `cave`.
 
+## BU. Arm kinematics (PLAN-arm-kinematics, merged 2026-09-15 `51926be`; viewer: idle triangle, windup, release at the port and return confirmed on all three suits by the art critic; the feel of the swing at speed, the flag carry and the 2D view need a human)
+
+Settings: `./play`, any map, third person (Z), grenade arm.
+
+448. **Idle fold.** The arm is folded behind the back as a flat triangle; from directly behind the two lower joints sit left and right of the spine; no segment through the body. Wrong: a segment through the capsule, or the triangle sticking out sideways past the shoulders. Known: the chain crosses the back-stack weapon boxes mid-cycle (ISSUES "Arm-kinematics leftovers" (e)).
+449. **Windup and throw.** Hold F for 0.5 s: the hand rises above and behind the right shoulder over the whole hold (still moving at 0.4 s), no pop at the start or the end. Release: the swing passes over the shoulder and the grenade leaves from the hand. Wrong: the hand teleports; the grenade appears far from the hand (a ~0.2–0.5 m height gap is known, leftovers (a), fixed by the weapon plan).
+450. **Heavy.** Repeat on the Heavy: the same picture scaled up (segments longer and thicker with the suit), joints not much thicker than the segments, the hand reaching the port.
+451. **Flag.** Carry a flag (`dangerous_crossing_t2`, ctf): the pole still starts at the hand; framing is judged in the weapon plan.
+
