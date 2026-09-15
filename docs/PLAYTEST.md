@@ -11,6 +11,8 @@ and run from the repo root. Server settings live in `configs/default.server.cfg`
 (restart to apply; the `--configure` browser panel edits the same file).
 
 Report anything that fails with the step number and what you saw instead.
+Compacted 2026-09-15: confirmed steps removed, section preambles trimmed;
+step numbers are stable (gaps are confirmed steps).
 
 ---
 
@@ -19,16 +21,12 @@ Report anything that fails with the step number and what you saw instead.
 These are open, root-caused-or-tabled, and already written up in ISSUES.md.
 Seeing them is expected; they are not new findings.
 
-- **A1.** ~~The join funnel is bypassed.~~ **FIXED 2026-08-10** — root-caused
-  to `DuelSpawnIntent` replaying a placeholder spawn. Now a §M check, not a
-  known-broken item.
 - **A2. Spectating on the 2D backend has no camera.** No fly, no follow — the
   side camera parks at the last live ego position. Run the 3D backend to
   spectate.
 - **A3. Bots do not act.** They stand where they land: no AI, no fire input.
 
 ---
-
 
 ## D. Duel actually being playable
 
@@ -79,9 +77,6 @@ unconfirmed.
 
 ## AK. Minimap and map overview (PLAN-add-minimap, merged 2026-09-04 `5ff0f5b`, not yet playtested; game-only — the viewer draws no HUD)
 
-Developer 2026-09-04: "seems to work fine, BUT hard to judge since the debug
-view renders over it"; spawn-screen symbols missing; browser watch untested;
-three defects filed in ISSUES and in flight — re-run 195–203 after they land.
 Settings: `./play` (local), map `rolling_hills_1600x1600`, default `hud`
 config (fresh checkout or delete the personal hud file so the 15-line
 default seeds).
@@ -140,7 +135,6 @@ edge bands are genuine source data: say in 217 whether they read as features.
 ## AV. Tutorial unblocked (`7dcaef6`, not yet playtested)
 
 263. **Jet + forward in 3D** (`7126c1c`). `render_mode = 3d`, free heading: hold jet and W only, no strafe: you accelerate forward and up along the thrust vector (as jet + strafe already did). In the 2D clamped slice the same keys still hover. Wrong: hovering in 3D with W held; free-falling in 2D with W held. Over-corrected: say if jet + W now feels stronger than jet + A/D.
-
 
 ## AZ. Out-of-bounds grid (PLAN-out-of-bounds-grid, merged 2026-09-07 `e905a5b`; viewer steps done by the orchestrator: fade-in band, terrain occlusion, corner join, overview rectangle, grazing-angle thinning all confirmed on tutorial/testbed)
 
@@ -235,7 +229,6 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 348. **The speed gate is honest.** From the pipe's end, ski the downhill without jet: the gate at the bottom ticks (say the speed if it does not; the retune knobs are the 135° knot down to −44 m, then `k_speed_gate_min_mm_s` to 20 000).
 349. **Completion, and the four station screenshots.** One full run `k_p_leave` → `k_done` with the three special conditions (dash, ski-held grind, speed): "Part 2 complete" prints and free play unlocks; death at one station respawns at that station. PrintScreen four shots for the critic: (a) on the corridor centreline ~80 m before the dash wall looking along the route with the checkpoint cube on screen; (b) 60 m above the grind wall looking along its length (the junctions); (c) 60 m before the pipes looking along the route; (d) from the beacon looking back down the track. Copy them to `/tmp/unbound_sv/tutorial-retune/` or say where they are.
 350. **The longer 2D chain.** The ramp is visibly longer and steeper than before and the valley wider. Ski it and take the kicker with jet: you should just make the shore; without jet you must fall short. If either fails after three or four honest attempts, note the HUD speed at the lip.
-~~351. **Three rooms.**~~ (confirmed by the developer 2026-09-12: the rooms and their task zones work) — Under the base's roof you pass through three rooms: the low block room, a taller room with the second shielded block behind a doorway lintel, then an empty room before the arena. Each room's task ticks as its own checklist zone. You must not be able to jet over the base or squeeze past the lintels.
 352. **The boss and the exit.** The boss sits at the far end of the longer arena; kill it, do the three view steps and the key setup as before.
 353. **Leaving the base.** The first message points north; a blue cube hangs outside the arena's north side. Walking off the plate's north edge must be a step, not a fall (a drop over a metre is the exit-apron join and needs retuning).
 354. **The seven stations.** (Cube drawing and ticking confirmed by the developer 2026-09-12; the per-station checks below remain.) Each in turn: only the *next* station's cube is drawn; passing through it ticks the task and the next cube appears. Ski: the first hills carry you downhill without jetting. Dash: the wall is too tall to jump or hop; double-tap direction + jet clears it; passing the cube without dashing must not tick. Grind: ski into the long wall with ski held and ride its face to the far end; releasing ski drops you. Pipe: you can ride up both sides (pipes aligned along the route since `84dfff3`; the pipe spawn now sits 3 m before pipe 0, the speed spawn 14 m past pipe 3). Speed: the downhill reaches 90 km/h by skiing alone, or say what you reached. Beacon: jetting straight up from underneath just reaches it; jumping does not.
@@ -250,10 +243,6 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 Setup: `bazel build //...`; `./play` and `./play --configure`.
 
 360. **Default unchanged.** Fresh config dir (move `configs/` aside, or delete `configs/default.hud.cfg` and `configs/default.crosshair.cfg` and let seeding recreate them). Spawn on `rolling_hills`, mouselook. Correct: the crosshair looks exactly as before (four 8 px arms, 3 px gap). Wrong: none, or offset from centre.
-~~361. **The panel.**~~ (confirmed by the developer 2026-09-12: the browser crosshair panel works) — `./play --configure`, HUD tab. Correct: a crosshair panel with `default` loaded, four rows, the zoomed canvas shows the arms large and crisp at zoom 4; zoom 8 doubles them at once; the 16:9 preview shows the small crosshair at centre. Preview weapon "Mortar": label `resolved: default`.
-~~362. **Add a family group.**~~ (confirmed by the developer 2026-09-13: crosshairs functional) — (Developer 2026-09-12: "I cannot see different crosshairs" — the shipped default file carries `kind:disc` and `kind:grenade` groups as worked examples since `c11d4b2`, confirmed in the viewer; check those in-game first: disc launcher → box corners, grenade launcher → vertical line with range ticks.) Preview weapon "Disc Launcher M", add-level `family:disc_launcher`, add. Correct: four new `group=family:disc_launcher` rows, resolved label changes, zoomed view unchanged in shape. Edit one row's `from=-11,0` to `from=-20,0`: live update. Change its colour picker: the arm recolours. Click a different arm in the zoomed canvas: its row highlights and scrolls into view.
-~~363. **Save and live reload.**~~ (confirmed by the developer 2026-09-13: crosshairs functional) — Save as `mine`: status `saved configs/mine.crosshair.cfg`, `mine` listed. Set `hud_element_11` to `file=mine`, Save. In the already-running game within ~1 s: disc launcher shows the long arm; chaingun → default arms; back → long arm. Wrong: no change until restart; over-corrected: flicker or vanishing on switch.
-~~364. **Kind group.**~~ (confirmed by the developer 2026-09-13: crosshairs functional) — Add `type=circle group=kind:chaingun_round anchor=center offset=0,0 radius=6 border=1.5 color=#EBEBEBDC`, save. Correct: pistol, shotgun and every chaingun show the ring; disc launcher M the long arms; mortar the default arms.
 365. **Bad line.** Add `type=panel group=default anchor=center offset=0,0 size=4,4`, save. Correct: status lists `line N: crosshair lines must be type line, circle or text`, the game log prints the same, the rest keeps drawing.
 366. **Gating and empty default.** Follow another player (or the 2D backend): the crosshair follows the `aim_hud` rule (own body only). Delete every `default` row, save: with mortar equipped nothing draws; no crash.
 367. **Old layouts.** Select `configs/tester.hud.cfg` (old 17-line layout) as the hud file: the in-game HUD tab warns "looks older than the current default.hud.cfg"; the old four lines still draw.
@@ -299,8 +288,6 @@ Settings: `./play`, 3D backend, map `rolling_hills_1600x1600`, third person.
 
 Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`. Steps 389–397 are the plan's own, renumbered.
 
-## Playtest steps
-
 389. `./play --map dangerous_crossing_t2` (3D). Press M. Expect: no grid lines and no contour lines on the terrain, structures still outlined; two stands (contour pennants in team colours) at the building centres. Wrong: grey grid visible, or contours; over-corrected: structure outlines gone too.
 390. Same screen: wheel up 5 notches — the map grows about the screen centre, the Loadout column stays clear of it; right-drag — the map follows the cursor 1:1; drag past the edge — it stops at the map border; wheel down until it stops — the whole map is back, centred. Right-click alone does nothing. Escape returns to play. Press K: the screen opens at the whole-map fit again.
 391. Zoomed 4× and panned: left-click a recognisable spot (a bridge end), drag, release; the spawn marker sits where the cursor was. Wrong: marker offset from the click.
@@ -310,7 +297,6 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 395. Prompt placement: "CHOOSE YOUR TEAM" and "CHOOSE YOUR LOADOUT" sit centred just above the screen centre; "CHOOSE YOUR SPAWN POINT" sits in the column under the Loadout panel with the Spawn Here button inside it, disabled until a point is picked; there is no bottom-centre button. Alive + M: the column shows only the Set Spawn button.
 396. Loadout highlight: make loadouts 4 and 5 identical in the loadout screen, pick 4 with the key — only row 4 is tinted; click row 5 — only row 5.
 397. Browser (`./play --configure`, Play tab, watch a running host on `dangerous_crossing_t2`): two contour pennants at the stands, filled pennants when a flag is carried.
-
 
 ## BL. Map editor v2 and map zones (PLAN-map-editor-v2, merged 2026-09-13 `fd373f4`; nothing in-game changed on checked-in maps; the editor is unexecuted in a browser)
 
@@ -323,7 +309,6 @@ Setup as §BF (pack `maps/testbed_source`, open `index.html` in Firefox and Chro
 402. **Nudges.** Select a box: Right ×3 → `center x` +3 cells; Shift+Up ×2 → `half y` +1 cell; Ctrl+Up → `center z` +1 cell; Ctrl+Shift+Down → `half z` −½ cell; Alt+Right → +1/10 cell; each is one Ctrl+Z step; a wall region with Shift+Right shows `cannot resize this shape with keys`.
 403. **Zones.** Press 7, drag a rectangle over the north shore: a dashed zone named `zone 1`, owner 0; set `name = north`, `owner = 2` (blue dashed); set `shape = circle` (it becomes a circle), back to polygon. Select spawn zone 0, set `zone = 0: north` and `team = 0`: its fill turns blue and a dotted line joins it to the zone; set `team = 1`: the fill turns team 1's colour, the line stays. Check: clean. Set owner 5: Check reports `zone 0: owner must be in [0, 4]`. Set a second zone's name to `north`: `zone 1: duplicate name "north"`.
 404. **Round trip.** Save; `map_pack.py check` ok; unpack, `diff`: `zones` and `zone` present, `team` absent/0 on the linked spawn zone; copy over `maps/testbed_source/` (revert after), `bazel build //maps:testbed_fpsmap` succeeds; `./play --map testbed`, F2: the linked zone draws at full strength for team 2, dimmed for team 1, and a pick inside it is accepted for team 2 and refused for team 1.
-
 
 ## BM. Slice wars and `slice_valley` (PLAN-slice-wars, merged 2026-09-13 `475eccc`; viewer: the map screen, the valley and the levelled plateau confirmed; the live dimming, the front readout, the protector and the stand on the plateau need a real match)
 
@@ -338,7 +323,6 @@ Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fp
 411. **Drop and return.** Carry the flag, get killed: it drops; the defender touching it returns it; the round otherwise continues.
 412. **Refusal.** `map_path = maps/testbed.fpsmap` with `game_mode = slice_wars`, `./play --host`: exits with `slice_wars needs a slice-wars map: ...`.
 413. **Other modes untouched.** `game_mode = duel` on `slice_valley`: every spawn circle is bright for its own team, no turret, no front label.
-
 
 ## BN. Grapple physics (PLAN-grapple-physics, merged 2026-09-13 `461f37d`; viewer: cord persistence, endpoints, the pull to contact, the cut and the first-person width confirmed; the swing, the hard stop under jet and the 2D slice view need a human)
 
