@@ -277,7 +277,22 @@ inline constexpr MilliMeterF64 k_grapple_range_mm = 40'000.0 * mm;  // 40m
 inline constexpr MilliMeterF64 k_grapple_hook_radius_mm = 50.0 * mm;
 
 /// \brief How long the grapple line stays drawn after a cast -- draft "despawns after 1s".
+///   PLAN-grapple-rope reuses this value/symbol as the `k_flying_off` cord's own flight duration
+///   (Numbers table: "today's k_grapple_line_ns (reused)").
 inline constexpr NanosecondI64 k_grapple_line_ns = 1'000'000'000 * ns;  // 1s
+
+/// \brief How long a `k_ground` cast's hook takes to run back to the hand (PLAN-grapple-rope,
+///   engineering choice: readable, shorter than the 1.5s fire cooldown).
+inline constexpr NanosecondI64 k_grapple_retract_ns = 400'000'000 * ns;  // 400ms
+
+/// \brief Speed the whole cord flies off at on a `k_miss` cast (PLAN-grapple-rope, engineering
+///   choice: leaves a 40m range in ~1.3s).
+inline constexpr double k_grapple_flyoff_speed_mm_s = 30'000.0;
+
+/// \brief Marching step of `grappleCast`'s own ground-clearance check (`clearanceAlong`),
+///   PLAN-grapple-rope -- engineering choice, matches the jet ground-effect cast's own step
+///   (`k_jet_clearance_step_mm`).
+inline constexpr double k_grapple_ground_step_mm = 250.0;
 
 /// \brief The grapple band's stretch allowance as a fraction of its rest length -- developer
 ///   decision 2026-09-13 ("+20 %, at least +1 m"); see `grappleMaxLength`

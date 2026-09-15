@@ -13,6 +13,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
 // grappleCast's own \detail (PLAN-arm-alternatives): a sphere of k_grapple_hook_radius_mm swept
@@ -39,6 +40,12 @@ using namespace mp_units::si::unit_symbols;
 Vec3Point<ExactLength> const k_k_origin{0 * mm, 0 * mm, 1000 * mm};
 Vec3<double> const k_k_dir_plus_x{1.0, 0.0, 0.0};
 MilliMeterF64 const k_k_short_range = 12000.0 * mm;  // see the file's own top comment
+
+// A flat floor at z = 0, well below every horizontal cast in this file (k_k_origin sits at z =
+// 1000mm) -- PLAN-grapple-rope's own ground-outcome check (clearanceAlong) never fires for a
+// level ray at this height, so this map is a drop-in "no terrain in the way" fixture for every
+// existing horizontal-cast test below.
+GameMap const k_k_flat_map = flatFloor();
 
 // A box straddling y = 0 and z = center_z_mm +/- half_z_mm, at center_x_mm along the cast line.
 StructurePrimitive makeBox(double center_x_mm, double half_x_mm, double half_y_mm, double half_z_mm,
@@ -75,8 +82,9 @@ TEST(GrappleCastTest, HitsAStructureAheadNearItsNearFace) {
     std::vector<StructurePrimitive> const solids = {makeBox(10500.0, 500.0, 1000.0, 1000.0)};
     std::vector<PlayerState> const agents;
 
-    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents,
-                                       /*self=*/0, std::span<FlagState const>{});
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
     Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     EXPECT_NEAR(toMillimeters(anchor.x), 10000.0, 400.0);
@@ -92,8 +100,9 @@ TEST(GrappleCastTest, HitsTheNearerAgentAheadOfAFartherStructure) {
     std::vector<PlayerState> const agents = {
         makeAgentWithCapsuleCenterAt(/*id=*/7, 5000.0, 1000.0)};
 
-    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents,
-                                       /*self=*/0, std::span<FlagState const>{});
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
     Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_agent);
@@ -111,7 +120,7 @@ TEST(GrappleCastTest, TheCastersOwnCapsuleAtTheOriginIsNeverHit) {
     std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(/*id=*/42, 0.0, 1000.0)};
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents,
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
                     /*self=*/42, std::span<FlagState const>{});
     Vec3Point<ExactLength> const& anchor = hit.anchor;
 
@@ -128,7 +137,7 @@ TEST(GrappleCastTest, NothingInThePathReturnsTheFullRangeEnd) {
     std::vector<PlayerState> const agents;
 
     GrappleHit const hit =
-        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids, agents,
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
                     /*self=*/0, std::span<FlagState const>{});
     Vec3Point<ExactLength> const& anchor = hit.anchor;
 
@@ -138,22 +147,24 @@ TEST(GrappleCastTest, NothingInThePathReturnsTheFullRangeEnd) {
     EXPECT_NEAR(toMillimeters(anchor.z), 1000.0, 1.0);
 }
 
-// (e) Decision 2: terrain/regions are "ground" and ignored -- grappleCast's own signature takes no
-// map at all, so aiming straight down at open ground (nothing in solids/agents) still reaches the
-// full range end rather than stopping at any notion of "the floor".
-TEST(GrappleCastTest, AimingDownAtOpenGroundIgnoresTerrainAndReachesTheRangeEnd) {
+// (e) PLAN-grapple-rope: terrain now counts as "ground" -- aiming straight down at open terrain
+// (nothing in solids/agents) stops at the ground (a k_ground outcome, kind stays k_none) instead
+// of reaching the range end.
+TEST(GrappleCastTest, AimingDownAtOpenGroundStopsAtTheGroundAsAGroundHit) {
     std::vector<StructurePrimitive> const solids;
     std::vector<PlayerState> const agents;
     Vec3<double> const dir_down{0.0, 0.0, -1.0};
 
-    GrappleHit const hit = grappleCast(k_k_origin, dir_down, k_grapple_range_mm, solids, agents,
-                                       /*self=*/0, std::span<FlagState const>{});
-    Vec3Point<ExactLength> const& anchor = hit.anchor;
+    GrappleHit const hit =
+        grappleCast(k_k_origin, dir_down, k_grapple_range_mm, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
 
-    double const expected_z_mm = 1000.0 - k_grapple_range_mm.numerical_value_in(mm);
-    EXPECT_NEAR(toMillimeters(anchor.z), expected_z_mm, 1.0);
-    EXPECT_NEAR(toMillimeters(anchor.x), 0.0, 1.0);
-    EXPECT_NEAR(toMillimeters(anchor.y), 0.0, 1.0);
+    EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_ground);
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);
+    EXPECT_NEAR(toMillimeters(hit.anchor.z), 0.0, k_grapple_ground_step_mm)
+        << "must stop at the floor (z=0), within one march step";
+    EXPECT_NEAR(toMillimeters(hit.anchor.x), 0.0, 1.0);
+    EXPECT_NEAR(toMillimeters(hit.anchor.y), 0.0, 1.0);
 }
 
 // (f) grappleCast's `solids` span carries no structure/deployable tag at all -- whatever
@@ -167,8 +178,9 @@ TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
     };
     std::vector<PlayerState> const agents;
 
-    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, solids, agents,
-                                       /*self=*/0, std::span<FlagState const>{});
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
     Vec3Point<ExactLength> const& anchor = hit.anchor;
 
     EXPECT_NEAR(toMillimeters(anchor.x), 8000.0, 400.0);
@@ -191,8 +203,9 @@ TEST(GrappleCastTest, ADroppedFlagStraightAheadIsHitAtItsPoleMidpoint) {
     std::vector<StructurePrimitive> const solids;
     std::vector<PlayerState> const agents;
 
-    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
-                                       agents, /*self=*/0, std::span<FlagState const>{flags});
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{flags});
 
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_flag);
     EXPECT_EQ(hit.target_id, 0u);
@@ -214,8 +227,9 @@ TEST(GrappleCastTest, AHomeOrCarriedFlagIsNeverHit) {
         std::vector<StructurePrimitive> const solids;
         std::vector<PlayerState> const agents;
 
-        GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
-                                           agents, /*self=*/0, std::span<FlagState const>{flags});
+        GrappleHit const hit =
+            grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids,
+                        agents, /*self=*/0, std::span<FlagState const>{flags});
 
         EXPECT_EQ(hit.kind, GrappleTargetKind::k_none) << "phase " << static_cast<int>(phase);
         double const expected_x_mm = k_grapple_range_mm.numerical_value_in(mm);
@@ -233,8 +247,9 @@ TEST(GrappleCastTest, AFlagBehindABoxYieldsTheBoxInstead) {
     std::vector<FlagState> const flags = {flag};
     std::vector<PlayerState> const agents;
 
-    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
-                                       agents, /*self=*/0, std::span<FlagState const>{flags});
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{flags});
 
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_world);
     EXPECT_LT(toMillimeters(hit.anchor.x), 15000)
@@ -250,11 +265,121 @@ TEST(GrappleCastTest, AFlagCloserThanAnAgentYieldsTheFlag) {
     std::vector<FlagState> const flags = {flag};
     std::vector<StructurePrimitive> const solids;
 
-    GrappleHit const hit = grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, solids,
-                                       agents, /*self=*/0, std::span<FlagState const>{flags});
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{flags});
 
     EXPECT_EQ(hit.kind, GrappleTargetKind::k_flag);
     EXPECT_EQ(hit.target_id, 0u);
+}
+
+// --- PLAN-grapple-rope: GrappleCastOutcome (grappleCast's own \detail: d_solid <= d_ground ->
+// k_attached, else a clearanceAlong hit before range -> k_ground, else k_miss). Test contract
+// (a)-(d). ---
+
+// (a) A shallow (30 deg) downward aim over flat, solid-free terrain: the march finds the ground
+// well before the range end -- k_ground, not k_miss, and not tunneling through to some other z.
+TEST(GrappleCastOutcomeTest, ShallowDownwardAimOverFlatGroundStopsAtTheGroundOutcome) {
+    std::vector<StructurePrimitive> const solids;
+    std::vector<PlayerState> const agents;
+    // cos(30deg), 0, -sin(30deg) -- already unit length.
+    Vec3<double> const dir_down_30deg{0.8660254037844387, 0.0, -0.5};
+
+    GrappleHit const hit =
+        grappleCast(k_k_origin, dir_down_30deg, k_grapple_range_mm, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
+
+    EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_ground);
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);
+    EXPECT_NEAR(toMillimeters(hit.anchor.z), 0.0, k_grapple_ground_step_mm)
+        << "must stop at the floor (z=0), within one march step";
+}
+
+// (b) Aiming into open sky with nothing above: a clean k_miss, anchor at the range end.
+TEST(GrappleCastOutcomeTest, AimingStraightUpWithNothingAboveIsAMiss) {
+    std::vector<StructurePrimitive> const solids;
+    std::vector<PlayerState> const agents;
+    Vec3<double> const dir_up{0.0, 0.0, 1.0};
+
+    GrappleHit const hit =
+        grappleCast(k_k_origin, dir_up, k_grapple_range_mm, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
+
+    EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_miss);
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);
+    double const expected_z_mm = static_cast<double>(toMillimeters(k_k_origin.z)) +
+                                 k_grapple_range_mm.numerical_value_in(mm);
+    EXPECT_NEAR(toMillimeters(hit.anchor.z), expected_z_mm, 1.0);
+}
+
+// (c) A box ahead on flat, otherwise-clear ground: k_attached at k_world (d_solid <= d_ground
+// since there is no ground hit at all along this level ray).
+TEST(GrappleCastOutcomeTest, BoxAheadOnFlatGroundYieldsAttachedAtWorldKind) {
+    std::vector<StructurePrimitive> const solids = {makeBox(10500.0, 500.0, 1000.0, 1000.0)};
+    std::vector<PlayerState> const agents;
+
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_k_short_range, k_k_flat_map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
+
+    EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_attached);
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_world);
+}
+
+// A map whose floor is flat out to x=4000mm, then ramps up to 1200mm (above the cast's own
+// z=1000mm) by x=5000mm and stays elevated beyond that -- a horizontal cast at z=1000mm along +x
+// is stopped by the ground itself well before it would ever reach a box placed farther out.
+GameMap risingGroundMap() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    double const extent_m = static_cast<double>(k_n - 1) * k_cell / 1000.0;
+    map.width_m = extent_m;
+    map.depth_m = extent_m;
+    map.cell_size_m = k_cell / 1000.0;
+    double const half_w_mm = static_cast<double>(k_n - 1) * k_cell / 2.0;
+    MapLayer layer;
+    layer.grid_width = k_n;
+    layer.grid_height = k_n;
+    layer.heights_m.resize(static_cast<std::size_t>(k_n) * k_n);
+    layer.normals_xyz_m.assign(static_cast<std::size_t>(k_n) * k_n * 3, 0.0f);
+    for (std::uint32_t iy = 0; iy < k_n; ++iy) {
+        for (std::uint32_t ix = 0; ix < k_n; ++ix) {
+            double const x_mm = static_cast<double>(ix) * k_cell - half_w_mm;
+            // Flat (well below the 1000mm cast height) for the near columns, a tall wall (well
+            // above it) from x=4000mm on -- the mesh's own interpolation between the x=2000mm and
+            // x=4000mm columns is what actually resolves the crossing, so the test below only
+            // pins that it lands somewhere in that one-cell span, not an exact millimetre.
+            double const height_mm = (x_mm >= 3000.0) ? 3000.0 : 0.0;
+            std::size_t const i = static_cast<std::size_t>(iy) * k_n + ix;
+            layer.heights_m[i] = static_cast<float>(height_mm / 1000.0);
+            layer.normals_xyz_m[i * 3 + 2] = 1.0f;
+        }
+    }
+    map.layers.push_back(layer);
+    buildRegionIndex(&map);
+    return map;
+}
+
+// (d) Terrain rising into the cast's own path before a farther box ever comes into play: the
+// ground wins (k_ground), not the box. The exact crossing point depends on the heightmap mesh's
+// own interpolation between the x=2000mm (flat) and x=4000mm (wall) columns, so this only pins
+// that the hit lands somewhere in that span -- well short of the box at 10000-11000mm -- not an
+// exact coordinate.
+TEST(GrappleCastOutcomeTest, RisingTerrainBlocksBeforeAFartherBoxYieldingGround) {
+    GameMap const map = risingGroundMap();
+    std::vector<StructurePrimitive> const solids = {makeBox(10500.0, 500.0, 1000.0, 1000.0)};
+    std::vector<PlayerState> const agents;
+
+    GrappleHit const hit =
+        grappleCast(k_k_origin, k_k_dir_plus_x, k_grapple_range_mm, map, solids, agents,
+                    /*self=*/0, std::span<FlagState const>{});
+
+    EXPECT_EQ(hit.outcome, GrappleCastOutcome::k_ground);
+    EXPECT_EQ(hit.kind, GrappleTargetKind::k_none);
+    EXPECT_GT(toMillimeters(hit.anchor.x), 1500.0);
+    EXPECT_LT(toMillimeters(hit.anchor.x), 8000.0)
+        << "must stop at the rising ground, well short of the box";
 }
 
 }  // namespace

@@ -5128,6 +5128,12 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     world.agents = {agent};
 
     PlayerInputState held = armInput();
+    // Straight up (matching StepWorldGrappleSmokeTest's own MissIntoOpenAirLeaves... fixture):
+    // armInput()'s own default aim_target sits at ground level, which PLAN-grapple-rope's
+    // ground-outcome check now legitimately stops on (a k_ground cast, its own
+    // k_grapple_retract_ns timer) -- this test is about the k_miss/k_flying_off duration, so it
+    // aims somewhere the flat floor can never intercept.
+    held.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
     held.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
