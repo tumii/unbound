@@ -158,12 +158,15 @@ Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
            k_world_up * (mid_fraction.z * half_segment);
 }
 
-// armPose's own z-clamp (Design "The utility arm on the chain"): a phase's own effector target is
-// pulled into [feet.z + k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]
-// before being solved. `feet.z` is 0 for every test state here (default-constructed PlayerState).
+// armPose's own release-target z-clamp (Design "The utility arm on the chain", developer's
+// 2026-09-15 finding): the release target's own ceiling is raised to the target's own z when that
+// exceeds the ordinary suit-height ceiling, so the hand reaches `throwOrigin` unclamped from above
+// rather than stopping at the fixed ceiling. `feet.z` is 0 for every test state here
+// (default-constructed PlayerState).
 Length clampedZ(SuitType suit, Length z) {
     Length const floor = 0.0 * mm + k_arm_pose_z_margin_mm;
-    Length const ceiling = 0.0 * mm + suitHeightMm(suit) - k_arm_pose_z_margin_mm;
+    Length const ordinary_ceiling = 0.0 * mm + suitHeightMm(suit) - k_arm_pose_z_margin_mm;
+    Length const ceiling = std::max(ordinary_ceiling, z);
     return std::clamp(z, floor, ceiling);
 }
 
@@ -412,7 +415,14 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
         // means the solved joint can land just outside it by up to that much.
         Length const band_tol = k_arm_chain_target_tolerance_mm;
         Length const z_floor = feet_z + k_arm_pose_z_margin_mm - band_tol;
-        Length const z_ceiling = feet_z + suitHeightMm(suit) - k_arm_pose_z_margin_mm + band_tol;
+        Length const ordinary_z_ceiling =
+            feet_z + suitHeightMm(suit) - k_arm_pose_z_margin_mm + band_tol;
+        // k_throw/k_return alone chase throwOrigin's own (possibly higher) z -- armPose's own
+        // \detail on the release target's raised ceiling.
+        PlayerState reference;
+        reference.suit_type = suit;
+        Length const release_z_ceiling =
+            std::max(ordinary_z_ceiling, throwOrigin(reference, aim).z + band_tol);
         Length const idle_lateral_bound = suitRadiusMm(suit) + k_lateral_margin;
         detail::HeadingBasis const heading = detail::headingBasis(aim);
 
@@ -442,6 +452,10 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
         for (PlayerState const& state : states) {
             ArmPose const pose = armPose(state, aim);
             ArmMotion const motion = armMotion(state);
+            Length const z_ceiling =
+                (motion.phase == ArmPhase::k_throw || motion.phase == ArmPhase::k_return)
+                    ? release_z_ceiling
+                    : ordinary_z_ceiling;
             EXPECT_GE(pose.hand.z, z_floor)
                 << static_cast<int>(suit) << " phase=" << static_cast<int>(motion.phase);
             EXPECT_LE(pose.hand.z, z_ceiling)
