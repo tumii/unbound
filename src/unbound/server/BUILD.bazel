@@ -83,6 +83,20 @@ cc_library(
 )
 
 cc_test(
+    name = "chat_commands_test",
+    srcs = ["chat_commands_test.cc"],
+    deps = [
+        ":chat_commands",
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:chat_command",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "spawn_select_test",
     srcs = ["spawn_select_test.cc"],
     deps = [

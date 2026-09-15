@@ -1842,6 +1842,84 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 
+// -- PLAN-chat-commands: GameServer::resetWorld ------------------------------
+
+// After a kill (stats) and a capture (team score) on the OLD map, resetWorld onto a fresh map +
+// world must clear the match's own accumulated state while keeping the roster (team assignment)
+// and chat, and must seed the new map's own flag stands (not the old map's).
+TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndReseedsFromTheNewMap) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0, 2);
+    victim.armor = 1;
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0, 7);
+    initial.agents = {victim, attacker};
+    ProjectileState round;  // owned by 7, overlapping the victim -- a kill, for stats()
+    round.owner = 7;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(map, initial, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+    ASSERT_TRUE(server.assignTeam(7, 2));  // first assignment: survives (the attacker's own body)
+
+    for (int t = 0; t < 5; ++t) server.tick();  // the kill lands; victim pruned
+    ASSERT_GT(server.stats().count(7), 0u);
+    ASSERT_GE(server.stats().at(7).kills, 1);
+    ASSERT_EQ(server.state().agents.size(), 1u) << "test setup: only the attacker survives";
+
+    // 7 (team 2) grabs team 1's flag, then carries it home to capture.
+    PlayerState grabbing = server.state().agents[0];
+    grabbing.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    server.resetAgent(7, grabbing);
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, 7).has_value())
+        << "test setup: 7 must actually grab the flag first";
+
+    PlayerState carrying = server.state().agents[0];
+    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    server.resetAgent(7, carrying);
+    server.tick();
+    ASSERT_GT(server.teamScores()[2], 0) << "test setup: the capture must bank a score";
+
+    ChatLine const posted = server.postChat(7, ChatScope::k_all, "gg").value();
+    std::size_t const chat_size_before = server.recentChat().size();
+    std::uint8_t const team_before = server.teamOf(7);
+
+    // A different map: only ONE stand, for team 1 -- distinct from the old two-stand map, so a
+    // reseed from it is distinguishable from merely keeping the old flags.
+    GameMap new_map = makeFlatMap();
+    new_map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 5000.0, 0.0, 0.0});
+
+    WorldState fresh;
+    fresh.agents = {makeAgent(1000.0, 1000.0, 42)};
+    server.resetWorld(new_map, fresh);
+
+    EXPECT_TRUE(server.stats().empty());
+    for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
+    EXPECT_EQ(server.teamOf(7), team_before) << "team assignment must survive a map change";
+    ASSERT_EQ(server.recentChat().size(), chat_size_before) << "chat must survive a map change";
+    EXPECT_EQ(server.recentChat().back().text, posted.text);
+    ASSERT_EQ(server.state().agents.size(), fresh.agents.size());
+    EXPECT_EQ(server.state().agents[0].agent_id, fresh.agents[0].agent_id);
+    ASSERT_EQ(server.state().flags.size(), 1u) << "seeded from the NEW map's single stand";
+    EXPECT_EQ(server.state().flags[0].team_id, 1);
+    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup)
+        << "setModeRules restarts a non-roam mode at warmup";
+}
+
 // -- PLAN-ctf-hud: flag match events + capture/return stats -----------------
 
 // A grab alone (before any capture) already produces one k_flag_taken match event naming the
