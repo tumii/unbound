@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "src/unbound/physics/arm_pose.hpp"
+#include "src/unbound/physics/grapple_pose.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/thruster_layout.hpp"
@@ -273,55 +274,70 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
-    if (!unbound::grappleCordVisible(state)) return;
     unbound::ArmPose const pose = unbound::armPose(state, aim_dir);
-    unbound::render3d::Vec3 hand = toRenderVec3(pose.hand);
-    unbound::render3d::Vec3 const anchor = {
-        static_cast<double>(state.grapple_anchor.x.numerical_value_in(unbound::mm)),
-        static_cast<double>(state.grapple_anchor.y.numerical_value_in(unbound::mm)),
-        static_cast<double>(state.grapple_anchor.z.numerical_value_in(unbound::mm))};
-    unbound::render3d::Vec3 const full_delta = {anchor.x - hand.x, anchor.y - hand.y,
-                                                anchor.z - hand.z};
-    double const full_length = unbound::render3d::length(full_delta);
-    if (full_length < 1e-6) return;
-    unbound::render3d::Vec3 const dir = {full_delta.x / full_length, full_delta.y / full_length,
-                                         full_delta.z / full_length};
+    unbound::Vec3<double> const hand_mm{pose.hand.x.numerical_value_in(unbound::mm),
+                                        pose.hand.y.numerical_value_in(unbound::mm),
+                                        pose.hand.z.numerical_value_in(unbound::mm)};
+    unbound::GrappleRope const rope = unbound::grappleRopeGeometry(state, hand_mm);
+    if (rope.points_mm.size() < 2) return;
 
-    // Keep the camera outside the cord's own cylinder (art critic finding, PLAN-grapple-physics
-    // review round 1): a first-person view's eye sits right next to `hand`, so drawing the
-    // segment from there shows the cylinder end-on -- an opaque wedge filling much of the frame
-    // regardless of radius. Push the near end out along `dir` until it is at least
-    // k_grapple_line_min_camera_distance_mm from the camera (a no-op once the hand already is,
-    // e.g. every remote agent's own cord), never past the segment's own midpoint.
-    unbound::render3d::Vec3 hand_to_camera = {camera_pos_mm.x - hand.x, camera_pos_mm.y - hand.y,
-                                              camera_pos_mm.z - hand.z};
-    double hand_camera_distance_mm = unbound::render3d::length(hand_to_camera);
-    if (hand_camera_distance_mm < k_grapple_line_min_camera_distance_mm) {
-        double const push_mm = std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
-        hand = {hand.x + dir.x * push_mm, hand.y + dir.y * push_mm, hand.z + dir.z * push_mm};
-        hand_to_camera = {camera_pos_mm.x - hand.x, camera_pos_mm.y - hand.y,
-                          camera_pos_mm.z - hand.z};
-        hand_camera_distance_mm = unbound::render3d::length(hand_to_camera);
+    SDL_FColor color = k_grapple_line_color;
+    color.a = static_cast<float>(color.a * rope.alpha);
+
+    // Same per-segment treatment the old single hand->anchor line used (art critic finding,
+    // PLAN-grapple-physics review round 1), now applied to each leg of the polyline in turn: a
+    // first-person view's eye sits right next to the rope's own near end, so drawing a segment
+    // from there shows the cylinder end-on -- an opaque wedge filling much of the frame regardless
+    // of radius.
+    for (std::size_t i = 0; i + 1 < rope.points_mm.size(); ++i) {
+        unbound::render3d::Vec3 near_point = toRenderVec3(rope.points_mm[i]);
+        unbound::render3d::Vec3 const far_point = toRenderVec3(rope.points_mm[i + 1]);
+        unbound::render3d::Vec3 const full_delta = {
+            far_point.x - near_point.x, far_point.y - near_point.y, far_point.z - near_point.z};
+        double const full_length = unbound::render3d::length(full_delta);
+        if (full_length < 1e-6) continue;
+        unbound::render3d::Vec3 const dir = {full_delta.x / full_length, full_delta.y / full_length,
+                                             full_delta.z / full_length};
+
+        // Push the near end out along `dir` until it is at least
+        // k_grapple_line_min_camera_distance_mm from the camera (a no-op once it already is, e.g.
+        // every remote agent's own cord), never past the segment's own midpoint.
+        unbound::render3d::Vec3 near_to_camera = {camera_pos_mm.x - near_point.x,
+                                                  camera_pos_mm.y - near_point.y,
+                                                  camera_pos_mm.z - near_point.z};
+        double near_camera_distance_mm = unbound::render3d::length(near_to_camera);
+        if (near_camera_distance_mm < k_grapple_line_min_camera_distance_mm) {
+            double const push_mm =
+                std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
+            near_point = {near_point.x + dir.x * push_mm, near_point.y + dir.y * push_mm,
+                          near_point.z + dir.z * push_mm};
+            near_to_camera = {camera_pos_mm.x - near_point.x, camera_pos_mm.y - near_point.y,
+                              camera_pos_mm.z - near_point.z};
+            near_camera_distance_mm = unbound::render3d::length(near_to_camera);
+        }
+
+        unbound::render3d::Vec3 const delta = {
+            far_point.x - near_point.x, far_point.y - near_point.y, far_point.z - near_point.z};
+        double const length = unbound::render3d::length(delta);
+        if (length < 1e-6) continue;
+        unbound::render3d::Vec3 const midpoint = {(near_point.x + far_point.x) * 0.5,
+                                                  (near_point.y + far_point.y) * 0.5,
+                                                  (near_point.z + far_point.z) * 0.5};
+
+        // Screen-space width bound: size the radius from the near end's own distance to the
+        // camera (the segment's worst -- closest -- point, so this bounds the apparent width
+        // everywhere along it), so the cord subtends a near-constant k_grapple_line_target_px
+        // full width on screen regardless of range. Small-angle approximation (radius = distance
+        // * half_angle_rad), safe at the sub-degree angles a 2-3px target implies at any sane
+        // viewport height.
+        double const half_angle_rad = (k_grapple_line_target_px * 0.5) / viewport_px_per_radian;
+        double const radius_mm =
+            std::max(k_grapple_line_min_radius_mm,
+                     std::max(near_camera_distance_mm, k_grapple_line_min_camera_distance_mm) *
+                         half_angle_rad);
+
+        entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
     }
-
-    unbound::render3d::Vec3 const delta = {anchor.x - hand.x, anchor.y - hand.y, anchor.z - hand.z};
-    double const length = unbound::render3d::length(delta);
-    if (length < 1e-6) return;
-    unbound::render3d::Vec3 const midpoint = {(hand.x + anchor.x) * 0.5, (hand.y + anchor.y) * 0.5,
-                                              (hand.z + anchor.z) * 0.5};
-
-    // Screen-space width bound: size the radius from the near end's own distance to the camera
-    // (the segment's worst -- closest -- point, so this bounds the apparent width everywhere
-    // along it), so the cord subtends a near-constant k_grapple_line_target_px full width on
-    // screen regardless of range. Small-angle approximation (radius = distance * half_angle_rad),
-    // safe at the sub-degree angles a 2-3px target implies at any sane viewport height.
-    double const half_angle_rad = (k_grapple_line_target_px * 0.5) / viewport_px_per_radian;
-    double const radius_mm = std::max(
-        k_grapple_line_min_radius_mm,
-        std::max(hand_camera_distance_mm, k_grapple_line_min_camera_distance_mm) * half_angle_rad);
-
-    entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5,
-                                        k_grapple_line_color);
 }
 
 }  // namespace unbound::render
