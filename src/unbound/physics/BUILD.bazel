@@ -386,6 +386,7 @@ cc_test(
     srcs = ["grapple_test.cc"],
     deps = [
         ":sim",
+        "//src/unbound/testing:map_fixtures",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
