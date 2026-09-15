@@ -306,7 +306,8 @@ struct CrosshairSet {
 ///   `minimap` top-left; a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
 ///   weapons box; the central `score` bar (team scores + match clock, PLAN-ctf-hud); the bottom
 ///   `compass` navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`);
-///   and `eventlog` top-right (PLAN-scoreboard-event-log), the mirror of `chat` -- every one
+///   and `eventlog` top-right (PLAN-scoreboard-event-log), the same width/height as `chat`'s
+///   mirror on the left but offset down clear of the `announce` band above it -- every one
 ///   carrying a `name=`; lines 19..64 empty. Parses with zero errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
