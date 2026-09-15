@@ -1064,6 +1064,30 @@ history of `docs/plans/PLAN-keymapping.md`)
   → PNG + manifest source; a layer with any hole also exports its kind-mask
   PNG). The game/server load `.fpsmap` unchanged; the tools' stb_image /
   nlohmann-json deps are visibility-restricted and never enter the sim graph.
+- **`./run_map_editor` — the map editor served from the repo root** (landed
+  2026-09-15 `caccab3`, PLAN-map-editor-launcher; design in git history of
+  `docs/plans/PLAN-map-editor-launcher.md`; PLAYTEST §BQ). `run_map_editor`
+  (755, one `exec`) runs `maps/tools/map_editor_server.py`: stdlib
+  `ThreadingHTTPServer` on `127.0.0.1:8765` (`--port`, `--no-browser`,
+  `--maps-dir`, `--editor-dir`; exit 2 on a busy port) serving the static
+  editor with `Cache-Control: no-store`, `GET /api/maps` (every valid
+  `maps/<stem>_source/`, sorted — 17 today), `GET/PUT /maps/<stem>.unbmap`
+  (packed on the fly / unpacked in place with `unpack --force` semantics after
+  `manifest_entry_name == <stem>.json` and a clean `check_bundle`; nothing is
+  written on any rejection), `POST /api/bake/<stem>` + `GET /api/bake`
+  (`BakeJob`: one `bazel build //maps:<stem>_fpsmap_gen` at a time, 409 while
+  running, status idle/running/done with exit code and a 20-line tail; a
+  raising runner ends `done` with exit −1). Stem regex `^[a-z0-9_]+$` is the
+  whole URL→path guard; `handle_request(...)` is the socket-free tested
+  surface. Editor: `server.js` (`Editor.server`: `available()`, `listMaps`,
+  `fetchBundle`, `putBundle`, `startBake`, `bakeStatus`), a map dropdown that
+  opens with one click, Save writes back when served (still downloads under
+  `file://`, which issues no fetch), a Bake button polling every second; every
+  outcome goes through the status line. `maps/tools/README.md` documents it.
+  Reviewer: one must-fix (BakeJob wedged on a runner exception, fixed
+  `c3a098f`), mergeable. No art critic (nothing in-game). The coder smoke-ran
+  the server with curl (list, round-trip PUT with a clean `git status`, the
+  400/404/405/409 paths, a real Bazel bake); no browser has run the page.
 - **Map bundles and the browser map editor** (PLAN-map-editor-web, merged
   2026-09-12 `ed1d143`; design in git history of `docs/plans/PLAN-map-editor-web.md`):
   `maps/tools/map_pack.py pack|unpack|check` moves one `maps/<name>_source/`
