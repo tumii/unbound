@@ -75,7 +75,7 @@ inline constexpr double k_event_log_fade_s = 3.0;
     return "the world";
 }
 
-namespace event_log_detail {
+namespace detail {
 
 // Own/enemy/neutral tone for the three flag kinds, viewed from `viewer_team` -- the same table
 // ui/flag_announcement.hpp's flagAnnouncementFor uses, kept local so this header does not depend
@@ -99,7 +99,7 @@ namespace event_log_detail {
     return viewer_team == flag_team ? "your" : "enemy";
 }
 
-}  // namespace event_log_detail
+}  // namespace detail
 
 /// \brief The event-log line `event` shows a viewer on `viewer_team` (with stable id
 ///   `viewer_agent`), or nullopt for the round-taxonomy kinds (0-4), which the match banner shows
@@ -124,8 +124,8 @@ namespace event_log_detail {
                                                                  std::uint8_t viewer_team,
                                                                  EventActors const& actors,
                                                                  render::SpeedUnit speed_unit) {
-    using event_log_detail::flagPossessive;
-    using event_log_detail::flagTone;
+    using detail::flagPossessive;
+    using detail::flagTone;
 
     switch (event.kind) {
         case MatchEventKind::k_round_start:
