@@ -600,10 +600,16 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     // tick, so a long silence means it's gone -- remove its body and free its
     // slot (a returning client Hellos and spawns fresh with a new id via the
     // picker). One client timing out leaves every other one untouched.
+    std::vector<MatchEventData> host_events;
     for (std::size_t i = 0; i < m_joiners.size();) {
         Joiner& joiner = m_joiners[i];
         ++joiner.ticks_without_traffic;
         if (joiner.ticks_without_traffic > k_client_timeout_ticks) {
+            // A joiner that never spawned was never announced joined either -- no left to match.
+            if (joiner.agent_id) {
+                host_events.push_back(
+                    MatchEventData{MatchEventKind::k_player_left, 0, *joiner.agent_id});
+            }
             releaseJoiner(joiner);
             m_joiners.erase(m_joiners.begin() + static_cast<std::ptrdiff_t>(i));
             m_roster_dirty = true;
@@ -613,6 +619,17 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     }
     m_server.tick(timing_out);
     ++m_ticks_since_start;
+    // k_player_joined fires the tick a joiner's roster entry first has BOTH an id (its first
+    // spawn) and an identity (its own k_player_info) -- whichever of the two arrives last.
+    for (Joiner& joiner : m_joiners) {
+        if (!joiner.joined_announced && joiner.agent_id && joiner.identity) {
+            host_events.push_back(
+                MatchEventData{MatchEventKind::k_player_joined, 0, *joiner.agent_id});
+            joiner.joined_announced = true;
+        }
+    }
+    m_match_events = m_server.matchEvents();
+    m_match_events.insert(m_match_events.end(), host_events.begin(), host_events.end());
     // Spawn-on-promotion: a warmup/intermission tick can hand an entrant (the
     // ego or a joiner) a duelist slot, but promoteFromQueue only reassigns its
     // team -- it builds no body (GameServer is pure and owns no spawn
@@ -620,16 +637,15 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     // promotion fires is what opens resetAgent's spectator gate and lets
     // warmup/intermission actually end -- without it duelistsPresent() can
     // never see a body and the round never goes live.
-    for (MatchEventData const& event : m_server.matchEvents()) {
+    for (MatchEventData const& event : m_match_events) {
         if (event.kind == MatchEventKind::k_up_next) spawnPromoted(event.subject_agent);
     }
     for (Joiner& joiner : m_joiners) {
         if (joiner.agent_id) {
-            // Match announcements (round transitions, promotions, eliminations)
-            // are one-shots: nothing restates them later, so they ride each
-            // client's reliable stream. The local ego reads the same set from
-            // matchEvents().
-            for (MatchEventData const& event : m_server.matchEvents()) {
+            // Match announcements (round transitions, promotions, eliminations, kills, team
+            // picks, joins/leaves) are one-shots: nothing restates them later, so they ride each
+            // client's reliable stream. The local ego reads the same set from matchEvents().
+            for (MatchEventData const& event : m_match_events) {
                 joiner.reliable.send(encodeMatchEvent(event));
             }
             // Tell a joiner when ITS shot damaged another agent this tick, so it

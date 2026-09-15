@@ -1100,7 +1100,13 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
 
         for (int t = 0; t < 40; ++t) {
             server.tick();
-            EXPECT_TRUE(server.matchEvents().empty()) << "no round announcements outside a ladder";
+            // PLAN-scoreboard-event-log: k_team_joined (from the assignTeam calls above) and
+            // k_kill fire in every mode now -- what stays inert here is the round taxonomy.
+            for (MatchEventData const& event : server.matchEvents()) {
+                EXPECT_TRUE(event.kind == MatchEventKind::k_kill ||
+                            event.kind == MatchEventKind::k_team_joined)
+                    << "no round announcements outside a ladder";
+            }
             EXPECT_FALSE(server.isEliminated(a));
             EXPECT_EQ(server.state().agents.size(), 3u);
         }
@@ -1774,11 +1780,13 @@ TEST(GameServerTest, GrabProducesAFlagTakenMatchEvent) {
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
         << "test setup: the agent must actually grab the flag first";
 
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // grab's k_flag_taken follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the grab itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
-    EXPECT_EQ(server.matchEvents()[0].winner_team, 1) << "the FLAG's own team, not the grabber's";
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[1].winner_team, 1) << "the FLAG's own team, not the grabber's";
 }
 
 // The capture itself produces a k_flag_captured match event AND credits the capturer's own
@@ -1847,11 +1855,13 @@ TEST(GameServerTest, TouchReturnProducesAFlagReturnedMatchEventAndCreditsTheRetu
     EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home)
         << "test setup: the touch must actually return the flag";
 
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // touch-return's k_flag_returned follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the touch-return itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_returned);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
-    EXPECT_EQ(server.matchEvents()[0].winner_team, 1);
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_returned);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[1].winner_team, 1);
 
     auto const stats_it = server.stats().find(id);
     ASSERT_NE(stats_it, server.stats().end());
@@ -1913,10 +1923,12 @@ TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
         << "test setup: the agent must actually grab the flag first";
 
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // grab's k_flag_taken follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the grab itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, id);
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 

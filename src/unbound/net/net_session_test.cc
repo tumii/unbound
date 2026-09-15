@@ -1080,10 +1080,12 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
 
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, ego).has_value())
         << "test setup: the agent must actually grab the flag on the very first tick";
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // grab's k_flag_taken follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the grab itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, ego);
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, ego);
 
     // The stats wire round-trips a captures == 0 row for the carrier before it captures anything.
     ScoreEntryData before_entry;

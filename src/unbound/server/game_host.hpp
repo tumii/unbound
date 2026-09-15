@@ -126,12 +126,11 @@ class GameHost {
     ///   local-origin sounds), forwarded from the underlying server.
     WorldStepEvents const& events() const { return m_server.events(); }
 
-    /// The match announcements from the most recent tick() (round transitions, promotions,
-    ///   eliminations), forwarded from the underlying server -- the local ego's source, mirroring
+    /// \brief The match announcements from the most recent tick() (round transitions, promotions,
+    ///   eliminations, kills, team picks, PLUS this host's own k_player_joined/k_player_left for
+    ///   a joiner that connected/disconnected this tick) -- the local ego's source, mirroring
     ///   events(). Every joiner gets the same set over its own reliable stream as k_match_event.
-    [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const {
-        return m_server.matchEvents();
-    }
+    [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Connected joiners, spawned or still choosing a spawn.
     [[nodiscard]] std::size_t joinerCount() const { return m_joiners.size(); }
@@ -181,6 +180,10 @@ class GameHost {
         // world in its picker before it has a body.
         std::optional<std::uint64_t> agent_id;
         std::optional<PlayerInfoData> identity;
+        // Set the tick this joiner's roster entry first has both an id and an identity, the
+        // tick tick() announces its k_player_joined -- never announced twice, whichever of the
+        // two arrives last.
+        bool joined_announced = false;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
         // reservation announcement, PLAN-spawn-funnel) rather than a separate marker message.
         // Persists across death; dropped only when the joiner disconnects.
@@ -288,6 +291,9 @@ class GameHost {
     // immediate update on a phase flip, on top of the cadence broadcast (a
     // late flip is a mispredicted tick).
     MatchPhase m_last_broadcast_phase = MatchPhase::k_live;
+    // This tick's full match-event set: the underlying server's own, plus this host's own
+    // k_player_joined/k_player_left -- see matchEvents(). Rebuilt every tick().
+    std::vector<MatchEventData> m_match_events;
     // See setRespawnDelay.
     double m_respawn_delay_s = 1.0;
     // See setSpawnReservationDistance; stored in mm to match SpawnPoint/selectSpawn's own unit.
