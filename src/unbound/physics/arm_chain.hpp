@@ -56,6 +56,7 @@ inline constexpr double k_arm_chain_step_s = 0.01;
 /// \brief The first violated constraint of `posture` against `spec`, checked in enum order
 ///   (`k_segment_length` with relative tolerance `k_arm_chain_length_tolerance`, then the root
 ///   cone, then joint_1's turn angle, then joint_2's). Pure.
+/// \pre Every `spec.segment_length > 0` (the relative length-tolerance check divides by it).
 [[nodiscard]] ArmPostureViolation postureViolation(ArmChainSpec const& spec,
                                                    ArmPosture const& posture);
 

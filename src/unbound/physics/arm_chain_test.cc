@@ -12,7 +12,7 @@
 
 // PLAN-arm-kinematics's own Test contract for arm_chain.hpp's four free functions
 // (postureViolation, solvePosture, advancePosture, posturePath). Never exercised through the
-// utility arm's own tuning (arm_pose.hpp's k_utility_arm_spec, armKeyframes) -- every spec, base
+// utility arm's own tuning (arm_pose.hpp's utilityArmSpec, armKeyframes) -- every spec, base
 // point and target here is local to this file, chosen only to isolate one constraint/behaviour at
 // a time, per the plan's own "Must not be tested" list (no FABRIK iteration count, no pinned
 // intermediate joint position along a path).
