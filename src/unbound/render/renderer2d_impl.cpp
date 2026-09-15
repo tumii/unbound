@@ -185,7 +185,8 @@ class Renderer2d final : public Renderer {
                 : std::nullopt;
         drawHudLayout(hud_for_layout, m_width, m_height);
         if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
-        if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
+        if (s.show_scoreboard)
+            render::drawScoreboard(s.scoreboard, s.match.mode, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay)
             drawDebugVectors(m_camera, s.slice, snapshot);

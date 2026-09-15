@@ -13,6 +13,8 @@ human-facing description and the place to change the setup deliberately.
 | coder | Sonnet 5, high | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `csvs/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
 | tester | Sonnet 5, xhigh | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 4.6, high | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
+| coder_high | Opus 4.6, high | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
+| reviewer_high | Fable 5.1, low | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
 | art-critic | Opus 5, high | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
 | debt-critic | Opus 4.6, high | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
 
@@ -36,7 +38,9 @@ doing the wrong thing and tell the agent why; they are not a security boundary.
    `worktree-<name>`, branched from your current local `main`), then enters that
    worktree to run the tester, the reviewer and, when the plan changes what a
    player sees, the art critic on a screenshot batch. Must-fix findings go back
-   to the same coder, at most two rounds, then it escalates to you.
+   to the same coder, at most two rounds. If those two rounds end in an impasse
+   it runs the high pair once as a tie-breaker (below); otherwise, or if that
+   also fails, it escalates to you.
 4. Merge: since 2026-09-03 the orchestrator merges without asking, as soon as
    the tests are green and the review verdict is mergeable, and fixes the rest
    on the way (open should-fix items go to `ISSUES.md` or the next coder round
@@ -54,6 +58,46 @@ doing the wrong thing and tell the agent why; they are not a security boundary.
 
 Two coders can run in parallel on plans with disjoint file sets; the
 orchestrator says so in each brief. More than two is not worth the Bazel cost.
+
+## The high pair
+
+Added 2026-09-15. `coder_high` (Opus 4.6, high effort) and `reviewer_high`
+(Fable 5.1, low effort) have exactly the tasks, tools, guards and outputs of
+`coder` and `reviewer`; they differ in the model, in the prompt written for
+that model, and in when they run. They are the expensive pair and run in
+exactly two cases:
+
+1. **You ask for it.** A plan whose header says `High pair: yes` runs with
+   `coder_high` and `reviewer_high` in place of `coder` and `reviewer` from the
+   start; tester and art critic are unchanged. Say so in chat instead if the
+   plan is already in flight.
+2. **Tie-breaker.** When the two normal fix rounds end in an impasse (the
+   branch is still not mergeable and coder and reviewer disagree on what is
+   wrong: findings answered with reasons instead of fixes, or the same finding
+   returning reworded), the orchestrator does not start a third normal round.
+   It spawns `reviewer_high` in the worktree with the plan, the merge base and
+   both rounds' findings and replies. That review ends with a "Brief for
+   coder_high": what the branch has to do and does not, what is sound and
+   stays, whether the changed code is patched or rewritten and why, and the
+   acceptance criteria the result is judged by. A complete rewrite of the
+   plan's code is an ordinary outcome here. `coder_high` then continues the
+   same branch from that brief (new commits; no reset or rebase), and the
+   tester and `reviewer_high` run once more. If that is still not mergeable
+   the orchestrator stops and puts it to you. The tie-breaker is one run, not
+   a new budget of rounds, and the merge summary says it was used.
+
+The prompts follow the guidance for their models. `coder_high` on Opus 4.6:
+plain instructions without emphasis, an explicit "only what the plan or the
+brief calls for" line against over-engineering, a request for a one-line
+summary after each stretch of tool use so the orchestrator can follow it, and
+the rewrite permission stated as scope rather than as a step list.
+`reviewer_high` on Fable 5.1: goal and boundaries stated up front instead of a
+numbered checklist, the verdict first, every finding with severity and
+confidence so the orchestrator can filter, claims grounded in the diff and
+command output of this session (low effort answers from memory more readily,
+so the prompt says the evidence is what it read now), parallel reads
+requested, and a fixed shape for the brief so the coder can act on it without
+the review conversation.
 
 ## The two critics
 
@@ -158,7 +202,10 @@ are written to Anthropic's prompting guidance for the model named there (Opus
 following, state scope explicitly; Opus 5: state scope, no self-check or
 verification instructions, ask for every finding with severity and
 confidence; Fable 5.1: state the goal and boundaries, ground progress claims,
-lead with the outcome). When you move a role to a
+lead with the outcome, and at low effort say that evidence is what was read
+in this session). The high pair keeps the normal pair's tasks and guards; when
+you change `coder` or `reviewer`, mirror the change in `coder_high` and
+`reviewer_high`, adapting the wording to their models. When you move a role to a
 different model, re-read that model's "behavioral shifts" notes in the
 `claude-api` skill's `shared/model-migration.md` and adjust the body; the
 reviewer prompt in particular asks for full coverage with confidence and

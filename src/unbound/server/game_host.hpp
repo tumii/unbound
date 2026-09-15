@@ -5,6 +5,8 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -104,14 +106,46 @@ class GameHost {
     ///   how the local app learns it has no body by choice.
     [[nodiscard]] std::uint8_t localTeam() const { return m_server.teamOf(k_ego_agent_id); }
 
-    /// The host's own chat line -- the local counterpart of a joiner's k_chat. Routed by the same
-    ///   authoritative rule, so a team line never reaches a joiner unless the server has it on the
-    ///   host's team.
+    /// The host's own chat line -- the local counterpart of a joiner's k_chat. A leading '/' is a
+    ///   server command (see server/chat_commands.hpp), answered privately to the host itself
+    ///   instead of routed; otherwise routed by the same authoritative rule, so a team line never
+    ///   reaches a joiner unless the server has it on the host's team.
     void postLocalChat(ChatScope scope, std::string_view text);
 
     /// Lines delivered to the LOCAL player since the last call (its overlay's only source),
     ///   drained so each is shown exactly once.
     [[nodiscard]] std::vector<ChatLine> takeLocalChat();
+
+    /// \brief The map stems `/map` may list/switch to (world/map_catalog.hpp's
+    ///   discoverMapNames), captured once like setRespawnDelay.
+    void setMapCatalog(std::vector<std::string> map_names) { m_map_names = std::move(map_names); }
+
+    /// \brief Switches the served session to `map`: resets the server world (see
+    ///   GameServer::resetWorld), announces it as "maps/<map_name>.fpsmap" (serverInfo()'s own
+    ///   wire form, never the bare stem `map_name` itself is), then clears every joiner's spawn
+    ///   reservation, last-requested spawn, snapshot delta baseline (so its next snapshot is a
+    ///   FULL) and reliable EVENT sender (a fresh seq run -- its client rebuilds its own receiver
+    ///   on the Welcome below), plus the host's own local reservation memory. Every joiner then
+    ///   receives a fresh k_session_info and a k_welcome carrying its KEPT agent id (or the
+    ///   unspawned sentinel) over the new, bodiless world -- so every screen lands back on the
+    ///   spawn picker with its roster/team assignment intact.
+    /// \pre Between ticks; `map_name` is the catalogue stem (no path, no extension).
+    void changeMap(std::string map_name, GameMap map, WorldState initial);
+
+    /// \brief Delivers `lines` to `agent` only, stamped `k_server_chat_agent_id`, never entering
+    ///   the recent chat ring.
+    /// \detail `agent == k_ego_agent_id` queues onto the local overlay's own chat buffer
+    ///   (takeLocalChat); any other agent reaches its owning joiner's reliable stream when one is
+    ///   currently connected under that id. An id naming nobody (a stale or unknown agent) is
+    ///   silently dropped.
+    void deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines);
+
+    /// \brief The map stem a `/map` command asked to switch to since the last call, cleared on
+    ///   read.
+    /// \detail Set by postLocalChat/handleDatagram's k_chat case when a command resolves a unique
+    ///   map; GameHost never loads it itself (map I/O belongs on the session thread) -- this is
+    ///   how that thread learns one is owed.
+    [[nodiscard]] std::optional<std::string> takePendingMapChange();
 
     /// Handle everything queued on the client link (join / spawn / inputs).
     void poll();
@@ -126,12 +160,11 @@ class GameHost {
     ///   local-origin sounds), forwarded from the underlying server.
     WorldStepEvents const& events() const { return m_server.events(); }
 
-    /// The match announcements from the most recent tick() (round transitions, promotions,
-    ///   eliminations), forwarded from the underlying server -- the local ego's source, mirroring
+    /// \brief The match announcements from the most recent tick() (round transitions, promotions,
+    ///   eliminations, kills, team picks, PLUS this host's own k_player_joined/k_player_left for
+    ///   a joiner that connected/disconnected this tick) -- the local ego's source, mirroring
     ///   events(). Every joiner gets the same set over its own reliable stream as k_match_event.
-    [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const {
-        return m_server.matchEvents();
-    }
+    [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Connected joiners, spawned or still choosing a spawn.
     [[nodiscard]] std::size_t joinerCount() const { return m_joiners.size(); }
@@ -181,6 +214,10 @@ class GameHost {
         // world in its picker before it has a body.
         std::optional<std::uint64_t> agent_id;
         std::optional<PlayerInfoData> identity;
+        // Set the tick this joiner's roster entry first has both an id and an identity, the
+        // tick tick() announces its k_player_joined -- never announced twice, whichever of the
+        // two arrives last.
+        bool joined_announced = false;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
         // reservation announcement, PLAN-spawn-funnel) rather than a separate marker message.
         // Persists across death; dropped only when the joiner disconnects.
@@ -219,6 +256,11 @@ class GameHost {
     // ego's overlay queue and/or each joiner (reliably -- a lost chat line is a
     // line nobody can ask to have repeated).
     void deliverChat(ChatLine const& line);
+    // The one chat entry every path (postLocalChat, handleDatagram's k_chat) funnels through:
+    // dispatches `text` via server/chat_commands.hpp's handleChatOrCommand, then either
+    // deliverChat's routing (an ordinary line) or deliverPrivateChat + latching map_to_load onto
+    // m_pending_map_change (a command's reply). A refused (whitespace-only) line is a no-op.
+    void routeChatOrCommand(std::uint64_t from_agent, ChatScope scope, std::string_view text);
     // The joiner served on `peer`, or nullptr when that peer holds no slot.
     Joiner* joinerFor(PeerId peer);
     // The joiner spawned as `agent_id`, or nullptr when no joiner holds that id
@@ -288,10 +330,18 @@ class GameHost {
     // immediate update on a phase flip, on top of the cadence broadcast (a
     // late flip is a mispredicted tick).
     MatchPhase m_last_broadcast_phase = MatchPhase::k_live;
+    // This tick's full match-event set: the underlying server's own, plus this host's own
+    // k_player_joined/k_player_left -- see matchEvents(). Rebuilt every tick().
+    std::vector<MatchEventData> m_match_events;
     // See setRespawnDelay.
     double m_respawn_delay_s = 1.0;
     // See setSpawnReservationDistance; stored in mm to match SpawnPoint/selectSpawn's own unit.
     double m_reservation_mm = 5000.0;
+    // See setMapCatalog.
+    std::vector<std::string> m_map_names;
+    // The map stem a /map command asked to switch to, owed to the session thread -- see
+    // takePendingMapChange.
+    std::optional<std::string> m_pending_map_change;
 };
 
 }  // namespace unbound

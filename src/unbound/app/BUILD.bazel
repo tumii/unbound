@@ -25,6 +25,7 @@ cc_library(
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//src/unbound/server:chat_commands",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
         "//src/unbound/server:spawn_select",
@@ -37,13 +38,20 @@ cc_library(
         "//src/unbound/ui:duel_spawn",
         "//src/unbound/world",
         "//src/unbound/world:chat",
+        "//src/unbound/world:map_catalog",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:score_rules",
     ],
 )
 
 cc_test(
     name = "session_test",
     srcs = ["session_test.cc"],
+    # PLAN-chat-commands' server-administered map change: a second, distinct real map to reload.
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:testbed_fpsmap",
+    ],
     deps = [
         ":session",
         "//src/unbound/client:remote_explosion_feed",
@@ -743,10 +751,12 @@ cc_binary(
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
         "//src/unbound/sync",
+        "//src/unbound/ui:event_log",
         "//src/unbound/ui:flag_announcement",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
+        "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:overview_terrain",

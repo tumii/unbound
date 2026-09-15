@@ -166,8 +166,15 @@ struct SceneScript {
     /// `--flags`) the team-2 flag shown carried by "guy" -- off by default (`HudState::match`
     /// stays null, so `score` draws nothing). Also fills `HudStateInput::announcements` with three
     /// scripted feed lines at alphas 1.0/0.6/0.2 (PLAN-ctf-hud fix round 2), exercising all three
-    /// `AnnouncementTone`s: "enemy flag was taken by guy" (k_good), "your flag was returned"
-    /// (k_good), "your flag was captured by guy" (k_bad).
+    /// `AnnouncementTone`s: "enemy flag was taken by guy" (k_good, "guy" its own team-1-coloured
+    /// segment), "your flag was returned" (k_good, no name), "your flag was captured by guy"
+    /// (k_bad, "guy" again team-1-coloured). And `HudStateInput::event_log` with four scripted
+    /// lines at alphas 1.0/0.75/0.5/0.25 (PLAN-scoreboard-event-log fix round 1), one per
+    /// ui/event_log.hpp text shape: "guy killed bot_medium with disc" (k_neutral, "guy" team 1 /
+    /// "bot_medium" team 2, each its own coloured segment), "bot_medium k.o.'d out" (k_bad), "guy
+    /// grabbed the enemy flag with 143 km/h" (k_good), "bot_light joined blue" (k_neutral,
+    /// "bot_light" team 2) -- so `--hud default --match` shows player-coloured names in both
+    /// feeds at once.
     bool match = false;
     /// `--flag-dropped` (PLAN-ctf-hud fix round 2): with `--flags`, seeds a THIRD flag -- team 1,
     /// `k_dropped`, 6m ahead and 2.5m to the left of the spawn (mirroring the team-2 home flag's

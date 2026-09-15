@@ -33,10 +33,12 @@ inline constexpr std::uint64_t k_unspawned_agent_id = 0xFFFFFFFFFFFFFFFFULL;
 ///   spawn, and exchange inputs/snapshots; who a datagram is from/for is the
 ///   transport's PeerId, never part of the message.
 enum class MessageType : std::uint8_t {
-    k_hello = 1,                 ///< client -> server: request to join (no body yet)
-    k_welcome = 2,               ///< server -> client: assigned agent id + WorldState
-    k_inputs = 3,                ///< client -> server: a redundant batch of recent inputs
-    k_snapshot = 4,              ///< server -> client: authoritative WorldState
+    k_hello = 1,     ///< client -> server: request to join (no body yet)
+    k_welcome = 2,   ///< server -> client: assigned agent id + WorldState (may arrive more than
+                     ///< once per connection -- a server-administered map change re-sends it,
+                     ///< keeping the id but with the body gone; see GameHost::changeMap)
+    k_inputs = 3,    ///< client -> server: a redundant batch of recent inputs
+    k_snapshot = 4,  ///< server -> client: authoritative WorldState
     k_spawn_request = 5,         ///< client -> server: spawn/respawn me here (server owns spawn)
     k_ping = 6,                  ///< client -> server: latency probe (opaque i64 stamp)
     k_pong = 7,                  ///< server -> client: the ping's stamp echoed verbatim
@@ -136,7 +138,9 @@ struct RosterEntryData {
 ///   server-side (GameServer stats) and broadcast to every client on cadence,
 ///   like the roster.
 /// \detail Never part of the sim/snapshot. Names/colors come from the roster;
-///   this carries only the numbers, keyed by agent id.
+///   this carries only the numbers, keyed by agent id. `score` is the mode's own SCORE column
+///   (world/score_rules.hpp's `scoreFor`), computed authoritatively by the host from these same
+///   stats -- a client never recomputes it.
 struct ScoreEntryData {
     std::uint64_t agent_id = 0;
     std::int64_t kills = 0;
@@ -146,6 +150,7 @@ struct ScoreEntryData {
     std::int32_t top_speed_mm_s = 0;
     std::int64_t captures = 0;
     std::int64_t returns = 0;
+    std::int64_t score = 0;
     // The team the server has this agent on (0 = no team) -- so a team-grouped
     // scoreboard groups dead players too, whose bodies carry no team_id.
     std::uint8_t team_id = 0;

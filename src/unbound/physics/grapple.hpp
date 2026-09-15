@@ -17,32 +17,43 @@
 // since it calls the swept collision kernel (surface_contact.hpp/collision.hpp).
 namespace unbound {
 
-/// \brief What a cast landed on: `kind == k_none` is a miss (`anchor` = the range end); `k_world`
-///   the hit point on a structure/deployable; `k_agent` the hooked agent's capsule CENTRE (not the
-///   surface point -- the cord pulls at the centre of mass) with `target_id` its `agent_id`;
-///   `k_flag` the flag's pole midpoint (`position + (0,0,k_flag_pole_height_mm/2)`) with
-///   `target_id` its index in `flags`.
+struct GameMap;
+
+/// \brief What a cast landed on: `kind == k_none` is a miss or a `k_ground` stop (`anchor` = the
+///   range end or the ground hit point, respectively -- see `outcome`); `k_world` the hit point on
+///   a structure/deployable; `k_agent` the hooked agent's capsule CENTRE (not the surface point --
+///   the cord pulls at the centre of mass) with `target_id` its `agent_id`; `k_flag` the flag's
+///   pole midpoint (`position + (0,0,k_flag_pole_height_mm/2)`) with `target_id` its index in
+///   `flags`.
 struct GrappleHit {
     Vec3Point<ExactLength> anchor;
     GrappleTargetKind kind = GrappleTargetKind::k_none;
     std::uint64_t target_id = 0;
+    GrappleCastOutcome outcome = GrappleCastOutcome::k_miss;
 };
 
 /// \brief The point and body the grappling hook attaches to: a sphere of `k_grapple_hook_radius_mm`
 ///   swept from `origin` along unit `dir` for `range_mm` against `solids` (map structures +
 ///   deployables, `worldSolids`), every agent's capsule except `self` (current positions, not
-///   swept), and every `k_dropped`/`k_flying` flag's pole (an upright capsule from
-///   `flag.position` to `flag.position + (0,0,k_flag_pole_height_mm)` of radius
-///   `k_grapple_flag_hit_radius_mm`; `k_home`/`k_carried` flags are never hit).
+///   swept), every `k_dropped`/`k_flying` flag's pole (an upright capsule from `flag.position` to
+///   `flag.position + (0,0,k_flag_pole_height_mm)` of radius `k_grapple_flag_hit_radius_mm`;
+///   `k_home`/`k_carried` flags are never hit) and, via `map`, terrain and region walls
+///   (`world/jet_clearance.hpp`'s `clearanceAlong`, PLAN-grapple-rope).
 /// \pre `dir` is a unit vector; `range_mm > 0`.
-/// \detail The nearest hit (smallest sweep parameter) wins; on an exact tie solids beat agents
-///   beat flags, lower index first. A `k_world` anchor is the sweep's contact point rounded to
-///   int mm; a `k_agent`/`k_flag` anchor is the body's centre/pole midpoint at the time of the
-///   cast, not the contact point. Terrain and region walls are never hit (not in `solids`). No
-///   hit returns `{origin + dir * range_mm, k_none, 0}`. The sweep is split into fixed ~1 m
-///   segments (nearest first) so the hit resolution does not degrade with `range_mm`. Pure.
+/// \detail Let `d_solid` be the nearest attach candidate's own distance along `dir` (solids beat
+///   agents beat flags on an exact tie, lower index first within each; infinite if none) and
+///   `d_ground` be `clearanceAlong(map, origin, dir, range_mm, k_grapple_ground_step_mm, 0)`'s own
+///   distance (infinite if it found nothing). `d_solid <= d_ground`: `outcome = k_attached`, same
+///   `anchor`/`kind`/`target_id` rules as before (a `k_world` anchor is the sweep's contact point
+///   rounded to int mm; a `k_agent`/`k_flag` anchor is the body's centre/pole midpoint at cast
+///   time). Else, `d_ground < range_mm`: `outcome = k_ground`, `anchor = origin + dir * d_ground`
+///   (rounded int mm), `kind = k_none`. Else: `outcome = k_miss`, `anchor = origin + dir *
+///   range_mm`, `kind = k_none`. Since a structure is also in `solids`, `d_solid <= d_ground`
+///   holds for it within the march's own sample spacing, so a structure hit always wins its own
+///   tie against the ground. The sweep against `solids`/agents/flags is split into fixed ~1 m
+///   segments (nearest first) so its own hit resolution does not degrade with `range_mm`. Pure.
 [[nodiscard]] GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const& dir,
-                                     MilliMeterF64 range_mm,
+                                     MilliMeterF64 range_mm, GameMap const& map,
                                      std::span<StructurePrimitive const> solids,
                                      std::vector<PlayerState> const& agents, std::uint64_t self,
                                      std::span<FlagState const> flags);

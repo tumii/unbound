@@ -394,9 +394,10 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
         projectile.position = toExactLengthPoint(hit_point);
         projectile.should_despawn = true;
         if (damage_out != nullptr) {
-            damage_out->push_back(DamageEvent{
-                projectile.owner, projectile.owner, 0, projectile.position, projectile.velocity,
-                physicsPropertiesForProjectile(projectile.kind).mass});
+            damage_out->push_back(DamageEvent{projectile.owner, projectile.owner, 0,
+                                              projectile.position, projectile.velocity,
+                                              physicsPropertiesForProjectile(projectile.kind).mass,
+                                              DamageSource::k_projectile, projectile.kind});
         }
     }
 }

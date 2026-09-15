@@ -282,6 +282,45 @@ TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
     EXPECT_FALSE(victim_present) << "victim should be pruned after death";
 }
 
+// PLAN-scoreboard-event-log: the same kill also produces exactly one k_kill match event, naming
+// the victim as subject, the killer as other, the killer's OWN team as winner_team, and the
+// killing projectile's kind as detail.
+TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);
+    victim.agent_id = 2;
+    victim.armor = 1;
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);
+    attacker.agent_id = 7;
+    initial.agents = {victim, attacker};
+    ProjectileState round;
+    round.owner = 7;
+    round.kind = ProjectileKind::k_chaingun_round;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.prev_position = round.position;
+    initial.projectiles = {round};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    ASSERT_TRUE(server.assignTeam(7, 1));  // the killer's own team -- a first assignment, so the
+                                           // attacker's seeded body survives it
+
+    std::vector<MatchEventData> kills;
+    for (int t = 0; t < 5; ++t) {
+        server.tick();
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_kill) kills.push_back(e);
+        }
+    }
+    ASSERT_EQ(kills.size(), 1u);
+    EXPECT_EQ(kills[0].subject_agent, 2u);
+    EXPECT_EQ(kills[0].other_agent, 7u);
+    EXPECT_EQ(kills[0].winner_team, 1u);
+    EXPECT_EQ(kills[0].detail, static_cast<std::uint8_t>(ProjectileKind::k_chaingun_round));
+}
+
 // Stable per-player uid (config/game_config.hpp `player_uid`, carried as
 // PlayerInfoData::uid): a departing agent's stats are archived under its uid,
 // and the NEXT agent to announce that same uid resumes them at a fresh agent
@@ -467,6 +506,31 @@ TEST(GameServerTest, TeamAssignmentIsValidatedAgainstTheModesTeamCount) {
     EXPECT_FALSE(server.assignTeam(id, k_max_teams));
     EXPECT_FALSE(server.assignTeam(id, k_spectator_team));
     EXPECT_EQ(server.teamOf(id), 2);
+}
+
+// PLAN-scoreboard-event-log: a successful assignTeam is drained into a k_team_joined match event
+// on the very next tick() (assignTeam itself runs between ticks and cannot announce anything on
+// its own) -- exactly one, naming the agent and the team it landed on.
+TEST(GameServerTest, AssignTeamSuccessEmitsOneTeamJoinedEventOnTheNextTick) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count == 2
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 2));
+
+    server.tick();
+    std::vector<MatchEventData> team_joins;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_team_joined) team_joins.push_back(e);
+    }
+    ASSERT_EQ(team_joins.size(), 1u);
+    EXPECT_EQ(team_joins[0].subject_agent, id);
+    EXPECT_EQ(team_joins[0].winner_team, 2u);
+
+    // Not announced again on a later tick with no further team change.
+    server.tick();
+    for (MatchEventData const& e : server.matchEvents()) {
+        EXPECT_NE(e.kind, MatchEventKind::k_team_joined);
+    }
 }
 
 // A mode WITH teams has no "no team" slot to sit in; a mode WITHOUT them has
@@ -1100,7 +1164,13 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
 
         for (int t = 0; t < 40; ++t) {
             server.tick();
-            EXPECT_TRUE(server.matchEvents().empty()) << "no round announcements outside a ladder";
+            // PLAN-scoreboard-event-log: k_team_joined (from the assignTeam calls above) and
+            // k_kill fire in every mode now -- what stays inert here is the round taxonomy.
+            for (MatchEventData const& event : server.matchEvents()) {
+                EXPECT_TRUE(event.kind == MatchEventKind::k_kill ||
+                            event.kind == MatchEventKind::k_team_joined)
+                    << "no round announcements outside a ladder";
+            }
             EXPECT_FALSE(server.isEliminated(a));
             EXPECT_EQ(server.state().agents.size(), 3u);
         }
@@ -1131,6 +1201,27 @@ TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
     ASSERT_EQ(server.stats().count(id), 1u);
     EXPECT_EQ(server.stats().at(id).deaths, 1);
     EXPECT_EQ(server.stats().at(id).kills, 0);
+}
+
+// PLAN-scoreboard-event-log: the same suicide's k_kill match event names itself as both subject
+// and other, with the environment detail sentinel -- a self-kill reads "k.o.'d out", never naming
+// a weapon.
+TEST(GameServerTest, SuicideKillEventNamesItselfWithEnvironmentDetail) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    ASSERT_TRUE(server.killAgent(id));
+
+    std::vector<MatchEventData> kills;
+    for (int t = 0; t < 5; ++t) {
+        server.tick();
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_kill) kills.push_back(e);
+        }
+    }
+    ASSERT_EQ(kills.size(), 1u);
+    EXPECT_EQ(kills[0].subject_agent, id);
+    EXPECT_EQ(kills[0].other_agent, id);
+    EXPECT_EQ(kills[0].detail, k_kill_detail_environment);
 }
 
 // ...and it costs the same as any other death inside a live round: the duelist
@@ -1751,6 +1842,87 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 
+// -- PLAN-chat-commands: GameServer::resetWorld ------------------------------
+
+// After a kill (stats) and a capture (team score) on the OLD map, resetWorld onto a fresh map +
+// world must clear the match's own accumulated state while keeping the roster (team assignment)
+// and chat, and must seed the new map's own flag stands (not the old map's).
+TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndReseedsFromTheNewMap) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0, 2);
+    victim.armor = 1;
+    victim.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0, 7);
+    initial.agents = {victim, attacker};
+    // Owned by 7, overlapping the victim: a kill, for stats().
+    ProjectileState killing_round;
+    killing_round.owner = 7;
+    killing_round.kind = ProjectileKind::k_chaingun_round;
+    killing_round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    killing_round.prev_position = killing_round.position;
+    initial.projectiles = {killing_round};
+
+    GameServer server(map, initial, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+    // First assignment: survives (the attacker's own body).
+    ASSERT_TRUE(server.assignTeam(7, 2));
+
+    // The kill lands; victim pruned.
+    for (int t = 0; t < 5; ++t) server.tick();
+    ASSERT_GT(server.stats().count(7), 0u);
+    ASSERT_GE(server.stats().at(7).kills, 1);
+    ASSERT_EQ(server.state().agents.size(), 1u) << "test setup: only the attacker survives";
+
+    // 7 (team 2) grabs team 1's flag, then carries it home to capture.
+    PlayerState grabbing = server.state().agents[0];
+    grabbing.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    server.resetAgent(7, grabbing);
+    server.tick();
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, 7).has_value())
+        << "test setup: 7 must actually grab the flag first";
+
+    PlayerState carrying = server.state().agents[0];
+    carrying.position = Vec3Point<ExactLength>{20000 * mm, 0 * mm, 0 * mm};
+    server.resetAgent(7, carrying);
+    server.tick();
+    ASSERT_GT(server.teamScores()[2], 0) << "test setup: the capture must bank a score";
+
+    ChatLine const posted = server.postChat(7, ChatScope::k_all, "gg").value();
+    std::size_t const chat_size_before = server.recentChat().size();
+    std::uint8_t const team_before = server.teamOf(7);
+
+    // A different map: only ONE stand, for team 1 -- distinct from the old two-stand map, so a
+    // reseed from it is distinguishable from merely keeping the old flags.
+    GameMap new_map = makeFlatMap();
+    new_map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 5000.0, 0.0, 0.0});
+
+    WorldState fresh;
+    fresh.agents = {makeAgent(1000.0, 1000.0, 42)};
+    server.resetWorld(new_map, fresh);
+
+    EXPECT_TRUE(server.stats().empty());
+    for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
+    EXPECT_EQ(server.teamOf(7), team_before) << "team assignment must survive a map change";
+    ASSERT_EQ(server.recentChat().size(), chat_size_before) << "chat must survive a map change";
+    EXPECT_EQ(server.recentChat().back().text, posted.text);
+    ASSERT_EQ(server.state().agents.size(), fresh.agents.size());
+    EXPECT_EQ(server.state().agents[0].agent_id, fresh.agents[0].agent_id);
+    ASSERT_EQ(server.state().flags.size(), 1u) << "seeded from the NEW map's single stand";
+    EXPECT_EQ(server.state().flags[0].team_id, 1);
+    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(server.state().phase, MatchPhase::k_warmup)
+        << "setModeRules restarts a non-roam mode at warmup";
+}
+
 // -- PLAN-ctf-hud: flag match events + capture/return stats -----------------
 
 // A grab alone (before any capture) already produces one k_flag_taken match event naming the
@@ -1774,11 +1946,56 @@ TEST(GameServerTest, GrabProducesAFlagTakenMatchEvent) {
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
         << "test setup: the agent must actually grab the flag first";
 
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // grab's k_flag_taken follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the grab itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
-    EXPECT_EQ(server.matchEvents()[0].winner_team, 1) << "the FLAG's own team, not the grabber's";
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[1].winner_team, 1) << "the FLAG's own team, not the grabber's";
+}
+
+// PLAN-scoreboard-event-log: the grab's k_flag_taken event carries the grabber's OWN speed that
+// tick, mm/s, as `value` -- compared against the agent's actual post-tick velocity magnitude
+// (the same state a caller would read), not a hand-computed physics-dependent number.
+TEST(GameServerTest, GrabRecordsTheGrabbersSpeedAsTheFlagTakenEventsValue) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+
+    PlayerState grabber = makeAgent(0.0, 0.0);  // exactly on team 1's stand
+    grabber.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 4000 * mm / s};
+    std::uint64_t const id = server.addAgent(grabber);
+    ASSERT_TRUE(server.assignTeam(id, 2));  // an enemy of team 1's flag
+
+    server.tick();  // grabs team 1's flag
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    MatchEventData const* grab_event = nullptr;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_flag_taken) grab_event = &e;
+    }
+    ASSERT_NE(grab_event, nullptr);
+
+    PlayerState const* moved = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) moved = &a;
+    }
+    ASSERT_NE(moved, nullptr) << "test setup: the grabber must still have a body this tick";
+    double const vx = static_cast<double>(moved->velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(moved->velocity.y.numerical_value_in(mm / s));
+    double const vz = static_cast<double>(moved->velocity.z.numerical_value_in(mm / s));
+    double const speed_mm_s = std::sqrt(vx * vx + vy * vy + vz * vz);
+    EXPECT_GT(grab_event->value, 0) << "the grabber was moving when it grabbed the flag";
+    EXPECT_NEAR(static_cast<double>(grab_event->value), speed_mm_s, 1.0);
 }
 
 // The capture itself produces a k_flag_captured match event AND credits the capturer's own
@@ -1847,11 +2064,13 @@ TEST(GameServerTest, TouchReturnProducesAFlagReturnedMatchEventAndCreditsTheRetu
     EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_home)
         << "test setup: the touch must actually return the flag";
 
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // touch-return's k_flag_returned follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the touch-return itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_returned);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
-    EXPECT_EQ(server.matchEvents()[0].winner_team, 1);
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_returned);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[1].winner_team, 1);
 
     auto const stats_it = server.stats().find(id);
     ASSERT_NE(stats_it, server.stats().end());
@@ -1913,10 +2132,12 @@ TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
     ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
         << "test setup: the agent must actually grab the flag first";
 
-    ASSERT_EQ(server.matchEvents().size(), 1u)
+    // Index 0 is this tick's own k_team_joined (drained from the assignTeam call above); the
+    // grab's k_flag_taken follows it.
+    ASSERT_EQ(server.matchEvents().size(), 2u)
         << "test setup: the grab itself must fire exactly one match event this tick";
-    EXPECT_EQ(server.matchEvents()[0].kind, MatchEventKind::k_flag_taken);
-    EXPECT_EQ(server.matchEvents()[0].subject_agent, id);
+    EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_taken);
+    EXPECT_EQ(server.matchEvents()[1].subject_agent, id);
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
 }
 

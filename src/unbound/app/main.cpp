@@ -77,10 +77,12 @@
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -715,9 +717,9 @@ int main(int argc, char** argv) {
                 &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                 &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
                 &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer,
-                &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
-                mode_rules, config.respawn_delay_s, effective_bots, config.bot_team,
-                tutorial_channels);
+                &session_info_buffer, &sound_queue, &loop_queue, &map, current_map_name,
+                initial_state, active_slice, local_identity, mode_rules, config.respawn_delay_s,
+                effective_bots, config.bot_team, tutorial_channels);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -725,8 +727,8 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
                 &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-                &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state,
-                active_slice, local_identity,
+                &spawn_markers_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue,
+                &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port, server_constraint, mode_rules, config.respawn_delay_s,
                 config.spawn_reservation_distance_m, config.bots, config.bot_team);
@@ -1352,6 +1354,9 @@ int main(int argc, char** argv) {
             client_session_unclamped = announced.unclamped;
             client_respawn_delay_s = announced.respawn_delay_s;
             client_reservation_distance_m = announced.spawn_reservation_distance_m;
+            // Local play and a listen-host publish this too (PLAN-chat-commands' /map), not just
+            // a joining client -- the reload/picker-drop below is generic across all three roles.
+            bool map_changed = false;
             if (!announced.map_name.empty() && announced.map_name != current_map_name) {
                 try {
                     std::string const new_path =
@@ -1364,6 +1369,7 @@ int main(int argc, char** argv) {
                     current_map_name = announced.map_name;
                     renderer.reset();
                     renderer = make_renderer(render3d);
+                    map_changed = true;
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());
                 } catch (std::exception const& e) {
@@ -1372,6 +1378,13 @@ int main(int argc, char** argv) {
                 }
             }
             if (app_mode == unbound::AppMode::k_connecting && !announced.map_name.empty()) {
+                app_mode = unbound::AppMode::k_birds_eye_select_spawn;
+                map_pan_active = false;
+                reset_map_view();
+            } else if (map_changed && app_mode == unbound::AppMode::k_playing) {
+                // A server-administered map change: every body is gone (GameServer::resetWorld /
+                // GameHost::changeMap), so the player lands back on the spawn picker exactly like
+                // a fresh join, on the new map.
                 app_mode = unbound::AppMode::k_birds_eye_select_spawn;
                 map_pan_active = false;
                 reset_map_view();
@@ -2320,17 +2333,24 @@ int main(int argc, char** argv) {
                 for (unbound::ChatLineTag const& line : chat_lines) {
                     float const alpha = line_alpha(line);
                     if (alpha <= 0.0f) continue;
-                    unbound::PlayerTag const* tag = findTag(roster, line.from_agent);
+                    bool const from_server = line.from_agent == unbound::k_server_chat_agent_id;
+                    unbound::PlayerTag const* tag =
+                        from_server ? nullptr : findTag(roster, line.from_agent);
+                    // The server's own voice (a /-command's private reply, server/
+                    // chat_commands.hpp) never has a roster entry -- named and coloured here
+                    // instead of falling into the "player <id>" fallback below.
                     std::string const speaker =
-                        tag != nullptr ? tag->name
-                                       : std::string("player ") + std::to_string(line.from_agent);
+                        from_server      ? "server"
+                        : tag != nullptr ? tag->name
+                                         : std::string("player ") + std::to_string(line.from_agent);
                     // Sender's name: their own roster identity colour (the one
                     // source of player colours, never a second table here).
                     ImVec4 const name_color =
-                        tag != nullptr ? ImVec4(static_cast<float>(tag->color_r) / 255.0f,
-                                                static_cast<float>(tag->color_g) / 255.0f,
-                                                static_cast<float>(tag->color_b) / 255.0f, alpha)
-                                       : ImVec4(0.8f, 0.8f, 0.8f, alpha);
+                        from_server      ? ImVec4(0.8f, 0.8f, 0.8f, alpha)
+                        : tag != nullptr ? ImVec4(static_cast<float>(tag->color_r) / 255.0f,
+                                                  static_cast<float>(tag->color_g) / 255.0f,
+                                                  static_cast<float>(tag->color_b) / 255.0f, alpha)
+                                         : ImVec4(0.8f, 0.8f, 0.8f, alpha);
                     // Line text: coloured by scope (chatLineColor, render/
                     // visuals.hpp) using the SENDER'S actual team -- a
                     // spectator now receives lines from every team (the
@@ -2345,7 +2365,7 @@ int main(int argc, char** argv) {
                         ImGui::TextUnformatted("(team)");
                         ImGui::PopStyleColor();
                         ImGui::SameLine();
-                    } else if (from_team == unbound::k_spectator_team) {
+                    } else if (!from_server && from_team == unbound::k_spectator_team) {
                         // A spectator's all-chat line is called out the same
                         // way a team line is -- "(spec)" in the same yellow.
                         ImGui::PushStyleColor(ImGuiCol_Text, line_color);
@@ -2542,12 +2562,14 @@ int main(int argc, char** argv) {
         // recomputed.
         unbound::MatchHudView match_view;
         std::vector<unbound::HudAnnouncement> announcements;
+        std::vector<unbound::HudAnnouncement> event_log;
         std::uint8_t match_local_team = 0;
         {
             auto const match_shared = match_buffer.readShared();
             unbound::MatchViewState const& match = *match_shared;
             unbound::MatchHudView& view = match_view;
             match_local_team = match.local_team;
+            view.mode = match.mode;
             view.show = match.round_based || match.team_count > 0;
             switch (match.phase) {
                 case unbound::MatchPhase::k_warmup:
@@ -2594,6 +2616,51 @@ int main(int argc, char** argv) {
                 std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
                     .count();
             unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
+            // A feed name segment's colour (PLAN-scoreboard-event-log): the roster's own colour,
+            // the bot's own team colour when the id names a live bot, else white -- never the
+            // line's tone colour, unlike a segment with no agent id at all.
+            auto const segment_color_for =
+                [&](std::uint64_t agent_id) -> std::optional<unbound::SegmentColor> {
+                if (unbound::PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) {
+                    return unbound::SegmentColor{static_cast<std::uint8_t>(tag->color_r),
+                                                 static_cast<std::uint8_t>(tag->color_g),
+                                                 static_cast<std::uint8_t>(tag->color_b)};
+                }
+                for (unbound::PlayerState const& b : bots) {
+                    if (b.agent_id != agent_id) continue;
+                    SDL_FColor const hue =
+                        unbound::teamColor(b.team_id).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+                    return unbound::SegmentColor{
+                        static_cast<std::uint8_t>(std::clamp(hue.r, 0.0f, 1.0f) * 255.0f),
+                        static_cast<std::uint8_t>(std::clamp(hue.g, 0.0f, 1.0f) * 255.0f),
+                        static_cast<std::uint8_t>(std::clamp(hue.b, 0.0f, 1.0f) * 255.0f)};
+                }
+                return unbound::SegmentColor{255, 255, 255};
+            };
+            auto const to_hud_segments =
+                [&](std::vector<unbound::ui::TextSegment> const& segments) {
+                    std::vector<unbound::HudTextSegment> out;
+                    out.reserve(segments.size());
+                    for (unbound::ui::TextSegment const& segment : segments) {
+                        out.push_back(unbound::HudTextSegment{
+                            segment.text,
+                            segment.agent != 0 ? segment_color_for(segment.agent) : std::nullopt});
+                    }
+                    return out;
+                };
+            // The sender's team for an event-log actor -- the stats roster is the one place that
+            // still knows a spectating or dead agent's team, same source as the chat overlay's own
+            // team_of_sender.
+            auto const event_stats_shared = stats_buffer.readShared();
+            auto const team_of_agent = [&](std::uint64_t agent_id) -> std::uint8_t {
+                for (unbound::PlayerScore const& s : *event_stats_shared) {
+                    if (s.agent_id == agent_id) return s.team_id;
+                }
+                return 0;
+            };
+            unbound::render::SpeedUnit const event_speed_unit =
+                unbound::render::speedUnitFromToken(config.speed_unit)
+                    .value_or(unbound::render::SpeedUnit::k_kmh);
             for (unbound::MatchEventTag const& tag : match.events) {
                 double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
                 unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);
@@ -2628,8 +2695,29 @@ int main(int argc, char** argv) {
                                                          flag_team_name)) {
                     double const alpha = unbound::ui::announcementAlpha(age_s);
                     if (alpha > 0.0) {
-                        announcements.push_back(unbound::HudAnnouncement{
-                            line->text, line->tone, static_cast<float>(alpha)});
+                        announcements.push_back(
+                            unbound::HudAnnouncement{to_hud_segments(line->segments), line->tone,
+                                                     static_cast<float>(alpha)});
+                    }
+                }
+                // PLAN-scoreboard-event-log: the right-hand `eventlog` feed mirrors the same
+                // stream one level richer (kills, joins/leaves, team picks, and the three flag
+                // kinds again with more detail) -- every event but the round taxonomy (which the
+                // banner above already shows). Names are stored (not passed as temporaries) so
+                // `actors`' string_views stay valid past this statement.
+                std::string const event_subject_name = name_for(tag.event.subject_agent);
+                std::string const event_other_name = name_for(tag.event.other_agent);
+                unbound::ui::EventActors const actors{
+                    event_subject_name, event_other_name, team_of_agent(tag.event.subject_agent),
+                    team_of_agent(tag.event.other_agent), flag_team_name};
+                if (std::optional<unbound::ui::EventLogLine> const log_line =
+                        unbound::ui::eventLogLineFor(tag.event, match.local_agent_id,
+                                                     match.local_team, actors, event_speed_unit)) {
+                    double const alpha = unbound::ui::eventLogAlpha(age_s);
+                    if (alpha > 0.0) {
+                        event_log.push_back(
+                            unbound::HudAnnouncement{to_hud_segments(log_line->segments),
+                                                     log_line->tone, static_cast<float>(alpha)});
                     }
                 }
             }
@@ -2638,6 +2726,10 @@ int main(int argc, char** argv) {
             std::reverse(announcements.begin(), announcements.end());
             if (announcements.size() > unbound::ui::k_announce_max_visible) {
                 announcements.resize(unbound::ui::k_announce_max_visible);
+            }
+            std::reverse(event_log.begin(), event_log.end());
+            if (event_log.size() > unbound::ui::k_event_log_max_visible) {
+                event_log.resize(unbound::ui::k_event_log_max_visible);
             }
 
             // PLAN-ctf-hud: one FlagStatusView per `flags`, same order, for the `score` element's
@@ -2736,6 +2828,7 @@ int main(int argc, char** argv) {
         hud_input.flags = &flags;
         hud_input.fov_deg = static_cast<double>(config.fov_deg);
         hud_input.announcements = announcements;
+        hud_input.event_log = event_log;
         unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
 
         // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
@@ -2875,7 +2968,7 @@ int main(int argc, char** argv) {
 
         // Scoreboard while Tab is held -- authoritative server stats joined
         // with the roster (bots named locally) into plain rows, sorted by
-        // kills then damage dealt.
+        // score (PLAN-scoreboard-event-log), then kills, then damage dealt.
         scene.show_scoreboard = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB];
         if (scene.show_scoreboard) {
             auto const stats_shared = stats_buffer.readShared();
@@ -2888,16 +2981,10 @@ int main(int argc, char** argv) {
                 if (s.team_id == unbound::k_spectator_team) continue;
                 scene.scoreboard.push_back(unbound::ScoreRow{
                     name_for(s.agent_id), s.team_id, s.kills, s.deaths, s.damage_dealt,
-                    s.damage_taken, s.top_speed_mm_s, s.captures, s.returns});
+                    s.damage_taken, s.top_speed_mm_s, s.captures, s.returns, s.score});
             }
-            // Team first (so the draw can group and total contiguously), then
-            // the usual kills-then-damage order inside each team.
             std::sort(scene.scoreboard.begin(), scene.scoreboard.end(),
-                      [](unbound::ScoreRow const& a, unbound::ScoreRow const& b) {
-                          if (a.team_id != b.team_id) return a.team_id < b.team_id;
-                          return a.kills != b.kills ? a.kills > b.kills
-                                                    : a.damage_dealt > b.damage_dealt;
-                      });
+                      unbound::ui::scoreRowBefore);
         }
 
         // Always-on match HUD + this frame's round banner: computed above (ahead of
