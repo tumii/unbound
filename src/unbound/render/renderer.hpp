@@ -160,13 +160,15 @@ void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
                                                       Vec3d const& aim_world_point);
 
 /// \brief The 2D arm: a filled circle of `segment_radius * k_arm_root_joint_radius_scale` at the
-///   root and one of `segment_radius * k_arm_elbow_joint_radius_scale` at the elbow (matching the
-///   3D backend's own root and elbow spheres), the two segments of `armPose(state, aim_dir)` as
-///   slice-projected rects of half width `segment_radius` (the first trimmed to start at the root
-///   circle's own edge and end at the elbow circle's own edge, the second trimmed to start at the
-///   elbow circle's own edge, so neither leaves a faceted seam at the elbow), the hand as a filled
-///   circle of `segment_radius * k_arm_hand_radius_scale`; colours as the 3D `addArm` (`body_color`
-///   darkened by `render::k_arm_darken_scale`, the hand in `effect_color`).
+///   root and one of `segment_radius * k_arm_elbow_joint_radius_scale` at each of joint_1 and
+///   joint_2 (matching the 3D backend's own root and joint spheres), the three segments of
+///   `armPose(state, aim_dir)` (root->joint_1, joint_1->joint_2, joint_2->hand) as slice-projected
+///   rects of half width `segment_radius` (the first two trimmed to start and end at their own
+///   joints' circle edges, the third trimmed to start at joint_2's circle edge only, so no
+///   segment leaves a faceted seam at a joint), the hand as a filled circle of
+///   `segment_radius * k_arm_hand_radius_scale`; colours as the 3D `addArm` -- everything,
+///   including the hand, in `body_color` darkened by `render::k_arm_darken_scale` (`effect_color`
+///   is unused, kept for the same signature every other `draw*` function in this file shares).
 /// \pre `aim_dir` is a unit vector.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,

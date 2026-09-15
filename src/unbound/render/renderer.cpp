@@ -467,8 +467,8 @@ void drawSweptCapsule(SDL_Renderer* renderer, Camera const& camera, double from_
 
 // A plain rectangle (no rounded caps, unlike drawSweptCapsule) of half width `half_width`
 // connecting two points in the slice+z render plane -- the arm's own segment shape (drawArm), so
-// two segments meeting at a joint don't double up a rounded cap where the root/elbow sphere
-// already reads as the joint. Draws nothing for a degenerate (near-zero-length) segment.
+// two segments meeting at a joint don't double up a rounded cap where the root/joint_1/joint_2
+// sphere already reads as the joint. Draws nothing for a degenerate (near-zero-length) segment.
 void drawSegmentRect(SDL_Renderer* renderer, Camera const& camera, double from_s, double from_z,
                      double to_s, double to_z, double half_width, SDL_FColor const& color) {
     double const ds = to_s - from_s;
@@ -1196,13 +1196,17 @@ void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double sta
 
 // The throwing arm (2D): physics/arm_pose.hpp's armPose(state, aim_dir) projected the same way
 // the melee trail and weapon boxes are -- the three segments as slice-projected rects of half
-// width segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale,
-// colours as the 3D addArm (body_color darkened by render::k_arm_darken_scale, the hand in
-// effect_color). From state alone, so a joined client draws a remote throw identically. The root
-// joint draws as a filled circle of segment_radius * k_arm_root_joint_radius_scale (matching the
-// 3D backend's larger root sphere), joint_1/joint_2 draw at
-// segment_radius * k_arm_elbow_joint_radius_scale, and each segment's rect is trimmed to start
-// and end at its own joints' circle edges rather than at the joint points themselves.
+// width segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale;
+// colours as the 3D addArm -- everything, including the hand, in body_color darkened by
+// render::k_arm_darken_scale (fix round 3's art-critic fix: the hand used to read in
+// effect_color, which merged visually with the stowed railgun's own similarly-coloured body in
+// arm_e_railgun_back_idle; effect_color is unused here but kept for the same signature every
+// other draw* function in this file shares). From state alone, so a joined client draws a remote
+// throw identically. The root joint draws as a filled circle of
+// segment_radius * k_arm_root_joint_radius_scale (matching the 3D backend's larger root sphere),
+// joint_1/joint_2 draw at segment_radius * k_arm_elbow_joint_radius_scale, and each segment's
+// rect is trimmed to start and end at its own joints' circle edges rather than at the joint
+// points themselves.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
              SDL_FColor const& effect_color) {
@@ -1236,7 +1240,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     drawArmSegmentRect(renderer, camera, joint_2_s, joint_2_z, hand_s, hand_z, joint_radius_mm, 0.0,
                        segment_radius_mm, darkened);
 
-    drawArmJointCircle(renderer, camera, hand_s, hand_z, hand_radius_mm, effect_color);
+    drawArmJointCircle(renderer, camera, hand_s, hand_z, hand_radius_mm, darkened);
 }
 
 // The grapple cord (2D, PLAN-arm-alternatives; polyline/fade added by PLAN-grapple-rope): draws
