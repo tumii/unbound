@@ -717,9 +717,9 @@ int main(int argc, char** argv) {
                 &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                 &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
                 &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer,
-                &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
-                mode_rules, config.respawn_delay_s, effective_bots, config.bot_team,
-                tutorial_channels);
+                &session_info_buffer, &sound_queue, &loop_queue, &map, current_map_name,
+                initial_state, active_slice, local_identity, mode_rules, config.respawn_delay_s,
+                effective_bots, config.bot_team, tutorial_channels);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -727,8 +727,8 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
                 &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-                &spawn_markers_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state,
-                active_slice, local_identity,
+                &spawn_markers_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue,
+                &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port, server_constraint, mode_rules, config.respawn_delay_s,
                 config.spawn_reservation_distance_m, config.bots, config.bot_team);
@@ -1354,6 +1354,9 @@ int main(int argc, char** argv) {
             client_session_unclamped = announced.unclamped;
             client_respawn_delay_s = announced.respawn_delay_s;
             client_reservation_distance_m = announced.spawn_reservation_distance_m;
+            // Local play and a listen-host publish this too (PLAN-chat-commands' /map), not just
+            // a joining client -- the reload/picker-drop below is generic across all three roles.
+            bool map_changed = false;
             if (!announced.map_name.empty() && announced.map_name != current_map_name) {
                 try {
                     std::string const new_path =
@@ -1366,6 +1369,7 @@ int main(int argc, char** argv) {
                     current_map_name = announced.map_name;
                     renderer.reset();
                     renderer = make_renderer(render3d);
+                    map_changed = true;
                     std::printf("[session] switched to server map '%s'\n",
                                 announced.map_name.c_str());
                 } catch (std::exception const& e) {
@@ -1374,6 +1378,13 @@ int main(int argc, char** argv) {
                 }
             }
             if (app_mode == unbound::AppMode::k_connecting && !announced.map_name.empty()) {
+                app_mode = unbound::AppMode::k_birds_eye_select_spawn;
+                map_pan_active = false;
+                reset_map_view();
+            } else if (map_changed && app_mode == unbound::AppMode::k_playing) {
+                // A server-administered map change: every body is gone (GameServer::resetWorld /
+                // GameHost::changeMap), so the player lands back on the spawn picker exactly like
+                // a fresh join, on the new map.
                 app_mode = unbound::AppMode::k_birds_eye_select_spawn;
                 map_pan_active = false;
                 reset_map_view();
@@ -2322,17 +2333,24 @@ int main(int argc, char** argv) {
                 for (unbound::ChatLineTag const& line : chat_lines) {
                     float const alpha = line_alpha(line);
                     if (alpha <= 0.0f) continue;
-                    unbound::PlayerTag const* tag = findTag(roster, line.from_agent);
+                    bool const from_server = line.from_agent == unbound::k_server_chat_agent_id;
+                    unbound::PlayerTag const* tag =
+                        from_server ? nullptr : findTag(roster, line.from_agent);
+                    // The server's own voice (a /-command's private reply, server/
+                    // chat_commands.hpp) never has a roster entry -- named and coloured here
+                    // instead of falling into the "player <id>" fallback below.
                     std::string const speaker =
-                        tag != nullptr ? tag->name
-                                       : std::string("player ") + std::to_string(line.from_agent);
+                        from_server      ? "server"
+                        : tag != nullptr ? tag->name
+                                         : std::string("player ") + std::to_string(line.from_agent);
                     // Sender's name: their own roster identity colour (the one
                     // source of player colours, never a second table here).
                     ImVec4 const name_color =
-                        tag != nullptr ? ImVec4(static_cast<float>(tag->color_r) / 255.0f,
-                                                static_cast<float>(tag->color_g) / 255.0f,
-                                                static_cast<float>(tag->color_b) / 255.0f, alpha)
-                                       : ImVec4(0.8f, 0.8f, 0.8f, alpha);
+                        from_server      ? ImVec4(0.8f, 0.8f, 0.8f, alpha)
+                        : tag != nullptr ? ImVec4(static_cast<float>(tag->color_r) / 255.0f,
+                                                  static_cast<float>(tag->color_g) / 255.0f,
+                                                  static_cast<float>(tag->color_b) / 255.0f, alpha)
+                                         : ImVec4(0.8f, 0.8f, 0.8f, alpha);
                     // Line text: coloured by scope (chatLineColor, render/
                     // visuals.hpp) using the SENDER'S actual team -- a
                     // spectator now receives lines from every team (the
@@ -2347,7 +2365,7 @@ int main(int argc, char** argv) {
                         ImGui::TextUnformatted("(team)");
                         ImGui::PopStyleColor();
                         ImGui::SameLine();
-                    } else if (from_team == unbound::k_spectator_team) {
+                    } else if (!from_server && from_team == unbound::k_spectator_team) {
                         // A spectator's all-chat line is called out the same
                         // way a team line is -- "(spec)" in the same yellow.
                         ImGui::PushStyleColor(ImGuiCol_Text, line_color);

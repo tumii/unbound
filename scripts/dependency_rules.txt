@@ -204,6 +204,7 @@ render:hud_common -> render:keycaps
 render:hud_common -> render:view_tuning
 render:hud_common -> render:visuals
 render:hud_common -> ui
+render:hud_common -> world
 
 render:hud_overlay_tuning -> core
 render:hud_overlay_tuning -> physics
