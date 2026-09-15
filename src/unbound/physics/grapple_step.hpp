@@ -71,7 +71,12 @@ struct TetherImpulse {
 ///   normal `n` strictly more than one hook radius short of `owner_end` inserts `round(c + n *
 ///   k_grapple_hook_radius_mm)` at the front of `grapple_bends` (nearest the owner) and increments
 ///   `grapple_bend_count` -- unless `grapple_bend_count` is already at `k_grapple_max_bends`, in
-///   which case the state is left untouched and this returns true. Pure apart from writing
+///   which case the state is left untouched and this returns true. Both sweeps' own start point
+///   (`far_end`/an existing bend) already rests exactly one hook radius off the surface it came
+///   from (grappleCast's own anchor rule; this function's own inserted bend points), so whatever
+///   solid is already touching that exact point (a static query at the same radius) is excluded
+///   from that sweep's own candidate solids -- otherwise it would immediately re-detect that same
+///   solid as a spurious contact at hit_t == 0. Pure apart from writing
 ///   `owner->grapple_bends`/`grapple_bend_count`.
 [[nodiscard]] bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
                                       Vec3<Length> const& far_end,
