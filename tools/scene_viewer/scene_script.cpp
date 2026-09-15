@@ -223,6 +223,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.match = true;
             continue;
         }
+        if (flag == "--flag-dropped") {
+            script.flag_dropped = true;
+            continue;
+        }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 
@@ -241,6 +245,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             } else {
                 return "unknown --suit '" + std::string(value) + "'";
             }
+        } else if (flag == "--ego-team") {
+            auto const n = parseI64(std::string(value));
+            if (!n || (*n != 1 && *n != 2)) return "--ego-team must be 1 or 2";
+            script.ego_team = static_cast<int>(*n);
         } else if (flag == "--loadout") {
             if (value == "default") {
                 script.loadout_index = 0;
