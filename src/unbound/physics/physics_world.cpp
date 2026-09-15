@@ -1533,6 +1533,19 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.grapple_remaining_ns =
         grapple_cut ? fromNanos(0)
                     : std::max<NanosecondI64>(0 * ns, prev.grapple_remaining_ns - tick_dt);
+    // PLAN-grapple-rope: the bend list is part of the tether, so an F-cut clears it exactly like
+    // the other tether fields above (applyGrappleTethers's own third-bend cut clears it the same
+    // way, see grapple_step.cpp's detach()); otherwise it carries forward unchanged for
+    // applyGrappleTethers (world_step.cpp, after this agent loop) to wrap/unwrap in place.
+    // grapple_miss/grapple_cast_origin are the post-cast presentation the cast site
+    // (world_step.cpp) sets fresh on every cast; between casts this only ever decays
+    // grapple_miss to k_none the tick grapple_remaining_ns reaches 0 (never resurrected by a mere
+    // timer read), mirroring grapple_remaining_ns's own decay just above.
+    out.grapple_bends = grapple_cut ? std::array<Vec3Point<ExactLength>, 2>{} : prev.grapple_bends;
+    out.grapple_bend_count = grapple_cut ? 0 : prev.grapple_bend_count;
+    out.grapple_cast_origin = prev.grapple_cast_origin;
+    out.grapple_miss = (grapple_cut || out.grapple_remaining_ns == 0 * ns) ? GrappleMissKind::k_none
+                                                                           : prev.grapple_miss;
     out.grapple_requested_this_tick = arm_launches_grapple;
     out.attach_refused = attach_refused;
     out.melee_swing_remaining_ns = new_melee_swing;

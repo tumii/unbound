@@ -77,25 +77,32 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
 
-/// \brief The grapple cord (PLAN-arm-alternatives, gate updated and screen-space width bound
-///   added by PLAN-grapple-physics) while `grappleCordVisible(state)` (attached, or the post-miss
-///   line still showing): one cylinder from `armPose(state, aim_dir).hand` to
-///   `state.grapple_anchor`, in `k_grapple_line_color`. Draws nothing while
-///   `!grappleCordVisible(state)` or when the hand and the anchor coincide (a degenerate,
-///   zero-length line). From state alone, so a joined client draws a remote cast/tether
-///   identically -- `grapple_anchor` follows a hooked agent/flag every tick
-///   (`applyGrappleTethers`), so this line stays attached to it, not a fixed cast point.
+/// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
+///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws
+///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, armPose(state, aim_dir).hand)` as a
+///   chain of cylinders (one per consecutive point pair) in `k_grapple_line_color` with its own
+///   alpha applied, using `armPose`'s own hand as the polyline's fixed end. Draws nothing when
+///   `grappleRopeGeometry` returns fewer than two points (the `k_none`/not-attached case) or when
+///   a given segment's own two points coincide (a degenerate, zero-length leg -- skipped, not a
+///   reason to skip the rest of the polyline). From state alone, so a joined client draws a
+///   remote cast/tether/miss identically -- an attached rope's anchor follows a hooked agent/flag
+///   every tick (`applyGrappleTethers`), so the last leg stays attached to it, not a fixed cast
+///   point.
 /// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
-///   `camera_pos_mm` sits right at the segment's own near (hand) end and views the cylinder
-///   end-on (art critic finding, review round 1). Two corrections, both keyed off
-///   `camera_pos_mm`: (1) the near end is pushed out along the hand->anchor direction to at least
-///   `render::k_grapple_line_min_camera_distance_mm` from the camera before drawing (a no-op once
-///   the hand already is, e.g. every remote agent's own cord, and never past the segment's own
-///   midpoint); (2) the cylinder's radius is derived from that (possibly pushed) near end's own
-///   distance to the camera and `viewport_px_per_radian` (`viewport_height_px / vertical_fov_rad`
-///   of the camera drawing this frame) so the cord subtends a near-constant
+///   `camera_pos_mm` can sit right at a segment's own near end and view the cylinder end-on (art
+///   critic finding, review round 1). Two corrections per segment, both keyed off
+///   `camera_pos_mm`: (1) the near end is pushed out along that segment's own direction to at
+///   least `render::k_grapple_line_min_camera_distance_mm` from the camera before drawing (a
+///   no-op once it already is, e.g. every remote agent's own cord, and never past the segment's
+///   own midpoint); (2) the cylinder's radius is derived from that (possibly pushed) near end's
+///   own distance to the camera and `viewport_px_per_radian` (`viewport_height_px /
+///   vertical_fov_rad` of the camera drawing this frame) so each leg subtends a near-constant
 ///   `render::k_grapple_line_target_px` on screen at any range, floored at
-///   `render::k_grapple_line_min_radius_mm`.
+///   `render::k_grapple_line_min_radius_mm`. A leg with `rope.alpha < 1` (the `k_flying_off`
+///   fade) is submitted through `EntityRenderer::addTranslucentOrientedCylinder` instead of
+///   `addOrientedCylinder` (art critic finding, review round 2: the opaque pass never blends
+///   alpha, so the cord popped out instead of fading) -- every other leg (`alpha == 1`: attached,
+///   `k_retracting`) keeps calling `addOrientedCylinder` exactly as before.
 /// \pre `aim_dir` is a unit vector; `viewport_px_per_radian > 0`.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
