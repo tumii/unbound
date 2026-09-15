@@ -467,8 +467,8 @@ void drawSweptCapsule(SDL_Renderer* renderer, Camera const& camera, double from_
 
 // A plain rectangle (no rounded caps, unlike drawSweptCapsule) of half width `half_width`
 // connecting two points in the slice+z render plane -- the arm's own segment shape (drawArm), so
-// two segments meeting at a joint don't double up a rounded cap where the root/elbow sphere
-// already reads as the joint. Draws nothing for a degenerate (near-zero-length) segment.
+// two segments meeting at a joint don't double up a rounded cap where the root/joint_1/joint_2
+// sphere already reads as the joint. Draws nothing for a degenerate (near-zero-length) segment.
 void drawSegmentRect(SDL_Renderer* renderer, Camera const& camera, double from_s, double from_z,
                      double to_s, double to_z, double half_width, SDL_FColor const& color) {
     double const ds = to_s - from_s;
@@ -1166,14 +1166,47 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     }
 }
 
+// One arm joint sphere (2D): a filled circle at (s, z) of the given radius.
+void drawArmJointCircle(SDL_Renderer* renderer, Camera const& camera, double s, double z,
+                        double radius_mm, SDL_FColor color) {
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+    appendArcFan(&vertices, &indices, camera, s, z, radius_mm, 0.0, 2.0 * k_pi, color);
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+}
+
+// One arm segment (2D): a slice-projected rect from (start_s, start_z) to (end_s, end_z), trimmed
+// at each end by that end's own joint circle radius so it starts and ends flush with the joints.
+void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double start_s,
+                        double start_z, double end_s, double end_z, double start_trim_mm,
+                        double end_trim_mm, double segment_radius_mm, SDL_FColor color) {
+    double const ds = end_s - start_s;
+    double const dz = end_z - start_z;
+    double const full_length = std::sqrt(ds * ds + dz * dz);
+    double const dir_s = full_length > 1e-6 ? ds / full_length : 0.0;
+    double const dir_z = full_length > 1e-6 ? dz / full_length : 1.0;
+    double const trimmed_start_s = start_s + dir_s * start_trim_mm;
+    double const trimmed_start_z = start_z + dir_z * start_trim_mm;
+    double const trimmed_end_s = end_s - dir_s * end_trim_mm;
+    double const trimmed_end_z = end_z - dir_z * end_trim_mm;
+    drawSegmentRect(renderer, camera, trimmed_start_s, trimmed_start_z, trimmed_end_s,
+                    trimmed_end_z, segment_radius_mm, color);
+}
+
 // The throwing arm (2D): physics/arm_pose.hpp's armPose(state, aim_dir) projected the same way
-// the melee trail and weapon boxes are -- the two segments as slice-projected rects of half width
-// segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale,
-// colours as the 3D addArm (body_color darkened by render::k_arm_darken_scale, the hand in
-// effect_color). From state alone, so a joined client draws a remote throw identically. The root
-// joint draws as a filled circle of segment_radius * k_arm_root_joint_radius_scale (matching the
-// 3D backend's larger root sphere), and the first segment's rect is trimmed to start at that
-// circle's own edge rather than at the root point.
+// the melee trail and weapon boxes are -- the three segments as slice-projected rects of half
+// width segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale;
+// colours as the 3D addArm -- everything, including the hand, in body_color darkened by
+// render::k_arm_darken_scale (fix round 3's art-critic fix: the hand used to read in
+// effect_color, which merged visually with the stowed railgun's own similarly-coloured body in
+// arm_e_railgun_back_idle; effect_color is unused here but kept for the same signature every
+// other draw* function in this file shares). From state alone, so a joined client draws a remote
+// throw identically. The root joint draws as a filled circle of
+// segment_radius * k_arm_root_joint_radius_scale (matching the 3D backend's larger root sphere),
+// joint_1/joint_2 draw at segment_radius * k_arm_elbow_joint_radius_scale, and each segment's
+// rect is trimmed to start and end at its own joints' circle edges rather than at the joint
+// points themselves.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, Vec3<double> const& aim_dir, SDL_FColor const& body_color,
              SDL_FColor const& effect_color) {
@@ -1181,7 +1214,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
     double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
-    double const elbow_joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
+    double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
@@ -1189,63 +1222,25 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     };
     double const root_s = slice_coord(pose.root);
     double const root_z = pose.root.z.numerical_value_in(mm);
-    double const elbow_s = slice_coord(pose.elbow);
-    double const elbow_z = pose.elbow.z.numerical_value_in(mm);
+    double const joint_1_s = slice_coord(pose.joint_1);
+    double const joint_1_z = pose.joint_1.z.numerical_value_in(mm);
+    double const joint_2_s = slice_coord(pose.joint_2);
+    double const joint_2_z = pose.joint_2.z.numerical_value_in(mm);
     double const hand_s = slice_coord(pose.hand);
     double const hand_z = pose.hand.z.numerical_value_in(mm);
 
-    double const root_to_elbow_ds = elbow_s - root_s;
-    double const root_to_elbow_dz = elbow_z - root_z;
-    double const root_to_elbow_length =
-        std::sqrt(root_to_elbow_ds * root_to_elbow_ds + root_to_elbow_dz * root_to_elbow_dz);
-    double const first_segment_dir_s =
-        root_to_elbow_length > 1e-6 ? root_to_elbow_ds / root_to_elbow_length : 0.0;
-    double const first_segment_dir_z =
-        root_to_elbow_length > 1e-6 ? root_to_elbow_dz / root_to_elbow_length : 1.0;
-    double const first_segment_start_s = root_s + first_segment_dir_s * root_joint_radius_mm;
-    double const first_segment_start_z = root_z + first_segment_dir_z * root_joint_radius_mm;
-    double const first_segment_end_s = elbow_s - first_segment_dir_s * elbow_joint_radius_mm;
-    double const first_segment_end_z = elbow_z - first_segment_dir_z * elbow_joint_radius_mm;
+    drawArmJointCircle(renderer, camera, root_s, root_z, root_joint_radius_mm, darkened);
+    drawArmJointCircle(renderer, camera, joint_1_s, joint_1_z, joint_radius_mm, darkened);
+    drawArmJointCircle(renderer, camera, joint_2_s, joint_2_z, joint_radius_mm, darkened);
 
-    double const elbow_to_hand_ds = hand_s - elbow_s;
-    double const elbow_to_hand_dz = hand_z - elbow_z;
-    double const elbow_to_hand_length =
-        std::sqrt(elbow_to_hand_ds * elbow_to_hand_ds + elbow_to_hand_dz * elbow_to_hand_dz);
-    double const second_segment_dir_s =
-        elbow_to_hand_length > 1e-6 ? elbow_to_hand_ds / elbow_to_hand_length : 0.0;
-    double const second_segment_dir_z =
-        elbow_to_hand_length > 1e-6 ? elbow_to_hand_dz / elbow_to_hand_length : 1.0;
-    double const second_segment_start_s = elbow_s + second_segment_dir_s * elbow_joint_radius_mm;
-    double const second_segment_start_z = elbow_z + second_segment_dir_z * elbow_joint_radius_mm;
+    drawArmSegmentRect(renderer, camera, root_s, root_z, joint_1_s, joint_1_z, root_joint_radius_mm,
+                       joint_radius_mm, segment_radius_mm, darkened);
+    drawArmSegmentRect(renderer, camera, joint_1_s, joint_1_z, joint_2_s, joint_2_z,
+                       joint_radius_mm, joint_radius_mm, segment_radius_mm, darkened);
+    drawArmSegmentRect(renderer, camera, joint_2_s, joint_2_z, hand_s, hand_z, joint_radius_mm, 0.0,
+                       segment_radius_mm, darkened);
 
-    std::vector<SDL_Vertex> root_vertices;
-    std::vector<int> root_indices;
-    appendArcFan(&root_vertices, &root_indices, camera, root_s, root_z, root_joint_radius_mm, 0.0,
-                 2.0 * k_pi, darkened);
-    SDL_RenderGeometry(renderer, nullptr, root_vertices.data(),
-                       static_cast<int>(root_vertices.size()), root_indices.data(),
-                       static_cast<int>(root_indices.size()));
-
-    std::vector<SDL_Vertex> elbow_vertices;
-    std::vector<int> elbow_indices;
-    appendArcFan(&elbow_vertices, &elbow_indices, camera, elbow_s, elbow_z, elbow_joint_radius_mm,
-                 0.0, 2.0 * k_pi, darkened);
-    SDL_RenderGeometry(renderer, nullptr, elbow_vertices.data(),
-                       static_cast<int>(elbow_vertices.size()), elbow_indices.data(),
-                       static_cast<int>(elbow_indices.size()));
-
-    drawSegmentRect(renderer, camera, first_segment_start_s, first_segment_start_z,
-                    first_segment_end_s, first_segment_end_z, segment_radius_mm, darkened);
-    drawSegmentRect(renderer, camera, second_segment_start_s, second_segment_start_z, hand_s,
-                    hand_z, segment_radius_mm, darkened);
-
-    std::vector<SDL_Vertex> hand_vertices;
-    std::vector<int> hand_indices;
-    appendArcFan(&hand_vertices, &hand_indices, camera, hand_s, hand_z, hand_radius_mm, 0.0,
-                 2.0 * k_pi, effect_color);
-    SDL_RenderGeometry(renderer, nullptr, hand_vertices.data(),
-                       static_cast<int>(hand_vertices.size()), hand_indices.data(),
-                       static_cast<int>(hand_indices.size()));
+    drawArmJointCircle(renderer, camera, hand_s, hand_z, hand_radius_mm, darkened);
 }
 
 // The grapple cord (2D, PLAN-arm-alternatives; polyline/fade added by PLAN-grapple-rope): draws
