@@ -289,7 +289,11 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
   portable `<name>.unbmap` zip and back (`check` validates one); `maps/tools/editor/`
   is the dependency-free browser map editor that opens and saves those bundles
   (`index.html` from `file://`; `png.js`, `zip.js`, `model.js`, `brushes.js`,
-  `geometry.js`, `views.js`, `editor.js`, no build step, outside the Bazel graph).
+  `geometry.js`, `views.js`, `editor.js`, `server.js`, no build step, outside the
+  Bazel graph). `./run_map_editor` (repo root) runs `maps/tools/map_editor_server.py`,
+  a stdlib HTTP server on 127.0.0.1 that lists every `maps/*_source/`, packs and
+  unpacks bundles in place and runs the map's Bazel bake (`map_editor_server_test`
+  is a `py_test`; `map_editor_server.py → map_pack.py`, Linux-side only).
   Sources are checked in, `.fpsmap` files are build products
   (`bazel build //...` to run the game).
 - `configs/`: `default.*.cfg` are shared (filegroup `//configs:default_cfgs`,

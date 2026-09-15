@@ -379,3 +379,16 @@ Setup: `bazel build //...`; 3D backend, `--host` on `dangerous_crossing_t2`, tea
 450. **Spectate** (no body): score bar and announcements still show; compass hidden while free-flying, shown while following a player (turning with that player).
 451. **HUD editor in the browser** (`./play --configure`): the three new elements appear as labelled boxes, can be moved, `team_border` toggles; a saved layout round-trips.
 452. **Contrast.** On `dangerous_crossing_t2` against the white sky the score digits, clock and carrier name stay readable (1 px dark halo). Wrong: grey-on-grey.
+
+## BQ. `./run_map_editor` (PLAN-map-editor-launcher, merged 2026-09-15 `caccab3`; the server is unit-tested and was smoke-run with curl; the browser side has never been executed)
+
+Setup: `bazel build //src/unbound/world:map_compile` once (so the first bake is quick), then `./run_map_editor`. Firefox and Chromium. Report a step's failure with the browser console output.
+
+453. **Launch.** The terminal prints `map editor at http://127.0.0.1:8765/ (maps: …/maps)` and the default browser opens the editor. Correct: the toolbar reads Open · [dropdown "open a map…"] · Bake · Save · New · Undo · Redo · Check · status. Wrong: no browser (open the printed URL by hand and report what `xdg-open` did), or the select/Bake missing while the address bar says `http://`.
+454. **Dropdown.** 17 names, alphabetical, `arx_novena_ta` first, `tutorial` last, no `classic_import`. Choose `testbed`: the plan view shows the testbed (three layers, north shore at the top) and the status ends with `(maps/testbed_source)`. Choose `katabatic_ta`: the view switches within ~2 s.
+455. **Save in place.** On `testbed` press B, place a box near (0,0), Save. Correct: status `saved maps/testbed_source (N files) — Bake to rebuild`; `git status` shows only `maps/testbed_source/testbed.json` modified (the new box in `git diff`), PNGs byte-identical, `gen_testbed.py` untouched; nothing in `~/Downloads`. Wrong: a download, or a diff in a PNG you did not paint.
+456. **Bake and play.** Press Bake. Correct: status `baking //maps:testbed_fpsmap_gen…`, Bake greyed, then within a minute `bake ok: … — restart ./play to load it`. `./play` on `testbed`: the box is there. `git checkout maps/testbed_source`, Bake again: the box is gone in a fresh `./play`.
+457. **Bake failure.** New → name `scratch` in the map panel, Save (status names `maps/scratch_source`, the dropdown lists `scratch`), Bake. Correct: `bake failed (exit N): …no such target…`, the full Bazel text in the browser console. Delete `maps/scratch_source` afterwards.
+458. **Bad name.** New → empty name → Save: status `save failed: map name must match [a-z0-9_]+ …`, no request in the network tab.
+459. **file:// unchanged.** Open `maps/tools/editor/index.html` directly: no select, no Bake, Save downloads as in §BF; the network tab shows zero requests.
+460. **Two bakes and exit.** Press Bake twice quickly: the second says `bake already running`. Ctrl-C the terminal: the server exits cleanly.
