@@ -492,9 +492,10 @@ the round trip clean.
 
 `maps/tools/editor/index.html` is a dependency-free, build-step-free,
 static single-page map editor: classic `<script>` files (`png.js`, `zip.js`,
-`model.js`, `brushes.js`, `geometry.js`, `views.js`, `editor.js`), opened
-directly from `file://` -- no server, no npm, no third-party code, no
-network access. It edits a `.unbmap` bundle's heightmap layers (raise/
+`server.js`, `model.js`, `brushes.js`, `geometry.js`, `views.js`,
+`editor.js`), opened directly from `file://` -- no server needed (`file://`
+works); `./run_map_editor` adds one for in-place open/save/bake (below), no
+npm, no third-party code. It edits a `.unbmap` bundle's heightmap layers (raise/
 lower/smooth brushes, resize/rescale), structures (box/wedge/arc), regions
 (circle/wall/polygon), spawn zones, zones, objectives, `play_bounds`,
 `mirror`/`flip_x`/`rotate_quarter_turns`, the skybox and every per-layer/
@@ -577,6 +578,51 @@ map that relies on one.
 
 Kind-mask (hole) painting is out of scope for this tool: the editor
 preserves an existing mask's bytes verbatim on save but cannot paint one.
+
+## map_editor_server.py / ./run_map_editor
+
+`./run_map_editor` (repo root) starts a local HTTP server and opens the
+browser editor on it, so a map can be opened, edited, saved back into
+`maps/<name>_source/` and baked without ever touching a `.unbmap` file by
+hand. It is one line, `exec python3 maps/tools/map_editor_server.py "$@"`;
+all behaviour lives in the Python module (stdlib only, `map_pack.py` does
+the pack/unpack/check).
+
+```sh
+./run_map_editor                                  # http://127.0.0.1:8765/, opens the browser
+./run_map_editor --no-browser --port 9000         # serve only, print the URL
+```
+
+Binds `127.0.0.1` only -- the save endpoint writes into the working tree,
+so nothing outside this machine may reach it. That is the whole security
+model; there is no authentication.
+
+- `GET /api/maps` lists every `maps/<stem>_source/` directory that is a
+  valid map source (one root-level manifest `*.json`), sorted by name; the
+  editor's toolbar dropdown opens any of them with one click.
+- `GET`/`PUT /maps/<name>.unbmap` pack/unpack that map's source directory
+  on the fly -- no bundle file ever exists on disk. `PUT` replaces files
+  the uploaded bundle names and leaves the rest alone (`gen_<name>.py`,
+  skybox licences, `editor.json` all survive a save), same semantics as
+  `map_pack.py unpack --force`; it 400s with the failing `check_bundle`
+  finding rather than write a broken source tree.
+- `POST /api/bake/<name>` runs `bazel build //maps:<name>_fpsmap_gen` in
+  the background (one at a time; a second POST while one runs is 409);
+  `GET /api/bake` polls its `idle`/`running`/`done` status, exit code and
+  the bake's last 20 output lines. A successful bake still needs `./play`
+  (re)started to pick up the new `.fpsmap` -- the status line says so.
+- Baking a map the editor created with New but that has no genrule yet
+  fails with Bazel's "no such target"; registering a new map's genrule in
+  `maps/BUILD.bazel` stays a manual step.
+
+Served over `http:`/`https:`, the editor's Save writes back through this
+server instead of downloading a `.unbmap`, and the map dropdown/Bake button
+appear; opened directly from `file://` (no server) both stay hidden and
+Save downloads exactly as before -- the editor never issues a network
+request under `file://`. `maps/tools/map_editor_server_test.py` (`py_test`,
+Linux-only like `map_pack_test`) covers the routing, the map listing, the
+save-in-place rejections and the background bake job without opening a
+socket or invoking Bazel.
 
 ## Status (2026-09-04, second coder run -- PLAN-classic-maps.md remaining path)
 

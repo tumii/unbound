@@ -126,6 +126,10 @@
   <div id="toolbar">
     <input type="file" id="openInput" accept=".unbmap,.zip" style="display: none;">
     <button id="openButton">Open</button>
+    <select id="mapSelect">
+      <option value="" disabled selected>open a map…</option>
+    </select>
+    <button id="bakeButton">Bake</button>
     <button id="saveButton">Save</button>
     <button id="newButton">New</button>
     <button id="undoButton">Undo (Ctrl+Z)</button>
@@ -161,6 +165,7 @@
 </div>
 <script src="png.js"></script>
 <script src="zip.js"></script>
+<script src="server.js"></script>
 <script src="model.js"></script>
 <script src="brushes.js"></script>
 <script src="geometry.js"></script>
@@ -171,7 +176,13 @@
     document.getElementById("banner").classList.remove("hidden");
     document.getElementById("openButton").disabled = true;
     document.getElementById("saveButton").disabled = true;
+    document.getElementById("mapSelect").hidden = true;
+    document.getElementById("bakeButton").hidden = true;
   } else {
+    if (!Editor.server.available()) {
+      document.getElementById("mapSelect").hidden = true;
+      document.getElementById("bakeButton").hidden = true;
+    }
     Editor.app.init();
   }
 </script>
