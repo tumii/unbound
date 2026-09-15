@@ -257,7 +257,7 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     addArmSegment(entity_renderer, joint_2, hand, joint_radius_mm, 0.0, segment_radius_mm,
                   darkened);
 
-    entity_renderer.addSphere(hand, hand_radius_mm, effect_color);
+    entity_renderer.addSphere(hand, hand_radius_mm, darkened);
 }
 
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
