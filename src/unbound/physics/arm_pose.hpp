@@ -193,11 +193,24 @@ namespace detail {
     return ArmPosture{result};
 }
 
+/// \brief `original_joint`'s own direction from `original_parent`, re-anchored at `length` from
+///   `corrected_parent` -- so a downstream joint keeps its own shape (relative direction, exact
+///   length) when an upstream correction pass moves its parent, instead of silently drifting off
+///   its own exact length.
+[[nodiscard]] inline Vec3<Length> reanchorJoint(Vec3<Length> const& original_parent,
+                                                Vec3<Length> const& corrected_parent,
+                                                Vec3<Length> const& original_joint, Length length) {
+    Vec3<double> const direction = normalized(original_joint - original_parent);
+    return corrected_parent + direction * length;
+}
+
 /// \brief `joint` pulled toward `parent` in the vertical plane the two already span, so its own z
 ///   sits at `std::clamp(joint.z, z_floor, z_ceiling)`, with `|joint - parent|` held exactly at
 ///   `length` (the segment's own horizontal offset from `parent` is rescaled to whatever a right
 ///   triangle of hypotenuse `length` and the clamped vertical leg allows; the horizontal
 ///   direction itself is unchanged). `joint` itself if already inside the band.
+/// \pre `|joint - parent| == length` (call `reanchorJoint` first if `parent` moved since `joint`
+///   was computed).
 [[nodiscard]] inline Vec3<Length> clampJointIntoZBand(Vec3<Length> const& parent,
                                                       Vec3<Length> const& joint, Length length,
                                                       Length z_floor, Length z_ceiling) {
@@ -220,19 +233,97 @@ namespace detail {
 }
 
 /// \brief `posture`'s joint_1, joint_2 and hand pulled into `[z_floor, z_ceiling]` in turn (base
-///   to tip, `clampJointIntoZBand`), each against its own already-clamped parent -- so a joint the
-///   chain solve left outside the band (Design "The utility arm on the chain": "if a solved joint
-///   leaves the band, rotate the chain about the base in its bend plane") is pulled back in
-///   without disturbing any segment's own exact length.
+///   to tip, each first `reanchorJoint`-ed onto its own already-clamped parent, then
+///   `clampJointIntoZBand`) -- so a joint the chain solve left outside the band (Design "The
+///   utility arm on the chain": "if a solved joint leaves the band, rotate the chain about the
+///   base in its bend plane") is pulled back in without disturbing any segment's own exact length,
+///   even when an earlier joint in the chain moved.
 [[nodiscard]] inline ArmPosture clampPostureIntoZBand(ArmChainSpec const& spec,
                                                       ArmPosture const& posture, Length z_floor,
                                                       Length z_ceiling) {
     Vec3<Length> const joint_1 = clampJointIntoZBand(posture.joint[0], posture.joint[1],
                                                      spec.segment_length[0], z_floor, z_ceiling);
+    Vec3<Length> const joint_2_anchored =
+        reanchorJoint(posture.joint[1], joint_1, posture.joint[2], spec.segment_length[1]);
     Vec3<Length> const joint_2 =
-        clampJointIntoZBand(joint_1, posture.joint[2], spec.segment_length[1], z_floor, z_ceiling);
+        clampJointIntoZBand(joint_1, joint_2_anchored, spec.segment_length[1], z_floor, z_ceiling);
+    Vec3<Length> const hand_anchored =
+        reanchorJoint(posture.joint[2], joint_2, posture.joint[3], spec.segment_length[2]);
     Vec3<Length> const hand =
-        clampJointIntoZBand(joint_2, posture.joint[3], spec.segment_length[2], z_floor, z_ceiling);
+        clampJointIntoZBand(joint_2, hand_anchored, spec.segment_length[2], z_floor, z_ceiling);
+    return ArmPosture{{posture.joint[0], joint_1, joint_2, hand}};
+}
+
+/// \brief `joint` pushed away from the capsule's own vertical axis (through `axis_x`, `axis_y`)
+///   toward exactly `clearance`, along `joint`'s own current radial direction from that axis
+///   (world +x if `joint` sits exactly on the axis) -- `|joint - parent|` held exactly at `length`
+///   by solving `parent`'s own z-offset to the pushed-out point (the same right-triangle trick
+///   `clampJointIntoZBand` uses, with the roles of the horizontal and vertical legs swapped: here
+///   the horizontal (x, y) position is pinned first, at `joint`'s own z, and the z-offset from
+///   `parent` is whatever a right triangle of hypotenuse `length` and that horizontal leg allows,
+///   signed to match `joint`'s original side of `parent`). If `parent` is too far horizontally
+///   from that pushed-out point for `length` to reach it at all (rare -- only when `parent` itself
+///   sits close to the axis), the horizontal target is pulled back in along the same direction,
+///   toward `parent`, until it is exactly `length` away at zero z-offset -- less clearance than
+///   the full push in that case, but never a length longer than `length`. `joint` itself if
+///   already clear.
+/// \pre `|joint - parent| == length` (call `reanchorJoint` first if `parent` moved since `joint`
+///   was computed).
+[[nodiscard]] inline Vec3<Length> clampJointOutsideCapsule(Length axis_x, Length axis_y,
+                                                           Vec3<Length> const& parent,
+                                                           Vec3<Length> const& joint, Length length,
+                                                           Length clearance) {
+    Length const dx = joint.x - axis_x;
+    Length const dy = joint.y - axis_y;
+    Length const radius = magnitude(Vec3<Length>{dx, dy, 0.0 * mm});
+    if (radius >= clearance) return joint;
+
+    double const radius_mm = radius.numerical_value_in(mm);
+    double const dir_x = radius_mm > 1e-6 ? dx.numerical_value_in(mm) / radius_mm : 1.0;
+    double const dir_y = radius_mm > 1e-6 ? dy.numerical_value_in(mm) / radius_mm : 0.0;
+    double const clearance_mm = clearance.numerical_value_in(mm);
+    Length target_x = axis_x + dir_x * clearance_mm * mm;
+    Length target_y = axis_y + dir_y * clearance_mm * mm;
+
+    double horizontal_from_parent_mm =
+        magnitude(Vec3<Length>{target_x - parent.x, target_y - parent.y, 0.0 * mm})
+            .numerical_value_in(mm);
+    double const length_mm = length.numerical_value_in(mm);
+    double dz_magnitude_mm = 0.0;
+    if (horizontal_from_parent_mm > length_mm) {
+        double const scale = length_mm / horizontal_from_parent_mm;
+        target_x = parent.x + (target_x - parent.x) * scale;
+        target_y = parent.y + (target_y - parent.y) * scale;
+        horizontal_from_parent_mm = length_mm;
+    } else {
+        dz_magnitude_mm = std::sqrt(std::max(
+            0.0, length_mm * length_mm - horizontal_from_parent_mm * horizontal_from_parent_mm));
+    }
+    double const original_dz_mm = (joint.z - parent.z).numerical_value_in(mm);
+    double const signed_dz_mm = original_dz_mm >= 0.0 ? dz_magnitude_mm : -dz_magnitude_mm;
+
+    return Vec3<Length>{target_x, target_y, parent.z + signed_dz_mm * mm};
+}
+
+/// \brief `posture`'s joint_1, joint_2 and hand pushed to at least `clearance` from the capsule's
+///   own vertical axis (through `axis_x`, `axis_y`) in turn (base to tip, each first
+///   `reanchorJoint`-ed onto its own already-corrected parent, then `clampJointOutsideCapsule`) --
+///   preserving every segment's own exact length (`spec.segment_length`) even when an earlier
+///   joint in the chain moved.
+[[nodiscard]] inline ArmPosture clampPostureOutsideCapsule(Length axis_x, Length axis_y,
+                                                           ArmChainSpec const& spec,
+                                                           ArmPosture const& posture,
+                                                           Length clearance) {
+    Vec3<Length> const joint_1 = clampJointOutsideCapsule(
+        axis_x, axis_y, posture.joint[0], posture.joint[1], spec.segment_length[0], clearance);
+    Vec3<Length> const joint_2_anchored =
+        reanchorJoint(posture.joint[1], joint_1, posture.joint[2], spec.segment_length[1]);
+    Vec3<Length> const joint_2 = clampJointOutsideCapsule(axis_x, axis_y, joint_1, joint_2_anchored,
+                                                          spec.segment_length[1], clearance);
+    Vec3<Length> const hand_anchored =
+        reanchorJoint(posture.joint[2], joint_2, posture.joint[3], spec.segment_length[2]);
+    Vec3<Length> const hand = clampJointOutsideCapsule(axis_x, axis_y, joint_2, hand_anchored,
+                                                       spec.segment_length[2], clearance);
     return ArmPosture{{posture.joint[0], joint_1, joint_2, hand}};
 }
 
@@ -281,9 +372,17 @@ namespace detail {
 ///   `detail::clampPostureIntoZBand` pulls any such joint back into the band afterward, base to
 ///   tip, preserving every segment's own exact length exactly (Design "The utility arm on the
 ///   chain": "if a solved joint leaves the band, rotate the chain about the base in its bend
-///   plane") -- at the cost of the bend/root-cone guarantee above for that one corrected posture
-///   (not re-verified after this pass; only the idle posture and the exact segment lengths are
-///   pinned outside of it).
+///   plane"). The same in-between-point risk applies to capsule clearance -- an intermediate
+///   swing point can pass closer to the capsule's own vertical axis than
+///   `suitRadiusMm(state.suit_type) + segment_radius` even though the chain solve itself never
+///   places a JOINT there deliberately (PLAN-arm-kinematics fix round 2: the slower `k_return`
+///   pacing below made this a measured, not just theoretical, failure for the Medium/Heavy
+///   suits); `detail::clampPostureOutsideCapsule` runs right after the z-band pass, same base-to-
+///   tip style, pushing any joint closer than that clearance radially out to it
+///   (`detail::clampJointOutsideCapsule`) while keeping every segment's own exact length -- both
+///   at the cost of the bend/root-cone guarantee above for that one corrected posture (not
+///   re-verified after either pass; only the idle posture and the exact segment lengths are
+///   pinned outside of them).
 ///   Invariants pinned by `arm_pose_test.cc`: every point on all three segments stays at least
 ///   `suitRadiusMm(state.suit_type) + segment_radius` from the capsule's own vertical axis, for
 ///   every suit, phase and progress, at the four horizontal cardinal aims; `hand`, `joint_1` and
@@ -371,6 +470,8 @@ namespace detail {
     }
     if (motion.phase != ArmPhase::k_idle) {
         posture = detail::clampPostureIntoZBand(k_utility_arm_spec, posture, z_floor, z_ceiling);
+        posture = detail::clampPostureOutsideCapsule(feet.x, feet.y, k_utility_arm_spec, posture,
+                                                     radius + segment_radius);
     }
 
     return ArmPose{posture.joint[0], posture.joint[1], posture.joint[2], posture.joint[3],
