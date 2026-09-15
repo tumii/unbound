@@ -128,8 +128,9 @@ TEST(ScoreboardLayoutTest, NoTeamGroupInsideATeamedBoardStillGetsANameRow) {
 
 // -- captures/returns columns (PLAN-ctf-hud) -----------------------------------------------
 
-TEST(ScoreboardLayoutTest, HasSevenColumnsIncludingCapturesAndReturns) {
-    EXPECT_EQ(k_scoreboard_columns.size(), 7u);
+TEST(ScoreboardLayoutTest, HasEightColumnsIncludingCapturesReturnsAndScoreLast) {
+    EXPECT_EQ(k_scoreboard_columns.size(), 8u);
+    EXPECT_EQ(k_scoreboard_columns.back().id, ScoreboardColumnId::k_score);
 }
 
 TEST(ScoreboardLayoutTest, CapturesAndReturnsSumIntoTheBlocksTotal) {

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/game_mode.hpp"
 
 // Pure layout for the Tab scoreboard: how `ScoreRow`s (render/view_state.hpp)
 // group into per-team blocks and what rows each block draws, in order --
@@ -49,31 +50,76 @@ struct ScoreboardTotals {
     std::int64_t top_speed_mm_s = 0;
     std::int64_t captures = 0;
     std::int64_t returns = 0;
+    std::int64_t score = 0;
 };
 
-/// \brief One column's plain-old-data description: where to read it from a
-///   player row, where to write it in a block's totals, and how those values
-///   aggregate into that total.
+/// \brief Which stat a column shows, in the fixed table order (k_score always last).
+enum class ScoreboardColumnId : std::uint8_t {
+    k_kills,
+    k_deaths,
+    k_damage_dealt,
+    k_damage_taken,
+    k_top_speed,
+    k_captures,
+    k_returns,
+    k_score,
+};
+
+/// \brief One column's plain-old-data description: which stat it shows, where to read it from a
+///   player row, where to write it in a block's totals, how those values aggregate into that
+///   total, and whether the column is ctf-only.
+/// \detail `ctf_only` columns (captures/returns) are the ones a non-ctf mode's board omits --
+///   see visibleScoreboardColumns.
 struct ScoreboardColumn {
+    ScoreboardColumnId id;
     std::int64_t unbound::ScoreRow::* field;
     std::int64_t ScoreboardTotals::* total_field;
     ScoreboardAggregate aggregate;
+    bool ctf_only = false;
 };
 
 /// \brief Every scoreboard column's aggregation rule, in one place: the
 ///   totals pass below walks this table instead of hand-summing each field,
 ///   so a column's aggregation is data attached to the column, not a rule
 ///   the algorithm special-cases per field.
-inline constexpr std::array<ScoreboardColumn, 7> k_scoreboard_columns{{
-    {&unbound::ScoreRow::kills, &ScoreboardTotals::kills, ScoreboardAggregate::k_sum},
-    {&unbound::ScoreRow::deaths, &ScoreboardTotals::deaths, ScoreboardAggregate::k_sum},
-    {&unbound::ScoreRow::damage_dealt, &ScoreboardTotals::damage_dealt, ScoreboardAggregate::k_sum},
-    {&unbound::ScoreRow::damage_taken, &ScoreboardTotals::damage_taken, ScoreboardAggregate::k_sum},
-    {&unbound::ScoreRow::top_speed_mm_s, &ScoreboardTotals::top_speed_mm_s,
-     ScoreboardAggregate::k_max},
-    {&unbound::ScoreRow::captures, &ScoreboardTotals::captures, ScoreboardAggregate::k_sum},
-    {&unbound::ScoreRow::returns, &ScoreboardTotals::returns, ScoreboardAggregate::k_sum},
+inline constexpr std::array<ScoreboardColumn, 8> k_scoreboard_columns{{
+    {ScoreboardColumnId::k_kills, &unbound::ScoreRow::kills, &ScoreboardTotals::kills,
+     ScoreboardAggregate::k_sum, false},
+    {ScoreboardColumnId::k_deaths, &unbound::ScoreRow::deaths, &ScoreboardTotals::deaths,
+     ScoreboardAggregate::k_sum, false},
+    {ScoreboardColumnId::k_damage_dealt, &unbound::ScoreRow::damage_dealt,
+     &ScoreboardTotals::damage_dealt, ScoreboardAggregate::k_sum, false},
+    {ScoreboardColumnId::k_damage_taken, &unbound::ScoreRow::damage_taken,
+     &ScoreboardTotals::damage_taken, ScoreboardAggregate::k_sum, false},
+    {ScoreboardColumnId::k_top_speed, &unbound::ScoreRow::top_speed_mm_s,
+     &ScoreboardTotals::top_speed_mm_s, ScoreboardAggregate::k_max, false},
+    {ScoreboardColumnId::k_captures, &unbound::ScoreRow::captures, &ScoreboardTotals::captures,
+     ScoreboardAggregate::k_sum, true},
+    {ScoreboardColumnId::k_returns, &unbound::ScoreRow::returns, &ScoreboardTotals::returns,
+     ScoreboardAggregate::k_sum, true},
+    {ScoreboardColumnId::k_score, &unbound::ScoreRow::score, &ScoreboardTotals::score,
+     ScoreboardAggregate::k_sum, false},
 }};
+
+/// \brief The columns to draw for `mode`, in table order: all eight for `ModeKind::k_ctf`, the
+///   six non-`ctf_only` ones (in the same relative order, `k_score` still last) otherwise. Pure.
+[[nodiscard]] inline std::vector<ScoreboardColumn> visibleScoreboardColumns(ModeKind mode) {
+    std::vector<ScoreboardColumn> visible;
+    visible.reserve(k_scoreboard_columns.size());
+    for (ScoreboardColumn const& column : k_scoreboard_columns) {
+        if (!column.ctf_only || mode == ModeKind::k_ctf) visible.push_back(column);
+    }
+    return visible;
+}
+
+/// \brief The scoreboard's row order: score desc, then kills desc, then damage_dealt desc, then
+///   name ascending -- the last tiebreak so equal-everything rows still sort deterministically.
+[[nodiscard]] inline bool scoreRowBefore(unbound::ScoreRow const& a, unbound::ScoreRow const& b) {
+    if (a.score != b.score) return a.score > b.score;
+    if (a.kills != b.kills) return a.kills > b.kills;
+    if (a.damage_dealt != b.damage_dealt) return a.damage_dealt > b.damage_dealt;
+    return a.name < b.name;
+}
 
 /// \brief One row of a block.
 /// \detail `player_index` (valid iff kind == k_player) indexes the caller's

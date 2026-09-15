@@ -207,6 +207,16 @@ cc_test(
     ],
 )
 
+# The per-mode SCORE formula -- a dependency-free leaf beside game_mode, so the server, net
+# and ui can all name a ScoreWeights/scoreFor without linking the algorithm that produces
+# the stats it is computed from.
+cc_library(
+    name = "score_rules",
+    hdrs = ["score_rules.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":game_mode"],
+)
+
 cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],

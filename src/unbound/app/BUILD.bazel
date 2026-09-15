@@ -38,6 +38,7 @@ cc_library(
         "//src/unbound/world",
         "//src/unbound/world:chat",
         "//src/unbound/world:overview_terrain",
+        "//src/unbound/world:score_rules",
     ],
 )
 
@@ -747,6 +748,7 @@ cc_binary(
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
+        "//src/unbound/ui:scoreboard_layout",
         "//src/unbound/ui:spawn_marker",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:overview_terrain",

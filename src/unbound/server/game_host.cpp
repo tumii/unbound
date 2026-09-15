@@ -11,6 +11,7 @@
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/world/score_rules.hpp"
 
 namespace unbound {
 
@@ -194,9 +195,12 @@ std::vector<SpawnMarkerEntryData> GameHost::spawnMarkers() const {
 std::vector<ScoreEntryData> GameHost::scores() const {
     std::vector<ScoreEntryData> entries;
     entries.reserve(m_server.stats().size());
+    ScoreWeights const weights = scoreWeightsFor(m_server.modeRules().scoring);
     for (auto const& [id, s] : m_server.stats()) {
+        std::int64_t const score =
+            scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
         entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                         s.top_speed_mm_s, s.captures, s.returns,
+                                         s.top_speed_mm_s, s.captures, s.returns, score,
                                          m_server.teamOf(id)});
     }
     return entries;
