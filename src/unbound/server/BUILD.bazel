@@ -68,6 +68,20 @@ cc_test(
     ],
 )
 
+# /-command parsing + execution over a map catalogue -- the seam every chat entry point (local,
+# host, dedicated) dispatches through before an ordinary line reaches GameServer::postChat.
+cc_library(
+    name = "chat_commands",
+    srcs = ["chat_commands.cpp"],
+    hdrs = ["chat_commands.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":game_server",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:chat_command",
+    ],
+)
+
 cc_test(
     name = "spawn_select_test",
     srcs = ["spawn_select_test.cc"],
