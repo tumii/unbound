@@ -157,6 +157,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "chat_command_test",
+    srcs = ["chat_command_test.cc"],
+    deps = [
+        ":chat_command",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # maps/*.fpsmap discovery for the server's /map command -- deps core (std::filesystem) only, kept
 # apart from :world so a catalogue consumer never links the map data/algorithm library.
 cc_library(
@@ -164,6 +174,16 @@ cc_library(
     srcs = ["map_catalog.cpp"],
     hdrs = ["map_catalog.hpp"],
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "map_catalog_test",
+    srcs = ["map_catalog_test.cc"],
+    deps = [
+        ":map_catalog",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 # Chat's plain data + text sanitizer -- a dependency-free leaf, so net, server

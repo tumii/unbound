@@ -19,6 +19,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/match_event.hpp"
@@ -1319,6 +1320,184 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     ScoreWeights const tdm_weights = scoreWeightsFor(ScoringKind::k_kills);
     EXPECT_EQ(decoded[0].score, scoreFor(decoded[0].kills, decoded[0].damage_dealt,
                                          decoded[0].captures, decoded[0].returns, tdm_weights));
+}
+
+// -- PLAN-chat-commands: GameHost::changeMap ---------------------------------
+
+// Drives one client's Hello -> Welcome -> SpawnRequest -> spawned Welcome over `client` and
+// returns the agent id it was given (k_unspawned_agent_id on timeout) -- the same handshake shape
+// used throughout this file, kept local since it isn't shared across suites.
+std::uint64_t handshakeJoiner(GameHost& host, LoopbackLink& link, Channel& client) {
+    client.send(encodeHello());
+    std::uint64_t id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const welcomed = decodeWelcomeAgentId(dg);
+            if (welcomed == k_unspawned_agent_id) {
+                client.send(
+                    encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+            } else {
+                id = welcomed;
+            }
+        }
+    }
+    return id;
+}
+
+// GameHost::changeMap's own contract with two connected joiners: both keep their agent id across
+// the change but lose their body, the very next snapshot each receives afterwards is a FULL, no
+// reservation survives, a fresh spawn request still works on the new map, and serverInfo() is
+// updated to the new map's wire form.
+TEST(NetSessionTest, ChangeMapReWelcomesBothJoinersBodilessAndTheNextSnapshotIsFull) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.configureServerInfo("test", "maps/testbed.fpsmap", 8, true);
+
+    std::uint64_t const id_a = handshakeJoiner(host, link, link.client());
+    std::uint64_t const id_b = handshakeJoiner(host, link, second_link);
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    ASSERT_NE(id_b, k_unspawned_agent_id);
+    ASSERT_NE(id_a, id_b);
+    ASSERT_TRUE(hasAgent(host.state(), id_a));
+    ASSERT_TRUE(hasAgent(host.state(), id_b));
+    (void)link.client().receive();  // drain whatever cadence traffic is already queued
+    (void)second_link.receive();
+
+    host.changeMap("cave", makeFlatMap(), WorldState{});
+
+    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.fpsmap");
+    EXPECT_FALSE(hasAgent(host.state(), id_a)) << "a re-Welcomed joiner has no body";
+    EXPECT_FALSE(hasAgent(host.state(), id_b));
+    EXPECT_TRUE(host.spawnMarkers().empty()) << "changeMap clears every reservation";
+
+    bool welcome_a = false;
+    bool welcome_b = false;
+    bool full_after_a = false;
+    bool full_after_b = false;
+    for (int t = 0; t < 40 && !(full_after_a && full_after_b); ++t) {
+        link.advance();
+        host.tick();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (messageType(dg) == MessageType::k_welcome) {
+                EXPECT_EQ(decodeWelcomeAgentId(dg), id_a) << "a joiner must keep its own id";
+                welcome_a = true;
+            } else if (messageType(dg) == MessageType::k_snapshot) {
+                SnapshotSections sections{};
+                decodeSnapshot(dg, &sections);
+                if (welcome_a && sections == SnapshotSections::k_full) full_after_a = true;
+            }
+        }
+        for (auto const& [from, dg] : second_link.receive()) {
+            if (messageType(dg) == MessageType::k_welcome) {
+                EXPECT_EQ(decodeWelcomeAgentId(dg), id_b);
+                welcome_b = true;
+            } else if (messageType(dg) == MessageType::k_snapshot) {
+                SnapshotSections sections{};
+                decodeSnapshot(dg, &sections);
+                if (welcome_b && sections == SnapshotSections::k_full) full_after_b = true;
+            }
+        }
+    }
+    EXPECT_TRUE(welcome_a) << "joiner a was never re-Welcomed";
+    EXPECT_TRUE(welcome_b) << "joiner b was never re-Welcomed";
+    EXPECT_TRUE(full_after_a) << "the next snapshot after a map change must be a FULL";
+    EXPECT_TRUE(full_after_b);
+
+    // A fresh spawn request on the new map still works, for the id it kept.
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    bool respawned = false;
+    for (int t = 0; t < 40 && !respawned; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        respawned = hasAgent(host.state(), id_a);
+    }
+    EXPECT_TRUE(respawned) << "a spawn request after a map change must still work";
+}
+
+// PLAN-chat-commands smoke: a joiner's own "/map <name>" chat command reaches the host, its
+// private CommandReply lands on that joiner alone (never the public ring, never the local ego),
+// and once the session thread's own role (resolve + load the map, then GameHost::changeMap) is
+// played back, both ends of the wire agree on the new map.
+TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBothEnds) {
+    GameMap const map = loadMap("maps/testbed.fpsmap");
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.configureServerInfo("test", "maps/testbed.fpsmap", 8, true);
+    host.setMapCatalog({"testbed", "cave"});  // "cave" is the unique second stem asked for below
+
+    std::uint64_t const joiner_id = handshakeJoiner(host, link, link.client());
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+
+    ReliableStream joiner_stream;
+    std::int64_t ticks = 0;
+    joiner_stream.send(encodeChat(ChatMessage{ChatScope::k_all, "/map cave"}));
+    for (std::vector<std::byte>& dg : joiner_stream.drainOutgoing(++ticks)) {
+        link.client().send(std::move(dg));
+    }
+
+    std::vector<ChatLine> private_lines;
+    for (int t = 0; t < 20; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive())
+            joiner_stream.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_chat_line)
+                private_lines.push_back(decodeChatLine(dg));
+        }
+        for (std::vector<std::byte>& dg : joiner_stream.drainOutgoing(++ticks)) {
+            link.client().send(std::move(dg));
+        }
+    }
+    ASSERT_EQ(private_lines.size(), 1u) << "the command's reply must reach the sender exactly once";
+    EXPECT_EQ(private_lines[0].text, "changing map to cave");
+    EXPECT_TRUE(host.takeLocalChat().empty())
+        << "the private reply must not also reach the local ego";
+
+    std::optional<std::string> const pending = host.takePendingMapChange();
+    ASSERT_TRUE(pending.has_value());
+    EXPECT_EQ(*pending, "cave");
+    EXPECT_FALSE(host.takePendingMapChange().has_value()) << "cleared on read";
+
+    // The session thread's own role (Design "Dispatch"): resolve and load the requested map, then
+    // apply the change.
+    GameMap const cave = loadMap("maps/" + *pending + ".fpsmap");
+    host.changeMap(*pending, cave, WorldState{});
+
+    EXPECT_EQ(host.serverInfo().map_name, "maps/cave.fpsmap");
+    EXPECT_FALSE(hasAgent(host.state(), joiner_id))
+        << "the host's world is now the fresh, bodiless one";
+
+    std::optional<std::string> client_session_map;
+    for (int t = 0; t < 20 && !client_session_map.has_value(); ++t) {
+        link.advance();
+        host.tick();
+        for (auto const& [from, dg] : link.client().receive()) {
+            if (messageType(dg) == MessageType::k_session_info) {
+                client_session_map = decodeSessionInfo(dg).map_name;
+            }
+        }
+    }
+    ASSERT_TRUE(client_session_map.has_value()) << "the client was never told about the new map";
+    EXPECT_EQ(*client_session_map, host.serverInfo().map_name) << "both ends must agree on the map";
 }
 
 }  // namespace

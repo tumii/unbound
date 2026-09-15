@@ -47,6 +47,11 @@ cc_library(
 cc_test(
     name = "session_test",
     srcs = ["session_test.cc"],
+    # PLAN-chat-commands' server-administered map change: a second, distinct real map to reload.
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:testbed_fpsmap",
+    ],
     deps = [
         ":session",
         "//src/unbound/client:remote_explosion_feed",
