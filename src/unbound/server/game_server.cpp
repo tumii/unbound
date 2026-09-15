@@ -137,6 +137,8 @@ bool GameServer::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
     auto const previous = m_teams.find(agent_id);
     bool const switching = previous != m_teams.end() && previous->second != team_id;
     m_teams[agent_id] = team_id;
+    m_pending_match_events.push_back(
+        MatchEventData{MatchEventKind::k_team_joined, m_round_index, agent_id, 0, team_id});
     if (switching) {
         removeAgent(agent_id);
         return true;
@@ -149,6 +151,8 @@ bool GameServer::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
 
 void GameServer::assignSpectator(std::uint64_t agent_id) {
     m_teams[agent_id] = k_spectator_team;
+    m_pending_match_events.push_back(MatchEventData{MatchEventKind::k_team_joined, m_round_index,
+                                                    agent_id, 0, k_spectator_team});
     // A spectator has no body in the world at all -- the mapping above is what
     // survives, and resetAgent refuses to build a new body while it stands.
     removeAgent(agent_id);
@@ -540,6 +544,7 @@ void GameServer::setModeRules(ModeRules const& rules) {
     m_team_scores.fill(0);
     m_eliminated.clear();
     m_match_events.clear();
+    m_pending_match_events.clear();
     m_match_over = false;
     m_match_winner = 0;
     // roam is pinned live with no clock (today's free play, unchanged);
@@ -590,6 +595,36 @@ std::int64_t GameServer::phaseEndsNs() const {
 // today's free play is untouched by this machine entirely.
 void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
     m_match_events.clear();
+    // Team picks made between ticks (assignTeam/assignSpectator/assignAutoTeam) announce on the
+    // very next tick, in every mode -- unlike the round/score machine below, this runs before the
+    // roam early-return.
+    m_match_events.insert(m_match_events.end(), m_pending_match_events.begin(),
+                          m_pending_match_events.end());
+    m_pending_match_events.clear();
+    // The combat log runs in every mode too: a kill is a kill whether or not this mode scores
+    // anything from it. Self-kill (including every environmental death) always reads as detail
+    // k_kill_detail_environment, regardless of the actual DamageEvent it was attributed from.
+    for (DeathEvent const& e : events.deaths) {
+        std::uint8_t detail = k_kill_detail_environment;
+        if (e.killer != e.victim) {
+            switch (e.cause) {
+                case DamageSource::k_melee:
+                    detail = k_kill_detail_melee;
+                    break;
+                case DamageSource::k_environment:
+                    detail = k_kill_detail_environment;
+                    break;
+                case DamageSource::k_projectile:
+                case DamageSource::k_explosion:
+                    detail = static_cast<std::uint8_t>(e.kind);
+                    break;
+            }
+        }
+        MatchEventData kill{MatchEventKind::k_kill, m_round_index, e.victim, e.killer,
+                            teamOf(e.killer)};
+        kill.detail = detail;
+        m_match_events.push_back(kill);
+    }
     if (m_rules.kind == ModeKind::k_roam) {
         m_world.phase = MatchPhase::k_live;
         return;
@@ -633,7 +668,21 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
                 // k_dropped / k_thrown produce no announcement.
                 continue;
         }
-        m_match_events.push_back(MatchEventData{kind, m_round_index, e.agent, 0, e.flag_team});
+        MatchEventData event{kind, m_round_index, e.agent, 0, e.flag_team};
+        if (kind == MatchEventKind::k_flag_taken) {
+            // value = the grabber's speed at the event tick, mm/s -- 0 if it can't be found
+            // (should not happen: the grabber has a body the same tick it grabs).
+            for (PlayerState const& agent : m_world.agents) {
+                if (agent.agent_id != e.agent) continue;
+                std::int64_t const vx = agent.velocity.x.numerical_value_in(mm / s);
+                std::int64_t const vy = agent.velocity.y.numerical_value_in(mm / s);
+                std::int64_t const vz = agent.velocity.z.numerical_value_in(mm / s);
+                event.value = static_cast<std::int32_t>(
+                    std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
+                break;
+            }
+        }
+        m_match_events.push_back(event);
     }
     // Round-based elimination: an entrant that dies inside a live round is out
     // of it. Warmup is free play (a death there costs nothing), and only ladder

@@ -14,6 +14,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/screenshot.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The behavioural rendering seam: an abstract Renderer the app shell drives,
@@ -91,6 +92,9 @@ struct FlagStatusView {
 /// \detail `show` false (roam, or before the first announcement) draws nothing at all.
 struct MatchHudView {
     bool show = false;
+    // The active mode -- what the scoreboard's drawScoreboard reads to decide whether CAP/RET
+    // columns show (only k_ctf) alongside the always-present K/D/DMG/TAKEN/TOP/SCORE ones.
+    ModeKind mode = ModeKind::k_roam;
     std::string phase_name;          // "warmup" / "live" / "intermission"
     double phase_remaining_s = 0.0;  // 0 = no clock running
     std::uint32_t round_index = 0;

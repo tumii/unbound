@@ -105,6 +105,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:score_rules",
     ],
 )
 

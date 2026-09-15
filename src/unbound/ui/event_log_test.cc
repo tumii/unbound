@@ -1,0 +1,273 @@
+#include "src/unbound/ui/event_log.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <optional>
+#include <string>
+
+#include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/match_event.hpp"
+
+// event_log.hpp's own Doxygen: eventLogLineFor's exact texts/tones per MatchEventKind and viewer
+// relation (own team / enemy / teamless), killWeaponName's melee/environment/projectile mapping,
+// and eventLogAlpha's hold/fade shape -- the right-hand event-log feed's whole public contract.
+namespace unbound::ui {
+namespace {
+
+MatchEventData makeEvent(MatchEventKind kind, std::uint64_t subject_agent,
+                         std::uint64_t other_agent, std::uint8_t winner_team,
+                         std::uint8_t detail = 0, std::int32_t value = 0) {
+    MatchEventData event;
+    event.kind = kind;
+    event.subject_agent = subject_agent;
+    event.other_agent = other_agent;
+    event.winner_team = winner_team;
+    event.detail = detail;
+    event.value = value;
+    return event;
+}
+
+// Concatenates every segment's own text, exactly what the feed line draws left-to-right --
+// EventLogLine's own doc pins this concatenation, not any one segment's text alone.
+std::string concatText(EventLogLine const& line) {
+    std::string text;
+    for (TextSegment const& segment : line.segments) text += segment.text;
+    return text;
+}
+
+// -- killWeaponName -----------------------------------------------------------------------------
+
+TEST(KillWeaponNameTest, MeleeEnvironmentAndEveryProjectileKind) {
+    EXPECT_EQ(killWeaponName(k_kill_detail_melee), "melee");
+    EXPECT_EQ(killWeaponName(k_kill_detail_environment), "the world");
+    EXPECT_EQ(killWeaponName(static_cast<std::uint8_t>(ProjectileKind::k_disc)),
+              projectileKindName(ProjectileKind::k_disc));
+    EXPECT_EQ(killWeaponName(static_cast<std::uint8_t>(ProjectileKind::k_rail_slug)),
+              projectileKindName(ProjectileKind::k_rail_slug));
+}
+
+// -- k_kill ---------------------------------------------------------------------------------
+
+TEST(EventLogLineForTest, KillNamesTheWeaponAndTonesByViewerRelation) {
+    // Victim (subject) 9 on team 2, killer (other) 4 on team 1, killed with a disc.
+    MatchEventData const event =
+        makeEvent(MatchEventKind::k_kill, /*subject=*/9, /*other=*/4, /*winner_team=*/1,
+                  /*detail=*/static_cast<std::uint8_t>(ProjectileKind::k_disc));
+    EventActors const actors{"victim", "killer", /*subject_team=*/2, /*other_team=*/1, ""};
+
+    std::optional<EventLogLine> const as_killer = eventLogLineFor(
+        event, /*viewer_agent=*/4, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(as_killer.has_value());
+    EXPECT_EQ(concatText(*as_killer), "killer killed victim with disc");
+    EXPECT_EQ(as_killer->tone, AnnouncementTone::k_good);
+    ASSERT_EQ(as_killer->segments.size(), 4u);
+    EXPECT_EQ(as_killer->segments[0].agent, 4u);  // killer's own name segment
+    EXPECT_EQ(as_killer->segments[2].agent, 9u);  // victim's own name segment
+
+    std::optional<EventLogLine> const as_victims_team = eventLogLineFor(
+        event, /*viewer_agent=*/99, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(as_victims_team.has_value());
+    EXPECT_EQ(as_victims_team->tone, AnnouncementTone::k_bad);
+
+    std::optional<EventLogLine> const teamless = eventLogLineFor(
+        event, /*viewer_agent=*/0, /*viewer_team=*/0, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(teamless.has_value());
+    EXPECT_EQ(teamless->tone, AnnouncementTone::k_neutral);
+}
+
+// A killer watching their own kill is k_good even off their numbered team relation (viewer_agent
+// == other_agent), and a viewer on neither side reads neutral.
+TEST(EventLogLineForTest, KillerWatchingItsOwnKillReadsGoodByAgentIdAlone) {
+    MatchEventData const event = makeEvent(MatchEventKind::k_kill, 9, 4, 0);
+    EventActors const actors{"victim", "killer", 0, 0, ""};
+    std::optional<EventLogLine> const line = eventLogLineFor(
+        event, /*viewer_agent=*/4, /*viewer_team=*/0, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(line.has_value());
+    EXPECT_EQ(line->tone, AnnouncementTone::k_good);
+}
+
+TEST(EventLogLineForTest, SuicideOrEnvironmentDeathReadsKoedOutRegardlessOfWeaponDetail) {
+    EventActors const actors{"vic", "", /*subject_team=*/1, 0, ""};
+
+    // A true suicide: subject == other.
+    MatchEventData const suicide = makeEvent(MatchEventKind::k_kill, 5, 5, 1);
+    std::optional<EventLogLine> const own_team =
+        eventLogLineFor(suicide, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(own_team.has_value());
+    EXPECT_EQ(concatText(*own_team), "vic k.o.'d out");
+    EXPECT_EQ(own_team->tone, AnnouncementTone::k_bad);
+    ASSERT_FALSE(own_team->segments.empty());
+    EXPECT_EQ(own_team->segments[0].agent, 5u);
+
+    std::optional<EventLogLine> const other_team =
+        eventLogLineFor(suicide, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(other_team.has_value());
+    EXPECT_EQ(other_team->tone, AnnouncementTone::k_neutral);
+
+    // An environment death that is NOT a self-kill (other != subject) still reads k.o.'d out.
+    MatchEventData const env =
+        makeEvent(MatchEventKind::k_kill, 5, 9, 1, k_kill_detail_environment);
+    std::optional<EventLogLine> const env_line =
+        eventLogLineFor(env, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(env_line.has_value());
+    EXPECT_EQ(concatText(*env_line), "vic k.o.'d out");
+}
+
+// -- k_flag_taken -----------------------------------------------------------------------------
+
+TEST(EventLogLineForTest, FlagTakenShowsTheGrabbersSpeedInTheConfiguredUnit) {
+    MatchEventData const event =
+        makeEvent(MatchEventKind::k_flag_taken, /*subject=*/3, /*other=*/0, /*winner_team=*/2,
+                  /*detail=*/0, /*value=*/22222);
+    EventActors const actors{"grabber", "", 0, 0, "red"};
+
+    std::optional<EventLogLine> const own =
+        eventLogLineFor(event, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(own.has_value());
+    EXPECT_EQ(concatText(*own), "grabber grabbed the your flag with 80 km/h");
+    EXPECT_EQ(own->tone, AnnouncementTone::k_bad);
+    ASSERT_FALSE(own->segments.empty());
+    EXPECT_EQ(own->segments[0].agent, 3u);
+
+    std::optional<EventLogLine> const enemy =
+        eventLogLineFor(event, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(enemy.has_value());
+    EXPECT_EQ(concatText(*enemy), "grabber grabbed the enemy flag with 80 km/h");
+    EXPECT_EQ(enemy->tone, AnnouncementTone::k_good);
+
+    std::optional<EventLogLine> const teamless =
+        eventLogLineFor(event, 0, /*viewer_team=*/0, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(teamless.has_value());
+    EXPECT_EQ(concatText(*teamless), "grabber grabbed the red flag with 80 km/h");
+    EXPECT_EQ(teamless->tone, AnnouncementTone::k_neutral);
+
+    // The mph text is derived from the same public speedInUnit the doc says the line uses --
+    // not a hand-copied conversion -- rounded to the nearest integer exactly like eventLogLineFor
+    // documents.
+    std::optional<EventLogLine> const mph =
+        eventLogLineFor(event, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_mph);
+    ASSERT_TRUE(mph.has_value());
+    double const expected_mph = render::speedInUnit(22222.0, render::SpeedUnit::k_mph);
+    std::string const expected_suffix =
+        std::to_string(static_cast<long long>(std::llround(expected_mph))) + " mph";
+    EXPECT_EQ(concatText(*mph), "grabber grabbed the your flag with " + expected_suffix);
+}
+
+// -- k_flag_returned / k_flag_captured --------------------------------------------------------
+
+TEST(EventLogLineForTest, FlagReturnedAndCapturedTextsAndTonesByViewerRelation) {
+    EventActors const actors{"agent", "", 0, 0, "red"};
+
+    MatchEventData const returned = makeEvent(MatchEventKind::k_flag_returned, 3, 0, 2);
+    std::optional<EventLogLine> const own_return =
+        eventLogLineFor(returned, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(own_return.has_value());
+    EXPECT_EQ(concatText(*own_return), "agent returned the your flag");
+    EXPECT_EQ(own_return->tone, AnnouncementTone::k_good);
+
+    std::optional<EventLogLine> const enemy_return =
+        eventLogLineFor(returned, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(enemy_return.has_value());
+    EXPECT_EQ(concatText(*enemy_return), "agent returned the enemy flag");
+    EXPECT_EQ(enemy_return->tone, AnnouncementTone::k_bad);
+
+    MatchEventData const captured = makeEvent(MatchEventKind::k_flag_captured, 3, 0, 2);
+    std::optional<EventLogLine> const own_captured =
+        eventLogLineFor(captured, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(own_captured.has_value());
+    EXPECT_EQ(concatText(*own_captured), "agent captured the your flag");
+    EXPECT_EQ(own_captured->tone, AnnouncementTone::k_bad);
+
+    std::optional<EventLogLine> const enemy_captured =
+        eventLogLineFor(captured, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(enemy_captured.has_value());
+    EXPECT_EQ(concatText(*enemy_captured), "agent captured the enemy flag");
+    EXPECT_EQ(enemy_captured->tone, AnnouncementTone::k_good);
+}
+
+// A timed return (subject_agent == 0) drops the name and its segment entirely.
+TEST(EventLogLineForTest, TimedFlagReturnDropsTheNameSegment) {
+    MatchEventData const timed = makeEvent(MatchEventKind::k_flag_returned, 0, 0, 2);
+    EventActors const actors{"agent", "", 0, 0, "red"};
+    std::optional<EventLogLine> const line =
+        eventLogLineFor(timed, 0, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(line.has_value());
+    EXPECT_EQ(concatText(*line), "the your flag returned");
+    for (TextSegment const& segment : line->segments) EXPECT_EQ(segment.agent, 0u);
+}
+
+// -- k_player_joined / k_player_left / k_team_joined -------------------------------------------
+
+TEST(EventLogLineForTest, PlayerJoinedLeftAndTeamJoinedTexts) {
+    EventActors const actors{"newbie", "", 0, 0, "blue"};
+
+    MatchEventData const joined = makeEvent(MatchEventKind::k_player_joined, 5, 0, 0);
+    std::optional<EventLogLine> const joined_line =
+        eventLogLineFor(joined, 0, 0, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(joined_line.has_value());
+    EXPECT_EQ(concatText(*joined_line), "newbie connected");
+    EXPECT_EQ(joined_line->tone, AnnouncementTone::k_neutral);
+    ASSERT_FALSE(joined_line->segments.empty());
+    EXPECT_EQ(joined_line->segments[0].agent, 5u);
+
+    MatchEventData const left = makeEvent(MatchEventKind::k_player_left, 5, 0, 0);
+    std::optional<EventLogLine> const left_line =
+        eventLogLineFor(left, 0, 0, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(left_line.has_value());
+    EXPECT_EQ(concatText(*left_line), "newbie disconnected");
+    EXPECT_EQ(left_line->tone, AnnouncementTone::k_neutral);
+
+    MatchEventData const team_joined = makeEvent(MatchEventKind::k_team_joined, 5, 0, 2);
+    std::optional<EventLogLine> const team_line =
+        eventLogLineFor(team_joined, 0, 0, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(team_line.has_value());
+    EXPECT_EQ(concatText(*team_line), "newbie joined blue");
+    EXPECT_EQ(team_line->tone, AnnouncementTone::k_neutral);
+
+    MatchEventData const spectate =
+        makeEvent(MatchEventKind::k_team_joined, 5, 0, k_spectator_team);
+    std::optional<EventLogLine> const spectate_line =
+        eventLogLineFor(spectate, 0, 0, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(spectate_line.has_value());
+    EXPECT_EQ(concatText(*spectate_line), "newbie is spectating");
+}
+
+// -- round-taxonomy kinds ---------------------------------------------------------------------
+
+TEST(EventLogLineForTest, RoundTaxonomyKindsReturnNullopt) {
+    EventActors const actors{"a", "b", 0, 0, ""};
+    for (MatchEventKind kind :
+         {MatchEventKind::k_round_start, MatchEventKind::k_round_end, MatchEventKind::k_match_end,
+          MatchEventKind::k_up_next, MatchEventKind::k_elimination}) {
+        MatchEventData const event = makeEvent(kind, 1, 2, 0);
+        EXPECT_FALSE(eventLogLineFor(event, 0, 0, actors, render::SpeedUnit::k_kmh).has_value())
+            << static_cast<int>(kind);
+    }
+}
+
+// -- eventLogNumberedTeam ---------------------------------------------------------------------
+
+TEST(EventLogNumberedTeamTest, TrueOnlyInsideOneToKMaxTeamsInclusive) {
+    EXPECT_FALSE(eventLogNumberedTeam(0));
+    EXPECT_TRUE(eventLogNumberedTeam(1));
+    EXPECT_TRUE(eventLogNumberedTeam(k_max_teams));
+    EXPECT_FALSE(eventLogNumberedTeam(k_max_teams + 1));
+    EXPECT_FALSE(eventLogNumberedTeam(k_spectator_team));
+}
+
+// -- eventLogAlpha ----------------------------------------------------------------------------
+
+TEST(EventLogAlphaTest, HoldsAtOneThenFadesLinearlyToZeroAndClampsNegativeAgeToOne) {
+    EXPECT_DOUBLE_EQ(eventLogAlpha(0.0), 1.0);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s), 1.0);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s + k_event_log_fade_s / 2.0), 0.5);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s + k_event_log_fade_s), 0.0);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s + k_event_log_fade_s + 1000.0), 0.0);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(-1.0), 1.0);
+}
+
+}  // namespace
+}  // namespace unbound::ui
