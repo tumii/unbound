@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -176,6 +177,97 @@ TEST(HeldFlagPoseTest, PatchCenterIsCenteredOnThePoleTop) {
                                      pose.patch_center.z - pose.pole_top.z};
     EXPECT_NEAR(dot(pole_to_patch, pose.tbar_axis), 0.0, 1e-9);
     EXPECT_NEAR(pole_to_patch.z, -toMillimetersF64(k_flag_patch_mm) / 2.0, 1e-6);
+}
+
+// --- projectedPatchFraction (PLAN-weapon-presentation) ---
+
+// A synthetic patch straight ahead (yaw/pitch 0, aim +x), sized and placed so its four corners
+// project to exactly (+-0.5, +-0.5) in normalized device space: with fov_h_deg = 90 (tan(45) == 1)
+// and aspect == 1 (so tan_half_v == tan_half_h == 1), a patch at distance D with half-patch H
+// projects to +-H/D on each axis, so H/D == 0.5 spans exactly half the [-1, 1] frame on both axes
+// -- area 1 out of the frame's own 4, i.e. exactly a quarter of the frame.
+TEST(ProjectedPatchFractionTest, PatchFillingHalfTheFrameWidthAndHeightYieldsAQuarterFraction) {
+    double const half_patch_mm = toMillimetersF64(k_flag_patch_mm) / 2.0;
+    double const distance_mm = half_patch_mm / 0.5;  // H/D == 0.5
+    FlagPose pose{};
+    pose.patch_center = Vec3<double>{distance_mm, 0.0, 0.0};
+    pose.tbar_axis = Vec3<double>{0.0, 1.0, 0.0};
+
+    double const fraction =
+        projectedPatchFraction(pose, Vec3<double>{0.0, 0.0, 0.0}, 0.0, 0.0, 90.0, 1.0);
+    EXPECT_NEAR(fraction, 0.25, 1e-9);
+}
+
+// "0 when the clip leaves fewer than 3 points (e.g. the whole patch behind the camera)".
+TEST(ProjectedPatchFractionTest, PatchEntirelyBehindTheCameraYieldsZero) {
+    double const half_patch_mm = toMillimetersF64(k_flag_patch_mm) / 2.0;
+    FlagPose pose{};
+    pose.patch_center = Vec3<double>{-2.0 * half_patch_mm, 0.0, 0.0};  // behind the eye, aim +x
+    pose.tbar_axis = Vec3<double>{0.0, 1.0, 0.0};
+
+    double const fraction =
+        projectedPatchFraction(pose, Vec3<double>{0.0, 0.0, 0.0}, 0.0, 0.0, 90.0, 1.0);
+    EXPECT_DOUBLE_EQ(fraction, 0.0);
+}
+
+// Design "Flag framing": the retuned lean weights hit ~5% (+-1%) of a level, 90-degree, 16:9 frame
+// on the medium suit -- the plan's own pinned acceptance number (Numbers table), not an incidental
+// implementation detail.
+TEST(ProjectedPatchFractionTest,
+     MediumLevelNinetyDegreeSixteenByNineFrameIsFivePercentPlusMinusOne) {
+    PlayerState holder;
+    holder.suit_type = SuitType::k_medium;
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+    FlagPose const pose = heldFlagPose(holder, aim_dir);
+    Vec3<Length> const eye_length = eyePoint(holder);
+    Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
+                              eye_length.y.numerical_value_in(mm),
+                              eye_length.z.numerical_value_in(mm)};
+
+    double const fraction = projectedPatchFraction(pose, eye_mm, 0.0, 0.0, 90.0, 16.0 / 9.0);
+    EXPECT_GE(fraction, 0.04);
+    EXPECT_LE(fraction, 0.06);
+}
+
+// "pitch +30 -> >= 0.06" / "pitch -30 -> <= 0.03": the pose never depends on pitch, so this is the
+// camera sweeping over the fixed patch computed above -- more of it comes into frame looking up,
+// less looking down.
+TEST(ProjectedPatchFractionTest, PitchingUpThirtyDegreesGrowsCoverageAndPitchingDownShrinksIt) {
+    PlayerState holder;
+    holder.suit_type = SuitType::k_medium;
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+    FlagPose const pose = heldFlagPose(holder, aim_dir);
+    Vec3<Length> const eye_length = eyePoint(holder);
+    Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
+                              eye_length.y.numerical_value_in(mm),
+                              eye_length.z.numerical_value_in(mm)};
+    double const thirty_deg_rad = 30.0 * std::numbers::pi_v<double> / 180.0;
+
+    double const up_fraction =
+        projectedPatchFraction(pose, eye_mm, 0.0, thirty_deg_rad, 90.0, 16.0 / 9.0);
+    double const down_fraction =
+        projectedPatchFraction(pose, eye_mm, 0.0, -thirty_deg_rad, 90.0, 16.0 / 9.0);
+    EXPECT_GE(up_fraction, 0.06);
+    EXPECT_LE(down_fraction, 0.03);
+}
+
+// Design "Flag framing": "light and heavy within 0.03-0.08 at pitch 0" -- the same level/90/16:9
+// frame as the medium's own pinned figure, on the two other suits.
+TEST(ProjectedPatchFractionTest, LightAndHeavyStayWithinTheDesignsBandAtLevelPitch) {
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+    for (SuitType suit : {SuitType::k_light, SuitType::k_heavy}) {
+        PlayerState holder;
+        holder.suit_type = suit;
+        FlagPose const pose = heldFlagPose(holder, aim_dir);
+        Vec3<Length> const eye_length = eyePoint(holder);
+        Vec3<double> const eye_mm{eye_length.x.numerical_value_in(mm),
+                                  eye_length.y.numerical_value_in(mm),
+                                  eye_length.z.numerical_value_in(mm)};
+
+        double const fraction = projectedPatchFraction(pose, eye_mm, 0.0, 0.0, 90.0, 16.0 / 9.0);
+        EXPECT_GE(fraction, 0.03) << static_cast<int>(suit);
+        EXPECT_LE(fraction, 0.08) << static_cast<int>(suit);
+    }
 }
 
 }  // namespace
