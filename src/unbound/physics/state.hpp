@@ -237,10 +237,30 @@ struct PlayerState {
     /// Meaningful while `grapple_target != k_none` or `grapple_remaining_ns > 0`; both renderers
     /// draw the cord to it in either case (`grappleCordVisible`). Authoritative, rides the wire.
     Vec3Point<ExactLength> grapple_anchor;
-    /// Time the MISS line stays drawn: set to `k_grapple_line_ns` (1s) by stepWorld on a cast that
-    /// missed, 0 on a cast that hit, decayed by dt to 0 every tick in step() otherwise.
+    /// Time the post-miss cord stays drawn: set by stepWorld's cast to `k_grapple_line_ns` (1s,
+    /// PLAN-grapple-rope: also the k_flying_off duration) on a `k_miss` cast, to
+    /// `k_grapple_retract_ns` (400ms) on a `k_ground` cast, 0 on a `k_attached` cast, decayed by
+    /// dt to 0 every tick in step() otherwise -- reaching 0 clears `grapple_miss` to `k_none`.
     /// Authoritative, rides the wire.
     NanosecondI64 grapple_remaining_ns = 0 * ns;
+    /// The rope's own bend points against solids between the owner and the far end, nearest the
+    /// owner first (`grapple_bends[0]`) -- see `physics/grapple_step.hpp`'s `updateGrappleBends`.
+    /// Entries at/past `grapple_bend_count` are meaningless and kept zeroed for a deterministic
+    /// wire encoding. Authoritative, rides the wire.
+    std::array<Vec3Point<ExactLength>, 2> grapple_bends{};
+    /// Number of live entries in `grapple_bends`, `0..k_grapple_max_bends`. A wrap that would
+    /// need a third bend cuts the cord instead (`updateGrappleBends`). Authoritative, rides the
+    /// wire.
+    std::uint8_t grapple_bend_count = 0;
+    /// The post-cast presentation while `grapple_target == k_none` and `grapple_remaining_ns >
+    /// 0`: `k_flying_off` for a `k_miss` cast, `k_retracting` for a `k_ground` cast, `k_none`
+    /// once attached, cut, or the timer has run out. See `physics/grapple_pose.hpp`'s
+    /// `grappleRopeGeometry`. Authoritative, rides the wire.
+    GrappleMissKind grapple_miss = GrappleMissKind::k_none;
+    /// The cast's own start point (the arm hand at cast time), rounded to mm -- the fixed end the
+    /// k_flying_off cord flies away from (`grappleRopeGeometry`). Meaningless while
+    /// `grapple_miss != k_flying_off`. Authoritative, rides the wire.
+    Vec3Point<ExactLength> grapple_cast_origin;
     /// Transient, recomputed fresh every tick (same spirit as throw_requested_this_tick): true
     /// exactly when this tick's step() launched the grapple (`arm_item == ArmItem::k_grapple`),
     /// read once by stepWorld to cast the hook (see physics/grapple.hpp's grappleCast). Never

@@ -31,8 +31,12 @@ namespace unbound {
 ///   every snapshot carries regardless of `SnapshotSections`) and `PlayerState::stowed_arm_item`
 ///   (landing after `spawn_hold_remaining_ns`). Bumped to 25 (PLAN-grapple-physics) for
 ///   `PlayerState::grapple_target`/`grapple_target_id`/`grapple_rest_length_mm`, landing right
-///   after `grapple_remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp).
-inline constexpr std::uint8_t k_snapshot_format_version = 25;
+///   after `grapple_remaining_ns` (see `putPlayer`/`getPlayer`, serialization.cpp). Bumped to 26
+///   (PLAN-grapple-rope) for `PlayerState::grapple_bend_count`/`grapple_bends`/`grapple_miss`/
+///   `grapple_cast_origin`, landing right after `grapple_rest_length_mm`, in that order: `u8
+///   grapple_bend_count`, both `grapple_bends` slots (each `i32 x, y, z`, always written, zeroed
+///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`).
+inline constexpr std::uint8_t k_snapshot_format_version = 26;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -96,8 +100,10 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, a decoded
 /// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, a
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
-/// `grapple_rest_length_mm`, or any read past the end of `bytes` -- the decode path assumes
-/// hostile/corrupt input and never trusts a wire-supplied count, length, or duration.
+/// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
+/// `grapple_miss` at/past `k_grapple_miss_kind_count`, or any read past the end of `bytes` -- the
+/// decode path assumes hostile/corrupt input and never trusts a wire-supplied count, length, or
+/// duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.
