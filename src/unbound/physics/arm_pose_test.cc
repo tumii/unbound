@@ -209,12 +209,14 @@ TEST(ArmPoseTest, RootSitsOutsideTheCapsuleBetweenTheShoulderThrustersAtTheirHei
 }
 
 // Design "The utility arm on the chain": the idle posture is the keyframe triangle
-// (`armKeyframes(item).idle_offsets_mm`) placed at `root` and re-scaled to exactly
-// `k_arm_segment_length_mm` per segment (`detail::rescaleChainExact`) -- pinned within 1mm per the
-// plan's own acceptance criterion.
+// (`armKeyframes(item).idle_offsets_mm`, scaled by `suitOffsetScale(suit)` so the picture is
+// identical at every size) placed at `root` and re-scaled to exactly `utilityArmSpec`'s own
+// segment length per segment (`detail::rescaleChainExact`) -- pinned within 1mm per the plan's
+// own acceptance criterion.
 TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
     Length const one_mm = 1.0 * mm;
     for (SuitType suit : k_suits) {
+        double const f = suitOffsetScale(suit);
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
@@ -224,10 +226,10 @@ TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
             detail::HeadingBasis const heading = detail::headingBasis(aim);
             ArmKeyframes const keyframes = armKeyframes(state.arm_item);
             std::array<Vec3<Length>, 4> const raw = {
-                root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0]),
-                detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1]),
-                detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[2])};
-            ArmPosture const expected = detail::rescaleChainExact(k_utility_arm_spec, raw);
+                root, detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[0] * f),
+                detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[1] * f),
+                detail::armBodyPoint(root, heading, keyframes.idle_offsets_mm[2] * f)};
+            ArmPosture const expected = detail::rescaleChainExact(utilityArmSpec(f), raw);
 
             EXPECT_QUANTITY_NEAR(expected.joint[1].x, pose.joint_1.x, one_mm)
                 << static_cast<int>(suit);
@@ -244,8 +246,9 @@ TEST(ArmPoseTest, IdlePostureMatchesTheKeyframeTriangleWithinOneMillimeter) {
 }
 
 // Design "The utility arm on the chain": `postureViolation` on the idle posture reports `k_none`
-// -- exact 300mm segments and both the root cone and both turn angles within their limits ("turn
-// angles ~155 deg / ~115 deg, base direction ~34 deg off straight down").
+// -- exact segments (300mm x `suitOffsetScale(suit)`) and both the root cone and both turn angles
+// within their limits ("turn angles ~155 deg / ~115 deg, base direction ~34 deg off straight
+// down" -- angles scale-independent, so identical for every suit).
 TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
     for (SuitType suit : k_suits) {
         for (Vec3<double> const& aim : k_cardinal_aims) {
@@ -253,21 +256,23 @@ TEST(ArmPoseTest, IdlePostureSatisfiesEveryChainConstraint) {
             state.suit_type = suit;
             ArmPose const pose = armPose(state, aim);
             ArmPosture const posture{{pose.root, pose.joint_1, pose.joint_2, pose.hand}};
-            EXPECT_EQ(postureViolation(k_utility_arm_spec, posture), ArmPostureViolation::k_none)
+            EXPECT_EQ(postureViolation(utilityArmSpec(suitOffsetScale(suit)), posture),
+                      ArmPostureViolation::k_none)
                 << static_cast<int>(suit);
         }
     }
 }
 
 // At the throw release boundary (progress 1) the hand lands within `armPose`'s own documented
-// tolerance of `throwOrigin`, for every suit and the four horizontal cardinal aims, PROVIDED the
-// (z-clamped) target is within the chain's own 900mm reach -- for a suit-scaled `throwOrigin`
-// farther than that (the arm's own 3x300mm reach is deliberately NOT suit-scaled, so a Medium/
-// Heavy's own `throwOrigin` can sit outside it), `solvePosture`'s own documented contract applies
-// instead: the hand lands on the 900mm reach sphere around `root`, in the target's own direction.
+// tolerance of `throwOrigin`, for every suit and the four horizontal cardinal aims: the developer's
+// 2026-09-15 decision suit-scaled the chain's own reach (3x300mm x `suitOffsetScale(suit)`)
+// alongside `throwOrigin`'s own suit-scaled eye-frame offsets specifically so the hand reaches on
+// every suit, closing the Medium/Heavy reach-sphere carve-out the plan's own acceptance line
+// otherwise requires (`solvePosture`'s own documented contract for an unreachable target still
+// applies as a fallback below, in case a future retune reopens the gap).
 TEST(ArmPoseTest, HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumentedReachSphere) {
-    Length const reach = 3.0 * k_arm_segment_length_mm;
     for (SuitType suit : k_suits) {
+        Length const reach = 3.0 * k_arm_segment_length_mm * suitOffsetScale(suit);
         for (Vec3<double> const& aim : k_cardinal_aims) {
             PlayerState state;
             state.suit_type = suit;
@@ -318,7 +323,7 @@ TEST(ArmPoseTest, EverySegmentHoldsItsExactLengthInEveryPhase) {
     };
 
     for (SuitType suit : k_suits) {
-        Length const l = k_arm_segment_length_mm;
+        Length const l = k_arm_segment_length_mm * suitOffsetScale(suit);
         std::vector<PlayerState> states;
         for (double frac : fractions) {
             PlayerState idle;
@@ -466,27 +471,30 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
 }
 
 // No pop: the hand never moves farther in one `k_arm_chain_step_s` tick than that phase's own
-// `armPhaseSpec(phase).max_rate_rad_s` lets a 3x300mm chain sweep in that time (a bound derived
-// from the spec itself, `2 * 3 * k_arm_segment_length_mm * sin(max_rate_rad_s * step_s / 2)`, so
-// it holds regardless of how those constants are retuned) -- catching a discontinuous jump (e.g.
-// a bend-plane side flip) rather than pinning a specific millisecond-scale animation curve.
-// PLAN-arm-kinematics fix round 1: each phase now paces its own reorientation across its own
-// full duration (`armPhaseSpec`'s own doc) instead of sharing the throw swing's 40 rad/s
-// uniformly, so the bound is per-phase too (windup ~4.8 rad/s, throw 40 rad/s, return ~12 rad/s).
+// `armPhaseSpec(phase, f).max_rate_rad_s` lets a 3x300mm x `f` chain sweep in that time (a bound
+// derived from the spec itself, `2 * 3 * k_arm_segment_length_mm * f * sin(max_rate_rad_s *
+// step_s / 2)`, so it holds regardless of how those constants are retuned) -- catching a
+// discontinuous jump (e.g. a bend-plane side flip) rather than pinning a specific
+// millisecond-scale animation curve. PLAN-arm-kinematics fix round 1: each phase now paces its
+// own reorientation across its own full duration (`armPhaseSpec`'s own doc) instead of sharing
+// the throw swing's 40 rad/s uniformly, so the bound is per-phase too (windup ~3.84 rad/s after
+// fix round 3's own extra pacing margin, throw 40 rad/s, return ~12 rad/s).
 TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
-    auto const max_step_for = [](ArmPhase phase) {
-        return 2.0 * 3.0 * k_arm_segment_length_mm *
-               std::sin(armPhaseSpec(phase).max_rate_rad_s * k_arm_chain_step_s / 2.0);
-    };
-    Length const windup_max_step = max_step_for(ArmPhase::k_windup);
-    Length const throw_max_step = max_step_for(ArmPhase::k_throw);
-    Length const return_max_step = max_step_for(ArmPhase::k_return);
     NanosecondI64 const swing = k_arm_throw_swing_ns;
     NanosecondI64 const ret = k_arm_throw_return_ns;
     auto const tick_ns = static_cast<std::int64_t>(k_arm_chain_step_s * 1e9);
 
     for (SuitType suit : k_suits) {
+        double const f = suitOffsetScale(suit);
+        auto const max_step_for = [f](ArmPhase phase) {
+            return 2.0 * 3.0 * k_arm_segment_length_mm * f *
+                   std::sin(armPhaseSpec(phase, f).max_rate_rad_s * k_arm_chain_step_s / 2.0);
+        };
+        Length const windup_max_step = max_step_for(ArmPhase::k_windup);
+        Length const throw_max_step = max_step_for(ArmPhase::k_throw);
+        Length const return_max_step = max_step_for(ArmPhase::k_return);
+
         std::vector<Vec3<Length>> windup_hands;
         for (std::int64_t t = 0; t <= toNanos(k_arm_spinup_ns); t += tick_ns) {
             PlayerState state;
@@ -522,12 +530,14 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
     }
 }
 
-// 2026-09-07 developer finding ("the arm should not clip the player") -- armPose's own \detail:
-// for every suit and every aim direction with a well-defined horizontal component, every point
-// along all three segments stays at least suitRadiusMm(suit) + segment_radius from the capsule's
-// own (vertical) axis, for every phase and progress. Verified over the four horizontal cardinal
-// aims, a spread of phase progress values, for every suit -- a relation off the header's own
-// constants, never a pinned distance.
+// 2026-09-07 developer finding ("the arm should not clip the player"), relaxed by the developer's
+// 2026-09-15 decision ("slight clipping with the capsule is accepted (the capsule
+// over-approximates the suit)"): for every suit and every aim direction with a well-defined
+// horizontal component, every point along all three segments stays at least
+// `suitRadiusMm(suit) + segment_radius - k_arm_capsule_clip_tolerance_mm` from the capsule's own
+// (vertical) axis, for every phase and progress. Verified over the four horizontal cardinal aims,
+// a spread of phase progress values, for every suit -- a relation off the header's own constants,
+// never a pinned distance.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardinalAim) {
     std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
     NanosecondI64 const swing = k_arm_throw_swing_ns;
@@ -544,8 +554,9 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
     };
 
     for (SuitType suit : k_suits) {
-        Length const clearance =
-            suitRadiusMm(suit) + k_arm_segment_radius_mm * suitOffsetScale(suit);
+        Length const clearance = suitRadiusMm(suit) +
+                                 k_arm_segment_radius_mm * suitOffsetScale(suit) -
+                                 k_arm_capsule_clip_tolerance_mm;
         for (Vec3<double> const& aim : k_cardinal_aims) {
             std::vector<PlayerState> states;
             for (double frac : fractions) {
@@ -637,7 +648,7 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThr
     ArmPose const release_pose = armPose(end_of_swing, aim);
     Vec3<Length> const raw_target = throwOrigin(end_of_swing, aim);
     Vec3<Length> const z_clamped_target{raw_target.x, raw_target.y, clampedZ(suit, raw_target.z)};
-    Length const reach = 3.0 * k_arm_segment_length_mm;
+    Length const reach = 3.0 * k_arm_segment_length_mm * suitOffsetScale(suit);
     Length const target_distance = magnitude(z_clamped_target - release_pose.root);
     if (target_distance <= reach) {
         EXPECT_QUANTITY_NEAR(z_clamped_target.x, release_pose.hand.x,
