@@ -663,6 +663,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<NetworkPing> ping_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -678,8 +679,8 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
             &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-            identity, duel,
+            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
+            std::string("test"), initial_state, slice, identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
@@ -720,6 +721,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<NetworkPing> ping_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -730,8 +732,8 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
             &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-            identity, duel,
+            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
+            std::string("test"), initial_state, slice, identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
@@ -772,6 +774,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -784,8 +787,8 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
                           &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                           &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
                           &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
-                          &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-                          identity, ServeSettings{"test", "test", 8},
+                          &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
+                          initial_state, slice, identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
@@ -834,6 +837,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<NetworkPing> ping_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -844,8 +848,8 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
             &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-            identity, duel,
+            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
+            std::string("test"), initial_state, slice, identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
@@ -891,6 +895,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -901,8 +906,8 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
                           &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                           &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
                           &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
-                          &hit_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
-                          identity, ServeSettings{"test", "test", 8},
+                          &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
+                          initial_state, slice, identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
@@ -956,6 +961,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<NetworkPing> ping_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -966,8 +972,8 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
             &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
             &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
-            duel,
+            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
+            std::string("test"), spawn_a, slice, identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
@@ -1028,6 +1034,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
     SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
     SnapshotBuffer<HitConfirmation> hit_buffer;
+    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -1038,8 +1045,8 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
                           &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
                           &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
                           &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
-                          &hit_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
-                          ServeSettings{"test", "test", 8},
+                          &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
+                          spawn_a, slice, identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
