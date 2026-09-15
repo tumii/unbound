@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -131,6 +132,165 @@ TEST(ArmMotionTest, APositiveChargeWinsOverAPositiveCooldown) {
     ArmMotion const motion = armMotion(state);
     EXPECT_EQ(motion.phase, ArmPhase::k_windup);
     EXPECT_NEAR(motion.progress, 0.02, 1e-9);
+}
+
+// --- armKeyframes (PLAN-weapon-presentation) ---
+
+// "k_grapple: hand and windup target both the SAME point" -- idle == windup, seeding
+// solvePosture's hint only.
+TEST(ArmKeyframesTest, GrappleIdleHandEqualsItsOwnWindupTarget) {
+    ArmKeyframes const keyframes = armKeyframes(ArmItem::k_grapple);
+    EXPECT_DOUBLE_EQ(keyframes.idle_offsets_mm[2].x, keyframes.windup_target_mm.x);
+    EXPECT_DOUBLE_EQ(keyframes.idle_offsets_mm[2].y, keyframes.windup_target_mm.y);
+    EXPECT_DOUBLE_EQ(keyframes.idle_offsets_mm[2].z, keyframes.windup_target_mm.z);
+}
+
+// "k_flag: hand above and behind the right shoulder" -- offset.x (right) > 0, offset.y (forward)
+// < 0 (behind), offset.z (up) > 0 (above), per armBodyPoint's own right/forward/up mapping.
+TEST(ArmKeyframesTest, FlagHandOffsetIsRightBehindAndAboveTheRoot) {
+    ArmKeyframes const keyframes = armKeyframes(ArmItem::k_flag);
+    Vec3<double> const hand_offset = keyframes.idle_offsets_mm[2];
+    EXPECT_GT(hand_offset.x, 0.0) << "right of the root, toward the right shoulder";
+    EXPECT_LT(hand_offset.y, 0.0) << "behind the root";
+    EXPECT_GT(hand_offset.z, 0.0) << "above the root";
+}
+
+// Every ArmItem's idle posture, solved on a default (arm_item-only) state, is a viable posture --
+// "all keyframes pass postureViolation == k_none after solving (via armPose on a default state)".
+// k_grapple/k_weapon are included even though armPose's own \detail documents that they bypass the
+// plain idle triangle for a currently-selected slot; on a DEFAULT state (current/previous slot both
+// 0, not k_arm) k_weapon stays at the plain idle triangle, while k_grapple's own override runs
+// unconditionally (its own \detail) -- solvePosture's own contract still guarantees k_none either
+// way.
+// Swept over every suit and the four horizontal cardinal aims, so this also directly exercises
+// arm_pose.hpp's own documented k_grapple carve-out (its \detail: on a Medium/Heavy at some aims
+// the held-grip target sits past the chain's own reach, and `solvePosture`'s reach-sphere fallback
+// applies) -- `postureViolation == k_none` must still hold there, per `solvePosture`'s own
+// contract, even though the grip itself may then read closer to the body than the literal target.
+TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChainConstraint) {
+    std::array<ArmItem, 5> const items = {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                                          ArmItem::k_weapon, ArmItem::k_grapple, ArmItem::k_flag};
+    std::array<SuitType, 3> const suits = {SuitType::k_light, SuitType::k_medium,
+                                           SuitType::k_heavy};
+    std::array<Vec3<double>, 4> const cardinal_aims = {
+        Vec3<double>{1.0, 0.0, 0.0},
+        Vec3<double>{-1.0, 0.0, 0.0},
+        Vec3<double>{0.0, 1.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0},
+    };
+    for (ArmItem item : items) {
+        for (SuitType suit : suits) {
+            for (Vec3<double> const& aim : cardinal_aims) {
+                PlayerState state;
+                state.arm_item = item;
+                state.suit_type = suit;
+                ArmPose const pose = armPose(state, aim);
+                ArmPosture const posture{{pose.root, pose.joint_1, pose.joint_2, pose.hand}};
+                EXPECT_EQ(postureViolation(utilityArmSpec(suitOffsetScale(suit)), posture),
+                          ArmPostureViolation::k_none)
+                    << "item=" << static_cast<int>(item) << " suit=" << static_cast<int>(suit)
+                    << " aim=(" << aim.x << "," << aim.y << ")";
+            }
+        }
+    }
+}
+
+// --- armWeaponBoxPose (PLAN-weapon-presentation) ---
+
+PlayerState makeArmWeaponState(SuitType suit, WeaponType arm_weapon) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.arm_item = ArmItem::k_weapon;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
+    return state;
+}
+
+// "At full held it equals heldWeaponPose(state, aim_dir, k_arm) exactly" for orientation
+// (blendWeaponPose's own t >= 1 contract), and the grip (armPose's hand) lands within
+// k_arm_chain_target_tolerance_mm of the held box's own grip point -- NOT within 1e-6 (armPose's
+// own \detail: solvePosture's contract is "within the tolerance", not bit-exact).
+TEST(ArmWeaponBoxPoseTest,
+     AtFullHeldOrientationMatchesHeldWeaponPoseAndGripIsWithinChainTolerance) {
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.slot_switch_ticks = 0;
+    Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.2, -0.1});
+
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+    WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
+
+    EXPECT_NEAR(pose.forward.x, held.forward.x, 1e-9);
+    EXPECT_NEAR(pose.forward.y, held.forward.y, 1e-9);
+    EXPECT_NEAR(pose.forward.z, held.forward.z, 1e-9);
+    EXPECT_NEAR(pose.right.x, held.right.x, 1e-9);
+    EXPECT_NEAR(pose.right.y, held.right.y, 1e-9);
+    EXPECT_NEAR(pose.right.z, held.right.z, 1e-9);
+
+    Vec3<Length> const held_grip =
+        held.center - held.forward * (held.half_extents.z - k_arm_grip_inset_mm);
+    Vec3<Length> const grip =
+        pose.center - pose.forward * (pose.half_extents.z - k_arm_grip_inset_mm);
+    EXPECT_QUANTITY_NEAR(held_grip.x, grip.x, k_arm_chain_target_tolerance_mm);
+    EXPECT_QUANTITY_NEAR(held_grip.y, grip.y, k_arm_chain_target_tolerance_mm);
+    EXPECT_QUANTITY_NEAR(held_grip.z, grip.z, k_arm_chain_target_tolerance_mm);
+}
+
+// While the arm slot is neither current nor the just-left previous slot: the grip equals the idle
+// hand bit-exactly (solvePosture is skipped, armPose's own \detail), and the idle orientation tilts
+// well above horizontal ("out of sight in first person") -- the plan's own >= 15 degree bound,
+// checked loosely since the actual idle tilt is much steeper.
+TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWellAboveHorizontal) {
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.slot_switch_ticks = 0;
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+    Vec3<Length> const idle_hand = armPose(state, aim_dir).hand;
+    Vec3<Length> const grip =
+        pose.center - pose.forward * (pose.half_extents.z - k_arm_grip_inset_mm);
+
+    EXPECT_QUANTITY_NEAR(idle_hand.x, grip.x, k_tol);
+    EXPECT_QUANTITY_NEAR(idle_hand.y, grip.y, k_tol);
+    EXPECT_QUANTITY_NEAR(idle_hand.z, grip.z, k_tol);
+
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    double const above_horizontal_rad =
+        std::asin(std::clamp(dot(pose.forward, world_up), -1.0, 1.0));
+    EXPECT_GE(above_horizontal_rad, 15.0 * std::numbers::pi_v<double> / 180.0);
+
+    // Centre behind the eye plane: dot(center - eye, forward_heading) < 0.
+    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
+    Vec3<Length> const eye = eyePoint(state);
+    EXPECT_LT(dot(pose.center - eye, heading.horizontal), 0.0 * mm);
+}
+
+// Mid-switch: the forward direction's angle to the held orientation decreases monotonically as
+// slotSwitchProgress increases from 0 to 1 -- "forward between the two (angle monotone in
+// progress)".
+TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWithProgress) {
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+    WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
+
+    double previous_angle_to_held = -1.0;
+    for (std::uint8_t ticks :
+         {k_slot_switch_ticks, static_cast<std::uint8_t>(k_slot_switch_ticks * 3 / 4),
+          static_cast<std::uint8_t>(k_slot_switch_ticks / 2),
+          static_cast<std::uint8_t>(k_slot_switch_ticks / 4), static_cast<std::uint8_t>(0)}) {
+        state.slot_switch_ticks = ticks;
+        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+        double const cos_angle = std::clamp(dot(pose.forward, held.forward), -1.0, 1.0);
+        double const angle_to_held = std::acos(cos_angle);
+        if (previous_angle_to_held >= 0.0) {
+            EXPECT_LE(angle_to_held, previous_angle_to_held + 1e-9)
+                << "ticks=" << static_cast<int>(ticks);
+        }
+        previous_angle_to_held = angle_to_held;
+    }
+    EXPECT_NEAR(previous_angle_to_held, 0.0, 1e-6) << "fully held must face exactly held.forward";
 }
 
 // --- armPose ---
