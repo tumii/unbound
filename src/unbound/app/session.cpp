@@ -273,10 +273,12 @@ WorldState makeWorld(PlayerState const& ego, Slice const& slice,
     return world;
 }
 
-// The catalogue path for a /map command's resolved stem (map_catalog.hpp's own vocabulary),
-// e.g. "cave" -> "maps/cave.fpsmap" -- the same shape GameConfig::map_path/ServeSettings::
-// map_name already carry.
+namespace {
+/// \brief The catalogue path for a /map command's resolved stem (map_catalog.hpp's own
+///   vocabulary), e.g. "cave" -> "maps/cave.fpsmap" -- the same shape GameConfig::map_path/
+///   ServeSettings::map_name already carry.
 std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".fpsmap"; }
+}  // namespace
 
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
@@ -1690,6 +1692,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // remote-event receiver/reconstructor/explosion-feed in lockstep with the host's own
     // GameHost::changeMap (a fresh ReliableEventSender per joiner).
     bool awaiting_map_welcome = false;
+    // Set when a re-Hello is sent while awaiting_map_welcome (the map-change k_session_info/
+    // k_welcome pair was lost): GameHost::onHello resets that joiner's reliable-stream sequence
+    // unconditionally, so the eventual k_welcome must reset ours too, exactly like a genuine
+    // reconnect -- see that Welcome case's own reliable.reset() comment.
+    bool map_wait_hello_sent = false;
     // The server-announced session clamp (k_session_info). Snapshots never
     // carry the constraint, so this sticky value re-applies to the predicted
     // client after every (re)build and reconcile -- otherwise a deserialized
@@ -1974,6 +1981,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         bool const was_reconnect = connection_lost;
                         bool const was_map_change = std::exchange(awaiting_map_welcome, false);
+                        // Consumed unconditionally (never left stale-true) regardless of which
+                        // branch below actually resets `reliable` for it.
+                        bool const had_map_wait_hello = std::exchange(map_wait_hello_sent, false);
                         if (connection_lost) {
                             std::printf("[net] reconnected\n");
                             connection_lost = false;
@@ -1984,6 +1994,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             // Our Hello restarted the host's reliable sequence
                             // at 1; keeping the old delivered mark would reject
                             // the whole new stream as duplicates.
+                            reliable.reset();
+                        } else if (had_map_wait_hello) {
+                            // The map-change Welcome/SessionInfo pair was lost, so we re-Helloed
+                            // while waiting (see the !client branch below) -- GameHost::onHello
+                            // restarts this joiner's reliable sequence exactly like a genuine
+                            // reconnect's Hello does, so ours must restart too.
                             reliable.reset();
                         }
                         last_welcome_ns = world_ns;
@@ -2240,8 +2256,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // just-announced map change is awaiting its fresh k_welcome (PLAN-chat-commands); this
         // iteration simply skips it (adopt_session_info already published a bodiless view, and
         // the host resends the Welcome within the same tick it dropped SessionInfo, so this
-        // branch normally lasts zero iterations).
+        // branch normally lasts zero iterations). If the pair was lost outright, re-Hello on
+        // the same 500ms cadence the initial handshake uses -- GameHost::onHello answers a
+        // known peer with a fresh k_session_info + k_welcome for its KEPT id (never a new one),
+        // so this recovers without a full reconnect.
         if (!client) {
+            if (awaiting_map_welcome) {
+                auto const now = std::chrono::steady_clock::now();
+                if (now - last_hello >= std::chrono::milliseconds(500)) {
+                    link.send(encodeHello());
+                    last_hello = now;
+                    map_wait_hello_sent = true;
+                }
+            }
             next_tick += std::chrono::nanoseconds(k_tick_ns);
             std::this_thread::sleep_until(next_tick);
             continue;

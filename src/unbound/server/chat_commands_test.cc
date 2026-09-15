@@ -95,8 +95,8 @@ TEST(RunChatCommandTest, UnknownCommandNamesItInTheReply) {
 
 TEST(RunChatCommandTest, EmptyCommandNameIsUnknownWithAnEmptyName) {
     std::vector<std::string> const names = {"cave"};
-    ChatCommand empty;  // parseChatCommand("/") -- name left empty
-    CommandReply const reply = runChatCommand(empty, names);
+    ChatCommand const command_parsed_from_slash_alone;
+    CommandReply const reply = runChatCommand(command_parsed_from_slash_alone, names);
     ASSERT_EQ(reply.lines.size(), 1u);
     EXPECT_EQ(reply.lines[0], "unknown command /");
 }
