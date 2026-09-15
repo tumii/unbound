@@ -404,6 +404,18 @@ cc_test(
     ],
 )
 
+# PLAN-grapple-rope: physics/grapple_pose.hpp's pure render-facing polyline geometry
+# (grappleRopeGeometry) -- :types only (header-only, deps core + state.hpp).
+cc_test(
+    name = "grapple_pose_test",
+    srcs = ["grapple_pose_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "replay_test",
     srcs = ["replay_test.cc"],

@@ -1433,5 +1433,67 @@ TEST(SerializationTest, NegativeGrappleRestLengthThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-grapple-rope: PlayerState::grapple_bend_count/grapple_bends/grapple_miss/
+// grapple_cast_origin, wire format v26 -- landing right after grapple_rest_length_mm
+// (serialization.hpp's own doc comment).
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, GrappleBendFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_bend_count = 2;
+    world.agents[0].grapple_bends[0] = Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 3000 * mm};
+    world.agents[0].grapple_bends[1] = Vec3Point<ExactLength>{4000 * mm, 5000 * mm, -6000 * mm};
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    PlayerState const& agent = restored.agents.front();
+    EXPECT_EQ(agent.grapple_bend_count, 2);
+    EXPECT_EQ(toMillimeters(agent.grapple_bends[0].x), 1000);
+    EXPECT_EQ(toMillimeters(agent.grapple_bends[0].y), -2000);
+    EXPECT_EQ(toMillimeters(agent.grapple_bends[0].z), 3000);
+    EXPECT_EQ(toMillimeters(agent.grapple_bends[1].x), 4000);
+    EXPECT_EQ(toMillimeters(agent.grapple_bends[1].y), 5000);
+    EXPECT_EQ(toMillimeters(agent.grapple_bends[1].z), -6000);
+}
+
+// serialization.hpp's own doc comment: a decoded grapple_bend_count above k_grapple_max_bends (2)
+// throws. The boundary itself (== k_grapple_max_bends) is exercised by the round-trip above.
+TEST(SerializationTest, GrappleBendCountAboveMaxBendsThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_bend_count = static_cast<std::uint8_t>(k_grapple_max_bends + 1);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, GrappleMissAndCastOriginRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_miss = GrappleMissKind::k_flying_off;
+    world.agents[0].grapple_cast_origin = Vec3Point<ExactLength>{111 * mm, -222 * mm, 333 * mm};
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    PlayerState const& agent = restored.agents.front();
+    EXPECT_EQ(agent.grapple_miss, GrappleMissKind::k_flying_off);
+    EXPECT_EQ(toMillimeters(agent.grapple_cast_origin.x), 111);
+    EXPECT_EQ(toMillimeters(agent.grapple_cast_origin.y), -222);
+    EXPECT_EQ(toMillimeters(agent.grapple_cast_origin.z), 333);
+}
+
+// grapple_state.hpp's own range check: k_retracting (2) is the last legal GrappleMissKind value,
+// so it must round-trip; k_grapple_miss_kind_count (3) -- one past it -- must be rejected.
+TEST(SerializationTest, GrappleMissAcceptsRetractingAndRejectsKGrappleMissKindCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grapple_miss = GrappleMissKind::k_retracting;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grapple_miss,
+              GrappleMissKind::k_retracting);
+
+    world.agents[0].grapple_miss = static_cast<GrappleMissKind>(k_grapple_miss_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 }  // namespace
 }  // namespace unbound
