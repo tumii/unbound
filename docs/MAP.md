@@ -70,7 +70,7 @@ inset play area, `effectivePlayBounds` in `map_data.hpp`),
 `structure_contains.hpp` (`structureContainsPoint`, point-in-primitive for
 box/wedge/pipe), `jet_clearance.hpp` (`clearanceAlong`: marching cast to the
 first solid sample, terrain + regions + structures; read by `physics:sim`),
-`game_mode.hpp` and `match_event.hpp` (dependency-free leaves), `chat.hpp`
+`game_mode.hpp`, `match_event.hpp` (kinds incl. kill/joined/left/team-joined, `detail`/`value`) and `score_rules.hpp` (`scoreWeightsFor`/`scoreFor`, the per-mode SCORE formula) (dependency-free leaves), `chat.hpp`
 (data + sanitizer). Build tools `map_compile` / `map_export` bake
 `maps/<name>_source/` (JSON + 16-bit PNG) into `maps/<name>.fpsmap`; their
 stb/json deps never enter the game graph. Tests include the baked integration
@@ -222,7 +222,7 @@ other (shared data goes to `:visuals` or `:common`). Render code stays untyped
 Pure, tested leaves that shape what the shell shows, split out of `app`
 2026-09-03 (namespace `unbound::ui`): `join_flow`, `join_prompt`, `duel_spawn`,
 `spectate`, `attach_support`, `scoreboard_layout`, `funnel_dialog_layout`,
-`spawn_marker`, `projectile_tracer`, `bodiless_kind`, `flag_announcement`
+`spawn_marker`, `projectile_tracer`, `bodiless_kind`, `event_log` (`eventLogLineFor`: the kill/grab/connect feed lines as coloured `TextSegment`s; depends on `render:speed_unit`), `flag_announcement`
 (the ctf feed lines: `flagAnnouncementFor`, `announcementAlpha`; `AnnouncementTone`
 lives in `render/view_state.hpp` because `render:hud` may not depend on `ui`),
 `flag_highlight` (`flagHighlights`: which off-stand flags and stands get a

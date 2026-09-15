@@ -464,6 +464,30 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   preview canvas redrawn from the rows, drag rewrites the row's `offset`,
   colour input with alpha; save is the ordinary domain save.
 - `bar stat=arm` closes the arm-slot HUD follow-up (charge/cooldown bar).
+- **Scoreboard SCORE column, event stream causes, event log** (landed
+  2026-09-15 `5345754`, PLAN-scoreboard-event-log; design in git history of
+  `docs/plans/PLAN-scoreboard-event-log.md`; PLAYTEST §BS).
+  `world/score_rules.hpp` (`scoreWeightsFor`: ctf {10/kill, 1000/capture,
+  100/return}, every other mode {100/kill, 1 per 100 damage}; `scoreFor`) is
+  computed by the host/local session into `ScoreEntryData::score`; the client
+  never recomputes. `ui/scoreboard_layout.hpp` has eight ids with `ctf_only`
+  captures/returns, `visibleScoreboardColumns(mode)`, `scoreRowBefore`
+  (score, kills, damage, name); `drawScoreboard(rows, mode, w, h)`.
+  `physics/events.hpp`: `DamageSource` + `ProjectileKind` on every
+  `DamageEvent`/`DeathEvent` (all four emitters). `world/match_event.hpp`
+  kinds 8–11 (`k_kill` with weapon detail 250 melee / 251 world / kind byte,
+  `k_player_joined`, `k_player_left`, `k_team_joined`) plus `detail`/`value`
+  (a grab's speed); wire `k_match_event` extended, decode rejects kind > 11;
+  the server queues team-join events for the next tick and emits kills in
+  every mode including roam; the host adds joined/left. `ui/event_log.hpp`
+  (`TextSegment`, `eventLogLineFor`, `killWeaponName`, `eventLogAlpha`;
+  `projectileKindName` in `physics/projectile_kind.hpp`); announcements are
+  segments too. HUD: `k_eventlog` element (default top-right, y 294 below the
+  announce band, right-aligned, clipped, on a `k_hud_panel_bg_alpha` plate),
+  `HudTextSegment`/`SegmentColor`, name segments in the player's roster
+  colour. Scene viewer `--match` seeds four event-log lines. Reviewer:
+  mergeable; art critic: mergeable after the 1280-wide overlap fix (done);
+  leftovers in ISSUES "Event-log leftovers".
 - **CTF HUD: score bar, compass, announcements, flag markers, team borders,
   captures/returns, keycap re-sort** (landed 2026-09-15 `77cd644`,
   PLAN-ctf-hud; design in git history of `docs/plans/PLAN-ctf-hud.md`;

@@ -386,3 +386,12 @@ Settings: `./play` on `dangerous_crossing_t2`, loadout arm = Grapple (`loadout_N
 438. **Wrap and unwrap.** Hook a base wall, jet sideways so a pillar or box gets between you and the anchor. Correct: the cord folds at the pillar's edge and you are pulled toward that edge (you swing around it); move back into line and the fold vanishes. Wrong: cord through the pillar, or a fold that never releases. Over-corrected: a fold appearing on a clear line, or the fold jittering on and off every tick.
 439. **Third fold cuts.** Weave past three separate structures while hooked. Correct: at the third fold the cord drops exactly as if you pressed F (same 1.5 s cooldown). Wrong: a third fold that holds, or a cut without cooldown.
 
+## BS. Scoreboard SCORE column and the event log (PLAN-scoreboard-event-log, merged 2026-09-15 `5345754`; viewer: the event log with player-coloured names at 1080p and 720p and the announce feed confirmed; the Tab board, kill lines from real play and the connect/disconnect lines need a human)
+
+Settings: `./play --host` plus a second machine `--connect`, tdm with 2 bots; then ctf on `dangerous_crossing_t2`.
+
+440. **tdm columns.** Tab: columns K D DMG TAKEN TOP SCORE, no CAP/RET. A kill adds 100 plus damage/100 (250 damage → +2). Wrong: CAP/RET shown; SCORE not right-most; the score changing on the client before the host's stats cadence.
+441. **ctf columns.** Switch to ctf: CAP and RET appear left of SCORE; a capture adds 1000, a return 100, a kill 10.
+442. **Kill and grab lines.** Right side, below the announce band: "You killed bot_medium with disc" with the names in the players' own colours even on a green/red line; a grab shows "… grabbed the enemy flag with 143 km/h"; a self-kill or fall reads "k.o.'d out". Wrong: names in the tone colour; a kill line without a weapon; the log covering the minimap or the speed column (ISSUES "Event-log leftovers" (a)); the log overprinting the announce feed at 1280 wide.
+443. **Connect, team, disconnect.** The joiner connecting shows "<name> connected" on the host; picking a team shows "<name> joined blue"; closing the client shows "<name> disconnected" within a few seconds. Both ends see the same lines.
+
