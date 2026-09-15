@@ -8,6 +8,16 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # pulling in the collision/movement/step kernel. Anything that actually *runs*
 # the simulation depends on :sim instead.
 cc_library(
+    name = "arm_chain",
+    srcs = ["arm_chain.cpp"],
+    hdrs = ["arm_chain.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+    ],
+)
+
+cc_library(
     name = "types",
     hdrs = [
         "arm_item.hpp",
@@ -49,6 +59,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_chain",
         "//src/unbound/core",
         "//src/unbound/world",
         "//src/unbound/world:projectile_palette",
