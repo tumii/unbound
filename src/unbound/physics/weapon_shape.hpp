@@ -425,49 +425,53 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius.
 inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
-/// \brief Arm segment length, the SAME for every suit -- unlike every other arm/eye-frame
-///   distance in this header, `armPose` does NOT multiply this by `suitOffsetScale`: the plan's
-///   "400mm each" was a literal, not a Light-only baseline (2026-09-07 art-critic fix round 1);
-///   PLAN-arm-kinematics retuned it to the draft's "3x 30cm instead of 2x 40cm" for the
-///   three-segment chain (`physics/arm_chain.hpp`) that replaced the old two-link elbow IK.
+/// \brief Arm segment length for a Light; multiplied by `suitOffsetScale(suit)` like every other
+///   arm/eye-frame distance in this header. PLAN-arm-kinematics retuned this to the draft's
+///   "3x 30cm instead of 2x 40cm" for the three-segment chain (`physics/arm_chain.hpp`) that
+///   replaced the old two-link elbow IK; the developer's 2026-09-15 decision (unblocking the
+///   art-critic) made it suit-scaled again ("same overall picture" at every size, so the hand
+///   still reaches the suit-scaled `throwOrigin`) after the 2026-09-07 art-critic fix round 1 had
+///   made the old two-link length a literal.
 inline constexpr MilliMeterF64 k_arm_segment_length_mm = 300.0 * mm;
 /// \brief Arm segment (cylinder/joint-sphere) radius for a Light; multiplied by
 ///   `suitOffsetScale(suit)`.
 inline constexpr MilliMeterF64 k_arm_segment_radius_mm = 40.0 * mm;
 
-/// \brief Hand sphere radius as a multiple of the segment radius.
-inline constexpr double k_arm_hand_radius_scale = 1.4;
+/// \brief Hand sphere radius as a multiple of the segment radius -- developer's 2026-09-15
+///   decision: "not much thicker than the segments" (down from 1.4, alongside the joint spheres'
+///   own drop from 1.75).
+inline constexpr double k_arm_hand_radius_scale = 1.2;
 
 /// \brief The root joint's drawn sphere radius, as a multiple of the segment radius
-///   (`k_arm_segment_radius_mm`) -- 2026-09-07 developer playtest: "origin between the shoulder
-///   thrusters" moved the root onto the capsule's own back surface (see `armPose`'s own root
-///   formula, round-5 re-shoot correction: `armPose` itself pushes `root` out by `radius +
-///   this * segment_radius` so the sphere sits ON the surface, never inside it), right where the
-///   idle fold's first segment now runs close beside the raised back-mounted weapon stack
-///   (`k_back_mount_offset_extra_mm`); a plain elbow-sized joint (scale 1) would read as flush
-///   with the stack rather than standing proud of it. Larger than a bare segment (scale 1, i.e.
-///   `k_arm_segment_radius_mm` itself) so the first segment's drawn start -- both render backends
-///   trim the first cylinder's drawn start to this sphere's own surface -- clears the stack with
-///   margin.
-inline constexpr double k_arm_root_joint_radius_scale = 1.75;
+///   (`k_arm_segment_radius_mm`) -- stands proud of the segment cylinders (both render backends
+///   trim the first cylinder's drawn start to this sphere's own surface) without reading as much
+///   thicker than the arm itself. Developer's 2026-09-15 decision ("joints shall not be much
+///   thicker than the segments... the spheres are stand-ins, don't over-invest") dropped this
+///   from 1.75 (originally sized to clear the back-mounted weapon stack) into the 1.0-1.2 range.
+inline constexpr double k_arm_root_joint_radius_scale = 1.1;
 
 /// \brief The elbow joint's drawn sphere radius, as a multiple of the segment radius
-///   (`k_arm_segment_radius_mm`) -- 2026-09-07 art-critic fix round 1: "elbow seam: add a joint
-///   sphere at the elbow like the root's" (a bare scale-1 sphere, exactly the segment cylinders'
-///   own radius, left a visible faceted seam at the sharp bend angles the windup keyframe now
-///   folds the arm through). Shares `k_arm_root_joint_radius_scale`'s own value for the same
-///   "stand proud of the segment cylinders" reason, not that constant's back-mounted-stack
-///   clearance (the elbow has no such neighbour); kept as its own named constant because the two
-///   read differently even though they currently agree numerically. Both render backends trim
+///   (`k_arm_segment_radius_mm`). Shares `k_arm_root_joint_radius_scale`'s own value (both read
+///   as "a joint, barely thicker than the segment"); kept as its own named constant because the
+///   two read differently even though they currently agree numerically. Both render backends trim
 ///   each of the two segment cylinders' end nearest the elbow to this sphere's own surface, same
 ///   as the root's own single trimmed segment.
 inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius_scale;
 
-/// \brief `armPose`'s own clearance above the feet and below the head for both `hand` and
-///   `elbow` (round-2 art-critic finding: the windup/return swing put the forearm's hand below
+/// \brief `armPose`'s own clearance above the feet and below the head for `hand`, `joint_1` and
+///   `joint_2` (round-2 art-critic finding: the windup/return swing put the forearm's hand below
 ///   the feet, into the ground): the floor is `feet.z + this`, the ceiling is
 ///   `feet.z + suitHeightMm(suit) - this`.
 inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
+
+/// \brief How far inside `suitRadiusMm(suit) + segment_radius` a point on an arm segment may sit
+///   before `armPose` is considered to be clipping the capsule -- developer's 2026-09-15 decision:
+///   "slight clipping with the capsule is accepted (the capsule over-approximates the suit)", so
+///   capsule clearance is a tolerance rather than a hard rule. ~60mm: comfortably more than the
+///   worst measured dip (PLAN-arm-kinematics fix round 2, ~24mm for a Medium/Heavy during
+///   `k_return`) while still catching a genuinely broken pose (a joint buried deep inside the
+///   capsule, not just grazing its own over-approximation).
+inline constexpr MilliMeterF64 k_arm_capsule_clip_tolerance_mm = 60.0 * mm;
 
 /// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
 ///   launch; their sum must stay below `weaponSpec(k_arm_throw).fire_cooldown` (the arm's own
