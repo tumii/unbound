@@ -591,5 +591,65 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
     }
 }
 
+// Smoke (Design "Timeline"): the throw as a whole story, through the same phase transitions the
+// sim drives armMotion with -- a full windup lifts the hand out of the idle fold, the throw swing
+// carries it above the root's own height at some point along the way (the arm swings over the
+// shoulder, not underneath it), and the swing ends with the hand at throwOrigin (or, if that
+// suit's own throwOrigin sits past the chain's fixed reach, on the reach sphere toward it -- the
+// same documented carve-out as HandAtTheThrowReleaseBoundaryMatchesThrowOriginOrTheDocumentedReach
+// Sphere above).
+TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdleFoldRisesAboveRootAndEndsAtThrowOrigin) {
+    Vec3<double> const aim{1.0, 0.0, 0.0};
+    SuitType const suit = SuitType::k_light;
+
+    PlayerState idle_state;
+    idle_state.suit_type = suit;
+    ArmPose const idle_pose = armPose(idle_state, aim);
+
+    PlayerState full_windup;
+    full_windup.suit_type = suit;
+    full_windup.arm_charge_ns = k_arm_spinup_ns;
+    ASSERT_EQ(armMotion(full_windup).phase, ArmPhase::k_windup);
+    ASSERT_NEAR(armMotion(full_windup).progress, 1.0, 1e-9);
+    ArmPose const windup_pose = armPose(full_windup, aim);
+    EXPECT_GT(magnitude(windup_pose.hand - idle_pose.hand), 50.0 * mm)
+        << "the hand must have left the idle fold by the top of the windup";
+
+    NanosecondI64 const swing = k_arm_throw_swing_ns;
+    auto const tick_ns = static_cast<std::int64_t>(k_arm_chain_step_s * 1e9);
+    bool saw_hand_above_root = false;
+    for (std::int64_t t = 0; t < toNanos(swing); t += tick_ns) {
+        PlayerState throw_state;
+        throw_state.suit_type = suit;
+        throw_state.arm_cooldown_remaining = k_reload - t * ns;
+        ASSERT_EQ(armMotion(throw_state).phase, ArmPhase::k_throw) << "t=" << t;
+        ArmPose const pose = armPose(throw_state, aim);
+        if (pose.hand.z > pose.root.z) saw_hand_above_root = true;
+    }
+    EXPECT_TRUE(saw_hand_above_root)
+        << "the swing must carry the hand above the root's own height at some point";
+
+    PlayerState end_of_swing;
+    end_of_swing.suit_type = suit;
+    end_of_swing.arm_cooldown_remaining = k_reload - swing;
+    ASSERT_EQ(armMotion(end_of_swing).phase, ArmPhase::k_return);
+    ASSERT_NEAR(armMotion(end_of_swing).progress, 0.0, 1e-9);
+    ArmPose const release_pose = armPose(end_of_swing, aim);
+    Vec3<Length> const raw_target = throwOrigin(end_of_swing, aim);
+    Vec3<Length> const z_clamped_target{raw_target.x, raw_target.y, clampedZ(suit, raw_target.z)};
+    Length const reach = 3.0 * k_arm_segment_length_mm;
+    Length const target_distance = magnitude(z_clamped_target - release_pose.root);
+    if (target_distance <= reach) {
+        EXPECT_QUANTITY_NEAR(z_clamped_target.x, release_pose.hand.x,
+                             k_arm_chain_target_tolerance_mm);
+        EXPECT_QUANTITY_NEAR(z_clamped_target.y, release_pose.hand.y,
+                             k_arm_chain_target_tolerance_mm);
+        EXPECT_QUANTITY_NEAR(z_clamped_target.z, release_pose.hand.z,
+                             k_arm_chain_target_tolerance_mm);
+    } else {
+        EXPECT_QUANTITY_NEAR(reach, magnitude(release_pose.hand - release_pose.root), 1.0 * mm);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
