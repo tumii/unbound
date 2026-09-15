@@ -199,7 +199,11 @@ longer exist):
   tokens) feeds `HudState::layout`/`HudState::crosshair` and is read by `:hud`,
   `:api`, `app`, `config` seeding and `serve` (crosshair validation);
   `keycaps.hpp` (`:keycaps`, the `keymap` HUD element: `Keycap`, `keymapCaps`,
-  `keymapGrid`, `resolveKeySet`, `drawKeycaps`).
+  `keymapGrid`, `resolveKeySet`, `drawKeycaps`; `Keycap::group` and
+  `group_gap_px` split the free-heading cluster into three groups);
+  `compass_layout.hpp` (`:compass_layout`, deps `core` only: `compassMarks`,
+  the pure layout of the `compass` HUD element — heading ticks and flag
+  targets on a FOV-wide bar; read by `:hud`).
 - `:backend_3d` — `renderer3d_impl.cpp`, `camera3d.hpp` (its header comment is
   the canonical 3D convention: SDL_GPU NDC is y-up on every backend),
   `camera_arm.hpp`, `view_cameras.hpp`, `entity_effects.hpp`,
@@ -218,7 +222,11 @@ other (shared data goes to `:visuals` or `:common`). Render code stays untyped
 Pure, tested leaves that shape what the shell shows, split out of `app`
 2026-09-03 (namespace `unbound::ui`): `join_flow`, `join_prompt`, `duel_spawn`,
 `spectate`, `attach_support`, `scoreboard_layout`, `funnel_dialog_layout`,
-`spawn_marker`, `projectile_tracer`, `bodiless_kind`, `tutorial_view` (the
+`spawn_marker`, `projectile_tracer`, `bodiless_kind`, `flag_announcement`
+(the ctf feed lines: `flagAnnouncementFor`, `announcementAlpha`; `AnnouncementTone`
+lives in `render/view_state.hpp` because `render:hud` may not depend on `ui`),
+`flag_highlight` (`flagHighlights`: which off-stand flags and stands get a
+CAPTURE/RETURN marker; `physics:types` only), `tutorial_view` (the
 tutorial checklist/gates/key-name substitution, `tutorialNameFromChat`;
 dependency-free). Depends on `render:api`
 (and, for now, `render:camera3d` — see the leftovers above), never on `app`.
