@@ -608,14 +608,15 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
     bad_kind[1] = static_cast<std::byte>(99);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 
-    // k_spectator_team is not a team a match event can name.
+    // k_spectator_team is not a team a k_elimination event can name (only k_team_joined may).
     std::vector<std::byte> bad_team = datagram;
-    bad_team.back() = static_cast<std::byte>(k_spectator_team);
+    // winner_team sits before the trailing detail (1 byte) + value (8 bytes).
+    bad_team[bad_team.size() - 1 - 8 - 1] = static_cast<std::byte>(k_spectator_team);
     EXPECT_THROW(decodeMatchEvent(bad_team), std::runtime_error);
 }
 
 // PLAN-ctf-hud: MatchEventKind grew three flag kinds (5/6/7) -- all three round-trip, and decode
-// still rejects anything past the new top of the range (8).
+// still rejects anything past the current top of the range.
 TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindEight) {
     MatchEventData const taken{MatchEventKind::k_flag_taken, 5, 11, 0, 2};
     EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(taken)).kind, MatchEventKind::k_flag_taken);
@@ -631,7 +632,7 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindEight) {
     EXPECT_EQ(got.winner_team, 2);
 
     std::vector<std::byte> bad_kind = captured_datagram;
-    bad_kind[1] = static_cast<std::byte>(8);
+    bad_kind[1] = static_cast<std::byte>(12);  // past k_team_joined (11), the current top
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 

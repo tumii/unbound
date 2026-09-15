@@ -98,35 +98,70 @@ struct ScoreboardBlockFrame {
     ImU32 color;
 };
 
-void drawScoreboardStatCells(std::int64_t kills, std::int64_t deaths, std::int64_t damage_dealt,
-                             std::int64_t damage_taken, std::int64_t top_speed_mm_s,
-                             std::int64_t captures, std::int64_t returns) {
-    ImGui::TableSetColumnIndex(1);
-    ImGui::Text("%lld", static_cast<long long>(kills));
-    ImGui::TableSetColumnIndex(2);
-    ImGui::Text("%lld", static_cast<long long>(deaths));
-    ImGui::TableSetColumnIndex(3);
-    ImGui::Text("%lld", static_cast<long long>(damage_dealt));
-    ImGui::TableSetColumnIndex(4);
-    ImGui::Text("%lld", static_cast<long long>(damage_taken));
-    ImGui::TableSetColumnIndex(5);
-    ImGui::Text("%.1f", static_cast<double>(top_speed_mm_s) / 1000.0);
-    ImGui::TableSetColumnIndex(6);
-    ImGui::Text("%lld", static_cast<long long>(captures));
-    ImGui::TableSetColumnIndex(7);
-    ImGui::Text("%lld", static_cast<long long>(returns));
+// The header label for one scoreboard column, in the exact word the plan pins.
+char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
+    switch (id) {
+        case ui::ScoreboardColumnId::k_kills:
+            return "K";
+        case ui::ScoreboardColumnId::k_deaths:
+            return "D";
+        case ui::ScoreboardColumnId::k_damage_dealt:
+            return "DMG";
+        case ui::ScoreboardColumnId::k_damage_taken:
+            return "TAKEN";
+        case ui::ScoreboardColumnId::k_top_speed:
+            return "TOP";
+        case ui::ScoreboardColumnId::k_captures:
+            return "CAP";
+        case ui::ScoreboardColumnId::k_returns:
+            return "RET";
+        case ui::ScoreboardColumnId::k_score:
+            return "SCORE";
+    }
+    return "";
+}
+
+// One column's cell text for `value` -- top speed reads as m/s to one decimal, every other
+// column (including SCORE) as a plain integer.
+void drawScoreboardStatCell(ui::ScoreboardColumnId id, std::int64_t value) {
+    if (id == ui::ScoreboardColumnId::k_top_speed) {
+        ImGui::Text("%.1f", static_cast<double>(value) / 1000.0);
+    } else {
+        ImGui::Text("%lld", static_cast<long long>(value));
+    }
+}
+
+// Draws one row's stat cells (columns [1, columns.size()]) by reading `field` (a player row) off
+// each visible ui::ScoreboardColumn in turn.
+void drawScoreboardStatCells(std::vector<ui::ScoreboardColumn> const& columns,
+                             unbound::ScoreRow const& row) {
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+        ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
+        drawScoreboardStatCell(columns[i].id, row.*columns[i].field);
+    }
+}
+
+// The k_total row's own counterpart: reads each visible column's aggregated figure off
+// `totals` instead of a player row.
+void drawScoreboardTotalsCells(std::vector<ui::ScoreboardColumn> const& columns,
+                               ui::ScoreboardTotals const& totals) {
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+        ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
+        drawScoreboardStatCell(columns[i].id, totals.*columns[i].total_field);
+    }
 }
 
 }  // namespace
 
-void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width,
-                    int window_height) {
+void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
+                    int window_width, int window_height) {
     ImGui::SetNextWindowPos(ImVec2(window_width * 0.5f, window_height * 0.12f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.0f));
     ImGui::Begin("Scoreboard", nullptr,
                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
 
+    std::vector<ui::ScoreboardColumn> const columns = ui::visibleScoreboardColumns(mode);
     std::vector<ui::ScoreboardBlock> const blocks = ui::layoutScoreboard(rows);
     std::vector<ScoreboardBlockFrame> frames;
     frames.reserve(blocks.size());
@@ -137,9 +172,12 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
     // can drift from another's -- the "single large table" the plan asks for.
     // No ImGuiTableFlags_Borders: the only frame drawn is the per-block
     // AddRect below, around that block's own row span.
-    if (ImGui::BeginTable("scores", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
-        for (char const* header : {"player", "K", "D", "dmg", "recv", "top m/s", "caps", "rets"}) {
-            ImGui::TableSetupColumn(header);
+    int const column_count = 1 + static_cast<int>(columns.size());
+    if (ImGui::BeginTable("scores", column_count,
+                          ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("player");
+        for (ui::ScoreboardColumn const& column : columns) {
+            ImGui::TableSetupColumn(scoreboardColumnLabel(column.id));
         }
         for (std::size_t block_i = 0; block_i < blocks.size(); ++block_i) {
             ui::ScoreboardBlock const& block = blocks[block_i];
@@ -182,8 +220,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
                         ImGui::TableNextRow();
                         ImGui::TableSetColumnIndex(0);
                         ImGui::TextUnformatted(s.name.c_str());
-                        drawScoreboardStatCells(s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                                s.top_speed_mm_s, s.captures, s.returns);
+                        drawScoreboardStatCells(columns, s);
                         break;
                     }
                     case ui::ScoreboardRowKind::k_total: {
@@ -192,10 +229,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, int window_width
                                                k_scoreboard_total_row_bg_color);
                         ImGui::TableSetColumnIndex(0);
                         ImGui::TextUnformatted("total");
-                        drawScoreboardStatCells(row.totals.kills, row.totals.deaths,
-                                                row.totals.damage_dealt, row.totals.damage_taken,
-                                                row.totals.top_speed_mm_s, row.totals.captures,
-                                                row.totals.returns);
+                        drawScoreboardTotalsCells(columns, row.totals);
                         break;
                     }
                 }

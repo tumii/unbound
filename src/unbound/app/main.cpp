@@ -81,6 +81,7 @@
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -2548,6 +2549,7 @@ int main(int argc, char** argv) {
             unbound::MatchViewState const& match = *match_shared;
             unbound::MatchHudView& view = match_view;
             match_local_team = match.local_team;
+            view.mode = match.mode;
             view.show = match.round_based || match.team_count > 0;
             switch (match.phase) {
                 case unbound::MatchPhase::k_warmup:
@@ -2875,7 +2877,7 @@ int main(int argc, char** argv) {
 
         // Scoreboard while Tab is held -- authoritative server stats joined
         // with the roster (bots named locally) into plain rows, sorted by
-        // kills then damage dealt.
+        // score (PLAN-scoreboard-event-log), then kills, then damage dealt.
         scene.show_scoreboard = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB];
         if (scene.show_scoreboard) {
             auto const stats_shared = stats_buffer.readShared();
@@ -2888,16 +2890,10 @@ int main(int argc, char** argv) {
                 if (s.team_id == unbound::k_spectator_team) continue;
                 scene.scoreboard.push_back(unbound::ScoreRow{
                     name_for(s.agent_id), s.team_id, s.kills, s.deaths, s.damage_dealt,
-                    s.damage_taken, s.top_speed_mm_s, s.captures, s.returns});
+                    s.damage_taken, s.top_speed_mm_s, s.captures, s.returns, s.score});
             }
-            // Team first (so the draw can group and total contiguously), then
-            // the usual kills-then-damage order inside each team.
             std::sort(scene.scoreboard.begin(), scene.scoreboard.end(),
-                      [](unbound::ScoreRow const& a, unbound::ScoreRow const& b) {
-                          if (a.team_id != b.team_id) return a.team_id < b.team_id;
-                          return a.kills != b.kills ? a.kills > b.kills
-                                                    : a.damage_dealt > b.damage_dealt;
-                      });
+                      unbound::ui::scoreRowBefore);
         }
 
         // Always-on match HUD + this frame's round banner: computed above (ahead of

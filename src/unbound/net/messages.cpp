@@ -374,6 +374,7 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
         putU64le(payload, static_cast<std::uint64_t>(static_cast<std::uint32_t>(s.top_speed_mm_s)));
         putU64le(payload, static_cast<std::uint64_t>(s.captures));
         putU64le(payload, static_cast<std::uint64_t>(s.returns));
+        putU64le(payload, static_cast<std::uint64_t>(s.score));
         payload.push_back(static_cast<std::byte>(s.team_id));
     }
     return withType(MessageType::k_stats, std::move(payload));
@@ -397,6 +398,7 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
             static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
         s.captures = static_cast<std::int64_t>(getU64le(datagram, &pos));
         s.returns = static_cast<std::int64_t>(getU64le(datagram, &pos));
+        s.score = static_cast<std::int64_t>(getU64le(datagram, &pos));
         if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
         s.team_id = static_cast<std::uint8_t>(datagram[pos++]);
         scores.push_back(s);
@@ -644,25 +646,34 @@ std::vector<std::byte> encodeMatchEvent(MatchEventData const& event) {
     putU64le(payload, event.subject_agent);
     putU64le(payload, event.other_agent);
     payload.push_back(static_cast<std::byte>(event.winner_team));
+    payload.push_back(static_cast<std::byte>(event.detail));
+    putU64le(payload, static_cast<std::uint64_t>(static_cast<std::uint32_t>(event.value)));
     return withType(MessageType::k_match_event, std::move(payload));
 }
 
 MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_match_event);
-    if (datagram.size() < 1 + 1 + 8 * 3 + 1)
+    if (datagram.size() < 1 + 1 + 8 * 3 + 1 + 1 + 8)
         throw std::runtime_error("net message: truncated match event");
     std::size_t pos = 1;
     auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
-    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_flag_captured))
+    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_team_joined))
         throw std::runtime_error("net message: bad match event kind");
     MatchEventData event;
     event.kind = static_cast<MatchEventKind>(kind);
     event.round_index = static_cast<std::uint32_t>(getU64le(datagram, &pos));
     event.subject_agent = getU64le(datagram, &pos);
     event.other_agent = getU64le(datagram, &pos);
-    event.winner_team = static_cast<std::uint8_t>(datagram[pos]);
-    // The spectator sentinel is not a team a match event can name.
-    if (event.winner_team > k_max_teams) throw std::runtime_error("net message: bad team id");
+    event.winner_team = static_cast<std::uint8_t>(datagram[pos++]);
+    // k_team_joined alone may name the spectator sentinel (spectating is not a numbered team);
+    // every other kind's winner_team must be a real team id.
+    bool const spectating_ok =
+        event.kind == MatchEventKind::k_team_joined && event.winner_team == k_spectator_team;
+    if (!spectating_ok && event.winner_team > k_max_teams) {
+        throw std::runtime_error("net message: bad team id");
+    }
+    event.detail = static_cast<std::uint8_t>(datagram[pos++]);
+    event.value = static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
     return event;
 }
 

@@ -388,7 +388,8 @@ class Renderer3d final : public Renderer {
                                       static_cast<float>(m_height) * 0.5f);
             }
         }
-        if (s.show_scoreboard) render::drawScoreboard(s.scoreboard, m_width, m_height);
+        if (s.show_scoreboard)
+            render::drawScoreboard(s.scoreboard, s.match.mode, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         // drawDebugVectors3d (the force widget + ground-normal line) and the nameplate loop below
         // both draw to the ImGui foreground draw list, which paints over every ordinary window --
