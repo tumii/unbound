@@ -50,13 +50,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
 // ProjectileState::owner).
 constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
 
-// Direct-hit damage is proportional to the impact's kinetic energy
-// (½·m·v_rel²), calibrated so a chaingun round at its ~833 m/s muzzle speed
-// deals ~5: KE = ½·0.25kg·(833.33 m/s)² ≈ 86,806 J, and 86,806 · k ≈ 5. So a
-// fast light round hurts and a slow heavy one barely does. A hand-tunable
-// balance number.
-constexpr double k_damage_per_joule = 5.76e-5;
-
 // Runtime SuitType -> the suit's collision shape / mass, so every agent
 // (ego + bots, mixed suits) can be treated as a projectile target uniformly.
 // Local per-call-site dispatch (this project's "dispatch at call sites"

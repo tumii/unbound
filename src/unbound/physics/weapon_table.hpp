@@ -46,6 +46,12 @@ enum class WeaponType : std::uint8_t {
 ///   wire) -- the range check every wire decoder of a `WeaponType` byte rejects at or past.
 inline constexpr std::size_t k_weapon_type_count = 18;
 
+/// \brief How a weapon delivers its damage, for the physics/weapon_rating.hpp rating rule:
+///   `k_explosive` (splash-driven, the disc/grenade family), `k_direct_impact` (no splash, all
+///   damage on the hit), `k_sustained` (many small hits, chaingun-like), `k_alpha` (a big single
+///   burst with a long gap, shotgun/mortar).
+enum class DamageProfile : std::uint8_t { k_explosive, k_direct_impact, k_sustained, k_alpha };
+
 /// \brief One catalogue row: everything `firingPropertiesForWeapon`/`weaponName`/
 ///   `slotCategoryForWeapon`/`projectileKindForWeapon` used to hold per-CRTP-class, now plain
 ///   data read by index. `damage_percent` scales the projectile's yield (both the direct-hit
@@ -60,7 +66,11 @@ inline constexpr std::size_t k_weapon_type_count = 18;
 ///   few hitpoints per hit at their muzzle speeds. `arm_only` (PLAN-arm-alternatives) marks a row
 ///   that fits ONLY `InventorySlot::k_arm` and nothing else (the railgun) -- `false` for every
 ///   other row, including every weapon that also happens to fit the arm slot by its own
-///   `slot`/category (a sidearm/small weapon carried there).
+///   `slot`/category (a sidearm/small weapon carried there). `profile` (PLAN-weapons-rating-
+///   baseline) is the row's `DamageProfile` classification, read by `physics/weapon_rating.hpp`'s
+///   `targetDps`/`ratingApplies` -- the simulation kernel itself never reads it. Left at the
+///   default `k_explosive` as inert filler on every row `ratingApplies` excludes but the railgun
+///   (never rated, but classified `k_direct_impact` for when a later plan needs its own target).
 struct WeaponSpec {
     WeaponType type = WeaponType::k_none;
     std::string_view name;
@@ -73,6 +83,7 @@ struct WeaponSpec {
     std::uint8_t pellets = 1;
     double flat_hit_damage = 0.0;
     bool arm_only = false;
+    DamageProfile profile = DamageProfile::k_explosive;
 };
 
 /// \brief The weapon catalogue: one `WeaponSpec` row per `WeaponType` enumerator, in that same
@@ -86,21 +97,24 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // launch_speed/automatic are unused leftovers of this row's shape, kept at neutral values.
     {WeaponType::k_melee, "Melee", SlotCategory::k_melee, ProjectileKind::k_test_ball, 0 * ns, 0.0,
      false, 100, 0},
-    // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage. flat_hit_damage
-    // 22: sidearm dps target 105 = 70% of the new thumper's 150; (5 kinetic + 22) * 0.6 ~= 16 per
-    // shot * 6.67/s (PLAN-weapons-balance).
+    // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage. Rated
+    // sidearm/sustained (PLAN-weapons-rating-baseline): target 371 hp/s = 750 * 75% * 66%.
+    // flat_hit_damage 88, damage_percent 60, 150ms cooldown -> (~5 kinetic + 88) * 0.6 / 0.15
+    // ~= 372 hp/s.
     {WeaponType::k_pistol, "Pistol", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
-     150'000'000 * ns, 833'333.33, false, 60, 1, 22.0},
+     150'000'000 * ns, 833'333.33, false, 60, 1, 88.0, false, DamageProfile::k_sustained},
     // shotgun: CSV "slow, low (high burst), fixed spread pattern" -- 6 pellets/shot, slow reload.
-    // flat_hit_damage 27 (per pellet): 6 * 0.5 * (5 + 27) = 96 per 0.9s ~= 107 dps
-    // (PLAN-weapons-balance).
+    // Rated sidearm/alpha (PLAN-weapons-rating-baseline): target 281 hp/s = 750 * 75% * 50%.
+    // flat_hit_damage 79 (per pellet), damage_percent 50, 6 pellets, 900ms cooldown ->
+    // 6 * (~5 + 79) * 0.5 / 0.9 ~= 280 hp/s.
     {WeaponType::k_shotgun, "Shotgun", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
-     900'000'000 * ns, 833'333.33, false, 50, 6, 27.0},
-    // thumper: a full-damage impact grenade with a sidearm-class reload (PLAN-weapons-balance) --
-    // damage_percent 100 (grenade damage), 2s cooldown -> 300/2s = 150 dps. Chassis (impact) is
-    // decided at spawn (projectile.cpp), not part of this table.
+     900'000'000 * ns, 833'333.33, false, 50, 6, 79.0, false, DamageProfile::k_alpha},
+    // thumper: a full-damage impact grenade with a sidearm-class reload. Rated sidearm/explosive
+    // (PLAN-weapons-rating-baseline): target 562 hp/s = 750 * 75% * 100%. damage_percent 150,
+    // 800ms cooldown (CSV "slow" kept relative to the 400ms launchers below) -> 300 * 1.5 / 0.8
+    // = 562 hp/s. Chassis (impact) is decided at spawn (projectile.cpp), not part of this table.
     {WeaponType::k_thumper, "Thumper", SlotCategory::k_sidearm, ProjectileKind::k_grenade,
-     2'000'000'000 * ns, 69'444.44, false, 100, 1},
+     800'000'000 * ns, 69'444.44, false, 150, 1, 0.0, false, DamageProfile::k_explosive},
     // ball launcher: PLAN-tutorial-map's teaching sidearm -- a slow (30 m/s), visible, bouncy
     // k_test_ball round with a 1s cooldown so a shot's flight and impact stay easy to follow.
     // flat_hit_damage 20: a ball takes a visible bite out of a 500 shield without out-racing the
@@ -108,39 +122,58 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     {WeaponType::k_ball_launcher, "Ball Launcher", SlotCategory::k_sidearm,
      ProjectileKind::k_test_ball, 1'000'000'000 * ns, 30'000.0, false, 100, 1, 20.0},
     // chaingun s/m/l: CSV "fast/faster/fastest" -- same damage, strictly shorter cooldown per
-    // size step. flat_hit_damage 30/28/27: 70% of the disc S/M/L dps (750/937/1125 ->
-    // 525/656/787) at 15/20/25 rounds/s -> 35/33/31.5 per round minus the ~5 kinetic
-    // (PLAN-weapons-balance).
+    // size step. Rated small/medium/large, sustained (PLAN-weapons-rating-baseline): targets
+    // 495/619/743 hp/s = 750 * 100/125/150% * 66%. flat_hit_damage 28/26/24.7 at 66.667/50/40ms
+    // cooldowns -> (~5 + 28)/(~5 + 26)/(~5 + 24.7) * 15/20/25 rounds per second ~= 495/620/742
+    // hp/s.
     {WeaponType::k_chaingun_s, "Chaingun S", SlotCategory::k_small,
-     ProjectileKind::k_chaingun_round, 66'666'667 * ns, 833'333.33, true, 100, 1, 30.0},
+     ProjectileKind::k_chaingun_round, 66'666'667 * ns, 833'333.33, true, 100, 1, 28.0, false,
+     DamageProfile::k_sustained},
     {WeaponType::k_chaingun_m, "Chaingun M", SlotCategory::k_medium,
-     ProjectileKind::k_chaingun_round, 50'000'000 * ns, 833'333.33, true, 100, 1, 28.0},
+     ProjectileKind::k_chaingun_round, 50'000'000 * ns, 833'333.33, true, 100, 1, 26.0, false,
+     DamageProfile::k_sustained},
     {WeaponType::k_chaingun_l, "Chaingun L", SlotCategory::k_large,
-     ProjectileKind::k_chaingun_round, 40'000'000 * ns, 833'333.33, true, 100, 1, 27.0},
+     ProjectileKind::k_chaingun_round, 40'000'000 * ns, 833'333.33, true, 100, 1, 24.7, false,
+     DamageProfile::k_sustained},
     // disc launcher s/m/l: CSV "medium+/high-/high" dps at equal rate of fire -- same cooldown,
-    // strictly increasing damage per size step.
+    // strictly increasing damage per size step. Rated small/medium/large, explosive
+    // (PLAN-weapons-rating-baseline): the disc launcher S IS the rating rule's 100% baseline
+    // (k_baseline_dps, 750 hp/s); M/L are 937/1125 hp/s by size alone. Numbers unchanged by this
+    // plan.
     {WeaponType::k_disc_launcher_s, "Disc Launcher S", SlotCategory::k_small,
-     ProjectileKind::k_disc, 666'666'667 * ns, 138'888.89, false, 100, 1},
+     ProjectileKind::k_disc, 666'666'667 * ns, 138'888.89, false, 100, 1, 0.0, false,
+     DamageProfile::k_explosive},
     {WeaponType::k_disc_launcher_m, "Disc Launcher M", SlotCategory::k_medium,
-     ProjectileKind::k_disc, 666'666'667 * ns, 138'888.89, false, 125, 1},
+     ProjectileKind::k_disc, 666'666'667 * ns, 138'888.89, false, 125, 1, 0.0, false,
+     DamageProfile::k_explosive},
     {WeaponType::k_disc_launcher_l, "Disc Launcher L", SlotCategory::k_large,
-     ProjectileKind::k_disc, 666'666'667 * ns, 138'888.89, false, 150, 1},
-    // grenade launcher s/m/l: CSV "medium-/medium/medium+".
+     ProjectileKind::k_disc, 666'666'667 * ns, 138'888.89, false, 150, 1, 0.0, false,
+     DamageProfile::k_explosive},
+    // grenade launcher s/m/l: CSV "medium-/medium/medium+"; public summary "rapid reload". Rated
+    // small/medium/large, explosive (PLAN-weapons-rating-baseline): targets 750/937/1125 hp/s,
+    // the same as the disc launcher's own (both explosive-profile). 400ms cooldown,
+    // damage_percent 100/125/150 unchanged -> 300 * 1/1.25/1.5 / 0.4 = 750/937.5/1125 hp/s.
     {WeaponType::k_grenade_launcher_s, "Grenade Launcher S", SlotCategory::k_small,
-     ProjectileKind::k_grenade, 666'666'667 * ns, 69'444.44, false, 100, 1},
+     ProjectileKind::k_grenade, 400'000'000 * ns, 69'444.44, false, 100, 1, 0.0, false,
+     DamageProfile::k_explosive},
     {WeaponType::k_grenade_launcher_m, "Grenade Launcher M", SlotCategory::k_medium,
-     ProjectileKind::k_grenade, 666'666'667 * ns, 69'444.44, false, 125, 1},
+     ProjectileKind::k_grenade, 400'000'000 * ns, 69'444.44, false, 125, 1, 0.0, false,
+     DamageProfile::k_explosive},
     {WeaponType::k_grenade_launcher_l, "Grenade Launcher L", SlotCategory::k_large,
-     ProjectileKind::k_grenade, 666'666'667 * ns, 69'444.44, false, 150, 1},
-    // mortar: as today -- heavy/large only.
+     ProjectileKind::k_grenade, 400'000'000 * ns, 69'444.44, false, 150, 1, 0.0, false,
+     DamageProfile::k_explosive},
+    // mortar: heavy/large only. Rated large/alpha (PLAN-weapons-rating-baseline): target 562
+    // hp/s = 750 * 150% * 50%. 1.8s cooldown -> 1000 / 1.8 ~= 556 hp/s.
     {WeaponType::k_mortar, "Mortar", SlotCategory::k_large, ProjectileKind::k_mortar,
-     1'500'000'000 * ns, 55'555.56, false, 100, 1},
+     1'800'000'000 * ns, 55'555.56, false, 100, 1, 0.0, false, DamageProfile::k_alpha},
     // railgun (PLAN-arm-alternatives): arm-slot-exclusive (arm_only) -- cooldown 1.5s (draft
     // "1.5s with active reload"), speed 5000 m/s (draft "ultra fast": 50m/tick, nigh-hitscan).
     // flat_hit_damage 180: decision 1, 0.5 * 0.1kg * (5000 m/s)^2 * k_damage_per_joule ~= 72
-    // kinetic + 180 flat ~= 252 hp, a four-hits-per-full-light finisher tier.
+    // kinetic + 180 flat ~= 252 hp, a four-hits-per-full-light finisher tier. Classified
+    // direct-impact but exempt from the rating rule (PLAN-weapons-rating-baseline: a
+    // pouch-limited arm weapon, ISSUES-tracked one-shot tier).
     {WeaponType::k_railgun, "Railgun", SlotCategory::k_small, ProjectileKind::k_rail_slug,
-     1'500'000'000 * ns, 5'000'000.0, false, 100, 1, 180.0, true},
+     1'500'000'000 * ns, 5'000'000.0, false, 100, 1, 180.0, true, DamageProfile::k_direct_impact},
     // arm_throw: files under the melee slot category since every suit already satisfies k_melee
     // (the arm needs no slot of its own). fire_cooldown 300ms (PLAN-weapons-balance, draft: "throw
     // 3 grenades in rapid succession" -- spin-up k_arm_spinup_ns still applies per throw).
