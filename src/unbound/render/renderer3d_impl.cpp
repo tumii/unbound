@@ -19,6 +19,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/disc_pose.hpp"
@@ -1249,6 +1250,11 @@ class Renderer3d final : public Renderer {
                 render::DiscPose const disc = render::discPose(p);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
                 m_entity->addOrientedCylinder(head, axis, disc.radius_mm, disc.half_thickness_mm,
+                                              color);
+            } else if (render::isBoltProjectile(p.kind)) {
+                render::BoltPose const bolt = render::boltPose(p);
+                Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
+                m_entity->addOrientedCylinder(head, axis, bolt.radius_mm, bolt.half_length_mm,
                                               color);
             } else {
                 m_entity->addSphere(head, radius_mm, color);

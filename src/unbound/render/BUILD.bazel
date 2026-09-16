@@ -319,12 +319,20 @@ cc_library(
 
 # The drawn disc's world pose (PLAN-visual-fidelity-weapons-arm): pure, a function of the
 # projectile's own state alone, so both the sim (radius) and the 3D renderer (radius, axis,
-# thickness) agree. Standard-library only -- no SDL -- exercised entirely by gtest.
+# thickness) agree. Standard-library only -- no SDL -- exercised entirely by gtest. Also carries
+# the drawn bolt's own pose (bolt_pose.hpp/.cpp, PLAN-impaler) -- the same shape, small enough to
+# share this target rather than a leaf of its own.
 cc_library(
     name = "disc_pose",
     visibility = ["//visibility:public"],
-    srcs = ["disc_pose.cpp"],
-    hdrs = ["disc_pose.hpp"],
+    srcs = [
+        "bolt_pose.cpp",
+        "disc_pose.cpp",
+    ],
+    hdrs = [
+        "bolt_pose.hpp",
+        "disc_pose.hpp",
+    ],
     deps = [
         "//src/unbound/core",
         "//src/unbound/physics:types",
