@@ -1,13 +1,23 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The session layer: the three per-net-role simulation thread mains (local /
-# host / joining client) plus the types they exchange with the render loop.
+# host / joining client) plus the types they exchange with the render loop --
+# including SessionView/SessionViewBuilder (app/session_view.hpp/.cpp), the one published
+# game-state value the mains fill and publish. One target: SessionView's own definition needs
+# session.hpp's LocalPlayerView, and the mains' own .cpp needs SessionView's full definition to
+# build one, so a session <-> session_view split at the BUILD-target level would cycle.
 # SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
 # SDL-free header), so a session could be driven headlessly.
 cc_library(
     name = "session",
-    srcs = ["session.cpp"],
-    hdrs = ["session.hpp"],
+    srcs = [
+        "session.cpp",
+        "session_view.cpp",
+    ],
+    hdrs = [
+        "session.hpp",
+        "session_view.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":tutorial_channels",
@@ -36,6 +46,7 @@ cc_library(
         "//src/unbound/ui:attach_support",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:duel_spawn",
+        "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
         "//src/unbound/world:chat",
         "//src/unbound/world:map_catalog",
@@ -70,26 +81,7 @@ cc_test(
     ],
 )
 
-# PLAN-session-view: the one published game-state value the render thread reads every frame
-# (SessionView) and the builder each thread main fills it from, replacing the eighteen
-# SnapshotBuffers session.hpp used to declare one at a time.
-cc_library(
-    name = "session_view",
-    srcs = ["session_view.cpp"],
-    hdrs = ["session_view.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":session",
-        "//src/unbound/core",
-        "//src/unbound/physics:types",
-        "//src/unbound/render:api",
-        "//src/unbound/sync",
-        "//src/unbound/ui:bodiless_kind",
-        "//src/unbound/ui:tutorial_view",
-    ],
-)
-
-# Builds the key mapper's EgoContext from the last published LocalPlayerView;
+# Builds the key mapper's EgoContext from the last published SessionView;
 # leaf (no map/structure access), unit-tested.
 cc_library(
     name = "ego_context",
@@ -97,7 +89,7 @@ cc_library(
     hdrs = ["ego_context.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":session_view",
+        ":session",
         "//src/unbound/core",
         "//src/unbound/input:keymap",
     ],
@@ -108,7 +100,7 @@ cc_test(
     srcs = ["ego_context_test.cc"],
     deps = [
         ":ego_context",
-        ":session_view",
+        ":session",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
@@ -234,7 +226,7 @@ cc_library(
     hdrs = ["tutorial_shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":session_view",
+        ":session",
         ":tutorial_channels",
         "//src/unbound/ui:tutorial_view",
     ],
@@ -390,7 +382,7 @@ cc_library(
     hdrs = ["hud_state.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":session_view",
+        ":session",
         "//src/unbound/config",
         "//src/unbound/input:keymap",
         "//src/unbound/overview:overview_structures",
