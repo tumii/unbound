@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
@@ -182,15 +183,14 @@ class CorrectionSmoother {
 
 // Shared HUD-timing publish: maps the physics-layer timing onto the render-
 // layer HUD struct (the "ego step" slot covers all agents, not just the ego).
-void publishTiming(WorldStepTiming const& step_timing,
-                   SnapshotBuffer<PhysicsTickTiming>* timing_buffer) {
+void publishTiming(WorldStepTiming const& step_timing, SessionViewBuilder* session_view) {
     PhysicsTickTiming timing;
     timing.ego_step_us = step_timing.agents_step_us;
     timing.projectiles_step_us = step_timing.projectiles_step_us;
     timing.collision_resolve_us = step_timing.collision_resolve_us;
     timing.total_us = step_timing.total_us;
     timing.projectile_count = step_timing.projectile_count;
-    timing_buffer->publish(timing);
+    session_view->setTiming(timing);
 }
 
 }  // namespace
@@ -436,10 +436,10 @@ std::int64_t nowNs() {
 // whole ring -- a latest-wins buffer carries the overlay's entire content, so
 // the render thread needs no queue of its own.
 void publishChatLine(ChatLine const& line, std::int64_t now_ns, std::deque<ChatLineTag>* ring,
-                     SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer) {
+                     SessionViewBuilder* session_view) {
     ring->push_back(ChatLineTag{line.from_agent, line.scope, line.text, now_ns});
     while (ring->size() > k_max_chat_backlog) ring->pop_front();
-    chat_lines_buffer->publish(std::vector<ChatLineTag>(ring->begin(), ring->end()));
+    session_view->setChat(std::vector<ChatLineTag>(ring->begin(), ring->end()));
 }
 
 // Recent match announcements kept for the render thread. Banners age out far inside this; the
@@ -687,10 +687,10 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 // simply leaves the buffer holding its last value (SnapshotBuffer::read()
 // always returns *something*; the render thread ages it out by hit_at_ns).
 void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_agent_id,
-                            std::int64_t now_ns, SnapshotBuffer<HitConfirmation>* hit_buffer) {
+                            std::int64_t now_ns, SessionViewBuilder* session_view) {
     for (DamageEvent const& e : events.damage) {
         if (isLocalConfirmedHit(e, local_agent_id)) {
-            hit_buffer->publish(HitConfirmation{true, now_ns});
+            session_view->setHit(HitConfirmation{true, now_ns});
             return;
         }
     }
@@ -769,69 +769,19 @@ static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     return out;
 }
 
-void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
-                  SnapshotBuffer<LocalPlayerView>* state_buffer,
-                  SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                  SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                  SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                  SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                  SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-                  Vec3i const& local_render_offset_mm, ui::BodilessKind bodiless_kind,
-                  std::uint8_t server_team) {
-    LocalPlayerView local;
-    local.bodiless_kind = bodiless_kind;
-    local.world_tick = world.tick;
-    local.server_team = server_team;
-    std::vector<PlayerState> others;
-    for (PlayerState const& agent : world.agents) {
-        if (!local.has_body && agent.agent_id == local_agent_id) {
-            local.state = agent;
-            local.has_body = true;
-        } else {
-            others.push_back(agent);
-        }
-    }
-    if (local.has_body) {
-        local.state.position = Vec3Point<ExactLength>{
-            local.state.position.x + exactLengthFromMm(local_render_offset_mm.x),
-            local.state.position.y + exactLengthFromMm(local_render_offset_mm.y),
-            local.state.position.z + exactLengthFromMm(local_render_offset_mm.z)};
-    }
-    // No local body (unspawned/dead client, or a spectator): has_body=false
-    // drives the app's bird's-eye respawn picker explicitly. The armor zeroing
-    // stays purely for DISPLAY parity -- the HUD bars should read empty, not
-    // default-full, on the picker screen; no logic keys off it anymore.
-    if (!local.has_body) local.state.armor = 0;
-    state_buffer->publish(local);
-    bots_buffer->publish(others);
-    projectile_buffer->publish(world.projectiles);
-    explosion_buffer->publish(world.explosions);
-    deployable_buffer->publish(world.deployables);
-    flag_buffer->publish(world.flags);
-}
-
-void runPhysicsThread(
-    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-    SnapshotBuffer<LocalPlayerView>* state_buffer,
-    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-    SnapshotBuffer<RespawnRequest>* respawn_buffer,
-    SnapshotBuffer<IdentityRequest>* identity_buffer,
-    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
-    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
-    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-    SnapshotBuffer<MatchViewState>* match_buffer,
-    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-    SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
-    SnapshotBuffer<SessionInfo>* session_info_buffer, SoundQueue* sound_queue,
-    LoopQueue* loop_queue, GameMap const* map, std::string map_name, PlayerState initial_state,
-    Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-    double respawn_delay_s, int bots, int bot_team, app::TutorialChannels tutorial) {
+void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                      SnapshotBuffer<SessionView>* session_view_buffer,
+                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<IdentityRequest>* identity_buffer,
+                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
+                      SnapshotBuffer<TeamRequest>* team_buffer,
+                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
+                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
+                      LoopQueue* loop_queue, GameMap const* map, std::string map_name,
+                      PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
+                      ModeRules mode_rules, double respawn_delay_s, int bots, int bot_team,
+                      app::TutorialChannels tutorial) {
+    SessionViewBuilder session_view;
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -840,7 +790,8 @@ void runPhysicsThread(
     GameMap const* active_map = map;
     std::vector<std::string> const map_names =
         discoverMapNames(platform::resolveRuntimePath("maps"));
-    session_info_buffer->publish(SessionInfo{false, respawn_delay_s, 0.0, map_name});
+    session_view.setSession(SessionInfo{false, respawn_delay_s, 0.0, map_name},
+                            mode_rules.team_count);
     std::string loaded_map_name = std::move(map_name);
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
@@ -865,7 +816,7 @@ void runPhysicsThread(
                                      std::string(tutorial.director->bossName()), 200, 40, 40, 255,
                                      90, 60});
         }
-        roster_buffer->publish(tags);
+        session_view.setRoster(tags);
     };
     publish_local_tag();
     // Fixed seed so the bot layout is deterministic per session (the whole
@@ -894,7 +845,7 @@ void runPhysicsThread(
     // The simulated path's round-trip is a known constant, not something to
     // measure -- publish it once for the HUD; unavailable when not networked
     // (renders as "local").
-    ping_buffer->publish(NetworkPing{k_networked, static_cast<double>(k_simulated_ping_ms)});
+    session_view.setPing(NetworkPing{k_networked, static_cast<double>(k_simulated_ping_ms)});
 
     // The session always STARTS clamped to initial_slice (session_constraint below is declared
     // clampedTo(initial_slice) too) -- matched here explicitly since it is not yet in scope.
@@ -989,9 +940,9 @@ void runPhysicsThread(
     auto rendered_world = [&]() -> WorldState const& {
         return k_networked ? client->state() : server.state();
     };
-    publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer, deployable_buffer, flag_buffer, Vec3i{}, current_bodiless_kind(),
-                 session_team);
+    session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
+                          session_team);
+    session_view.publish(session_view_buffer);
 
     auto next_tick = std::chrono::steady_clock::now();
     auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
@@ -1037,9 +988,11 @@ void runPhysicsThread(
             server.setModeRules(mode_rules);  // a fresh server must keep the match's rules
             scheduled_explosions.clear();     // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
-            publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
-                         projectile_buffer, explosion_buffer, deployable_buffer, flag_buffer,
-                         Vec3i{}, current_bodiless_kind(), session_team);
+            // Not flushed here -- session_view.publish() at the end of this tick's loop body
+            // republishes the whole view atomically, world included, once every other update
+            // this tick (roster/stats/match/...) has also landed.
+            session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{},
+                                  current_bodiless_kind(), session_team);
         }
 
         // Movement-mode switch (the view toggle's sim-side half), applied here
@@ -1092,11 +1045,11 @@ void runPhysicsThread(
             std::variant<std::monostate, ChatLine, CommandReply> result = handleChatOrCommand(
                 server, k_ego_agent_id, chat_request.scope, chat_request.text, map_names);
             if (auto* line = std::get_if<ChatLine>(&result)) {
-                publishChatLine(*line, nowNs(), &chat_ring, chat_lines_buffer);
+                publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             } else if (auto* reply = std::get_if<CommandReply>(&result)) {
                 for (std::string const& text : reply->lines) {
                     publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, text},
-                                    nowNs(), &chat_ring, chat_lines_buffer);
+                                    nowNs(), &chat_ring, &session_view);
                 }
                 if (reply->map_to_load) pending_map_change = std::move(reply->map_to_load);
             }
@@ -1124,17 +1077,18 @@ void runPhysicsThread(
                 server.resetWorld(*active_map, std::move(initial));
                 scheduled_explosions.clear();
                 if (k_networked) rebuild_client();
-                publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer,
-                             projectile_buffer, explosion_buffer, deployable_buffer, flag_buffer,
-                             Vec3i{}, current_bodiless_kind(), session_team);
+                // Not flushed here -- see the respawn rebuild's own comment above.
+                session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{},
+                                      current_bodiless_kind(), session_team);
                 loaded_map_name = mapPathForStem(stem);
-                session_info_buffer->publish(SessionInfo{!session_constraint.clamped(),
-                                                         respawn_delay_s, 0.0, loaded_map_name});
+                session_view.setSession(SessionInfo{!session_constraint.clamped(), respawn_delay_s,
+                                                    0.0, loaded_map_name},
+                                        mode_rules.team_count);
                 std::printf("[session] map changed to %s\n", stem.c_str());
             } catch (std::exception const& e) {
                 publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
                                          "failed to load " + stem + ": " + e.what()},
-                                nowNs(), &chat_ring, chat_lines_buffer);
+                                nowNs(), &chat_ring, &session_view);
             }
         }
 
@@ -1224,17 +1178,20 @@ void runPhysicsThread(
         if (tutorial.director != nullptr) {
             tutorial.director->afterTick(server, server.events());
             tutorial.view_out->publish(tutorial.director->view());
+            session_view.setTutorial(tutorial.director->view());
             // The tutor's own chat lines, posted through the same postChat path the ego's own
             // chat request uses, so they land in the recent-chat ring and reach every client
             // exactly like a real player's line.
             for (std::string const& tutor_line : tutorial.director->takeTutorLines()) {
                 std::optional<ChatLine> const line =
                     server.postChat(tutorial::k_tutor_agent_id, ChatScope::k_all, tutor_line);
-                if (line) publishChatLine(*line, nowNs(), &chat_ring, chat_lines_buffer);
+                if (line) publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             }
+        } else {
+            session_view.setTutorial(std::nullopt);
         }
 
-        publishTiming(step_timing, timing_buffer);
+        publishTiming(step_timing, &session_view);
 
         // Safeguard: if a single tick is already eating more than half its
         // 10ms budget, that's worth knowing about immediately, rate-limited so
@@ -1261,9 +1218,8 @@ void runPhysicsThread(
         // *start* of the next tick -- so an impact this tick is still published
         // (and rendered/trailed) at its true impact point first.
         smoother.decay();
-        publishWorld(rendered_world(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, deployable_buffer, flag_buffer, smoother.offsetMm(),
-                     current_bodiless_kind(), session_team);
+        session_view.setWorld(rendered_world(), k_ego_agent_id, smoother.offsetMm(),
+                              current_bodiless_kind(), session_team);
         // Scoreboard from the in-process authoritative server (even in the
         // simulated-ping client path, the server exists locally).
         std::vector<PlayerScore> scores = scoresFromServer(server);
@@ -1274,7 +1230,7 @@ void runPhysicsThread(
             scores.push_back(
                 PlayerScore{tutorial::k_tutor_agent_id, 0, 0, 0, 0, 0, k_spectator_team});
         }
-        stats_buffer->publish(scores);
+        session_view.setStats(scores);
         std::int64_t const sound_now_ns = nowNs();
         // Match state + announcements: the in-process server is the authority,
         // so this is the very payload a joiner would receive.
@@ -1285,7 +1241,7 @@ void runPhysicsThread(
         // The ladder moves the ego's team without asking, so mirror it every
         // tick rather than only on a team request.
         session_team = server.teamOf(k_ego_agent_id);
-        match_buffer->publish(makeMatchView(match_state, toNanos(server.state().tick),
+        session_view.setMatch(makeMatchView(match_state, toNanos(server.state().tick),
                                             k_ego_agent_id, session_team, match_event_ring));
         // Promoted into a duelist slot with no body: ask for one, or warmup
         // waits for a duelist that never arrives. Only ever a replay of a
@@ -1303,7 +1259,7 @@ void runPhysicsThread(
         // The server itself is always authoritative truth for this thread (even
         // the simulated-ping path's rendered world is only a prediction) --
         // hit confirmation reads its events directly, regardless of k_networked.
-        publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, hit_buffer);
+        publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
         // Sounds are this machine's own -> local origin, played asap. Networked:
         // the rendered world is the PREDICTED client (replayed on reconcile), so
         // the idempotent diff produces them. Non-networked: the rendered world is
@@ -1319,6 +1275,11 @@ void runPhysicsThread(
         // frame's rendered state -- a replace-set the sound thread cross-fades.
         loop_queue->publish(collectLoops(rendered_world().agents, &loop_prev_velocity));
 
+        // The tick's one atomic publish: every setter this iteration called (world, roster,
+        // stats, match, chat, session info, ping, timing, hit, tutorial) lands on the render
+        // thread together.
+        session_view.publish(session_view_buffer);
+
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
     }
@@ -1331,29 +1292,20 @@ void runPhysicsThread(
 // height); the joiner picks a spot via the bird's-eye picker and SpawnRequests
 // it. The host's own respawn resets its ego in place, keeping the world (bots,
 // joiner) intact so the joiner isn't disturbed.
-void runHostThread(
-    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-    SnapshotBuffer<LocalPlayerView>* state_buffer,
-    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-    SnapshotBuffer<RespawnRequest>* respawn_buffer,
-    SnapshotBuffer<IdentityRequest>* identity_buffer,
-    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
-    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
-    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-    SnapshotBuffer<MatchViewState>* match_buffer,
-    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
-    SnapshotBuffer<HitConfirmation>* hit_buffer, SnapshotBuffer<SessionInfo>* session_info_buffer,
-    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
-    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-    double respawn_delay_s, double spawn_reservation_distance_m, int bots, int bot_team) {
+void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                   SnapshotBuffer<SessionView>* session_view_buffer,
+                   SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<IdentityRequest>* identity_buffer,
+                   SnapshotBuffer<ConstraintRequest>* constraint_buffer,
+                   SnapshotBuffer<TeamRequest>* team_buffer,
+                   SnapshotBuffer<SuicideRequest>* suicide_buffer,
+                   SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
+                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                   Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
+                   std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
+                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
+                   int bot_team) {
+    SessionViewBuilder session_view;
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -1401,9 +1353,9 @@ void runHostThread(
     host.configureServerInfo(serve_settings.server_name, serve_settings.map_name,
                              serve_settings.max_players, /*local_player_is_playing=*/true);
     host.setMapCatalog(discoverMapNames(platform::resolveRuntimePath("maps")));
-    session_info_buffer->publish(SessionInfo{!session_constraint.clamped(), respawn_delay_s,
-                                             spawn_reservation_distance_m,
-                                             serve_settings.map_name});
+    session_view.setSession(SessionInfo{!session_constraint.clamped(), respawn_delay_s,
+                                        spawn_reservation_distance_m, serve_settings.map_name},
+                            mode_rules.team_count);
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     // The minimap watch queries, same standing as server info above: the terrain shading is
@@ -1451,9 +1403,9 @@ void runHostThread(
     std::unordered_set<std::uint64_t> scheduled_explosions;
     // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
-    publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer, deployable_buffer, flag_buffer, Vec3i{}, current_bodiless_kind(),
-                 host.localTeam());
+    session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
+                          host.localTeam());
+    session_view.publish(session_view_buffer);
 
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
@@ -1558,9 +1510,10 @@ void runHostThread(
                 owned_map = std::move(new_map);
                 active_map = &*owned_map;
                 host.changeMap(*stem, *active_map, std::move(initial));
-                session_info_buffer->publish(
+                session_view.setSession(
                     SessionInfo{!session_constraint.clamped(), respawn_delay_s,
-                                spawn_reservation_distance_m, mapPathForStem(*stem)});
+                                spawn_reservation_distance_m, mapPathForStem(*stem)},
+                    mode_rules.team_count);
                 std::printf("[net] map changed to %s\n", stem->c_str());
             } catch (std::exception const& e) {
                 std::printf("[net] map '%s' failed to load: %s\n", stem->c_str(), e.what());
@@ -1568,7 +1521,7 @@ void runHostThread(
         }
         WorldStepTiming step_timing;
         host.tick(&step_timing);
-        publishTiming(step_timing, timing_buffer);
+        publishTiming(step_timing, &session_view);
         // The render thread names/colors agents from the host's roster (its
         // own identity + the joiner's, once announced).
         std::vector<PlayerTag> tags;
@@ -1577,24 +1530,24 @@ void runHostThread(
                                      entry.info.color_g, entry.info.color_b, entry.info.effect_r,
                                      entry.info.effect_g, entry.info.effect_b});
         }
-        roster_buffer->publish(std::move(tags));
+        session_view.setRoster(std::move(tags));
         // Every known spawn marker for the render overlay, own included -- the
         // map screen draws its own exclusion ring too now.
         std::vector<SpawnMarkerTag> marker_tags;
         for (SpawnMarkerEntryData const& e : host.spawnMarkers()) {
             marker_tags.push_back(toSpawnMarkerTag(e));
         }
-        spawn_markers_buffer->publish(std::move(marker_tags));
+        session_view.setSpawnMarkers(std::move(marker_tags));
         std::vector<PlayerScore> scores;
         for (ScoreEntryData const& e : host.scores()) {
             scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
                                          e.damage_taken, e.top_speed_mm_s, e.captures, e.returns,
                                          e.score, e.team_id});
         }
-        stats_buffer->publish(std::move(scores));
+        session_view.setStats(std::move(scores));
         std::int64_t const host_now_ns = nowNs();
         for (ChatLine const& line : host.takeLocalChat()) {
-            publishChatLine(line, host_now_ns, &chat_ring, chat_lines_buffer);
+            publishChatLine(line, host_now_ns, &chat_ring, &session_view);
         }
         // Match state + announcements for the local ego: the host never sends
         // itself a k_match_event, so it drains the server's own set.
@@ -1603,7 +1556,7 @@ void runHostThread(
             pushMatchEvent(event, host_now_ns, &match_event_ring);
         }
         std::uint8_t const local_team = host.localTeam();
-        match_buffer->publish(makeMatchView(match_state, toNanos(host.state().tick), k_ego_agent_id,
+        session_view.setMatch(makeMatchView(match_state, toNanos(host.state().tick), k_ego_agent_id,
                                             local_team, match_event_ring));
         if (spawn_intent.poll(
                 duelSpawnState(match_state, local_team, worldHasAgent(host.state(), k_ego_agent_id),
@@ -1615,13 +1568,14 @@ void runHostThread(
             ego_slot_override = last_spawn_state->current_slot;
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
-        publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, hit_buffer);
+        publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
                                    host_now_ns, &scheduled_explosions, sound_queue);
         loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
-        publishWorld(host.state(), k_ego_agent_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, deployable_buffer, flag_buffer, Vec3i{},
-                     current_bodiless_kind(), local_team);
+        session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
+                              local_team);
+        // The tick's one atomic publish (see runPhysicsThread's identical tail comment).
+        session_view.publish(session_view_buffer);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -1636,28 +1590,15 @@ void runHostThread(
 // unspawned sentinel, so publishWorld reports "no body" and the app shows the
 // bird's-eye picker.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                     SnapshotBuffer<LocalPlayerView>* state_buffer,
-                     SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                     SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      SnapshotBuffer<IdentityRequest>* identity_buffer,
                      SnapshotBuffer<TeamRequest>* team_buffer,
                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
-                     SnapshotBuffer<ChatRequest>* chat_buffer,
-                     SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                     SnapshotBuffer<MatchViewState>* match_buffer,
-                     SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                     SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                     SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-                     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                     SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                     SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
-                     SnapshotBuffer<SessionInfo>* session_info_buffer,
-                     SnapshotBuffer<std::uint8_t>* team_count_buffer,
-                     SnapshotBuffer<NetworkPing>* ping_buffer,
-                     SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
+                     SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                      LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity) {
+    SessionViewBuilder session_view;
     // Announced to the host right after connecting and re-sent alongside every
     // Welcome adoption (respawn/reconnect) -- the host owns the roster. Rebuilt
     // by identity_buffer's live-update handling below (a config-menu edit), so
@@ -1725,8 +1666,16 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
-        session_info_buffer->publish(SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
-                                                 info.spawn_reservation_distance_m, info.map_name});
+        // Flushed immediately (not batched to the next tick's end-of-loop publish): this lambda
+        // also runs from the pre-loop handshake spin below, before the main tick loop -- and
+        // hence its own end-of-tick publish -- has run even once. main.cpp's k_connecting exit
+        // depends on seeing `session.map_name` as soon as it is announced. `team_count` is left
+        // exactly as it was (SessionInfo carries no team_count of its own; only k_match_state
+        // updates it, below).
+        session_view.setSession(SessionInfo{!info.constraint.clamped(), info.respawn_delay_s,
+                                            info.spawn_reservation_distance_m, info.map_name},
+                                session_view.current().team_count);
+        session_view.publish(session_view_buffer);
         if (client) client->setConstraintOverride(info.constraint);
         bool const map_changing = !info.map_name.empty() && info.map_name != loaded_map_name;
         if (!info.map_name.empty()) last_announced_map_name = info.map_name;
@@ -1737,9 +1686,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             client.reset();
             local_id = k_unspawned_agent_id;
             awaiting_map_welcome = true;
-            publishWorld(WorldState{}, k_unspawned_agent_id, state_buffer, bots_buffer,
-                         projectile_buffer, explosion_buffer, deployable_buffer, flag_buffer,
-                         Vec3i{}, ui::BodilessKind::k_owed, session_team);
+            session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
+                                  ui::BodilessKind::k_owed, session_team);
+            session_view.publish(session_view_buffer);
         }
         reload_map_for(info.map_name);
     };
@@ -1799,8 +1748,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     if (!client) return;  // stop requested while waiting
     link.send(player_info_msg);
     std::printf("[net] connected -- choose a spawn\n");
-    publishWorld(client->state(), local_id, state_buffer, bots_buffer, projectile_buffer,
-                 explosion_buffer, deployable_buffer, flag_buffer);
+    session_view.setWorld(client->state(), local_id, Vec3i{}, ui::BodilessKind::k_owed,
+                          k_spectator_team);
+    session_view.publish(session_view_buffer);
 
     std::uint64_t last_processed_request_id = 0;
     std::uint64_t last_identity_request_id = 0;
@@ -2117,7 +2067,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                      entry.info.color_b, entry.info.effect_r,
                                                      entry.info.effect_g, entry.info.effect_b});
                         }
-                        roster_buffer->publish(std::move(tags));
+                        session_view.setRoster(std::move(tags));
                         break;
                     }
                     case MessageType::k_spawn_markers: {
@@ -2127,7 +2077,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         for (SpawnMarkerEntryData const& e : decodeSpawnMarkers(datagram)) {
                             markers.push_back(toSpawnMarkerTag(e));
                         }
-                        spawn_markers_buffer->publish(std::move(markers));
+                        session_view.setSpawnMarkers(std::move(markers));
                         break;
                     }
                     case MessageType::k_stats: {
@@ -2139,7 +2089,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 e.agent_id, e.kills, e.deaths, e.damage_dealt, e.damage_taken,
                                 e.top_speed_mm_s, e.captures, e.returns, e.score, e.team_id});
                         }
-                        stats_buffer->publish(std::move(scores));
+                        session_view.setStats(std::move(scores));
                         break;
                     }
                     case MessageType::k_session_info:
@@ -2158,7 +2108,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // -- not a local config guess (see ISSUES.md), which is
                         // what the team picker must offer from.
                         announced_match_state = decodeMatchState(datagram);
-                        team_count_buffer->publish(announced_match_state->team_count);
+                        // SessionInfo carries no team_count of its own (see adopt_session_info's
+                        // own comment) -- update ONLY team_count, keeping the session info as-is.
+                        session_view.setSession(session_view.current().session,
+                                                announced_match_state->team_count);
                         break;
                     case MessageType::k_match_event:
                         // A one-shot round transition / promotion / elimination:
@@ -2169,12 +2122,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // A line the SERVER decided we may see (all-chat, or
                         // team chat from our own team): straight to the overlay.
                         publishChatLine(decodeChatLine(datagram), nowNs(), &chat_ring,
-                                        chat_lines_buffer);
+                                        &session_view);
                         break;
                     case MessageType::k_hit_confirm:
                         // Our shot landed on someone (the host confirms it -- a
                         // client has no damage events of its own): flash the marker.
-                        hit_buffer->publish(HitConfirmation{true, nowNs()});
+                        session_view.setHit(HitConfirmation{true, nowNs()});
                         break;
                     case MessageType::k_pong: {
                         // RTT sample: our monotonic-clock stamp came back.
@@ -2194,7 +2147,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                 k_tick_ns;
                             lead_ticks = std::clamp(half_rtt_ticks + k_lead_margin_ticks,
                                                     k_min_lead_ticks, k_lead_cap_ticks);
-                            ping_buffer->publish(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
+                            session_view.setPing(NetworkPing{true, rtt_ewma_ns / 1'000'000.0});
                         }
                         break;
                     }
@@ -2462,14 +2415,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
                                         own_shots.end());
         smoother.decay();
-        publishWorld(render_world, local_id, state_buffer, bots_buffer, projectile_buffer,
-                     explosion_buffer, deployable_buffer, flag_buffer, smoother.offsetMm(),
-                     current_bodiless_kind(), session_team);
+        session_view.setWorld(render_world, local_id, smoother.offsetMm(), current_bodiless_kind(),
+                              session_team);
         // Match HUD + banners, from the server's announcement only. The phase
         // deadline is on the authoritative clock, so it is measured against the
         // newest applied snapshot's tick, never the predicted one.
         if (announced_match_state) {
-            match_buffer->publish(makeMatchView(
+            session_view.setMatch(makeMatchView(
                 *announced_match_state,
                 last_applied_snapshot_ns >= 0 ? last_applied_snapshot_ns : toNanos(client->tick()),
                 local_id, session_team, match_event_ring));
@@ -2477,6 +2429,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Continuous loops for every audible agent (ego predicted, remotes from
         // their snapshot flags + interpolated position) -- no wire change.
         loop_queue->publish(collectLoops(render_world.agents, &loop_prev_velocity));
+
+        // The tick's one atomic publish (see runPhysicsThread's identical tail comment).
+        session_view.publish(session_view_buffer);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

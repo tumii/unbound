@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/core/types.hpp"
@@ -532,14 +533,14 @@ TEST(ResolveBotTeamTest, OutOfRangeTeamResolvesToTeamless) {
     EXPECT_EQ(resolveBotTeam(/*bot_team=*/0, /*team_count=*/2), 0);  // 0 always means teamless
 }
 
-// publishWorld is the one seam that turns "no body in the world" into what the
+// SessionViewBuilder::setWorld is the one seam that turns "no body in the world" into what the
 // render loop sees. A spectator has no body at all, so it must arrive as
 // has_body=false AND bodiless_kind=k_watching -- the app keys its death check
 // (which would otherwise shove a spectator into the respawn picker forever)
 // and its camera fallback on exactly that pair. A funnel step still owed is
 // bodiless too, but tagged k_owed instead -- the OTHER case the app must never
 // confuse with a deliberate watch (see ui/join_flow.hpp's usesSpectatorCameras).
-TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
+TEST(SessionViewBuilderSetWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     GameMap const map = makeFlatMap();
     WorldState world;
     world.tick = tickFromNanos(0);
@@ -548,27 +549,20 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     other.agent_id = 7;
     world.agents.push_back(other);
 
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
+    SessionViewBuilder builder;
 
-    publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
-                 ui::BodilessKind::k_watching);
-    LocalPlayerView const spectator = state_buffer.read();
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
+                     k_spectator_team);
+    LocalPlayerView const spectator = builder.current().local;
     EXPECT_FALSE(spectator.has_body);
     EXPECT_EQ(spectator.bodiless_kind, ui::BodilessKind::k_watching);
     EXPECT_EQ(spectator.state.armor, 0);
-    EXPECT_EQ(bots_buffer.read().size(), 1u) << "everyone else is still published";
+    EXPECT_EQ(builder.current().others->size(), 1u) << "everyone else is still published";
 
     // The same bodiless view with the default kind is a death/funnel step
     // owed, not a deliberate spectate.
-    publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, &flag_buffer);
-    LocalPlayerView const dead = state_buffer.read();
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_owed, k_spectator_team);
+    LocalPlayerView const dead = builder.current().local;
     EXPECT_FALSE(dead.has_body);
     EXPECT_EQ(dead.bodiless_kind, ui::BodilessKind::k_owed);
 
@@ -581,10 +575,9 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
     PlayerState live = makeSpawnState(map, 0.0, 0.0, defaultLoadout(SuitType::k_light), 0 * ns);
     live.timestamp = world.tick;
     world.agents.push_back(live);
-    publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
-                 ui::BodilessKind::k_watching);
-    LocalPlayerView const alive = state_buffer.read();
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
+                     k_spectator_team);
+    LocalPlayerView const alive = builder.current().local;
     EXPECT_TRUE(alive.has_body);
     // The embodied no-op guarantee: main.cpp switches scene.snapshot_ns from
     // state.timestamp to world_tick, so the two must agree whenever a body
@@ -594,34 +587,27 @@ TEST(PublishWorldTest, ASpectatorArrivesBodilessAndFlaggedAsOne) {
 
 // Before world_tick existed, a spectator's render clock was sourced from
 // state.timestamp -- default-constructed at tick 0 forever, since
-// publishWorld never gives a bodiless view an agent to read a timestamp
+// setWorld never gives a bodiless view an agent to read a timestamp
 // from. That froze projectile trails (updateTrails gates on the tick
 // changing) and skipped every explosion (age_ns went negative). world_tick
 // reads the world's own tick instead, so it advances with zero agents.
-TEST(PublishWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBody) {
+TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBody) {
     WorldState world;
     world.tick = tickFromNanos(1'000'000'000);
     world.slice = Slice{};
 
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
+    SessionViewBuilder builder;
 
-    publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
-                 ui::BodilessKind::k_watching);
-    LocalPlayerView const first = state_buffer.read();
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
+                     k_spectator_team);
+    LocalPlayerView const first = builder.current().local;
     EXPECT_FALSE(first.has_body);
     EXPECT_EQ(toNanos(first.world_tick), toNanos(world.tick));
 
     world.tick = tickFromNanos(2'000'000'000);
-    publishWorld(world, k_ego_agent_id, &state_buffer, &bots_buffer, &projectile_buffer,
-                 &explosion_buffer, &deployable_buffer, &flag_buffer, Vec3i{},
-                 ui::BodilessKind::k_watching);
-    LocalPlayerView const second = state_buffer.read();
+    builder.setWorld(world, k_ego_agent_id, Vec3i{}, ui::BodilessKind::k_watching,
+                     k_spectator_team);
+    LocalPlayerView const second = builder.current().local;
     EXPECT_FALSE(second.has_body);
     EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));
     EXPECT_NE(toNanos(second.world_tick), toNanos(first.world_tick));
@@ -644,26 +630,13 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<ConstraintRequest> constraint_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<NetworkPing> ping_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -674,18 +647,16 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
         // behavior actually compiled in today (see the report accompanying
         // this test for why "local, zero latency" is not separately
         // reachable).
-        std::jthread physics(
-            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
-            std::string("test"), initial_state, slice, identity, duel,
-            /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             initial_state, slice, identity, duel,
+                             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
+                             app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const view = state_buffer.read();
+    LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
         << "no TeamRequest/RespawnRequest was ever sent -- the funnel was never walked";
 }
@@ -702,39 +673,24 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<ConstraintRequest> constraint_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<NetworkPing> ping_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
 
     {
-        std::jthread physics(
-            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
-            std::string("test"), initial_state, slice, identity, duel,
-            /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             initial_state, slice, identity, duel,
+                             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
+                             app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
         // with no loadout/spawn-point confirm following it.
@@ -742,7 +698,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const view = state_buffer.read();
+    LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
         << "a team pick alone must not skip loadout and spawn-point -- ISSUES.md symptom (b)";
 }
@@ -755,26 +711,13 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<ConstraintRequest> constraint_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -782,20 +725,17 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     {
         // Port 0: the OS picks a free ephemeral port, so this never collides
         // with a parallel test run or an actual server on the machine.
-        std::jthread host(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
-                          &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                          &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
-                          &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
-                          &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
-                          initial_state, slice, identity, ServeSettings{"test", "test", 8},
+        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                          &chat_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+                          identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const view = state_buffer.read();
+    LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
         << "--host must land on the map/spawn picker, not straight into play (ISSUES.md)";
 }
@@ -818,39 +758,24 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<ConstraintRequest> constraint_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<NetworkPing> ping_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
 
     {
-        std::jthread physics(
-            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-            &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
-            std::string("test"), initial_state, slice, identity, duel,
-            /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             initial_state, slice, identity, duel,
+                             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
+                             app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -861,7 +786,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const view = state_buffer.read();
+    LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body);
     EXPECT_EQ(view.state.current_slot, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on spawn";
@@ -876,38 +801,22 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<ConstraintRequest> constraint_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
 
     {
-        std::jthread host(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
-                          &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                          &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
-                          &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
-                          &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
-                          initial_state, slice, identity, ServeSettings{"test", "test", 8},
+        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                          &chat_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+                          identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
@@ -919,7 +828,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const view = state_buffer.read();
+    LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body);
     EXPECT_EQ(view.state.current_slot, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on the host's own spawn";
@@ -942,38 +851,22 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<ConstraintRequest> constraint_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<NetworkPing> ping_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
 
     {
         std::jthread physics(
-            runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+            runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-            &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-            &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-            &ping_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
-            std::string("test"), spawn_a, slice, identity, duel,
+            &sound_queue, &loop_queue, &map, std::string("test"), spawn_a, slice, identity, duel,
             /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0, app::TutorialChannels{});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
@@ -983,7 +876,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
                                               /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
 
-        LocalPlayerView const first = state_buffer.read();
+        LocalPlayerView const first = session_view_buffer.read().local;
         ASSERT_TRUE(first.has_body);
         EXPECT_EQ(first.state.current_slot, defaultSpawnSlot(loadout_a.weapons));
 
@@ -995,7 +888,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const second = state_buffer.read();
+    LocalPlayerView const second = session_view_buffer.read().local;
     ASSERT_TRUE(second.has_body);
     EXPECT_EQ(second.state.current_slot, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot, not the first "
@@ -1015,38 +908,22 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     ModeRules const duel = rulesFor(ModeKind::k_duel);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<ConstraintRequest> constraint_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<PhysicsTickTiming> timing_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
 
     {
-        std::jthread host(runHostThread, &input_buffer, &state_buffer, &bots_buffer,
-                          &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                          &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                          &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
-                          &timing_buffer, &roster_buffer, &stats_buffer, &spawn_markers_buffer,
-                          &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue, &map,
-                          spawn_a, slice, identity, ServeSettings{"test", "test", 8},
+        std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                          &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                          &chat_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
+                          ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
                           /*bot_team=*/0);
@@ -1058,7 +935,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
                                               /*reserve_only=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
 
-        LocalPlayerView const first = state_buffer.read();
+        LocalPlayerView const first = session_view_buffer.read().local;
         ASSERT_TRUE(first.has_body);
         EXPECT_EQ(first.state.current_slot, defaultSpawnSlot(loadout_a.weapons));
 
@@ -1068,7 +945,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const second = state_buffer.read();
+    LocalPlayerView const second = session_view_buffer.read().local;
     ASSERT_TRUE(second.has_body);
     EXPECT_EQ(second.state.current_slot, defaultSpawnSlot(loadout_b.weapons))
         << "the SECOND spawn must also draw its own loadout's default slot on the host's own "
@@ -1101,26 +978,12 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
         256, 5);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
-    SnapshotBuffer<std::uint8_t> team_count_buffer;
-    SnapshotBuffer<NetworkPing> ping_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -1132,26 +995,23 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
                                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
     {
-        std::jthread client(
-            runClientThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
-            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &chat_lines_buffer,
-            &match_buffer, &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
-            &roster_buffer, &stats_buffer, &spawn_markers_buffer, &session_info_buffer,
-            &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue, &map,
-            std::string("test"), std::string("127.0.0.1"), host_link->localPort(), identity);
+        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                            &sound_queue, &loop_queue, &map, std::string("test"),
+                            std::string("127.0.0.1"), host_link->localPort(), identity);
 
         // Pumps the host (nothing else drives it) while the client thread handshakes and spawns.
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (std::chrono::steady_clock::now() < deadline) {
             host.poll();
             host.tick();
-            if (state_buffer.read().has_body) break;
+            if (session_view_buffer.read().local.has_body) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
-    LocalPlayerView const view = state_buffer.read();
+    LocalPlayerView const view = session_view_buffer.read().local;
     ASSERT_TRUE(view.has_body) << "the joiner never spawned";
     EXPECT_EQ(view.state.current_slot, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on a remote joiner's spawn";
@@ -1186,26 +1046,12 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     host.configureServerInfo("test", "maps/testbed.fpsmap", 8, false);
 
     LatchedInputBuffer input_buffer;
-    SnapshotBuffer<LocalPlayerView> state_buffer;
-    SnapshotBuffer<std::vector<PlayerState>> bots_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
     SnapshotBuffer<RespawnRequest> respawn_buffer;
     SnapshotBuffer<IdentityRequest> identity_buffer;
     SnapshotBuffer<TeamRequest> team_buffer;
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
-    SnapshotBuffer<std::vector<ChatLineTag>> chat_lines_buffer;
-    SnapshotBuffer<MatchViewState> match_buffer;
-    SnapshotBuffer<std::vector<ProjectileState>> projectile_buffer;
-    SnapshotBuffer<std::vector<Explosion>> explosion_buffer;
-    SnapshotBuffer<std::vector<DeployableState>> deployable_buffer;
-    SnapshotBuffer<std::vector<FlagState>> flag_buffer;
-    SnapshotBuffer<std::vector<PlayerTag>> roster_buffer;
-    SnapshotBuffer<std::vector<PlayerScore>> stats_buffer;
-    SnapshotBuffer<std::vector<SpawnMarkerTag>> spawn_markers_buffer;
-    SnapshotBuffer<SessionInfo> session_info_buffer;
-    SnapshotBuffer<std::uint8_t> team_count_buffer;
-    SnapshotBuffer<NetworkPing> ping_buffer;
-    SnapshotBuffer<HitConfirmation> hit_buffer;
     SoundQueue sound_queue;
     LoopQueue loop_queue;
     PlayerIdentity const identity;
@@ -1213,14 +1059,10 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, Slice{},
                                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
 
-    std::jthread client(runClientThread, &input_buffer, &state_buffer, &bots_buffer,
-                        &respawn_buffer, &identity_buffer, &team_buffer, &suicide_buffer,
-                        &chat_buffer, &chat_lines_buffer, &match_buffer, &projectile_buffer,
-                        &explosion_buffer, &deployable_buffer, &flag_buffer, &roster_buffer,
-                        &stats_buffer, &spawn_markers_buffer, &session_info_buffer,
-                        &team_count_buffer, &ping_buffer, &hit_buffer, &sound_queue, &loop_queue,
-                        &map, std::string("maps/testbed.fpsmap"), std::string("127.0.0.1"),
-                        host_link->localPort(), identity);
+    std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                        &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+                        &loop_queue, &map, std::string("maps/testbed.fpsmap"),
+                        std::string("127.0.0.1"), host_link->localPort(), identity);
 
     // Pump the host until the joiner has spawned once on the original map.
     auto const pump_until = [&](auto&& done, std::chrono::seconds budget) {
@@ -1233,7 +1075,8 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
         }
         return false;
     };
-    ASSERT_TRUE(pump_until([&] { return state_buffer.read().has_body; }, std::chrono::seconds(2)))
+    ASSERT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
+                           std::chrono::seconds(2)))
         << "the joiner never spawned on the original map";
 
     // A server-administered map change: every joiner (this one included) goes bodiless, keeping
@@ -1241,13 +1084,15 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     GameMap const cave = loadMap("maps/cave.fpsmap");
     host.changeMap("cave", cave, WorldState{});
 
-    EXPECT_TRUE(pump_until([&] { return !state_buffer.read().has_body; }, std::chrono::seconds(2)))
+    EXPECT_TRUE(pump_until([&] { return !session_view_buffer.read().local.has_body; },
+                           std::chrono::seconds(2)))
         << "the client never dropped its old body after the announced map change";
 
     // Back at the picker on the new map: a fresh spawn request must still work.
     respawn_buffer.publish(RespawnRequest{/*request_id=*/2, initial_state, Slice{},
                                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
-    EXPECT_TRUE(pump_until([&] { return state_buffer.read().has_body; }, std::chrono::seconds(2)))
+    EXPECT_TRUE(pump_until([&] { return session_view_buffer.read().local.has_body; },
+                           std::chrono::seconds(2)))
         << "the rebuilt client never spawned again on the new map";
 
     std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
