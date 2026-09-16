@@ -1197,12 +1197,13 @@ void drawArmSegmentRect(SDL_Renderer* renderer, Camera const& camera, double sta
 // The throwing arm (2D): physics/arm_pose.hpp's armPose(state, aim_dir) projected the same way
 // the melee trail and weapon boxes are -- the three segments as slice-projected rects of half
 // width segment_radius, the hand as a filled circle of segment_radius * k_arm_hand_radius_scale;
-// colours as the 3D addArm -- everything, including the hand, in body_color darkened by
-// render::k_arm_darken_scale (fix round 3's art-critic fix: the hand used to read in
-// effect_color, which merged visually with the stowed railgun's own similarly-coloured body in
-// arm_e_railgun_back_idle; effect_color is unused here but kept for the same signature every
-// other draw* function in this file shares). From state alone, so a joined client draws a remote
-// throw identically. The root joint draws as a filled circle of
+// colours as the 3D addArm -- the root/joints and every segment in body_color darkened by
+// render::k_arm_darken_scale, the hand in the plain body_color (undarkened, distinguishable from
+// the joints) whenever something hangs off it (state.arm_item is k_weapon/k_grapple/k_flag,
+// PLAN-weapon-presentation), the darkened colour otherwise (k_grenade/k_protector_turret, an
+// empty throwing hand; effect_color is unused here but kept for the same signature every other
+// draw* function in this file shares). From state alone, so a joined client draws a remote throw
+// identically. The root joint draws as a filled circle of
 // segment_radius * k_arm_root_joint_radius_scale (matching the 3D backend's larger root sphere),
 // joint_1/joint_2 draw at segment_radius * k_arm_elbow_joint_radius_scale, and each segment's
 // rect is trimmed to start and end at its own joints' circle edges rather than at the joint
@@ -1216,6 +1217,10 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
+    bool const hand_holds_something = state.arm_item == ArmItem::k_weapon ||
+                                      state.arm_item == ArmItem::k_grapple ||
+                                      state.arm_item == ArmItem::k_flag;
+    SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
         return sliceCoordinate(slice, p.x.numerical_value_in(mm), p.y.numerical_value_in(mm));
@@ -1240,22 +1245,48 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     drawArmSegmentRect(renderer, camera, joint_2_s, joint_2_z, hand_s, hand_z, joint_radius_mm, 0.0,
                        segment_radius_mm, darkened);
 
-    drawArmJointCircle(renderer, camera, hand_s, hand_z, hand_radius_mm, darkened);
+    drawArmJointCircle(renderer, camera, hand_s, hand_z, hand_radius_mm, hand_color);
+}
+
+// The arm-held item's own box (2D, PLAN-weapon-presentation). ArmItem::k_weapon:
+// physics/arm_pose.hpp's armWeaponBoxPose(state, aim_dir) expanded through weaponPartPoses exactly
+// like drawWeaponBoxes expands each of its own entries (weaponBoxPoses itself skips
+// InventorySlot::k_arm, so this is the arm-slot weapon's only draw call); draws nothing while the
+// arm slot is empty. ArmItem::k_grapple (fix round 2, "a grapple launcher held in the firing
+// position"): the same armWeaponBoxPose, drawn as one plain box in k_grapple_line_color (the
+// cord's own colour) -- there is no WeaponType for the grapple. Draws nothing for any other
+// arm_item.
+void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                      PlayerState const& state, Vec3<double> const& aim_dir) {
+    if (state.arm_item == ArmItem::k_grapple) {
+        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+        drawWeaponBoxRect(renderer, camera, slice, pose, k_grapple_line_color);
+        return;
+    }
+    if (state.arm_item != ArmItem::k_weapon) return;
+    WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    if (weapon == WeaponType::k_none) return;
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+    WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0);
+    SDL_FColor const color = weaponColor(weapon);
+    for (std::size_t i = 0; i < parts.count; ++i) {
+        drawWeaponBoxRect(renderer, camera, slice, parts.parts[i].pose, color);
+    }
 }
 
 // The grapple cord (2D, PLAN-arm-alternatives; polyline/fade added by PLAN-grapple-rope): draws
-// physics/grapple_pose.hpp's grappleRopeGeometry(state, armPose(state, aim_dir).hand) as a chain
-// of line segments, each pair of consecutive points projected the same way drawArm's segments are
-// (sliceCoordinate for the horizontal axis, z as-is), in k_grapple_line_color with the rope's own
-// alpha applied -- the same geometry the 3D backend's addGrappleLine draws (as cylinders instead
-// of lines); a rope's anchor leg follows a hooked agent/flag every tick, so it stays attached to
-// it, not a fixed cast point.
+// physics/grapple_pose.hpp's grappleRopeGeometry(state, grappleMuzzlePoint(state, aim_dir)) --
+// PLAN-weapon-presentation moved the rope's player end from the drawn hand to the launcher's own
+// muzzle, the same point the sim casts from -- as a chain of line segments, each pair of
+// consecutive points projected the same way drawArm's segments are (sliceCoordinate for the
+// horizontal axis, z as-is), in k_grapple_line_color with the rope's own alpha applied -- the same
+// geometry the 3D backend's addGrappleLine draws (as cylinders instead of lines); a rope's anchor
+// leg follows a hooked agent/flag every tick, so it stays attached to it, not a fixed cast point.
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir) {
-    ArmPose const pose = armPose(state, aim_dir);
-    Vec3<double> const hand_mm{pose.hand.x.numerical_value_in(mm),
-                               pose.hand.y.numerical_value_in(mm),
-                               pose.hand.z.numerical_value_in(mm)};
+    Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim_dir);
+    Vec3<double> const hand_mm{muzzle.x.numerical_value_in(mm), muzzle.y.numerical_value_in(mm),
+                               muzzle.z.numerical_value_in(mm)};
     GrappleRope const rope = grappleRopeGeometry(state, hand_mm);
     if (rope.points_mm.size() < 2) return;
 
@@ -1322,6 +1353,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim_dir);
+    drawArmWeaponBox(renderer, camera, slice, state, aim_dir);
     drawArm(renderer, camera, slice, state, aim_dir, color, effect_color);
     drawGrappleLine(renderer, camera, slice, state, aim_dir);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
@@ -1386,7 +1418,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
     drawTrailTube(
         renderer, camera, slice, trail, now_ns, 0.0,
         [](TrailEntry const& e) {
-            return physicsPropertiesForProjectile(e.kind).radius_mm.numerical_value_in(mm);
+            return projectileHeadRenderRadiusMm(e.kind).numerical_value_in(mm);
         },
         [](TrailEntry const& e) { return colorForProjectileKind(e.kind); },
         [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); },
@@ -1476,7 +1508,7 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         drawSweptCapsule(renderer, camera, prev_s,
                          static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
                          static_cast<double>(p.position.z.numerical_value_in(mm)),
-                         physicsPropertiesForProjectile(p.kind).radius_mm.numerical_value_in(mm),
+                         projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm),
                          colorForProjectileKind(p.kind));
     }
 }

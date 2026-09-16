@@ -1283,9 +1283,14 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   it, and clipped to the box (PushClipRect) so a line longer than the box -- an oversized
 ///   name, say -- never spills out over whatever sits to the box's own left rather than running
 ///   off past it; a clipped line reads as its own right-hand (newest-content) end, effectively
-///   ellipsised at the left without literal ellipsis glyphs.
+///   ellipsised at the left without literal ellipsis glyphs. Draws nothing at all -- not even the
+///   backing plate/border -- while `hud_state.event_log` is empty (PLAN-weapon-presentation fix
+///   round 2: the plate used to draw regardless, a 520x240 translucent rectangle darkening
+///   whatever sits behind it -- the 3D scene and any other HUD element in that corner -- with no
+///   text to justify it).
 void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
+    if (hud_state.event_log.empty()) return;
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);

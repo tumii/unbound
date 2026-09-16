@@ -240,6 +240,10 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     double const joint_radius_mm = (pose.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
                                        .numerical_value_in(unbound::mm);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
+    bool const hand_holds_something = state.arm_item == unbound::ArmItem::k_weapon ||
+                                      state.arm_item == unbound::ArmItem::k_grapple ||
+                                      state.arm_item == unbound::ArmItem::k_flag;
+    SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
 
     unbound::render3d::Vec3 const root = toRenderVec3(pose.root);
     unbound::render3d::Vec3 const joint_1 = toRenderVec3(pose.joint_1);
@@ -257,16 +261,38 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
     addArmSegment(entity_renderer, joint_2, hand, joint_radius_mm, 0.0, segment_radius_mm,
                   darkened);
 
-    entity_renderer.addSphere(hand, hand_radius_mm, darkened);
+    entity_renderer.addSphere(hand, hand_radius_mm, hand_color);
+}
+
+void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
+                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                     SDL_FColor (*color_for_weapon)(unbound::WeaponType)) {
+    if (state.arm_item == unbound::ArmItem::k_grapple) {
+        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
+        addWeaponPart(entity_renderer,
+                      unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, pose},
+                      k_grapple_line_color);
+        return;
+    }
+    if (state.arm_item != unbound::ArmItem::k_weapon) return;
+    unbound::WeaponType const weapon =
+        state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
+    if (weapon == unbound::WeaponType::k_none) return;
+    unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
+    unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(pose, weapon, 0.0);
+    SDL_FColor const color = color_for_weapon(weapon);
+    for (std::size_t i = 0; i < parts.count; ++i) {
+        addWeaponPart(entity_renderer, parts.parts[i], color);
+    }
 }
 
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
-    unbound::ArmPose const pose = unbound::armPose(state, aim_dir);
-    unbound::Vec3<double> const hand_mm{pose.hand.x.numerical_value_in(unbound::mm),
-                                        pose.hand.y.numerical_value_in(unbound::mm),
-                                        pose.hand.z.numerical_value_in(unbound::mm)};
+    unbound::Vec3<unbound::Length> const muzzle = unbound::grappleMuzzlePoint(state, aim_dir);
+    unbound::Vec3<double> const hand_mm{muzzle.x.numerical_value_in(unbound::mm),
+                                        muzzle.y.numerical_value_in(unbound::mm),
+                                        muzzle.z.numerical_value_in(unbound::mm)};
     unbound::GrappleRope const rope = unbound::grappleRopeGeometry(state, hand_mm);
     if (rope.points_mm.size() < 2) return;
 

@@ -124,12 +124,27 @@ inline constexpr MilliMeterF64 k_flag_ground_probe_step_mm = 250.0 * mm;
 ///   independent of the holder's view pitch -- normalized then scaled by `k_flag_pole_height_mm`
 ///   to place `pole_top`) -- engineering choice (developer finding 2026-09-13: "leaning up and
 ///   forward"; unchanged by PLAN-flag-physics' re-anchor to the throwing arm's hand, draft
-///   ctf-stuff "attach pole and decouple from view port").
-inline constexpr double k_flag_held_lean_forward_weight = 0.77;
+///   ctf-stuff "attach pole and decouple from view port"). PLAN-weapon-presentation retuned all
+///   three (measured with a throwaway driver against `flag_pose.hpp`'s `projectedPatchFraction`,
+///   the same "no closed form" situation `arm_pose.hpp`'s own pacing constants document) so the
+///   patch covers ~5% of a level, 90-degree, 16:9 frame on the medium suit -- more looking up,
+///   less looking down.
+/// \detail Measured (and only valid) against `heldFlagPose`'s foot at the flag's own dedicated
+///   carry hand, i.e. a holder with `arm_item == ArmItem::k_flag`
+///   (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, "above and behind the right shoulder") --
+///   `heldFlagPose`'s own `\pre`. Fed the pole foot of a DIFFERENT `arm_item`'s own hand instead
+///   (e.g. the default-constructed `ArmItem::k_grenade` idle fold, well below and behind the
+///   root rather than above it), these same weights place the patch two to three times closer to
+///   the eye than the Numbers-table figure, since the two hands sit at very different distances
+///   from the eye and no single lean direction reconciles both -- there is no shared retuning of
+///   these three weights that keeps both bands (verified: a grid search over the weights' own
+///   ratios found none). A caller after the plan's own pinned percentage must use the flag's own
+///   carry hand, not any other item's.
+inline constexpr double k_flag_held_lean_forward_weight = 0.8;
 /// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_right_weight = 0.29;
+inline constexpr double k_flag_held_lean_right_weight = 0.2;
 /// \brief See `k_flag_held_lean_forward_weight`.
-inline constexpr double k_flag_held_lean_up_weight = 0.568;
+inline constexpr double k_flag_held_lean_up_weight = 0.5;
 
 /// \brief One `FlagState` at home per `ObjectiveKind::k_flag_stand` objective of `map`, in the
 ///   objectives' own order, `team_id` and `stand` copied from the objective (x/y/z rounded to mm).
