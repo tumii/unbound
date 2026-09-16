@@ -39,6 +39,15 @@ TEST(SoundTest, PerWeaponFireTimbresDiffer) {
     EXPECT_GT(grenade, mortar);
 }
 
+// PLAN-shuriken-launcher: the shuriken's own fire timbre is distinct from the disc's -- never pin
+// the exact frequency (an engineering choice, not a documented contract number).
+TEST(SoundTest, ShurikenFireTimbreDiffersFromTheDiscs) {
+    auto const fire = [](ProjectileKind kind) {
+        return synthesize({SoundKind::k_fire, SoundOrigin::k_local, kind});
+    };
+    EXPECT_NE(fire(ProjectileKind::k_shuriken).freq_hz, fire(ProjectileKind::k_disc).freq_hz);
+}
+
 // Phase 2: explosion oomph scales monotonically from the projectile's OWN blast
 // figure (grenade load 300 < disc 500 < mortar 1000): a bigger load lowers the
 // fundamental and lengthens/loudens the decay.

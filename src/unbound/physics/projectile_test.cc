@@ -317,6 +317,25 @@ TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
     EXPECT_TRUE(next.should_despawn);
 }
 
+// PLAN-shuriken-launcher: like the disc/chaingun round, a non-bouncing kind
+// (yieldPropertiesForProjectile(k_shuriken).bounces_on_impact is false) despawns on its first
+// terrain contact instead of reflecting.
+TEST(StepProjectileTest, ShurikenDespawnsWithoutBouncingOnGroundImpact) {
+    ASSERT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_shuriken).bounces_on_impact);
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_shuriken;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(0));
+
+    EXPECT_TRUE(next.should_despawn);
+    // Unlike a bouncing weapon, velocity isn't reflected -- it stays whatever the gravity/drag
+    // integration produced (still descending), never flipped back positive.
+    EXPECT_LE(next.velocity.z, 0 * mm / s);
+}
+
 // Discs are self-propelled: gravity never bends their trajectory (unique to
 // the disc), while every ballistic kind still drops.
 TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
@@ -333,6 +352,26 @@ TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
     grenade.kind = ProjectileKind::k_grenade;
     ProjectileState const grenade_next = stepProjectile(grenade, map, tickFromNanos(0));
     EXPECT_LT(grenade_next.velocity.z, 0 * mm / s);
+}
+
+// PLAN-shuriken-launcher: flies exactly like the disc -- self-propelled, gravity never bends its
+// trajectory -- over a long flight (200 ticks), not just the one tick
+// DiscIgnoresGravityBallisticKindsDrop checks above.
+TEST(StepProjectileTest, ShurikenIgnoresGravityOver200Ticks) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_shuriken;
+    // High up and drifting only slowly sideways, so it neither hits the ground nor leaves the map
+    // over the whole 200-tick run -- this test is purely about the z-axis staying untouched.
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
+    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    for (int i = 0; i < 200; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        ASSERT_FALSE(state.should_despawn) << "tick " << i;
+        EXPECT_EQ(state.velocity.z, 0 * mm / s) << "tick " << i;
+    }
+    EXPECT_EQ(toMillimeters(state.position.z), 50'000);
 }
 
 // --- stepProjectile: grenade fuse/bounce-window ---
@@ -395,6 +434,20 @@ TEST(IsProjectileExpiredTest, TrueAfterLifetimeElapsed) {
     ProjectileState p;
     p.spawn_timestamp = tickFromNanos(1'000'000'000);
     EXPECT_TRUE(isProjectileExpired(p, p.spawn_timestamp + ball.lifetime()));
+}
+
+// PLAN-shuriken-launcher: "shatters after 5[s] travel time" -- data-only kind (no dedicated C++
+// entity class), so the lifetime comes straight off yieldPropertiesForProjectile rather than a
+// class method. Alive one tick short of it, gone exactly at it (4.99s / 5.00s at the documented
+// 5s lifetime).
+TEST(IsProjectileExpiredTest, ShurikenAliveOneNanosecondBeforeLifetimeGoneExactlyAtIt) {
+    NanosecondI64 const lifetime =
+        yieldPropertiesForProjectile(ProjectileKind::k_shuriken).lifetime;
+    ProjectileState p;
+    p.kind = ProjectileKind::k_shuriken;
+    p.spawn_timestamp = tickFromNanos(1'000'000'000);
+    EXPECT_FALSE(isProjectileExpired(p, p.spawn_timestamp + lifetime - 1 * ns));
+    EXPECT_TRUE(isProjectileExpired(p, p.spawn_timestamp + lifetime));
 }
 
 // --- resolveProjectileCollisions ---
@@ -533,6 +586,40 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargeSti
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
     projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[1].prev_position = projectiles[1].position;
+    projectiles[1].velocity = Vec3<ExactSpeed>{-500 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
+
+    resolveEgoCollisions(ego, tickFromNanos(0), projectiles);
+
+    EXPECT_FALSE(projectiles[0].should_despawn);
+    EXPECT_FALSE(projectiles[1].should_despawn);
+    EXPECT_NE(projectiles[1].velocity.x, -500 * mm / s);
+}
+
+// PLAN-shuriken-launcher: the shuriken has no explosion
+// (yieldPropertiesForProjectile(k_shuriken).has_explosion is false), so the small-vs-exploding-
+// large mutual-despawn pair rule does NOT apply to it -- a chaingun round sweeping through one
+// bounces off like any other large non-exploding body, exactly like the test-ball case above.
+TEST(ResolveProjectileCollisionsTest,
+     BulletSweepingThroughAShurikenStillDeflectsInsteadOfDetonating) {
+    ASSERT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_shuriken).has_explosion);
+    ChaingunRound const round;
+    MilliMeterF64 const shuriken_radius =
+        physicsPropertiesForProjectile(ProjectileKind::k_shuriken).radius_mm;
+    double const combined_radius = asMm(round.collisionVolume().radius_mm + shuriken_radius);
+
+    std::vector<ProjectileState> projectiles(2);
+    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
+    projectiles[0].prev_position = projectiles[0].position;
+    projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
+    projectiles[1].kind = ProjectileKind::k_shuriken;
     projectiles[1].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[1].prev_position = projectiles[1].position;
@@ -2698,6 +2785,42 @@ TEST(DirectHitFlatDamageTest, ARoundTaggedWithAZeroFlatHitDamageWeaponDealsMuchL
     EXPECT_GT(damage, 0);
     EXPECT_LT(damage, 15)
         << "a zero flat_hit_damage weapon must deal far less than chaingun S's own hit";
+}
+
+// PLAN-shuriken-launcher acceptance criterion: a direct hit at the weapon's own muzzle speed deals
+// damage within 5 hitpoints of the row's own flat_hit_damage (the kinetic term at 138.9 m/s and
+// 4kg is only ~2.2 hp, comfortably inside that band) -- never the flat_hit_damage literal itself,
+// which PLAN-weapons-rating-baseline leaves free for the coder to retune.
+TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfItsFlatHitDamage) {
+    LightSuit const suit;
+    double const flat_hit_damage = weaponSpec(WeaponType::k_shuriken_launcher_l).flat_hit_damage;
+    MilliMeterF64 const shuriken_radius =
+        physicsPropertiesForProjectile(ProjectileKind::k_shuriken).radius_mm;
+
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_shuriken;
+    rounds[0].weapon = WeaponType::k_shuriken_launcher_l;
+    rounds[0].damage_percent = weaponSpec(WeaponType::k_shuriken_launcher_l).damage_percent;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + shuriken_radius) - 10.0) * mm, 0 * mm,
+        static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    auto const speed_mm_s = static_cast<std::int64_t>(
+        std::llround(weaponSpec(WeaponType::k_shuriken_launcher_l).launch_speed_mm_per_second));
+    rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].shield = 0;
+    agents[0].armor = 1'000'000;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
+    std::int32_t const damage = 1'000'000 - agents[0].armor;
+    EXPECT_GE(damage, flat_hit_damage - 5.0);
+    EXPECT_LE(damage, flat_hit_damage + 5.0);
 }
 
 // ---------------------------------------------------------------------------
