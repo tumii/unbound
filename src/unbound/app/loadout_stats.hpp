@@ -36,12 +36,12 @@ struct LoadoutStats {
 /// \detail `suit_name`/`mass_kg`/`energy_max`/`armor_max` are `loadout.suit`'s own
 ///   `name()`/`mass()`/`energyMax()`/`armorMax()`. Per slot: an empty (`k_none`) slot gives an
 ///   empty name and a `dps_estimate` of 0; otherwise the name is `weaponSpec(w).name` and
-///   `dps_estimate` is `damage_percent / 100 * pellets * (1e9 / fire_cooldown_ns)` for a row with a
-///   non-zero cooldown and at least one pellet (every firing weapon), 0 for a row that never spawns
-///   a projectile (melee, `pellets == 0`) -- a relative figure for comparing rows, not a balance
-///   promise (this covers `InventorySlot::k_arm`'s own entry too, e.g. the railgun's dps at its
-///   1.5s cooldown). `grenade_count` is `armCapacity(loadout.suit, loadout.arm_item)`;
-///   `grenade_line` is per `arm_item` as documented on the struct field itself.
+///   `dps_estimate` is `physics::nominalDps(w)` (PLAN-weapons-rating-baseline), hitpoints per
+///   second -- 0 for a row that never spawns a projectile (melee, `pellets == 0`). This covers
+///   `InventorySlot::k_arm`'s own entry too, e.g. the railgun's dps at its 1.5s cooldown, even
+///   though the railgun is exempt from the rating rule itself (`ratingApplies`).
+///   `grenade_count` is `armCapacity(loadout.suit, loadout.arm_item)`; `grenade_line` is per
+///   `arm_item` as documented on the struct field itself.
 [[nodiscard]] LoadoutStats loadoutStats(Loadout const& loadout);
 
 }  // namespace unbound::app
