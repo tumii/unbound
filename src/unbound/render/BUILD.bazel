@@ -16,6 +16,7 @@ cc_library(
     hdrs = [
         "renderer_api.hpp",
         "screenshot.hpp",
+        "session_types.hpp",
         "view_state.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -27,7 +28,9 @@ cc_library(
         "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
         "//src/unbound/world:overview_terrain",
     ],
 )
