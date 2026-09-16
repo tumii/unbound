@@ -99,7 +99,7 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     }};
     std::vector<std::string_view> const chassis_choices = {"impact", "bouncy", "sticky", "mine",
                                                            "ground_mine"};
-    std::vector<std::string_view> const payload_choices = {"explosive", "kinetic"};
+    std::vector<std::string_view> const payload_choices = {"explosive", "kinetic", "shock"};
     std::vector<std::string_view> const arm_item_choices = {"grenade", "protector", "weapon",
                                                             "grapple"};
     for (std::size_t i = 0; i < rows.size(); ++i) {

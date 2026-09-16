@@ -402,6 +402,54 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
     }
 }
 
+void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& damage_events,
+                          WorldStepEvents* events_out) {
+    for (DamageEvent const& event : damage_events) {
+        if (event.flag_drop == FlagDropKind::k_none) continue;
+        PlayerState* carrier = findAgentMutable(next->agents, event.target_agent);
+        if (carrier == nullptr || carrier->armor <= 0) continue;
+        if (carrier->arm_item != ArmItem::k_flag) continue;
+        std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, carrier->agent_id);
+        if (!index.has_value()) continue;
+        FlagState& flag = next->flags[*index];
+
+        double vx = 0.0;
+        double vy = 0.0;
+        double vz = 0.0;
+        if (event.flag_drop == FlagDropKind::k_conc) {
+            double const ex = event.velocity.x.numerical_value_in(mm / s);
+            double const ey = event.velocity.y.numerical_value_in(mm / s);
+            double const ez = event.velocity.z.numerical_value_in(mm / s);
+            double const event_speed = std::sqrt(ex * ex + ey * ey + ez * ez);
+            double dir_x = 0.0;
+            double dir_y = 0.0;
+            double dir_z = 1.0;
+            if (event_speed > 1e-6) {
+                dir_x = ex / event_speed;
+                dir_y = ey / event_speed;
+                dir_z = ez / event_speed;
+            }
+            double const conc_speed = static_cast<double>(k_flag_conc_speed_mm_s);
+            vx = dir_x * conc_speed + carrier->velocity.x.numerical_value_in(mm / s);
+            vy = dir_y * conc_speed + carrier->velocity.y.numerical_value_in(mm / s);
+            vz = dir_z * conc_speed + carrier->velocity.z.numerical_value_in(mm / s);
+        }
+
+        std::uint64_t const carrier_id = carrier->agent_id;
+        std::uint8_t const flag_team = flag.team_id;
+        flag.position = carrier->position;
+        flag.phase = FlagPhase::k_flying;
+        flag.holder = 0;
+        flag.velocity = toExactSpeedVecMm(vx, vy, vz);
+        flag.return_remaining_ns = next->flag_return_ns;
+        releaseFlagArm(*carrier);
+        if (events_out != nullptr) {
+            events_out->flags.push_back(
+                FlagEvent{FlagEventKind::k_dropped, carrier_id, flag_team, 0});
+        }
+    }
+}
+
 namespace {
 
 // Scales (dvx, dvy, dvz) down (uniformly, preserving direction) so its magnitude never exceeds

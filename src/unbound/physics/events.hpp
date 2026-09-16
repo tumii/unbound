@@ -24,6 +24,15 @@ namespace unbound {
 ///   names a real `ProjectileKind`; `k_melee`/`k_environment` carry no meaningful kind.
 enum class DamageSource : std::uint8_t { k_projectile, k_explosion, k_melee, k_environment };
 
+/// \brief Whether a direct hit forces a carried flag out of its holder's arm (PLAN-shock-payload-
+///   flag-drop): `k_conc` (a `GrenadePayload::k_kinetic` direct hit -- the flag flies off along
+///   the hit, "conced" away), `k_in_place` (a `GrenadePayload::k_shock` direct hit -- dropped at
+///   the carrier's feet, no extra impulse), `k_none` otherwise (every non-grenade kind, an
+///   explosive-payload grenade, a splash hit, or a self-hit). Set only by
+///   `resolveProjectileCollisions` on `DamageEvent`; consumed by `physics/flag_step.hpp`'s
+///   `applyForcedFlagDrops`.
+enum class FlagDropKind : std::uint8_t { k_none, k_conc, k_in_place };
+
 /// \brief One hit landed: `source_owner` (the projectile/explosion owner, i.e. the attacker's
 ///   stable agent id) removed `amount` hitpoints (shield + armor) from `target_agent`, at world
 ///   point `position` with the impactor's own `velocity` at the moment of the hit (extended
@@ -63,6 +72,10 @@ struct DamageEvent {
     /// \brief The impacting projectile's own kind, meaningful only when `source` is
     ///   `k_projectile` or `k_explosion`.
     ProjectileKind kind = ProjectileKind::k_test_ball;
+    /// \brief Whether this hit forces a carried flag off `target_agent` -- see `FlagDropKind`.
+    ///   `k_none` for every event but a landing, non-self, direct `k_grenade` hit whose payload is
+    ///   `k_kinetic`/`k_shock` (`resolveProjectileCollisions`).
+    FlagDropKind flag_drop = FlagDropKind::k_none;
 };
 
 /// \brief An agent's armor reached 0 this tick and it was pruned.
