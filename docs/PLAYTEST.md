@@ -428,3 +428,8 @@ Settings: `./play`, third person (Z) unless said otherwise.
 457. `./play` on `dangerous_crossing_t2`, 3D, with the map's outline colour enabled (`structure_outline_color` non-zero alpha): a base built from three boxes shows one outline around the combined shape; no line where the boxes meet on their shared top/side planes. Wrong: a seam across the roof; a missing outline at the tunnel mouth (those are real edges). Over-corrected: a concave step between a box and the deck it stands on losing its crease line.
 458. `tutorial` map: the shore plate on its pylons keeps the plate's edges and the pylon/plate junction lines (concave crease); the two-pylon bank's flush faces show no seam.
 
+## BX. Session view (PLAN-session-view, merged 2026-09-16 `052a2cd`; refactor with "behaviour unchanged" as the contract — unit and loopback-tested, never run in the real client)
+
+459. `./play --tutorial`: the whole course — name prompt via chat, key walkthrough, completion written (`tutorial_completed = 1`). Wrong: the tutorial not reacting to chat, the key picker not opening, or opening twice.
+460. `./play --host` + a joiner: HUD bars, scoreboard, chat (incl. the "server" line from `/map`), event log, team borders in the viewer's team colour, spectator F5/F6/F7 follow HUD (the mine pips follow the spectated agent), `/map` change — all as before. Wrong: any stale or frozen HUD element (a view member left unset), a one-frame flicker on respawn or map change.
+

@@ -222,7 +222,7 @@ other (shared data goes to `:visuals` or `:common`). Render code stays untyped
 Pure, tested leaves that shape what the shell shows, split out of `app`
 2026-09-03 (namespace `unbound::ui`): `join_flow`, `join_prompt`, `duel_spawn`,
 `spectate`, `attach_support`, `scoreboard_layout`, `funnel_dialog_layout`,
-`spawn_marker`, `projectile_tracer`, `bodiless_kind`, `event_log` (`eventLogLineFor`: the kill/grab/connect feed lines as coloured `TextSegment`s; depends on `render:speed_unit`), `flag_announcement`
+`spawn_marker`, `projectile_tracer`, `bodiless_kind`, `session_derivations` (`scoreRowsFrom`, `chatOverlayLinesFrom`, `eventLogFrom`, `announcementsFrom` over the `render/session_types.hpp` data), `event_log` (`eventLogLineFor`: the kill/grab/connect feed lines as coloured `TextSegment`s; depends on `render:speed_unit`), `flag_announcement`
 (the ctf feed lines: `flagAnnouncementFor`, `announcementAlpha`; `AnnouncementTone`
 lives in `render/view_state.hpp` because `render:hud` may not depend on `ui`),
 `flag_highlight` (`flagHighlights`: which off-stand flags and stands get a

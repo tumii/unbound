@@ -868,6 +868,31 @@ history of `docs/plans/PLAN-keymapping.md`)
   stretched agent tether and a world-anchor tether bit-for-bit. Critic
   2026-09-13 (two rounds): cord persists, endpoints correct, pull confirmed;
   leftovers in ISSUES "Grapple leftovers".
+- **Session view: one published game-state struct** (landed 2026-09-16
+  `052a2cd`, PLAN-session-view; design in git history of
+  `docs/plans/PLAN-session-view.md`; PLAYTEST §BX). `app/session_view.hpp`
+  (inside `app:session`): `SessionView` (world split by the local id, roster,
+  stats, spawn markers, match with events, chat, session info, team count,
+  ping, timing, hit, optional tutorial view; every pointer member non-null
+  after the first publish) and `SessionViewBuilder` (`setWorld` = the old
+  `publishWorld`, rarely-changing vectors keep their shared_ptr until set
+  again; one builder per producing thread). The three thread mains publish one
+  `SnapshotBuffer<SessionView>` in place of seventeen buffers; `publishWorld`
+  is gone; mid-tick flushes remain only for the connecting client's
+  SessionInfo and the bodiless view on a map change. The session's data types
+  (`PlayerTag`, `PlayerScore`, `ChatLineTag`, `MatchEventTag`,
+  `MatchViewState`, `SessionInfo`, `SpawnMarkerTag`, `HitConfirmation`) moved
+  to `render/session_types.hpp` (`render:api`) so `ui` can derive from them
+  without depending on `app`: `ui/session_derivations.hpp` (`scoreRowsFrom`,
+  `chatOverlayLinesFrom` with an explicit `chat_input_open`, `eventLogFrom`,
+  `announcementsFrom`); `app/hud_state.hpp` `hudStateInputFrom(view,
+  ShellHudInputs)` (mines counted for the followed agent while spectating);
+  `egoContextFrom(SessionView)`; `app/tutorial_shell.hpp` `TutorialShell`
+  (name capture, key-picker and player-config latches, completion — four
+  one-shot actions). `TutorialChannels::view_out` removed. main.cpp 3019 →
+  ~2820 lines (the plan's "< 2000" was not reached; the rest is orchestration
+  the plan marks out of scope). Reviewer: mergeable after two must-fixes
+  (done); no art-critic round (no visual change intended).
 - **Structure outline union: no seams between touching structures** (landed
   2026-09-16 `48785ec`, PLAN-structure-outline-union; design in git history
   of `docs/plans/PLAN-structure-outline-union.md`; PLAYTEST §BW).
