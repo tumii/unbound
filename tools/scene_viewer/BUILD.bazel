@@ -48,6 +48,25 @@ cc_library(
     ],
 )
 
+# PLAN-scene-trajectories' own Test contract for the runner library: buildSceneSetup,
+# sceneInputsForTick, appendTrace, firstDivergingTick/firstDivergingSignature, lastSceneTick.
+cc_test(
+    name = "scene_runner_test",
+    srcs = ["scene_runner_test.cc"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The agent-facing dev tool: boots the 3D renderer on a scripted scene (one
 # suit, a chosen camera), steps stepWorld through the scripted commands, and
 # writes a screenshot at every scripted time. testonly because its flat-map
@@ -113,6 +132,24 @@ cc_binary(
         "//src/unbound/platform:paths",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
+    ],
+)
+
+# PLAN-scene-trajectories' own smoke test: the checked-in two-agent scene
+# (tools/scene_viewer/scenes/trace_a_two_agents.sh's own args), built and stepped through the
+# same :scene_runner library the scene_trace binary above wraps -- no GPU/display needed, so this
+# runs as an ordinary cc_test in the sandbox rather than spawning the binary.
+cc_test(
+    name = "scene_trace_test",
+    srcs = ["scene_trace_test.cc"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

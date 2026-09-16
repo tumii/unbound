@@ -3,23 +3,31 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 
 namespace {
 
 using unbound::ArmItem;
+using unbound::GrenadeChassis;
+using unbound::GrenadePayload;
+using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
 using unbound::SuitType;
 using unbound::WeaponType;
+using unbound::tools::aimAtTargetForTick;
 using unbound::tools::inputForTick;
 using unbound::tools::parseSceneArgs;
 using unbound::tools::SceneAction;
+using unbound::tools::SceneAgentSpec;
 using unbound::tools::SceneCamera;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
@@ -609,6 +617,250 @@ TEST(InputForTickTest, LatestActionWinsIndependentOfScriptOrder) {
     EXPECT_EQ(inputForTick(script, 0).desired_slot, 1);
     EXPECT_EQ(inputForTick(script, 49).desired_slot, 1);
     EXPECT_EQ(inputForTick(script, 50).desired_slot, 3);
+}
+
+// -- --agent / --do prefix / aim_at (PLAN-scene-trajectories) ----------------------------------
+
+// The acceptance criterion: every pre-plan scene still parses with exactly one agent, mirroring
+// the top-level flags the ego always understood.
+TEST(ParseSceneArgsTest, NoAgentFlagLeavesOneAgentMirroringTopLevelFlags) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--suit", "medium", "--weapons", "melee,pistol,chaingun_s,chaingun_m",
+         "--arm-item", "grapple", "--ego-team", "2"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.agents.size(), 1u);
+    SceneAgentSpec const& ego = script.agents[0];
+    EXPECT_EQ(ego.suit, SuitType::k_medium);
+    EXPECT_EQ(ego.loadout_index, 0);
+    EXPECT_EQ(ego.arm_item, ArmItem::k_grapple);
+    EXPECT_EQ(ego.team, 2);
+    ASSERT_TRUE(ego.weapons.has_value());
+    EXPECT_EQ((*ego.weapons)[static_cast<std::size_t>(InventorySlot::k_medium)],
+              WeaponType::k_chaingun_m);
+    EXPECT_EQ(script.until_ms, 0);
+    EXPECT_EQ(script.trace_path, "");
+}
+
+TEST(ParseSceneArgsTest, TwoAgentFlagsAppendTwoAgentsInOrderWithPerKeyDefaults) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--agent", "suit=medium,x=1000", "--agent", "suit=heavy,x=2000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.agents.size(), 3u);
+    EXPECT_EQ(script.agents[1].suit, SuitType::k_medium);
+    EXPECT_DOUBLE_EQ(script.agents[1].x_mm, 1000.0);
+    EXPECT_EQ(script.agents[2].suit, SuitType::k_heavy);
+    EXPECT_DOUBLE_EQ(script.agents[2].x_mm, 2000.0);
+    // Every key left unset on the --agent token keeps SceneAgentSpec's own default.
+    EXPECT_EQ(script.agents[1].team, 0);
+    EXPECT_EQ(script.agents[1].arm_item, ArmItem::k_grenade);
+    EXPECT_FALSE(script.agents[1].z_mm.has_value());
+    EXPECT_DOUBLE_EQ(script.agents[1].y_mm, 0.0);
+}
+
+TEST(ParseSceneArgsTest, EveryAgentKeyRoundTrips) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--agent",
+         "suit=heavy,loadout=0,weapons=melee;pistol;chaingun_s;disc_launcher_m;mortar,"
+         "arm=protector,grenade=sticky:kinetic,x=1500,y=-500,z=250,team=3,yaw=45,flag=2"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.agents.size(), 2u);
+    SceneAgentSpec const& a = script.agents[1];
+    EXPECT_EQ(a.suit, SuitType::k_heavy);
+    EXPECT_EQ(a.loadout_index, 0);
+    ASSERT_TRUE(a.weapons.has_value());
+    EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_medium)],
+              WeaponType::k_disc_launcher_m);
+    EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_large)], WeaponType::k_mortar);
+    EXPECT_EQ(a.arm_item, ArmItem::k_protector_turret);
+    EXPECT_EQ(a.grenade.chassis, GrenadeChassis::k_sticky);
+    EXPECT_EQ(a.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_DOUBLE_EQ(a.x_mm, 1500.0);
+    EXPECT_DOUBLE_EQ(a.y_mm, -500.0);
+    ASSERT_TRUE(a.z_mm.has_value());
+    EXPECT_DOUBLE_EQ(*a.z_mm, 250.0);
+    EXPECT_EQ(a.team, 3);
+    EXPECT_DOUBLE_EQ(a.yaw_deg, 45.0);
+    EXPECT_EQ(a.flag_team, 2);
+}
+
+TEST(ParseSceneArgsTest, PrefixedDoTargetsTheNamedAgentUnprefixedTargetsTheEgo) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--agent", "suit=medium", "--do", "1:fire@30,switch:2@0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 2u);
+    EXPECT_EQ(script.actions[0].agent, 1);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_fire);
+    EXPECT_EQ(script.actions[1].agent, 0);
+    EXPECT_EQ(script.actions[1].kind, SceneAction::Kind::k_switch);
+}
+
+TEST(ParseSceneArgsTest, AimAtParsesItsTargetAgent) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "suit=medium", "--do", "0:aim_at:1@0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_aim_at);
+    EXPECT_EQ(script.actions[0].agent, 0);
+    EXPECT_EQ(script.actions[0].target_agent, 1);
+}
+
+TEST(ParseSceneArgsTest, UnknownAgentKeyIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "bogus=1"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, AgentTeamOutOfRangeIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "team=7"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, AgentLoadoutOutOfRangeIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "loadout=12"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, AgentFlagOutOfRangeIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "flag=9"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+// Only agents 0 and 1 exist (the ego plus one --agent); a --do prefix naming agent 3 is an error.
+TEST(ParseSceneArgsTest, DoPrefixNamingAMissingAgentIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "suit=medium", "--do", "3:fire@0"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, AimAtNamingAMissingAgentIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "suit=medium", "--do", "aim_at:5@0"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, SpawnXyMissingTheSecondValueIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--spawn-xy", "1"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, NegativeUntilIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--until", "-5"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+// The two runs would otherwise interleave their trace text on the one shared stdout.
+TEST(ParseSceneArgsTest, VerifyDeterminismWithTraceToStdoutIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--verify-determinism", "--trace", "-"});
+    EXPECT_TRUE(std::holds_alternative<std::string>(result));
+}
+
+TEST(ParseSceneArgsTest, SpawnXySetsTheEgosPosition) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--spawn-xy", "1000,2000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_FALSE(script.agents.empty());
+    EXPECT_DOUBLE_EQ(script.agents[0].x_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(script.agents[0].y_mm, 2000.0);
+}
+
+TEST(ParseSceneArgsTest, TraceDashSetsTheStdoutSentinel) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--trace", "-"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).trace_path, "-");
+}
+
+TEST(ParseSceneArgsTest, TracePathIsStoredAsIs) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--trace", "/tmp/scene.trace"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).trace_path, "/tmp/scene.trace");
+}
+
+TEST(ParseSceneArgsTest, UntilSetsTheLastTickTime) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--until", "1500"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).until_ms, 1500);
+}
+
+TEST(ParseSceneArgsTest, VerifyDeterminismDefaultsToFalse) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).verify_determinism);
+}
+
+TEST(ParseSceneArgsTest, VerifyDeterminismFlagEnablesIt) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--verify-determinism"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).verify_determinism);
+}
+
+// -- inputForTick(script, agent_index, tick) ---------------------------------------------------
+
+TEST(InputForTickTest, PerAgentActionsDoNotLeakToOtherAgents) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_fire, .at_ms = 100, .agent = 1});
+
+    EXPECT_FALSE(inputForTick(script, 0, 10).fire_pressed);
+    EXPECT_TRUE(inputForTick(script, 1, 10).fire_pressed);
+}
+
+TEST(InputForTickTest, SingleAgentOverloadEqualsIndexZero) {
+    SceneScript script;
+    script.agents.resize(1);
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_switch, .at_ms = 0, .slot = 2});
+
+    EXPECT_EQ(inputForTick(script, 10).desired_slot, inputForTick(script, 0, 10).desired_slot);
+}
+
+// -- aimAtTargetForTick -------------------------------------------------------------------------
+
+TEST(AimAtTargetForTickTest, NoActionYieldsNullopt) {
+    SceneScript script;
+    script.agents.resize(2);
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 100), std::nullopt);
+}
+
+TEST(AimAtTargetForTickTest, LatestAimAtWinsForTheSameAgent) {
+    SceneScript script;
+    script.agents.resize(3);
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_aim_at, .at_ms = 500, .agent = 0, .target_agent = 2});
+
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 10), 1);
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 50), 2);
+}
+
+TEST(AimAtTargetForTickTest, EachAgentTracksItsOwnTarget) {
+    SceneScript script;
+    script.agents.resize(3);
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 1, .target_agent = 2});
+
+    EXPECT_EQ(aimAtTargetForTick(script, 0, 10), 1);
+    EXPECT_EQ(aimAtTargetForTick(script, 1, 10), 2);
+    EXPECT_EQ(aimAtTargetForTick(script, 2, 10), std::nullopt);
 }
 
 }  // namespace
