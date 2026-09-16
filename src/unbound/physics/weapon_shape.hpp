@@ -238,8 +238,21 @@ inline constexpr MilliMeterF64 k_stow_drop_mm = 150.0 * mm;
 
 /// \brief How far forward of a held box's own rear face the arm's hand grips it (`arm_pose.hpp`'s
 ///   `armWeaponBoxPose`/the grapple's own held grip) -- PLAN-weapon-presentation "Railgun held by
-///   the arm": the hand sits just inside the box's own back end, not exactly on it.
-inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 150.0 * mm;
+///   the arm". Zero (the hand sits exactly on the box's own rear face): fix round 2 (art critic,
+///   `railgun_idle_side_heavy`) found the original 150mm inset left the box's own tail extending
+///   150mm PAST the hand back through the forearm segment, poking through it -- a positive inset
+///   pulls the grip forward of the rear face, which only reads correctly if something (a real
+///   hand mesh) fills the gap behind it; the arm has no such mesh, so the rear face itself must
+///   be at the hand.
+inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 0.0 * mm;
+
+/// \brief The grapple launcher's own box envelope (`ArmItem::k_grapple`, `arm_pose.hpp`'s
+///   `armWeaponBoxPose`) -- fix round 2 (art critic, `grapple_side_light`/`grapple_first`): there
+///   was no launcher drawn at all, so the cord appeared to start in empty air. There is no
+///   `WeaponType` for the grapple (it never occupies an inventory slot), so this is its own named
+///   envelope rather than a `weaponBoxHalfExtents` row -- a plain box, similar scale to the
+///   sidearm/small weapon boxes, grip at the hand, muzzle end exactly `grappleMuzzlePoint`.
+inline constexpr Vec3<Length> k_grapple_launcher_half_extents_mm{40.0 * mm, 40.0 * mm, 250.0 * mm};
 
 /// \brief A weapon part's solid: a box (half extents along right/up/forward) or a cylinder whose
 ///   axis is the weapon's `forward` (`half_extents = (radius, radius, half_length)`).

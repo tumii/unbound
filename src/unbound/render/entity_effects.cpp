@@ -267,6 +267,13 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                      SDL_FColor (*color_for_weapon)(unbound::WeaponType)) {
+    if (state.arm_item == unbound::ArmItem::k_grapple) {
+        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
+        addWeaponPart(entity_renderer,
+                      unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, pose},
+                      k_grapple_line_color);
+        return;
+    }
     if (state.arm_item != unbound::ArmItem::k_weapon) return;
     unbound::WeaponType const weapon =
         state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];

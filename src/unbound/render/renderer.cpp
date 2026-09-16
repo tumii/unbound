@@ -1248,13 +1248,21 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     drawArmJointCircle(renderer, camera, hand_s, hand_z, hand_radius_mm, hand_color);
 }
 
-// The arm-slot weapon's own box (2D, PLAN-weapon-presentation): physics/arm_pose.hpp's
-// armWeaponBoxPose(state, aim_dir) expanded through weaponPartPoses exactly like drawWeaponBoxes
-// expands each of its own entries (weaponBoxPoses itself skips InventorySlot::k_arm, so this is
-// the arm-slot weapon's only draw call). Draws nothing when state.arm_item != ArmItem::k_weapon
-// or the arm slot is empty.
+// The arm-held item's own box (2D, PLAN-weapon-presentation). ArmItem::k_weapon:
+// physics/arm_pose.hpp's armWeaponBoxPose(state, aim_dir) expanded through weaponPartPoses exactly
+// like drawWeaponBoxes expands each of its own entries (weaponBoxPoses itself skips
+// InventorySlot::k_arm, so this is the arm-slot weapon's only draw call); draws nothing while the
+// arm slot is empty. ArmItem::k_grapple (fix round 2, "a grapple launcher held in the firing
+// position"): the same armWeaponBoxPose, drawn as one plain box in k_grapple_line_color (the
+// cord's own colour) -- there is no WeaponType for the grapple. Draws nothing for any other
+// arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                       PlayerState const& state, Vec3<double> const& aim_dir) {
+    if (state.arm_item == ArmItem::k_grapple) {
+        WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
+        drawWeaponBoxRect(renderer, camera, slice, pose, k_grapple_line_color);
+        return;
+    }
     if (state.arm_item != ArmItem::k_weapon) return;
     WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == WeaponType::k_none) return;

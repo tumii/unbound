@@ -62,11 +62,15 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
 
-/// \brief The arm-slot weapon's own box (PLAN-weapon-presentation): `physics/arm_pose.hpp`'s
-///   `armWeaponBoxPose(state, aim_dir)` expanded through `weaponPartPoses` exactly like
-///   `addWeaponBoxes` expands each of its own entries (`weaponBoxPoses` itself skips
-///   `InventorySlot::k_arm`, so this is the arm-slot weapon's only draw call). Draws nothing when
-///   `state.arm_item != ArmItem::k_weapon` or the arm slot is empty.
+/// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
+///   `physics/arm_pose.hpp`'s `armWeaponBoxPose(state, aim_dir)` expanded through
+///   `weaponPartPoses` exactly like `addWeaponBoxes` expands each of its own entries
+///   (`weaponBoxPoses` itself skips `InventorySlot::k_arm`, so this is the arm-slot weapon's only
+///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2, "a
+///   grapple launcher held in the firing position"): the same `armWeaponBoxPose`, drawn as one
+///   plain box in `k_grapple_line_color` (the cord's own colour, `render/visuals.hpp`) -- there is
+///   no `WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws nothing
+///   for any other `arm_item`.
 /// \pre `aim_dir` is a unit vector.
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
