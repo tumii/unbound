@@ -22,8 +22,9 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/render/view_state.hpp"    // PhysicsTickTiming (SDL-free view contract)
-#include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
+#include "src/unbound/render/session_types.hpp"  // PlayerTag/PlayerScore/ChatLineTag/... (SDL-free)
+#include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/server/spawn_select.hpp"   // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
@@ -33,6 +34,12 @@
 #include "src/unbound/world/match_event.hpp"
 
 namespace unbound {
+
+// Forward-declared only: app/session_view.hpp's SessionView includes THIS header (for
+// LocalPlayerView), so a full include here would cycle. The three thread mains below only ever
+// take a pointer to a SnapshotBuffer<SessionView>, which needs no more than this forward
+// declaration; session.cpp includes session_view.hpp for the full definition.
+struct SessionView;
 
 // The session layer: the three per-net-role simulation thread mains, plus the
 // tiny types they exchange with the render thread. main.cpp keeps only the
@@ -59,21 +66,6 @@ struct RespawnRequest {
     Slice slice;
     Vec3d direction{1.0, 0.0, 0.0};
     bool reserve_only = false;
-};
-
-/// \brief One other player's reserved spawn, published to the render thread (the spawn-
-///   markers buffer) so the map-select overlay can draw everyone's markers and, for a
-///   same-side one, its exclusion ring.
-/// \detail Unlike the old marker channel, the LOCAL player's own row is INCLUDED (main.cpp no
-///   longer filters it out) -- the map screen draws its own exclusion ring too. `team_id` is
-///   what a receiving screen compares against its own picking team (server/spawn_select.hpp's
-///   sameSide) to decide whether to draw that ring at all.
-struct SpawnMarkerTag {
-    std::uint64_t agent_id = 0;
-    std::uint8_t team_id = 0;
-    Vec3d origin;
-    Vec3d direction{1.0, 0.0, 0.0};
-    SuitType suit = SuitType::k_light;
 };
 
 /// \brief Sent from the main thread to the physics thread to switch the session's movement
@@ -125,70 +117,6 @@ struct ChatRequest {
     std::uint64_t request_id = 0;
     ChatScope scope = ChatScope::k_all;
     std::string text;
-};
-
-/// \brief One chat line delivered to this client, published to the render thread's overlay.
-/// \detail `received_at_ns` follows nowNs()'s steady_clock convention (session.cpp) and is
-///   what the overlay fades the line out by. The session publishes the whole recent ring on
-///   every change, so a latest-wins buffer carries it without a queue.
-struct ChatLineTag {
-    std::uint64_t from_agent = 0;
-    ChatScope scope = ChatScope::k_all;
-    std::string text;
-    std::int64_t received_at_ns = 0;
-};
-
-/// \brief One match announcement delivered to this client, published to the render thread's
-///   banner overlay.
-/// \detail `received_at_ns` follows nowNs()'s steady_clock convention (session.cpp) and is
-///   what the banner fades out by, exactly like a ChatLineTag.
-struct MatchEventTag {
-    MatchEventData event;
-    std::int64_t received_at_ns = 0;
-};
-
-/// \brief The authoritative match state as the render thread sees it: the server's
-///   k_match_state broadcast (scores, phase clock, ladder) plus the recent announcements.
-/// \detail Nothing here is recomputed client-side -- the session thread only re-expresses
-///   the phase deadline as a remaining duration against its own world clock, and names who
-///   the local player is so the render can read the ladder and the banners from its point
-///   of view.
-struct MatchViewState {
-    ModeKind mode = ModeKind::k_roam;
-    MatchPhase phase = MatchPhase::k_live;
-    bool round_based = false;
-    // Remaining time in the current phase; 0 when no clock is running (roam,
-    // or a phase with neither a score nor a time limit).
-    std::int64_t phase_remaining_ns = 0;
-    std::array<std::int64_t, k_max_teams + 1> team_scores{};  // see MatchStateData::team_scores
-    std::uint32_t round_index = 0;
-    std::uint8_t team_count = 0;
-    // The ladder, front first (GameServer::queue): the first `team_count`
-    // entries are the current duelists, the rest are waiting spectators.
-    std::vector<std::uint64_t> queue;
-    // GameServer::zoneOwners() (see MatchStateData::zone_owners): empty before the first
-    // announcement (read as "authored owners", correct for every non-slice-wars mode).
-    std::vector<std::uint8_t> zone_owners;
-    std::vector<MatchEventTag> events;  // recent announcements, oldest first
-    std::uint64_t local_agent_id = 0;
-    std::uint8_t local_team = 0;
-};
-
-/// \brief What a networked client learns about session-fixed rules it does not own,
-///   published from the session thread to the app.
-/// \detail `unclamped` gates the view toggles (an unclamped session lets the client's view
-///   drive a free heading, third/first; clamped locks the heading regardless of view) and
-///   `respawn_delay_s` is the shared countdown every client's respawn scheduling must use,
-///   replacing GameConfig::respawn_delay_s for a joined client. `spawn_reservation_distance_m`
-///   is the shared minimum a same-team spawn pick must clear (server/spawn_select.hpp) -- a
-///   joiner's picker refuses with THIS value, never its own local config. The server announces
-///   all three together (k_session_info, net/messages.hpp SessionInfoData); local play and a
-///   listen-host never read this (the app owns its own config values there).
-struct SessionInfo {
-    bool unclamped = false;
-    double respawn_delay_s = 1.0;
-    double spawn_reservation_distance_m = 5.0;
-    std::string map_name;
 };
 
 /// \brief What the render thread sees of the locally-controlled agent.
@@ -243,40 +171,6 @@ struct IdentityRequest {
     PlayerIdentity identity;
 };
 
-/// \brief One known player's display identity, published to the render thread (the roster
-///   buffer).
-/// \detail Agents WITHOUT an entry are bots; the render derives "bot_<suit>" for them
-///   locally on every machine.
-struct PlayerTag {
-    std::uint64_t agent_id = 0;
-    std::string name;
-    int color_r = 0;
-    int color_g = 0;
-    int color_b = 0;
-    int effect_r = 0;
-    int effect_g = 0;
-    int effect_b = 0;
-};
-
-/// \brief One agent's scoreboard row, published to the render thread.
-/// \detail Server-authoritative (from GameServer stats); the render joins it with the
-///   roster by agent_id for names/colors. Bots have rows too (named bot_<suit>).
-struct PlayerScore {
-    std::uint64_t agent_id = 0;
-    std::int64_t kills = 0;
-    std::int64_t deaths = 0;
-    std::int64_t damage_dealt = 0;
-    std::int64_t damage_taken = 0;
-    std::int32_t top_speed_mm_s = 0;
-    std::int64_t captures = 0;
-    std::int64_t returns = 0;
-    // The mode's own SCORE column (world/score_rules.hpp's scoreFor) -- computed
-    // authoritatively (the local session, or the host/wire for a networked client), never
-    // recomputed by a renderer.
-    std::int64_t score = 0;
-    std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
-};
-
 // toRenderVec3i (the render/trail boundary crossing helper) now lives in
 // core/vec3.hpp, alongside core/units.hpp's other typed->untyped crossings --
 // render/suit_render.cpp needs it too, and render must never depend on app.
@@ -287,18 +181,6 @@ struct ServeSettings {
     std::string server_name;
     std::string map_name;
     int max_players = 8;
-};
-
-/// \brief The local player's last CONFIRMED hit -- their own shot damaged another agent,
-///   per a tick's WorldStepEvents.damage -- published by the authoritative session paths
-///   (local play, listen host) for the render thread's hit-marker overlay.
-/// \detail `hit_at_ns` follows nowNs()'s steady_clock convention (session.cpp); `available`
-///   distinguishes "never yet" from an honest 0ns sample, same as NetworkPing. A networked
-///   CLIENT has no per-hit damage events (not sent over the wire) so this buffer never
-///   publishes there.
-struct HitConfirmation {
-    bool available = false;
-    std::int64_t hit_at_ns = 0;
 };
 
 /// \brief Whether `event` confirms the LOCAL player's own shot landed on someone else --
@@ -335,40 +217,18 @@ std::vector<PredictedExplosion> lookAheadExplosions(
 /// \brief One `WorldInput` for `agents` where the entry whose `PlayerState::agent_id` equals
 ///   `ego_agent_id` carries `ego_input` and every other agent gets an otherwise no-op input whose
 ///   `desired_slot` is seeded from that agent's own `PlayerState::current_slot`.
-/// \detail Matches by id, never by position (see publishWorld's own doc for the same rule
-///   elsewhere in this header) -- `produceAuthoritativeSounds`'s look-ahead copy needs the ego's
-///   real fire/aim/slot applied to the EGO's own body even when a bot or a joiner sits ahead of it
-///   in `agents` (a bot death pruning an earlier index, a joiner appended after construction),
-///   not to whichever agent happens to be first. The `desired_slot` seed mirrors
-///   `GameServer::tick()`'s no-input fallback: leaving it at `PlayerInputState`'s own default 0
-///   would read as "switch to slot 0" for every non-ego agent whose current slot isn't already 0,
-///   so the look-ahead would predict them switching to melee each tick even though the
-///   authoritative sim never does. Pure.
+/// \detail Matches by id, never by position (see `SessionViewBuilder::setWorld`'s own doc,
+///   app/session_view.hpp, for the same rule over the published view) --
+///   `produceAuthoritativeSounds`'s look-ahead copy needs the ego's real fire/aim/slot applied to
+///   the EGO's own body even when a bot or a joiner sits ahead of it in `agents` (a bot death
+///   pruning an earlier index, a joiner appended after construction), not to whichever agent
+///   happens to be first. The `desired_slot` seed mirrors `GameServer::tick()`'s no-input fallback:
+///   leaving it at `PlayerInputState`'s own default 0 would read as "switch to slot 0" for every
+///   non-ego agent whose current slot isn't already 0, so the look-ahead would predict them
+///   switching to melee each tick even though the authoritative sim never does. Pure.
 [[nodiscard]] WorldInput heldInputForEgo(std::span<PlayerState const> agents,
                                          std::uint64_t ego_agent_id,
                                          PlayerInputState const& ego_input);
-
-/// \brief Splits `world` into the locally-controlled agent (published as the "ego" the
-///   camera follows) and everyone else.
-/// \detail The local agent is found by id, never assumed to be the vector's front.
-///   `local_render_offset_mm` is the correction smoother's residual, added to the
-///   PUBLISHED local position only, so the render eases into a reconcile while the sim
-///   stays exact. `bodiless_kind` names WHICH bodiless case this is (ui/bodiless_kind.hpp)
-///   when there is no body; ignored (and irrelevant) when there is one. The single seam
-///   that turns "no body in the world" into what the render loop sees -- every absent-ego
-///   path in the app keys on the LocalPlayerView it publishes. `server_team` is this
-///   thread's own session_team, republished onto LocalPlayerView::server_team every call --
-///   the id-less-joiner path that has no body to read a team_id from either.
-void publishWorld(WorldState const& world, std::uint64_t local_agent_id,
-                  SnapshotBuffer<LocalPlayerView>* state_buffer,
-                  SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-                  SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                  SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                  SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                  SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-                  Vec3i const& local_render_offset_mm = Vec3i{},
-                  unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed,
-                  std::uint8_t server_team = k_spectator_team);
 
 /// \brief Flying-start spawn height (mm) above whatever the ground is at the chosen point,
 ///   both at startup and on every respawn -- makeSpawnState/makeSpawnStateOnSurface's own
@@ -485,8 +345,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
 ///   predicting GameClient reconciling over a LoopbackLink.
 /// \detail `constraint_buffer` is the movement-mode switch channel (ConstraintRequest
-///   above) -- local play only; the host/client threads don't have one. `hit_buffer` is the
-///   hit-marker seam (HitConfirmation above). `identity_buffer` is the live name/color
+///   above) -- local play only; the host/client threads don't have one. The hit-marker seam
+///   (HitConfirmation) and the ping/timing/roster/stats/chat/match/session-info values that
+///   used to ride their own buffers are now `SessionViewBuilder` fields, published together on
+///   `session_view_buffer`. `identity_buffer` is the live name/color
 ///   update channel (IdentityRequest above). `bots`/`bot_team` (GameConfig::bots/bot_team,
 ///   NOT a ModeRules option) are resolved against mode_rules.team_count here and plumbed to
 ///   makeWorld/spawnBots, each stamped with `spawnHoldFromDelay(respawn_delay_s)` --
@@ -497,35 +359,28 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
 ///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
-///   publishing `tutorial.view_out`. `RespawnRequest` is otherwise unchanged (main.cpp never
+///   `SessionViewBuilder::setTutorial(tutorial.director->view())` -- so the published
+///   `SessionView::tutorial` is how the render thread learns the director's view; there is no
+///   separate buffer for it. `RespawnRequest` is otherwise unchanged (main.cpp never
 ///   publishes one while a tutorial runs). `map_name` (the catalogue-relative path, e.g.
-///   "maps/cave.fpsmap") is published on `session_info_buffer` at start and again on every
+///   "maps/cave.fpsmap") is published via `SessionViewBuilder::setSession` at start and again on
+///   every
 ///   `/map` command this session's chat accepts (PLAN-chat-commands): the map/world are
 ///   reloaded/rebuilt in place (GameServer::resetWorld) and every OTHER `map` argument above is
 ///   used only to build the FIRST world -- from then on this thread reads its own freshly
 ///   loaded copy.
-void runPhysicsThread(
-    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-    SnapshotBuffer<LocalPlayerView>* state_buffer,
-    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-    SnapshotBuffer<RespawnRequest>* respawn_buffer,
-    SnapshotBuffer<IdentityRequest>* identity_buffer,
-    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
-    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
-    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-    SnapshotBuffer<MatchViewState>* match_buffer,
-    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-    SnapshotBuffer<NetworkPing>* ping_buffer, SnapshotBuffer<HitConfirmation>* hit_buffer,
-    SnapshotBuffer<SessionInfo>* session_info_buffer, SoundQueue* sound_queue,
-    LoopQueue* loop_queue, GameMap const* map, std::string map_name, PlayerState initial_state,
-    Slice initial_slice, PlayerIdentity local_identity, ModeRules mode_rules,
-    double respawn_delay_s, int bots, int bot_team, app::TutorialChannels tutorial = {});
+void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                      SnapshotBuffer<SessionView>* session_view_buffer,
+                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                      SnapshotBuffer<IdentityRequest>* identity_buffer,
+                      SnapshotBuffer<ConstraintRequest>* constraint_buffer,
+                      SnapshotBuffer<TeamRequest>* team_buffer,
+                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
+                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
+                      LoopQueue* loop_queue, GameMap const* map, std::string map_name,
+                      PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
+                      ModeRules mode_rules, double respawn_delay_s, int bots, int bot_team,
+                      app::TutorialChannels tutorial = {});
 
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).
@@ -534,50 +389,41 @@ void runPhysicsThread(
 ///   `spawn_reservation_distance_m` are captured once (like `mode_rules`) and announced to the
 ///   joiner alongside the constraint (k_session_info) -- the host's OWN respawn scheduling
 ///   reads GameConfig::respawn_delay_s directly (app/main.cpp), same as local play.
-///   `hit_buffer` is the hit-marker seam (HitConfirmation above). `identity_buffer` is the live
-///   name/color update channel (IdentityRequest above): re-applied via
+///   The hit-marker seam (HitConfirmation) is now a `SessionViewBuilder` field, published on
+///   `session_view_buffer` like everything else this thread publishes. `identity_buffer` is the
+///   live name/color update channel (IdentityRequest above): re-applied via
 ///   GameHost::setLocalIdentity, which re-broadcasts the roster to the joiner. Every
 ///   `RespawnRequest` updates the host's own promotion-replay memory (what a later duel
 ///   promotion respawns the ego at), `reserve_only` included -- matching
 ///   `GameHost::respawnLocal`'s own `m_local_last_spawn_request` (also unconditional) and a
 ///   joiner's `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler,
 ///   likewise unconditional), so a promotion landing right after an M-while-alive re-pick
-///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. `session_info_buffer`
-///   is published at start (`serve_settings.map_name`) and again on every `/map` command this
-///   session's chat accepts (PLAN-chat-commands), alongside `GameHost::changeMap` -- the same
-///   channel a joining client already used to learn the served map.
-void runHostThread(
-    std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-    SnapshotBuffer<LocalPlayerView>* state_buffer,
-    SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
-    SnapshotBuffer<RespawnRequest>* respawn_buffer,
-    SnapshotBuffer<IdentityRequest>* identity_buffer,
-    SnapshotBuffer<ConstraintRequest>* constraint_buffer, SnapshotBuffer<TeamRequest>* team_buffer,
-    SnapshotBuffer<SuicideRequest>* suicide_buffer, SnapshotBuffer<ChatRequest>* chat_buffer,
-    SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-    SnapshotBuffer<MatchViewState>* match_buffer,
-    SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-    SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-    SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-    SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-    SnapshotBuffer<PhysicsTickTiming>* timing_buffer,
-    SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-    SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-    SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
-    SnapshotBuffer<HitConfirmation>* hit_buffer, SnapshotBuffer<SessionInfo>* session_info_buffer,
-    SoundQueue* sound_queue, LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
-    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
-    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
-    double respawn_delay_s, double spawn_reservation_distance_m, int bots, int bot_team);
+///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. The session info
+///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
+///   again on every `/map` command this session's chat accepts (PLAN-chat-commands), alongside
+///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
+void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
+                   SnapshotBuffer<SessionView>* session_view_buffer,
+                   SnapshotBuffer<RespawnRequest>* respawn_buffer,
+                   SnapshotBuffer<IdentityRequest>* identity_buffer,
+                   SnapshotBuffer<ConstraintRequest>* constraint_buffer,
+                   SnapshotBuffer<TeamRequest>* team_buffer,
+                   SnapshotBuffer<SuicideRequest>* suicide_buffer,
+                   SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
+                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                   Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
+                   std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
+                   double respawn_delay_s, double spawn_reservation_distance_m, int bots,
+                   int bot_team);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
-/// \detail `hit_buffer` is the hit-marker seam: a client has no per-hit damage events of
-///   its own, so the host sends a k_hit_confirm one-shot when the client's shot lands
-///   (published as a HitConfirmation on receipt). `identity_buffer` is the live name/color
-///   update channel (IdentityRequest above): a change re-sends k_player_info to the host,
-///   which re-broadcasts the roster. `team_count_buffer` is the mode's team_count as the
-///   server announces it (k_match_state) -- a pure client has no ModeRules of its own, so
+/// \detail The hit-marker seam: a client has no per-hit damage events of its own, so the host
+///   sends a k_hit_confirm one-shot when the client's shot lands, published as a
+///   `SessionViewBuilder::setHit` HitConfirmation on receipt. `identity_buffer` is the live
+///   name/color update channel (IdentityRequest above): a change re-sends k_player_info to the
+///   host, which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as
+///   the server announces it (k_match_state) -- a pure client has no ModeRules of its own, so
 ///   this is what the team picker must offer from instead of guessing off local config
 ///   (see ISSUES.md). Every `RespawnRequest` updates this client's own promotion-replay memory
 ///   unconditionally, `reserve_only` included -- matching `GameHost::respawnLocal`'s
@@ -593,26 +439,12 @@ void runHostThread(
 ///   peer with a fresh Welcome for its KEPT agent id (never a new one), so recovery never
 ///   re-joins from scratch.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
-                     SnapshotBuffer<LocalPlayerView>* state_buffer,
-                     SnapshotBuffer<std::vector<PlayerState>>* bots_buffer,
+                     SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
                      SnapshotBuffer<IdentityRequest>* identity_buffer,
                      SnapshotBuffer<TeamRequest>* team_buffer,
                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
-                     SnapshotBuffer<ChatRequest>* chat_buffer,
-                     SnapshotBuffer<std::vector<ChatLineTag>>* chat_lines_buffer,
-                     SnapshotBuffer<MatchViewState>* match_buffer,
-                     SnapshotBuffer<std::vector<ProjectileState>>* projectile_buffer,
-                     SnapshotBuffer<std::vector<Explosion>>* explosion_buffer,
-                     SnapshotBuffer<std::vector<DeployableState>>* deployable_buffer,
-                     SnapshotBuffer<std::vector<FlagState>>* flag_buffer,
-                     SnapshotBuffer<std::vector<PlayerTag>>* roster_buffer,
-                     SnapshotBuffer<std::vector<PlayerScore>>* stats_buffer,
-                     SnapshotBuffer<std::vector<SpawnMarkerTag>>* spawn_markers_buffer,
-                     SnapshotBuffer<SessionInfo>* session_info_buffer,
-                     SnapshotBuffer<std::uint8_t>* team_count_buffer,
-                     SnapshotBuffer<NetworkPing>* ping_buffer,
-                     SnapshotBuffer<HitConfirmation>* hit_buffer, SoundQueue* sound_queue,
+                     SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                      LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity);
 

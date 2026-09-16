@@ -1,13 +1,23 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The session layer: the three per-net-role simulation thread mains (local /
-# host / joining client) plus the types they exchange with the render loop.
+# host / joining client) plus the types they exchange with the render loop --
+# including SessionView/SessionViewBuilder (app/session_view.hpp/.cpp), the one published
+# game-state value the mains fill and publish. One target: SessionView's own definition needs
+# session.hpp's LocalPlayerView, and the mains' own .cpp needs SessionView's full definition to
+# build one, so a session <-> session_view split at the BUILD-target level would cycle.
 # SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
 # SDL-free header), so a session could be driven headlessly.
 cc_library(
     name = "session",
-    srcs = ["session.cpp"],
-    hdrs = ["session.hpp"],
+    srcs = [
+        "session.cpp",
+        "session_view.cpp",
+    ],
+    hdrs = [
+        "session.hpp",
+        "session_view.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":tutorial_channels",
@@ -36,6 +46,7 @@ cc_library(
         "//src/unbound/ui:attach_support",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:duel_spawn",
+        "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
         "//src/unbound/world:chat",
         "//src/unbound/world:map_catalog",
@@ -70,7 +81,7 @@ cc_test(
     ],
 )
 
-# Builds the key mapper's EgoContext from the last published LocalPlayerView;
+# Builds the key mapper's EgoContext from the last published SessionView;
 # leaf (no map/structure access), unit-tested.
 cc_library(
     name = "ego_context",
@@ -203,6 +214,37 @@ cc_library(
         "//src/unbound/server:game_server",
         "//src/unbound/sync",
         "//src/unbound/ui:tutorial_view",
+    ],
+)
+
+# PLAN-session-view: the tutorial's shell-side state machine (name capture, key-walkthrough
+# open/finish latch, completion write), pure over the published SessionView -- the director
+# itself (physics thread) is untouched.
+cc_library(
+    name = "tutorial_shell",
+    srcs = ["tutorial_shell.cpp"],
+    hdrs = ["tutorial_shell.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        ":tutorial_channels",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
+# PLAN-session-view Test contract: the four independent, monotonic one-shot latches (name
+# capture, key-picker open, walkthrough-finished config write, completion write), "no action
+# outside the tutorial", and appState()'s own view/key_names mirror. Tested without SDL.
+cc_test(
+    name = "tutorial_shell_test",
+    srcs = ["tutorial_shell_test.cc"],
+    deps = [
+        ":session",
+        ":tutorial_channels",
+        ":tutorial_shell",
+        "//src/unbound/ui:tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -356,6 +398,7 @@ cc_library(
     hdrs = ["hud_state.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":session",
         "//src/unbound/config",
         "//src/unbound/input:keymap",
         "//src/unbound/overview:overview_structures",
@@ -369,11 +412,13 @@ cc_test(
     srcs = ["hud_state_test.cc"],
     deps = [
         ":hud_state",
+        ":session",
         "//src/unbound/config",
         "//src/unbound/core",
         "//src/unbound/input:keymap",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -729,6 +774,7 @@ cc_binary(
         ":tutorial",
         ":tutorial_channels",
         ":tutorial_input",
+        ":tutorial_shell",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_player",
         "//src/unbound/config",
@@ -757,6 +803,7 @@ cc_binary(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:scoreboard_layout",
+        "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:spawn_marker",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:overview_terrain",

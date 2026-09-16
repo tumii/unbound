@@ -1,0 +1,109 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/app/session.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/session_types.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+
+// PLAN-session-view: everything the render thread may know about the game this tick, as one
+// published value, instead of the eighteen SnapshotBuffers app/session.hpp used to declare. The
+// three thread mains fill a SessionViewBuilder and publish it; main.cpp reads the one buffer and
+// derives HudState/EgoContext/scoreboard/chat/tutorial from it (see app/hud_state.hpp,
+// app/ego_context.hpp, ui/session_derivations.hpp, app/tutorial_shell.hpp).
+namespace unbound {
+
+/// \brief Everything the render thread may know about the game this tick (see Design). Every
+///   pointer member is non-null after the first publish (empty vectors, not null) -- and, thanks
+///   to SessionView's own default member initializers, even before the first `setWorld`/
+///   `setRoster`/etc. call.
+struct SessionView {
+    TickPoint world_tick = tickFromNanos(0);
+    LocalPlayerView local;
+    std::shared_ptr<std::vector<PlayerState> const> others =
+        std::make_shared<std::vector<PlayerState> const>();
+    std::shared_ptr<std::vector<ProjectileState> const> projectiles =
+        std::make_shared<std::vector<ProjectileState> const>();
+    std::shared_ptr<std::vector<Explosion> const> explosions =
+        std::make_shared<std::vector<Explosion> const>();
+    std::shared_ptr<std::vector<DeployableState> const> deployables =
+        std::make_shared<std::vector<DeployableState> const>();
+    std::shared_ptr<std::vector<FlagState> const> flags =
+        std::make_shared<std::vector<FlagState> const>();
+    std::shared_ptr<std::vector<PlayerTag> const> roster =
+        std::make_shared<std::vector<PlayerTag> const>();
+    std::shared_ptr<std::vector<PlayerScore> const> stats =
+        std::make_shared<std::vector<PlayerScore> const>();
+    std::shared_ptr<std::vector<SpawnMarkerTag> const> spawn_markers =
+        std::make_shared<std::vector<SpawnMarkerTag> const>();
+    MatchViewState match;
+    std::shared_ptr<std::vector<ChatLineTag> const> chat =
+        std::make_shared<std::vector<ChatLineTag> const>();
+    SessionInfo session;
+    std::uint8_t team_count = 0;
+    NetworkPing ping;
+    PhysicsTickTiming timing;
+    HitConfirmation hit;
+    std::optional<ui::TutorialView> tutorial;
+};
+
+/// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
+/// \detail `setWorld` splits the world by `local_agent_id` exactly as `publishWorld` did (id
+///   match, never vector front; render offset added to the published local position only);
+///   the rarely-changing vectors keep their previous shared_ptr until set again. `publish` copies
+///   the current view into a fresh shared_ptr. Not thread-safe; one builder per producing thread.
+class SessionViewBuilder {
+   public:
+    /// \brief Splits `world` into the locally-controlled agent (`local_agent_id`, matched by id,
+    ///   never the vector's front) and everyone else, and republishes the world-derived vectors
+    ///   (`others`/`projectiles`/`explosions`/`deployables`/`flags`) as fresh shared_ptrs.
+    /// \detail `offset_mm` is added to the published local position only (the correction
+    ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
+    ///   unchanged, exactly like `publishWorld`'s own same-named parameters. A bodiless result
+    ///   zeros `local.state.armor` for display parity, same as before.
+    void setWorld(WorldState const& world, std::uint64_t local_agent_id, Vec3i const& offset_mm,
+                  ui::BodilessKind bodiless_kind, std::uint8_t server_team);
+    /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
+    void setRoster(std::vector<PlayerTag> roster);
+    /// \brief Replaces `SessionView::stats` with a fresh shared_ptr over `stats`.
+    void setStats(std::vector<PlayerScore> stats);
+    /// \brief Replaces `SessionView::spawn_markers` with a fresh shared_ptr over `markers`.
+    void setSpawnMarkers(std::vector<SpawnMarkerTag> markers);
+    /// \brief Replaces `SessionView::match` (a plain value, not shared).
+    void setMatch(MatchViewState match);
+    /// \brief Replaces `SessionView::chat` with a fresh shared_ptr over `lines`.
+    void setChat(std::vector<ChatLineTag> lines);
+    /// \brief Replaces `SessionView::session` and `SessionView::team_count`.
+    void setSession(SessionInfo info, std::uint8_t team_count);
+    /// \brief Replaces `SessionView::ping`.
+    void setPing(NetworkPing ping);
+    /// \brief Replaces `SessionView::timing`.
+    void setTiming(PhysicsTickTiming timing);
+    /// \brief Replaces `SessionView::hit`.
+    void setHit(HitConfirmation hit);
+    /// \brief Replaces `SessionView::tutorial`.
+    void setTutorial(std::optional<ui::TutorialView> view);
+    /// \brief The view as filled so far.
+    [[nodiscard]] SessionView const& current() const { return m_view; }
+    /// \brief Publishes a fresh shared_ptr copy of `current()` to `out`.
+    /// \pre `out != nullptr`.
+    void publish(SnapshotBuffer<SessionView>* out);
+
+   private:
+    SessionView m_view;
+};
+
+}  // namespace unbound

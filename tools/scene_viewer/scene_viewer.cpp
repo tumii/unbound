@@ -751,47 +751,54 @@ int main(int argc, char** argv) {
         }
 
         unbound::OverviewFrame overview_frame;
-        unbound::app::HudStateInput hud_input;
-        hud_input.snapshot = world.agents.empty() ? unbound::PlayerState{} : world.agents.front();
-        hud_input.spectating = false;
-        hud_input.followed = nullptr;
-        hud_input.app_mode = app_mode;
-        hud_input.pending_suit_type = script.suit;
-        hud_input.fps = k_scripted_fps;
-        hud_input.max_fps = config.max_render_fps;
-        hud_input.projectile_count = static_cast<int>(world.projectiles.size());
-        hud_input.ping = unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms};
-        hud_input.keys = unbound::app::hudKeyLevelsFromInput(in);
-        hud_input.weapon_keys = weapon_key_labels;
-        hud_input.key_labels = key_labels;
-        hud_input.hide_melee_slot = false;
-        hud_input.show_debug_panel = script.debug_panel;
+        // Builds the same SessionView the real game's session threads publish (PLAN-session-view),
+        // so this tool exercises the one seam main.cpp's HUD input goes through too.
+        unbound::SessionViewBuilder session_view_builder;
+        std::uint64_t const scripted_local_agent_id =
+            world.agents.empty() ? 0 : world.agents.front().agent_id;
+        std::uint8_t const scripted_local_team =
+            world.agents.empty() ? 0 : world.agents.front().team_id;
+        session_view_builder.setWorld(world, scripted_local_agent_id, unbound::Vec3i{},
+                                      unbound::ui::BodilessKind::k_owed, scripted_local_team);
+        session_view_builder.setPing(unbound::NetworkPing{/*available=*/true, k_scripted_ping_ms});
+        unbound::SessionView const& session_view = session_view_builder.current();
+
+        unbound::app::ShellHudInputs shell_hud_inputs;
+        shell_hud_inputs.spectating = false;
+        shell_hud_inputs.followed = nullptr;
+        shell_hud_inputs.app_mode = app_mode;
+        shell_hud_inputs.pending_suit_type = script.suit;
+        shell_hud_inputs.fps = k_scripted_fps;
+        shell_hud_inputs.max_fps = config.max_render_fps;
+        shell_hud_inputs.keys = unbound::app::hudKeyLevelsFromInput(in);
+        shell_hud_inputs.weapon_keys = weapon_key_labels;
+        shell_hud_inputs.key_labels = key_labels;
+        shell_hud_inputs.show_debug_panel = script.debug_panel;
         // No CLI flag for this yet -- always the default field value.
-        hud_input.speed_unit = unbound::render::SpeedUnit::k_kmh;
+        shell_hud_inputs.speed_unit = unbound::render::SpeedUnit::k_kmh;
         // Mirrors main.cpp: the config/loadout/connecting menus are modal, so the gameplay HUD and
         // world overlays hide underneath them (HudState::modal_open's own doc). `k_map_select`
         // stays non-modal -- it is the game's own bird's-eye join screen, not a window over play.
-        hud_input.modal_open = script.menu == SceneMenu::k_config ||
-                               script.menu == SceneMenu::k_loadout ||
-                               script.menu == SceneMenu::k_connecting;
+        shell_hud_inputs.modal_open = script.menu == SceneMenu::k_config ||
+                                      script.menu == SceneMenu::k_loadout ||
+                                      script.menu == SceneMenu::k_connecting;
         if (hud.present) {
             if (!world.agents.empty()) {
                 overview_frame =
                     unbound::buildOverviewFrame(world, map, world.agents.front().agent_id);
             }
-            hud_input.layout = &hud.layout;
-            hud_input.crosshair = &crosshair_set;
-            hud_input.overview = &overview_frame;
+            shell_hud_inputs.layout = &hud.layout;
+            shell_hud_inputs.crosshair = &crosshair_set;
+            shell_hud_inputs.overview = &overview_frame;
         }
-        hud_input.overview_terrain = &overview_terrain;
-        hud_input.overview_structures = &overview_structures;
-        hud_input.match = script.match ? &scripted_match : nullptr;
-        hud_input.local_team = world.agents.empty() ? 0 : world.agents.front().team_id;
-        hud_input.flags = &scene_flags;
-        hud_input.fov_deg = static_cast<double>(config.fov_deg);
-        hud_input.announcements = scripted_announcements;
-        hud_input.event_log = scripted_event_log;
-        unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
+        shell_hud_inputs.overview_terrain = &overview_terrain;
+        shell_hud_inputs.overview_structures = &overview_structures;
+        shell_hud_inputs.match = script.match ? &scripted_match : nullptr;
+        shell_hud_inputs.fov_deg = static_cast<double>(config.fov_deg);
+        shell_hud_inputs.announcements = scripted_announcements;
+        shell_hud_inputs.event_log = scripted_event_log;
+        unbound::HudState const hud_state = unbound::app::buildHudState(
+            unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
 
         if (want_screenshot) renderer->requestScreenshot();
         renderer->beginFrame();
