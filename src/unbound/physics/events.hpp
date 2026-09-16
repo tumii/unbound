@@ -115,6 +115,12 @@ struct ExplosionEvent {
     std::uint64_t projectile_id = 0;
     ProjectileKind kind = ProjectileKind::k_test_ball;
     Vec3Point<ExactLength> position;  // blast center, mm
+    /// \brief Copied from the exploding `Explosion::impulse_percent` (100 = unscaled, 200 for a
+    ///   kinetic grenade, `physics/shock.hpp`'s `k_shock_impulse_percent` (50) for a shock
+    ///   grenade) -- read by `physics/flag_step.hpp`'s `applyFlagHits` so a flag's own blast push
+    ///   gets the SAME payload-scaled discount every agent/deployable already gets from
+    ///   `applyExplosionForce`, instead of always assuming a full-strength explosive blast.
+    std::uint8_t impulse_percent = 100;
 };
 
 /// \brief Authoritative round-end signal for remote reconstruction: emitted for EVERY despawn

@@ -6,15 +6,18 @@
 # chassis so it detonates on its first contact) aims at agent 1 from tick 0 and charges/releases
 # the arm's throw (`throw_hold:600` -- past the arm's k_arm_spinup_ns of 500ms, so releasing at
 # 600ms launches immediately). The thrown grenade (41.6 m/s) covers the 4m gap and lands a direct
-# hit on agent 1 at tick 76 (760ms): `event damage 0 1 <n> projectile` lands, `event flag dropped
-# 1 1 0` fires (agent 1, flag team 1, no acting team) -- the kinetic payload's direct hit forces
-# the carried flag out "conced" along the hit direction (`k_flag_conc_speed_mm_s`, physics/
-# flag.hpp) -- and the same tick's `event explosion` (every grenade explodes on an agent contact
-# regardless of chassis) also nudges the newly `k_flying` flag via the pre-existing blast-
-# proximity rule (`physics/flag_step.hpp`'s `applyFlagHits`, unrelated to this plan). Both effects
-# push the flag the same rough direction here, so over the 50 ticks after the drop (tick 76 to
-# tick 126, well inside this scene's 1500ms) the flag's x clearly moves more than 1000mm -- easily
-# clearing the plan's own bound, verified against the actual trace. Run `bazel build
+# hit on agent 1 at tick 76 (760ms): `event damage 0 1 1 projectile` lands (the direct-hit kinetic-
+# energy formula, floored at 1) and `event flag dropped 1 1 0` fires (agent 1, flag team 1, no
+# acting team) -- the kinetic payload's direct hit forces the carried flag out "conced" along the
+# hit direction (`k_flag_conc_speed_mm_s`, physics/flag.hpp). The SAME tick's `event explosion`
+# (every grenade explodes on an agent contact regardless of chassis) additionally nudges the newly
+# `k_flying` flag via the pre-existing blast-proximity rule (`physics/flag_step.hpp`'s
+# `applyFlagHits`, unrelated to this plan) -- kinetic gets NO exemption from that push (only a
+# `k_in_place`/shock drop does, PLAN-shock-payload-flag-drop fix round 1), so both effects stack.
+# Measured against the actual trace: the flag's x is 4000mm just before the drop (tick 75) and
+# 8000mm 50 ticks after it (tick 126, 1260ms -- clamped by this scene's flat-floor play bounds,
+# `k_flag_conc_speed_mm_s` alone would carry it well past that) -- a 4000mm move, easily clearing
+# the plan's own ">1000mm within 50 ticks of the drop" bound. Run `bazel build
 # //tools/scene_viewer` first; this only runs the already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it --

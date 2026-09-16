@@ -4,19 +4,18 @@
 # grenade, `impact:shock` instead of `impact:kinetic`, released at 600ms), so the direct hit lands
 # on agent 1 at the same tick 76 (760ms): `event damage 0 1 250 projectile` (a full-energy (1000)
 # light suit takes 25%, physics/shock.hpp's shockHitpoints) and `event flag dropped 1 1 0` fires,
-# same as trace_d's. The `k_shock` payload's OWN drop contributes ZERO velocity to the flag (`k_in_
-# place`, physics/flag_step.hpp's applyForcedFlagDrops) -- unlike trace_d's kinetic "conc", which
-# is directly what physics/flag_step_test.cc's own applyForcedFlagDrops tests pin in isolation.
-# In this full scene, though, the SAME grenade still explodes on the agent contact (every chassis
-# does, regardless of payload) and that blast additionally nudges the now-`k_flying` flag through
-# the pre-existing, payload-blind blast-proximity rule (`applyFlagHits`, which reads each
-# ProjectileKind's own raw peak impulse, not `Explosion::impulse_percent` -- a mechanic this plan
-# does not touch): verified against the actual trace, the flag ends up moving several metres over
-# the 50 ticks after the drop here too, NOT staying within 500mm as a bare direct-hit-only model
-# would suggest -- see this plan's coder report for the finding. What this scene DOES demonstrate
-# cleanly is the drop itself: `event flag dropped` fires on the expected agent/team, and the
-# energy-proportional damage figure (250, a quarter of the light suit's 1000 energy). Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# same as trace_d's. The `k_shock` payload's own drop contributes ZERO velocity to the flag
+# (`k_in_place`, physics/flag_step.hpp's applyForcedFlagDrops), AND (PLAN-shock-payload-flag-drop
+# fix round 1) the flag is now exempt from the push of the SAME grenade's own co-located
+# detonation, since `applyFlagHits` skips exactly the explosion that force-dropped a flag
+# `k_in_place` -- so "drop without extra impulse" holds for the whole tick, not just the
+# assignment inside applyForcedFlagDrops. Measured against the actual trace: the flag's x is
+# 4000mm just before the drop (tick 75) and 4064mm 50 ticks after it (tick 126, 1260ms) -- a 64mm
+# move, comfortably inside the plan's own "stays within 500mm" bound (it in fact lands right back
+# at agent 1's own feet and gets re-grabbed by them two ticks after landing, `event flag grabbed 1
+# 1 2` at tick 78 -- agent 1 never moved and its arm reverted to a flag-handling item on release,
+# so this is the ordinary grab rule doing exactly what it always does, not special-cased by this
+# plan). Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it --
 # the two runs would otherwise interleave their trace text on stdout), so this script demonstrates

@@ -490,8 +490,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 explosion.impulse_percent = k_shock_impulse_percent;
             }
         }
-        local_explosions.push_back(
-            ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});
+        local_explosions.push_back(ExplosionEvent{next.tick, p.owner, p.id, p.kind,
+                                                  explosion.position, explosion.impulse_percent});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
@@ -534,9 +534,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             } else if (mine.payload == GrenadePayload::k_shock) {
                 explosion.impulse_percent = k_shock_impulse_percent;
             }
-            local_explosions.push_back(
-                ExplosionEvent{next.tick, mine.owner, deployableProjectileId(mine.id, 0),
-                               ProjectileKind::k_grenade, explosion.position});
+            local_explosions.push_back(ExplosionEvent{
+                next.tick, mine.owner, deployableProjectileId(mine.id, 0),
+                ProjectileKind::k_grenade, explosion.position, explosion.impulse_percent});
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(explosion, grenade_yield.explosion_peak_impulse,
