@@ -423,3 +423,8 @@ Settings: `./play`, third person (Z) unless said otherwise.
 455. **Heavy stow.** Heavy suit with a mortar (large): the mortar hangs behind the left shoulder tilted slightly, not standing on the back; draw it — it moves to the hand as before.
 456. **Flag framing.** Carry the flag (medium, FOV 90, 1080p): level view — the patch peeks into the top-right corner, roughly a twentieth of the screen; look up — more of it; look down — it leaves. Charging a throw may push it out of view. Wrong: the patch over the crosshair or covering more than a tenth when level.
 
+## BW. Structure outline union (PLAN-structure-outline-union, merged 2026-09-16 `48785ec`; unit fixtures only — no viewer picture exists, see ISSUES "Structure-outline leftovers" (a))
+
+457. `./play` on `dangerous_crossing_t2`, 3D, with the map's outline colour enabled (`structure_outline_color` non-zero alpha): a base built from three boxes shows one outline around the combined shape; no line where the boxes meet on their shared top/side planes. Wrong: a seam across the roof; a missing outline at the tunnel mouth (those are real edges). Over-corrected: a concave step between a box and the deck it stands on losing its crease line.
+458. `tutorial` map: the shore plate on its pylons keeps the plate's edges and the pylon/plate junction lines (concave crease); the two-pylon bank's flush faces show no seam.
+

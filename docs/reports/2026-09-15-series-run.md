@@ -86,3 +86,14 @@ Developer instruction: orchestrate the seven plans in order, max one sub-agent a
 
 - Coder spawned from `2b9dab2`.
 
+- Coder (`ff0782f`): `StructurePlanarFace`, `creaseContinues`, four public `k_outline_*` constants, suppression pass over box/wedge faces and arc straight end caps (no AABB prefilter, brute force). Sanity binary (removed) confirmed touching/5 mm suppress, 50 mm and the concave box-on-deck do not. 167/167.
+- D10: no art-critic round — the scene viewer places the agent at the map origin and takes one `--box`, so a picture of `dangerous_crossing_t2`'s three-box base (boxes at ≈ −277 m, 207 m) or the tutorial's plate-on-pylons cannot be framed; the geometry is pinned by the tester's fixtures and the picture becomes a playtest step. A viewer positioning flag (`--at-position`/`--look-at`) is the missing tool (ISSUES).
+- Tester (`4ab387a`): 7 `creaseContinues` cases + 6 mesh fixtures + determinism, 167/167, no defects. Plan wording defect: "a wedge's sloped face against a box's coplanar sloped face" is impossible (a box has no sloped face); tested two end-to-end wedges instead.
+- Reviewer: mergeable after one must-fix — no test for "different style structures batch separately, suppression independent of style" (F2 → tester round 2). Nits: plan's impossible box-slope wording (F1); no AABB prefilter (plan contradicts itself; brute force fine); two float guards as literals in `pointOnFacePlaneAndInside`. Permutation, sample construction, exclusions and determinism verified by hand.
+- Tester round 2 (`6878a48`): different-style fixture. 
+- **MERGED** `48785ec`, `bazel test //...` on main 167/167. Write-back: STATUS "Structure outline union", ISSUES "Structure-outline leftovers", PLAYTEST §BW (457–458); plan deleted.
+
+### 7. PLAN-session-view
+
+- Coder spawned from `48785ec`.
+

@@ -868,6 +868,20 @@ history of `docs/plans/PLAN-keymapping.md`)
   stretched agent tether and a world-anchor tether bit-for-bit. Critic
   2026-09-13 (two rounds): cord persists, endpoints correct, pull confirmed;
   leftovers in ISSUES "Grapple leftovers".
+- **Structure outline union: no seams between touching structures** (landed
+  2026-09-16 `48785ec`, PLAN-structure-outline-union; design in git history
+  of `docs/plans/PLAN-structure-outline-union.md`; PLAYTEST §BW).
+  `render/structure_mesh.hpp`: `StructurePlanarFace`, `creaseContinues` and
+  the four `k_outline_*` tolerances (coplanar normal 1e-4, plane 1 mm, touch
+  10 mm, edge inset 5 mm); `buildStructureMesh` collects every box/wedge face
+  and arc straight end cap, then suppresses (writes `k_no_edge_mm` into that
+  edge's slot) every crease edge whose three sample points just beyond the
+  edge lie inside a coplanar face of another structure. Concave creases (a box
+  on a deck) keep their lines; a 5 mm gap counts as touching, 50 mm does not;
+  arc shells/rings/lips never partner. Brute-force O(F²), deterministic, once
+  per map load. Reviewer: mergeable after one test gap (filled). No
+  art-critic round: the viewer cannot frame a real multi-structure base (agent
+  at the origin, one `--box`) — see ISSUES "Structure-outline leftovers".
 - **Weapon presentation: barrels, muzzles, the railgun and grapple in the
   arm's hand, heavy stow, flag framing** (landed 2026-09-16 `2b9dab2`,
   PLAN-weapon-presentation; design in git history of
