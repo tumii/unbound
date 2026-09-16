@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
@@ -39,6 +41,22 @@ inline constexpr int k_arc_edge_segments = 6;
 /// \brief Distance value marking "no crease edge here" in StructureVertex::edge_mm.
 inline constexpr float k_no_edge_mm = 1.0e9f;
 
+/// \brief Minimum dot product of two face normals for creaseContinues to treat them as coplanar
+///   (agreeing in direction, not merely parallel).
+inline constexpr float k_outline_coplanar_normal_tol = 1.0e-4f;
+
+/// \brief Maximum perpendicular distance (mm) from a sample point to a candidate face's plane for
+///   creaseContinues to treat the point as lying on that plane.
+inline constexpr float k_outline_coplanar_plane_tol_mm = 1.0f;
+
+/// \brief How far beyond an edge (mm, along its face's outward in-plane normal) creaseContinues
+///   places its sample points -- gaps at or under this read as touching.
+inline constexpr float k_outline_touch_tolerance_mm = 10.0f;
+
+/// \brief How far in from each endpoint (mm, toward the edge midpoint) creaseContinues moves its
+///   two endpoint sample points, keeping them off the corner shared with the adjacent edge.
+inline constexpr float k_outline_edge_inset_mm = 5.0f;
+
 /// \brief One structure mesh vertex: world position (mm), flat face normal, a structure-local grid
 ///   coordinate (mm), and the distance (mm) to each of its face's up-to-four edges -- 0 on the two
 ///   edges the vertex lies on, the perpendicular distance to the others, k_no_edge_mm for an edge
@@ -75,6 +93,29 @@ struct StructureMesh {
     std::vector<StructureBatch> batches;
 };
 
+/// \brief One planar, convex face of a structure, in world millimetres, corners ordered CCW as seen
+///   from the side `normal` points toward.
+/// \detail Collected by buildStructureMesh from every box/wedge face and every arc straight end cap
+///   (never an arc shell, end ring or rounded lip -- curved or non-convex) so creaseContinues can
+///   test one structure's edge against another's face.
+struct StructurePlanarFace {
+    std::vector<std::array<float, 3>> corners;
+    std::array<float, 3> normal{};
+    std::size_t structure_index = 0;
+};
+
+/// \brief Whether edge `a`-`b` of `face` continues coplanar into a face of ANOTHER structure: every
+///   sample point placed `k_outline_touch_tolerance_mm` beyond the edge (the midpoint and the two
+///   endpoints inset `k_outline_edge_inset_mm` toward the midpoint) lies within
+///   `k_outline_coplanar_plane_tol_mm` of, and inside (inclusive), some face in `faces` whose
+///   `structure_index` differs from `face.structure_index` and whose normal agrees with `face`'s
+///   within `k_outline_coplanar_normal_tol`. A face in `faces` with the same `structure_index` as
+///   `face` (including `face` itself) never counts. Pure.
+/// \pre `a` and `b` are consecutive corners of `face` (an edge of it).
+[[nodiscard]] bool creaseContinues(StructurePlanarFace const& face, std::array<float, 3> const& a,
+                                   std::array<float, 3> const& b,
+                                   std::span<StructurePlanarFace const> faces);
+
 /// \brief Builds the combined mesh for every primitive in `map.structures`. Returns an empty mesh
 ///   (no vertices, no indices, no batches) when there are none.
 /// \detail One StructureBatch per structure in `map.structures` order, `style` copied from the
@@ -83,7 +124,11 @@ struct StructureMesh {
 ///   cap, the rims of a rounded lip and the sweep-end edges of shells/rings/lips; never a
 ///   tessellation seam; a closed ring (sweep >= 2*pi) has no sweep-end edges. An arc with
 ///   `sweep_rad <= 0` contributes no geometry (its batch has `index_count 0`). `arc_segments` is
-///   the per-arc tessellation count (clamped to a minimum of 2).
+///   the per-arc tessellation count (clamped to a minimum of 2). Once every structure's geometry is
+///   built, a crease edge of a box/wedge face or an arc straight end cap for which creaseContinues
+///   holds (against the collected StructurePlanarFace set of every OTHER structure) is downgraded
+///   to `k_no_edge_mm` on that edge's slot, on every vertex of that face -- so two touching
+///   structures read as one silhouette instead of two.
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
                                                int arc_segments = k_arc_segments);
 
