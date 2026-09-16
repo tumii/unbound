@@ -2597,7 +2597,11 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 // pistol) carry a nonzero flat_hit_damage; every exploding kind's is 0.
 // ---------------------------------------------------------------------------
 
-TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedDealsAboutThirtyFiveOnALight) {
+// PLAN-weapons-rating-baseline: these two no longer pin flat_hit_damage's retuned literal (not
+// the documented contract -- see the plan's Test contract) -- instead each asserts the relation
+// the design needs: resolveProjectileCollisions's direct-hit damage at the weapon's own muzzle
+// speed matches projectileImpactDamage's own formula on the same inputs.
+TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
@@ -2621,12 +2625,14 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedDealsAboutThirtyFi
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
 
+    std::int32_t const predicted =
+        projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].velocity});
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].armor;
-    EXPECT_NEAR(damage, 35, 2);
+    EXPECT_EQ(damage, predicted);
 }
 
-TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedDealsAboutSixteenOnALight) {
+TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImpactDamage) {
     LightSuit const suit;
     ChaingunRound const round;  // the pistol fires the same physical round kind
     std::vector<ProjectileState> rounds(1);
@@ -2650,9 +2656,11 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedDealsAboutSixteenOnA
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
 
+    std::int32_t const predicted =
+        projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].velocity});
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].armor;
-    EXPECT_NEAR(damage, 16, 2);
+    EXPECT_EQ(damage, predicted);
 }
 
 // The same round, but tagged with a weapon whose flat_hit_damage is 0 (every
@@ -2689,7 +2697,7 @@ TEST(DirectHitFlatDamageTest, ARoundTaggedWithAZeroFlatHitDamageWeaponDealsMuchL
     std::int32_t const damage = 1'000'000 - agents[0].armor;
     EXPECT_GT(damage, 0);
     EXPECT_LT(damage, 15)
-        << "a zero flat_hit_damage weapon must deal far less than chaingun S's ~35";
+        << "a zero flat_hit_damage weapon must deal far less than chaingun S's own hit";
 }
 
 // ---------------------------------------------------------------------------

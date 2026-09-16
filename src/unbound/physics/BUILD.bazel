@@ -68,6 +68,7 @@ cc_library(
         "volume_contact.hpp",
         "weapon.hpp",
         "weapon_pose.hpp",
+        "weapon_rating.hpp",
         "weapon_shape.hpp",
         "weapon_table.hpp",
         "world_state.hpp",

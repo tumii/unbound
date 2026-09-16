@@ -10,18 +10,12 @@
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_rating.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 namespace unbound::app {
 
 namespace {
-
-double dpsEstimate(WeaponSpec const& spec) {
-    if (spec.pellets == 0 || spec.fire_cooldown == 0 * ns) return 0.0;
-    double const cooldown_ns = static_cast<double>(toNanos(spec.fire_cooldown));
-    return (static_cast<double>(spec.damage_percent) / 100.0) * static_cast<double>(spec.pellets) *
-           (1e9 / cooldown_ns);
-}
 
 std::string capitalized(std::string_view token) {
     std::string out(token);
@@ -60,9 +54,8 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
             stats.dps_estimate[i] = 0.0;
             continue;
         }
-        WeaponSpec const& spec = weaponSpec(w);
-        stats.weapon_names[i] = std::string(spec.name);
-        stats.dps_estimate[i] = dpsEstimate(spec);
+        stats.weapon_names[i] = std::string(weaponSpec(w).name);
+        stats.dps_estimate[i] = nominalDps(w);
     }
     stats.grenade_count = armCapacity(loadout.suit, loadout.arm_item);
     WeaponType const arm_weapon = loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
