@@ -281,6 +281,26 @@ cc_test(
     ],
 )
 
+# PLAN-session-view: the scoreboard join, the chat overlay's per-line colour/alpha and the
+# announce/eventlog feed composition, pure and SDL-free -- moved out of main.cpp so the session/
+# render seam is tested without SDL. The bot-naming rule (render/suit_render.hpp's botName) is
+# mirrored by value rather than depending on render:suit_render (SDL-adjacent via camera3d).
+cc_library(
+    name = "session_derivations",
+    srcs = ["session_derivations.cpp"],
+    hdrs = ["session_derivations.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":event_log",
+        ":flag_announcement",
+        ":scoreboard_layout",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/world:team_palette",
+    ],
+)
+
 cc_test(
     name = "flag_announcement_test",
     srcs = ["flag_announcement_test.cc"],
