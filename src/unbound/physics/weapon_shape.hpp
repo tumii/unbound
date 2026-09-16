@@ -48,8 +48,10 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 12.0 * mm;
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
 /// \detail `k_arm_throw` and `k_none` are never drawn and return (0, 0, 0); every other row is
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
-///   grenade launcher) every component strictly increases with size; the pistol is longer and
-///   narrower than the shotgun (draft: "shotgun short and broad, pistol long and thin"). The
+///   shuriken launcher, grenade launcher) every component strictly increases with size; the
+///   pistol is longer and narrower than the shotgun (draft: "shotgun short and broad, pistol long
+///   and thin"). The shuriken launcher (PLAN-shuriken-launcher) is the disc launcher's own shape
+///   one step thinner on every axis, s/m/l, so the two families read alike but distinct. The
 ///   railgun (PLAN-arm-alternatives) is a plain cylinder envelope (draft "cylinder as mock").
 ///   PLAN-weapon-presentation grows it again (draft "larger than its beam") now that the arm holds
 ///   it rather than a HUD-corner-constrained mock. The chaingun s/m/l width/height (x/y) shrank
@@ -81,6 +83,12 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 12.0 * mm;
             return {105.0 * mm, 27.0 * mm, 250.0 * mm};
         case WeaponType::k_disc_launcher_l:
             return {120.0 * mm, 32.0 * mm, 300.0 * mm};
+        case WeaponType::k_shuriken_launcher_s:
+            return {85.0 * mm, 20.0 * mm, 190.0 * mm};
+        case WeaponType::k_shuriken_launcher_m:
+            return {100.0 * mm, 25.0 * mm, 240.0 * mm};
+        case WeaponType::k_shuriken_launcher_l:
+            return {115.0 * mm, 30.0 * mm, 290.0 * mm};
         case WeaponType::k_grenade_launcher_s:
             return {65.0 * mm, 70.0 * mm, 170.0 * mm};
         case WeaponType::k_grenade_launcher_m:
@@ -442,9 +450,9 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
     return max_up;
 }
 
-/// \brief The drawn radius of a `k_disc` launched by `weapon`: 100 / 130 / 160 mm for the s/m/l
-///   disc launcher, 160 mm (the physics radius) for any other weapon. Never above the physics
-///   radius.
+/// \brief The drawn radius of a `k_disc` or `k_shuriken` launched by `weapon`: disc s/m/l
+///   100/130/160 mm, shuriken s/m/l (PLAN-shuriken-launcher) 90/115/140 mm, 160 mm for any other
+///   weapon. Never above the kind's own physics radius.
 [[nodiscard]] constexpr MilliMeterF64 discRenderRadiusMm(WeaponType weapon) {
     switch (weapon) {
         case WeaponType::k_disc_launcher_s:
@@ -453,9 +461,21 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
             return 130.0 * mm;
         case WeaponType::k_disc_launcher_l:
             return 160.0 * mm;
+        case WeaponType::k_shuriken_launcher_s:
+            return 90.0 * mm;
+        case WeaponType::k_shuriken_launcher_m:
+            return 115.0 * mm;
+        case WeaponType::k_shuriken_launcher_l:
+            return 140.0 * mm;
         default:
             return 160.0 * mm;
     }
+}
+
+/// \brief Whether `kind` is drawn as a flat disc (`render::discPose`): `k_disc` or `k_shuriken`
+///   (PLAN-shuriken-launcher) -- everything else draws as a sphere/capsule instead.
+[[nodiscard]] constexpr bool isDiscLikeProjectile(ProjectileKind kind) {
+    return kind == ProjectileKind::k_disc || kind == ProjectileKind::k_shuriken;
 }
 
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius.

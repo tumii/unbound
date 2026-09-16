@@ -115,6 +115,9 @@ inline constexpr double k_rating_tolerance = 0.15;
         case WeaponType::k_disc_launcher_s:
         case WeaponType::k_disc_launcher_m:
         case WeaponType::k_disc_launcher_l:
+        case WeaponType::k_shuriken_launcher_s:
+        case WeaponType::k_shuriken_launcher_m:
+        case WeaponType::k_shuriken_launcher_l:
         case WeaponType::k_grenade_launcher_s:
         case WeaponType::k_grenade_launcher_m:
         case WeaponType::k_grenade_launcher_l:

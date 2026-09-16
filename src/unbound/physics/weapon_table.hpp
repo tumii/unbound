@@ -29,6 +29,10 @@ enum class WeaponType : std::uint8_t {
     k_disc_launcher_s,
     k_disc_launcher_m,
     k_disc_launcher_l,
+    /// PLAN-shuriken-launcher: a direct-hit-only disc -- no splash, all of its damage on the hit.
+    k_shuriken_launcher_s,
+    k_shuriken_launcher_m,
+    k_shuriken_launcher_l,
     k_grenade_launcher_s,
     k_grenade_launcher_m,
     k_grenade_launcher_l,
@@ -44,7 +48,7 @@ enum class WeaponType : std::uint8_t {
 
 /// \brief Number of `WeaponType` values, `k_none` included (a `Loadout` slot rides it on the
 ///   wire) -- the range check every wire decoder of a `WeaponType` byte rejects at or past.
-inline constexpr std::size_t k_weapon_type_count = 18;
+inline constexpr std::size_t k_weapon_type_count = 21;
 
 /// \brief How a weapon delivers its damage, for the physics/weapon_rating.hpp rating rule:
 ///   `k_explosive` (splash-driven, the disc/grenade family), `k_direct_impact` (no splash, all
@@ -149,6 +153,26 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     {WeaponType::k_disc_launcher_l, "Disc Launcher L", SlotCategory::k_large,
      ProjectileKind::k_disc, 666'666'667 * ns, 138'888.89, false, 150, 1, 0.0, false,
      DamageProfile::k_explosive},
+    // shuriken launcher s/m/l (PLAN-shuriken-launcher): CSV "shatters after 5[s] travel time",
+    // public summary "does good direct-hit damage, but has no splash" -- flies exactly like the
+    // disc (same 138'888.89 mm/s launch speed) but deals its damage only on a direct hit, no
+    // splash at all. Rated small/medium/large, direct-impact (PLAN-weapons-rating-baseline):
+    // targets 997.5/1246.875/1496.25 hp/s = 750 * 100/125/150% * 133%. 500ms cooldown (a hair
+    // faster than the disc's 667ms, engineering: keeps the L row's per-hit damage under a full
+    // light's 1000 hp -- CSV "no one-shotting"), damage_percent 100 (uniform -- unlike the disc,
+    // the size ladder scales through flat_hit_damage instead), flat_hit_damage 498/623/748: the
+    // kinetic term at 138.89 m/s and 4kg is ~2.2 hp, so nominalShotDamage ~= 500.2/625.2/750.2 and
+    // nominalDps ~= 1000.4/1250.4/1500.4 hp/s, within weapon_rating_test's tolerance of the
+    // targets above.
+    {WeaponType::k_shuriken_launcher_s, "Shuriken Launcher S", SlotCategory::k_small,
+     ProjectileKind::k_shuriken, 500'000'000 * ns, 138'888.89, false, 100, 1, 498.0, false,
+     DamageProfile::k_direct_impact},
+    {WeaponType::k_shuriken_launcher_m, "Shuriken Launcher M", SlotCategory::k_medium,
+     ProjectileKind::k_shuriken, 500'000'000 * ns, 138'888.89, false, 100, 1, 623.0, false,
+     DamageProfile::k_direct_impact},
+    {WeaponType::k_shuriken_launcher_l, "Shuriken Launcher L", SlotCategory::k_large,
+     ProjectileKind::k_shuriken, 500'000'000 * ns, 138'888.89, false, 100, 1, 748.0, false,
+     DamageProfile::k_direct_impact},
     // grenade launcher s/m/l: CSV "medium-/medium/medium+"; public summary "rapid reload". Rated
     // small/medium/large, explosive (PLAN-weapons-rating-baseline): targets 750/937/1125 hp/s,
     // the same as the disc launcher's own (both explosive-profile). 400ms cooldown,
@@ -221,6 +245,12 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
             return "disc_launcher_m";
         case WeaponType::k_disc_launcher_l:
             return "disc_launcher_l";
+        case WeaponType::k_shuriken_launcher_s:
+            return "shuriken_launcher_s";
+        case WeaponType::k_shuriken_launcher_m:
+            return "shuriken_launcher_m";
+        case WeaponType::k_shuriken_launcher_l:
+            return "shuriken_launcher_l";
         case WeaponType::k_grenade_launcher_s:
             return "grenade_launcher_s";
         case WeaponType::k_grenade_launcher_m:
@@ -277,6 +307,10 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
         case WeaponType::k_disc_launcher_m:
         case WeaponType::k_disc_launcher_l:
             return "disc_launcher";
+        case WeaponType::k_shuriken_launcher_s:
+        case WeaponType::k_shuriken_launcher_m:
+        case WeaponType::k_shuriken_launcher_l:
+            return "shuriken_launcher";
         case WeaponType::k_grenade_launcher_s:
         case WeaponType::k_grenade_launcher_m:
         case WeaponType::k_grenade_launcher_l:
