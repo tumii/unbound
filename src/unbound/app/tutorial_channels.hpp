@@ -72,12 +72,17 @@ class TutorialDirectorInterface {
     [[nodiscard]] virtual std::optional<std::uint8_t> takeFreshEgoSlot() = 0;
 };
 
-/// \brief The three channels the local physics thread needs when a tutorial runs: null
-///   `director` means no tutorial (the other two are then ignored).
+/// \brief The two channels the local physics thread needs when a tutorial runs: null
+///   `director` means no tutorial (`app_in` is then ignored).
+/// \detail PLAN-session-view removed the third channel this struct used to carry
+///   (`view_out`, a `SnapshotBuffer<ui::TutorialView>*`): main.cpp no longer reads the
+///   director's view through a dedicated buffer, only through the published `SessionView`'s own
+///   `tutorial` field (`SessionViewBuilder::setTutorial`, fed directly from
+///   `TutorialDirectorInterface::view()` inside `runPhysicsThread`) -- keeping a buffer nothing
+///   read would have been dead plumbing.
 struct TutorialChannels {
     TutorialDirectorInterface* director = nullptr;
     SnapshotBuffer<TutorialAppState>* app_in = nullptr;
-    SnapshotBuffer<ui::TutorialView>* view_out = nullptr;
 };
 
 }  // namespace unbound::app

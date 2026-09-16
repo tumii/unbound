@@ -10,18 +10,22 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 
 // hud_state.hpp's own doc contract: hudLinesFromConfig's index mapping, hudKeyLevelsFrom*'s
 // field-by-field rules, and buildHudState's spectate/follow rule plus its field-copy promise.
@@ -458,6 +462,156 @@ TEST(BuildHudStateTest,
     EXPECT_EQ(state.fov_deg, 90.0);
     EXPECT_TRUE(state.announcements.empty());
     EXPECT_TRUE(state.event_log.empty());
+}
+
+// -- hudStateInputFrom (PLAN-session-view) -------------------------------------------------------
+
+SessionView bodiedView() {
+    SessionView view;
+    view.local.has_body = true;
+    return view;
+}
+
+// hudStateInputFrom's own doc contract: live_owned_mines counts view.deployables for
+// kind == k_mine, owner == view.local.state.agent_id, hitpoints > 0 -- another owner's mine, a
+// dead mine of the local agent's own, and a non-mine deployable must all be excluded.
+TEST(HudStateInputFromTest, LiveOwnedMinesCountsOnlyTheLocalAgentsOwnLiveMines) {
+    SessionView view = bodiedView();
+    view.local.state.agent_id = 5;
+
+    DeployableState own_live;
+    own_live.kind = DeployableKind::k_mine;
+    own_live.owner = 5;
+    own_live.hitpoints = 1;
+    DeployableState own_dead;
+    own_dead.kind = DeployableKind::k_mine;
+    own_dead.owner = 5;
+    own_dead.hitpoints = 0;
+    DeployableState other_live;
+    other_live.kind = DeployableKind::k_mine;
+    other_live.owner = 9;
+    other_live.hitpoints = 1;
+    DeployableState own_box;
+    own_box.kind = DeployableKind::k_box;
+    own_box.owner = 5;
+    own_box.hitpoints = 1;
+    view.deployables = std::make_shared<std::vector<DeployableState> const>(
+        std::vector<DeployableState>{own_live, own_dead, other_live, own_box});
+
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_mines, 1);
+}
+
+// local_team is view.local.server_team, NOT the body's own (possibly stale, e.g. while
+// spectating) team_id.
+TEST(HudStateInputFromTest, LocalTeamComesFromServerTeamNotFromTheBodysOwnTeamId) {
+    SessionView view = bodiedView();
+    view.local.server_team = 3;
+    view.local.state.team_id = 9;  // must NOT be read
+
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).local_team, 3);
+}
+
+TEST(HudStateInputFromTest, TutorialAbsentLeavesHideMeleeAndHideArmFalse) {
+    SessionView view = bodiedView();
+    view.tutorial = std::nullopt;
+
+    HudStateInput const input = hudStateInputFrom(view, ShellHudInputs{});
+    EXPECT_FALSE(input.hide_melee_slot);
+    EXPECT_FALSE(input.hide_arm_slot);
+}
+
+TEST(HudStateInputFromTest, TutorialPresentCopiesItsHideMeleeAndHideArmFlags) {
+    SessionView view = bodiedView();
+    ui::TutorialView tutorial;
+    tutorial.hide_melee = true;
+    tutorial.hide_arm = false;
+    view.tutorial = tutorial;
+
+    HudStateInput const input = hudStateInputFrom(view, ShellHudInputs{});
+    EXPECT_TRUE(input.hide_melee_slot);
+    EXPECT_FALSE(input.hide_arm_slot);
+}
+
+TEST(HudStateInputFromTest, SnapshotTimingPingProjectileCountAndFlagsComeFromTheView) {
+    SessionView view = bodiedView();
+    view.local.state = makeSnapshot(7, 1234);
+    view.timing.total_us = 999;
+    view.ping = NetworkPing{.available = true, .rtt_ms = 12.5};
+    view.projectiles =
+        std::make_shared<std::vector<ProjectileState> const>(std::vector<ProjectileState>(3));
+    view.flags = std::make_shared<std::vector<FlagState> const>(std::vector<FlagState>(2));
+
+    HudStateInput const input = hudStateInputFrom(view, ShellHudInputs{});
+
+    EXPECT_EQ(input.snapshot.agent_id, 7u);
+    EXPECT_EQ(input.timing.total_us, 999);
+    EXPECT_TRUE(input.ping.available);
+    EXPECT_EQ(input.ping.rtt_ms, 12.5);
+    EXPECT_EQ(input.projectile_count, 3);
+    EXPECT_EQ(input.flags, view.flags.get());
+}
+
+// Every ShellHudInputs field not otherwise derived from the view is copied straight through.
+TEST(HudStateInputFromTest, EveryShellOnlyFieldIsCopiedThroughUnchanged) {
+    SessionView const view = bodiedView();
+    render::HudLayout const layout;
+    render::CrosshairSet const crosshair;
+    OverviewFrame const overview;
+    OverviewTerrain const terrain;
+    OverviewStructures const structures;
+    PlayerState const followed = makeSnapshot(42, 500);
+    MatchHudView const match;
+
+    ShellHudInputs shell;
+    shell.app_mode = AppMode::k_birds_eye_select_spawn;
+    shell.pending_suit_type = SuitType::k_heavy;
+    shell.fps = 120.0;
+    shell.max_fps = 200.0;
+    shell.layout = &layout;
+    shell.crosshair = &crosshair;
+    shell.keys.jet = true;
+    shell.weapon_keys.melee = "E";
+    shell.key_labels.jump = "Space";
+    shell.show_debug_panel = false;
+    shell.overview = &overview;
+    shell.overview_terrain = &terrain;
+    shell.overview_structures = &structures;
+    shell.modal_open = true;
+    shell.speed_unit = render::SpeedUnit::k_mph;
+    shell.bar_stat_visible = {false, true, false, true, false};
+    shell.fov_deg = 110.0;
+    shell.spectating = true;
+    shell.followed = &followed;
+    shell.match = &match;
+    shell.announcements = {HudAnnouncement{{{"a"}}, AnnouncementTone::k_good, 1.0f}};
+    shell.event_log = {HudAnnouncement{{{"b"}}, AnnouncementTone::k_bad, 1.0f}};
+
+    HudStateInput const input = hudStateInputFrom(view, shell);
+
+    EXPECT_EQ(input.app_mode, shell.app_mode);
+    EXPECT_EQ(input.pending_suit_type, shell.pending_suit_type);
+    EXPECT_EQ(input.fps, shell.fps);
+    EXPECT_EQ(input.max_fps, shell.max_fps);
+    EXPECT_EQ(input.layout, shell.layout);
+    EXPECT_EQ(input.crosshair, shell.crosshair);
+    EXPECT_TRUE(sameKeyLevels(input.keys, shell.keys));
+    EXPECT_EQ(input.weapon_keys.melee, shell.weapon_keys.melee);
+    EXPECT_EQ(input.key_labels.jump, shell.key_labels.jump);
+    EXPECT_EQ(input.show_debug_panel, shell.show_debug_panel);
+    EXPECT_EQ(input.overview, shell.overview);
+    EXPECT_EQ(input.overview_terrain, shell.overview_terrain);
+    EXPECT_EQ(input.overview_structures, shell.overview_structures);
+    EXPECT_EQ(input.modal_open, shell.modal_open);
+    EXPECT_EQ(input.speed_unit, shell.speed_unit);
+    EXPECT_EQ(input.bar_stat_visible, shell.bar_stat_visible);
+    EXPECT_EQ(input.fov_deg, shell.fov_deg);
+    EXPECT_EQ(input.spectating, shell.spectating);
+    EXPECT_EQ(input.followed, shell.followed);
+    EXPECT_EQ(input.match, shell.match);
+    ASSERT_EQ(input.announcements.size(), 1u);
+    EXPECT_EQ(input.announcements[0].segments[0].text, "a");
+    ASSERT_EQ(input.event_log.size(), 1u);
+    EXPECT_EQ(input.event_log[0].segments[0].text, "b");
 }
 
 }  // namespace
