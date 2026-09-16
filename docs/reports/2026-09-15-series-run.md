@@ -140,3 +140,14 @@ Order from the plans' own Sequence lines: scene-trajectories → weapons-rating-
 
 - Coder spawned from `dac98af`.
 
+- Coder: 6 commits (`a7c0a67`..`1c1afc0`), 172/172. `k_bolt`/`k_bolt_ex` (kind count 9, palette 9), six impaler rows (weapon count 27) with `magazine`/`magazine_reload`, `stepMagazine`, `magazine_rounds`/`magazine_reload_remaining`/`reload_pressed` (wire format 28), `InputAction::k_reload` / `bind_reload = R`, HUD magazine fill + "n/m" text, crossbow part tables with rolled limbs and `crossbowSpinAngle`, `bolt_pose.hpp`, two scenes. Rating: impaler S/M/L flat hit solved per size (823/763.6/810.4, non-monotonic because the plan's magazine/cooldown/reload numbers are not linear in size; the plan's uniform 700 seed left S 0.13 % inside tolerance); ex-tip seeds kept (within 3 %). Real bug found: `chaingunRingRadiusMm` counted any spinning part (crossbow limbs would have offset the bolt muzzle 60–80 mm) — gated on chaingun barrels. Forced test edits: key_picker exemption for `bind_reload` (plan's Out), tutorial gate masks reload. Coder note: the plan's crossbow envelope margins do not hold literally for M/L (L's limb pokes ~4.5 mm outside its envelope at ~19°/71° spin; cosmetic).
+- Orchestrator shots `/tmp/unbound_sv/impaler/` (L burst side, held L side/front close, ex-tip hit and direct hit on a light agent, first-person HUD through a burst and reload — "Impaler M 0/4" with a fill bar).
+- Tester (`3c284a1`): 19 files, +1119 lines — magazine rules and integration, rating cycle formula, limbs inside envelope at 0/π/3/π/2, bolt_pose_test (new target), HUD fill/text, keymap/config, wire, spawn/setAgentWeapons stamping, scene_trace burst smoke. 173/173, no defects.
+- Reviewer: sim, wire, input path, HUD, renderers, rating all correct; must-fix KEYS.md and ISSUES.md lines (orchestrator's, at write-back); should-fix: the impaler envelopes do not contain the limbs at ~19–21° spin although the Doxygen promises it → coder round 1 (widen ≈ +5 mm).
+- Coder round 1 (`158a77e`): envelopes S/M/L x/y 193/234/275 via the exact `sqrt(span² + (r+8)²)` bound, derivation documented. 173/173.
+- Art critic: MERGEABLE with follow-ups — no artifact; HUD "n/m" and fill correct frame by frame; bolt colours distinct at 12 m. Should-fix: the limb spin carries no information (rosette symmetry = step; the plan's scene cannot show its own claim), trail swallows the bolt, silent direct hit, silhouette not a crossbow (stock as long as a limb span, limbs woven through it), dot at 25 m; taste: first-person lattice, HUD row pink ≈ melee white, red blast tints the victim. **MERGED** `9f156d4`, `bazel test //...` 173/173. Write-back: KEYS `bind_reload`, STATUS "Impaler", ISSUES "Impaler leftovers" (incl. the plan's "bolts stick" line), PLAYTEST §CB (471–474), MAP physics/render; plan deleted.
+
+### 12. PLAN-shock-payload-flag-drop
+
+- Coder spawned from `9f156d4`.
+
