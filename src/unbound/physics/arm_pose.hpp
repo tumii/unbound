@@ -360,8 +360,12 @@ namespace detail {
 ///   so the release pose stopped short of where the sim actually spawns the grenade/protector);
 ///   `k_throw`/`k_return` alone use this raised ceiling for the trailing `clampPostureIntoZBand`
 ///   pass too, so the hand is free to follow the raised target instead of being pulled back down
-///   to the ordinary ceiling immediately after. The idle triangle's own offsets already keep every
-///   joint inside the ordinary band for every suit without clamping (verified by
+///   to the ordinary ceiling immediately after. The local `clamp_z_reaching` helper implements
+///   this raised-ceiling rule (`max` the ordinary ceiling with the point's own z, then clamp into
+///   `[z_floor, that]`) and is reused for `ArmItem::k_weapon`'s own held-grip target and
+///   `ArmItem::k_grapple`'s own firing-grip target below, both of which sit above the shoulder
+///   muzzle offset the same way `throwOrigin` does. The idle triangle's own offsets already keep
+///   every joint inside the ordinary band for every suit without clamping (verified by
 ///   `arm_pose_test.cc`). Because each phase's
 ///   own `armPhaseSpec` rate and duration are fixed and the seed posture at the start of each
 ///   phase is itself always a `postureViolation == k_none` posture, `posturePath`'s own guarantee
@@ -457,10 +461,6 @@ namespace detail {
         point.z = std::clamp(point.z, z_floor, z_ceiling);
         return point;
     };
-    // Raises the ceiling to the point's own z when that exceeds the ordinary suit-height ceiling
-    // (developer's 2026-09-15 finding, `throwOrigin`'s own overshoot -- see `release_target`
-    // below); reused for the arm-slot weapon's own held grip and the grapple's own firing grip,
-    // both of which sit above the shoulder muzzle offset the same way `throwOrigin` does.
     auto const clamp_z_reaching = [&](Vec3<Length> point) {
         point.z = std::clamp(point.z, z_floor, std::max(z_ceiling, point.z));
         return point;
