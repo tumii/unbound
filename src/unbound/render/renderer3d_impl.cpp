@@ -1220,7 +1220,7 @@ class Renderer3d final : public Renderer {
             bool const is_disc = p.kind == ProjectileKind::k_disc;
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
-                        : physicsPropertiesForProjectile(p.kind).radius_mm.numerical_value_in(mm);
+                        : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
             SDL_FColor const color = colorForProjectileKind(p.kind);
             Vec3 const head =
                 ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
@@ -1251,9 +1251,7 @@ class Renderer3d final : public Renderer {
                 m_entity->addOrientedCylinder(head, axis, disc.radius_mm, disc.half_thickness_mm,
                                               color);
             } else {
-                double const head_radius_mm =
-                    projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
-                m_entity->addSphere(head, head_radius_mm, color);
+                m_entity->addSphere(head, radius_mm, color);
             }
         }
 
@@ -1268,8 +1266,7 @@ class Renderer3d final : public Renderer {
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
             ProjectileKind const kind = entries.back().kind;
-            double const radius_mm =
-                physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm);
+            double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
             SDL_FColor const color = colorForProjectileKind(kind);
 
             std::vector<ui::TracerPathPoint> path;
