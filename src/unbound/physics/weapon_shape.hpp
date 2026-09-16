@@ -43,7 +43,7 @@ enum class WeaponMount : std::uint8_t {
 ///   which the previous `k_chaingun_barrel_radius_mm` (round radius plus a wall clearance) was
 ///   sized to contain. Purely a drawn thickness now; the part tables (`k_chaingun_{s,m,l}_parts`)
 ///   and the derived envelope (`weaponBoxHalfExtents`) are regrown from this smaller value.
-inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 12.0 * mm;
+inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 
 /// \brief Box half extents per `WeaponType` -- (half width along `right`, half height along `up`,
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
