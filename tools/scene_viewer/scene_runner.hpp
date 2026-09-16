@@ -110,17 +110,23 @@ struct SceneSetup {
 ///   (from the acting agent's own position) when `aimAtTargetForTick` names a LIVE agent (present
 ///   in `world.agents`); otherwise `aim_target = aimTargetFor(agent, view_yaw, view_pitch)` (the
 ///   pre-plan look-ray rule, `view_yaw`/`view_pitch` being whatever `inputForTick` itself already
-///   resolved from a scripted `look`).
+///   resolved from a scripted `look`). The facing convention, with `(dx, dy, dz)` the target
+///   point minus the acting agent's own `position` (mm, as doubles): `view_yaw =
+///   yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx, dy)))` --
+///   `core/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis` decode
+///   on the other end.
 /// \pre `world.agents` non-empty.
 [[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                                             std::int64_t tick);
 
-/// \brief One stepped tick: `stepWorld(world, sceneInputsForTick(script, world, tick), map)` plus
-///   its events.
+/// \brief One stepped tick's result: the world `stepWorld` produced plus the events it emitted.
 struct SceneTick {
     WorldState world;
     WorldStepEvents events;
 };
+
+/// \brief One stepped tick: `stepWorld(world, sceneInputsForTick(script, world, tick), map)` plus
+///   its events.
 [[nodiscard]] SceneTick stepScene(SceneScript const& script, WorldState const& world,
                                   GameMap const& map, std::int64_t tick);
 
