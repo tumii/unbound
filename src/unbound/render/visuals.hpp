@@ -107,6 +107,10 @@ inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
         // trail window.
         case ProjectileKind::k_shuriken:
             return 250'000'000;
+        // bolt / bolt_ex (PLAN-impaler): fly fast and flat like the shuriken, same window.
+        case ProjectileKind::k_bolt:
+        case ProjectileKind::k_bolt_ex:
+            return 250'000'000;
     }
     return 300'000'000;
 }
