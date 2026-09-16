@@ -337,5 +337,339 @@ TEST(StructureMeshTest, ZeroSweepArcYieldsAnEmptyBatchAtItsPosition) {
     EXPECT_EQ(mesh.batches[2].first_index, mesh.batches[1].first_index);
 }
 
+// --- creaseContinues (PLAN-structure-outline-union) -------------------------
+
+StructurePlanarFace quadFace(std::array<float, 3> c0, std::array<float, 3> c1,
+                             std::array<float, 3> c2, std::array<float, 3> c3,
+                             std::array<float, 3> normal, std::size_t structure_index) {
+    StructurePlanarFace face;
+    face.corners = {c0, c1, c2, c3};
+    face.normal = normal;
+    face.structure_index = structure_index;
+    return face;
+}
+
+// F: the top face (normal +z) of a 2000x2000 mm square at z=500 mm, structure 0. Every case below
+// tests its "+x" edge (corners[1]-corners[2]) against a neighbour placed across it.
+StructurePlanarFace touchingTopFaceF() {
+    return quadFace({-1000.0f, -1000.0f, 500.0f}, {1000.0f, -1000.0f, 500.0f},
+                    {1000.0f, 1000.0f, 500.0f}, {-1000.0f, 1000.0f, 500.0f}, {0.0f, 0.0f, 1.0f}, 0);
+}
+
+// (a) side-by-side boxes, shared top edge -> true.
+TEST(StructureMeshTest, CreaseContinuesTrueForSideBySideBoxesSharedTopEdge) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    StructurePlanarFace const g =
+        quadFace({1000.0f, -1000.0f, 500.0f}, {3000.0f, -1000.0f, 500.0f},
+                 {3000.0f, 1000.0f, 500.0f}, {1000.0f, 1000.0f, 500.0f}, {0.0f, 0.0f, 1.0f}, 1);
+    std::array<StructurePlanarFace, 1> const faces{g};
+    EXPECT_TRUE(creaseContinues(f, f.corners[1], f.corners[2], faces));
+}
+
+// (b) same edge with a 50 mm gap (over k_outline_touch_tolerance_mm) -> false.
+TEST(StructureMeshTest, CreaseContinuesFalseForGapAboveTouchTolerance) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    StructurePlanarFace const g =
+        quadFace({1050.0f, -1000.0f, 500.0f}, {3050.0f, -1000.0f, 500.0f},
+                 {3050.0f, 1000.0f, 500.0f}, {1050.0f, 1000.0f, 500.0f}, {0.0f, 0.0f, 1.0f}, 1);
+    std::array<StructurePlanarFace, 1> const faces{g};
+    EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], faces));
+}
+
+// (c) a 5 mm gap (at or under k_outline_touch_tolerance_mm) -> true.
+TEST(StructureMeshTest, CreaseContinuesTrueForGapAtOrBelowTouchTolerance) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    StructurePlanarFace const g =
+        quadFace({1005.0f, -1000.0f, 500.0f}, {3005.0f, -1000.0f, 500.0f},
+                 {3005.0f, 1000.0f, 500.0f}, {1005.0f, 1000.0f, 500.0f}, {0.0f, 0.0f, 1.0f}, 1);
+    std::array<StructurePlanarFace, 1> const faces{g};
+    EXPECT_TRUE(creaseContinues(f, f.corners[1], f.corners[2], faces));
+}
+
+// (d) an otherwise-touching neighbour whose normal points the other way (a bottom face) -> false.
+TEST(StructureMeshTest, CreaseContinuesFalseForFlippedNeighbourNormal) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    StructurePlanarFace const g =
+        quadFace({1000.0f, -1000.0f, 500.0f}, {3000.0f, -1000.0f, 500.0f},
+                 {3000.0f, 1000.0f, 500.0f}, {1000.0f, 1000.0f, 500.0f}, {0.0f, 0.0f, -1.0f}, 1);
+    std::array<StructurePlanarFace, 1> const faces{g};
+    EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], faces));
+}
+
+// (e) a neighbour narrow enough that only the midpoint sample falls inside it -> false (all three
+// samples -- both inset endpoints and the midpoint -- must be covered).
+TEST(StructureMeshTest, CreaseContinuesFalseWhenOnlyTheMidpointSampleIsCovered) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    StructurePlanarFace const g =
+        quadFace({1000.0f, -100.0f, 500.0f}, {3000.0f, -100.0f, 500.0f}, {3000.0f, 100.0f, 500.0f},
+                 {1000.0f, 100.0f, 500.0f}, {0.0f, 0.0f, 1.0f}, 1);
+    std::array<StructurePlanarFace, 1> const faces{g};
+    EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], faces));
+}
+
+// (f) a geometrically-matching face from the SAME structure never counts.
+TEST(StructureMeshTest, CreaseContinuesFalseForNeighbourFromOwnStructure) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    StructurePlanarFace const own_structure_face = quadFace(
+        {1000.0f, -1000.0f, 500.0f}, {3000.0f, -1000.0f, 500.0f}, {3000.0f, 1000.0f, 500.0f},
+        {1000.0f, 1000.0f, 500.0f}, {0.0f, 0.0f, 1.0f}, f.structure_index);
+    std::array<StructurePlanarFace, 1> const faces{own_structure_face};
+    EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], faces));
+}
+
+// (g) an edge with no candidate neighbour at all -> false.
+TEST(StructureMeshTest, CreaseContinuesFalseForEdgeWithNoNeighbour) {
+    StructurePlanarFace const f = touchingTopFaceF();
+    std::vector<StructurePlanarFace> const empty_faces;
+    EXPECT_FALSE(creaseContinues(f, f.corners[1], f.corners[2], empty_faces));
+}
+
+// --- buildStructureMesh outline suppression (PLAN-structure-outline-union) --
+
+StructurePrimitive boxAt(double center_x_mm, double center_y_mm, double center_z_mm,
+                         double half_x_mm, double half_y_mm, double half_z_mm) {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = center_x_mm;
+    s.center_y_mm = center_y_mm;
+    s.center_z_mm = center_z_mm;
+    s.half_x_mm = half_x_mm;
+    s.half_y_mm = half_y_mm;
+    s.half_z_mm = half_z_mm;
+    return s;
+}
+
+StructurePrimitive wedgeAt(double center_x_mm, double center_y_mm, double center_z_mm,
+                           double half_x_mm, double half_y_mm, double half_z_mm) {
+    StructurePrimitive s =
+        boxAt(center_x_mm, center_y_mm, center_z_mm, half_x_mm, half_y_mm, half_z_mm);
+    s.kind = StructureKind::k_wedge;
+    return s;
+}
+
+bool normalNear(std::array<float, 3> const& n, float x, float y, float z) {
+    return std::abs(n[0] - x) < 1e-3f && std::abs(n[1] - y) < 1e-3f && std::abs(n[2] - z) < 1e-3f;
+}
+
+// True iff every component of `combined` matches `baseline`, except a component may instead be
+// k_no_edge_mm where `baseline` was finite (a suppressed crease) -- never the other way around.
+bool edgeMmIsBaselineOrSuppressed(std::array<float, 4> const& baseline,
+                                  std::array<float, 4> const& combined) {
+    for (int c = 0; c < 4; ++c) {
+        if (combined[c] == k_no_edge_mm) continue;
+        if (baseline[c] == k_no_edge_mm) return false;
+        if (std::abs(combined[c] - baseline[c]) > 1e-3f) return false;
+    }
+    return true;
+}
+
+int suppressedComponentCount(std::array<float, 4> const& baseline,
+                             std::array<float, 4> const& combined) {
+    int count = 0;
+    for (int c = 0; c < 4; ++c) {
+        if (combined[c] == k_no_edge_mm && baseline[c] != k_no_edge_mm) ++count;
+    }
+    return count;
+}
+
+// Acceptance: "Two equal, touching boxes: the vertices of each top face carry k_no_edge_mm for the
+// shared edge; the outer top edges keep finite distances; the same for the front/back faces'
+// shared vertical edge." Two equal boxes touch at x=0 along their +x/-x faces; the vertex data for
+// box A (structure 0, added first) is compared against A built alone.
+TEST(StructureMeshTest, TouchingBoxesSuppressSharedTopAndSideSeamsOnly) {
+    StructurePrimitive const a = boxAt(-2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructurePrimitive const b = boxAt(2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructureMesh const solo = buildStructureMesh(mapWith({a}));
+    StructureMesh const combined = buildStructureMesh(mapWith({a, b}));
+    ASSERT_EQ(solo.vertices.size(), 24u);
+    ASSERT_GE(combined.vertices.size(), 24u);
+
+    int top_suppressed = 0;
+    int front_suppressed = 0;
+    int back_suppressed = 0;
+    for (std::size_t i = 0; i < 24; ++i) {
+        StructureVertex const& base_v = solo.vertices[i];
+        StructureVertex const& comb_v = combined.vertices[i];
+        EXPECT_TRUE(edgeMmIsBaselineOrSuppressed(base_v.edge_mm, comb_v.edge_mm)) << "vertex " << i;
+        int const suppressed = suppressedComponentCount(base_v.edge_mm, comb_v.edge_mm);
+        if (normalNear(base_v.normal, 0.0f, 0.0f, 1.0f)) {
+            top_suppressed += suppressed;
+        } else if (normalNear(base_v.normal, 0.0f, -1.0f, 0.0f)) {
+            front_suppressed += suppressed;
+        } else if (normalNear(base_v.normal, 0.0f, 1.0f, 0.0f)) {
+            back_suppressed += suppressed;
+        } else if (normalNear(base_v.normal, 1.0f, 0.0f, 0.0f)) {
+            EXPECT_EQ(suppressed, 0) << "the two boxes' directly-touching, opposite-facing faces "
+                                        "must not suppress their own edges";
+        } else if (normalNear(base_v.normal, -1.0f, 0.0f, 0.0f)) {
+            EXPECT_EQ(suppressed, 0) << "the far outer face has no neighbour";
+        }
+    }
+    EXPECT_EQ(top_suppressed, 4);
+    EXPECT_EQ(front_suppressed, 4);
+    EXPECT_EQ(back_suppressed, 4);
+}
+
+// Acceptance: "Structures with different `style` still batch separately; suppression is
+// independent of style." Same touching-boxes geometry as
+// TouchingBoxesSuppressSharedTopAndSideSeamsOnly, but the two boxes carry different
+// style.fill_color: the shared top-face edge still suppresses, and the two structures keep their
+// own batch (and their own style) rather than merging into one.
+TEST(StructureMeshTest, DifferentStyleStructuresStillSuppressTheSeamAndBatchSeparately) {
+    StructurePrimitive a = boxAt(-2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    a.style.fill_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+    StructurePrimitive b = boxAt(2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    b.style.fill_color = LayerRgba{0.0f, 0.0f, 1.0f, 1.0f};
+    StructureMesh const solo = buildStructureMesh(mapWith({a}));
+    StructureMesh const combined = buildStructureMesh(mapWith({a, b}));
+    ASSERT_EQ(solo.vertices.size(), 24u);
+
+    int top_suppressed = 0;
+    for (std::size_t i = 0; i < 24; ++i) {
+        StructureVertex const& base_v = solo.vertices[i];
+        StructureVertex const& comb_v = combined.vertices[i];
+        EXPECT_TRUE(edgeMmIsBaselineOrSuppressed(base_v.edge_mm, comb_v.edge_mm)) << "vertex " << i;
+        if (normalNear(base_v.normal, 0.0f, 0.0f, 1.0f)) {
+            top_suppressed += suppressedComponentCount(base_v.edge_mm, comb_v.edge_mm);
+        }
+    }
+    EXPECT_EQ(top_suppressed, 4);
+
+    ASSERT_EQ(combined.batches.size(), 2u);
+    EXPECT_EQ(combined.batches[0].style, a.style);
+    EXPECT_EQ(combined.batches[1].style, b.style);
+    EXPECT_NE(combined.batches[0].style, combined.batches[1].style);
+}
+
+// Acceptance: "50 mm gap -> no suppression."
+TEST(StructureMeshTest, GapAboveTouchToleranceSuppressesNothing) {
+    constexpr double k_gap_mm = 50.0;  // > k_outline_touch_tolerance_mm
+    StructurePrimitive const a = boxAt(-2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructurePrimitive const b = boxAt(2000.0 + k_gap_mm, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructureMesh const solo = buildStructureMesh(mapWith({a}));
+    StructureMesh const combined = buildStructureMesh(mapWith({a, b}));
+    ASSERT_EQ(solo.vertices.size(), 24u);
+    for (std::size_t i = 0; i < 24; ++i) {
+        EXPECT_EQ(solo.vertices[i].edge_mm, combined.vertices[i].edge_mm) << "vertex " << i;
+    }
+}
+
+// Acceptance: "5 mm gap -> suppression" (like touching).
+TEST(StructureMeshTest, GapAtOrBelowTouchToleranceSuppressesLikeTouching) {
+    constexpr double k_gap_mm = 5.0;  // <= k_outline_touch_tolerance_mm
+    StructurePrimitive const a = boxAt(-2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructurePrimitive const b = boxAt(2000.0 + k_gap_mm, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructureMesh const solo = buildStructureMesh(mapWith({a}));
+    StructureMesh const combined = buildStructureMesh(mapWith({a, b}));
+    ASSERT_EQ(solo.vertices.size(), 24u);
+    int top_suppressed = 0;
+    for (std::size_t i = 0; i < 24; ++i) {
+        StructureVertex const& base_v = solo.vertices[i];
+        StructureVertex const& comb_v = combined.vertices[i];
+        EXPECT_TRUE(edgeMmIsBaselineOrSuppressed(base_v.edge_mm, comb_v.edge_mm)) << "vertex " << i;
+        if (normalNear(base_v.normal, 0.0f, 0.0f, 1.0f)) {
+            top_suppressed += suppressedComponentCount(base_v.edge_mm, comb_v.edge_mm);
+        }
+    }
+    EXPECT_EQ(top_suppressed, 4);
+}
+
+// Acceptance: "Box on a deck: all four bottom edges of the box keep finite distances; the deck's
+// top keeps its perimeter." The box sits flush on a deck far larger than its own footprint, well
+// clear of the deck's own edges -- the concave crease the Design "Rule" documents (the sample
+// points beyond the box's bottom edges land inside the deck's solid, under a face whose normal
+// points the other way, never a coplanar face).
+TEST(StructureMeshTest, BoxOnDeckKeepsAllFourBottomEdgesFinite) {
+    StructurePrimitive const deck = boxAt(0.0, 0.0, 0.0, 10000.0, 10000.0, 500.0);
+    double const deck_top_z_mm = deck.center_z_mm + deck.half_z_mm;
+    StructurePrimitive const box_on_deck =
+        boxAt(0.0, 0.0, deck_top_z_mm + 500.0, 500.0, 500.0, 500.0);
+
+    StructureMesh const solo_box = buildStructureMesh(mapWith({box_on_deck}));
+    StructureMesh const combined = buildStructureMesh(mapWith({box_on_deck, deck}));
+    ASSERT_EQ(solo_box.vertices.size(), 24u);
+    ASSERT_EQ(combined.vertices.size(), 48u);
+    for (std::size_t i = 0; i < 24; ++i) {
+        StructureVertex const& base_v = solo_box.vertices[i];
+        StructureVertex const& comb_v = combined.vertices[i];
+        if (normalNear(base_v.normal, 0.0f, 0.0f, -1.0f)) {
+            EXPECT_EQ(base_v.edge_mm, comb_v.edge_mm) << "bottom-face vertex " << i;
+        }
+    }
+
+    StructureMesh const solo_deck = buildStructureMesh(mapWith({deck}));
+    for (std::size_t i = 0; i < 24; ++i) {
+        EXPECT_EQ(solo_deck.vertices[i].edge_mm, combined.vertices[24 + i].edge_mm)
+            << "deck vertex " << i;
+    }
+}
+
+// Acceptance: "A wedge's sloped face against a [coplanar sloped face], yawed identically,
+// suppresses the shared edge." A box face is always exactly horizontal or exactly vertical (see
+// StructurePrimitive), so it can never be coplanar-normal with a non-degenerate wedge's sloped
+// face; the achievable case is two identically-oriented wedges positioned end to end so their
+// ramps form one continuous incline, tested here.
+TEST(StructureMeshTest, TwoAlignedWedgesFormingOneRampSuppressTheJoint) {
+    double const half_x_mm = 2000.0;
+    double const half_y_mm = 1000.0;
+    double const half_z_mm = 500.0;
+    StructurePrimitive const low = wedgeAt(-half_x_mm, 0.0, 0.0, half_x_mm, half_y_mm, half_z_mm);
+    StructurePrimitive const high =
+        wedgeAt(low.center_x_mm + 2.0 * half_x_mm, 0.0, low.center_z_mm + 2.0 * half_z_mm,
+                half_x_mm, half_y_mm, half_z_mm);
+
+    StructureMesh const solo = buildStructureMesh(mapWith({low}));
+    StructureMesh const combined = buildStructureMesh(mapWith({low, high}));
+    ASSERT_EQ(solo.vertices.size(), 18u);
+
+    // Every wedge face but the sloped one is exactly horizontal (bottom) or exactly vertical (the
+    // back wall, the two triangular ends): the sloped face's vertices are the ones whose normal
+    // has a z component strictly between 0 and 1.
+    int slope_suppressed = 0;
+    for (std::size_t i = 0; i < 18; ++i) {
+        StructureVertex const& base_v = solo.vertices[i];
+        StructureVertex const& comb_v = combined.vertices[i];
+        EXPECT_TRUE(edgeMmIsBaselineOrSuppressed(base_v.edge_mm, comb_v.edge_mm)) << "vertex " << i;
+        bool const on_sloped_face =
+            std::abs(base_v.normal[2]) > 1e-3f && std::abs(base_v.normal[2]) < 0.999f;
+        int const suppressed = suppressedComponentCount(base_v.edge_mm, comb_v.edge_mm);
+        if (on_sloped_face) {
+            slope_suppressed += suppressed;
+        } else {
+            EXPECT_EQ(suppressed, 0) << "non-sloped-face vertex " << i;
+        }
+    }
+    EXPECT_EQ(slope_suppressed, 4);
+}
+
+// Determinism: building the same map twice gives identical vertex/index/batch data.
+TEST(StructureMeshTest, BuildingTheSameMapTwiceIsBitIdentical) {
+    StructurePrimitive const a = boxAt(-2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructurePrimitive const b = boxAt(2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    StructurePrimitive w = wedgeAt(8000.0, 0.0, 0.0, 1500.0, 1500.0, 800.0);
+    w.yaw_rad = 0.7;
+    StructurePrimitive const arc = arcPrim(3000.0, 1.2, 4000.0);
+    GameMap const map = mapWith({a, b, w, arc});
+
+    StructureMesh const first = buildStructureMesh(map);
+    StructureMesh const second = buildStructureMesh(map);
+
+    ASSERT_EQ(first.vertices.size(), second.vertices.size());
+    for (std::size_t i = 0; i < first.vertices.size(); ++i) {
+        EXPECT_EQ(first.vertices[i].position, second.vertices[i].position) << "vertex " << i;
+        EXPECT_EQ(first.vertices[i].normal, second.vertices[i].normal) << "vertex " << i;
+        EXPECT_EQ(first.vertices[i].local_position, second.vertices[i].local_position)
+            << "vertex " << i;
+        EXPECT_EQ(first.vertices[i].edge_mm, second.vertices[i].edge_mm) << "vertex " << i;
+    }
+    EXPECT_EQ(first.indices, second.indices);
+    ASSERT_EQ(first.batches.size(), second.batches.size());
+    for (std::size_t i = 0; i < first.batches.size(); ++i) {
+        EXPECT_EQ(first.batches[i].first_index, second.batches[i].first_index);
+        EXPECT_EQ(first.batches[i].index_count, second.batches[i].index_count);
+        EXPECT_EQ(first.batches[i].style, second.batches[i].style);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
