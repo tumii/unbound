@@ -13,6 +13,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -22,6 +23,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -43,10 +45,12 @@
 #include "src/unbound/app/player_config.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
+#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_input.hpp"
+#include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/config/game_config.hpp"
@@ -83,6 +87,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
+#include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -117,6 +122,18 @@ constexpr bool k_can_hot_swap = false;
 [[nodiscard]] unbound::RenderColor rgbColor(int r, int g, int b) {
     return unbound::RenderColor{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
                                 static_cast<float>(b) / 255.0f, 1.0f};
+}
+
+// The ui::ScopeColorFn adapter ui::chatOverlayLinesFrom is injected with: render/visuals.hpp's
+// chatLineColor (SDL_FColor) converted to a plain SegmentColor, so ui/session_derivations.hpp
+// stays SDL-free (the render:entity_effects/addWeaponBoxes precedent).
+[[nodiscard]] unbound::SegmentColor chatScopeColor(unbound::ChatScope scope,
+                                                   std::uint8_t sender_team,
+                                                   std::uint8_t own_team) {
+    SDL_FColor const c = unbound::chatLineColor(scope, sender_team, own_team);
+    return unbound::SegmentColor{static_cast<std::uint8_t>(std::clamp(c.r, 0.0f, 1.0f) * 255.0f),
+                                 static_cast<std::uint8_t>(std::clamp(c.g, 0.0f, 1.0f) * 255.0f),
+                                 static_cast<std::uint8_t>(std::clamp(c.b, 0.0f, 1.0f) * 255.0f)};
 }
 
 [[nodiscard]] unbound::Vec3d feetMm(unbound::PlayerState const& state) {
@@ -484,7 +501,7 @@ int main(int argc, char** argv) {
     // The match rules this app hands its session, and what the local/host team
     // picker offers (it owns the GameServer, so this IS the mode's own
     // team_count). A pure CLIENT instead learns team_count from the server's
-    // k_match_state broadcast -- see team_count_buffer below.
+    // k_match_state broadcast -- see SessionView::team_count below.
     unbound::ModeRules const mode_rules = tutorial_active
                                               ? unbound::rulesFor(unbound::ModeKind::k_roam)
                                               : unbound::modeRulesFromConfig(config);
@@ -580,8 +597,10 @@ int main(int argc, char** argv) {
                                 unbound::spawnHoldFromDelay(0.0));
 
     unbound::LatchedInputBuffer input_buffer;
-    unbound::SnapshotBuffer<unbound::LocalPlayerView> state_buffer;
-    unbound::SnapshotBuffer<std::vector<unbound::PlayerState>> bots_buffer;
+    // Everything the session threads publish about the game this tick, as one atomic value
+    // (PLAN-session-view) -- world (ego/others/projectiles/explosions/deployables/flags), roster,
+    // stats, match, chat, session info, ping, timing, hit confirmation and the tutorial view.
+    unbound::SnapshotBuffer<unbound::SessionView> session_view_buffer;
     unbound::SnapshotBuffer<unbound::RespawnRequest> respawn_buffer;
     // Live identity update channel: the config menu publishes here on a
     // player_name/player_color/effect_color edit so the running session picks
@@ -599,24 +618,10 @@ int main(int argc, char** argv) {
     // Suicide channel (bind_respawn's "die and re-pick"): the kill is always the
     // authoritative server's, never a local body removal -- see SuicideRequest.
     unbound::SnapshotBuffer<unbound::SuicideRequest> suicide_buffer;
-    // Chat channels (session.hpp's ChatRequest / ChatLineTag): the overlay
-    // publishes what the player typed; the session thread republishes the whole
-    // recent-lines ring the server delivered back.
+    // Chat request channel (session.hpp's ChatRequest): the overlay publishes what the player
+    // typed; the session thread republishes the whole recent-lines ring (SessionView::chat) the
+    // server delivered back.
     unbound::SnapshotBuffer<unbound::ChatRequest> chat_buffer;
-    unbound::SnapshotBuffer<std::vector<unbound::ChatLineTag>> chat_lines_buffer;
-    // The server's match state (scores, phase clock, ladder) plus its recent
-    // announcements, republished by the session thread every tick: what the
-    // always-on match HUD and the round banners read. Never recomputed here.
-    unbound::SnapshotBuffer<unbound::MatchViewState> match_buffer;
-    unbound::SnapshotBuffer<std::vector<unbound::ProjectileState>> projectile_buffer;
-    unbound::SnapshotBuffer<std::vector<unbound::Explosion>> explosion_buffer;
-    unbound::SnapshotBuffer<std::vector<unbound::DeployableState>> deployable_buffer;
-    unbound::SnapshotBuffer<std::vector<unbound::FlagState>> flag_buffer;
-    unbound::SnapshotBuffer<unbound::PhysicsTickTiming> timing_buffer;
-    // Who agent ids ARE (name + color): published by the session threads,
-    // rendered as nameplates/capsule tints. Agents without an entry are bots.
-    unbound::SnapshotBuffer<std::vector<unbound::PlayerTag>> roster_buffer;
-    unbound::SnapshotBuffer<std::vector<unbound::PlayerScore>> stats_buffer;
     // Bot suit memory, client-local and scoreboard-only: a bot has no roster
     // entry (PlayerTag), so its display name is derived from `suit_type` on
     // its live `bots` row -- which disappears the moment the bot is pruned
@@ -626,31 +631,7 @@ int main(int argc, char** argv) {
     // scoreboard falls back to it before "agent <id>". Never erased, so a
     // bot keeps its bot_<suit> name for the rest of the session, the same
     // way a human keeps theirs via the roster.
-    std::map<std::uint64_t, unbound::SuitType> bot_suit_memory;
-    // Spawn markers/reservations (join-metadata, never sim state): the RespawnRequest a confirm
-    // publishes below IS the reservation announcement now (PLAN-spawn-funnel) -- the session
-    // thread broadcasts it and republishes the whole known set, own row included, for the
-    // map-select overlay. Local play leaves this at its default (no remote peers).
-    unbound::SnapshotBuffer<std::vector<unbound::SpawnMarkerTag>> spawn_markers_buffer;
-    // The server-announced session clamp (networked client only): the client
-    // thread publishes it here, the render loop reads it to gate the view
-    // toggles. Defaults to clamped until the first announcement arrives.
-    unbound::SnapshotBuffer<unbound::SessionInfo> session_info_buffer;
-    // The mode's team_count as the team-pick panel must offer it: seeded from
-    // this app's own ModeRules (accurate for local play and the listen host,
-    // which own the GameServer) and overwritten by the client thread once a
-    // k_match_state arrives -- a pure client has no ModeRules of its own,
-    // only a config guess (see ISSUES.md).
-    unbound::SnapshotBuffer<std::uint8_t> team_count_buffer;
-    team_count_buffer.publish(mode_rules.team_count);
-    // Measured/simulated round-trip for the HUD's ping readout (session.cpp);
-    // stays default (unavailable) for the listen-server host, which renders
-    // its own server with zero latency -- the HUD shows "local" for it.
-    unbound::SnapshotBuffer<unbound::NetworkPing> ping_buffer;
-    // Hit-marker seam: the local player's last confirmed hit (session.hpp's
-    // HitConfirmation). Authoritative paths publish it from their damage events;
-    // a networked client gets it from the host's k_hit_confirm one-shot.
-    unbound::SnapshotBuffer<unbound::HitConfirmation> hit_buffer;
+    std::unordered_map<std::uint64_t, unbound::SuitType> bot_suit_memory;
     // Sounds are "rendered" on their own thread (like visuals): the session
     // threads push SoundEvents, this thread plays them. Started here, stopped
     // with the physics thread below.
@@ -691,19 +672,12 @@ int main(int argc, char** argv) {
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer,
                                                          &tutorial_view_buffer}
                         : unbound::app::TutorialChannels{};
-    // Written once, the first frame the director reports completed (see the main loop).
-    bool tutorial_completion_written = false;
     // The key walkthrough's own state (PLAN-tutorial-key-setup); opened by the shell on the
-    // rising edge of tutorial_view.awaiting_keys. Written once, the frame the walkthrough
-    // reaches k_done and the player's own config is installed (see the main loop).
+    // rising edge of tutorial_view.awaiting_keys (see TutorialShellActions::open_key_picker).
     unbound::app::KeyPickerState key_picker;
-    bool tutorial_keys_written = false;
-    // Set by send_chat_line the frame a k_name-phase chat line yields a usable name (see the
-    // main loop); latches true for the rest of the run, same lifetime as tutorial_completion_
-    // written. Loop-scope (not the per-frame tutorial_view local) because send_chat_line is
-    // itself defined once, before the per-frame loop, and closes over these instead.
-    bool tutorial_name_answered = false;
-    std::string tutorial_player_name;
+    // The tutorial's shell-side state machine (PLAN-session-view): name capture, the key
+    // walkthrough's open/finish latch, and the completion write, each firing at most once.
+    unbound::app::TutorialShell tutorial_shell;
 
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
@@ -712,42 +686,39 @@ int main(int argc, char** argv) {
     switch (net.mode) {
         case NetMode::k_local:
             physics_thread = std::jthread(
-                unbound::runPhysicsThread, &input_buffer, &state_buffer, &bots_buffer,
-                &respawn_buffer, &identity_buffer, &constraint_buffer, &team_buffer,
-                &suicide_buffer, &chat_buffer, &chat_lines_buffer, &match_buffer,
-                &projectile_buffer, &explosion_buffer, &deployable_buffer, &flag_buffer,
-                &timing_buffer, &roster_buffer, &stats_buffer, &ping_buffer, &hit_buffer,
-                &session_info_buffer, &sound_queue, &loop_queue, &map, current_map_name,
-                initial_state, active_slice, local_identity, mode_rules, config.respawn_delay_s,
-                effective_bots, config.bot_team, tutorial_channels);
+                unbound::runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                &sound_queue, &loop_queue, &map, current_map_name, initial_state, active_slice,
+                local_identity, mode_rules, config.respawn_delay_s, effective_bots, config.bot_team,
+                tutorial_channels);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
-                unbound::runHostThread, &input_buffer, &state_buffer, &bots_buffer, &respawn_buffer,
+                unbound::runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-                &deployable_buffer, &flag_buffer, &timing_buffer, &roster_buffer, &stats_buffer,
-                &spawn_markers_buffer, &hit_buffer, &session_info_buffer, &sound_queue, &loop_queue,
-                &map, initial_state, active_slice, local_identity,
+                &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port, server_constraint, mode_rules, config.respawn_delay_s,
                 config.spawn_reservation_distance_m, config.bots, config.bot_team);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
-            // has no per-hit damage events of its own), published to hit_buffer.
+            // has no per-hit damage events of its own), published on SessionView::hit.
             physics_thread = std::jthread(
-                unbound::runClientThread, &input_buffer, &state_buffer, &bots_buffer,
-                &respawn_buffer, &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                &chat_lines_buffer, &match_buffer, &projectile_buffer, &explosion_buffer,
-                &deployable_buffer, &flag_buffer, &roster_buffer, &stats_buffer,
-                &spawn_markers_buffer, &session_info_buffer, &team_count_buffer, &ping_buffer,
-                &hit_buffer, &sound_queue, &loop_queue, &map, config.map_path, net.host_address,
-                net.port, local_identity);
+                unbound::runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
     }
+
+    // This frame's published SessionView -- read ONCE per frame (at the top of the main loop
+    // below) and referenced by everything that used to read one of the seventeen replaced
+    // buffers, including the lambdas below (defined before the loop, capturing this by
+    // reference) so a click/keypress handled off the event queue sees the same snapshot the
+    // frame's own draw calls do.
+    std::shared_ptr<unbound::SessionView const> view = session_view_buffer.readShared();
 
     int frame_count = 0;
     double fps = 0.0;
@@ -836,7 +807,7 @@ int main(int argc, char** argv) {
     // a key held across the transition fires no stale edge.
     bool prev_ego_has_body = false;
     // The server-assigned id of this client's OWN agent, refreshed from every embodied snapshot
-    // -- what accept_spawn_pick excludes from spawn_markers_buffer before checking
+    // -- what accept_spawn_pick excludes from SessionView::spawn_markers before checking
     // reservationBlocks, so a re-pick (M) is never refused by the player's own existing
     // reservation. Stale (from a prior life) while bodiless, which is harmless: a fresh join has
     // no reservation of its own yet to collide with.
@@ -858,7 +829,7 @@ int main(int argc, char** argv) {
     // fires and the ego is stuck dead-but-unkillable. Instead: fire
     // whenever playing and dead and not already awaiting an in-flight
     // respawn. `awaiting_respawn` is set the moment a respawn is published
-    // (app_mode flips to k_playing synchronously, but state_buffer can
+    // (app_mode flips to k_playing synchronously, but the published SessionView can
     // still return the stale pre-respawn dead snapshot for a frame or two)
     // and cleared by the first genuinely-alive snapshot, so the
     // stale window is skipped without ever masking a real death.
@@ -954,7 +925,7 @@ int main(int argc, char** argv) {
     // Whether the current session lets the client's view drive a free heading.
     // LOCAL play always may (the toggle publishes the constraint itself). A
     // listen-HOST knows its own served mode from config. A joining CLIENT learns
-    // it from the server's announcement (session_info_buffer, tracked below).
+    // it from the server's announcement (SessionView::session, tracked below).
     bool const host_session_unclamped = !server_constraint.clamped();
     bool client_session_unclamped = false;  // updated each frame from the buffer
     auto const session_free_heading = [&] {
@@ -1133,31 +1104,17 @@ int main(int argc, char** argv) {
         chat_draft.fill('\0');
         apply_mouse_mode();
     };
+    // Set for the rest of this frame when a line is sent -- consumed once, right before the
+    // tutorial shell's own `update()` call below, as its ShellEvents::chat_line_sent (the
+    // tutorial's name prompt used to capture the typed name inline here; TutorialShell now owns
+    // that latch, so this lambda only ever records the raw text).
+    std::optional<std::string> tutorial_chat_line_sent;
     auto const send_chat_line = [&] {
         std::string_view const text(chat_draft.data(), std::strlen(chat_draft.data()));
         if (!text.empty()) {
             chat_buffer.publish(
                 unbound::ChatRequest{next_chat_request_id++, chat_scope, std::string(text)});
-            // The tutorial's name prompt (PLAN-improve-first-half-of-tutorial): the first chat
-            // line typed while the name has not been answered yet becomes the player's name.
-            // `tutorial_name_answered` (not the per-frame tutorial_view local, out of this
-            // lambda's reach) mirrors k_name's own completion condition exactly: once true it
-            // never needs asking again this run.
-            if (tutorial_active && !tutorial_name_answered) {
-                std::optional<std::string> const name = unbound::ui::tutorialNameFromChat(text);
-                if (name.has_value()) {
-                    config.player_name = *name;
-                    std::map<unbound::ConfigSection, std::string> const active =
-                        unbound::readActiveSelection(config_dir);
-                    auto const it = active.find(unbound::ConfigSection::k_player);
-                    std::string const player_config_name =
-                        it != active.end() ? it->second : "default";
-                    unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
-                                                   player_config_name, config);
-                    tutorial_name_answered = true;
-                    tutorial_player_name = *name;
-                }
-            }
+            if (tutorial_active) tutorial_chat_line_sent = std::string(text);
         }
         close_chat_input();
     };
@@ -1175,19 +1132,12 @@ int main(int argc, char** argv) {
     // is wrong.
     auto const accept_spawn_pick = [&](unbound::Vec3d const& point) {
         std::vector<unbound::SpawnPoint> reservations;
-        {
-            auto const spawn_markers_shared = spawn_markers_buffer.readShared();
-            reservations.reserve(spawn_markers_shared->size());
-            for (unbound::SpawnMarkerTag const& m : *spawn_markers_shared) {
-                if (m.agent_id == local_agent_id) continue;
-                reservations.push_back(unbound::SpawnPoint{m.origin.x, m.origin.y, m.team_id});
-            }
+        reservations.reserve(view->spawn_markers->size());
+        for (unbound::SpawnMarkerTag const& m : *view->spawn_markers) {
+            if (m.agent_id == local_agent_id) continue;
+            reservations.push_back(unbound::SpawnPoint{m.origin.x, m.origin.y, m.team_id});
         }
-        std::vector<std::uint8_t> zone_owners;
-        {
-            auto const match_shared = match_buffer.readShared();
-            zone_owners = match_shared->zone_owners;
-        }
+        std::vector<std::uint8_t> const zone_owners = view->match.zone_owners;
         spawn_pick_refused =
             unbound::spawnPickRefusal(map, picking_team(), zone_owners, point.x, point.y,
                                       reservations, session_reservation_distance_mm());
@@ -1300,6 +1250,11 @@ int main(int argc, char** argv) {
         std::int64_t const now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
 
+        // The one published game-state value everything below reads from (PLAN-session-view) --
+        // read once, at the very top, so every read this frame (world, roster, stats, match,
+        // chat, session info, ping, timing, hit, tutorial) agrees.
+        view = session_view_buffer.readShared();
+
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
         // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
         if (tutorial_active) app_mode = unbound::AppMode::k_playing;
@@ -1350,7 +1305,7 @@ int main(int argc, char** argv) {
         // gate reads the clamp below (a clamped session keeps the toggles
         // blocked), and confirm_respawn reads the shared countdown.
         {
-            unbound::SessionInfo const announced = session_info_buffer.read();
+            unbound::SessionInfo const& announced = view->session;
             client_session_unclamped = announced.unclamped;
             client_respawn_delay_s = announced.respawn_delay_s;
             client_reservation_distance_m = announced.spawn_reservation_distance_m;
@@ -1392,9 +1347,9 @@ int main(int argc, char** argv) {
         }
 
         // The picker shapes itself to the SERVER's team count (k_match_state,
-        // republished on team_count_buffer), never to local config: a pick the
+        // SessionView::team_count), never to local config: a pick the
         // mode turns out not to have sends the player back to the team step.
-        unbound::ui::syncTeamCount(&join_funnel, team_count_buffer.read());
+        unbound::ui::syncTeamCount(&join_funnel, view->team_count);
 
         // Spectator camera key presses, consumed once this frame's agent
         // snapshot has been read (the target list is what they act on).
@@ -1414,42 +1369,58 @@ int main(int argc, char** argv) {
         // event loop's X/Z gates and this frame's panel draw agree. Default-constructed
         // (inactive) outside a tutorial session.
         unbound::ui::TutorialView const tutorial_view =
-            tutorial_active ? tutorial_view_buffer.read() : unbound::ui::TutorialView{};
-        if (tutorial_active && tutorial_view.completed && !tutorial_completion_written) {
-            tutorial_completion_written = true;
-            config.tutorial_completed = 1;
-            std::map<unbound::ConfigSection, std::string> const active =
-                unbound::readActiveSelection(config_dir);
-            auto const it = active.find(unbound::ConfigSection::k_player);
-            std::string const player_name = it != active.end() ? it->second : "default";
-            unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
-                                           player_name, config);
-            std::printf("[tutorial] complete -- free play unlocked\n");
-        }
+            view->tutorial.value_or(unbound::ui::TutorialView{});
 
-        // The key walkthrough opens on the rising edge of awaiting_keys (PLAN-tutorial-key-
-        // setup): the director's own k_keys phase, entered once the three view phases are done.
-        if (tutorial_view.awaiting_keys &&
-            key_picker.stage == unbound::app::KeyPickerStage::k_idle && !tutorial_keys_written) {
-            unbound::app::keyPickerBegin(&key_picker);
-            apply_mouse_mode();
-        }
-        // The walkthrough finished this frame or an earlier one: mint the player's identity,
-        // pick a config name from their display name and install all six domains under it --
-        // once. A failed write must not strand the player in the tutorial; the director's
-        // k_keys completion reads TutorialAppState::keys_configured regardless of `ok`.
-        if (key_picker.stage == unbound::app::KeyPickerStage::k_done && !tutorial_keys_written) {
-            tutorial_keys_written = true;
-            apply_bindings();  // the new keys go live, panel labels too
-            config.player_uid = unbound::generatePlayerUid();  // identity is minted HERE
-            std::string const slug = unbound::app::uniqueConfigName(
-                config_dir, unbound::app::configNameFromPlayerName(config.player_name));
-            bool const ok = unbound::app::installPlayerConfig(config_dir, slug, config);
-            std::printf(ok ? "[tutorial] keys saved -- config '%s' is now active\n"
-                           : "[tutorial] could not write config '%s' -- keys apply for this "
-                             "session only\n",
-                        slug.c_str());
-            apply_mouse_mode();  // the picker released the cursor
+        // The tutorial's shell-side one-shot latches (PLAN-session-view): name capture from the
+        // last chat line sent (below, consumed once), the key walkthrough's open/finish latch,
+        // and the completion write. `tutorial_chat_line_sent` is reset once consumed so a later
+        // frame's stale value never re-fires it (TutorialShell itself also latches, so this reset
+        // is defense in depth, not load-bearing).
+        {
+            unbound::app::ShellEvents const shell_events{
+                tutorial_chat_line_sent, key_picker.stage == unbound::app::KeyPickerStage::k_done,
+                !render3d                                ? unbound::app::TutorialViewKind::k_side_2d
+                : view_mode == unbound::ViewMode::k_side ? unbound::app::TutorialViewKind::k_side_3d
+                : view_mode == unbound::ViewMode::k_third ? unbound::app::TutorialViewKind::k_third
+                                                          : unbound::app::TutorialViewKind::k_first,
+                tutorial_key_names};
+            tutorial_chat_line_sent.reset();
+            unbound::app::TutorialShellActions const actions =
+                tutorial_shell.update(*view, shell_events);
+            if (actions.write_player_name) {
+                std::map<unbound::ConfigSection, std::string> const active =
+                    unbound::readActiveSelection(config_dir);
+                auto const it = active.find(unbound::ConfigSection::k_player);
+                std::string const player_config_name = it != active.end() ? it->second : "default";
+                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
+                                               player_config_name, config);
+            }
+            if (actions.open_key_picker) {
+                unbound::app::keyPickerBegin(&key_picker);
+                apply_mouse_mode();
+            }
+            if (actions.write_player_config) {
+                apply_bindings();  // the new keys go live, panel labels too
+                config.player_uid = unbound::generatePlayerUid();  // identity is minted HERE
+                std::string const slug = unbound::app::uniqueConfigName(
+                    config_dir, unbound::app::configNameFromPlayerName(config.player_name));
+                bool const ok = unbound::app::installPlayerConfig(config_dir, slug, config);
+                std::printf(ok ? "[tutorial] keys saved -- config '%s' is now active\n"
+                               : "[tutorial] could not write config '%s' -- keys apply for this "
+                                 "session only\n",
+                            slug.c_str());
+                apply_mouse_mode();  // the picker released the cursor
+            }
+            if (actions.write_completion) {
+                config.tutorial_completed = 1;
+                std::map<unbound::ConfigSection, std::string> const active =
+                    unbound::readActiveSelection(config_dir);
+                auto const it = active.find(unbound::ConfigSection::k_player);
+                std::string const player_name = it != active.end() ? it->second : "default";
+                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
+                                               player_name, config);
+                std::printf("[tutorial] complete -- free play unlocked\n");
+            }
         }
 
         SDL_Event event;
@@ -1926,18 +1897,9 @@ int main(int argc, char** argv) {
                 : unbound::MouseLookAngles{
                       std::atan2(active_slice.direction.y, active_slice.direction.x), 0.0};
 
-        if (tutorial_active) {
-            unbound::app::TutorialViewKind const kind =
-                !render3d                                ? unbound::app::TutorialViewKind::k_side_2d
-                : view_mode == unbound::ViewMode::k_side ? unbound::app::TutorialViewKind::k_side_3d
-                : view_mode == unbound::ViewMode::k_third ? unbound::app::TutorialViewKind::k_third
-                                                          : unbound::app::TutorialViewKind::k_first;
-            tutorial_app_buffer.publish(
-                unbound::app::TutorialAppState{kind, tutorial_name_answered, tutorial_player_name,
-                                               tutorial_key_names, tutorial_keys_written});
-        }
+        if (tutorial_active) tutorial_app_buffer.publish(tutorial_shell.appState());
 
-        unbound::LocalPlayerView const local_view = state_buffer.read();
+        unbound::LocalPlayerView const& local_view = view->local;
         unbound::PlayerState const& snapshot = local_view.state;
         if (local_view.has_body != prev_ego_has_body) key_mapper.reset();
         prev_ego_has_body = local_view.has_body;
@@ -1990,30 +1952,22 @@ int main(int argc, char** argv) {
             levels = unbound::app::applyTutorialGates(levels, tutorial_view.gates,
                                                       tutorial_view.completed);
         }
-        unbound::EgoContext const ego = unbound::app::egoContextFrom(local_view, facing_normal);
+        unbound::EgoContext const ego = unbound::app::egoContextFrom(*view, facing_normal);
         unbound::PlayerInputState const input =
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
                            aim_world_position, view_angles);
         input_buffer.publish(input);
-        // Zero-copy reads for the vector-valued buffers: readShared hands out
-        // the physics thread's immutable snapshot; only the pointer crosses
-        // the lock (the physics thread publishes a fresh one each tick).
-        auto const bots_shared = bots_buffer.readShared();
-        auto const projectiles_shared = projectile_buffer.readShared();
-        auto const explosions_shared = explosion_buffer.readShared();
-        auto const deployables_shared = deployable_buffer.readShared();
-        auto const flags_shared = flag_buffer.readShared();
-        auto const roster_shared = roster_buffer.readShared();
-        std::vector<unbound::PlayerState> const& bots = *bots_shared;
+        // The vector-valued fields are zero-copy: the published SessionView hands out the
+        // session thread's immutable snapshot; only the pointer crosses the lock.
+        std::vector<unbound::PlayerState> const& bots = *view->others;
         // Refreshed every frame from the live snapshot -- see bot_suit_memory's
         // declaration for why this outlives a bot's death.
         for (unbound::PlayerState const& b : bots) bot_suit_memory[b.agent_id] = b.suit_type;
-        std::vector<unbound::ProjectileState> const& projectiles = *projectiles_shared;
-        std::vector<unbound::Explosion> const& explosions = *explosions_shared;
-        std::vector<unbound::DeployableState> const& deployables = *deployables_shared;
-        std::vector<unbound::FlagState> const& flags = *flags_shared;
-        std::vector<unbound::PlayerTag> const& roster = *roster_shared;
-        unbound::PhysicsTickTiming const timing = timing_buffer.read();
+        std::vector<unbound::ProjectileState> const& projectiles = *view->projectiles;
+        std::vector<unbound::Explosion> const& explosions = *view->explosions;
+        std::vector<unbound::DeployableState> const& deployables = *view->deployables;
+        std::vector<unbound::FlagState> const& flags = *view->flags;
+        std::vector<unbound::PlayerTag> const& roster = *view->roster;
         // Unwrapped once for the render/interp bookkeeping below, which is
         // kept in raw int64 nanoseconds (render-side timing is out of the
         // physics-units migration's scope -- see core/units.hpp).
@@ -2268,42 +2222,27 @@ int main(int argc, char** argv) {
         // while it is open. Every string here is player-authored, so it only
         // ever reaches ImGui as TEXT, never as a format string.
         {
-            auto const chat_lines_shared = chat_lines_buffer.readShared();
-            std::vector<unbound::ChatLineTag> const& chat_lines = *chat_lines_shared;
             // The viewer's own team for chatLineColor's scope check -- a
             // spectator's "team" is k_spectator_team itself, matching how the
             // server scopes a k_team line's recipients (GameServer::
             // chatVisibleTo): a spectating viewer unlocks every team's chat.
             std::uint8_t const own_team = spectating ? unbound::k_spectator_team : snapshot.team_id;
-            // Per-sender team, looked up from the stats roster (the one place
-            // that still knows a spectating or dead agent's team) -- needed
-            // now that a spectator can receive lines from EVERY team, not
-            // just its own, so `own_team` can no longer double as the
-            // sender's the way it used to.
-            auto const stats_shared = stats_buffer.readShared();
-            auto const team_of_sender = [&](std::uint64_t agent_id) -> std::uint8_t {
-                for (unbound::PlayerScore const& s : *stats_shared) {
-                    if (s.agent_id == agent_id) return s.team_id;
-                }
-                return own_team;  // not yet known (e.g. just joined): assume our own team
-            };
             // Ages on the session's own steady_clock epoch (session.cpp's
             // nowNs(), the convention `received_at_ns` is stamped in), never
             // `now_ns` -- that one is relative to this loop's own start_time,
             // a different clock that made age_s come out large-negative and
             // left a line to fall off the ring instead of fading. Same
             // convention the hit marker and match banner compare against.
+            // While the input field is open every line reads as freshly received (a hugely
+            // negative age): chatOverlayLinesFrom's own hold/fade never kicks in.
             std::int64_t const chat_now_ns =
-                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
-                    .count();
-            auto const line_alpha = [&](unbound::ChatLineTag const& line) {
-                if (chat_input_open) return 1.0f;
-                double const age_s = static_cast<double>(chat_now_ns - line.received_at_ns) / 1e9;
-                if (age_s <= unbound::render::k_chat_line_hold_s) return 1.0f;
-                double const fade = 1.0 - (age_s - unbound::render::k_chat_line_hold_s) /
-                                              unbound::render::k_chat_line_fade_s;
-                return static_cast<float>(std::clamp(fade, 0.0, 1.0));
-            };
+                chat_input_open ? std::numeric_limits<std::int64_t>::min()
+                                : std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                      frame_start.time_since_epoch())
+                                      .count();
+            std::vector<unbound::ui::ChatOverlayLine> const chat_lines =
+                unbound::ui::chatOverlayLinesFrom(*view->chat, roster, *view->stats, own_team,
+                                                  chat_now_ns, &chatScopeColor);
             // The chat window's rect comes from the layout's first ENABLED `chat` element -- none
             // (missing or every one disabled) hides chat entirely, same as any other element type.
             unbound::render::HudElement const* chat_element = nullptr;
@@ -2314,10 +2253,7 @@ int main(int argc, char** argv) {
                 }
             }
             bool const any_visible =
-                chat_element != nullptr &&
-                (chat_input_open ||
-                 std::any_of(chat_lines.begin(), chat_lines.end(),
-                             [&](unbound::ChatLineTag const& l) { return line_alpha(l) > 0.0f; }));
+                chat_element != nullptr && (chat_input_open || !chat_lines.empty());
             if (any_visible) {
                 ImVec2 const display_size = ImGui::GetIO().DisplaySize;
                 unbound::render::HudRect const chat_rect = unbound::render::resolveHudRect(
@@ -2330,42 +2266,20 @@ int main(int argc, char** argv) {
                              ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize |
                                  (chat_input_open ? 0 : ImGuiWindowFlags_NoInputs));
-                for (unbound::ChatLineTag const& line : chat_lines) {
-                    float const alpha = line_alpha(line);
-                    if (alpha <= 0.0f) continue;
-                    bool const from_server = line.from_agent == unbound::k_server_chat_agent_id;
-                    unbound::PlayerTag const* tag =
-                        from_server ? nullptr : findTag(roster, line.from_agent);
-                    // The server's own voice (a /-command's private reply, server/
-                    // chat_commands.hpp) never has a roster entry -- named and coloured here
-                    // instead of falling into the "player <id>" fallback below.
-                    std::string const speaker =
-                        from_server      ? "server"
-                        : tag != nullptr ? tag->name
-                                         : std::string("player ") + std::to_string(line.from_agent);
-                    // Sender's name: their own roster identity colour (the one
-                    // source of player colours, never a second table here).
-                    ImVec4 const name_color =
-                        from_server      ? ImVec4(0.8f, 0.8f, 0.8f, alpha)
-                        : tag != nullptr ? ImVec4(static_cast<float>(tag->color_r) / 255.0f,
-                                                  static_cast<float>(tag->color_g) / 255.0f,
-                                                  static_cast<float>(tag->color_b) / 255.0f, alpha)
-                                         : ImVec4(0.8f, 0.8f, 0.8f, alpha);
-                    // Line text: coloured by scope (chatLineColor, render/
-                    // visuals.hpp) using the SENDER'S actual team -- a
-                    // spectator now receives lines from every team (the
-                    // deliberate asymmetry in GameServer::chatVisibleTo), so
-                    // the sender's team can no longer be assumed to be ours.
-                    std::uint8_t const from_team = team_of_sender(line.from_agent);
-                    SDL_FColor const line_fcolor =
-                        unbound::chatLineColor(line.scope, from_team, own_team);
-                    ImVec4 const line_color{line_fcolor.r, line_fcolor.g, line_fcolor.b, alpha};
+                for (unbound::ui::ChatOverlayLine const& line : chat_lines) {
+                    float const alpha = line.alpha;
+                    ImVec4 const name_color{static_cast<float>(line.name_color.r) / 255.0f,
+                                            static_cast<float>(line.name_color.g) / 255.0f,
+                                            static_cast<float>(line.name_color.b) / 255.0f, alpha};
+                    ImVec4 const line_color{static_cast<float>(line.line_color.r) / 255.0f,
+                                            static_cast<float>(line.line_color.g) / 255.0f,
+                                            static_cast<float>(line.line_color.b) / 255.0f, alpha};
                     if (line.scope == unbound::ChatScope::k_team) {
                         ImGui::PushStyleColor(ImGuiCol_Text, line_color);
                         ImGui::TextUnformatted("(team)");
                         ImGui::PopStyleColor();
                         ImGui::SameLine();
-                    } else if (!from_server && from_team == unbound::k_spectator_team) {
+                    } else if (line.spectator_tag) {
                         // A spectator's all-chat line is called out the same
                         // way a team line is -- "(spec)" in the same yellow.
                         ImGui::PushStyleColor(ImGuiCol_Text, line_color);
@@ -2374,7 +2288,7 @@ int main(int argc, char** argv) {
                         ImGui::SameLine();
                     }
                     ImGui::PushStyleColor(ImGuiCol_Text, name_color);
-                    ImGui::TextUnformatted(speaker.c_str());
+                    ImGui::TextUnformatted(line.speaker.c_str());
                     ImGui::PopStyleColor();
                     ImGui::SameLine();
                     ImGui::PushStyleColor(ImGuiCol_Text, line_color);
@@ -2563,51 +2477,48 @@ int main(int argc, char** argv) {
         unbound::MatchHudView match_view;
         std::vector<unbound::HudAnnouncement> announcements;
         std::vector<unbound::HudAnnouncement> event_log;
-        std::uint8_t match_local_team = 0;
         {
-            auto const match_shared = match_buffer.readShared();
-            unbound::MatchViewState const& match = *match_shared;
-            unbound::MatchHudView& view = match_view;
-            match_local_team = match.local_team;
-            view.mode = match.mode;
-            view.show = match.round_based || match.team_count > 0;
+            unbound::MatchViewState const& match = view->match;
+            unbound::MatchHudView& hud_match_view = match_view;
+            hud_match_view.mode = match.mode;
+            hud_match_view.show = match.round_based || match.team_count > 0;
             switch (match.phase) {
                 case unbound::MatchPhase::k_warmup:
-                    view.phase_name = "warmup";
+                    hud_match_view.phase_name = "warmup";
                     break;
                 case unbound::MatchPhase::k_live:
-                    view.phase_name = "live";
+                    hud_match_view.phase_name = "live";
                     break;
                 case unbound::MatchPhase::k_intermission:
-                    view.phase_name = "intermission";
+                    hud_match_view.phase_name = "intermission";
                     break;
             }
-            view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
-            view.round_index = match.round_index;
-            view.round_based = match.round_based;
-            view.front_label.clear();
+            hud_match_view.phase_remaining_s = static_cast<double>(match.phase_remaining_ns) / 1e9;
+            hud_match_view.round_index = match.round_index;
+            hud_match_view.round_based = match.round_based;
+            hud_match_view.front_label.clear();
             if (match.mode == unbound::ModeKind::k_slice_wars && !match.zone_owners.empty()) {
                 if (auto const front = unbound::sliceWarsFrontOf(match.zone_owners)) {
-                    view.front_label = "front: slice " + std::to_string(*front + 1) + "/" +
-                                       std::to_string(match.zone_owners.size());
+                    hud_match_view.front_label = "front: slice " + std::to_string(*front + 1) +
+                                                 "/" + std::to_string(match.zone_owners.size());
                 }
             }
             for (std::uint8_t team = 1; team <= match.team_count; ++team) {
-                view.team_scores.push_back(match.team_scores[team]);
+                hud_match_view.team_scores.push_back(match.team_scores[team]);
                 SDL_FColor const c =
                     unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-                view.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
+                hud_match_view.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
             }
-            view.spectating = spectating;
+            hud_match_view.spectating = spectating;
             for (std::size_t i = 0; i < match.queue.size(); ++i) {
                 if (match.queue[i] != match.local_agent_id) continue;
-                view.queue_position = static_cast<int>(i) + 1;
+                hud_match_view.queue_position = static_cast<int>(i) + 1;
                 break;
             }
             if (match.queue.size() > match.team_count) {
                 std::uint64_t const up_next = match.queue[match.team_count];
                 unbound::PlayerTag const* tag = findTag(roster, up_next);
-                view.up_next_name =
+                hud_match_view.up_next_name =
                     tag != nullptr ? tag->name : "player " + std::to_string(up_next);
             }
             // Banners age on the session's own steady_clock epoch (nowNs), the
@@ -2616,121 +2527,38 @@ int main(int argc, char** argv) {
                 std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
                     .count();
             unbound::MatchBannerViewer const viewer{match.local_agent_id, match.local_team};
-            // A feed name segment's colour (PLAN-scoreboard-event-log): the roster's own colour,
-            // the bot's own team colour when the id names a live bot, else white -- never the
-            // line's tone colour, unlike a segment with no agent id at all.
-            auto const segment_color_for =
-                [&](std::uint64_t agent_id) -> std::optional<unbound::SegmentColor> {
-                if (unbound::PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) {
-                    return unbound::SegmentColor{static_cast<std::uint8_t>(tag->color_r),
-                                                 static_cast<std::uint8_t>(tag->color_g),
-                                                 static_cast<std::uint8_t>(tag->color_b)};
-                }
-                for (unbound::PlayerState const& b : bots) {
-                    if (b.agent_id != agent_id) continue;
-                    SDL_FColor const hue =
-                        unbound::teamColor(b.team_id).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-                    return unbound::SegmentColor{
-                        static_cast<std::uint8_t>(std::clamp(hue.r, 0.0f, 1.0f) * 255.0f),
-                        static_cast<std::uint8_t>(std::clamp(hue.g, 0.0f, 1.0f) * 255.0f),
-                        static_cast<std::uint8_t>(std::clamp(hue.b, 0.0f, 1.0f) * 255.0f)};
-                }
-                return unbound::SegmentColor{255, 255, 255};
-            };
-            auto const to_hud_segments =
-                [&](std::vector<unbound::ui::TextSegment> const& segments) {
-                    std::vector<unbound::HudTextSegment> out;
-                    out.reserve(segments.size());
-                    for (unbound::ui::TextSegment const& segment : segments) {
-                        out.push_back(unbound::HudTextSegment{
-                            segment.text,
-                            segment.agent != 0 ? segment_color_for(segment.agent) : std::nullopt});
-                    }
-                    return out;
-                };
-            // The sender's team for an event-log actor -- the stats roster is the one place that
-            // still knows a spectating or dead agent's team, same source as the chat overlay's own
-            // team_of_sender.
-            auto const event_stats_shared = stats_buffer.readShared();
-            auto const team_of_agent = [&](std::uint64_t agent_id) -> std::uint8_t {
-                for (unbound::PlayerScore const& s : *event_stats_shared) {
-                    if (s.agent_id == agent_id) return s.team_id;
-                }
-                return 0;
-            };
-            unbound::render::SpeedUnit const event_speed_unit =
-                unbound::render::speedUnitFromToken(config.speed_unit)
-                    .value_or(unbound::render::SpeedUnit::k_kmh);
+            // The centre banner still lives here (out of PLAN-session-view's scope): the round-
+            // taxonomy kinds (0-4) it draws from are exactly the ones ui::announcementsFrom/
+            // ui::eventLogFrom skip.
             for (unbound::MatchEventTag const& tag : match.events) {
                 double const age_s = static_cast<double>(banner_now_ns - tag.received_at_ns) / 1e9;
                 unbound::MatchBanner const banner = unbound::matchBannerFor(tag.event, viewer);
-                if (banner.kind != unbound::MatchBannerKind::k_none) {
-                    double const fade = age_s <= unbound::k_match_banner_hold_s
-                                            ? 1.0
-                                            : 1.0 - (age_s - unbound::k_match_banner_hold_s) /
-                                                        unbound::k_match_banner_fade_s;
-                    if (fade > 0.0) {
-                        // Newest wins: later entries simply overwrite earlier ones.
-                        view.banner_text = banner.text;
-                        if (banner.shows_round) {
-                            view.banner_text += " " + std::to_string(tag.event.round_index + 1);
-                        }
-                        view.banner_color = unbound::RenderColor{banner.color.r, banner.color.g,
-                                                                 banner.color.b, 1.0f};
-                        view.banner_alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
-                    }
+                if (banner.kind == unbound::MatchBannerKind::k_none) continue;
+                double const fade = age_s <= unbound::k_match_banner_hold_s
+                                        ? 1.0
+                                        : 1.0 - (age_s - unbound::k_match_banner_hold_s) /
+                                                    unbound::k_match_banner_fade_s;
+                if (fade <= 0.0) continue;
+                // Newest wins: later entries simply overwrite earlier ones.
+                hud_match_view.banner_text = banner.text;
+                if (banner.shows_round) {
+                    hud_match_view.banner_text += " " + std::to_string(tag.event.round_index + 1);
                 }
-                // PLAN-ctf-hud: the three flag feed kinds ride the same event stream, into the
-                // `announce` element's own feed instead of the centre banner. `winner_team` is
-                // decodeMatchEvent-checked (<= k_max_teams) on the wire, but the host's own local
-                // events never cross that decode -- guard the index here too, the same "reject an
-                // out-of-range team id" contract decodeMatchEvent already enforces.
-                char const* const flag_team_name =
-                    tag.event.winner_team <= unbound::k_max_teams
-                        ? unbound::k_team_names[tag.event.winner_team]
-                        : "";
-                if (std::optional<unbound::ui::FlagAnnouncement> const line =
-                        unbound::ui::flagAnnouncementFor(tag.event, match.local_team,
-                                                         name_for(tag.event.subject_agent),
-                                                         flag_team_name)) {
-                    double const alpha = unbound::ui::announcementAlpha(age_s);
-                    if (alpha > 0.0) {
-                        announcements.push_back(
-                            unbound::HudAnnouncement{to_hud_segments(line->segments), line->tone,
-                                                     static_cast<float>(alpha)});
-                    }
-                }
-                // PLAN-scoreboard-event-log: the right-hand `eventlog` feed mirrors the same
-                // stream one level richer (kills, joins/leaves, team picks, and the three flag
-                // kinds again with more detail) -- every event but the round taxonomy (which the
-                // banner above already shows). Names are stored (not passed as temporaries) so
-                // `actors`' string_views stay valid past this statement.
-                std::string const event_subject_name = name_for(tag.event.subject_agent);
-                std::string const event_other_name = name_for(tag.event.other_agent);
-                unbound::ui::EventActors const actors{
-                    event_subject_name, event_other_name, team_of_agent(tag.event.subject_agent),
-                    team_of_agent(tag.event.other_agent), flag_team_name};
-                if (std::optional<unbound::ui::EventLogLine> const log_line =
-                        unbound::ui::eventLogLineFor(tag.event, match.local_agent_id,
-                                                     match.local_team, actors, event_speed_unit)) {
-                    double const alpha = unbound::ui::eventLogAlpha(age_s);
-                    if (alpha > 0.0) {
-                        event_log.push_back(
-                            unbound::HudAnnouncement{to_hud_segments(log_line->segments),
-                                                     log_line->tone, static_cast<float>(alpha)});
-                    }
-                }
+                hud_match_view.banner_color =
+                    unbound::RenderColor{banner.color.r, banner.color.g, banner.color.b, 1.0f};
+                hud_match_view.banner_alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
             }
-            // `match.events` is oldest-first; the feed wants newest-first, at most
-            // k_announce_max_visible lines.
-            std::reverse(announcements.begin(), announcements.end());
-            if (announcements.size() > unbound::ui::k_announce_max_visible) {
-                announcements.resize(unbound::ui::k_announce_max_visible);
-            }
-            std::reverse(event_log.begin(), event_log.end());
-            if (event_log.size() > unbound::ui::k_event_log_max_visible) {
-                event_log.resize(unbound::ui::k_event_log_max_visible);
-            }
+            // PLAN-ctf-hud/PLAN-scoreboard-event-log: the `announce` (flag events only) and
+            // `eventlog` (everything but the round taxonomy) feeds, newest first, already aged
+            // (PLAN-session-view moved the composition to ui/session_derivations.hpp).
+            unbound::render::SpeedUnit const event_speed_unit =
+                unbound::render::speedUnitFromToken(config.speed_unit)
+                    .value_or(unbound::render::SpeedUnit::k_kmh);
+            announcements = unbound::ui::announcementsFrom(
+                match.events, roster, bots, bot_suit_memory, match.local_team, banner_now_ns);
+            event_log = unbound::ui::eventLogFrom(
+                match.events, roster, bots, bot_suit_memory, *view->stats, match.local_agent_id,
+                match.local_team, event_speed_unit, banner_now_ns);
 
             // PLAN-ctf-hud: one FlagStatusView per `flags`, same order, for the `score` element's
             // side columns. carrier_team is the holder's own team_id among this frame's live
@@ -2757,52 +2585,42 @@ int main(int argc, char** argv) {
                     status.return_remaining_s =
                         static_cast<double>(unbound::toNanos(flag.return_remaining_ns)) / 1e9;
                 }
-                view.flags.push_back(status);
+                hud_match_view.flags.push_back(status);
             }
         }
 
         // --- HUD snapshot for the backend's overlays ---
-        unbound::app::HudStateInput hud_input;
-        hud_input.snapshot = snapshot;
-        hud_input.spectating = spectating;
-        hud_input.followed = followed;
-        hud_input.app_mode = app_mode;
-        hud_input.pending_suit_type = pending_loadout.suit;
-        hud_input.fps = fps;
-        hud_input.max_fps = config.max_render_fps;
-        hud_input.timing = timing;
-        hud_input.projectile_count = static_cast<int>(projectiles.size());
-        hud_input.ping = ping_buffer.read();
-        hud_input.layout = &hud_layout;
-        hud_input.crosshair = &crosshair_set;
-        hud_input.keys = hudKeyLevelsFromActionLevels(levels);
-        hud_input.weapon_keys = weapon_key_labels;
-        hud_input.key_labels = key_labels;
-        hud_input.hide_melee_slot = tutorial_active && tutorial_view.hide_melee;
-        hud_input.hide_arm_slot = tutorial_active && tutorial_view.hide_arm;
+        // Note: HudStateInput::live_owned_mines now always counts the LOCAL agent's own mines
+        // (hudStateInputFrom's own contract), not whichever agent the HUD ends up showing while
+        // spectating -- a documented simplification from PLAN-session-view's own design (see the
+        // coder's report).
+        unbound::app::ShellHudInputs shell_hud_inputs;
+        shell_hud_inputs.spectating = spectating;
+        shell_hud_inputs.followed = followed;
+        shell_hud_inputs.app_mode = app_mode;
+        shell_hud_inputs.pending_suit_type = pending_loadout.suit;
+        shell_hud_inputs.fps = fps;
+        shell_hud_inputs.max_fps = config.max_render_fps;
+        shell_hud_inputs.layout = &hud_layout;
+        shell_hud_inputs.crosshair = &crosshair_set;
+        shell_hud_inputs.keys = hudKeyLevelsFromActionLevels(levels);
+        shell_hud_inputs.weapon_keys = weapon_key_labels;
+        shell_hud_inputs.key_labels = key_labels;
         // Any modal window drawn above this frame (settings, loadout, the connecting box) hides
         // the gameplay HUD/world overlays underneath it -- see HudState::modal_open's own doc.
-        hud_input.modal_open = config_menu.open || loadout_screen.open || connecting;
+        shell_hud_inputs.modal_open = config_menu.open || loadout_screen.open || connecting;
         // Read live every frame (no restart needed): an unrecognised token (should not happen --
         // the config menu only ever writes one of the EnumField's own choices) keeps km/h.
-        hud_input.speed_unit = unbound::render::speedUnitFromToken(config.speed_unit)
-                                   .value_or(unbound::render::SpeedUnit::k_kmh);
+        shell_hud_inputs.speed_unit = unbound::render::speedUnitFromToken(config.speed_unit)
+                                          .value_or(unbound::render::SpeedUnit::k_kmh);
         // Bar visibility follows the tutorial's own reveal (health/shield from k_fire, energy
         // from k_building; speed and arm are never hidden) while a tutorial is active; every bar
         // shows in free play. Array order matches HudBarStat: health, shield, energy, speed, arm.
-        hud_input.bar_stat_visible =
+        shell_hud_inputs.bar_stat_visible =
             tutorial_active ? std::array<bool, 5>{tutorial_view.show_health_bars,
                                                   tutorial_view.show_health_bars,
                                                   tutorial_view.show_energy_bar, true, true}
                             : std::array<bool, 5>{true, true, true, true, true};
-        // The arm row's own crossed-out pips (HudState::live_owned_mines): whichever agent the
-        // HUD ends up showing (the followed agent for a spectator, the ego otherwise -- the same
-        // choice buildHudState itself makes for `snapshot`).
-        {
-            unbound::PlayerState const& hud_subject = followed != nullptr ? *followed : snapshot;
-            hud_input.live_owned_mines =
-                unbound::liveMineCountForOwner(deployables, hud_subject.agent_id);
-        }
 
         // The minimap's world read: ego (when it has a body) plus every bot, in that order --
         // the same split vectors the rest of the render loop already holds. `viewer` is the
@@ -2820,16 +2638,15 @@ int main(int argc, char** argv) {
             unbound::OverviewSource{overview_agents, projectiles, explosions, flags,
                                     unbound::tickFromNanos(snapshot_ns), overview_viewer_agent_id},
             map);
-        hud_input.overview = &overview_frame;
-        hud_input.overview_terrain = &overview_terrain;
-        hud_input.overview_structures = &overview_structures;
-        hud_input.match = &match_view;
-        hud_input.local_team = match_local_team;
-        hud_input.flags = &flags;
-        hud_input.fov_deg = static_cast<double>(config.fov_deg);
-        hud_input.announcements = announcements;
-        hud_input.event_log = event_log;
-        unbound::HudState const hud_state = unbound::app::buildHudState(hud_input);
+        shell_hud_inputs.overview = &overview_frame;
+        shell_hud_inputs.overview_terrain = &overview_terrain;
+        shell_hud_inputs.overview_structures = &overview_structures;
+        shell_hud_inputs.match = &match_view;
+        shell_hud_inputs.fov_deg = static_cast<double>(config.fov_deg);
+        shell_hud_inputs.announcements = announcements;
+        shell_hud_inputs.event_log = event_log;
+        unbound::HudState const hud_state =
+            unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, shell_hud_inputs));
 
         // Build the SDL-free per-frame scene the backend turns into pixels: the world-facing
         // part (camera, ego/follow/bots sub-tick blend, projectiles/explosions) via
@@ -2888,22 +2705,20 @@ int main(int argc, char** argv) {
         scene.show_spawn_zones = !playing && !connecting && !map.spawn_zones.empty();
         scene.spawn_zone_team = picking_team();
         if (scene.show_spawn_zones) {
-            auto const match_shared = match_buffer.readShared();
             scene.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
             for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
                 scene.spawn_zone_effective_teams.push_back(
-                    unbound::effectiveSpawnZoneTeam(map, match_shared->zone_owners, i));
+                    unbound::effectiveSpawnZoneTeam(map, view->match.zone_owners, i));
             }
         }
 
         // Spawn markers: every known player's reservation (own included -- the map screen draws
         // its own exclusion ring too now), each with a same-side reservation's exclusion ring
         // (server/spawn_select.hpp's sameSide) around it. Local play never populates
-        // spawn_markers_buffer (nobody else to reserve against), so its own remembered spawn is
-        // appended by hand instead.
+        // SessionView::spawn_markers (nobody else to reserve against), so its own remembered spawn
+        // is appended by hand instead.
         {
-            auto const spawn_markers_shared = spawn_markers_buffer.readShared();
-            for (unbound::SpawnMarkerTag const& m : *spawn_markers_shared) {
+            for (unbound::SpawnMarkerTag const& m : *view->spawn_markers) {
                 unbound::SpawnMarker marker;
                 marker.origin = m.origin;
                 marker.direction = m.direction;
@@ -2957,7 +2772,7 @@ int main(int argc, char** argv) {
         // compared against frame_start's own epoch time, not the loop's
         // start_time-relative now_ns above.
         {
-            unbound::HitConfirmation const hit_confirmation = hit_buffer.read();
+            unbound::HitConfirmation const& hit_confirmation = view->hit;
             std::int64_t const frame_start_ns =
                 std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
                     .count();
@@ -2971,20 +2786,8 @@ int main(int argc, char** argv) {
         // score (PLAN-scoreboard-event-log), then kills, then damage dealt.
         scene.show_scoreboard = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_TAB];
         if (scene.show_scoreboard) {
-            auto const stats_shared = stats_buffer.readShared();
-            // name_for is the one hoisted above (PLAN-ctf-hud), shared with the score element's
-            // flag carrier name and the flag announcement feed.
-            scene.scoreboard.reserve(stats_shared->size());
-            for (unbound::PlayerScore const& s : *stats_shared) {
-                // A spectator is not playing: no live row (its stats survive
-                // server-side and come back when it picks a team again).
-                if (s.team_id == unbound::k_spectator_team) continue;
-                scene.scoreboard.push_back(unbound::ScoreRow{
-                    name_for(s.agent_id), s.team_id, s.kills, s.deaths, s.damage_dealt,
-                    s.damage_taken, s.top_speed_mm_s, s.captures, s.returns, s.score});
-            }
-            std::sort(scene.scoreboard.begin(), scene.scoreboard.end(),
-                      unbound::ui::scoreRowBefore);
+            scene.scoreboard =
+                unbound::ui::scoreRowsFrom(*view->stats, roster, bots, bot_suit_memory);
         }
 
         // Always-on match HUD + this frame's round banner: computed above (ahead of
