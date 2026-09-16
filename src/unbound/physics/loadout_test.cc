@@ -169,6 +169,33 @@ TEST(ValidateLoadoutTest,
         << "a medium suit has no large slot at all -- the weapon there must clear to none";
 }
 
+// PLAN-shuriken-launcher acceptance criterion: S fits a light's small slot, M a medium suit's
+// medium slot, L a heavy's large slot -- and L does NOT fit a medium suit at all (no large slot,
+// and L's own large category outranks the medium slot's capacity), the same size-ladder shape
+// already proven above for the disc launcher.
+TEST(ValidateLoadoutTest, ShurikenLauncherFitsPerSizeAgainstEachSuitLOnlyOnHeavy) {
+    Loadout light = defaultLoadout(SuitType::k_light);
+    light.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =
+        WeaponType::k_shuriken_launcher_s;
+    EXPECT_TRUE(validateLoadout(light));
+
+    Loadout medium = defaultLoadout(SuitType::k_medium);
+    medium.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] =
+        WeaponType::k_shuriken_launcher_m;
+    EXPECT_TRUE(validateLoadout(medium));
+
+    Loadout heavy = defaultLoadout(SuitType::k_heavy);
+    heavy.weapons[static_cast<std::size_t>(InventorySlot::k_large)] =
+        WeaponType::k_shuriken_launcher_l;
+    EXPECT_TRUE(validateLoadout(heavy));
+
+    Loadout medium_with_l = defaultLoadout(SuitType::k_medium);
+    medium_with_l.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] =
+        WeaponType::k_shuriken_launcher_l;
+    EXPECT_FALSE(validateLoadout(medium_with_l))
+        << "L is large-category -- too big for a medium suit's own medium slot";
+}
+
 // Every defaultLoadout carries the plain {bouncy, explosive} grenade, per its
 // own doc comment.
 TEST(DefaultLoadoutTest, EverySuitDefaultsToTheBouncyExplosiveGrenade) {
@@ -213,6 +240,28 @@ TEST(SanitizeLoadoutTest, WeaponCategoryMismatchedToItsOwnSlotIsCleared) {
     EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
               WeaponType::k_none);
     EXPECT_TRUE(validateLoadout(sanitized));
+}
+
+// PLAN-shuriken-launcher: mirrors
+// AMediumSuitWithALargeCategoryWeaponInTheLargeSlotDoesNotValidateAndIsRepaired above, but with the
+// shuriken launcher L -- a medium suit has no large slot at all, so sanitizeLoadout must clear it
+// the same way it clears the disc launcher L.
+TEST(SanitizeLoadoutTest, AMediumSuitWithShurikenLauncherLInTheLargeSlotIsCleared) {
+    Loadout loadout;
+    loadout.suit = SuitType::k_medium;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_none;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_none;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)] =
+        WeaponType::k_shuriken_launcher_l;
+    EXPECT_FALSE(validateLoadout(loadout));
+
+    Loadout const sanitized = sanitizeLoadout(loadout);
+    EXPECT_TRUE(validateLoadout(sanitized));
+    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+              WeaponType::k_none)
+        << "a medium suit has no large slot at all -- the weapon there must clear to none";
 }
 
 TEST(SanitizeLoadoutTest, EmptyMeleeSlotBecomesMelee) {
