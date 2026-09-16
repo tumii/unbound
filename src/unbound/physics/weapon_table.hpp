@@ -273,8 +273,8 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
 ///   `k_none` for any token that names no row (an unrecognized string reads as an empty slot; the
 ///   literal "none" resolves the same way, since `weaponConfigToken(k_none)` is itself "none" and
 ///   the row is still in `k_weapon_table`).
-/// \detail Linear scan over `k_weapon_table` (16 rows) -- what the `loadouts` config domain's read
-///   side (`app/loadout_config.hpp`'s `loadoutFromConfig`) round-trips a saved token through.
+/// \detail Linear scan over every row of `k_weapon_table` -- what the `loadouts` config domain's
+///   read side (`app/loadout_config.hpp`'s `loadoutFromConfig`) round-trips a saved token through.
 [[nodiscard]] constexpr WeaponType weaponFromConfigToken(std::string_view token) {
     for (WeaponSpec const& row : k_weapon_table) {
         if (weaponConfigToken(row.type) == token) return row.type;
