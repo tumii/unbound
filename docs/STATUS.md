@@ -868,6 +868,32 @@ history of `docs/plans/PLAN-keymapping.md`)
   stretched agent tether and a world-anchor tether bit-for-bit. Critic
   2026-09-13 (two rounds): cord persists, endpoints correct, pull confirmed;
   leftovers in ISSUES "Grapple leftovers".
+- **Weapon presentation: barrels, muzzles, the railgun and grapple in the
+  arm's hand, heavy stow, flag framing** (landed 2026-09-16 `2b9dab2`,
+  PLAN-weapon-presentation; design in git history of
+  `docs/plans/PLAN-weapon-presentation.md`; PLAYTEST §BV). Chaingun barrels
+  draw at `k_chaingun_barrel_draw_radius_mm` 12 (physics radius unchanged),
+  rounds at `k_chaingun_round_draw_radius_mm` 8 with the trail following the
+  drawn head (`projectileHeadRenderRadiusMm`); sim change: `muzzlePoint` for
+  chainguns is the ring's top (`chaingunRingRadiusMm`). Railgun envelope
+  60×60×550 half-extents; the arm-slot weapon is never in the back stack:
+  `armKeyframes(k_weapon)` stows it behind the right shoulder tilted up and
+  `armWeaponBoxPose` (arm_pose.hpp) hangs the box off the hand, following
+  `slotSwitchProgress` into today's `k_right_shoulder` held pose (grip inset
+  0, muzzle unchanged). Grapple: `armKeyframes(k_grapple)` is the firing
+  posture always; `grappleMuzzlePoint` (the shoulder muzzle) is the sim cast
+  origin in `world_step.cpp` and the rope's player end in both renderers; a
+  launcher box (`k_grapple_launcher_half_extents_mm` 40×40×250) is drawn in
+  the hand with its muzzle exactly there. `WeaponMount::k_left_shoulder_stowed`
+  for large weapons (20° back from vertical, pull-back `half_y·cos20° +
+  half_z·sin20°` + `k_stow_gap_mm` so no corner enters the capsule). Flag:
+  `armKeyframes(k_flag)` carry hand above/behind the right shoulder, lean
+  weights 0.8/0.2/0.5, `projectedPatchFraction` (flag_pose.hpp, pure metric)
+  pins 0.05 ± 0.01 on medium/level/90°/16:9 (`heldFlagPose` now `\pre
+  arm_item == k_flag`). The hand draws in the plain body colour when an item
+  hangs off it. Reviewer: mergeable after one fix (done); art critic: two
+  blockers fixed (launcher drawn, railgun tail); leftovers in ISSUES
+  "Weapon-presentation leftovers".
 - **Arm kinematics: a three-segment constrained chain** (landed 2026-09-15
   `51926be`, PLAN-arm-kinematics; design in git history of
   `docs/plans/PLAN-arm-kinematics.md`; PLAYTEST §BU). `physics/arm_chain.hpp`
