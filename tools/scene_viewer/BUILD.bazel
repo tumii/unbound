@@ -25,6 +25,48 @@ cc_test(
     ],
 )
 
+# The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
+# and scene_trace (a plain-text state trace, no GPU) -- PLAN-scene-trajectories. testonly because
+# resolveLoadout/buildSceneSetup pull in app:session, itself already testonly-adjacent via
+# scene_viewer's own pre-existing deps; never linked into a shipped binary. Never links render:*,
+# SDL or net directly.
+cc_library(
+    name = "scene_runner",
+    srcs = ["scene_runner.cpp"],
+    hdrs = ["scene_runner.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_script",
+        "//src/unbound/app:loadout_config",
+        "//src/unbound/app:session",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+    ],
+)
+
+# PLAN-scene-trajectories' own Test contract for the runner library: buildSceneSetup,
+# sceneInputsForTick, appendTrace, firstDivergingTick/firstDivergingSignature, lastSceneTick.
+cc_test(
+    name = "scene_runner_test",
+    srcs = ["scene_runner_test.cc"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The agent-facing dev tool: boots the 3D renderer on a scripted scene (one
 # suit, a chosen camera), steps stepWorld through the scripted commands, and
 # writes a screenshot at every scripted time. testonly because its flat-map
@@ -37,6 +79,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_runner",
         ":scene_script",
         "//src/unbound/app:config_menu",
         "//src/unbound/app:frame_scene",
@@ -68,6 +111,45 @@ cc_binary(
         "//src/unbound/world:overview_terrain",
         "//third_party/sdl3",
         "@imgui",
+    ],
+)
+
+# The sandbox-runnable half of PLAN-scene-trajectories: everything scene_viewer.cpp does except
+# rendering -- parses the same grammar, builds the scene through :scene_runner, steps it, and
+# writes a plain-text trace and/or checks --verify-determinism, then exits. Never links render:*,
+# SDL or net -- unlike :scene_viewer, this binary needs no GPU/display at all.
+cc_binary(
+    name = "scene_trace",
+    srcs = ["scene_trace.cpp"],
+    testonly = True,
+    data = ["//maps:all_fpsmaps"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/app:loadout_config",
+        "//src/unbound/config",
+        "//src/unbound/platform:paths",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+    ],
+)
+
+# PLAN-scene-trajectories' own smoke test: the checked-in two-agent scene
+# (tools/scene_viewer/scenes/trace_a_two_agents.sh's own args), built and stepped through the
+# same :scene_runner library the scene_trace binary above wraps -- no GPU/display needed, so this
+# runs as an ordinary cc_test in the sandbox rather than spawning the binary.
+cc_test(
+    name = "scene_trace_test",
+    srcs = ["scene_trace_test.cc"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

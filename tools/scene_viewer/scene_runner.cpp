@@ -1,0 +1,466 @@
+#include "tools/scene_viewer/scene_runner.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <numbers>
+#include <string>
+
+#include "src/unbound/app/loadout_config.hpp"
+#include "src/unbound/app/session.hpp"
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+
+namespace unbound::tools {
+
+namespace {
+
+constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
+
+// The loadout a SCRIPTED (non-ego) agent spawns with -- the per-agent analogue of
+// resolveLoadout, additionally consulting `spec.grenade` (there is no equivalent top-level
+// --grenade flag for the ego, so resolveLoadout never touches it, preserving the ego's exact
+// pre-plan behaviour).
+Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config) {
+    Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
+                                              : app::loadoutFromConfig(config, spec.loadout_index);
+    if (spec.weapons.has_value()) loadout.weapons = *spec.weapons;
+    loadout.arm_item = spec.arm_item;
+    loadout.grenade = spec.grenade;
+    return sanitizeLoadout(loadout);
+}
+
+std::string deployableKindToken(DeployableKind kind) {
+    switch (kind) {
+        case DeployableKind::k_box:
+            return "box";
+        case DeployableKind::k_mine:
+            return "mine";
+        case DeployableKind::k_protector_turret:
+            return "protector";
+    }
+    return "box";
+}
+
+std::string flagPhaseToken(FlagPhase phase) {
+    switch (phase) {
+        case FlagPhase::k_home:
+            return "home";
+        case FlagPhase::k_carried:
+            return "carried";
+        case FlagPhase::k_flying:
+            return "flying";
+        case FlagPhase::k_dropped:
+            return "dropped";
+    }
+    return "home";
+}
+
+std::string damageSourceToken(DamageSource source) {
+    switch (source) {
+        case DamageSource::k_projectile:
+            return "projectile";
+        case DamageSource::k_explosion:
+            return "explosion";
+        case DamageSource::k_melee:
+            return "melee";
+        case DamageSource::k_environment:
+            return "environment";
+    }
+    return "environment";
+}
+
+std::string flagEventKindToken(FlagEventKind kind) {
+    switch (kind) {
+        case FlagEventKind::k_grabbed:
+            return "grabbed";
+        case FlagEventKind::k_dropped:
+            return "dropped";
+        case FlagEventKind::k_thrown:
+            return "thrown";
+        case FlagEventKind::k_returned:
+            return "returned";
+        case FlagEventKind::k_captured:
+            return "captured";
+    }
+    return "grabbed";
+}
+
+void appendLine(std::string* out, std::string const& line) {
+    *out += line;
+    *out += '\n';
+}
+
+}  // namespace
+
+Loadout resolveLoadout(SceneScript const& script, GameConfig const& config) {
+    Loadout loadout = script.loadout_index == 0
+                          ? defaultLoadout(script.suit)
+                          : app::loadoutFromConfig(config, script.loadout_index);
+    if (script.weapons.has_value()) loadout.weapons = *script.weapons;
+    loadout.arm_item = script.arm_item;
+    return sanitizeLoadout(loadout);
+}
+
+PlayerState spawnOnSurface(GameMap const& map, PlayerState state) {
+    MilliMeterF64 const x_mm = milliMetersF64(static_cast<double>(toMillimeters(state.position.x)));
+    MilliMeterF64 const y_mm = milliMetersF64(static_cast<double>(toMillimeters(state.position.y)));
+    MilliMeterF64 const query_z_mm =
+        milliMetersF64(static_cast<double>(toMillimeters(state.position.z)));
+    FootprintDisc const disc{x_mm, y_mm, suitRadiusMm(state.suit_type)};
+    VolumeContact const contact = classifyVolumeContact(map, disc, query_z_mm);
+    MilliMeterF64 const surface = contact.ground.has_value() ? contact.ground->height_mm
+                                                             : spawnSurfaceHeight(map, x_mm, y_mm);
+    state.position.z = exactLengthFromMm(std::llround(toMillimetersF64(surface)));
+    return state;
+}
+
+Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view_yaw,
+                                    std::int16_t view_pitch) {
+    double const yaw = yawFromQuantum(view_yaw);
+    double const pitch = pitchFromQuantum(view_pitch);
+    double const fx = static_cast<double>(toMillimeters(agent.position.x));
+    double const fy = static_cast<double>(toMillimeters(agent.position.y));
+    double const fz = static_cast<double>(toMillimeters(agent.position.z));
+    double const dx = std::cos(pitch) * std::cos(yaw);
+    double const dy = std::cos(pitch) * std::sin(yaw);
+    double const dz = std::sin(pitch);
+    return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(fx + dx * k_aim_distance_mm)),
+                                  exactLengthFromMm(std::llround(fy + dy * k_aim_distance_mm)),
+                                  exactLengthFromMm(std::llround(fz + dz * k_aim_distance_mm))};
+}
+
+Vec3Point<ExactLength> agentCapsuleCentre(PlayerState const& agent) {
+    std::int64_t const half_height_mm =
+        std::llround(toMillimetersF64(suitHeightMm(agent.suit_type)) / 2.0);
+    return Vec3Point<ExactLength>{agent.position.x, agent.position.y,
+                                  agent.position.z + exactLengthFromMm(half_height_mm)};
+}
+
+SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
+                           GameConfig const& config) {
+    SceneSetup setup;
+    setup.map = base_map;
+    WorldState& world = setup.world;
+    world.tick = tickFromNanos(0);
+    world.constraint = freeHeading();
+
+    for (std::size_t i = 0; i < script.agents.size(); ++i) {
+        SceneAgentSpec const& spec = script.agents[i];
+        Loadout const loadout =
+            i == 0 ? resolveLoadout(script, config) : resolveAgentLoadout(spec, config);
+        PlayerState state =
+            makeSpawnState(setup.map, spec.x_mm, spec.y_mm, loadout, spawnHoldFromDelay(0.0));
+        state.agent_id = static_cast<std::uint64_t>(i);
+        state.team_id = static_cast<std::uint8_t>(spec.team);
+        state.view_yaw = yawToQuantum(spec.yaw_deg * std::numbers::pi / 180.0);
+        bool const skip_ground_clamp = i == 0 && script.spawn == SceneSpawn::k_air;
+        if (spec.z_mm.has_value()) {
+            state.position.z = exactLengthFromMm(std::llround(*spec.z_mm));
+        } else if (!skip_ground_clamp) {
+            state = spawnOnSurface(setup.map, state);
+        }
+        world.agents.push_back(state);
+    }
+
+    if (script.flags) {
+        PlayerState& ego = world.agents[0];
+        ego.arm_item = ArmItem::k_flag;
+        ego.stowed_arm_item = ArmItem::k_grenade;
+        ego.grenades_ready = 1;
+
+        Vec3Point<ExactLength> const stand_point{ego.position.x + exactLengthFromMm(4000),
+                                                 ego.position.y - exactLengthFromMm(2500),
+                                                 ego.position.z};
+        FlagState home_flag;
+        home_flag.team_id = 2;
+        home_flag.phase = FlagPhase::k_home;
+        home_flag.stand = stand_point;
+        home_flag.position = stand_point;
+        world.flags.push_back(home_flag);
+
+        FlagState carried_flag;
+        carried_flag.team_id = 2;
+        carried_flag.phase = FlagPhase::k_carried;
+        carried_flag.holder = ego.agent_id;
+        carried_flag.position = ego.position;
+        carried_flag.stand = stand_point;
+        world.flags.push_back(carried_flag);
+
+        if (script.flag_dropped) {
+            Vec3Point<ExactLength> const dropped_point{ego.position.x + exactLengthFromMm(6000),
+                                                       ego.position.y + exactLengthFromMm(2500),
+                                                       ego.position.z};
+            FlagState dropped_flag;
+            dropped_flag.team_id = 1;
+            dropped_flag.phase = FlagPhase::k_dropped;
+            dropped_flag.stand = dropped_point;
+            dropped_flag.position = dropped_point;
+            dropped_flag.return_remaining_ns = fromNanos(42LL * 1'000'000'000LL);
+            world.flags.push_back(dropped_flag);
+        }
+    }
+
+    if (script.box_ahead_mm.has_value()) {
+        PlayerState const& ego = world.agents[0];
+        StructurePrimitive box;
+        box.kind = StructureKind::k_box;
+        box.center_x_mm = static_cast<double>(toMillimeters(ego.position.x)) + *script.box_ahead_mm;
+        box.center_y_mm = static_cast<double>(toMillimeters(ego.position.y));
+        box.half_x_mm = 1000.0;
+        box.half_y_mm = 1000.0;
+        box.half_z_mm = 1000.0;
+        box.center_z_mm = static_cast<double>(toMillimeters(ego.position.z)) + box.half_z_mm;
+        box.yaw_rad = script.box_yaw_deg * std::numbers::pi / 180.0;
+
+        box.style = setup.map.structure_style;
+        auto const to_layer_rgba = [](std::array<float, 4> const& c) {
+            return LayerRgba{c[0], c[1], c[2], c[3]};
+        };
+        if (script.box_style.fill_color)
+            box.style.fill_color = to_layer_rgba(*script.box_style.fill_color);
+        if (script.box_style.grid_color)
+            box.style.grid_color = to_layer_rgba(*script.box_style.grid_color);
+        if (script.box_style.outline_color) {
+            box.style.outline_color = to_layer_rgba(*script.box_style.outline_color);
+        }
+        setup.map.structures.push_back(box);
+    }
+
+    for (std::size_t i = 0; i < script.agents.size(); ++i) {
+        SceneAgentSpec const& spec = script.agents[i];
+        if (spec.flag_team == 0) continue;
+        PlayerState& agent = world.agents[i];
+        ArmItem const previous_arm = agent.arm_item;
+        agent.arm_item = ArmItem::k_flag;
+        agent.stowed_arm_item = previous_arm;
+        agent.grenades_ready = 1;
+
+        FlagState flag;
+        flag.team_id = static_cast<std::uint8_t>(spec.flag_team);
+        flag.phase = FlagPhase::k_carried;
+        flag.holder = agent.agent_id;
+        flag.position = agent.position;
+        flag.stand = agent.position;
+        world.flags.push_back(flag);
+    }
+
+    return setup;
+}
+
+WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
+                              std::int64_t tick) {
+    WorldInput world_input;
+    for (PlayerState const& agent : world.agents) {
+        int const agent_index = static_cast<int>(agent.agent_id);
+        PlayerInputState input =
+            agent_index >= 0 && static_cast<std::size_t>(agent_index) < script.agents.size()
+                ? inputForTick(script, agent_index, tick)
+                : PlayerInputState{};
+
+        std::optional<int> const aim_target_agent = aimAtTargetForTick(script, agent_index, tick);
+        PlayerState const* target = nullptr;
+        if (aim_target_agent.has_value()) {
+            for (PlayerState const& candidate : world.agents) {
+                if (static_cast<std::int64_t>(candidate.agent_id) == *aim_target_agent) {
+                    target = &candidate;
+                    break;
+                }
+            }
+        }
+
+        if (target != nullptr) {
+            Vec3Point<ExactLength> const point = agentCapsuleCentre(*target);
+            double const dx =
+                static_cast<double>(toMillimeters(point.x) - toMillimeters(agent.position.x));
+            double const dy =
+                static_cast<double>(toMillimeters(point.y) - toMillimeters(agent.position.y));
+            double const dz =
+                static_cast<double>(toMillimeters(point.z) - toMillimeters(agent.position.z));
+            double const yaw = std::atan2(dy, dx);
+            double const pitch = std::atan2(dz, std::hypot(dx, dy));
+            input.view_yaw = yawToQuantum(yaw);
+            input.view_pitch = pitchToQuantum(pitch);
+            input.aim_target = point;
+        } else {
+            input.aim_target = aimTargetFor(agent, input.view_yaw, input.view_pitch);
+        }
+        world_input.agent_inputs.push_back(input);
+    }
+    return world_input;
+}
+
+SceneTick stepScene(SceneScript const& script, WorldState const& world, GameMap const& map,
+                    std::int64_t tick) {
+    SceneTick result;
+    WorldInput const input = sceneInputsForTick(script, world, tick);
+    result.world = stepWorld(world, input, map, nullptr, &result.events);
+    return result;
+}
+
+void appendTrace(std::string* out, WorldState const& world, WorldStepEvents const& events) {
+    char line[512];
+    std::snprintf(line, sizeof(line), "tick %lld", static_cast<long long>(toNanos(world.tick)));
+    appendLine(out, line);
+
+    for (PlayerState const& agent : world.agents) {
+        std::snprintf(
+            line, sizeof(line), "agent %llu %d %lld %lld %lld %lld %lld %lld %d %d %d %d %s %d %s",
+            static_cast<unsigned long long>(agent.agent_id), static_cast<int>(agent.team_id),
+            static_cast<long long>(toMillimeters(agent.position.x)),
+            static_cast<long long>(toMillimeters(agent.position.y)),
+            static_cast<long long>(toMillimeters(agent.position.z)),
+            static_cast<long long>(agent.velocity.x.numerical_value_in(mm / s)),
+            static_cast<long long>(agent.velocity.y.numerical_value_in(mm / s)),
+            static_cast<long long>(agent.velocity.z.numerical_value_in(mm / s)), agent.armor,
+            agent.shield, agent.energy, static_cast<int>(agent.current_slot),
+            std::string(weaponConfigToken(currentWeapon(agent))).c_str(),
+            static_cast<int>(agent.grenades_ready),
+            std::string(armItemToken(agent.arm_item)).c_str());
+        appendLine(out, line);
+    }
+
+    for (ProjectileState const& projectile : world.projectiles) {
+        std::snprintf(line, sizeof(line), "projectile %llu %llu %s %lld %lld %lld %lld %lld %lld",
+                      static_cast<unsigned long long>(projectile.id),
+                      static_cast<unsigned long long>(projectile.owner),
+                      std::string(projectileKindToken(projectile.kind)).c_str(),
+                      static_cast<long long>(toMillimeters(projectile.position.x)),
+                      static_cast<long long>(toMillimeters(projectile.position.y)),
+                      static_cast<long long>(toMillimeters(projectile.position.z)),
+                      static_cast<long long>(projectile.velocity.x.numerical_value_in(mm / s)),
+                      static_cast<long long>(projectile.velocity.y.numerical_value_in(mm / s)),
+                      static_cast<long long>(projectile.velocity.z.numerical_value_in(mm / s)));
+        appendLine(out, line);
+    }
+
+    for (DeployableState const& deployable : world.deployables) {
+        std::snprintf(line, sizeof(line), "deployable %llu %llu %s %lld %lld %lld %d %d",
+                      static_cast<unsigned long long>(deployable.id),
+                      static_cast<unsigned long long>(deployable.owner),
+                      deployableKindToken(deployable.kind).c_str(),
+                      static_cast<long long>(toMillimeters(deployable.center.x)),
+                      static_cast<long long>(toMillimeters(deployable.center.y)),
+                      static_cast<long long>(toMillimeters(deployable.center.z)),
+                      deployable.hitpoints, deployable.mine_armed ? 1 : 0);
+        appendLine(out, line);
+    }
+
+    for (std::size_t i = 0; i < world.flags.size(); ++i) {
+        FlagState const& flag = world.flags[i];
+        std::snprintf(line, sizeof(line), "flag %zu %d %s %llu %lld %lld %lld", i,
+                      static_cast<int>(flag.team_id), flagPhaseToken(flag.phase).c_str(),
+                      static_cast<unsigned long long>(flag.holder),
+                      static_cast<long long>(toMillimeters(flag.position.x)),
+                      static_cast<long long>(toMillimeters(flag.position.y)),
+                      static_cast<long long>(toMillimeters(flag.position.z)));
+        appendLine(out, line);
+    }
+
+    for (DamageEvent const& event : events.damage) {
+        std::snprintf(line, sizeof(line), "event damage %llu %llu %d %s",
+                      static_cast<unsigned long long>(event.source_owner),
+                      static_cast<unsigned long long>(event.target_agent), event.amount,
+                      damageSourceToken(event.source).c_str());
+        appendLine(out, line);
+    }
+    for (DeathEvent const& event : events.deaths) {
+        std::snprintf(line, sizeof(line), "event death %llu %llu",
+                      static_cast<unsigned long long>(event.killer),
+                      static_cast<unsigned long long>(event.victim));
+        appendLine(out, line);
+    }
+    for (FireEvent const& event : events.fires) {
+        std::snprintf(line, sizeof(line), "event fire %llu %llu %s",
+                      static_cast<unsigned long long>(event.owner),
+                      static_cast<unsigned long long>(event.projectile_id),
+                      std::string(projectileKindToken(event.kind)).c_str());
+        appendLine(out, line);
+    }
+    for (ExplosionEvent const& event : events.explosions) {
+        std::snprintf(line, sizeof(line), "event explosion %llu %llu %s %lld %lld %lld",
+                      static_cast<unsigned long long>(event.owner),
+                      static_cast<unsigned long long>(event.projectile_id),
+                      std::string(projectileKindToken(event.kind)).c_str(),
+                      static_cast<long long>(toMillimeters(event.position.x)),
+                      static_cast<long long>(toMillimeters(event.position.y)),
+                      static_cast<long long>(toMillimeters(event.position.z)));
+        appendLine(out, line);
+    }
+    for (DespawnEvent const& event : events.despawns) {
+        std::snprintf(line, sizeof(line), "event despawn %llu %llu %s",
+                      static_cast<unsigned long long>(event.owner),
+                      static_cast<unsigned long long>(event.projectile_id),
+                      std::string(projectileKindToken(event.kind)).c_str());
+        appendLine(out, line);
+    }
+    for (MeleeSwingEvent const& event : events.melee_swings) {
+        std::snprintf(line, sizeof(line), "event melee %llu",
+                      static_cast<unsigned long long>(event.owner));
+        appendLine(out, line);
+    }
+    for (DeployableDamageEvent const& event : events.deployable_damage) {
+        std::snprintf(line, sizeof(line), "event deployable_damage %llu %llu %d",
+                      static_cast<unsigned long long>(event.source_owner),
+                      static_cast<unsigned long long>(event.deployable_id), event.amount);
+        appendLine(out, line);
+    }
+    for (DeployableDestroyedEvent const& event : events.deployable_destroyed) {
+        std::snprintf(line, sizeof(line), "event deployable_destroyed %llu %llu",
+                      static_cast<unsigned long long>(event.killer),
+                      static_cast<unsigned long long>(event.deployable_id));
+        appendLine(out, line);
+    }
+    for (FlagEvent const& event : events.flags) {
+        std::snprintf(line, sizeof(line), "event flag %s %llu %d %d",
+                      flagEventKindToken(event.kind).c_str(),
+                      static_cast<unsigned long long>(event.agent),
+                      static_cast<int>(event.flag_team), static_cast<int>(event.agent_team));
+        appendLine(out, line);
+    }
+}
+
+std::optional<std::int64_t> firstDivergingSignature(
+    std::vector<std::vector<std::int64_t>> const& a,
+    std::vector<std::vector<std::int64_t>> const& b) {
+    std::size_t const n = std::min(a.size(), b.size());
+    for (std::size_t i = 0; i < n; ++i) {
+        if (a[i] != b[i]) return static_cast<std::int64_t>(i);
+    }
+    if (a.size() != b.size()) return static_cast<std::int64_t>(n);
+    return std::nullopt;
+}
+
+std::optional<std::int64_t> firstDivergingTick(SceneScript const& script, GameMap const& base_map,
+                                               GameConfig const& config, std::int64_t last_tick) {
+    auto const run = [&]() {
+        std::vector<std::vector<std::int64_t>> signatures;
+        SceneSetup setup = buildSceneSetup(script, base_map, config);
+        signatures.push_back(worldSignature(setup.world));
+        for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
+            SceneTick const stepped = stepScene(script, setup.world, setup.map, tick);
+            setup.world = stepped.world;
+            signatures.push_back(worldSignature(setup.world));
+        }
+        return signatures;
+    };
+    return firstDivergingSignature(run(), run());
+}
+
+std::int64_t lastSceneTick(SceneScript const& script) {
+    std::int64_t last_ms = script.shots_ms.empty() ? 0 : script.shots_ms.back();
+    last_ms = std::max(last_ms, script.until_ms);
+    for (SceneAction const& action : script.actions) {
+        last_ms = std::max(last_ms, action.at_ms + action.duration_ms);
+    }
+    return last_ms / k_tick_ms;
+}
+
+}  // namespace unbound::tools

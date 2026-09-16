@@ -47,9 +47,12 @@ enum class SceneSpawn { k_ground, k_air };
 ///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash` -- ignores it: see
 ///   `inputForTick`). `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4);
 ///   `move_dir` is the travel direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical
-///   thrust direction for `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`.
-///   `at_ms == 0` is a perfectly ordinary start time, not a special case: tick 0 is stepped like
-///   every other tick (see `inputForTick`), so a `fire@0`/`jump@0` action fires.
+///   thrust direction for `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`;
+///   `target_agent` only for `k_aim_at` (PLAN-scene-trajectories). `at_ms == 0` is a perfectly
+///   ordinary start time, not a special case: tick 0 is stepped like every other tick (see
+///   `inputForTick`), so a `fire@0`/`jump@0` action fires. `agent` (PLAN-scene-trajectories) is
+///   which scripted agent this action drives -- 0 is the ego, matching every action parsed before
+///   `--agent`/the `<i>:` `--do` prefix existed.
 struct SceneAction {
     enum class Kind {
         k_fire,
@@ -70,7 +73,13 @@ struct SceneAction {
         /// `jet_held` -- the real game's separate up/down keys (`input/keymap.hpp`'s `up`/`down`),
         /// combined here so a script can express "jet straight up/down" as `jet:<ms>` plus
         /// `thrust_z:u|d:<ms>` at the same `@ms`. Held.
-        k_thrust_z
+        k_thrust_z,
+        /// The acting agent's aim (`view_yaw`/`view_pitch`/`aim_target`) tracks `target_agent`'s
+        /// capsule centre every tick this action is active (PLAN-scene-trajectories) -- level,
+        /// latest-wins like `k_look`, and suppresses a `k_look` for the same agent/tick while
+        /// active (see `sceneInputsForTick`, tools/scene_viewer/scene_runner.hpp). Not resolved
+        /// by `inputForTick` itself (it has no world state); see `aimAtTargetForTick`.
+        k_aim_at,
     };
     Kind kind = Kind::k_fire;
     std::int64_t at_ms = 0;
@@ -79,6 +88,11 @@ struct SceneAction {
     char move_dir = 'f';
     double yaw_deg = 0.0;
     double pitch_deg = 0.0;
+    /// Which `SceneScript::agents` index this action drives (PLAN-scene-trajectories). 0 = the
+    /// ego, the only value every action parsed before `--agent` existed can carry.
+    int agent = 0;
+    /// `k_aim_at` only: the `SceneScript::agents` index `agent` aims at.
+    int target_agent = 0;
 };
 
 /// \brief The three `--box-style` colour overrides for the `--box` structure, one per
@@ -90,6 +104,33 @@ struct BoxStyleOverride {
     std::optional<std::array<float, 4>> fill_color;
     std::optional<std::array<float, 4>> grid_color;
     std::optional<std::array<float, 4>> outline_color;
+};
+
+/// \brief One scripted agent's initial state (PLAN-scene-trajectories): suit/loadout/weapons/arm/
+///   grenade like the ego's own top-level flags, plus placement, team, initial facing and an
+///   optional carried flag.
+/// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
+///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule `SceneSpawn::k_ground` used before this
+///   plan) or an exact world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the
+///   agent's initial `view_yaw`. `flag_team` is `0` for "carries nothing", else the team of a
+///   freshly seeded flag this agent starts carrying (`arm_item` becomes `ArmItem::k_flag`, the
+///   item named here is stashed in `PlayerState::stowed_arm_item` for release) --
+///   `scene_runner.hpp`'s `buildSceneSetup` is what actually applies all of this to a
+///   `PlayerState`/`WorldState`.
+struct SceneAgentSpec {
+    SuitType suit = SuitType::k_light;
+    /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
+    int loadout_index = 0;
+    std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
+    ArmItem arm_item = ArmItem::k_grenade;
+    GrenadeSpec grenade;
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+    std::optional<double> z_mm;
+    int team = 0;
+    double yaw_deg = 0.0;
+    /// 0 = carries no flag; otherwise the team of a flag this agent starts carrying.
+    int flag_team = 0;
 };
 
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
@@ -200,34 +241,80 @@ struct SceneScript {
     /// is given). Default-constructed (flag absent) has all three `nullopt`, i.e. the box is
     /// styled exactly like every other unstyled structure on the map.
     BoxStyleOverride box_style;
+    /// `agents[0]` is the ego, always filled by `parseSceneArgs` from `suit`/`loadout_index`/
+    /// `weapons`/`arm_item`/`ego_team` above plus `--spawn-xy` (PLAN-scene-trajectories); each
+    /// `--agent` occurrence appends one more, in argv order, at indices `1..N`. Every
+    /// `SceneAction::agent` names an index into this vector.
+    std::vector<SceneAgentSpec> agents;
+    /// `--trace <path>|-` (PLAN-scene-trajectories): `""` (the default) writes no trace; `"-"`
+    /// writes it to stdout; anything else is a filesystem path (parent directories created by the
+    /// writer, never here). See `scene_runner.hpp`'s `appendTrace` for the format.
+    std::string trace_path;
+    /// `--until <ms>` (PLAN-scene-trajectories): the last simulated tick's time when no `--at` is
+    /// given. See `scene_runner.hpp`'s `lastSceneTick` for how it combines with `shots_ms`/
+    /// `actions`.
+    std::int64_t until_ms = 0;
+    /// `--verify-determinism` (PLAN-scene-trajectories): run the scene twice from scratch and
+    /// report the first tick, if any, whose `worldSignature` differs between the two runs. See
+    /// `scene_runner.hpp`'s `firstDivergingTick`.
+    bool verify_determinism = false;
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
 /// \detail `args` is the argv tail with the program name already stripped, per the CLI grammar in
-///   PLAN-weapon-models.md's Phase A design section. On success, `shots_ms` comes back sorted
-///   ascending and deduplicated and every field `args` did not set keeps `SceneScript`'s own
-///   default. On failure, the returned string names what was wrong (e.g. `"--out is required"`,
-///   `"unknown --camera 'sideways'"`, `"switch: slot 9 is out of range (0..4)"`). Pure: no
-///   filesystem access (`--out`'s value is stored as-is, never created or checked here).
+///   PLAN-weapon-models.md's Phase A design section, extended by PLAN-scene-trajectories'
+///   `--agent <k=v>[,<k=v>...]` (repeatable; the i-th occurrence becomes `agents[i]`, i >= 1 --
+///   keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v` pairs)/
+///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
+///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
+///   `--until <ms>`, `--verify-determinism`, a `<i>:` prefix on a `--do` element (targets
+///   `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On success, `shots_ms` comes
+///   back sorted ascending and deduplicated, `agents[0]` is always present (built from
+///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--ego-team`/`--spawn-xy`/`--spawn`), and every
+///   field `args` did not set keeps `SceneScript`'s own default. On failure, the returned string
+///   names what was wrong (e.g. `"--out is required"`, `"unknown --camera 'sideways'"`, `"switch:
+///   slot 9 is out of range (0..4)"`, an unknown `--agent` key, an out-of-range `--agent`
+///   `team`/`loadout`/`flag`, a `<i>:`/`aim_at` target naming an agent that doesn't exist by the
+///   END of parsing, a malformed `--spawn-xy`, a negative `--until`, or `--verify-determinism`
+///   together with `--trace -` (the two runs would interleave on stdout)). Pure: no filesystem
+///   access (`--out`/`--trace`'s values are stored as-is, never created or checked here).
 /// \pre None -- every input, including an empty `args`, either parses (using every default) or
 ///   returns a specific error; there is no undefined input.
 [[nodiscard]] std::variant<SceneScript, std::string> parseSceneArgs(
     std::vector<std::string_view> const& args);
 
-/// \brief The `PlayerInputState` for tick `tick` (a 100 Hz tick index, tick 0 at `t = 0`) under
-///   `script`.
-/// \detail Every action whose covered tick range (`[at_ms/10, at_ms/10 + duration_ms/10 - 1]` for
-///   a held kind, or the single tick `at_ms/10` for an instantaneous one) includes `tick`
+/// \brief The `PlayerInputState` for `agent_index` at tick `tick` (a 100 Hz tick index, tick 0 at
+///   `t = 0`) under `script`: exactly `inputForTick(script, tick)`'s original single-agent rules
+///   (below), applied to the actions whose `SceneAction::agent == agent_index` only.
+/// \detail Every such action whose covered tick range (`[at_ms/10, at_ms/10 + duration_ms/10 - 1]`
+///   for a held kind, or the single tick `at_ms/10` for an instantaneous one) includes `tick`
 ///   contributes its edge/level; `k_switch`/`k_look` are levels that persist from their tick
-///   onward (the action with the greatest `at_ms <= tick*10` among actions of that kind wins --
-///   "latest wins"), independent of `actions`' order in the script. `timestamp` is set from
-///   `tick`. Tick 0 is not a special case: an action with `at_ms == 0` (e.g. `fire@0`) contributes
-///   its edge on tick 0 exactly as any other tick would -- scene_viewer.cpp steps tick 0 through
-///   `stepWorld` the same way it steps every later tick, so that edge reaches the sim. `aim_target`
-///   is left at its default (the origin) -- this function has no world state to derive a base
-///   point from, so scene_viewer.cpp overwrites it every tick from the ego's live position and the
-///   returned view_yaw/view_pitch before calling `stepWorld`.
+///   onward (the action with the greatest `at_ms <= tick*10` among actions of that kind AND agent
+///   wins -- "latest wins"), independent of `actions`' order in the script. `timestamp` is set
+///   from `tick`. Tick 0 is not a special case: an action with `at_ms == 0` (e.g. `fire@0`)
+///   contributes its edge on tick 0 exactly as any other tick would -- the caller steps tick 0
+///   through `stepWorld` the same way it steps every later tick, so that edge reaches the sim.
+///   `k_aim_at` contributes nothing here (it needs live world positions `inputForTick` doesn't
+///   have -- see `aimAtTargetForTick` and `scene_runner.hpp`'s `sceneInputsForTick`, which resolves
+///   it and overwrites `view_yaw`/`view_pitch`/`aim_target` when it applies, ignoring whatever a
+///   `k_look` for the same agent/tick set here). `aim_target` is otherwise left at its default
+///   (the origin) -- this function has no world state to derive a base point from; the caller
+///   overwrites it every tick from the agent's live position and the returned view_yaw/view_pitch.
+/// \pre `0 <= agent_index < script.agents.size()`.
+[[nodiscard]] PlayerInputState inputForTick(SceneScript const& script, int agent_index,
+                                            std::int64_t tick);
+
+/// \brief `inputForTick(script, 0, tick)` -- the ego's input, kept as its own overload so every
+///   caller and test written before PLAN-scene-trajectories is unchanged.
 /// \pre None. Pure.
 [[nodiscard]] PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick);
+
+/// \brief The active `k_aim_at` target for `agent_index` at `tick` (PLAN-scene-trajectories): the
+///   `target_agent` of the `k_aim_at` action of that agent with the greatest `at_ms <= tick * 10`,
+///   or `std::nullopt` when no such action covers the tick (latest-wins, level, like `k_look`/
+///   `k_switch` in `inputForTick`).
+/// \pre None. Pure.
+[[nodiscard]] std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index,
+                                                    std::int64_t tick);
 
 }  // namespace unbound::tools
