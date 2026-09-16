@@ -95,6 +95,27 @@ cc_binary(
     ],
 )
 
+# The sandbox-runnable half of PLAN-scene-trajectories: everything scene_viewer.cpp does except
+# rendering -- parses the same grammar, builds the scene through :scene_runner, steps it, and
+# writes a plain-text trace and/or checks --verify-determinism, then exits. Never links render:*,
+# SDL or net -- unlike :scene_viewer, this binary needs no GPU/display at all.
+cc_binary(
+    name = "scene_trace",
+    srcs = ["scene_trace.cpp"],
+    testonly = True,
+    data = ["//maps:all_fpsmaps"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/app:loadout_config",
+        "//src/unbound/config",
+        "//src/unbound/platform:paths",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+    ],
+)
+
 # End-to-end smoke test (PLAN-weapon-models.md's Phase A Test contract): spawns
 # :scene_viewer via runfiles (no shell), the same pattern as
 # tools/shaders:embed_test. Skips rather than fails when the sandbox has no
