@@ -255,6 +255,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"bind_fire", ConfigSection::k_input, BindingField{&GameConfig::bind_fire}},
         {"bind_throw", ConfigSection::k_input, BindingField{&GameConfig::bind_throw}},
         {"bind_melee", ConfigSection::k_input, BindingField{&GameConfig::bind_melee}},
+        {"bind_reload", ConfigSection::k_input, BindingField{&GameConfig::bind_reload}},
         {"bind_toggle_view", ConfigSection::k_input, BindingField{&GameConfig::bind_toggle_view}},
         {"bind_toggle_slice_view", ConfigSection::k_input,
          BindingField{&GameConfig::bind_toggle_slice_view}},

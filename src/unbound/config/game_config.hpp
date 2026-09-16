@@ -216,6 +216,9 @@ struct GameConfig {
     // The melee attack (PLAN-melee-slot): a direct-use, "always ready" swing, independent of
     // current_slot -- fire (left mouse) with the melee slot equipped swings too.
     Binding bind_melee{"E", ""};
+    // Manual magazine reload (PLAN-impaler): only meaningful for the equipped slot while it holds a
+    // magazine weapon whose rounds are short of a full magazine and no reload is already running.
+    Binding bind_reload{"R", ""};
     // Toggles first <-> third live, mid-life (no respawn); from side it enters
     // the last-used of the two (default third). 3D + local play only.
     Binding bind_toggle_view{"Z", ""};
