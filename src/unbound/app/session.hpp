@@ -359,7 +359,9 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
 ///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
-///   publishing `tutorial.view_out`. `RespawnRequest` is otherwise unchanged (main.cpp never
+///   `SessionViewBuilder::setTutorial(tutorial.director->view())` -- so the published
+///   `SessionView::tutorial` is how the render thread learns the director's view; there is no
+///   separate buffer for it. `RespawnRequest` is otherwise unchanged (main.cpp never
 ///   publishes one while a tutorial runs). `map_name` (the catalogue-relative path, e.g.
 ///   "maps/cave.fpsmap") is published via `SessionViewBuilder::setSession` at start and again on
 ///   every

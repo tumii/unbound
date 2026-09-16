@@ -660,16 +660,16 @@ int main(int argc, char** argv) {
         config.player_color_g, config.player_color_b,
         config.effect_color_r, config.effect_color_g,
         config.effect_color_b, unbound::parsePlayerUid(config.player_uid)};
-    // The tutorial's phase machine and its two cross-thread channels (PLAN-tutorial-map):
-    // constructed only when tutorial_active (local play only), owned here so they outlive
-    // both the physics thread and the render loop below.
+    // The tutorial's phase machine and its cross-thread channel (PLAN-tutorial-map): constructed
+    // only when tutorial_active (local play only), owned here so it outlives both the physics
+    // thread and the render loop below. PLAN-session-view removed the second channel
+    // (`view_out`, see TutorialChannels' own doc) -- the director's view now reaches main.cpp
+    // only through the published SessionView's `tutorial` field.
     std::optional<unbound::app::TutorialDirector> tutorial_director;
     unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
-    unbound::SnapshotBuffer<unbound::ui::TutorialView> tutorial_view_buffer;
     if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s, &map);
     unbound::app::TutorialChannels const tutorial_channels =
-        tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer,
-                                                         &tutorial_view_buffer}
+        tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer}
                         : unbound::app::TutorialChannels{};
     // The key walkthrough's own state (PLAN-tutorial-key-setup); opened by the shell on the
     // rising edge of tutorial_view.awaiting_keys (see TutorialShellActions::open_key_picker).
