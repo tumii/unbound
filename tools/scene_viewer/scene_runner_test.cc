@@ -1,0 +1,395 @@
+#include "tools/scene_viewer/scene_runner.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdint>
+#include <numbers>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/deployable.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "tools/scene_viewer/scene_script.hpp"
+
+namespace {
+
+using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces) -- mm, s, ... unqualified
+
+using unbound::ArmItem;
+using unbound::DamageEvent;
+using unbound::DamageSource;
+using unbound::DeployableKind;
+using unbound::DeployableState;
+using unbound::ExactLength;
+using unbound::exactLengthFromMm;
+using unbound::ExactSpeed;
+using unbound::FireEvent;
+using unbound::FlagPhase;
+using unbound::FlagState;
+using unbound::flatFloor;
+using unbound::GameConfig;
+using unbound::GrenadeChassis;
+using unbound::GrenadePayload;
+using unbound::InventorySlot;
+using unbound::k_inventory_slot_count;
+using unbound::Loadout;
+using unbound::PlayerState;
+using unbound::ProjectileKind;
+using unbound::ProjectileState;
+using unbound::SuitType;
+using unbound::tickFromNanos;
+using unbound::toMillimeters;
+using unbound::validateLoadout;
+using unbound::Vec3;
+using unbound::Vec3Point;
+using unbound::WeaponType;
+using unbound::worldSignature;
+using unbound::WorldState;
+using unbound::WorldStepEvents;
+using unbound::yawToQuantum;
+using unbound::tools::agentCapsuleCentre;
+using unbound::tools::aimTargetFor;
+using unbound::tools::appendTrace;
+using unbound::tools::buildSceneSetup;
+using unbound::tools::firstDivergingSignature;
+using unbound::tools::firstDivergingTick;
+using unbound::tools::k_aim_distance_mm;
+using unbound::tools::lastSceneTick;
+using unbound::tools::SceneAction;
+using unbound::tools::sceneInputsForTick;
+using unbound::tools::SceneScript;
+using unbound::tools::SceneSetup;
+using unbound::tools::stepScene;
+
+// -- buildSceneSetup ------------------------------------------------------------------------
+
+TEST(BuildSceneSetupTest, AgentsGetSequentialIdsAndTheirOwnTeams) {
+    SceneScript script;
+    script.agents.resize(3);
+    script.agents[1].team = 2;
+    script.agents[2].team = 3;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    ASSERT_EQ(setup.world.agents.size(), 3u);
+    for (std::uint64_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(setup.world.agents[i].agent_id, i);
+    }
+    EXPECT_EQ(setup.world.agents[1].team_id, 2);
+    EXPECT_EQ(setup.world.agents[2].team_id, 3);
+}
+
+TEST(BuildSceneSetupTest, YawDegBecomesTheSameQuantumAngleHppWouldProduce) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].yaw_deg = 90.0;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_EQ(setup.world.agents[1].view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+}
+
+TEST(BuildSceneSetupTest, NoZGivenRestsOnTheFlatFloorsSurface) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].x_mm = 1234.0;
+    script.agents[1].y_mm = -500.0;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    // flatFloor()'s ground is 0 mm everywhere.
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].position.z), 0);
+}
+
+TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].z_mm = 4000.0;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_EQ(toMillimeters(setup.world.agents[1].position.z), 4000);
+}
+
+TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].flag_team = 2;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    ASSERT_EQ(setup.world.agents.size(), 2u);
+    EXPECT_EQ(setup.world.agents[1].arm_item, ArmItem::k_flag);
+
+    bool found = false;
+    for (FlagState const& flag : setup.world.flags) {
+        if (flag.phase != FlagPhase::k_carried) continue;
+        if (flag.holder != setup.world.agents[1].agent_id) continue;
+        found = true;
+        EXPECT_EQ(flag.team_id, 2);
+    }
+    EXPECT_TRUE(found);
+}
+
+// An invalid per-agent weapons list (a large-only weapon in the small slot) still yields a
+// validateLoadout-satisfying agent -- buildSceneSetup's own sanitizeLoadout step for i >= 1.
+TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].suit = SuitType::k_light;
+    std::array<WeaponType, k_inventory_slot_count> bad_weapons{};
+    bad_weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_mortar;
+    script.agents[1].weapons = bad_weapons;
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    PlayerState const& agent = setup.world.agents[1];
+    Loadout const loadout{agent.suit_type, agent.weapons, agent.grenade, agent.arm_item};
+    EXPECT_TRUE(validateLoadout(loadout));
+    EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
+              WeaponType::k_mortar);
+}
+
+// -- aimTargetFor -----------------------------------------------------------------------------
+
+TEST(AimTargetForTest, PointsKAimDistanceMmOutAlongTheLookRayFromTheFeet) {
+    PlayerState agent;
+    agent.suit_type = SuitType::k_light;
+    agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    Vec3Point<ExactLength> const target = aimTargetFor(agent, yawToQuantum(0.0), 0);
+    Vec3<ExactLength> const offset = target - agent.position;
+    EXPECT_QUANTITY_NEAR(k_aim_distance_mm * mm, magnitude(offset), 2.0 * mm);
+}
+
+// -- sceneInputsForTick -------------------------------------------------------------------------
+
+TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[0].suit = SuitType::k_light;
+    script.agents[1].suit = SuitType::k_medium;
+    script.agents[1].y_mm = 6000.0;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    ASSERT_EQ(setup.world.agents.size(), 2u);
+
+    unbound::WorldInput const input = sceneInputsForTick(script, setup.world, 0);
+    ASSERT_EQ(input.agent_inputs.size(), 2u);
+
+    Vec3Point<ExactLength> const expected_centre = agentCapsuleCentre(setup.world.agents[1]);
+    unbound::PlayerInputState const& aimer_input = input.agent_inputs[0];
+    EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.aim_target.x);
+    EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.aim_target.y);
+    EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.aim_target.z);
+    // Agent 1 sits due +y from agent 0: yaw 90 degrees faces it (yawToQuantum(atan2(dy, dx))).
+    EXPECT_EQ(aimer_input.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+}
+
+TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
+    SceneScript script;
+    script.agents.resize(1);
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    unbound::WorldInput const input = sceneInputsForTick(script, setup.world, 0);
+    ASSERT_EQ(input.agent_inputs.size(), 1u);
+
+    PlayerState const& agent = setup.world.agents[0];
+    unbound::PlayerInputState const& agent_input = input.agent_inputs[0];
+    Vec3Point<ExactLength> const expected =
+        aimTargetFor(agent, agent_input.view_yaw, agent_input.view_pitch);
+    EXPECT_QUANTITY_EQ(expected.x, agent_input.aim_target.x);
+    EXPECT_QUANTITY_EQ(expected.y, agent_input.aim_target.y);
+    EXPECT_QUANTITY_EQ(expected.z, agent_input.aim_target.z);
+}
+
+// -- appendTrace --------------------------------------------------------------------------------
+
+TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
+    WorldState world;
+    world.tick = tickFromNanos(250'000'000);
+
+    PlayerState agent;
+    agent.agent_id = 7;
+    agent.team_id = 1;
+    agent.position = Vec3Point<ExactLength>{1000 * mm, 2000 * mm, 3000 * mm};
+    agent.velocity = Vec3<ExactSpeed>{10 * (mm / s), 20 * (mm / s), 30 * (mm / s)};
+    agent.armor = 400;
+    agent.shield = 500;
+    agent.energy = 900;
+    agent.current_slot = 2;
+    agent.weapons[2] = WeaponType::k_chaingun_s;
+    agent.grenades_ready = 3;
+    agent.arm_item = ArmItem::k_grenade;
+    world.agents.push_back(agent);
+
+    ProjectileState projectile;
+    projectile.id = 42;
+    projectile.owner = 7;
+    projectile.kind = ProjectileKind::k_chaingun_round;
+    projectile.position = Vec3Point<ExactLength>{4000 * mm, 5000 * mm, 6000 * mm};
+    projectile.velocity = Vec3<ExactSpeed>{1 * (mm / s), 2 * (mm / s), 3 * (mm / s)};
+    world.projectiles.push_back(projectile);
+
+    DeployableState mine;
+    mine.id = 1;
+    mine.owner = 7;
+    mine.kind = DeployableKind::k_mine;
+    mine.center = Vec3Point<ExactLength>{7000 * mm, 8000 * mm, 9000 * mm};
+    mine.hitpoints = 1;
+    mine.mine_armed = true;
+    world.deployables.push_back(mine);
+
+    FlagState flag;
+    flag.team_id = 2;
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 7;
+    flag.position = Vec3Point<ExactLength>{100 * mm, 200 * mm, 300 * mm};
+    world.flags.push_back(flag);
+
+    WorldStepEvents events;
+    DamageEvent damage;
+    damage.source_owner = 7;
+    damage.target_agent = 9;
+    damage.amount = 55;
+    damage.source = DamageSource::k_projectile;
+    events.damage.push_back(damage);
+
+    FireEvent fire;
+    fire.owner = 7;
+    fire.projectile_id = 42;
+    fire.kind = ProjectileKind::k_chaingun_round;
+    events.fires.push_back(fire);
+
+    std::string trace;
+    appendTrace(&trace, world, events);
+
+    std::vector<std::string> lines;
+    {
+        std::istringstream stream(trace);
+        std::string line;
+        while (std::getline(stream, line)) {
+            if (!line.empty()) lines.push_back(line);
+        }
+    }
+    ASSERT_EQ(lines.size(), 7u);
+
+    auto const tokens_of = [](std::string const& l) {
+        std::istringstream ls(l);
+        std::vector<std::string> tokens;
+        std::string tok;
+        while (ls >> tok) tokens.push_back(tok);
+        return tokens;
+    };
+
+    EXPECT_EQ(tokens_of(lines[0])[0], "tick");
+
+    std::vector<std::string> const agent_tokens = tokens_of(lines[1]);
+    EXPECT_EQ(agent_tokens[0], "agent");
+    // "agent" plus the 15 documented fields (id, team, x, y, z, vx, vy, vz, armor, shield, energy,
+    // current_slot, weapon_token, grenades_ready, arm_item_token).
+    EXPECT_EQ(agent_tokens.size(), 16u);
+
+    EXPECT_EQ(tokens_of(lines[2])[0], "projectile");
+    EXPECT_EQ(tokens_of(lines[3])[0], "deployable");
+    EXPECT_EQ(tokens_of(lines[4])[0], "flag");
+
+    std::vector<std::string> const damage_tokens = tokens_of(lines[5]);
+    ASSERT_GE(damage_tokens.size(), 2u);
+    EXPECT_EQ(damage_tokens[0], "event");
+    EXPECT_EQ(damage_tokens[1], "damage");
+
+    std::vector<std::string> const fire_tokens = tokens_of(lines[6]);
+    ASSERT_GE(fire_tokens.size(), 2u);
+    EXPECT_EQ(fire_tokens[0], "event");
+    EXPECT_EQ(fire_tokens[1], "fire");
+
+    // Every field is a plain integer (mm/mm-per-s/ns) or a lowercase token -- no '.' anywhere.
+    for (std::string const& l : lines) {
+        EXPECT_EQ(l.find('.'), std::string::npos) << l;
+    }
+}
+
+// -- firstDivergingTick / firstDivergingSignature ------------------------------------------------
+
+TEST(FirstDivergingTickTest, AgreesForATwoAgentDamageSceneOver150Ticks) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[0].suit = SuitType::k_light;
+    script.agents[0].team = 1;
+    script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
+        WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    script.agents[1].suit = SuitType::k_medium;
+    script.agents[1].team = 2;
+    script.agents[1].x_mm = 6000.0;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
+    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_switch,
+                                         .at_ms = 0,
+                                         .slot = static_cast<int>(InventorySlot::k_small),
+                                         .agent = 0});
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_fire_hold, .at_ms = 50, .duration_ms = 800, .agent = 0});
+
+    EXPECT_EQ(firstDivergingTick(script, flatFloor(), GameConfig{}, 150), std::nullopt);
+}
+
+TEST(FirstDivergingSignatureTest, ReturnsTheIndexOfTheFirstDifference) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].x_mm = 3000.0;
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_jet, .at_ms = 0, .duration_ms = 1000, .agent = 0});
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    std::vector<std::vector<std::int64_t>> signatures_a;
+    WorldState world = setup.world;
+    for (std::int64_t tick = 0; tick <= 50; ++tick) {
+        world = stepScene(script, world, setup.map, tick).world;
+        signatures_a.push_back(worldSignature(world));
+    }
+
+    std::vector<std::vector<std::int64_t>> signatures_b = signatures_a;
+    ASSERT_GT(signatures_b[40].size(), 2u);
+    signatures_b[40][2] += 1;  // perturb one field of tick 40's signature only
+
+    EXPECT_EQ(firstDivergingSignature(signatures_a, signatures_a), std::nullopt);
+    EXPECT_EQ(firstDivergingSignature(signatures_a, signatures_b), 40);
+}
+
+// -- lastSceneTick --------------------------------------------------------------------------
+
+TEST(LastSceneTickTest, EmptyScriptIsZero) {
+    SceneScript script;
+    EXPECT_EQ(lastSceneTick(script), 0);
+}
+
+TEST(LastSceneTickTest, UntilMsConvertsToTicks) {
+    SceneScript script;
+    script.until_ms = 1500;
+    EXPECT_EQ(lastSceneTick(script), 150);
+}
+
+TEST(LastSceneTickTest, AnActionsOwnEndTimeAloneSetsTheLastTick) {
+    SceneScript script;
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_fire_hold, .at_ms = 50, .duration_ms = 800});
+    EXPECT_EQ(lastSceneTick(script), 85);
+}
+
+}  // namespace
