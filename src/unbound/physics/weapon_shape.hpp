@@ -103,19 +103,27 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 12.0 * mm;
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
         case WeaponType::k_railgun:
             return {60.0 * mm, 60.0 * mm, 550.0 * mm};
-        // impaler / ex-tip impaler s/m/l (PLAN-impaler): a crossbow's limbs sweep
-        // limb_radius + limb_half_span from the stock's own axis at any spin angle -- 190/230/270
-        // covers 60+180/70+220/80+260 exactly, with the stock's own 220/260/300 half-length as the
-        // z half extent (crossbowLimbCount/detail::k_impaler_*_parts below).
+        // impaler / ex-tip impaler s/m/l (PLAN-impaler fix round 1): a limb is a flat box, offset
+        // limb_radius out along its own rolled `up` and spanning +-limb_half_span along its own
+        // rolled `right`, so at an ARBITRARY roll angle (not just an axis-aligned one) its farthest
+        // corner from the stock's axis, projected onto any one fixed envelope axis, is
+        // limb_half_span * |cos(roll)| + (limb_radius + 8) * |sin(roll)| (8mm = the limb's own
+        // thin half_extents.y) -- maximized at sqrt(limb_half_span^2 + (limb_radius + 8)^2), not
+        // the axis-aligned limb_radius + limb_half_span this used before the fix (that bound only
+        // holds at roll == a multiple of 90 degrees, which every discrete test angle happens to
+        // be, but crossbowSpinAngle sweeps continuously through every angle during a burst).
+        // sqrt(180^2 + 68^2) = 192.42, sqrt(220^2 + 78^2) = 233.42, sqrt(260^2 + 88^2) = 274.49 --
+        // 193/234/275 round each up with a small margin. The stock's own 220/260/300 half-length
+        // is unchanged as the z half extent (crossbowLimbCount/detail::k_impaler_*_parts below).
         case WeaponType::k_impaler_s:
         case WeaponType::k_impaler_ex_s:
-            return {190.0 * mm, 190.0 * mm, 220.0 * mm};
+            return {193.0 * mm, 193.0 * mm, 220.0 * mm};
         case WeaponType::k_impaler_m:
         case WeaponType::k_impaler_ex_m:
-            return {230.0 * mm, 230.0 * mm, 260.0 * mm};
+            return {234.0 * mm, 234.0 * mm, 260.0 * mm};
         case WeaponType::k_impaler_l:
         case WeaponType::k_impaler_ex_l:
-            return {270.0 * mm, 270.0 * mm, 300.0 * mm};
+            return {275.0 * mm, 275.0 * mm, 300.0 * mm};
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             break;
@@ -524,8 +532,9 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
 ///   limbs; EMPTY for every other weapon, meaning "one box, the envelope as posed"
 ///   (`weaponPartPoses`). Every part lies inside the envelope `weaponBoxHalfExtents(type)`
 ///   (barrels: ring radius + barrel radius + cluster offset <= half width/height, the barrel tips
-///   sitting exactly at `+half_extents.z`, the muzzle; limbs: `limb_radius + limb_half_span` <=
-///   half width/height at every roll, since a limb's own offset and basis roll together).
+///   sitting exactly at `+half_extents.z`, the muzzle; limbs: `sqrt(limb_half_span^2 +
+///   (limb_radius + 8)^2)` <= half width/height at every roll -- see `weaponBoxHalfExtents`'s own
+///   derivation comment -- since a limb's own offset and basis roll together).
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(WeaponType type) {
     switch (type) {
         case WeaponType::k_shotgun:
