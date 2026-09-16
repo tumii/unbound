@@ -58,6 +58,10 @@ ToneSpec fireTone(ProjectileKind kind) {
             return {880.0, 55, 0.25, 2, 0.0, 0.0};  // neutral blip
         case ProjectileKind::k_rail_slug:
             return {1600.0, 120, 0.32, 2, 0.05, 0.10};  // sharp high crack, short tail
+        // shuriken (PLAN-shuriken-launcher): a short bright tone one octave above the disc's own
+        // fire tone (340.0 Hz -> 680.0 Hz), same duration/amplitude/shape otherwise.
+        case ProjectileKind::k_shuriken:
+            return {680.0, 70, 0.28, 2, 0.15, 0.0};
     }
     return {880.0, 55, 0.25, 2, 0.0, 0.0};
 }
