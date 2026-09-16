@@ -447,3 +447,12 @@ Settings: `./play` local, `roam`, `rolling_hills_1600x1600`, loadout 3 (heavy).
 465. **Loadout screen.** The dps figure per slot equals the rating (disc S 750, chaingun S 495, pistol ≈ 371).
 466. **Tutorial.** `./play --tutorial`: the boss's pistol now hits ~56 hp; the course must remain completable at the intended difficulty. Wrong: the fire phase becoming a wall (ISSUES "Rating-baseline leftovers" (a)).
 
+## CA. Shuriken launcher (PLAN-shuriken-launcher, merged 2026-09-16 `dac98af`; viewer: flat white-blue disc head-on, separation from the blue disc at 30–45 m over rolling hills, silent vanish on a direct hit confirmed by the art critic; feel, the sky read and the 2D view need a human)
+
+Settings: `./play` local, loadout with `shuriken_launcher_s` (light, small slot) or `_l` (heavy, large slot); a bot to shoot at.
+
+467. **Look.** Fire at a hillside: a near-white disc with a blue tint, clearly not the blue disc, visible at 30 m. Then fire against the horizon/sky: say whether it still separates from cloud (ISSUES "Shuriken leftovers" (a)). Wrong: pure white, or indistinguishable from the disc.
+468. **Contact.** Hit a bot: the bot loses ≈ the row's flat damage (S 498, L 748), no blast, no splash on neighbours; the disc vanishes silently. Miss into the ground: it vanishes without bouncing. Fire into the sky: gone after ~5 s.
+469. **Straight flight.** Aimed level, the disc flies straight with no drop over 50 m.
+470. **2D view.** In the slice view the round draws as a disc-sized capsule (90/115/140 mm by size), not a dot.
+

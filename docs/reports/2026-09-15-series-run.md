@@ -127,3 +127,16 @@ Order from the plans' own Sequence lines: scene-trajectories → weapons-rating-
 
 - Coder spawned from `bbd046e`.
 
+- Coder: 4 commits (`538a529`..`797dea4`), 172/172. `ProjectileKind::k_shuriken` (count 7, palette hue 7, wire format 27), `WeaponType::k_shuriken_launcher_s/m/l` (count 21) rated `k_direct_impact` at 498/623/748 flat hit (within 0.3 % of target), `isDiscLikeProjectile`, both backends draw it, scenes `weapons_g_shuriken_l_flight.sh` and `trace_b_shuriken_hit.sh` (direct hit 750, no explosion, determinism ok). No crosshair line (no `family:` lines exist). Did not add the scene_trace smoke case (tester's).
+- Orchestrator shots `/tmp/unbound_sv/shuriken/` (L in flight side/first, S vs disc M, held S; close frames at 130/160 ms — shots at 105/115 ms are dropped by the viewer, not tick-aligned).
+- Tester (`f131a36`): cases across seven existing test files incl. the scene_trace smoke (748 hp direct hit, no explosion). 172/172, no defects. Sharp edge for the debt critic: `scene_runner` reads the ego's suit/weapons from the script's top level and silently ignores `agents[0].weapons` (the existing two-agent test sets it and passes only because its assertion is weak).
+- Reviewer: no correctness defect (enum insertion safe: config persists tokens, wire range-checks by count); mergeable after the plan's test-contract files the orchestrator's brief left out (projectile/loadout/disc_pose/sound) → tester round 2; stale docs: `weaponFromConfigToken` "(16 rows)", `has_explosion` list → coder; MAP.md mine.
+- Tester round 2 (`82ce8ee`): projectile (5), loadout (2), disc_pose (1), sound (1) cases. 172/172, no defects.
+- Coder round 1 (`b74770a`): two Doxygen lines.
+- Art critic round 1: no artifact blocker; the branch's own flight scene aims 15.7° down and the round dies on the arena wall at 7.9 m after 40 ms (the 300/600 ms frames show only a hanging trail — the scene comment is wrong; O8 fix the scene), the "white-blue" arrives as (141,157,166) light blue-grey beside the disc's (33,66,166), the trail is neutral grey (disc's is blue), the launcher box colour ≈ melee's white, no same-size launcher comparison, silent vanish off-frame. Orchestrator ran its 7-invocation batch (`/tmp/unbound_sv/shuriken2/`).
+- Art critic round 2: MERGEABLE as is (reads white head-on at (192,215,226), separates from the disc at 30–45 m, silent vanish vs blast confirmed). Follow-ups: sky contrast (a palette tweak, developer call), grey trail, launcher silhouette 4–6 % apart, no direct-hit visual, cone-shaped trail. **MERGED** `dac98af`, `bazel test //...` 172/172. Write-back: STATUS "Shuriken launcher", ISSUES "Shuriken leftovers", PLAYTEST §CA (467–470), MAP physics kinds; plan deleted.
+
+### 11. PLAN-impaler
+
+- Coder spawned from `dac98af`.
+
