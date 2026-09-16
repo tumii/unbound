@@ -107,3 +107,15 @@ Developer instruction: orchestrate the seven plans in order, max one sub-agent a
 
 Order from the plans' own Sequence lines: scene-trajectories → weapons-rating-baseline → shuriken-launcher → impaler → shock-payload-flag-drop → mine-behaviour → loadout-free-slots → loadout-screen-v2. Strictly sequential (each later plan edits scenes and trace readers). Plan files committed on main (`git log` "eight ready plans").
 
+### 8. PLAN-scene-trajectories (worktree `agent-a7d8063cac01bbcd1`)
+
+- Coder: 3 commits (`d870da6`, `785411b`, `086c9a2`), tools/scene_viewer only, 169/169. New grammar `--agent`, `--spawn-xy`, `--trace`, `--until`, `--verify-determinism`, `<i>:` prefix, `aim_at:<i>`; `scene_runner` library shared by `scene_viewer` and the headless `scene_trace` binary; the viewer now draws scripted agents as bots. Decisions: `--verify-determinism` + `--trace -` is a parse error (the plan's own example scene contradicts its grammar; the checked-in scene runs two invocations — O7 planner wording); `--deployables` stays cosmetic (no `deployable` trace lines); ego grenade via `resolveLoadout`; `agentCapsuleCentre` duplicates grapple_step.cpp's file-local formula.
+- Orchestrator checks: `scene_trace` two-agent scene → 12 damage events, `--verify-determinism` exit 0; three existing scenes (arm throw, HUD with match, grapple) shot on main and on the branch — all 7 PNGs byte-identical.
+- Tester (`54b5576`): +30 scene_script cases, scene_runner_test (15), scene_trace_test (smoke through the library). 171/171, no defects. Doc thinness: the aim_at yaw convention is not restated in scene_runner.hpp.
+- Reviewer: mergeable after MAP.md (orchestrator's) — plus `stepScene` lacks its own `\brief` (coder round 1, docs only); nits: viewer calls `stepWorld` directly rather than `stepScene`; `grenade=` tokens fall back silently to bouncy:explosive.
+- Coder round 1 (`22e152a`, docs only). **MERGED** `949a4dd`, `bazel test //...` on main 171/171. Write-back: STATUS "Scene trajectories", ISSUES "Scene-trajectories leftovers", PLAYTEST §BY (461–462), MAP tools paragraph (the reviewer's must-fix); plan deleted.
+
+### 9. PLAN-weapons-rating-baseline
+
+- Coder spawned from `949a4dd`.
+
