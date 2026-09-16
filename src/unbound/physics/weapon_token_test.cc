@@ -38,6 +38,13 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_grenade_launcher_s), "grenade_launcher");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_grenade_launcher_m), "grenade_launcher");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_grenade_launcher_l), "grenade_launcher");
+    // PLAN-impaler: two distinct families sharing the size-suffix shape, each its own token.
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_impaler_s), "impaler");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_impaler_m), "impaler");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_impaler_l), "impaler");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_impaler_ex_s), "impaler_ex");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_impaler_ex_m), "impaler_ex");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_impaler_ex_l), "impaler_ex");
 }
 
 TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {

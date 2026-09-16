@@ -148,6 +148,7 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

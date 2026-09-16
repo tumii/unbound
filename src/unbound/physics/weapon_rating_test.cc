@@ -96,6 +96,35 @@ TEST(WeaponRatingTest, NominalDpsIsZeroWhenPelletsIsZero) {
     EXPECT_EQ(nominalDps(WeaponType::k_melee), 0.0);
 }
 
+// PLAN-impaler: a magazine weapon's nominalDps rates one full burst-then-reload cycle, not a
+// single shot's own cooldown -- re-derived from the row's own magazine/fire_cooldown/
+// magazine_reload fields, never a hardcoded burst interval or reload literal.
+TEST(WeaponRatingTest, NominalDpsOfAMagazineWeaponUsesTheBurstThenReloadCycle) {
+    for (WeaponType const t :
+         {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l,
+          WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
+        WeaponSpec const& spec = weaponSpec(t);
+        ASSERT_GT(spec.magazine, 0)
+            << "test setup: " << static_cast<int>(t) << " must be a magazine weapon";
+        double const cooldown_s = static_cast<double>(toNanos(spec.fire_cooldown)) * 1e-9;
+        double const reload_s = static_cast<double>(toNanos(spec.magazine_reload)) * 1e-9;
+        double const cycle_s = static_cast<double>(spec.magazine - 1) * cooldown_s + reload_s;
+        double const expected = static_cast<double>(spec.magazine) * nominalShotDamage(t) / cycle_s;
+        EXPECT_NEAR(nominalDps(t), expected, 1e-6) << static_cast<int>(t);
+    }
+}
+
+// A magazine weapon's own cycle is strictly longer than a single-shot weapon sharing the same
+// cooldown would take per shot -- proof the magazine branch is actually exercised (a row that
+// silently fell back to the plain pellet/cooldown formula would read `magazine` times too high).
+TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
+    WeaponSpec const& impaler_m = weaponSpec(WeaponType::k_impaler_m);
+    double const plain_formula = static_cast<double>(impaler_m.pellets) *
+                                 nominalShotDamage(WeaponType::k_impaler_m) * 1e9 /
+                                 static_cast<double>(toNanos(impaler_m.fire_cooldown));
+    EXPECT_LT(nominalDps(WeaponType::k_impaler_m), plain_formula);
+}
+
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
     std::array<WeaponType, 5> const exempt = {
         WeaponType::k_melee,     WeaponType::k_ball_launcher, WeaponType::k_railgun,
