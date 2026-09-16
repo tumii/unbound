@@ -464,6 +464,28 @@ void clampFlagVelocityDelta(double* dvx, double* dvy, double* dvz) {
     *dvz *= scale;
 }
 
+// Whether `explosion` is the exact detonation that made `applyForcedFlagDrops` drop `flag` IN
+// PLACE this same tick (PLAN-shock-payload-flag-drop fix round 1): true iff `damage_events`
+// contains a landing direct hit with `flag_drop == k_in_place` whose (source_owner, position)
+// exactly match `explosion`'s own (owner, position) -- guaranteed bit-identical for the SAME
+// grenade's contact-then-detonation (world_step.cpp copies the projectile's own final position,
+// set by the direct hit, into both the DamageEvent and the Explosion/ExplosionEvent it spawns
+// this same tick) -- AND that touches `flag` (flagTouches), so a second, unrelated flag sitting
+// within the same blast radius is never exempted, only the one THIS exact hit actually dropped.
+bool explosionForcedThisFlagDropInPlace(FlagState const& flag, ExplosionEvent const& explosion,
+                                        std::vector<DamageEvent> const& damage_events) {
+    for (DamageEvent const& event : damage_events) {
+        if (event.flag_drop != FlagDropKind::k_in_place) continue;
+        if (event.source_owner != explosion.owner) continue;
+        if (event.position.x != explosion.position.x || event.position.y != explosion.position.y ||
+            event.position.z != explosion.position.z) {
+            continue;
+        }
+        if (flagTouches(flag, event.position)) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
@@ -497,6 +519,7 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
         double const com_z = static_cast<double>(toMillimeters(flag.position.z)) +
                              toMillimetersF64(k_flag_com_height_mm);
         for (ExplosionEvent const& event : explosion_events) {
+            if (explosionForcedThisFlagDropInPlace(flag, event, damage_events)) continue;
             double const radius_mm =
                 toMillimetersF64(yieldPropertiesForProjectile(event.kind).explosion_radius_mm);
             if (radius_mm <= 0.0) continue;
@@ -518,7 +541,8 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
             double const push_speed_mm_s =
                 yieldPropertiesForProjectile(event.kind)
                     .explosion_peak_impulse.numerical_value_in(kg * mm / s) *
-                k_flag_explosion_impulse_scale * falloff / flag_mass_kg;
+                k_flag_explosion_impulse_scale * falloff / flag_mass_kg *
+                (event.impulse_percent / 100.0);
             double dvx = dir_x * push_speed_mm_s;
             double dvy = dir_y * push_speed_mm_s;
             double dvz = dir_z * push_speed_mm_s;
