@@ -97,3 +97,13 @@ Developer instruction: orchestrate the seven plans in order, max one sub-agent a
 
 - Coder spawned from `48785ec`.
 
+- Coder: 6 commits (`b8922c7`..`7b67c63`), 167/167, dependency check clean. main.cpp 3019 → 2825 lines (plan's "< 2000" not reached; the rest is orchestration the plan marks out of scope — O6). Deviations: `session_view` inside `app:session` (BUILD cycle otherwise); Sequencing 2+5 combined (no dual publish phase); `ShellHudInputs` carries match/announcements/event_log; `TutorialShellActions` has 4 fields (no force-2d/hide flags); unknown chat sender now "agent <id>" (was "player <id>"); two mid-tick publishes now flush at tick end (removes a torn-frame race); BEHAVIOUR CHANGE: `live_owned_mines` counts the local agent's mines even while spectating (was the followed agent's) — sent back in the fix round.
+- Tester (`3c1131c`): session_view cases in session_test.cc (incl. a real runClientThread smoke over loopback UDP), hud_state cases, new `ui:session_derivations_test` and `app:tutorial_shell_test`. 169/169, no defects.
+- Reviewer: mergeable after two must-fixes — `now_ns = INT64_MIN` sentinel overflows in `chatOverlayLinesFrom` (UB); `live_owned_mines` must follow the spectated agent (old behaviour was right). Guideline/nits: "agent <id>" vs main.cpp's "player <id>"; `chatOverlayLinesFrom` gained a `stats` parameter (undocumented deviation); dead `tutorial_view_buffer`; main.cpp 2822 lines vs "< 2000"; duplicated hold/fade constants (precedent); per-tick `setTutorial(nullopt)`; `\pre` on `publish`. Coder round 1 sent.
+- Coder round 1 (`5710893`, `d4a458d`, `a355d17`, `f76d4a1`): explicit `chat_input_open` parameter (no sentinel), mines follow the spectated agent, "agent <id>" everywhere, `\pre`, `TutorialChannels::view_out` removed. 169/169.
+- **MERGED** `052a2cd`, `bazel test //...` on main 169/169. Write-back: STATUS "Session view", ISSUES "Session-view leftovers", PLAYTEST §BX (459–460), MAP ui bullet; plan deleted.
+
+## Series 2: misc-loadouts-weapons (eight ready plans found on re-read, 2026-09-16)
+
+Order from the plans' own Sequence lines: scene-trajectories → weapons-rating-baseline → shuriken-launcher → impaler → shock-payload-flag-drop → mine-behaviour → loadout-free-slots → loadout-screen-v2. Strictly sequential (each later plan edits scenes and trace readers). Plan files committed on main (`git log` "eight ready plans").
+
