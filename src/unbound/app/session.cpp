@@ -1177,7 +1177,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 
         if (tutorial.director != nullptr) {
             tutorial.director->afterTick(server, server.events());
-            tutorial.view_out->publish(tutorial.director->view());
             session_view.setTutorial(tutorial.director->view());
             // The tutor's own chat lines, posted through the same postChat path the ego's own
             // chat request uses, so they land in the recent-chat ring and reach every client
@@ -1187,9 +1186,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     server.postChat(tutorial::k_tutor_agent_id, ChatScope::k_all, tutor_line);
                 if (line) publishChatLine(*line, nowNs(), &chat_ring, &session_view);
             }
-        } else {
-            session_view.setTutorial(std::nullopt);
         }
+        // No `else` branch: SessionView::tutorial defaults to (and stays) nullopt outside a
+        // tutorial session -- runHostThread/runClientThread never touch it either.
 
         publishTiming(step_timing, &session_view);
 

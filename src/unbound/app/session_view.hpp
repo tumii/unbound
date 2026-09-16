@@ -99,6 +99,7 @@ class SessionViewBuilder {
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }
     /// \brief Publishes a fresh shared_ptr copy of `current()` to `out`.
+    /// \pre `out != nullptr`.
     void publish(SnapshotBuffer<SessionView>* out);
 
    private:
