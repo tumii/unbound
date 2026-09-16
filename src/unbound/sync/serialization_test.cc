@@ -497,6 +497,46 @@ TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// PLAN-shuriken-launcher: k_none (the last legal WeaponType byte, k_weapon_type_count - 1) still
+// round-trips and k_weapon_type_count itself (one past it, grown from 18 to 21 by the three new
+// shuriken launcher rows) is still rejected.
+TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].weapons[0] = WeaponType::k_none;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
+              WeaponType::k_none);
+
+    world.agents[0].weapons[0] = static_cast<WeaponType>(k_weapon_type_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// A k_shuriken projectile fired from a k_shuriken_launcher_l round-trips both fields.
+TEST(SerializationTest, ShurikenProjectileKindAndWeaponRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].kind = ProjectileKind::k_shuriken;
+    world.projectiles[0].weapon = WeaponType::k_shuriken_launcher_l;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    EXPECT_EQ(restored.projectiles[0].kind, ProjectileKind::k_shuriken);
+    EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_shuriken_launcher_l);
+}
+
+// A loadout carrying a k_shuriken_launcher_l in the large slot round-trips.
+TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_large)] =
+        WeaponType::k_shuriken_launcher_l;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+              WeaponType::k_shuriken_launcher_l);
+}
+
 // current_slot indexes straight into weapons[]/slot_cooldown_remaining[] downstream, so a byte
 // at or past k_inventory_slot_count must be rejected rather than flowing into UB.
 TEST(SerializationTest, CurrentSlotAtOrPastInventoryCountThrows) {
@@ -1199,14 +1239,29 @@ TEST(SerializationTest, ArmItemAcceptsGrappleAndRejectsKArmItemCount) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// projectile_kind.hpp's own range check: k_rail_slug (5) is the last legal ProjectileKind value,
-// so it must round-trip; k_projectile_kind_count (6) -- one past it -- must be rejected.
+// projectile_kind.hpp's own range check: k_rail_slug (5) is a legal ProjectileKind value, so it
+// must round-trip; k_projectile_kind_count -- one past the LAST legal value -- must be rejected
+// (PLAN-shuriken-launcher grew that last value/count to k_shuriken/7, checked below).
 TEST(SerializationTest, ProjectileKindAcceptsRailSlugAndRejectsKProjectileKindCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
     world.projectiles[0].kind = ProjectileKind::k_rail_slug;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
               ProjectileKind::k_rail_slug);
+
+    world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// PLAN-shuriken-launcher: k_shuriken is now the last legal ProjectileKind value
+// (k_projectile_kind_count - 1); it must round-trip, and k_projectile_kind_count itself (grown
+// from 6 to 7) must still be rejected one past it.
+TEST(SerializationTest, ProjectileKindAcceptsShurikenAndRejectsKProjectileKindCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].kind = ProjectileKind::k_shuriken;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
+              ProjectileKind::k_shuriken);
 
     world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);

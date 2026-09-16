@@ -102,6 +102,35 @@ TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasin
     EXPECT_LT(m.damage_percent, l.damage_percent);
 }
 
+// PLAN-shuriken-launcher: unlike the disc launcher (which scales damage_percent per size), the
+// shuriken family keeps damage_percent uniform and scales its size ladder through flat_hit_damage
+// instead (WeaponSpec's own doc comment on the shuriken rows) -- same kind and cooldown across
+// s/m/l.
+TEST(WeaponTableTest,
+     ShurikenLauncherSizesShareKindCooldownAndDamagePercentWithStrictlyIncreasingFlatHitDamage) {
+    WeaponSpec const& s = weaponSpec(WeaponType::k_shuriken_launcher_s);
+    WeaponSpec const& m = weaponSpec(WeaponType::k_shuriken_launcher_m);
+    WeaponSpec const& l = weaponSpec(WeaponType::k_shuriken_launcher_l);
+    EXPECT_EQ(s.kind, m.kind);
+    EXPECT_EQ(m.kind, l.kind);
+    EXPECT_EQ(s.fire_cooldown, m.fire_cooldown);
+    EXPECT_EQ(m.fire_cooldown, l.fire_cooldown);
+    EXPECT_EQ(s.damage_percent, m.damage_percent);
+    EXPECT_EQ(m.damage_percent, l.damage_percent);
+    EXPECT_LT(s.flat_hit_damage, m.flat_hit_damage);
+    EXPECT_LT(m.flat_hit_damage, l.flat_hit_damage);
+}
+
+// The rating rule (physics/weapon_rating.hpp) reads this classification for every shuriken row.
+TEST(WeaponTableTest, ShurikenLauncherRowsAreClassifiedDirectImpact) {
+    EXPECT_EQ(weaponSpec(WeaponType::k_shuriken_launcher_s).profile,
+              DamageProfile::k_direct_impact);
+    EXPECT_EQ(weaponSpec(WeaponType::k_shuriken_launcher_m).profile,
+              DamageProfile::k_direct_impact);
+    EXPECT_EQ(weaponSpec(WeaponType::k_shuriken_launcher_l).profile,
+              DamageProfile::k_direct_impact);
+}
+
 TEST(WeaponTableTest, ChainGunSizesShareDamageWithStrictlyDecreasingCooldown) {
     WeaponSpec const& s = weaponSpec(WeaponType::k_chaingun_s);
     WeaponSpec const& m = weaponSpec(WeaponType::k_chaingun_m);
@@ -192,6 +221,29 @@ TEST(WeaponFitsSlotTest, DiscLauncherSFitsLightsSmallSlotButNotItsMediumSlot) {
 TEST(WeaponFitsSlotTest, DiscLauncherSFitsHeavysLargeSlotByCapacityRanking) {
     EXPECT_TRUE(
         weaponFitsSlot(WeaponType::k_disc_launcher_s, SuitType::k_heavy, InventorySlot::k_large));
+}
+
+// PLAN-shuriken-launcher acceptance criterion: S fits a light's small slot, M a medium slot, L
+// only a heavy's large slot -- the same size-ladder shape as the disc launcher's own fit rules.
+TEST(WeaponFitsSlotTest, ShurikenLauncherSFitsLightsSmallSlotButNotItsMediumSlot) {
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_shuriken_launcher_s, SuitType::k_light,
+                               InventorySlot::k_small));
+    EXPECT_FALSE(weaponFitsSlot(WeaponType::k_shuriken_launcher_m, SuitType::k_light,
+                                InventorySlot::k_small));
+}
+
+TEST(WeaponFitsSlotTest, ShurikenLauncherMFitsAMediumSuitsMediumSlot) {
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_shuriken_launcher_m, SuitType::k_medium,
+                               InventorySlot::k_medium));
+}
+
+TEST(WeaponFitsSlotTest, ShurikenLauncherLFitsOnlyHeavysLargeSlot) {
+    EXPECT_FALSE(weaponFitsSlot(WeaponType::k_shuriken_launcher_l, SuitType::k_light,
+                                InventorySlot::k_small));
+    EXPECT_FALSE(weaponFitsSlot(WeaponType::k_shuriken_launcher_l, SuitType::k_medium,
+                                InventorySlot::k_medium));
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_shuriken_launcher_l, SuitType::k_heavy,
+                               InventorySlot::k_large));
 }
 
 // sidearm/small/medium/large form one capacity ladder (PLAN-weapons-balance): a sidearm weapon
