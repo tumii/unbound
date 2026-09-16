@@ -351,6 +351,18 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "bolt_pose_test",
+    srcs = ["bolt_pose_test.cc"],
+    deps = [
+        ":disc_pose",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The fading trail of slabs a melee swing leaves behind (PLAN-weapon-models-2): pure, a function
 # of PlayerState alone, so both render backends draw the identical trail from the identical
 # state. The public header (melee_trail.hpp) declares no SDL type; the tuning constants it reads

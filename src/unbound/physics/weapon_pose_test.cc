@@ -1003,6 +1003,85 @@ TEST(WeaponPartPosesTest, RotatedEnvelopeBasisPlacesPartsInThatFrame) {
     }
 }
 
+// --- weaponPartPoses: crossbow limbs (PLAN-impaler) ---
+
+// Every limb's footprint (its box corners, projected through its own rolled basis) must stay
+// inside the envelope's width/height at every additional spin angle -- checked directly off the
+// posed corners, never a re-derived formula that could drift from the actual placement.
+void expectLimbCornersInsideEnvelope(WeaponType type, double spin_rad) {
+    Vec3<Length> const envelope_extents = weaponBoxHalfExtents(type);
+    WeaponBoxPose const envelope = identityEnvelope(type);
+    WeaponPartPoses const posed = weaponPartPoses(envelope, type, spin_rad);
+    ASSERT_EQ(posed.count, weaponParts(type).size());
+    std::span<WeaponPart const> const parts = weaponParts(type);
+    for (std::size_t i = 0; i < posed.count; ++i) {
+        if (!parts[i].spins) continue;  // the stock (index 0): centred, trivially inside.
+        WeaponBoxPose const& pose = posed.parts[i].pose;
+        double const hx = pose.half_extents.x.numerical_value_in(mm);
+        double const hy = pose.half_extents.y.numerical_value_in(mm);
+        double const cx = pose.center.x.numerical_value_in(mm);
+        double const cy = pose.center.y.numerical_value_in(mm);
+        for (double const sx : {-1.0, 1.0}) {
+            for (double const sy : {-1.0, 1.0}) {
+                double const corner_x = cx + sx * hx * pose.right.x + sy * hy * pose.up.x;
+                double const corner_y = cy + sx * hx * pose.right.y + sy * hy * pose.up.y;
+                EXPECT_LE(std::abs(corner_x), envelope_extents.x.numerical_value_in(mm) + 1e-6)
+                    << "part " << i << " spin " << spin_rad;
+                EXPECT_LE(std::abs(corner_y), envelope_extents.y.numerical_value_in(mm) + 1e-6)
+                    << "part " << i << " spin " << spin_rad;
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesTest, EveryImpalerLimbStaysInsideItsEnvelopeAtEverySpinAngle) {
+    for (WeaponType const type :
+         {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l}) {
+        for (double const spin :
+             {0.0, std::numbers::pi_v<double> / 3.0, std::numbers::pi_v<double> / 2.0}) {
+            expectLimbCornersInsideEnvelope(type, spin);
+        }
+    }
+}
+
+// weaponPartPoses' own \detail: a roll additionally rotates the part's own right/up basis -- a
+// limb rolled by pi/2 (no additional spin) has its `right` equal the envelope's own `up` (and
+// `up` equal the envelope's own `-right`), the quarter-turn rotation formula applied directly.
+TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
+    WeaponBoxPose const envelope = identityEnvelope(WeaponType::k_impaler_m);
+    WeaponPartPoses const posed = weaponPartPoses(envelope, WeaponType::k_impaler_m, 0.0);
+    std::span<WeaponPart const> const parts = weaponParts(WeaponType::k_impaler_m);
+
+    // Find the limb whose own roll_rad is pi/2 (the M family's second limb, per the design table).
+    bool found = false;
+    for (std::size_t i = 0; i < posed.count; ++i) {
+        if (!parts[i].spins) continue;
+        if (std::abs(parts[i].roll_rad - std::numbers::pi_v<double> / 2.0) > 1e-9) continue;
+        found = true;
+        WeaponBoxPose const& pose = posed.parts[i].pose;
+        EXPECT_NEAR(pose.right.x, envelope.up.x, 1e-9);
+        EXPECT_NEAR(pose.right.y, envelope.up.y, 1e-9);
+        EXPECT_NEAR(pose.right.z, envelope.up.z, 1e-9);
+        EXPECT_NEAR(pose.up.x, -envelope.right.x, 1e-9);
+        EXPECT_NEAR(pose.up.y, -envelope.right.y, 1e-9);
+        EXPECT_NEAR(pose.up.z, -envelope.right.z, 1e-9);
+    }
+    ASSERT_TRUE(found) << "test setup: impaler M must have a limb rolled by pi/2";
+}
+
+// A cylinder's shape is unaffected by the basis roll (its half_extents.x == .y) -- a chaingun
+// barrel's own pose is unchanged from before PLAN-impaler for the same reason weaponPartPoses'
+// own \detail gives: every barrel's roll_rad is 0.
+TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRollRad) {
+    for (WeaponType const type :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        for (WeaponPart const& part : weaponParts(type)) {
+            if (!part.spins) continue;
+            EXPECT_EQ(part.roll_rad, 0.0) << static_cast<int>(type);
+        }
+    }
+}
+
 // --- chaingunSpinAngle ---
 
 TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
@@ -1063,6 +1142,93 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
                                    toNanos(weaponSpec(WeaponType::k_chaingun_m).fire_cooldown);
     state.timestamp = tickFromNanos(period_ns * 3);
     EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_medium), 0.0, 1e-9);
+}
+
+// --- crossbowSpinAngle (PLAN-impaler) ---
+
+TEST(CrossbowSpinAngleTest, NonMagazineWeaponIsZero) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_pistol;
+    EXPECT_EQ(crossbowSpinAngle(state, InventorySlot::k_small), 0.0);
+}
+
+TEST(CrossbowSpinAngleTest, FullMagazineIsZero) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] =
+        weaponSpec(WeaponType::k_impaler_m).magazine;
+    EXPECT_EQ(crossbowSpinAngle(state, InventorySlot::k_medium), 0.0);
+}
+
+// One round fired, mid-cooldown (the burst interval not yet elapsed): the angle has advanced past
+// the first step's start but not reached its end.
+TEST(CrossbowSpinAngleTest, OneRoundFiredMidCooldownIsStrictlyBetweenZeroAndOneStep) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = spec.magazine - 1;
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_medium)] =
+        spec.fire_cooldown / 2;
+
+    double const angle = crossbowSpinAngle(state, InventorySlot::k_medium);
+    double const step =
+        2.0 * std::numbers::pi_v<double> / crossbowLimbCount(WeaponType::k_impaler_m);
+    EXPECT_GT(angle, 0.0);
+    EXPECT_LT(angle, step);
+}
+
+// While reloading, the angle is frozen at step * fired -- for M with all 4 rounds fired, that is
+// step * 4 == 4 * (2pi/4) == 2pi, which wraps to exactly 0.
+TEST(CrossbowSpinAngleTest, ReloadingWithEveryRoundFiredWrapsToZero) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = 0;
+    state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)] =
+        spec.magazine_reload;
+
+    EXPECT_NEAR(crossbowSpinAngle(state, InventorySlot::k_medium), 0.0, 1e-9);
+}
+
+// Monotone over a burst: sampling the angle at increasing (fired, progress) pairs -- fired
+// counting 1..magazine-1 rounds spent, progress sweeping 0->1 within each -- never decreases,
+// since the formula `step * (fired - 1 + progress)` is non-decreasing in both its own inputs.
+// Stops short of the magazine emptying (fired == magazine), where the angle wraps to 0 -- that
+// case is its own test (ReloadingWithEveryRoundFiredWrapsToZero).
+TEST(CrossbowSpinAngleTest, AngleNeverDecreasesWhileFiringThroughAMagazine) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_medium);
+
+    double previous_angle = -1.0;
+    for (std::uint8_t fired = 1; fired < spec.magazine; ++fired) {
+        state.magazine_rounds[slot] = static_cast<std::uint8_t>(spec.magazine - fired);
+        for (int step10 = 0; step10 <= 10; ++step10) {
+            std::int64_t const elapsed_ns = toNanos(spec.fire_cooldown) * step10 / 10;
+            state.slot_cooldown_remaining[slot] =
+                spec.fire_cooldown - NanosecondI64{elapsed_ns * ns};
+            double const angle = crossbowSpinAngle(state, InventorySlot::k_medium);
+            EXPECT_GE(angle + 1e-9, previous_angle)
+                << "fired " << static_cast<int>(fired) << " step10 " << step10;
+            previous_angle = angle;
+        }
+    }
+}
+
+// Positive is counter-clockwise about `forward` (CSV "ccw"): a small positive advance past a
+// fresh step boundary reads as a small positive angle, not wrapped negative.
+TEST(CrossbowSpinAngleTest, SignIsPositiveJustAfterAStepBoundary) {
+    PlayerState state;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_impaler_s;
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_s);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_small)] = spec.magazine - 1;
+    // Just past the fire tick: almost the full cooldown still remaining, i.e. progress just above
+    // 0 -- the very start of the first step.
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
+        spec.fire_cooldown - NanosecondI64{1'000'000 * ns};
+
+    EXPECT_GT(crossbowSpinAngle(state, InventorySlot::k_small), 0.0);
 }
 
 }  // namespace

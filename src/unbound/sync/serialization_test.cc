@@ -1550,5 +1550,76 @@ TEST(SerializationTest, GrappleMissAcceptsRetractingAndRejectsKGrappleMissKindCo
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-impaler: PlayerState::magazine_rounds/magazine_reload_remaining, PlayerInputState::
+// reload_pressed, the two new ProjectileKind values (k_bolt/k_bolt_ex), and the six new
+// WeaponType rows, wire format v28.
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, MagazineFieldsRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].magazine_rounds[0] = 4;
+    world.agents[0].magazine_rounds[2] = 0;
+    world.agents[0].magazine_reload_remaining[2] = 987'000'000 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].magazine_rounds[0], 4);
+    EXPECT_EQ(restored.agents[0].magazine_rounds[2], 0);
+    EXPECT_EQ(toNanos(restored.agents[0].magazine_reload_remaining[2]), 987'000'000);
+}
+
+TEST(SerializationTest, PlayerInputReloadPressedRoundTrips) {
+    PlayerInputState pressed;
+    pressed.reload_pressed = true;
+    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(pressed)).reload_pressed);
+
+    PlayerInputState released;
+    released.reload_pressed = false;
+    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).reload_pressed);
+}
+
+// k_bolt_ex is now the last legal ProjectileKind value (k_projectile_kind_count - 1); it must
+// round-trip, and k_projectile_kind_count itself (grown from 7 to 9) must still be rejected one
+// past it.
+TEST(SerializationTest, ProjectileKindAcceptsBoltExAndRejectsKProjectileKindCount) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].kind = ProjectileKind::k_bolt_ex;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
+              ProjectileKind::k_bolt_ex);
+
+    world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// A k_bolt_ex projectile fired from a k_impaler_ex_l round-trips both fields.
+TEST(SerializationTest, BoltExProjectileKindAndWeaponRoundTrip) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].kind = ProjectileKind::k_bolt_ex;
+    world.projectiles[0].weapon = WeaponType::k_impaler_ex_l;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    EXPECT_EQ(restored.projectiles[0].kind, ProjectileKind::k_bolt_ex);
+    EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_impaler_ex_l);
+}
+
+// A loadout carrying a k_impaler_l in the large slot round-trips (k_weapon_type_count grew from
+// 21 to 27 for the six new impaler rows).
+TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_large)] =
+        WeaponType::k_impaler_l;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+              WeaponType::k_impaler_l);
+}
+
 }  // namespace
 }  // namespace unbound

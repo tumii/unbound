@@ -269,6 +269,25 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     EXPECT_EQ(live.spawn_hold_remaining_ns, 0 * ns);
 }
 
+// PLAN-impaler: makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
+// weaponSpec(loadout.weapons[i]).magazine (0 for a non-magazine weapon) and
+// magazine_reload_remaining all-zero.
+TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
+    GameMap const map = makeFlatMap();
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_impaler_s;
+
+    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        EXPECT_EQ(spawn.magazine_rounds[i], weaponSpec(loadout.weapons[i]).magazine)
+            << "slot " << i;
+        EXPECT_EQ(spawn.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
+    }
+    EXPECT_GT(spawn.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_small)], 0)
+        << "test setup: the impaler row must actually carry a magazine";
+}
+
 // makeSpawnStateOnSurface's own doc contract: z == surface_z + k_spawn_height_above_ground_mm,
 // no map lookup at all.
 TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoMapLookup) {
