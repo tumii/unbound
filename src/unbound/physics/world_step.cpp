@@ -269,14 +269,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // (agent.grapple_requested_this_tick, set by step() on an ArmItem::k_grapple launch, never
     // agent.throw_requested_this_tick), no projectile, no event, no force of its own here -- just
     // the attachment state and the post-cast presentation (grapple_remaining_ns/grapple_miss/
-    // grapple_cast_origin) both renderers draw from. `origin` is `throwOrigin`
-    // (physics/weapon_pose.hpp) -- the arm-slot's own port near the shoulder, the SAME
-    // sim-authoritative spawn point a thrown grenade releases from, not the drawn hand
-    // (physics/arm_pose.hpp's armPose is presentation only: PLAN-arm-kinematics found stepWorld
-    // reading the hand here, which made a purely cosmetic arm retune also move where a grapple
-    // cast originates -- fixed by routing through the same stable point the throw loop above
-    // already uses; PLAN-weapon-presentation may later replace this with a dedicated muzzle
-    // point) -- at a first approximation of the aim (the agent's own view angles), refined to the
+    // grapple_cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
+    // (physics/weapon_pose.hpp, PLAN-weapon-presentation) -- the arm-slot launcher's own muzzle, a
+    // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
+    // armPose is presentation only: PLAN-arm-kinematics found stepWorld reading the hand here,
+    // which made a purely cosmetic arm retune also move where a grapple cast originates -- fixed
+    // by routing through a stable, sim-side muzzle point instead, same idea `throwOrigin` already
+    // gave the throw loop above) -- at a first approximation of the aim (the agent's own view
+    // angles), refined to the
     // direction that actually passes through `aim_target` from that origin -- the same "correct
     // the muzzle offset" idea projectile.cpp's spawn path uses, falling back to the view-angle
     // direction when the aim point is degenerate relative to the origin (within 1mm). A cast
@@ -291,7 +291,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         Vec3<double> const view_aim_dir = aimDirFromViewAngles(agent);
-        Vec3<Length> const origin = throwOrigin(agent, view_aim_dir);
+        Vec3<Length> const origin = grappleMuzzlePoint(agent, view_aim_dir);
         Vec3<Length> const to_aim = toLengthVec(in.aim_target) - origin;
         Vec3<double> const aim_dir =
             magnitude(to_aim) < 1.0 * mm ? view_aim_dir : normalized(to_aim);

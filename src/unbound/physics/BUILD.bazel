@@ -275,6 +275,7 @@ cc_test(
     srcs = ["weapon_shape_test.cc"],
     deps = [
         ":types",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

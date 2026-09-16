@@ -62,31 +62,47 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
 
+/// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
+///   `physics/arm_pose.hpp`'s `armWeaponBoxPose(state, aim_dir)` expanded through
+///   `weaponPartPoses` exactly like `addWeaponBoxes` expands each of its own entries
+///   (`weaponBoxPoses` itself skips `InventorySlot::k_arm`, so this is the arm-slot weapon's only
+///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2, "a
+///   grapple launcher held in the firing position"): the same `armWeaponBoxPose`, drawn as one
+///   plain box in `k_grapple_line_color` (the cord's own colour, `render/visuals.hpp`) -- there is
+///   no `WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws nothing
+///   for any other `arm_item`.
+/// \pre `aim_dir` is a unit vector.
+void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
+                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
+                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
+
 /// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): three segment
 ///   cylinders (root->joint_1, joint_1->joint_2, joint_2->hand) of `segment_radius`, the first
 ///   two trimmed to start and end at their own joints' sphere surfaces and the third trimmed to
 ///   start at joint_2's sphere surface only (so a segment reads as standing proud of its own
 ///   joint sphere rather than embedded in it, with no faceted seam where two segments meet);
 ///   joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at `root` and
-///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint_1` and `joint_2`, and the hand
-///   sphere (`segment_radius * k_arm_hand_radius_scale`) -- all four in `body_color` scaled by
-///   `render/entity_visual_tuning.hpp`'s `k_arm_darken_scale` (both scales from
-///   physics/weapon_shape.hpp; the hand reads in the darkened body colour rather than
-///   `effect_color`, PLAN-arm-kinematics fix round 3's art-critic fix, since a bright hand sphere
-///   read as merging with the stowed railgun's own similarly-coloured body in
-///   `arm_e_railgun_back_idle` -- `effect_color` is unused here but kept for the same signature
-///   every other `add*` entity-effect function in this header shares). Drawn in every phase (the
-///   idle arm is part of the silhouette). From state alone, so a joined client draws a remote
-///   throw identically.
+///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint_1` and `joint_2`, the root/joint
+///   spheres and every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
+///   `k_arm_darken_scale` (both scales from physics/weapon_shape.hpp). The hand sphere
+///   (`segment_radius * k_arm_hand_radius_scale`) reads in the plain `body_color` (undarkened,
+///   distinguishable from the joints) whenever something hangs off it (`state.arm_item` is
+///   `k_weapon`, `k_grapple` or `k_flag` -- PLAN-weapon-presentation), the darkened body colour
+///   otherwise (`k_grenade`/`k_protector_turret`, an empty throwing hand; `effect_color` is unused
+///   here but kept for the same signature every other `add*` entity-effect function in this
+///   header shares). Drawn in every phase (the idle arm is part of the silhouette). From state
+///   alone, so a joined client draws a remote throw identically.
 /// \pre `aim_dir` is a unit vector.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::Vec3<double> const& aim_dir, SDL_FColor body_color, SDL_FColor effect_color);
 
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws
-///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, armPose(state, aim_dir).hand)` as a
-///   chain of cylinders (one per consecutive point pair) in `k_grapple_line_color` with its own
-///   alpha applied, using `armPose`'s own hand as the polyline's fixed end. Draws nothing when
+///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state, aim_dir))`
+///   (PLAN-weapon-presentation: the player end used to be `armPose`'s own drawn hand, now the
+///   launcher's own muzzle -- the same point the sim casts from) as a chain of cylinders (one per
+///   consecutive point pair) in `k_grapple_line_color` with its own alpha applied. Draws nothing
+///   when
 ///   `grappleRopeGeometry` returns fewer than two points (the `k_none`/not-attached case) or when
 ///   a given segment's own two points coincide (a degenerate, zero-length leg -- skipped, not a
 ///   reason to skip the rest of the polyline). From state alone, so a joined client draws a

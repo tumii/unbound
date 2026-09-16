@@ -7,6 +7,7 @@
 #include <span>
 
 #include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -107,7 +108,7 @@ TEST(WeaponMountTest, IdleMountMatchesTheMountsTable) {
     EXPECT_EQ(idleMount(SlotCategory::k_sidearm), WeaponMount::k_right_side);
     EXPECT_EQ(idleMount(SlotCategory::k_small), WeaponMount::k_back);
     EXPECT_EQ(idleMount(SlotCategory::k_medium), WeaponMount::k_back);
-    EXPECT_EQ(idleMount(SlotCategory::k_large), WeaponMount::k_back);
+    EXPECT_EQ(idleMount(SlotCategory::k_large), WeaponMount::k_left_shoulder_stowed);
 }
 
 // --- weaponParts / chaingunBarrelCount (PLAN-visual-fidelity-weapons-arm) ---
@@ -192,30 +193,68 @@ TEST(WeaponPartsTest, BarrelTipsSitExactlyAtTheEnvelopesForwardFace) {
     }
 }
 
-// 2026-09-07 developer finding "increase their size so they would fit the bullets" --
-// k_chaingun_barrel_radius_mm's own doc: the round's own physics radius plus a wall clearance, so
-// the drawn barrel can plausibly contain the round it fires. A relation off the formula's own
-// inputs, not a pinned millimetre figure.
-TEST(ChaingunBarrelRadiusMmTest, ExceedsTheChainGunRoundsOwnPhysicsRadius) {
+// PLAN-weapon-presentation: k_chaingun_barrel_draw_radius_mm decouples the drawn barrel's own
+// thickness from the round's own physics radius (which stays unchanged) -- the drawn barrel is
+// now deliberately thinner than the round it fires (draft "barrels too thick").
+TEST(ChaingunBarrelDrawRadiusMmTest, IsPositiveAndSmallerThanTheChainGunRoundsOwnPhysicsRadius) {
     Length const round_radius =
         physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).radius_mm;
-    EXPECT_GT(k_chaingun_barrel_radius_mm, round_radius);
+    EXPECT_GT(k_chaingun_barrel_draw_radius_mm, 0.0 * mm);
+    EXPECT_LT(k_chaingun_barrel_draw_radius_mm, round_radius);
 }
 
 // Every chaingun size fires the same k_chaingun_round, so every one of its spinning barrel parts
 // is drawn at this one shared radius -- never a re-hardcoded, per-size value.
-TEST(ChaingunBarrelRadiusMmTest, EveryChainGunSizesSpinningBarrelsShareThisRadius) {
+TEST(ChaingunBarrelDrawRadiusMmTest, EveryChainGunSizesSpinningBarrelsShareThisRadius) {
     bool found_a_spinning_part = false;
     for (WeaponType const type :
          {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
         for (WeaponPart const& part : weaponParts(type)) {
             if (!part.spins) continue;
             found_a_spinning_part = true;
-            EXPECT_EQ(part.half_extents.x, k_chaingun_barrel_radius_mm) << static_cast<int>(type);
-            EXPECT_EQ(part.half_extents.y, k_chaingun_barrel_radius_mm) << static_cast<int>(type);
+            EXPECT_EQ(part.half_extents.x, k_chaingun_barrel_draw_radius_mm)
+                << static_cast<int>(type);
+            EXPECT_EQ(part.half_extents.y, k_chaingun_barrel_draw_radius_mm)
+                << static_cast<int>(type);
         }
     }
     EXPECT_TRUE(found_a_spinning_part);
+}
+
+// --- chaingunRingRadiusMm (PLAN-weapon-presentation) ---
+
+// "the largest up offset ... among type's spinning barrel parts" -- pin the relation to the parts
+// table itself (never a raw millimetre figure), so a future re-tune of the ring layout doesn't need
+// a test rewrite.
+void expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType type) {
+    MilliMeterF64 max_up = 0.0 * mm;
+    bool found_a_spinning_part = false;
+    for (WeaponPart const& part : weaponParts(type)) {
+        if (!part.spins) continue;
+        found_a_spinning_part = true;
+        if (part.offset.y > max_up) max_up = part.offset.y;
+    }
+    ASSERT_TRUE(found_a_spinning_part) << "test setup: " << static_cast<int>(type)
+                                       << " must have at least one spinning barrel part";
+    EXPECT_QUANTITY_EQ(max_up, chaingunRingRadiusMm(type));
+    EXPECT_GT(chaingunRingRadiusMm(type), 0.0 * mm);
+}
+
+TEST(ChaingunRingRadiusMmTest, SMLEqualTheMaxUpOffsetAmongTheirOwnSpinningPartsAndArePositive) {
+    expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType::k_chaingun_s);
+    expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType::k_chaingun_m);
+    expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType::k_chaingun_l);
+}
+
+TEST(ChaingunRingRadiusMmTest, IsZeroForEveryNonChaingunWeapon) {
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const type = static_cast<WeaponType>(i);
+        if (type == WeaponType::k_chaingun_s || type == WeaponType::k_chaingun_m ||
+            type == WeaponType::k_chaingun_l) {
+            continue;
+        }
+        EXPECT_QUANTITY_EQ(0.0 * mm, chaingunRingRadiusMm(type)) << static_cast<int>(type);
+    }
 }
 
 TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWeapon) {
@@ -279,9 +318,12 @@ TEST(WeaponMountTest, HeldMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCa
               WeaponMount::k_right_shoulder);
 }
 
-TEST(WeaponMountTest, IdleMountForSlotIsBackForTheArmSlotRegardlessOfCategory) {
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_small), WeaponMount::k_back);
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_sidearm), WeaponMount::k_back);
+// PLAN-weapon-presentation: the arm-slot weapon is never in the back stack.
+TEST(WeaponMountTest, IdleMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCategory) {
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_small),
+              WeaponMount::k_right_shoulder);
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_sidearm),
+              WeaponMount::k_right_shoulder);
 }
 
 // Every other slot's heldMountForSlot/idleMountForSlot reduces to the plain, non-slot-aware

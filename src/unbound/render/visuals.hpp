@@ -9,6 +9,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -113,6 +114,25 @@ inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
 // (PLAN-arm-alternatives) to cover the railgun slug's own trail window, the longest one.
 inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;  // 1.5s
 inline constexpr float k_trail_start_alpha = 0.5f;
+
+/// \brief The drawn radius of a live `k_chaingun_round`'s own head sphere AND its own trail/streak
+///   -- PLAN-weapon-presentation, draft "bullet may be smaller but still visible trace": thinner
+///   than the round's own physics/hit radius (`physicsPropertiesForProjectile`, unchanged, still
+///   what the sim hits with). Fix round 2: the trail briefly kept the (much fatter) physics
+///   radius while only the head sphere shrank, so the trace read as a chain of fat beads leading
+///   an invisible bullet -- both now read this same, smaller radius (`projectileHeadRenderRadiusMm`
+///   below).
+inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
+
+/// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
+///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
+///   samples): `k_chaingun_round_draw_radius_mm` for `k_chaingun_round`, else
+///   `physicsPropertiesForProjectile(kind).radius_mm` (every other kind, unchanged -- head and
+///   trail already agreed before this plan).
+[[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(ProjectileKind kind) {
+    if (kind == ProjectileKind::k_chaingun_round) return k_chaingun_round_draw_radius_mm;
+    return physicsPropertiesForProjectile(kind).radius_mm;
+}
 
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
 ///   impact/despawn point) instead of the general per-kind streak of intermediate samples.
