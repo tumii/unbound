@@ -326,6 +326,19 @@ cc_test(
     ],
 )
 
+# PLAN-weapons-rating-baseline: physics/weapon_rating.hpp's own Test contract -- the size/profile
+# factor tables, nominalShotDamage/nominalDps against the tables they read, ratingApplies' exempt
+# set, and the rating test itself (every ratingApplies row within k_rating_tolerance of targetDps).
+cc_test(
+    name = "weapon_rating_test",
+    srcs = ["weapon_rating_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "weapon_token_test",
     srcs = ["weapon_token_test.cc"],
