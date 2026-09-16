@@ -38,7 +38,7 @@ struct ProjectilePhysicsProperties {
 
 /// \brief The ProjectileEntity-level (as opposed to PhysicsEntity-level) data: lifetime backstop,
 ///   terrain bounce-vs-despawn behavior, and explosion yield.
-/// \detail `has_explosion` is false for k_test_ball/k_chaingun_round/k_rail_slug/k_shuriken
+/// \detail `has_explosion` is false for k_test_ball/k_chaingun_round/k_rail_slug/k_shuriken/k_bolt
 ///   (silent despawn, no blast).
 struct ProjectileYieldProperties {
     NanosecondI64 lifetime = 0 * ns;
@@ -52,7 +52,8 @@ struct ProjectileYieldProperties {
 namespace detail {
 
 // Row order mirrors ProjectileKind's declaration order (projectile_kind.hpp):
-// k_test_ball, k_chaingun_round, k_disc, k_grenade, k_mortar, k_rail_slug, k_shuriken.
+// k_test_ball, k_chaingun_round, k_disc, k_grenade, k_mortar, k_rail_slug, k_shuriken, k_bolt,
+// k_bolt_ex.
 inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count>
     k_projectile_physics_properties{{
         {150.0 * mm, 5.0 * kg, 0.9, 2e-7 / mm, true},     // k_test_ball
@@ -65,6 +66,11 @@ inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count
         // shuriken (PLAN-shuriken-launcher): 140mm/4kg, no gravity, "perfect aerodynamic" drag --
         // the disc's own 1e-8/mm.
         {140.0 * mm, 4.0 * kg, 0.0, 1e-8 / mm, false},  // k_shuriken
+        // bolt / bolt_ex (PLAN-impaler): a 40mm, 0.3kg arrow, no bounce, gravity true (CSV
+        // "arced"), drag 2e-8/mm (CSV "highly-aerodynamic": between the disc's 1e-8 and the
+        // chaingun round's 5e-8). Both kinds share the same physical body.
+        {40.0 * mm, 0.3 * kg, 0.0, 2e-8 / mm, true},  // k_bolt
+        {40.0 * mm, 0.3 * kg, 0.0, 2e-8 / mm, true},  // k_bolt_ex
     }};
 
 // Explosion radii are +50% over the original 3000/4000/6000mm (disc/grenade/mortar) per
@@ -83,6 +89,13 @@ inline constexpr std::array<ProjectileYieldProperties, k_projectile_kind_count>
         // shuriken (PLAN-shuriken-launcher): "shatters after 5[s] travel time" -- lifetime only,
         // never bounces, no splash (all damage is on the direct hit).
         {5'000'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_shuriken
+        // bolt (PLAN-impaler): 4s lifetime, never bounces, no splash (all damage is on the direct
+        // hit, like the shuriken).
+        {4'000'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_bolt
+        // bolt_ex (PLAN-impaler): same 4s lifetime, never bounces, a small splash (two-thirds of
+        // the disc's 4500mm) on top of its own smaller direct-hit damage.
+        {4'000'000'000 * ns, false, true, 3000.0 * mm, 500'000.0 * kg * mm / s,
+         400.0},  // k_bolt_ex
     }};
 
 }  // namespace detail

@@ -135,6 +135,31 @@ std::string hudBarUnitCaption(HudBarStat stat, SpeedUnit unit) {
     return std::string(speedUnitCaption(unit));
 }
 
+float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
+    WeaponType const weapon = snap.weapons[slot];
+    if (hasMagazine(weapon)) {
+        std::int64_t const reload = toNanos(weaponSpec(weapon).magazine_reload);
+        std::int64_t const remaining = toNanos(snap.magazine_reload_remaining[slot]);
+        if (reload <= 0 || remaining <= 0) return 1.0f;
+        return std::clamp(1.0f - static_cast<float>(remaining) / static_cast<float>(reload), 0.0f,
+                          1.0f);
+    }
+    std::int64_t const cooldown = toNanos(weaponSpec(weapon).fire_cooldown);
+    std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[slot]);
+    if (cooldown <= 0) return 1.0f;
+    return std::clamp(1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown), 0.0f,
+                      1.0f);
+}
+
+std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot) {
+    WeaponType const weapon = snap.weapons[slot];
+    if (!hasMagazine(weapon)) return "";
+    char text[16];
+    std::snprintf(text, sizeof(text), "%d/%d", snap.magazine_rounds[slot],
+                  weaponSpec(weapon).magazine);
+    return text;
+}
+
 std::string hudBarLabel(HudBarStat stat, PlayerState const& snap, SpeedUnit unit) {
     std::string label = hudBarStatName(stat);
     std::string const value = hudBarValueText(stat, snap, unit);

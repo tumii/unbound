@@ -354,6 +354,26 @@ TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
     EXPECT_LT(grenade_next.velocity.z, 0 * mm / s);
 }
 
+// PLAN-impaler: the bolt is ballistic (CSV "arced") -- unlike the disc/shuriken above, gravity
+// bends its trajectory over a real flight, dropping it below its own launch height over 100 ticks
+// at zero pitch (a horizontal launch).
+TEST(StepProjectileTest, BoltDropsUnderGravityOver100TicksAtZeroPitch) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_bolt;
+    // High up and moving fast horizontally, so it neither hits the ground nor leaves the map over
+    // the whole run -- this test is purely about the z-axis actually dropping.
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
+    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    for (int i = 0; i < 100; ++i) {
+        state = stepProjectile(state, map, tickFromNanos(0));
+        ASSERT_FALSE(state.should_despawn) << "tick " << i;
+    }
+    EXPECT_LT(toMillimeters(state.position.z), 50'000);
+    EXPECT_LT(state.velocity.z, 0 * mm / s);
+}
+
 // PLAN-shuriken-launcher: flies exactly like the disc -- self-propelled, gravity never bends its
 // trajectory -- over a long flight (200 ticks), not just the one tick
 // DiscIgnoresGravityBallisticKindsDrop checks above.

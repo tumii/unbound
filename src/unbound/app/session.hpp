@@ -246,9 +246,11 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   `defaultSpawnSlot(loadout.weapons)` -- the occupied non-melee slot holding the
 ///   LARGEST-category weapon (sidearm < small < medium < large; ties go to the higher slot index),
 ///   so a fresh spawn always draws its biggest gun regardless of which slot it sits in -- and every
-///   slot's cooldown starts at zero. Also copies `loadout.grenade` (the arm's modular grenade),
-///   sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch), and zeros
-///   `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
+///   slot's cooldown starts at zero. PLAN-impaler: `magazine_rounds[i]` is stamped to
+///   `weaponSpec(loadout.weapons[i]).magazine` (0 for a non-magazine weapon) and
+///   `magazine_reload_remaining` starts all-zero. Also copies `loadout.grenade` (the arm's modular
+///   grenade), sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch), and
+///   zeros `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
 ///   threads' world composition, and the host's server-side spawn factory.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert).
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
@@ -256,7 +258,8 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 
 /// \brief A fresh spawn body standing on an explicit surface: position (spawn_x, spawn_y,
 ///   surface_z + k_spawn_height_above_ground_mm), full energy/armor, `loadout`'s weapons with
-///   defaultSpawnSlot, cooldowns 0, grenades per suit, `spawn_hold`. No map lookup.
+///   defaultSpawnSlot, cooldowns 0, magazines stamped full per weapon, grenades per suit,
+///   `spawn_hold`. No map lookup.
 /// \detail `makeSpawnState(map, x, y, loadout, hold)` delegates to this with `surface_z =
 ///   spawnSurfaceHeight(map, x, y)` -- callers that already know the exact walkable surface (the
 ///   tutorial director, whose sections sometimes sit under a roof `spawnSurfaceHeight` would

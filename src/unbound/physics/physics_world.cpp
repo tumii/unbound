@@ -467,6 +467,31 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
     return {next_charge, next_cooldown, launch};
 }
 
+MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
+                          NanosecondI64 reload_remaining, bool equipped, bool reload_pressed,
+                          NanosecondI64 dt) {
+    if (spec.magazine == 0) return {0, 0 * ns, true};
+
+    double const rate = equipped ? 1.0 : 0.5;
+    NanosecondI64 const decay =
+        static_cast<std::int64_t>(static_cast<double>(toNanos(dt)) * rate) * ns;
+    NanosecondI64 const decayed_reload = std::max<NanosecondI64>(0 * ns, reload_remaining - decay);
+
+    std::uint8_t next_rounds = rounds;
+    if (decayed_reload == 0 * ns && reload_remaining > 0 * ns) next_rounds = spec.magazine;
+
+    NanosecondI64 next_reload = decayed_reload;
+    if (decayed_reload == 0 * ns) {
+        bool const empty = next_rounds == 0;
+        bool const offhand_partial = !equipped && next_rounds < spec.magazine;
+        bool const manual_partial = equipped && reload_pressed && next_rounds < spec.magazine;
+        if (empty || offhand_partial || manual_partial) next_reload = spec.magazine_reload;
+    }
+
+    bool const can_fire = next_rounds > 0 && next_reload == 0 * ns;
+    return {next_rounds, next_reload, can_fire};
+}
+
 PlayerInputState heldInput(PlayerInputState const& input) {
     PlayerInputState held;
     held.timestamp = input.timestamp;
@@ -1369,6 +1394,20 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         new_cooldowns[i] = std::max<NanosecondI64>(0 * ns, new_cooldowns[i] - recovered);
     }
 
+    // Magazine rule (PLAN-impaler): every slot's magazine timer decays and, where the start rule
+    // fires, a fresh reload begins -- computed from `prev`'s own rounds/timer BEFORE this tick's
+    // fire decision, so a reload that starts this tick already blocks a fire this tick (rule 2's
+    // `can_fire` folds straight into the fire gate below) and a fire that empties the magazine
+    // starts its reload on the NEXT tick (rule 2a sees `rounds == 0` then, not this one). A row
+    // whose weapon isn't a magazine weapon (`spec.magazine == 0`) always ticks to `{0, 0, true}`,
+    // so it never touches the fire gate.
+    std::array<MagazineTick, k_inventory_slot_count> magazine_ticks{};
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        magazine_ticks[i] = stepMagazine(weaponSpec(prev.weapons[i]), prev.magazine_rounds[i],
+                                         prev.magazine_reload_remaining[i], i == new_current_slot,
+                                         input.reload_pressed, tick_dt);
+    }
+
     // Fire decision: the equipped slot's own catalogue row says whether it's full-auto (fires
     // every tick fire_held is true, cooldown permitting) or semi-auto (only fires on fire_held's
     // rising edge, mirroring the jump/jet rising-edge pattern above -- holding the mouse down on a
@@ -1379,7 +1418,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // (`InventorySlot::k_arm` equipped with `WeaponType::k_railgun`, only reachable when
     // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
     // `prev.grenades_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
-    // (`new_grenades_ready` isn't computed until the refill block below runs).
+    // (`new_grenades_ready` isn't computed until the refill block below runs). PLAN-impaler: a
+    // magazine weapon additionally needs `magazine_ticks[new_current_slot].can_fire` (rounds > 0
+    // and no reload running, computed above from `prev`'s own values) -- `{0, 0, true}` for every
+    // non-magazine row leaves this a no-op for them.
     WeaponType const new_current_weapon = prev.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = weaponSpec(new_current_weapon).automatic;
@@ -1387,10 +1429,20 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         new_current_weapon != WeaponType::k_railgun || prev.grenades_ready > 0;
     bool const fire_requested = !melee_locks_other_weapons &&
                                 (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
-                                new_cooldowns[new_current_slot] <= 0 * ns && railgun_has_ammo;
+                                new_cooldowns[new_current_slot] <= 0 * ns && railgun_has_ammo &&
+                                magazine_ticks[new_current_slot].can_fire;
     if (fire_requested) {
         new_cooldowns[new_current_slot] =
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
+    }
+    std::array<std::uint8_t, k_inventory_slot_count> new_magazine_rounds{};
+    std::array<NanosecondI64, k_inventory_slot_count> new_magazine_reload_remaining{};
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        new_magazine_rounds[i] = magazine_ticks[i].rounds;
+        new_magazine_reload_remaining[i] = magazine_ticks[i].reload_remaining;
+    }
+    if (fire_requested && weaponSpec(new_current_weapon).magazine > 0) {
+        --new_magazine_rounds[new_current_slot];
     }
 
     // Grenade pouch refill: sequential, one slot at a time -- a tick where the pouch is short and
@@ -1515,6 +1567,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.previous_slot = new_previous_slot;
     out.slot_switch_ticks = new_slot_switch_ticks;
     out.slot_cooldown_remaining = new_cooldowns;
+    out.magazine_rounds = new_magazine_rounds;
+    out.magazine_reload_remaining = new_magazine_reload_remaining;
     out.fire_requested_this_tick = fire_requested;
     out.fired_weapon = new_current_weapon;
     out.arm_charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;

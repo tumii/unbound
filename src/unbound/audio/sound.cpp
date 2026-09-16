@@ -62,6 +62,11 @@ ToneSpec fireTone(ProjectileKind kind) {
         // fire tone (340.0 Hz -> 680.0 Hz), same duration/amplitude/shape otherwise.
         case ProjectileKind::k_shuriken:
             return {680.0, 70, 0.28, 2, 0.15, 0.0};
+        // bolt / bolt_ex (PLAN-impaler): a short, high, snappy "thwip" -- distinct from every
+        // other kind (higher and shorter than the shuriken's own launch tone, no sub-body).
+        case ProjectileKind::k_bolt:
+        case ProjectileKind::k_bolt_ex:
+            return {1100.0, 35, 0.22, 1, 0.0, 0.05};
     }
     return {880.0, 55, 0.25, 2, 0.0, 0.0};
 }

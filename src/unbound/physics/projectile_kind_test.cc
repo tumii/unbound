@@ -45,5 +45,19 @@ TEST(ProjectileKindTokenTest, ShurikenTokenNameAndNearMissRejected) {
     EXPECT_EQ(projectileKindFromToken("shurikens"), std::nullopt);
 }
 
+// PLAN-impaler: the two new kinds' own tokens/names, distinct from each other and from every
+// other kind, and a near-miss token that must not resolve to either.
+TEST(ProjectileKindTokenTest, BoltAndBoltExTokensNamesAndNearMissRejected) {
+    EXPECT_EQ(projectileKindToken(ProjectileKind::k_bolt), "bolt");
+    EXPECT_EQ(projectileKindToken(ProjectileKind::k_bolt_ex), "bolt_ex");
+    EXPECT_EQ(projectileKindName(ProjectileKind::k_bolt), "impaler");
+    EXPECT_EQ(projectileKindName(ProjectileKind::k_bolt_ex), "ex-tip impaler");
+    EXPECT_EQ(projectileKindFromToken("bolt"), ProjectileKind::k_bolt);
+    EXPECT_EQ(projectileKindFromToken("bolt_ex"), ProjectileKind::k_bolt_ex);
+    EXPECT_EQ(projectileKindFromToken("bolts"), std::nullopt);
+    EXPECT_NE(projectileKindName(ProjectileKind::k_bolt),
+              projectileKindName(ProjectileKind::k_bolt_ex));
+}
+
 }  // namespace
 }  // namespace unbound

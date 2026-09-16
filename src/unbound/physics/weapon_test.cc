@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <string_view>
 #include <unordered_set>
 
@@ -131,6 +133,67 @@ TEST(WeaponTableTest, ShurikenLauncherRowsAreClassifiedDirectImpact) {
               DamageProfile::k_direct_impact);
 }
 
+// PLAN-impaler: the impaler and ex-tip impaler families share the crossbow's magazine/burst shape
+// -- same cooldown (the burst interval) across s/m/l/ex, magazine strictly increasing 2/4/6, and
+// magazine_reload strictly increasing with size, per family.
+TEST(WeaponTableTest, ImpalerSizesShareCooldownWithStrictlyIncreasingMagazineAndReload) {
+    std::array<WeaponType, 3> const impaler = {WeaponType::k_impaler_s, WeaponType::k_impaler_m,
+                                               WeaponType::k_impaler_l};
+    std::array<WeaponType, 3> const impaler_ex = {
+        WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l};
+    for (std::array<WeaponType, 3> const& family : {impaler, impaler_ex}) {
+        WeaponSpec const& s = weaponSpec(family[0]);
+        WeaponSpec const& m = weaponSpec(family[1]);
+        WeaponSpec const& l = weaponSpec(family[2]);
+        EXPECT_EQ(s.fire_cooldown, m.fire_cooldown);
+        EXPECT_EQ(m.fire_cooldown, l.fire_cooldown);
+        EXPECT_LT(s.magazine, m.magazine);
+        EXPECT_LT(m.magazine, l.magazine);
+        EXPECT_LT(s.magazine_reload, m.magazine_reload);
+        EXPECT_LT(m.magazine_reload, l.magazine_reload);
+    }
+}
+
+// The two families fire the documented distinct kinds (direct-hit bolt vs. exploding bolt) and
+// carry the profile the rating rule reads.
+TEST(WeaponTableTest, ImpalerFiresBoltDirectImpactExTipFiresBoltExExplosive) {
+    for (WeaponType const t :
+         {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l}) {
+        EXPECT_EQ(weaponSpec(t).kind, ProjectileKind::k_bolt) << static_cast<int>(t);
+        EXPECT_EQ(weaponSpec(t).profile, DamageProfile::k_direct_impact) << static_cast<int>(t);
+    }
+    for (WeaponType const t :
+         {WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
+        EXPECT_EQ(weaponSpec(t).kind, ProjectileKind::k_bolt_ex) << static_cast<int>(t);
+        EXPECT_EQ(weaponSpec(t).profile, DamageProfile::k_explosive) << static_cast<int>(t);
+    }
+}
+
+// The design's own decision: automatic true, so holding fire empties the magazine at the burst
+// interval (CSV "fast burst").
+TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
+    for (WeaponType const t :
+         {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l,
+          WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
+        EXPECT_TRUE(weaponSpec(t).automatic) << static_cast<int>(t);
+    }
+}
+
+// hasMagazine (physics/weapon_table.hpp): true for exactly the six impaler rows, false for every
+// other row (including k_none and every pre-existing weapon).
+TEST(HasMagazineTest, TrueOnlyForTheSixImpalerRows) {
+    std::array<WeaponType, 6> const magazine_weapons = {
+        WeaponType::k_impaler_s,    WeaponType::k_impaler_m,    WeaponType::k_impaler_l,
+        WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l};
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const t = static_cast<WeaponType>(i);
+        bool const expect_magazine = std::find(magazine_weapons.begin(), magazine_weapons.end(),
+                                               t) != magazine_weapons.end();
+        EXPECT_EQ(hasMagazine(t), expect_magazine) << "weapon index " << i;
+        EXPECT_EQ(hasMagazine(t), weaponSpec(t).magazine > 0) << "weapon index " << i;
+    }
+}
+
 TEST(WeaponTableTest, ChainGunSizesShareDamageWithStrictlyDecreasingCooldown) {
     WeaponSpec const& s = weaponSpec(WeaponType::k_chaingun_s);
     WeaponSpec const& m = weaponSpec(WeaponType::k_chaingun_m);
@@ -230,6 +293,27 @@ TEST(WeaponFitsSlotTest, ShurikenLauncherSFitsLightsSmallSlotButNotItsMediumSlot
                                InventorySlot::k_small));
     EXPECT_FALSE(weaponFitsSlot(WeaponType::k_shuriken_launcher_m, SuitType::k_light,
                                 InventorySlot::k_small));
+}
+
+// PLAN-impaler acceptance criterion: the same size-ladder shape as the disc/shuriken launcher's
+// own fit rules -- S fits a light's small slot, L only a heavy's large slot.
+TEST(WeaponFitsSlotTest, ImpalerSFitsLightsSmallSlotButNotItsMediumSlot) {
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_impaler_s, SuitType::k_light, InventorySlot::k_small));
+    EXPECT_FALSE(
+        weaponFitsSlot(WeaponType::k_impaler_m, SuitType::k_light, InventorySlot::k_small));
+}
+
+TEST(WeaponFitsSlotTest, ImpalerMFitsAMediumSuitsMediumSlot) {
+    EXPECT_TRUE(
+        weaponFitsSlot(WeaponType::k_impaler_m, SuitType::k_medium, InventorySlot::k_medium));
+}
+
+TEST(WeaponFitsSlotTest, ImpalerLFitsOnlyHeavysLargeSlot) {
+    EXPECT_FALSE(
+        weaponFitsSlot(WeaponType::k_impaler_l, SuitType::k_light, InventorySlot::k_small));
+    EXPECT_FALSE(
+        weaponFitsSlot(WeaponType::k_impaler_l, SuitType::k_medium, InventorySlot::k_medium));
+    EXPECT_TRUE(weaponFitsSlot(WeaponType::k_impaler_l, SuitType::k_heavy, InventorySlot::k_large));
 }
 
 TEST(WeaponFitsSlotTest, ShurikenLauncherMFitsAMediumSuitsMediumSlot) {

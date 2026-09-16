@@ -94,6 +94,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     out.fire_held = at(InputAction::k_fire);
     out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);
     out.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
+    out.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
     bool const arm_is_weapon =
         ego.arm_item == ArmItem::k_weapon &&
         ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] != WeaponType::k_none;
@@ -161,6 +162,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     m_prev_jet = jet;
     m_prev_fire = out.fire_held;
     m_prev_melee = at(InputAction::k_melee_attack);
+    m_prev_reload = at(InputAction::k_reload);
     m_prev_engage = engage;
     m_prev_attached = ego.attached;
 
@@ -173,6 +175,7 @@ void KeyMapper::reset() {
     m_prev_jet = true;
     m_prev_fire = true;
     m_prev_melee = true;
+    m_prev_reload = true;
     m_prev_engage = true;
     m_prev_attached = false;
     m_attach_toggled = false;

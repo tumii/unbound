@@ -33,6 +33,17 @@ enum class WeaponType : std::uint8_t {
     k_shuriken_launcher_s,
     k_shuriken_launcher_m,
     k_shuriken_launcher_l,
+    /// PLAN-impaler: a magazine-fed crossbow -- fires its whole magazine as a fast burst, then
+    /// reloads for a long time. Direct-hit family (no splash); see `k_impaler_ex_s` for the
+    /// explosive-tip family.
+    k_impaler_s,
+    k_impaler_m,
+    k_impaler_l,
+    /// PLAN-impaler: the impaler's explosive-tip family -- same magazine/burst rule, a small splash
+    /// on top of a smaller direct-hit damage.
+    k_impaler_ex_s,
+    k_impaler_ex_m,
+    k_impaler_ex_l,
     k_grenade_launcher_s,
     k_grenade_launcher_m,
     k_grenade_launcher_l,
@@ -48,7 +59,7 @@ enum class WeaponType : std::uint8_t {
 
 /// \brief Number of `WeaponType` values, `k_none` included (a `Loadout` slot rides it on the
 ///   wire) -- the range check every wire decoder of a `WeaponType` byte rejects at or past.
-inline constexpr std::size_t k_weapon_type_count = 21;
+inline constexpr std::size_t k_weapon_type_count = 27;
 
 /// \brief How a weapon delivers its damage, for the physics/weapon_rating.hpp rating rule:
 ///   `k_explosive` (splash-driven, the disc/grenade family), `k_direct_impact` (no splash, all
@@ -75,6 +86,11 @@ enum class DamageProfile : std::uint8_t { k_explosive, k_direct_impact, k_sustai
 ///   `targetDps`/`ratingApplies` -- the simulation kernel itself never reads it. Left at the
 ///   default `k_explosive` as inert filler on every row `ratingApplies` excludes but the railgun
 ///   (never rated, but classified `k_direct_impact` for when a later plan needs its own target).
+///   `magazine` (PLAN-impaler) is the number of rounds a fresh magazine holds, 0 for every row
+///   without one (every weapon before the impaler family) -- see `physics/physics_world.hpp`'s
+///   `stepMagazine` for the magazine rule `step()` applies per tick to a row with `magazine > 0`.
+///   `magazine_reload` is the time a fully-spent magazine takes to refill; meaningless (and 0)
+///   while `magazine == 0`.
 struct WeaponSpec {
     WeaponType type = WeaponType::k_none;
     std::string_view name;
@@ -88,6 +104,8 @@ struct WeaponSpec {
     double flat_hit_damage = 0.0;
     bool arm_only = false;
     DamageProfile profile = DamageProfile::k_explosive;
+    std::uint8_t magazine = 0;
+    NanosecondI64 magazine_reload = 0 * ns;
 };
 
 /// \brief The weapon catalogue: one `WeaponSpec` row per `WeaponType` enumerator, in that same
@@ -173,6 +191,42 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     {WeaponType::k_shuriken_launcher_l, "Shuriken Launcher L", SlotCategory::k_large,
      ProjectileKind::k_shuriken, 500'000'000 * ns, 138'888.89, false, 100, 1, 748.0, false,
      DamageProfile::k_direct_impact},
+    // impaler s/m/l (PLAN-impaler): CSV "fast burst/slow" -- a magazine-fed crossbow, automatic
+    // true so holding fire empties the magazine at the 150ms burst interval (engineering), then
+    // reloads for 1.5/2.0/2.5s (magazine 2/4/6, CSV). Rated small/medium/large, direct-impact
+    // (PLAN-weapons-rating-baseline): targets 997.5/1246.875/1496.25 hp/s = 750 *
+    // 100/125/150% * 133%. `nominalDps`'s magazine-cycle formula (physics/weapon_rating.hpp) rates
+    // a full burst-then-reload cycle, not a single shot's own cooldown, so the flat_hit_damage
+    // needed to hit each target is NOT the uniform 700 a per-shot rating would give -- 823.0/
+    // 763.6/810.4 (damage_percent 100, uniform): at 104166.67 mm/s and 0.3kg the kinetic term is
+    // ~0.094 hp, so nominalShotDamage ~= 823.09/763.69/810.49 and cycle_s = (magazine - 1) *
+    // 0.15 + magazine_reload_s = 1.65/2.45/3.25s, giving nominalDps ~= 997.69/1246.95/1496.30
+    // hp/s, within weapon_rating_test's tolerance of the targets above.
+    {WeaponType::k_impaler_s, "Impaler S", SlotCategory::k_small, ProjectileKind::k_bolt,
+     150'000'000 * ns, 104'166.67, true, 100, 1, 823.0, false, DamageProfile::k_direct_impact, 2,
+     1'500'000'000 * ns},
+    {WeaponType::k_impaler_m, "Impaler M", SlotCategory::k_medium, ProjectileKind::k_bolt,
+     150'000'000 * ns, 104'166.67, true, 100, 1, 763.6, false, DamageProfile::k_direct_impact, 4,
+     2'000'000'000 * ns},
+    {WeaponType::k_impaler_l, "Impaler L", SlotCategory::k_large, ProjectileKind::k_bolt,
+     150'000'000 * ns, 104'166.67, true, 100, 1, 810.4, false, DamageProfile::k_direct_impact, 6,
+     2'500'000'000 * ns},
+    // ex-tip impaler s/m/l (PLAN-impaler): same magazine/burst/reload shape as the impaler,
+    // firing k_bolt_ex (small splash, explosion_peak_damage 400) instead. Rated small/medium/
+    // large, explosive: targets 750/937.5/1125 hp/s, the same as the disc/grenade launcher's own.
+    // flat_hit_damage 100 (CSV "small direct hit dmg") is a direct-hit-only bonus the exploding-
+    // kind rating formula ignores (nominalShotDamage reads only the blast peak for an exploding
+    // kind) -- only damage_percent 150/140/150 tunes the rating: nominalDps = magazine *
+    // (400 * damage_percent / 100) / cycle_s ~= 727.3/914.3/1107.7 hp/s, within tolerance.
+    {WeaponType::k_impaler_ex_s, "Ex-Tip Impaler S", SlotCategory::k_small,
+     ProjectileKind::k_bolt_ex, 150'000'000 * ns, 104'166.67, true, 150, 1, 100.0, false,
+     DamageProfile::k_explosive, 2, 1'500'000'000 * ns},
+    {WeaponType::k_impaler_ex_m, "Ex-Tip Impaler M", SlotCategory::k_medium,
+     ProjectileKind::k_bolt_ex, 150'000'000 * ns, 104'166.67, true, 140, 1, 100.0, false,
+     DamageProfile::k_explosive, 4, 2'000'000'000 * ns},
+    {WeaponType::k_impaler_ex_l, "Ex-Tip Impaler L", SlotCategory::k_large,
+     ProjectileKind::k_bolt_ex, 150'000'000 * ns, 104'166.67, true, 150, 1, 100.0, false,
+     DamageProfile::k_explosive, 6, 2'500'000'000 * ns},
     // grenade launcher s/m/l: CSV "medium-/medium/medium+"; public summary "rapid reload". Rated
     // small/medium/large, explosive (PLAN-weapons-rating-baseline): targets 750/937/1125 hp/s,
     // the same as the disc launcher's own (both explosive-profile). 400ms cooldown,
@@ -214,6 +268,11 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     return k_weapon_table[static_cast<std::size_t>(t)];
 }
 
+/// \brief Whether `t` is a magazine weapon (`weaponSpec(t).magazine > 0`) -- see
+///   `physics/physics_world.hpp`'s `stepMagazine` for the per-tick rule this gates.
+/// \pre `t` is a valid `WeaponType` (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+[[nodiscard]] constexpr bool hasMagazine(WeaponType t) { return weaponSpec(t).magazine > 0; }
+
 /// \brief `t`'s lowercase snake_case config token (`k_disc_launcher_s` -> "disc_launcher_s",
 ///   `k_none` -> "none"), derived one-to-one from the `WeaponType` enumerator name. What the
 ///   `loadouts` config domain's suit/weapon-slot fields store on disk and round-trip through
@@ -251,6 +310,18 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
             return "shuriken_launcher_m";
         case WeaponType::k_shuriken_launcher_l:
             return "shuriken_launcher_l";
+        case WeaponType::k_impaler_s:
+            return "impaler_s";
+        case WeaponType::k_impaler_m:
+            return "impaler_m";
+        case WeaponType::k_impaler_l:
+            return "impaler_l";
+        case WeaponType::k_impaler_ex_s:
+            return "impaler_ex_s";
+        case WeaponType::k_impaler_ex_m:
+            return "impaler_ex_m";
+        case WeaponType::k_impaler_ex_l:
+            return "impaler_ex_l";
         case WeaponType::k_grenade_launcher_s:
             return "grenade_launcher_s";
         case WeaponType::k_grenade_launcher_m:
@@ -311,6 +382,14 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
         case WeaponType::k_shuriken_launcher_m:
         case WeaponType::k_shuriken_launcher_l:
             return "shuriken_launcher";
+        case WeaponType::k_impaler_s:
+        case WeaponType::k_impaler_m:
+        case WeaponType::k_impaler_l:
+            return "impaler";
+        case WeaponType::k_impaler_ex_s:
+        case WeaponType::k_impaler_ex_m:
+        case WeaponType::k_impaler_ex_l:
+            return "impaler_ex";
         case WeaponType::k_grenade_launcher_s:
         case WeaponType::k_grenade_launcher_m:
         case WeaponType::k_grenade_launcher_l:

@@ -156,6 +156,20 @@ TEST(WeaponPartsTest, PartCountsMatchTheDesignTable) {
     EXPECT_EQ(weaponParts(WeaponType::k_chaingun_l).size(), 9u);
 }
 
+// PLAN-impaler: 1 stock + 2/4/6 limbs == 3/5/7, shared between the impaler and ex-tip impaler
+// families of the same size.
+TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusItsOwnLimbCount) {
+    EXPECT_EQ(weaponParts(WeaponType::k_impaler_s).size(), 3u);
+    EXPECT_EQ(weaponParts(WeaponType::k_impaler_m).size(), 5u);
+    EXPECT_EQ(weaponParts(WeaponType::k_impaler_l).size(), 7u);
+    EXPECT_EQ(weaponParts(WeaponType::k_impaler_ex_s).size(),
+              weaponParts(WeaponType::k_impaler_s).size());
+    EXPECT_EQ(weaponParts(WeaponType::k_impaler_ex_m).size(),
+              weaponParts(WeaponType::k_impaler_m).size());
+    EXPECT_EQ(weaponParts(WeaponType::k_impaler_ex_l).size(),
+              weaponParts(WeaponType::k_impaler_l).size());
+}
+
 // weaponParts's own \brief: EMPTY for every weapon that is one plain box.
 TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
     std::array<WeaponType, 13> const single_box_weapons = {
@@ -300,6 +314,20 @@ TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWea
     EXPECT_EQ(chaingunBarrelCount(WeaponType::k_pistol), 0);
     EXPECT_EQ(chaingunBarrelCount(WeaponType::k_melee), 0);
     EXPECT_EQ(chaingunBarrelCount(WeaponType::k_none), 0);
+}
+
+// --- crossbowLimbCount (PLAN-impaler) ---
+
+TEST(CrossbowLimbCountTest, MatchesTheCsvLimbCountsForBothFamiliesAndIsZeroForEveryOtherWeapon) {
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_s), 2);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_m), 4);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_l), 6);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_ex_s), 2);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_ex_m), 4);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_ex_l), 6);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_chaingun_s), 0);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_pistol), 0);
+    EXPECT_EQ(crossbowLimbCount(WeaponType::k_none), 0);
 }
 
 // --- discRenderRadiusMm ---

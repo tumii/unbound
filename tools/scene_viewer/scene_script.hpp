@@ -44,7 +44,7 @@ enum class SceneSpawn { k_ground, k_air };
 
 /// \brief One scripted command and when it starts.
 /// \detail `duration_ms` is the held interval for the `_hold`/`jet`/`ski`/`move`/`thrust_z` kinds
-///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash` -- ignores it: see
+///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash`/`k_reload` -- ignores it: see
 ///   `inputForTick`). `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4);
 ///   `move_dir` is the travel direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical
 ///   thrust direction for `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`;
@@ -69,6 +69,9 @@ struct SceneAction {
         /// derives this from a jet double-tap (`input/keymap.hpp`); the script sets it directly
         /// since it drives `PlayerInputState` without the key mapper. Instantaneous.
         k_dash,
+        /// A manual-reload request this tick (`PlayerInputState::reload_pressed`, PLAN-impaler).
+        /// Instantaneous, like `k_fire`/`k_jump`.
+        k_reload,
         /// Vertical thrust component (`PlayerInputState::thrust_z`), independent of `k_jet`'s own
         /// `jet_held` -- the real game's separate up/down keys (`input/keymap.hpp`'s `up`/`down`),
         /// combined here so a script can express "jet straight up/down" as `jet:<ms>` plus

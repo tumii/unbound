@@ -1,0 +1,90 @@
+#include "src/unbound/render/bolt_pose.hpp"
+
+#include <gtest/gtest.h>
+
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/projectile.hpp"
+
+// boltPose's own \detail (PLAN-impaler): the drawn bolt's centre/axis/radius/half-length, a pure
+// function of ProjectileState alone -- the same shape as render/disc_pose.hpp's discPose.
+namespace unbound::render {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+unbound::ProjectileState makeBolt(unbound::Vec3<unbound::ExactSpeed> velocity,
+                                  unbound::ProjectileKind kind = unbound::ProjectileKind::k_bolt) {
+    unbound::ProjectileState p;
+    p.kind = kind;
+    p.position = unbound::Vec3Point<unbound::ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    p.velocity = velocity;
+    return p;
+}
+
+TEST(BoltPoseTest, AxisIsTheNormalizedVelocity) {
+    unbound::ProjectileState const p = makeBolt(
+        unbound::Vec3<unbound::ExactSpeed>{3000 * (mm / s), 4000 * (mm / s), 0 * (mm / s)});
+    BoltPose const pose = boltPose(p);
+    EXPECT_NEAR(pose.axis.x, 0.6, 1e-9);
+    EXPECT_NEAR(pose.axis.y, 0.8, 1e-9);
+    EXPECT_NEAR(pose.axis.z, 0.0, 1e-9);
+    EXPECT_NEAR(unbound::magnitude(pose.axis), 1.0, 1e-9);
+}
+
+// Below the documented 1 mm/s threshold, the axis falls back to world +x.
+TEST(BoltPoseTest, BelowOneMillimeterPerSecondFallsBackToWorldPlusX) {
+    unbound::ProjectileState const p =
+        makeBolt(unbound::Vec3<unbound::ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
+    BoltPose const pose = boltPose(p);
+    EXPECT_NEAR(pose.axis.x, 1.0, 1e-9);
+    EXPECT_NEAR(pose.axis.y, 0.0, 1e-9);
+    EXPECT_NEAR(pose.axis.z, 0.0, 1e-9);
+}
+
+TEST(BoltPoseTest, CentreIsTheProjectilesPosition) {
+    unbound::ProjectileState const p =
+        makeBolt(unbound::Vec3<unbound::ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
+    BoltPose const pose = boltPose(p);
+    EXPECT_DOUBLE_EQ(pose.center_mm.x, static_cast<double>(unbound::toMillimeters(p.position.x)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.y, static_cast<double>(unbound::toMillimeters(p.position.y)));
+    EXPECT_DOUBLE_EQ(pose.center_mm.z, static_cast<double>(unbound::toMillimeters(p.position.z)));
+}
+
+// The documented drawn size -- part of boltPose's own contract, not a tuning value.
+TEST(BoltPoseTest, RadiusAndHalfLengthMatchTheDocumentedSize) {
+    unbound::ProjectileState const p =
+        makeBolt(unbound::Vec3<unbound::ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
+    BoltPose const pose = boltPose(p);
+    EXPECT_DOUBLE_EQ(pose.radius_mm, 15.0);
+    EXPECT_DOUBLE_EQ(pose.half_length_mm, 200.0);
+}
+
+// boltPose's own kind is never checked -- the caller only ever asks for isBoltProjectile kinds --
+// so a k_bolt_ex projectile is posed identically to a k_bolt one at the same velocity.
+TEST(BoltPoseTest, BoltExUsesTheSamePoseShapeAsBolt) {
+    unbound::Vec3<unbound::ExactSpeed> const velocity{2000 * (mm / s), 0 * (mm / s),
+                                                      -1000 * (mm / s)};
+    BoltPose const bolt_pose = boltPose(makeBolt(velocity, unbound::ProjectileKind::k_bolt));
+    BoltPose const bolt_ex_pose = boltPose(makeBolt(velocity, unbound::ProjectileKind::k_bolt_ex));
+    EXPECT_DOUBLE_EQ(bolt_pose.axis.x, bolt_ex_pose.axis.x);
+    EXPECT_DOUBLE_EQ(bolt_pose.axis.y, bolt_ex_pose.axis.y);
+    EXPECT_DOUBLE_EQ(bolt_pose.axis.z, bolt_ex_pose.axis.z);
+    EXPECT_DOUBLE_EQ(bolt_pose.radius_mm, bolt_ex_pose.radius_mm);
+    EXPECT_DOUBLE_EQ(bolt_pose.half_length_mm, bolt_ex_pose.half_length_mm);
+}
+
+// --- isBoltProjectile ---
+
+TEST(IsBoltProjectileTest, TrueOnlyForBoltAndBoltEx) {
+    for (std::size_t i = 0; i < unbound::k_projectile_kind_count; ++i) {
+        auto const kind = static_cast<unbound::ProjectileKind>(i);
+        bool const expected =
+            kind == unbound::ProjectileKind::k_bolt || kind == unbound::ProjectileKind::k_bolt_ex;
+        EXPECT_EQ(isBoltProjectile(kind), expected) << static_cast<int>(kind);
+    }
+}
+
+}  // namespace
+}  // namespace unbound::render

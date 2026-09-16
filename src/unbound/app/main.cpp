@@ -385,6 +385,7 @@ int main(int argc, char** argv) {
         resolveAction(config.bind_fire, action_binding(unbound::InputAction::k_fire));
         resolveAction(config.bind_throw, action_binding(unbound::InputAction::k_throw));
         resolveAction(config.bind_melee, action_binding(unbound::InputAction::k_melee_attack));
+        resolveAction(config.bind_reload, action_binding(unbound::InputAction::k_reload));
         resolveAction(config.bind_weapon_slot_1,
                       action_binding(unbound::InputAction::k_weapon_slot_1));
         resolveAction(config.bind_weapon_slot_2,

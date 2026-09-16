@@ -32,11 +32,17 @@ enum class ProjectileKind {
     /// PLAN-shuriken-launcher: a 500 km/h, no-gravity, non-bouncing, non-exploding disc -- flies
     /// exactly like `k_disc` but deals all of its damage on a direct hit, with no splash.
     k_shuriken,
+    /// PLAN-impaler: the impaler's arrow -- a fast, arced, non-exploding bolt; all of its damage is
+    /// on the direct hit, with no splash.
+    k_bolt,
+    /// PLAN-impaler: the ex-tip impaler's arrow -- the same flight as `k_bolt`, but explodes on
+    /// impact with a small splash on top of its own (smaller) direct-hit damage.
+    k_bolt_ex,
 };
 
 /// \brief Number of ProjectileKind values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_projectile_kind_count = 7;
+inline constexpr std::size_t k_projectile_kind_count = 9;
 static_assert(k_projectile_kind_count == k_projectile_hue_count,
               "world/projectile_palette.hpp's palette must cover every ProjectileKind");
 
@@ -60,6 +66,10 @@ static_assert(k_projectile_kind_count == k_projectile_hue_count,
             return "rail_slug";
         case ProjectileKind::k_shuriken:
             return "shuriken";
+        case ProjectileKind::k_bolt:
+            return "bolt";
+        case ProjectileKind::k_bolt_ex:
+            return "bolt_ex";
     }
     return "test_ball";
 }
@@ -83,6 +93,10 @@ static_assert(k_projectile_kind_count == k_projectile_hue_count,
             return "rail slug";
         case ProjectileKind::k_shuriken:
             return "shuriken";
+        case ProjectileKind::k_bolt:
+            return "impaler";
+        case ProjectileKind::k_bolt_ex:
+            return "ex-tip impaler";
     }
     return "ball";
 }

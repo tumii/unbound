@@ -17,8 +17,10 @@ namespace unbound::app {
 ///   parcours) k_melee_attack itself (melee becomes visible from k_view_3d on, the same phase
 ///   weapon_select opens); throw_grenade gates k_throw (PLAN-tutorial-playtest-findings finding
 ///   4: true from k_grenades on, so the arm is only throwable once that phase has taught it);
-///   `gates.attach` gates k_attach (PLAN-tutorial-3d-parcours: true from k_p_grind on). The
-///   k_fov_* levels pass through untouched. `completed == true` returns `levels` unchanged. Pure.
+///   `gates.attach` gates k_attach (PLAN-tutorial-3d-parcours: true from k_p_grind on);
+///   k_reload (PLAN-impaler) is masked unconditionally -- the tutorial never grants a magazine
+///   weapon, so it is never taught and never needed. The k_fov_* levels pass through untouched.
+///   `completed == true` returns `levels` unchanged. Pure.
 [[nodiscard]] inline ActionLevels applyTutorialGates(ActionLevels levels,
                                                      ui::TutorialGates const& gates,
                                                      bool completed) {
@@ -51,6 +53,7 @@ namespace unbound::app {
     mask(InputAction::k_throw, gates.throw_grenade);
     mask(InputAction::k_melee_attack, gates.weapon_select);
     mask(InputAction::k_attach, gates.attach);
+    mask(InputAction::k_reload, false);
     return levels;
 }
 

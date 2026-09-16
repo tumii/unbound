@@ -736,6 +736,43 @@ TEST(KeyMapperMeleeTest, MeleeAttackHeldThreeFramesPressesOnlyOnTheFirst) {
 }
 
 // --------------------------------------------------------------------------
+// PLAN-impaler: k_reload's rising edge -- reload_pressed is edge-detected the same way melee_
+// attack/jump/fire are, independent of every other action.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperReloadTest, ReloadHeldThreeFramesPressesOnlyOnTheFirst) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_reload});
+
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).reload_pressed);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).reload_pressed);
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 20).reload_pressed);
+}
+
+TEST(KeyMapperReloadTest, ReleasingThenPressingReloadFiresAgain) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_reload});
+    ActionLevels const released{};
+
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).reload_pressed);
+    EXPECT_FALSE(mapAt(mapper, released, defaultEgo(), KeymapSettings{}, 10).reload_pressed);
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 20).reload_pressed);
+}
+
+TEST(KeyMapperReloadTest, ResetSuppressesAFreshEdgeUntilReleasedAndRepressed) {
+    KeyMapper mapper;
+    ActionLevels const held = with({InputAction::k_reload});
+
+    ASSERT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0).reload_pressed);
+    mapper.reset();
+    // Still held across reset(): no fresh edge yet.
+    EXPECT_FALSE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10).reload_pressed);
+    // Released, then pressed again: a genuine fresh edge.
+    EXPECT_FALSE(mapAt(mapper, ActionLevels{}, defaultEgo(), KeymapSettings{}, 20).reload_pressed);
+    EXPECT_TRUE(mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 30).reload_pressed);
+}
+
+// --------------------------------------------------------------------------
 // PLAN-add-fov: the k_fov_* actions are VIEW commands (consumed by
 // app/fov_input.hpp), never read by KeyMapper::map -- the enum's own \detail.
 // --------------------------------------------------------------------------

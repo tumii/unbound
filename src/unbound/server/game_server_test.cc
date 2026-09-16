@@ -1606,6 +1606,32 @@ TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEvery
     EXPECT_EQ(agent->shield, 111);
 }
 
+// PLAN-impaler: setAgentWeapons' own doc contract -- every magazine_rounds/magazine_reload_
+// remaining entry is re-stamped from the NEW weapons, the same rule a fresh spawn applies.
+TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState initial = makeAgent(0.0, 0.0);
+    initial.magazine_rounds[2] = 1;  // stale, from a previous (different) magazine weapon
+    initial.magazine_reload_remaining[2] = 500'000'000 * ns;
+    std::uint64_t const id = server.addAgent(initial);
+
+    std::array<WeaponType, k_inventory_slot_count> const impaler_loadout = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_impaler_s,
+        WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    EXPECT_TRUE(server.setAgentWeapons(id, impaler_loadout, /*current_slot=*/1));
+
+    PlayerState const* agent = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) agent = &a;
+    }
+    ASSERT_NE(agent, nullptr);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        EXPECT_EQ(agent->magazine_rounds[i], weaponSpec(impaler_loadout[i]).magazine)
+            << "slot " << i;
+        EXPECT_EQ(agent->magazine_reload_remaining[i], 0 * ns) << "slot " << i;
+    }
+}
+
 TEST(SetAgentWeaponsTest, CurrentSlotNamingAnEmptySlotIsRejectedAndChangesNothing) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState const initial = makeAgent(0.0, 0.0);
