@@ -1,0 +1,322 @@
+#include "src/unbound/ui/session_derivations.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/render/session_types.hpp"
+#include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/view_state.hpp"
+#include "src/unbound/ui/event_log.hpp"
+#include "src/unbound/ui/flag_announcement.hpp"
+#include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/game_mode.hpp"
+#include "src/unbound/world/match_event.hpp"
+
+// session_derivations.hpp's own Doxygen: scoreRowsFrom's roster-wins/bot-naming-fallback/
+// spectator-drop/ordering rules, chatOverlayLinesFrom's sender colour/scope colour/spectator tag/
+// alpha-by-age rules, and eventLogFrom/announcementsFrom's flag-kind filter and visible-line caps.
+namespace unbound::ui {
+namespace {
+
+// A stand-in for render/visuals.hpp's chatLineColor, injected exactly like the production caller
+// does (the render/entity_effects.hpp addWeaponBoxes/color_for_weapon precedent this header's own
+// doc cites) -- lets the test see that chatOverlayLinesFrom actually calls through the pointer
+// with the arguments it documents, rather than deriving a colour some other way.
+SegmentColor stubScopeColor(ChatScope scope, std::uint8_t sender_team, std::uint8_t own_team) {
+    return SegmentColor{static_cast<std::uint8_t>(scope == ChatScope::k_all ? 1 : 2), sender_team,
+                        own_team};
+}
+
+// -- scoreRowsFrom --------------------------------------------------------------------------
+
+TEST(ScoreRowsFromTest, RosterNameWinsOverBotNamingEvenWhenTheAgentIsAlsoInOthers) {
+    std::vector<PlayerScore> const stats = {PlayerScore{.agent_id = 1, .score = 10}};
+    std::vector<PlayerTag> const roster = {PlayerTag{.agent_id = 1, .name = "Alice"}};
+    PlayerState bot_shaped;
+    bot_shaped.agent_id = 1;
+    bot_shaped.suit_type = SuitType::k_medium;
+    std::vector<PlayerState> const others = {bot_shaped};
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, others, {});
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].name, "Alice");
+}
+
+// The fallback order the doc names: a live bot in `others` first, then `bot_suit_memory` for one
+// no longer live, else "agent <id>" -- none of the three agents below has a roster entry.
+TEST(ScoreRowsFromTest, BotNamingFallsBackFromOthersToMemoryToAgentId) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 2, .score = 1},
+        PlayerScore{.agent_id = 3, .score = 1},
+        PlayerScore{.agent_id = 4, .score = 1},
+    };
+    PlayerState live_bot;
+    live_bot.agent_id = 2;
+    live_bot.suit_type = SuitType::k_medium;
+    std::vector<PlayerState> const others = {live_bot};
+    std::unordered_map<std::uint64_t, SuitType> const memory = {{3, SuitType::k_heavy}};
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, others, memory);
+
+    ASSERT_EQ(rows.size(), 3u);
+    std::vector<std::string> names;
+    for (ScoreRow const& row : rows) names.push_back(row.name);
+    EXPECT_NE(
+        std::find(names.begin(), names.end(), std::string(render::botName(SuitType::k_medium))),
+        names.end())
+        << "the live bot (in `others`) must be named via render::botName";
+    EXPECT_NE(
+        std::find(names.begin(), names.end(), std::string(render::botName(SuitType::k_heavy))),
+        names.end())
+        << "the remembered-suit bot (in `bot_suit_memory` only) must be named via render::botName";
+    EXPECT_NE(std::find(names.begin(), names.end(), std::string("agent 4")), names.end())
+        << "an agent in neither others nor memory falls back to \"agent <id>\"";
+}
+
+TEST(ScoreRowsFromTest, RowsAreOrderedByScoreDescending) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .score = 5},
+        PlayerScore{.agent_id = 2, .score = 20},
+    };
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {});
+
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_EQ(rows[0].score, 20);
+    EXPECT_EQ(rows[1].score, 5);
+}
+
+TEST(ScoreRowsFromTest, SpectatorRowsAreDropped) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .score = 100, .team_id = k_spectator_team},
+        PlayerScore{.agent_id = 2, .score = 1, .team_id = 1},
+    };
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {});
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].score, 1);
+}
+
+// -- chatOverlayLinesFrom -------------------------------------------------------------------
+
+TEST(ChatOverlayLinesFromTest, SenderColourComesFromTheRosterAndScopeColourFromTheInjectedFn) {
+    std::vector<PlayerTag> const roster = {
+        PlayerTag{.agent_id = 7, .name = "Bob", .color_r = 10, .color_g = 20, .color_b = 30}};
+    std::vector<ChatLineTag> const chat = {
+        ChatLineTag{.from_agent = 7, .scope = ChatScope::k_all, .text = "hi", .received_at_ns = 0}};
+
+    std::vector<ChatOverlayLine> const lines =
+        chatOverlayLinesFrom(chat, roster, {}, /*viewer_team=*/0, /*now_ns=*/0, stubScopeColor);
+
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].speaker, "Bob");
+    EXPECT_EQ(lines[0].name_color.r, 10);
+    EXPECT_EQ(lines[0].name_color.g, 20);
+    EXPECT_EQ(lines[0].name_color.b, 30);
+    SegmentColor const expected_line_color = stubScopeColor(ChatScope::k_all, 0, 0);
+    EXPECT_EQ(lines[0].line_color.r, expected_line_color.r);
+    EXPECT_EQ(lines[0].line_color.g, expected_line_color.g);
+    EXPECT_EQ(lines[0].line_color.b, expected_line_color.b);
+}
+
+TEST(ChatOverlayLinesFromTest, UnknownSenderIsNamedAgentIdInLightGrey) {
+    std::vector<ChatLineTag> const chat = {
+        ChatLineTag{.from_agent = 42, .scope = ChatScope::k_all, .text = "x", .received_at_ns = 0}};
+
+    std::vector<ChatOverlayLine> const lines =
+        chatOverlayLinesFrom(chat, {}, {}, 0, 0, stubScopeColor);
+
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].speaker, "agent 42");
+    EXPECT_EQ(lines[0].name_color.r, 200);
+    EXPECT_EQ(lines[0].name_color.g, 200);
+    EXPECT_EQ(lines[0].name_color.b, 200);
+}
+
+TEST(ChatOverlayLinesFromTest, TheServerSentinelAgentIdIsNamedServer) {
+    std::vector<ChatLineTag> const chat = {ChatLineTag{.from_agent = k_server_chat_agent_id,
+                                                       .scope = ChatScope::k_all,
+                                                       .text = "x",
+                                                       .received_at_ns = 0}};
+
+    std::vector<ChatOverlayLine> const lines =
+        chatOverlayLinesFrom(chat, {}, {}, 0, 0, stubScopeColor);
+
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].speaker, "server");
+}
+
+TEST(ChatOverlayLinesFromTest, AlphaIsOneWithinHoldAndAFullyFadedLineIsDropped) {
+    std::int64_t const now_ns = 5'000'000'000;  // t = 5s
+    std::vector<ChatLineTag> const chat = {
+        ChatLineTag{.from_agent = 1,
+                    .scope = ChatScope::k_all,
+                    .text = "fresh",
+                    .received_at_ns = now_ns},  // age 0
+        ChatLineTag{.from_agent = 1,
+                    .scope = ChatScope::k_all,
+                    .text = "ancient",
+                    .received_at_ns = -1'000'000'000'000LL},  // absurdly old: fully faded
+    };
+
+    std::vector<ChatOverlayLine> const lines =
+        chatOverlayLinesFrom(chat, {}, {}, 0, now_ns, stubScopeColor);
+
+    ASSERT_EQ(lines.size(), 1u) << "the fully-faded line must not be drawn at all";
+    EXPECT_EQ(lines[0].text, "fresh");
+    EXPECT_FLOAT_EQ(lines[0].alpha, 1.0f);
+}
+
+TEST(ChatOverlayLinesFromTest, LinesDrawOldestFirst) {
+    std::vector<ChatLineTag> const chat = {
+        ChatLineTag{
+            .from_agent = 1, .scope = ChatScope::k_all, .text = "older", .received_at_ns = 1000},
+        ChatLineTag{
+            .from_agent = 1, .scope = ChatScope::k_all, .text = "newer", .received_at_ns = 2000},
+    };
+
+    std::vector<ChatOverlayLine> const lines =
+        chatOverlayLinesFrom(chat, {}, {}, 0, /*now_ns=*/2000, stubScopeColor);
+
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_EQ(lines[0].text, "older");
+    EXPECT_EQ(lines[1].text, "newer");
+}
+
+// ChatOverlayLine::spectator_tag's own doc: true only for a non-server, ALL-CHAT spectator.
+TEST(ChatOverlayLinesFromTest, SpectatorTagOnlyForANonServerAllChatSpectator) {
+    std::vector<PlayerScore> const spectating = {
+        PlayerScore{.agent_id = 1, .team_id = k_spectator_team}};
+    std::vector<PlayerScore> const not_spectating = {PlayerScore{.agent_id = 1, .team_id = 1}};
+
+    std::vector<ChatLineTag> const all_scope = {
+        ChatLineTag{.from_agent = 1, .scope = ChatScope::k_all, .text = "x", .received_at_ns = 0}};
+    std::vector<ChatLineTag> const team_scope = {
+        ChatLineTag{.from_agent = 1, .scope = ChatScope::k_team, .text = "x", .received_at_ns = 0}};
+
+    std::vector<ChatOverlayLine> const spectating_all =
+        chatOverlayLinesFrom(all_scope, {}, spectating, 0, 0, stubScopeColor);
+    ASSERT_EQ(spectating_all.size(), 1u);
+    EXPECT_TRUE(spectating_all[0].spectator_tag);
+
+    std::vector<ChatOverlayLine> const spectating_team =
+        chatOverlayLinesFrom(team_scope, {}, spectating, 0, 0, stubScopeColor);
+    ASSERT_EQ(spectating_team.size(), 1u);
+    EXPECT_FALSE(spectating_team[0].spectator_tag) << "spectator_tag is documented all-chat only";
+
+    std::vector<ChatOverlayLine> const not_spectating_all =
+        chatOverlayLinesFrom(all_scope, {}, not_spectating, 0, 0, stubScopeColor);
+    ASSERT_EQ(not_spectating_all.size(), 1u);
+    EXPECT_FALSE(not_spectating_all[0].spectator_tag);
+}
+
+// -- eventLogFrom ---------------------------------------------------------------------------
+
+MatchEventTag makeJoinTag(std::uint64_t subject_agent, std::int64_t received_at_ns) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_player_joined;
+    event.subject_agent = subject_agent;
+    return MatchEventTag{event, received_at_ns};
+}
+
+// Concatenates every segment's own text, exactly what the feed line draws left-to-right (mirrors
+// ui/event_log_test.cc's own helper, over render::HudAnnouncement's plain HudTextSegment here).
+std::string concatText(HudAnnouncement const& line) {
+    std::string text;
+    for (HudTextSegment const& segment : line.segments) text += segment.text;
+    return text;
+}
+
+TEST(EventLogFromTest, NewestFirstAndAFullyFadedLineIsDropped) {
+    std::int64_t const now_ns = 5'000'000'000;
+    std::vector<MatchEventTag> const events = {
+        makeJoinTag(1, /*received_at_ns=*/4'000'000'000),         // age 1s: alive
+        makeJoinTag(2, /*received_at_ns=*/4'500'000'000),         // age 0.5s: alive, newer
+        makeJoinTag(3, /*received_at_ns=*/-1'000'000'000'000LL),  // fully faded
+    };
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
+                     render::SpeedUnit::k_kmh, now_ns);
+
+    ASSERT_EQ(log.size(), 2u) << "the fully-faded event must be dropped";
+    // No roster entry for either agent -- the "agent <id>" fallback names each line uniquely, so
+    // the concatenated text alone tells the two apart and pins the newest-first order.
+    EXPECT_EQ(concatText(log[0]), "agent 2 connected") << "the NEWER event must draw first";
+    EXPECT_EQ(concatText(log[1]), "agent 1 connected");
+}
+
+TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
+    std::vector<MatchEventTag> events;
+    std::size_t const total = k_event_log_max_visible + 2;
+    for (std::size_t i = 0; i < total; ++i) {
+        events.push_back(makeJoinTag(i + 1, static_cast<std::int64_t>(i) * 1'000'000'000));
+    }
+    std::int64_t const now_ns = static_cast<std::int64_t>(total - 1) * 1'000'000'000;
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, now_ns);
+
+    EXPECT_EQ(log.size(), k_event_log_max_visible);
+}
+
+// -- announcementsFrom -----------------------------------------------------------------------
+
+MatchEventTag makeFlagTag(MatchEventKind kind, std::uint8_t winner_team,
+                          std::int64_t received_at_ns) {
+    MatchEventData event;
+    event.kind = kind;
+    event.subject_agent = 1;
+    event.winner_team = winner_team;
+    return MatchEventTag{event, received_at_ns};
+}
+
+TEST(AnnouncementsFromTest, OnlyTheThreeFlagEventKindsProduceLines) {
+    std::vector<MatchEventTag> const events = {
+        makeFlagTag(MatchEventKind::k_kill, 0, 0),
+        makeFlagTag(MatchEventKind::k_flag_taken, 1, 0),
+        makeFlagTag(MatchEventKind::k_player_joined, 0, 0),
+        makeFlagTag(MatchEventKind::k_flag_returned, 1, 0),
+        makeFlagTag(MatchEventKind::k_round_start, 0, 0),
+        makeFlagTag(MatchEventKind::k_flag_captured, 1, 0),
+    };
+
+    std::vector<HudAnnouncement> const lines = announcementsFrom(events, {}, {}, {}, 2, 0);
+
+    EXPECT_EQ(lines.size(), 3u);
+}
+
+TEST(AnnouncementsFromTest, CapsAtMaxVisibleLines) {
+    std::vector<MatchEventTag> events;
+    std::size_t const total = k_announce_max_visible + 2;
+    for (std::size_t i = 0; i < total; ++i) {
+        events.push_back(makeFlagTag(MatchEventKind::k_flag_taken, 1,
+                                     static_cast<std::int64_t>(i) * 1'000'000'000));
+    }
+    std::int64_t const now_ns = static_cast<std::int64_t>(total - 1) * 1'000'000'000;
+
+    std::vector<HudAnnouncement> const lines = announcementsFrom(events, {}, {}, {}, 2, now_ns);
+
+    EXPECT_EQ(lines.size(), k_announce_max_visible);
+}
+
+TEST(AnnouncementsFromTest, AFullyFadedFlagEventIsDropped) {
+    std::vector<MatchEventTag> const events = {
+        makeFlagTag(MatchEventKind::k_flag_taken, 1, -1'000'000'000'000LL)};
+
+    EXPECT_TRUE(announcementsFrom(events, {}, {}, {}, 2, /*now_ns=*/1'000'000'000).empty());
+}
+
+}  // namespace
+}  // namespace unbound::ui

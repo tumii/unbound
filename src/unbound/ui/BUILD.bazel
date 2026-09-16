@@ -301,6 +301,31 @@ cc_library(
     ],
 )
 
+# PLAN-session-view Test contract: scoreRowsFrom's roster-wins/bot-naming-fallback/spectator-drop/
+# ordering rules, chatOverlayLinesFrom's sender/scope colour, spectator tag and alpha-by-age rules,
+# eventLogFrom/announcementsFrom's flag-kind filter and visible-line caps. render:suit_render is a
+# TEST-only dependency (the library itself deliberately avoids it, see the comment above) so the
+# bot-naming test can check against the one real botName() instead of a second hard-coded copy of
+# its format.
+cc_test(
+    name = "session_derivations_test",
+    srcs = ["session_derivations_test.cc"],
+    deps = [
+        ":event_log",
+        ":flag_announcement",
+        ":session_derivations",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/render:suit_render",
+        "//src/unbound/world:chat",
+        "//src/unbound/world:game_mode",
+        "//src/unbound/world:match_event",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "flag_announcement_test",
     srcs = ["flag_announcement_test.cc"],

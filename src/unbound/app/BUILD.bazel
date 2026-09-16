@@ -232,6 +232,22 @@ cc_library(
     ],
 )
 
+# PLAN-session-view Test contract: the four independent, monotonic one-shot latches (name
+# capture, key-picker open, walkthrough-finished config write, completion write), "no action
+# outside the tutorial", and appState()'s own view/key_names mirror. Tested without SDL.
+cc_test(
+    name = "tutorial_shell_test",
+    srcs = ["tutorial_shell_test.cc"],
+    deps = [
+        ":session",
+        ":tutorial_channels",
+        ":tutorial_shell",
+        "//src/unbound/ui:tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
 # script) -- launch/fall/volley state machine, header-only.
 cc_library(
@@ -396,11 +412,13 @@ cc_test(
     srcs = ["hud_state_test.cc"],
     deps = [
         ":hud_state",
+        ":session",
         "//src/unbound/config",
         "//src/unbound/core",
         "//src/unbound/input:keymap",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//src/unbound/ui:tutorial_view",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
