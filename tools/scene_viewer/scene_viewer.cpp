@@ -32,9 +32,6 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -48,6 +45,7 @@
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
@@ -58,17 +56,11 @@
 
 namespace {
 
-using unbound::tools::SceneAction;
 using unbound::tools::SceneCamera;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
-using unbound::tools::SceneSpawn;
 
 constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
-// How far past the ego the synthesized aim_target sits -- only its DIRECTION
-// (from the ego's own capsule center) matters to the sim, so any point this
-// far out on the scripted look ray is equivalent to any other.
-constexpr double k_aim_distance_mm = 10'000.0;
 // The HUD's fps/ping readout has no measured frame time or network round
 // trip in a scripted run -- these are an engineering choice (readable,
 // non-alarm numbers) rather than a real sample. PLAN-scene-viewer-hud-menus.
@@ -116,30 +108,6 @@ constexpr double k_scripted_ping_ms = 25.0;
         return env_dir;
     }
     return unbound::platform::resolveRuntimePath("configs");
-}
-
-// The loadout to spawn with: `defaultLoadout(script.suit)` for `--loadout
-// default` (0), or the matching SAVED loadout off `config` (its own suit field,
-// `--suit` is then advisory only) for `--loadout 1..9`. `config` is the one
-// GameConfig `main` resolves (see its own comment): `loadGameConfigFromDomains`
-// off `resolveConfigDir()` exactly when `--loadout 1..9` is given, including
-// its first-run player-uid mint -- pass `UNBOUND_CONFIG_DIR` to a scratch
-// directory to avoid touching a real one. `--weapons`, when given, replaces the
-// weapons array afterward (already validated against the suit by
-// `parseSceneArgs`); `--arm-item` (PLAN-arm-alternatives) then replaces
-// `arm_item` the same way, and `sanitizeLoadout` repairs the result -- so
-// `--arm-item weapon` alone (no explicit railgun/pistol/... token in the sixth
-// `--weapons` slot, or no `--weapons` at all) still spawns with the railgun in
-// the arm slot, and `--arm-item grenade|protector|grapple` clears any weapon
-// `--loadout`'s own saved config had left there.
-[[nodiscard]] unbound::Loadout resolveLoadout(SceneScript const& script,
-                                              unbound::GameConfig const& config) {
-    unbound::Loadout loadout = script.loadout_index == 0
-                                   ? unbound::defaultLoadout(script.suit)
-                                   : unbound::app::loadoutFromConfig(config, script.loadout_index);
-    if (script.weapons.has_value()) loadout.weapons = *script.weapons;
-    loadout.arm_item = script.arm_item;
-    return unbound::sanitizeLoadout(loadout);
 }
 
 // The parsed `--hud` layout, if any: `present` is false for an empty `--hud` (draws no HUD, as
@@ -205,68 +173,6 @@ struct HudLayoutResolution {
         std::printf("[crosshair] line %zu: %s\n", error.line_index + 1, error.message.c_str());
     }
     return set;
-}
-
-// `--spawn`'s own height override, applied on top of `makeSpawnState`'s result (never touching
-// `makeSpawnState` itself): `k_air` leaves its 10 m-above-ground spawn untouched (falling from
-// there, today's default until this option existed); `k_ground` drops `state`'s z to the surface
-// it would actually land and rest on, so the agent already stands on it at tick 0 instead of
-// ~1.4 s into falling -- ground-gated effects and near-ground shots are then live from the first
-// tick. `PlayerState::position` is the capsule's FEET (its lowest point; physics_world.cpp's own
-// `stepAgent` comment and entity_renderer.cpp's `addCapsule` both anchor on that same point, half
-// a body below the capsule's own center), so no suit-height offset is added on top -- resting
-// means the feet sit exactly at the bearing face's height, same as `stepAgent`'s own ground clamp
-// (`new_pos.z = contact.ground->height_mm`, physics_world.cpp). The surface itself is found by
-// `classifyVolumeContact` -- the ACTUAL ground-contact code stepAgent resolves against, run once
-// here with the suit's own capsule radius (`suitRadiusMm`, physics/suit.hpp) over the footprint at
-// `state`'s spawn xy, queried from `state.position.z` (makeSpawnState's own 10 m-above-ground
-// height, comfortably above any realistic map geometry to fall onto) -- unlike
-// `world::spawnSurfaceHeight` (layer-0 terrain plus structure primitives only, spawn-time-only and
-// never layer-aware beyond that), this is volume-aware over every terrain layer, structure and
-// region exactly like a real fall from height would resolve, so a spawn under a multi-layer
-// platform (unlike the flat single-layer test fixture) lands on its true top rather than sinking
-// into it. `classifyVolumeContact` documents `ground` as absent only for an unbounded solid
-// column (nothing to stand on at all); `spawnSurfaceHeight` is the fallback for that
-// vanishingly-unlikely case, so this never fails to place the agent somewhere.
-[[nodiscard]] unbound::PlayerState placeSpawnHeight(unbound::GameMap const& map,
-                                                    SceneScript const& script,
-                                                    unbound::PlayerState state) {
-    if (script.spawn == SceneSpawn::k_air) return state;
-    unbound::MilliMeterF64 const x_mm =
-        unbound::milliMetersF64(static_cast<double>(unbound::toMillimeters(state.position.x)));
-    unbound::MilliMeterF64 const y_mm =
-        unbound::milliMetersF64(static_cast<double>(unbound::toMillimeters(state.position.y)));
-    unbound::MilliMeterF64 const query_z_mm =
-        unbound::milliMetersF64(static_cast<double>(unbound::toMillimeters(state.position.z)));
-    unbound::FootprintDisc const disc{x_mm, y_mm, unbound::suitRadiusMm(state.suit_type)};
-    unbound::VolumeContact const contact = unbound::classifyVolumeContact(map, disc, query_z_mm);
-    unbound::MilliMeterF64 const surface = contact.ground.has_value()
-                                               ? contact.ground->height_mm
-                                               : unbound::spawnSurfaceHeight(map, x_mm, y_mm);
-    state.position.z = unbound::exactLengthFromMm(std::llround(unbound::toMillimetersF64(surface)));
-    return state;
-}
-
-// The PlayerInputState::aim_target the sim needs to derive a fire direction:
-// any point `k_aim_distance_mm` out from the ego's own feet, along the
-// scripted look ray (`view_yaw`/`view_pitch`, already resolved by
-// inputForTick). Mirrors the game's own {ego, screen pick} aim pair, with the
-// screen pick replaced by the script's look state.
-[[nodiscard]] unbound::Vec3Point<unbound::ExactLength> aimTargetFor(unbound::PlayerState const& ego,
-                                                                    std::uint16_t view_yaw,
-                                                                    std::int16_t view_pitch) {
-    double const yaw = unbound::yawFromQuantum(view_yaw);
-    double const pitch = unbound::pitchFromQuantum(view_pitch);
-    double const fx = static_cast<double>(unbound::toMillimeters(ego.position.x));
-    double const fy = static_cast<double>(unbound::toMillimeters(ego.position.y));
-    double const fz = static_cast<double>(unbound::toMillimeters(ego.position.z));
-    double const dx = std::cos(pitch) * std::cos(yaw);
-    double const dy = std::cos(pitch) * std::sin(yaw);
-    double const dz = std::sin(pitch);
-    return unbound::Vec3Point<unbound::ExactLength>{
-        unbound::exactLengthFromMm(std::llround(fx + dx * k_aim_distance_mm)),
-        unbound::exactLengthFromMm(std::llround(fy + dy * k_aim_distance_mm)),
-        unbound::exactLengthFromMm(std::llround(fz + dz * k_aim_distance_mm))};
 }
 
 // How `--camera` maps to the abstract Renderer's own camera state.
@@ -387,18 +293,15 @@ int main(int argc, char** argv) {
     }
     unbound::render::CrosshairSet const crosshair_set = resolveCrosshairSet(hud.layout);
 
-    unbound::Loadout const loadout = resolveLoadout(script, config);
-    unbound::PlayerState const initial_state = placeSpawnHeight(
-        map, script,
-        unbound::makeSpawnState(map, 0.0, 0.0, loadout, unbound::spawnHoldFromDelay(0.0)));
-
-    unbound::WorldState world;
-    world.tick = unbound::tickFromNanos(0);
-    world.constraint = unbound::freeHeading();
-    world.agents.push_back(initial_state);
-    // --ego-team (PLAN-ctf-hud fix round 2): unconditional (not gated on --flags), so a plain
-    // team-border shot needs no flags of its own.
-    world.agents[0].team_id = static_cast<std::uint8_t>(script.ego_team);
+    // PLAN-scene-trajectories: the runner builds N agents (script.agents), applies the legacy
+    // --flags/--flag-dropped/--box*/--ego-team seeding and any per-agent `flag=` carries, and
+    // returns the map (possibly --box-extended) alongside the tick-0 world -- scene_viewer keeps
+    // only what's left: rendering, camera, screenshots, and the cosmetic-only --deployables/
+    // --match/announce/eventlog fixtures below, none of which stepWorld ever sees.
+    unbound::tools::SceneSetup setup = unbound::tools::buildSceneSetup(script, map, config);
+    map = std::move(setup.map);
+    unbound::WorldState world = std::move(setup.world);
+    unbound::PlayerState const& initial_state = world.agents.front();
 
     // --deployables: a fixed protector + mine near the agent's own spawn point, purely for
     // visual reference (never stepped through stepWorld, since scene_viewer's own agent never
@@ -443,72 +346,20 @@ int main(int argc, char** argv) {
         scene_deployables.push_back(mine);
     }
 
-    // --flags (PLAN-flag): a team-2 home flag on the ground 4m ahead and 2.5m to the right of the
-    // spawn (off the agent's own forward axis, so a chase camera doesn't draw the agent's own body
-    // directly in front of it -- the same ground-z rule --deployables uses above, a flag's own
-    // position IS its pole base, so no half-extent offset is added), on a matching synthetic
-    // k_flag_stand objective (so the disc/socket draw even on the flat scene, which has no real
-    // map objectives of its own), plus the agent (forced onto team 1) carrying a second team-2
-    // flag -- two flags of one team is fine for a picture. The map's own flag stands (if any) draw
-    // in addition. `initial_state`'s default view_yaw/pitch (0, 0) put its forward along world +x
-    // and its right along world -y (aimDirFromViewAngles/aimBasis's own convention).
-    std::vector<unbound::FlagState> scene_flags;
+    // The map's own flag-stand objectives plus one synthetic stand per `k_home` flag
+    // `buildSceneSetup` seeded (--flags): the disc/socket still draw on the flat scene, which has
+    // no real map objectives of its own.
     std::vector<unbound::MapObjective> scene_flag_stands = flagStandObjectives(map);
-    if (script.flags) {
-        world.agents[0].arm_item = unbound::ArmItem::k_flag;
-        world.agents[0].stowed_arm_item = unbound::ArmItem::k_grenade;
-        world.agents[0].grenades_ready = 1;
-
-        unbound::Vec3Point<unbound::ExactLength> const stand_point{
-            initial_state.position.x + unbound::exactLengthFromMm(4000),
-            initial_state.position.y - unbound::exactLengthFromMm(2500), initial_state.position.z};
-        unbound::FlagState home_flag;
-        home_flag.team_id = 2;
-        home_flag.phase = unbound::FlagPhase::k_home;
-        home_flag.stand = stand_point;
-        home_flag.position = stand_point;
-        scene_flags.push_back(home_flag);
-
+    for (unbound::FlagState const& f : world.flags) {
+        if (f.phase != unbound::FlagPhase::k_home) continue;
         unbound::MapObjective home_stand;
         home_stand.kind = unbound::ObjectiveKind::k_flag_stand;
-        home_stand.team_id = 2;
-        home_stand.x_mm = static_cast<double>(unbound::toMillimeters(stand_point.x));
-        home_stand.y_mm = static_cast<double>(unbound::toMillimeters(stand_point.y));
-        home_stand.z_mm = static_cast<double>(unbound::toMillimeters(stand_point.z));
+        home_stand.team_id = f.team_id;
+        home_stand.x_mm = static_cast<double>(unbound::toMillimeters(f.stand.x));
+        home_stand.y_mm = static_cast<double>(unbound::toMillimeters(f.stand.y));
+        home_stand.z_mm = static_cast<double>(unbound::toMillimeters(f.stand.z));
         scene_flag_stands.push_back(home_stand);
-
-        unbound::FlagState carried_flag;
-        carried_flag.team_id = 2;
-        carried_flag.phase = unbound::FlagPhase::k_carried;
-        carried_flag.holder = world.agents[0].agent_id;
-        carried_flag.position = world.agents[0].position;
-        // Shares the team's one home stand -- a carried flag has no stand of its own, and leaving
-        // this at its default (world origin) would draw a spurious third stand there.
-        carried_flag.stand = stand_point;
-        scene_flags.push_back(carried_flag);
-
-        // --flag-dropped (PLAN-ctf-hud fix round 2): a third, team-1 flag, settled 6m ahead and
-        // 2.5m to the left of the spawn (mirroring the team-2 home flag's own ahead-right offset),
-        // still counting down its own timed return -- exercises the score element's "dropped" /
-        // "back in N s" side column and the 3D marker's RETURN word for a team-1 ego.
-        if (script.flag_dropped) {
-            unbound::Vec3Point<unbound::ExactLength> const dropped_point{
-                initial_state.position.x + unbound::exactLengthFromMm(6000),
-                initial_state.position.y + unbound::exactLengthFromMm(2500),
-                initial_state.position.z};
-            unbound::FlagState dropped_flag;
-            dropped_flag.team_id = 1;
-            dropped_flag.phase = unbound::FlagPhase::k_dropped;
-            dropped_flag.stand = dropped_point;
-            dropped_flag.position = dropped_point;
-            dropped_flag.return_remaining_ns = unbound::fromNanos(42LL * 1'000'000'000LL);
-            scene_flags.push_back(dropped_flag);
-        }
     }
-    // buildOverviewFrame's WorldState overload (below, for the minimap/map-select overview) reads
-    // WorldState::flags directly, so the scripted flags above must land there too, not just in
-    // scene_input.flags (the 3D world's own flag pose renderer).
-    world.flags = scene_flags;
 
     // --match (PLAN-ctf-hud): a scripted MatchHudView for the `score` HUD element -- two team
     // scores, phase "live" with 4:20 remaining, and (with --flags) the carried team-2 flag shown
@@ -525,7 +376,7 @@ int main(int argc, char** argv) {
                 unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
             scripted_match.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
         }
-        for (unbound::FlagState const& f : scene_flags) {
+        for (unbound::FlagState const& f : world.flags) {
             unbound::FlagStatusView status;
             status.team_id = f.team_id;
             status.phase = f.phase;
@@ -591,43 +442,6 @@ int main(int argc, char** argv) {
             {joiner, {" joined blue"}}, unbound::AnnouncementTone::k_neutral, 0.25f});
     }
 
-    // --box <mm> (PLAN-arm-alternatives): one 2m-cube map structure directly ahead of the spawn
-    // (world +x from it -- the agent's own default view_yaw 0 facing, unless a scripted `look`
-    // action turns it), resting on the ground the same way `placeSpawnHeight` grounded the agent
-    // itself. A genuine `map.structures` entry (not a deployable), so it is a real solid the sim's
-    // own collision/grapple-cast kernel sees, e.g. for a grapple scene's aim target.
-    if (script.box_ahead_mm.has_value()) {
-        unbound::StructurePrimitive box;
-        box.kind = unbound::StructureKind::k_box;
-        box.center_x_mm = static_cast<double>(unbound::toMillimeters(initial_state.position.x)) +
-                          *script.box_ahead_mm;
-        box.center_y_mm = static_cast<double>(unbound::toMillimeters(initial_state.position.y));
-        box.half_x_mm = 1000.0;
-        box.half_y_mm = 1000.0;
-        box.half_z_mm = 1000.0;
-        box.center_z_mm =
-            static_cast<double>(unbound::toMillimeters(initial_state.position.z)) + box.half_z_mm;
-        // --box-yaw <deg> ("Structure grid lines look bad" fix round): yaws the box about its own
-        // centre so a scene can check the structure-local grid follows a non-axis-aligned box.
-        box.yaw_rad = script.box_yaw_deg * std::numbers::pi / 180.0;
-
-        // --box-style (PLAN-structure-style): starts from the map's own default (so an empty
-        // token really means "inherit"), then overlays each colour --box-style set.
-        box.style = map.structure_style;
-        auto const to_layer_rgba = [](std::array<float, 4> const& c) {
-            return unbound::LayerRgba{c[0], c[1], c[2], c[3]};
-        };
-        if (script.box_style.fill_color)
-            box.style.fill_color = to_layer_rgba(*script.box_style.fill_color);
-        if (script.box_style.grid_color)
-            box.style.grid_color = to_layer_rgba(*script.box_style.grid_color);
-        if (script.box_style.outline_color) {
-            box.style.outline_color = to_layer_rgba(*script.box_style.outline_color);
-        }
-
-        map.structures.push_back(box);
-    }
-
     unbound::OverviewTerrain const overview_terrain = unbound::buildOverviewTerrain(
         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
     unbound::OverviewStructures const overview_structures = unbound::buildOverviewStructures(map);
@@ -644,11 +458,7 @@ int main(int argc, char** argv) {
     }
     unbound::ui::JoinFunnel const join_funnel{};
 
-    std::int64_t last_ms = script.shots_ms.empty() ? 0 : script.shots_ms.back();
-    for (SceneAction const& action : script.actions) {
-        last_ms = std::max(last_ms, action.at_ms + action.duration_ms);
-    }
-    std::int64_t const last_tick = last_ms / k_tick_ms;
+    std::int64_t const last_tick = unbound::tools::lastSceneTick(script);
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "scene_viewer: SDL_Init failed: %s\n", SDL_GetError());
@@ -730,6 +540,12 @@ int main(int argc, char** argv) {
         scene_input.third_person_camera_pitch = camera_plan.camera_position_pitch;
         scene_input.ego_has_body = !world.agents.empty();
         if (!world.agents.empty()) scene_input.ego = world.agents.front();
+        // Every scripted agent past the ego (PLAN-scene-trajectories' --agent) draws as a bot body
+        // -- no roster entry, so each falls back to the bot default tint + bot name for its suit
+        // (FrameSceneInput::bots' own doc). Empty for every pre-plan single-agent scene.
+        if (world.agents.size() > 1) {
+            scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
+        }
         // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
         // #00FFFF) -- round-1 art-critic finding: a flat white effect colour made the arm's
         // hand (and every other effect_color accent -- thruster outlets, skiing glow, melee
@@ -740,7 +556,7 @@ int main(int argc, char** argv) {
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
         scene_input.deployables = scene_deployables;
-        scene_input.flags = scene_flags;
+        scene_input.flags = world.flags;
         scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
 
@@ -867,16 +683,15 @@ int main(int argc, char** argv) {
     // exactly as tick 1..last_tick's are -- `0.png` is therefore one 10 ms
     // tick past the raw spawn, not the untouched spawn state.
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
-        unbound::PlayerInputState input = unbound::tools::inputForTick(script, tick);
-        if (!world.agents.empty()) {
-            input.aim_target = aimTargetFor(world.agents.front(), input.view_yaw, input.view_pitch);
-        }
-        unbound::WorldInput world_input;
-        world_input.agent_inputs.push_back(input);
+        unbound::WorldInput const world_input =
+            unbound::tools::sceneInputsForTick(script, world, tick);
+        unbound::PlayerInputState const ego_input = world_input.agent_inputs.empty()
+                                                        ? unbound::PlayerInputState{}
+                                                        : world_input.agent_inputs.front();
         world = unbound::stepWorld(world, world_input, map);
         SDL_PumpEvents();
         if (std::binary_search(script.shots_ms.begin(), script.shots_ms.end(), tick * k_tick_ms)) {
-            render_tick(tick, input, /*want_screenshot=*/true);
+            render_tick(tick, ego_input, /*want_screenshot=*/true);
         }
     }
 

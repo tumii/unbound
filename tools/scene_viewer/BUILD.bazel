@@ -25,6 +25,29 @@ cc_test(
     ],
 )
 
+# The shared world-building/stepping/trace-formatting library behind both scene_viewer (pixels)
+# and scene_trace (a plain-text state trace, no GPU) -- PLAN-scene-trajectories. testonly because
+# resolveLoadout/buildSceneSetup pull in app:session, itself already testonly-adjacent via
+# scene_viewer's own pre-existing deps; never linked into a shipped binary. Never links render:*,
+# SDL or net directly.
+cc_library(
+    name = "scene_runner",
+    srcs = ["scene_runner.cpp"],
+    hdrs = ["scene_runner.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":scene_script",
+        "//src/unbound/app:loadout_config",
+        "//src/unbound/app:session",
+        "//src/unbound/config",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+    ],
+)
+
 # The agent-facing dev tool: boots the 3D renderer on a scripted scene (one
 # suit, a chosen camera), steps stepWorld through the scripted commands, and
 # writes a screenshot at every scripted time. testonly because its flat-map
@@ -37,6 +60,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_runner",
         ":scene_script",
         "//src/unbound/app:config_menu",
         "//src/unbound/app:frame_scene",

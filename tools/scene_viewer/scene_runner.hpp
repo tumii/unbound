@@ -1,0 +1,166 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "tools/scene_viewer/scene_script.hpp"
+
+// The shared library behind both scene_viewer (pixels) and scene_trace (a plain-text state
+// trace, PLAN-scene-trajectories): builds a GameMap + WorldState from a SceneScript, steps it
+// through the real stepWorld one tick at a time, and formats what happened as text. Never links
+// render/*, SDL or net -- see the plan's Design section for the exact dependency direction.
+// scene_viewer.cpp keeps the rendering/camera/screenshot code; everything about WHAT the world
+// contains and HOW it steps lives here so scene_trace (no GPU, sandbox-runnable) can share it.
+namespace unbound::tools {
+
+/// \brief How far past an agent the synthesized aim_target sits when no `k_aim_at` action applies
+///   -- only its DIRECTION (from the aiming agent's own capsule centre) matters to the sim, so any
+///   point this far out on the scripted look ray is equivalent to any other.
+inline constexpr double k_aim_distance_mm = 10'000.0;
+
+/// \brief The loadout the EGO (`script.agents[0]`) spawns with: `defaultLoadout(script.suit)` for
+///   `--loadout default` (0), or the matching SAVED loadout off `config` (its own suit field,
+///   `--suit` is then advisory only) for `--loadout 1..9`. `config` is the one `GameConfig` the
+///   caller resolved (`loadGameConfigFromDomains` off the runtime `configs/` directory, or a
+///   scratch one via `UNBOUND_CONFIG_DIR`) exactly when `--loadout 1..9` is given, including its
+///   first-run player-uid mint.
+/// \detail `script.weapons`, when given, replaces the weapons array afterward (already validated
+///   against the suit by `parseSceneArgs`); `script.arm_item` then replaces `arm_item` the same
+///   way, and `sanitizeLoadout` repairs the result -- so `--arm-item weapon` alone (no explicit
+///   railgun/pistol/... token in the sixth `--weapons` slot, or no `--weapons` at all) still
+///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|grapple` clears
+///   any weapon `--loadout`'s own saved config had left there. `script.agents[0].grenade` is NOT
+///   consulted -- the ego's grenade comes from `defaultLoadout`/the saved config exactly as
+///   before this plan added per-agent grenades (a saved config's own custom grenade choice for
+///   `--loadout 1..9` is therefore preserved, unlike a scripted non-ego agent's, which always
+///   comes from its own `grenade=` key).
+[[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
+
+/// \brief `state` with `position.z` reset to the surface it would land and rest on: `state`'s own
+///   xy footprint (`suitRadiusMm(state.suit_type)`), queried from `state.position.z` (the height
+///   to fall from -- comfortably above any realistic map geometry when `state` was just built by
+///   `makeSpawnState`).
+/// \detail `PlayerState::position` is the capsule's FEET (its lowest point), so no suit-height
+///   offset is added on top -- resting means the feet sit exactly at the bearing face's height,
+///   same as `stepAgent`'s own ground clamp. The surface itself is found by
+///   `classifyVolumeContact` -- the ACTUAL ground-contact code `stepAgent` resolves against --
+///   which is volume-aware over every terrain layer, structure and region exactly like a real
+///   fall from height would resolve; `classifyVolumeContact` documents `ground` as absent only for
+///   an unbounded solid column (nothing to stand on at all), so this falls back to
+///   `spawnSurfaceHeight` (layer-0 terrain plus structure primitives only) for that
+///   vanishingly-unlikely case, and never fails to place `state` somewhere.
+[[nodiscard]] PlayerState spawnOnSurface(GameMap const& map, PlayerState state);
+
+/// \brief The `PlayerInputState::aim_target` the sim needs to derive a fire direction when no
+///   `k_aim_at` action names a live target: any point `k_aim_distance_mm` out from `agent`'s own
+///   feet, along the ray `view_yaw`/`view_pitch` describe.
+/// \detail Mirrors the game's own {ego, screen pick} aim pair, with the screen pick replaced by
+///   the script's look state.
+[[nodiscard]] Vec3Point<ExactLength> aimTargetFor(PlayerState const& agent, std::uint16_t view_yaw,
+                                                  std::int16_t view_pitch);
+
+/// \brief `agent`'s capsule centre: `position` plus half the suit's own height along +z -- the
+///   same point `resolveProjectileCollisions`/`grapple_step.cpp`'s tether resolve as an agent's
+///   collidable/grabbable centre.
+[[nodiscard]] Vec3Point<ExactLength> agentCapsuleCentre(PlayerState const& agent);
+
+/// \brief What a scene starts from: the (possibly `--box`-extended) map and the tick-0 world.
+struct SceneSetup {
+    GameMap map;
+    WorldState world;
+};
+
+/// \brief Builds the scene's map copy and initial world from `script`.
+/// \detail One `PlayerState` per `script.agents` entry (index `i` gets `agent_id == i`, `team_id
+///   == team`, `view_yaw` from `yaw_deg`, the loadout from `loadout_index`/`weapons`/`arm_item`
+///   through `resolveLoadout` for `i == 0` or the analogous per-agent resolution (also consulting
+///   `grenade`, then `sanitizeLoadout`) for `i >= 1`), placed at `(x_mm, y_mm)` via
+///   `makeSpawnState` (a flying start, `k_spawn_height_above_ground_mm` above the ground) then,
+///   unless `z_mm` is given (an exact override) or this is `script.agents[0]` under
+///   `script.spawn == SceneSpawn::k_air` (preserved exactly as before this plan added per-agent
+///   placement), reset to the surface via `spawnOnSurface`. `world.constraint = freeHeading()`.
+///   Then the legacy seeding exactly as scene_viewer.cpp did before this plan: `--flags` forces
+///   `agents[0].arm_item = k_flag`/`stowed_arm_item = k_grenade`/`grenades_ready = 1` and appends a
+///   team-2 home flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries;
+///   `--flag-dropped` (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m
+///   left, `return_remaining_ns` 42s; `--box` appends one 2m-cube `StructurePrimitive` to (a copy
+///   of) `map.structures`, ahead of the ego along its own +x/view_yaw-0 facing, styled per
+///   `script.box_style` -- hence this function returns the map too. Finally, one carried flag per
+///   agent whose `flag_team != 0`: `arm_item` becomes `k_flag`, `stowed_arm_item` the agent's own
+///   pre-grab `arm_item`, `grenades_ready = 1`, and a `FlagState{k_carried, holder = agent_id,
+///   position = stand = the agent's own spawn position}` is appended to `world.flags`.
+/// \pre `script.agents` is non-empty (`parseSceneArgs` guarantees it).
+[[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
+                                         GameConfig const& config);
+
+/// \brief The `WorldInput` for `tick`: `world.agents.size()` entries, entry `k` for the agent at
+///   index `k` of `world.agents` (looked up by `agent_id` into `script.agents`; an agent id with
+///   no spec -- never the case for a scene built by `buildSceneSetup` -- gets a default input).
+/// \detail Each entry is `inputForTick(script, id, tick)` with `aim_target` set to the `k_aim_at`
+///   target's capsule centre (`agentCapsuleCentre`) and `view_yaw`/`view_pitch` set to face it
+///   (from the acting agent's own position) when `aimAtTargetForTick` names a LIVE agent (present
+///   in `world.agents`); otherwise `aim_target = aimTargetFor(agent, view_yaw, view_pitch)` (the
+///   pre-plan look-ray rule, `view_yaw`/`view_pitch` being whatever `inputForTick` itself already
+///   resolved from a scripted `look`).
+/// \pre `world.agents` non-empty.
+[[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
+                                            std::int64_t tick);
+
+/// \brief One stepped tick: `stepWorld(world, sceneInputsForTick(script, world, tick), map)` plus
+///   its events.
+struct SceneTick {
+    WorldState world;
+    WorldStepEvents events;
+};
+[[nodiscard]] SceneTick stepScene(SceneScript const& script, WorldState const& world,
+                                  GameMap const& map, std::int64_t tick);
+
+/// \brief Appends the trace records for one stepped tick to `*out` (the format is
+///   PLAN-scene-trajectories' "Trace format"): `tick <ns>` first, then one `agent` line per
+///   `world.agents` entry (in `world.agents` order -- a pruned/dead agent simply stops appearing),
+///   one `projectile` line per `world.projectiles` entry, one `deployable` line per
+///   `world.deployables` entry, one `flag` line per `world.flags` entry, then the tick's events in
+///   the order damage, deaths, fires, explosions, despawns, melee, deployable_damage,
+///   deployable_destroyed, flag. Every line ends with `'\n'`; every field is a plain integer (mm,
+///   mm/s, ns) or a lowercase token (`weaponConfigToken`/`armItemToken`/`projectileKindToken`), so
+///   the whole trace is `grep`/`awk`-parseable.
+/// \detail Pure; `*out` is only ever appended to, never cleared.
+/// \pre `out` non-null.
+void appendTrace(std::string* out, WorldState const& world, WorldStepEvents const& events);
+
+/// \brief Runs the scene from tick 0 to `last_tick` inclusive twice, each from a fresh
+///   `buildSceneSetup`, and returns the first tick whose `worldSignature`
+///   (`src/unbound/testing/net_test_util.hpp`) differs between the two runs, or `nullopt` when
+///   both runs agree on every tick.
+/// \pre `last_tick >= 0`.
+[[nodiscard]] std::optional<std::int64_t> firstDivergingTick(SceneScript const& script,
+                                                             GameMap const& base_map,
+                                                             GameConfig const& config,
+                                                             std::int64_t last_tick);
+
+/// \brief The first index `i` (read as a tick number: `a`/`b` are one `worldSignature` per tick,
+///   tick 0 first) at which `a[i] != b[i]`, or `nullopt` when the two are equal (same size, every
+///   element equal) -- the comparison `firstDivergingTick` runs per tick, exposed on its own so a
+///   test can drive it directly against two hand-built signature sequences.
+/// \detail A size mismatch counts as diverging at the shorter sequence's own length (the tick past
+///   its last entry). Pure.
+[[nodiscard]] std::optional<std::int64_t> firstDivergingSignature(
+    std::vector<std::vector<std::int64_t>> const& a,
+    std::vector<std::vector<std::int64_t>> const& b);
+
+/// \brief `max(script.until_ms, the last shots_ms entry, max over actions of at_ms +
+///   duration_ms) / 10` -- the last tick index `scene_viewer`/`scene_trace` simulate when no
+///   `--at` is given, `0` when everything is empty.
+/// \detail Pure.
+[[nodiscard]] std::int64_t lastSceneTick(SceneScript const& script);
+
+}  // namespace unbound::tools
