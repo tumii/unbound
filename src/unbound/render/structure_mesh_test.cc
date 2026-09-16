@@ -510,6 +510,37 @@ TEST(StructureMeshTest, TouchingBoxesSuppressSharedTopAndSideSeamsOnly) {
     EXPECT_EQ(back_suppressed, 4);
 }
 
+// Acceptance: "Structures with different `style` still batch separately; suppression is
+// independent of style." Same touching-boxes geometry as
+// TouchingBoxesSuppressSharedTopAndSideSeamsOnly, but the two boxes carry different
+// style.fill_color: the shared top-face edge still suppresses, and the two structures keep their
+// own batch (and their own style) rather than merging into one.
+TEST(StructureMeshTest, DifferentStyleStructuresStillSuppressTheSeamAndBatchSeparately) {
+    StructurePrimitive a = boxAt(-2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    a.style.fill_color = LayerRgba{1.0f, 0.0f, 0.0f, 1.0f};
+    StructurePrimitive b = boxAt(2000.0, 0.0, 0.0, 2000.0, 1000.0, 1500.0);
+    b.style.fill_color = LayerRgba{0.0f, 0.0f, 1.0f, 1.0f};
+    StructureMesh const solo = buildStructureMesh(mapWith({a}));
+    StructureMesh const combined = buildStructureMesh(mapWith({a, b}));
+    ASSERT_EQ(solo.vertices.size(), 24u);
+
+    int top_suppressed = 0;
+    for (std::size_t i = 0; i < 24; ++i) {
+        StructureVertex const& base_v = solo.vertices[i];
+        StructureVertex const& comb_v = combined.vertices[i];
+        EXPECT_TRUE(edgeMmIsBaselineOrSuppressed(base_v.edge_mm, comb_v.edge_mm)) << "vertex " << i;
+        if (normalNear(base_v.normal, 0.0f, 0.0f, 1.0f)) {
+            top_suppressed += suppressedComponentCount(base_v.edge_mm, comb_v.edge_mm);
+        }
+    }
+    EXPECT_EQ(top_suppressed, 4);
+
+    ASSERT_EQ(combined.batches.size(), 2u);
+    EXPECT_EQ(combined.batches[0].style, a.style);
+    EXPECT_EQ(combined.batches[1].style, b.style);
+    EXPECT_NE(combined.batches[0].style, combined.batches[1].style);
+}
+
 // Acceptance: "50 mm gap -> no suppression."
 TEST(StructureMeshTest, GapAboveTouchToleranceSuppressesNothing) {
     constexpr double k_gap_mm = 50.0;  // > k_outline_touch_tolerance_mm
