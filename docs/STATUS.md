@@ -808,6 +808,23 @@ history of `docs/plans/PLAN-keymapping.md`)
   ticks — the only producer today (no placement UI; the tutorial map places
   them). Render: 2D quad + hitpoint/shield bars, 3D box + translucent shield
   shell, `deployableColor` by hitpoint fraction. No broad phase (ISSUES).
+- **Shuriken launcher S/M/L: the direct-hit disc** (landed 2026-09-16
+  `dac98af`, PLAN-shuriken-launcher; design in git history of
+  `docs/plans/PLAN-shuriken-launcher.md`; PLAYTEST §CA).
+  `ProjectileKind::k_shuriken` (count 7; 140 mm, 4 kg, no gravity, disc drag,
+  5 s lifetime, no bounce, no explosion; palette hue 7 = white-blue
+  0.85/0.95/1.0), wire format 27. `WeaponType::k_shuriken_launcher_s/m/l`
+  after `k_disc_launcher_l` (count 21; config persists tokens, so saved
+  loadouts are unaffected), rated `k_direct_impact` (targets 997.5 / 1246.9 /
+  1496.3 dps; flat hit 498/623/748 at 500 ms, within 0.3 %). Thinner
+  launcher envelopes than the disc's, `discRenderRadiusMm` 90/115/140,
+  `isDiscLikeProjectile` (disc, shuriken) drives both renderers' disc pose and
+  the shared 250 ms trail window; own fire tone. Scenes
+  `weapons_g_shuriken_l_flight.sh`, `trace_b_shuriken_hit.sh`. Reviewer:
+  mergeable after test gaps (filled); art critic, two rounds: mergeable as is
+  — reads as a flat white-blue disc head-on, separates from the blue disc at
+  30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
+  "Shuriken leftovers".
 - **Weapons rating baseline** (landed 2026-09-16 `bbd046e`,
   PLAN-weapons-rating-baseline; design in git history of
   `docs/plans/PLAN-weapons-rating-baseline.md`; PLAYTEST §BZ).
