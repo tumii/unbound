@@ -125,7 +125,9 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.modal_open = shell.modal_open;
     input.speed_unit = shell.speed_unit;
     input.bar_stat_visible = shell.bar_stat_visible;
-    input.live_owned_mines = liveMineCountForOwner(*view.deployables, view.local.state.agent_id);
+    std::uint64_t const mine_owner_id =
+        shell.followed != nullptr ? shell.followed->agent_id : view.local.state.agent_id;
+    input.live_owned_mines = liveMineCountForOwner(*view.deployables, mine_owner_id);
     input.match = shell.match;
     input.local_team = view.local.server_team;
     input.flags = view.flags.get();
