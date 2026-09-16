@@ -8,6 +8,7 @@
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_rating.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 // loadoutStats reads straight off suit.hpp/k_weapon_table -- no duplicated
@@ -129,6 +130,20 @@ TEST(LoadoutStatsTest, GrenadeCountForTheArmWeaponMatchesArmCapacity) {
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.grenade_count, armCapacity(SuitType::k_medium, ArmItem::k_weapon));
+}
+
+// PLAN-weapons-rating-baseline: dps_estimate reads physics::nominalDps verbatim, per loadoutStats'
+// own \detail -- not a duplicated formula of its own.
+TEST(LoadoutStatsTest, DpsEstimateEqualsNominalDpsForTheLightDefaultLoadout) {
+    Loadout const light = defaultLoadout(SuitType::k_light);
+    LoadoutStats const stats = loadoutStats(light);
+    std::size_t const sidearm_index = static_cast<std::size_t>(InventorySlot::k_sidearm);
+    std::size_t const small_index = static_cast<std::size_t>(InventorySlot::k_small);
+    ASSERT_EQ(light.weapons[sidearm_index], WeaponType::k_pistol);
+    ASSERT_EQ(light.weapons[small_index], WeaponType::k_disc_launcher_s);
+
+    EXPECT_DOUBLE_EQ(stats.dps_estimate[sidearm_index], nominalDps(WeaponType::k_pistol));
+    EXPECT_DOUBLE_EQ(stats.dps_estimate[small_index], nominalDps(WeaponType::k_disc_launcher_s));
 }
 
 // dps_estimate covers InventorySlot::k_arm automatically, the same relative-dps formula every

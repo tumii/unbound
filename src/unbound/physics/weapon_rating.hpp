@@ -1,0 +1,127 @@
+#pragma once
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/slot.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
+
+// PLAN-weapons-rating-baseline: one rule every weapon's nominal damage per second derives from --
+// the disc launcher S is the 100% reference, a size factor and a damage-profile factor rate
+// everything else. DATA/ALGORITHM leaf only: reads WeaponSpec/ProjectileKind tables, never the
+// simulation kernel; app/loadout_stats.hpp's dps readout and a rating test both call nominalDps.
+namespace unbound {
+
+/// \brief The disc launcher S's nominal dps, the 100% reference (500 hp per 0.6667s).
+inline constexpr double k_baseline_dps = 750.0;
+
+/// \brief Allowed relative deviation of a rated row's `nominalDps` from `targetDps`.
+inline constexpr double k_rating_tolerance = 0.15;
+
+/// \brief Size factor in percent, keyed by `SlotCategory`: sidearm 75, small 100, medium 125,
+///   large 150, melee 0 (a melee row is never rated -- `ratingApplies` is false for `k_melee`).
+[[nodiscard]] constexpr int sizeFactorPercent(SlotCategory category) {
+    switch (category) {
+        case SlotCategory::k_melee:
+            return 0;
+        case SlotCategory::k_sidearm:
+            return 75;
+        case SlotCategory::k_small:
+            return 100;
+        case SlotCategory::k_medium:
+            return 125;
+        case SlotCategory::k_large:
+            return 150;
+    }
+    return 0;
+}
+
+/// \brief Damage-profile factor in percent: explosive 100, direct impact 133, sustained 66,
+///   alpha 50.
+[[nodiscard]] constexpr int profileFactorPercent(DamageProfile profile) {
+    switch (profile) {
+        case DamageProfile::k_explosive:
+            return 100;
+        case DamageProfile::k_direct_impact:
+            return 133;
+        case DamageProfile::k_sustained:
+            return 66;
+        case DamageProfile::k_alpha:
+            return 50;
+    }
+    return 100;
+}
+
+/// \brief The rating rule's target nominal dps for a row of the given slot category and damage
+///   profile: `k_baseline_dps * sizeFactorPercent(category) / 100 * profileFactorPercent(profile)
+///   / 100`. 0 whenever `category == SlotCategory::k_melee` (`sizeFactorPercent` is 0 there).
+[[nodiscard]] constexpr double targetDps(SlotCategory category, DamageProfile profile) {
+    return k_baseline_dps * static_cast<double>(sizeFactorPercent(category)) / 100.0 *
+           static_cast<double>(profileFactorPercent(profile)) / 100.0;
+}
+
+/// \brief The hitpoints ONE projectile of `t` nominally deals. For an exploding kind
+///   (`yieldPropertiesForProjectile(weaponSpec(t).kind).has_explosion`), the blast's
+///   `explosion_peak_damage * damage_percent / 100` (the direct-hit extras a splash-driven kind
+///   also carries are ignored -- the splash is the weapon's yield). Otherwise the direct hit at
+///   muzzle speed: `(k_damage_per_joule * 0.5 * mass * launch_speed^2 + flat_hit_damage) *
+///   damage_percent / 100`, with `mass` from `physicsPropertiesForProjectile(weaponSpec(t).kind)`
+///   and `launch_speed` converted from `weaponSpec(t).launch_speed_mm_per_second` to m/s. 0 for a
+///   row with `pellets == 0` (`k_melee`, `k_none`).
+/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+[[nodiscard]] constexpr double nominalShotDamage(WeaponType t) {
+    WeaponSpec const& spec = weaponSpec(t);
+    if (spec.pellets == 0) return 0.0;
+    double const damage_scale = static_cast<double>(spec.damage_percent) / 100.0;
+    ProjectileYieldProperties const& yield = yieldPropertiesForProjectile(spec.kind);
+    if (yield.has_explosion) return yield.explosion_peak_damage * damage_scale;
+    double const mass_kg = physicsPropertiesForProjectile(spec.kind).mass.numerical_value_in(kg);
+    double const speed_m_s = spec.launch_speed_mm_per_second / 1000.0;
+    double const kinetic_hp = k_damage_per_joule * 0.5 * mass_kg * speed_m_s * speed_m_s;
+    return (kinetic_hp + spec.flat_hit_damage) * damage_scale;
+}
+
+/// \brief `t`'s nominal damage per second: `pellets * nominalShotDamage(t) * 1e9 /
+///   fire_cooldown_ns`. 0 when `pellets == 0` or `fire_cooldown == 0`. (A follow-up plan,
+///   PLAN-impaler, extends this with a magazine weapon's cycle formula.)
+/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+[[nodiscard]] constexpr double nominalDps(WeaponType t) {
+    WeaponSpec const& spec = weaponSpec(t);
+    if (spec.pellets == 0 || spec.fire_cooldown == 0 * ns) return 0.0;
+    double const cooldown_ns = static_cast<double>(toNanos(spec.fire_cooldown));
+    return static_cast<double>(spec.pellets) * nominalShotDamage(t) * 1e9 / cooldown_ns;
+}
+
+/// \brief Whether the rating rule holds `t`'s `nominalDps` to `targetDps(weaponSpec(t).slot,
+///   weaponSpec(t).profile)` within `k_rating_tolerance`. False for `k_melee` (no projectile),
+///   `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a pouch-limited arm
+///   weapon, its own one-shot tier), `k_arm_throw` (the arm's own hand-tuned throw), and `k_none`
+///   (an empty slot). True for every other row.
+/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+[[nodiscard]] constexpr bool ratingApplies(WeaponType t) {
+    switch (t) {
+        case WeaponType::k_melee:
+        case WeaponType::k_ball_launcher:
+        case WeaponType::k_railgun:
+        case WeaponType::k_arm_throw:
+        case WeaponType::k_none:
+            return false;
+        case WeaponType::k_pistol:
+        case WeaponType::k_shotgun:
+        case WeaponType::k_thumper:
+        case WeaponType::k_chaingun_s:
+        case WeaponType::k_chaingun_m:
+        case WeaponType::k_chaingun_l:
+        case WeaponType::k_disc_launcher_s:
+        case WeaponType::k_disc_launcher_m:
+        case WeaponType::k_disc_launcher_l:
+        case WeaponType::k_grenade_launcher_s:
+        case WeaponType::k_grenade_launcher_m:
+        case WeaponType::k_grenade_launcher_l:
+        case WeaponType::k_mortar:
+            return true;
+    }
+    return true;
+}
+
+}  // namespace unbound
