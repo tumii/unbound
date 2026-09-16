@@ -2513,10 +2513,10 @@ int main(int argc, char** argv) {
                 break;
             }
             if (match.queue.size() > match.team_count) {
-                std::uint64_t const up_next = match.queue[match.team_count];
-                unbound::PlayerTag const* tag = findTag(roster, up_next);
-                hud_match_view.up_next_name =
-                    tag != nullptr ? tag->name : "player " + std::to_string(up_next);
+                // name_for is the one hoisted above (PLAN-ctf-hud/PLAN-session-view), shared with
+                // the scoreboard, the flag carrier name and the flag announcement feed -- so an
+                // unknown id reads "agent <id>" here too, not a second "player <id>" spelling.
+                hud_match_view.up_next_name = name_for(match.queue[match.team_count]);
             }
             // Banners age on the session's own steady_clock epoch (nowNs), the
             // same convention the hit marker compares against.
