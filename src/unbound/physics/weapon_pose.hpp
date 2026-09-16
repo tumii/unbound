@@ -198,13 +198,6 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
         Vec3<double> const shoulder_mid_fraction =
             (thrusters[1].offset_fraction + thrusters[2].offset_fraction) * 0.5;
         Length const shoulder_z = shoulder_mid_fraction.z * half_segment;
-        // The backward pull cancels the tilted box's own worst-case horizontal footprint exactly
-        // (half_extents.y's own contribution along the tilted "up" axis, cos(tilt), plus
-        // half_extents.z's own contribution along the tilted "forward" axis, sin(tilt) -- see this
-        // function's own \detail) rather than the plan's literal `half_extents.y` alone, which
-        // left the box up to ~50mm inside the capsule for some suit/weapon combinations (developer
-        // finding: the acceptance criterion is "no corner inside the capsule", not this one
-        // formula).
         Vec3<Length> const stow_center =
             capsule_center -
             heading.horizontal * (radius + half_extents.y * std::cos(tilt_rad) +

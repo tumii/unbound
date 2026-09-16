@@ -164,6 +164,12 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 ///   equal to a level view for simplicity); `fov_h_deg`/`aspect` are the frame's own HORIZONTAL
 ///   FOV and width/height ratio (90 and 16/9 in the plan's pinned figures) -- passing the vertical
 ///   FOV instead, or `aspect` inverted, changes the result.
+/// \detail Implementation: each patch corner's own camera-space (right, up, forward) triple
+///   relative to `eye_mm` is clipped against the camera's own near plane first (`std::array<double,
+///   3>`, not `detail::FlagProjectionPoint`, since the near-plane clip needs all three fields to
+///   interpolate consistently at a clipped edge, unlike the later, post-perspective-divide clips
+///   against the frame, which only need the two normalized-device fields `FlagProjectionPoint`
+///   carries).
 [[nodiscard]] inline double projectedPatchFraction(FlagPose const& pose, Vec3<double> const& eye_mm,
                                                    double yaw_rad, double pitch_rad,
                                                    double fov_h_deg, double aspect) {
@@ -179,10 +185,6 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
     Vec3<double> const forward = aimDirFromYawPitch(yaw_rad, pitch_rad);
     detail::AimBasis const camera = detail::aimBasis(forward);
 
-    // Camera space per corner: (right, up, forward) relative to the eye. The near-plane clip
-    // below needs all three fields to interpolate consistently at a clipped edge, so this stays a
-    // plain array rather than `detail::FlagProjectionPoint` (which only carries the two fields the
-    // later, post-perspective-divide clips against the frame need).
     std::vector<std::array<double, 3>> camera_space;
     camera_space.reserve(corners.size());
     for (Vec3<double> const& corner : corners) {
