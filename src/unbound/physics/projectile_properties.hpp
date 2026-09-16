@@ -38,7 +38,8 @@ struct ProjectilePhysicsProperties {
 
 /// \brief The ProjectileEntity-level (as opposed to PhysicsEntity-level) data: lifetime backstop,
 ///   terrain bounce-vs-despawn behavior, and explosion yield.
-/// \detail `has_explosion` is false for k_test_ball/k_chaingun_round (silent despawn, no blast).
+/// \detail `has_explosion` is false for k_test_ball/k_chaingun_round/k_rail_slug/k_shuriken
+///   (silent despawn, no blast).
 struct ProjectileYieldProperties {
     NanosecondI64 lifetime = 0 * ns;
     bool bounces_on_impact = false;
