@@ -1,0 +1,82 @@
+#include "src/unbound/app/session_view.hpp"
+
+#include <utility>
+
+#include "src/unbound/core/units.hpp"
+
+namespace unbound {
+
+void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_agent_id,
+                                  Vec3i const& offset_mm, ui::BodilessKind bodiless_kind,
+                                  std::uint8_t server_team) {
+    LocalPlayerView local;
+    local.bodiless_kind = bodiless_kind;
+    local.world_tick = world.tick;
+    local.server_team = server_team;
+    std::vector<PlayerState> others;
+    others.reserve(world.agents.size());
+    for (PlayerState const& agent : world.agents) {
+        if (!local.has_body && agent.agent_id == local_agent_id) {
+            local.state = agent;
+            local.has_body = true;
+        } else {
+            others.push_back(agent);
+        }
+    }
+    if (local.has_body) {
+        local.state.position =
+            Vec3Point<ExactLength>{local.state.position.x + exactLengthFromMm(offset_mm.x),
+                                   local.state.position.y + exactLengthFromMm(offset_mm.y),
+                                   local.state.position.z + exactLengthFromMm(offset_mm.z)};
+    }
+    // No local body (unspawned/dead client, or a spectator): has_body=false drives the app's
+    // bird's-eye respawn picker explicitly. The armor zeroing stays purely for DISPLAY parity --
+    // the HUD bars should read empty, not default-full, on the picker screen; no logic keys off
+    // it any more.
+    if (!local.has_body) local.state.armor = 0;
+
+    m_view.world_tick = world.tick;
+    m_view.local = local;
+    m_view.others = std::make_shared<std::vector<PlayerState> const>(std::move(others));
+    m_view.projectiles = std::make_shared<std::vector<ProjectileState> const>(world.projectiles);
+    m_view.explosions = std::make_shared<std::vector<Explosion> const>(world.explosions);
+    m_view.deployables = std::make_shared<std::vector<DeployableState> const>(world.deployables);
+    m_view.flags = std::make_shared<std::vector<FlagState> const>(world.flags);
+}
+
+void SessionViewBuilder::setRoster(std::vector<PlayerTag> roster) {
+    m_view.roster = std::make_shared<std::vector<PlayerTag> const>(std::move(roster));
+}
+
+void SessionViewBuilder::setStats(std::vector<PlayerScore> stats) {
+    m_view.stats = std::make_shared<std::vector<PlayerScore> const>(std::move(stats));
+}
+
+void SessionViewBuilder::setSpawnMarkers(std::vector<SpawnMarkerTag> markers) {
+    m_view.spawn_markers = std::make_shared<std::vector<SpawnMarkerTag> const>(std::move(markers));
+}
+
+void SessionViewBuilder::setMatch(MatchViewState match) { m_view.match = std::move(match); }
+
+void SessionViewBuilder::setChat(std::vector<ChatLineTag> lines) {
+    m_view.chat = std::make_shared<std::vector<ChatLineTag> const>(std::move(lines));
+}
+
+void SessionViewBuilder::setSession(SessionInfo info, std::uint8_t team_count) {
+    m_view.session = std::move(info);
+    m_view.team_count = team_count;
+}
+
+void SessionViewBuilder::setPing(NetworkPing ping) { m_view.ping = ping; }
+
+void SessionViewBuilder::setTiming(PhysicsTickTiming timing) { m_view.timing = timing; }
+
+void SessionViewBuilder::setHit(HitConfirmation hit) { m_view.hit = hit; }
+
+void SessionViewBuilder::setTutorial(std::optional<ui::TutorialView> view) {
+    m_view.tutorial = std::move(view);
+}
+
+void SessionViewBuilder::publish(SnapshotBuffer<SessionView>* out) { out->publish(m_view); }
+
+}  // namespace unbound
