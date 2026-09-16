@@ -438,3 +438,12 @@ Settings: `./play`, third person (Z) unless said otherwise.
 461. `bazel build //tools/scene_viewer`, then `for s in tools/scene_viewer/scenes/*.sh; do bash "$s" /tmp/unbound_sv/all/$(basename "$s" .sh); done` on this commit and on `f615ffe` (before the merge): every PNG byte-identical (`cmp`). Wrong: any differing PNG in a single-agent scene.
 462. `bash tools/scene_viewer/scenes/trace_a_two_agents.sh`: the first invocation prints `event damage 0 1 …` lines, the second exits 0.
 
+## BZ. Weapons rating baseline (PLAN-weapons-rating-baseline, merged 2026-09-16 `bbd046e`; the rule and every row are unit-pinned; feel and the tutorial need a human)
+
+Settings: `./play` local, `roam`, `rolling_hills_1600x1600`, loadout 3 (heavy).
+
+463. **Cadence.** Grenade launcher fires about every 0.4 s (was 0.67), the mortar every 1.8 s (was 1.5). Wrong: the old cadences.
+464. **Kill-time ordering.** Against a standing bot: chaingun S kills faster than the pistol, the pistol faster than before (88 per hit at 60 %); the shotgun kills a light in about 4 point-blank volleys. Wrong: the pistol out-damaging the chaingun.
+465. **Loadout screen.** The dps figure per slot equals the rating (disc S 750, chaingun S 495, pistol ≈ 371).
+466. **Tutorial.** `./play --tutorial`: the boss's pistol now hits ~56 hp; the course must remain completable at the intended difficulty. Wrong: the fire phase becoming a wall (ISSUES "Rating-baseline leftovers" (a)).
+
