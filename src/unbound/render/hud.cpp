@@ -630,19 +630,17 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::uint8_t const slot = occupied_slots[i];
         WeaponType const weapon_type = snap.weapons[slot];
         bool const is_active = slot == snap.current_slot;
-        std::int64_t const cooldown = toNanos(weaponSpec(weapon_type).fire_cooldown);
-        std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[slot]);
-        float const reload_fraction =
-            cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
-                         : 1.0f;
+        float const reload_fraction = render::weaponRowFill(snap, slot);
         std::string_view key_label;
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
             key_label = hud_state.weapon_keys.melee;
         } else if (++weapon_slot_rank <= hud_state.weapon_keys.slot.size()) {
             key_label = hud_state.weapon_keys.slot[weapon_slot_rank - 1];
         }
-        draw_row(i, weaponName(weapon_type), is_active, reload_fraction,
-                 imColorForWeapon(weapon_type), key_label);
+        std::string row_name(weaponName(weapon_type));
+        std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
+        if (!magazine_text.empty()) row_name += " " + magazine_text;
+        draw_row(i, row_name, is_active, reload_fraction, imColorForWeapon(weapon_type), key_label);
     }
     if (hud_state.hide_arm_slot) return;
     draw_arm_row(occupied_count);
