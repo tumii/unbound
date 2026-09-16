@@ -51,7 +51,7 @@ struct ProjectileYieldProperties {
 namespace detail {
 
 // Row order mirrors ProjectileKind's declaration order (projectile_kind.hpp):
-// k_test_ball, k_chaingun_round, k_disc, k_grenade, k_mortar, k_rail_slug.
+// k_test_ball, k_chaingun_round, k_disc, k_grenade, k_mortar, k_rail_slug, k_shuriken.
 inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count>
     k_projectile_physics_properties{{
         {150.0 * mm, 5.0 * kg, 0.9, 2e-7 / mm, true},     // k_test_ball
@@ -61,6 +61,9 @@ inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count
         {150.0 * mm, 10.0 * kg, 0.2, 1.5e-6 / mm, true},  // k_mortar
         // rail_slug (PLAN-arm-alternatives): a 40mm, 0.1kg slug, no gravity/drag ("nigh-hitscan").
         {40.0 * mm, 0.1 * kg, 0.0, 0.0 / mm, false},  // k_rail_slug
+        // shuriken (PLAN-shuriken-launcher): 140mm/4kg, no gravity, "perfect aerodynamic" drag --
+        // the disc's own 1e-8/mm.
+        {140.0 * mm, 4.0 * kg, 0.0, 1e-8 / mm, false},  // k_shuriken
     }};
 
 // Explosion radii are +50% over the original 3000/4000/6000mm (disc/grenade/mortar) per
@@ -76,6 +79,9 @@ inline constexpr std::array<ProjectileYieldProperties, k_projectile_kind_count>
          1000.0},  // k_mortar
         // rail_slug: 100ms lifetime (draft: 500m range at 5000 m/s), never bounces, no explosion.
         {100'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_rail_slug
+        // shuriken (PLAN-shuriken-launcher): "shatters after 5[s] travel time" -- lifetime only,
+        // never bounces, no splash (all damage is on the direct hit).
+        {5'000'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_shuriken
     }};
 
 }  // namespace detail
