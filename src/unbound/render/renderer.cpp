@@ -1410,7 +1410,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
     drawTrailTube(
         renderer, camera, slice, trail, now_ns, 0.0,
         [](TrailEntry const& e) {
-            return physicsPropertiesForProjectile(e.kind).radius_mm.numerical_value_in(mm);
+            return projectileHeadRenderRadiusMm(e.kind).numerical_value_in(mm);
         },
         [](TrailEntry const& e) { return colorForProjectileKind(e.kind); },
         [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); },
