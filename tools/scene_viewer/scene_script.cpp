@@ -467,6 +467,15 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             } else {
                 return "unknown --arm-item '" + std::string(value) + "'";
             }
+        } else if (flag == "--grenade") {
+            std::size_t const colon = value.find(':');
+            if (colon == std::string_view::npos) {
+                return std::string("--grenade needs chassis:payload");
+            }
+            GrenadeSpec grenade_spec;
+            grenade_spec.chassis = grenadeChassisFromToken(value.substr(0, colon));
+            grenade_spec.payload = grenadePayloadFromToken(value.substr(colon + 1));
+            script.grenade = grenade_spec;
         } else if (flag == "--weapons") {
             std::vector<std::string_view> const tokens = splitOnChar(value, ',');
             if (tokens.size() > k_inventory_slot_count) {
