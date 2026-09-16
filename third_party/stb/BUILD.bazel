@@ -16,7 +16,7 @@ cc_library(
     hdrs = ["stb_image.h"],
     # STBI_ONLY_PNG leaves a few helpers unreferenced; the header is vendored
     # verbatim, so quiet the warning here rather than editing upstream.
-    copts = ["-Wno-unused-function"],
+    # copts = ["-Wno-unused-function"],
     includes = ["."],
     visibility = ["//src/unbound/world:__pkg__"],
 )
@@ -33,7 +33,7 @@ cc_library(
     name = "stb_image_write",
     srcs = ["stb_image_write_impl.cpp"],
     hdrs = ["stb_image_write.h"],
-    copts = ["-Wno-unused-function"],
+   # copts = ["-Wno-unused-function"],
     includes = ["."],
     visibility = ["//src/unbound/app:__pkg__"],
 )
