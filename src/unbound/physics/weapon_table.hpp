@@ -243,7 +243,7 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // mortar: heavy/large only. Rated large/alpha (PLAN-weapons-rating-baseline): target 562
     // hp/s = 750 * 150% * 50%. 1.8s cooldown -> 1000 / 1.8 ~= 556 hp/s.
     {WeaponType::k_mortar, "Mortar", SlotCategory::k_large, ProjectileKind::k_mortar,
-     1'800'000'000 * ns, 55'555.56, false, 100, 1, 0.0, false, DamageProfile::k_alpha},
+     1'800'000'000 * ns, 100'000.0, false, 100, 1, 0.0, false, DamageProfile::k_alpha},
     // railgun (PLAN-arm-alternatives): arm-slot-exclusive (arm_only) -- cooldown 1.5s (draft
     // "1.5s with active reload"), speed 5000 m/s (draft "ultra fast": 50m/tick, nigh-hitscan).
     // flat_hit_damage 180: decision 1, 0.5 * 0.1kg * (5000 m/s)^2 * k_damage_per_joule ~= 72
