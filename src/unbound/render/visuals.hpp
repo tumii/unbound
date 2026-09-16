@@ -103,6 +103,10 @@ inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
         // (1.5s with active reload)" -- the railgun's own 1.5s fire_cooldown.
         case ProjectileKind::k_rail_slug:
             return 1'500'000'000;
+        // shuriken (PLAN-shuriken-launcher): flies flat and fast like the disc, so shares its
+        // trail window.
+        case ProjectileKind::k_shuriken:
+            return 250'000'000;
     }
     return 300'000'000;
 }
