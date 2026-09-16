@@ -366,6 +366,7 @@ void putInput(Bytes& b, PlayerInputState const& in) {
     putBool(b, in.melee_pressed);
     putBool(b, in.throw_held);
     putU8(b, in.desired_slot);
+    putBool(b, in.reload_pressed);
     putU16(b, in.view_yaw);
     putI16(b, in.view_pitch);
 }
@@ -388,6 +389,7 @@ PlayerInputState getInput(Reader& r) {
     in.melee_pressed = r.boolean();
     in.throw_held = r.boolean();
     in.desired_slot = checkedInventorySlot(r);
+    in.reload_pressed = r.boolean();
     in.view_yaw = r.u16();
     in.view_pitch = r.i16();
     return in;
@@ -420,6 +422,8 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU8(b, p.previous_slot);
     putU8(b, p.slot_switch_ticks);
     for (NanosecondI64 const& cooldown : p.slot_cooldown_remaining) putNanos(b, cooldown);
+    for (std::uint8_t const& rounds : p.magazine_rounds) putU8(b, rounds);
+    for (NanosecondI64 const& reload : p.magazine_reload_remaining) putNanos(b, reload);
     putBool(b, p.fire_requested_this_tick);
     putU8(b, static_cast<std::uint8_t>(p.fired_weapon));
     putNanos(b, p.arm_charge_ns);
@@ -476,6 +480,8 @@ PlayerState getPlayer(Reader& r) {
     p.previous_slot = checkedInventorySlot(r);
     p.slot_switch_ticks = r.u8();
     for (NanosecondI64& cooldown : p.slot_cooldown_remaining) cooldown = getNanos(r);
+    for (std::uint8_t& rounds : p.magazine_rounds) rounds = r.u8();
+    for (NanosecondI64& reload : p.magazine_reload_remaining) reload = getNanos(r);
     p.fire_requested_this_tick = r.boolean();
     p.fired_weapon = checkedWeapon(r);
     p.arm_charge_ns = getNanos(r);

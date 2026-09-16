@@ -172,6 +172,16 @@ struct PlayerState {
     // others at half speed ("passive reload"), regardless of whether that slot is even occupied --
     // harmless to keep decaying an empty slot's entry, simpler than special-casing.
     std::array<NanosecondI64, k_inventory_slot_count> slot_cooldown_remaining{};
+    /// PLAN-impaler: rounds left in each slot's magazine, indexed by `InventorySlot` like
+    /// `slot_cooldown_remaining` -- 0 for a slot whose weapon isn't a magazine weapon
+    /// (`weaponSpec(weapons[i]).magazine == 0`), stamped to `weaponSpec(weapons[i]).magazine` at
+    /// spawn and on a loadout change. See `physics/physics_world.hpp`'s `stepMagazine` for the
+    /// per-tick rule. Authoritative, rides the wire.
+    std::array<std::uint8_t, k_inventory_slot_count> magazine_rounds{};
+    /// PLAN-impaler: time left until each slot's magazine is fully reloaded, 0 = not currently
+    /// reloading (and meaningless while `weaponSpec(weapons[i]).magazine == 0`, which stays 0
+    /// forever). Authoritative, rides the wire.
+    std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
 
     // Transient, recomputed fresh every tick (not durable state, same
     // spirit as `debug` below): true exactly when this tick's step()
@@ -388,6 +398,12 @@ struct PlayerInputState {
     /// melee slot is equipped (LMB with the blade in hand swings too), so this is the ADDITIONAL
     /// direct-use shortcut, not the only way to swing.
     bool melee_pressed = false;
+    /// PLAN-impaler: a manual-reload (R) request this tick -- edge, the mapper's rising edge of
+    /// the bound key. Only meaningful for the equipped slot, and only while it holds a magazine
+    /// weapon with rounds short of a full magazine and no reload already running (see
+    /// `physics/physics_world.hpp`'s `stepMagazine`) -- a press at any other time is a no-op, not
+    /// queued.
+    bool reload_pressed = false;
     /// The throw (arm) key level; no edge -- the sim's arm charge in PlayerState is the edge
     /// detector (see physics_world.hpp's stepArm), so a press mid-cooldown is naturally ignored
     /// rather than queued.
