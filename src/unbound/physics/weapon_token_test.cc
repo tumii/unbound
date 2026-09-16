@@ -28,6 +28,10 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_disc_launcher_s), "disc_launcher");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_disc_launcher_m), "disc_launcher");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_disc_launcher_l), "disc_launcher");
+    // PLAN-shuriken-launcher: the disc's own sibling family, sharing one token across s/m/l.
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_shuriken_launcher_s), "shuriken_launcher");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_shuriken_launcher_m), "shuriken_launcher");
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_shuriken_launcher_l), "shuriken_launcher");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_chaingun_s), "chaingun");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_chaingun_m), "chaingun");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_chaingun_l), "chaingun");

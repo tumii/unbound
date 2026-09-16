@@ -36,5 +36,14 @@ TEST(ProjectileKindTokenTest, FromTokenRejectsUnknownOrMistypedInput) {
     EXPECT_EQ(projectileKindFromToken("disc "), std::nullopt);
 }
 
+// PLAN-shuriken-launcher: the new kind's own token/name and a near-miss token that must not
+// resolve to it (or anything else).
+TEST(ProjectileKindTokenTest, ShurikenTokenNameAndNearMissRejected) {
+    EXPECT_EQ(projectileKindToken(ProjectileKind::k_shuriken), "shuriken");
+    EXPECT_EQ(projectileKindName(ProjectileKind::k_shuriken), "shuriken");
+    EXPECT_EQ(projectileKindFromToken("shuriken"), ProjectileKind::k_shuriken);
+    EXPECT_EQ(projectileKindFromToken("shurikens"), std::nullopt);
+}
+
 }  // namespace
 }  // namespace unbound
