@@ -119,3 +119,11 @@ Order from the plans' own Sequence lines: scene-trajectories → weapons-rating-
 
 - Coder spawned from `949a4dd`.
 
+- Coder: 2 commits (`78e2aae`, `2a2216e`), 171/171. `weapon_rating.hpp` (rating rule), `DamageProfile` on every `WeaponSpec` row, `k_damage_per_joule` public, `dps_estimate` on `nominalDps`. Retune to the disc-S 750 dps baseline: pistol flat hit 22→88 (+0.2 %), shotgun 27→79 (−0.4 %), thumper 100→150 % and 2 s→0.8 s (exact), chaingun S/M/L 30/28/27→28/26/24.7, grenade launcher cooldown 667→400 ms, mortar 1.5→1.8 s (−1.2 %); disc unchanged; railgun/ball/melee/arm/none exempt. replay_test untouched (no rated weapon fires in it).
+- Tester (`4d74ddc`): weapon_rating_test (12 cases, relations only) + one loadout_stats case. 172/172, no defects.
+- Reviewer: mergeable as is; side effects noted (tutorial boss pistol ~4×, turret rounds −2 hp). **MERGED** `bbd046e`, `bazel test //...` 172/172. Write-back: STATUS "Weapons rating baseline", ISSUES "Rating-baseline leftovers", PLAYTEST §BZ (463–466), MAP physics; plan deleted.
+
+### 10. PLAN-shuriken-launcher
+
+- Coder spawned from `bbd046e`.
+

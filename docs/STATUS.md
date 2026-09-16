@@ -808,6 +808,23 @@ history of `docs/plans/PLAN-keymapping.md`)
   ticks — the only producer today (no placement UI; the tutorial map places
   them). Render: 2D quad + hitpoint/shield bars, 3D box + translucent shield
   shell, `deployableColor` by hitpoint fraction. No broad phase (ISSUES).
+- **Weapons rating baseline** (landed 2026-09-16 `bbd046e`,
+  PLAN-weapons-rating-baseline; design in git history of
+  `docs/plans/PLAN-weapons-rating-baseline.md`; PLAYTEST §BZ).
+  `physics/weapon_rating.hpp` (`:types`): `k_baseline_dps` = 750 (the disc
+  launcher S: 500 hp blast / 0.667 s), size factors sidearm 75 / small 100 /
+  medium 125 / large 150 %, profile factors explosive 100 / direct-impact 133
+  / sustained 66 / alpha-striker 50 % (`DamageProfile` on every `WeaponSpec`
+  row), `targetDps(slot, profile)`, `nominalShotDamage`/`nominalDps` (the
+  kinetic term from the now-public `k_damage_per_joule`), `ratingApplies`
+  (railgun, ball launcher, melee, arm throw, none exempt), `k_rating_tolerance`
+  15 %. Retuned to the rule: pistol flat hit 22→88, shotgun 27→79, thumper
+  150 % at 0.8 s, chaingun S/M/L 28/26/24.7, grenade launcher cooldown 400 ms,
+  mortar 1.8 s; every rated row within 1.2 % of target (`weapon_rating_test`
+  pins the relation, never the literals); the loadout screen's `dps_estimate`
+  is `nominalDps`. Side effects: the tutorial boss's pistol hits ~4× harder
+  (16 → 56 hp), the protector turret's chaingun-S rounds 2 hp softer.
+  Reviewer: mergeable as is.
 - **Weapons balance: bullet yield, +50 % radii, thumper, modular grenades**
   (landed 2026-09-03, `2f36e21`; design in git history of
   `docs/plans/PLAN-weapons-balance.md`; PLAYTEST §AB). Bullets carry

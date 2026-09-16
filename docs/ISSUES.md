@@ -164,6 +164,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
   (`drawWeaponHud`) and has no unit test — extract it into a pure helper when
   the HUD is next touched (PLAN-hud-layout).
 
+- **Rating-baseline leftovers** (PLAN-weapons-rating-baseline, merged 2026-09-16 `bbd046e`): (a) the tutorial boss fires the retuned pistol (~56 hp per hit instead of ~16) — the course was not re-tuned; PLAYTEST §BZ 466 checks it stays completable; (b) the protector turret's chaingun-S rounds lost 2 hp per round with the chaingun retune; (c) `nominalShotDamage` is a continuous approximation (no `max(1, llround)`), fine for rating, say so in the brief; (d) `weapon_rating.hpp` includes `core/units.hpp` beyond the plan's list (needed for `kg`).
 - **Weapons-balance follow-ups** (PLAN-weapons-balance, landed `2f36e21`,
   design in the plan's git history): (a) flag drop on death CLOSED 2026-09-13 `ba2ba9a` (PLAN-flag; the FLAG arm row shows one pip while carrying) / BALL as a HUD bar still open; (b) `emp` and `rubber` grenade payloads; (c) CLOSED 2026-09-07 — the protector turret and ground mine (PLAN-deployables); a sensor chassis is still open; (d) CLOSED 2026-09-07 `9a70d34` (PLAN-arm-alternatives: the arm as a weapon slot, `bind_weapon_slot_arm` selects it); (e) CLOSED 2026-09-07 (mines detonate on damage);
   (f) the browser panel re-reading loadouts live. (g) Sidearm weapons now fit
