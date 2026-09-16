@@ -1,6 +1,7 @@
 #include "src/unbound/app/hud_state.hpp"
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/deployable.hpp"
 
 namespace unbound::app {
 
@@ -96,6 +97,42 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.announcements = input.announcements;
     hud_state.event_log = input.event_log;
     return hud_state;
+}
+
+HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell) {
+    HudStateInput input;
+    input.snapshot = view.local.state;
+    input.spectating = shell.spectating;
+    input.followed = shell.followed;
+    input.app_mode = shell.app_mode;
+    input.pending_suit_type = shell.pending_suit_type;
+    input.fps = shell.fps;
+    input.max_fps = shell.max_fps;
+    input.timing = view.timing;
+    input.projectile_count = static_cast<int>(view.projectiles->size());
+    input.ping = view.ping;
+    input.layout = shell.layout;
+    input.crosshair = shell.crosshair;
+    input.keys = shell.keys;
+    input.weapon_keys = shell.weapon_keys;
+    input.key_labels = shell.key_labels;
+    input.hide_melee_slot = view.tutorial.has_value() && view.tutorial->hide_melee;
+    input.hide_arm_slot = view.tutorial.has_value() && view.tutorial->hide_arm;
+    input.show_debug_panel = shell.show_debug_panel;
+    input.overview = shell.overview;
+    input.overview_terrain = shell.overview_terrain;
+    input.overview_structures = shell.overview_structures;
+    input.modal_open = shell.modal_open;
+    input.speed_unit = shell.speed_unit;
+    input.bar_stat_visible = shell.bar_stat_visible;
+    input.live_owned_mines = liveMineCountForOwner(*view.deployables, view.local.state.agent_id);
+    input.match = shell.match;
+    input.local_team = view.local.server_team;
+    input.flags = view.flags.get();
+    input.fov_deg = shell.fov_deg;
+    input.announcements = shell.announcements;
+    input.event_log = shell.event_log;
+    return input;
 }
 
 }  // namespace unbound::app
