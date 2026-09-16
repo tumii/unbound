@@ -62,7 +62,11 @@ namespace unbound {
 ///   `prev.arm_item == k_grapple` and `prev.grapple_target != k_none`, a tick with
 ///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
 ///   `grapple_remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
-///   `k_grapple_fire_cooldown_ns`; `grenades_ready` is untouched.
+///   `k_grapple_fire_cooldown_ns`; `grenades_ready` is untouched. PLAN-impaler: every inventory
+///   slot's magazine (`PlayerState::magazine_rounds`/`magazine_reload_remaining`) advances via
+///   `stepMagazine` from `prev`'s own values BEFORE the fire decision, which additionally requires
+///   the equipped slot's `can_fire`; a fire that spends the last round starts that slot's reload
+///   only on the FOLLOWING tick, never the one that just fired.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
@@ -353,5 +357,23 @@ struct ArmTick {
 [[nodiscard]] ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held,
                               bool release_locked, std::uint8_t grenades_ready,
                               NanosecondI64 spinup, NanosecondI64 reload, NanosecondI64 dt);
+
+/// \brief One slot's next (rounds, reload_remaining, can_fire) triple, returned by stepMagazine.
+struct MagazineTick {
+    std::uint8_t rounds;
+    NanosecondI64 reload_remaining;
+    bool can_fire;
+};
+
+/// \brief One slot's magazine tick (pure, PLAN-impaler): the decayed reload timer (rate 1.0 when
+///   `equipped`, 0.5 otherwise), the refilled rounds when it reaches 0, and a fresh
+///   `spec.magazine_reload` when a reload starts: `rounds == 0`, or `!equipped && rounds <
+///   spec.magazine`, or `equipped && reload_pressed && rounds < spec.magazine` -- only while no
+///   reload is running. `can_fire` is `rounds > 0 && reload_remaining == 0` AFTER those updates. A
+///   row with `spec.magazine == 0` returns `{0, 0 * ns, true}` regardless of the other inputs.
+/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= spec.magazine`.
+[[nodiscard]] MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
+                                        NanosecondI64 reload_remaining, bool equipped,
+                                        bool reload_pressed, NanosecondI64 dt);
 
 }  // namespace unbound
