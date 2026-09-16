@@ -4,7 +4,7 @@
 
 #include <optional>
 
-#include "src/unbound/app/session.hpp"
+#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -14,18 +14,19 @@ namespace unbound::app {
 namespace {
 
 TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
-    LocalPlayerView view;
-    view.has_body = false;
+    SessionView view;
+    view.local.has_body = false;
     // Set fields that would prove they leaked through if has_body were
     // ignored -- the contract says "no ego to derive context from" makes
     // every field the default, nearest_face_normal included.
-    view.state.grounded = true;
-    view.state.structure_supported = true;
-    view.state.jetting = true;
-    view.state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    view.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
-    view.state.suit_type = SuitType::k_heavy;
-    view.state.arm_item = ArmItem::k_grapple;
+    view.local.state.grounded = true;
+    view.local.state.structure_supported = true;
+    view.local.state.jetting = true;
+    view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =
+        WeaponType::k_chaingun_s;
+    view.local.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    view.local.state.suit_type = SuitType::k_heavy;
+    view.local.state.arm_item = ArmItem::k_grapple;
 
     EgoContext const ego = egoContextFrom(view, std::optional<Vec3d>{Vec3d{1.0, 0.0, 0.0}});
 
@@ -40,10 +41,10 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
 }
 
 TEST(EgoContextFromTest, StructureSupportedAloneIsAttached) {
-    LocalPlayerView view;
-    view.has_body = true;
-    view.state.structure_supported = true;
-    view.state.wall_supported = false;
+    SessionView view;
+    view.local.has_body = true;
+    view.local.state.structure_supported = true;
+    view.local.state.wall_supported = false;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
@@ -51,10 +52,10 @@ TEST(EgoContextFromTest, StructureSupportedAloneIsAttached) {
 }
 
 TEST(EgoContextFromTest, WallSupportedAloneIsAttached) {
-    LocalPlayerView view;
-    view.has_body = true;
-    view.state.structure_supported = false;
-    view.state.wall_supported = true;
+    SessionView view;
+    view.local.has_body = true;
+    view.local.state.structure_supported = false;
+    view.local.state.wall_supported = true;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
@@ -62,10 +63,10 @@ TEST(EgoContextFromTest, WallSupportedAloneIsAttached) {
 }
 
 TEST(EgoContextFromTest, NeitherLatchIsNotAttached) {
-    LocalPlayerView view;
-    view.has_body = true;
-    view.state.structure_supported = false;
-    view.state.wall_supported = false;
+    SessionView view;
+    view.local.has_body = true;
+    view.local.state.structure_supported = false;
+    view.local.state.wall_supported = false;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
@@ -73,13 +74,14 @@ TEST(EgoContextFromTest, NeitherLatchIsNotAttached) {
 }
 
 TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
-    LocalPlayerView view;
-    view.has_body = true;
-    view.state.grounded = true;
-    view.state.jetting = true;
-    view.state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_mortar;
-    view.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
-    view.state.suit_type = SuitType::k_medium;
+    SessionView view;
+    view.local.has_body = true;
+    view.local.state.grounded = true;
+    view.local.state.jetting = true;
+    view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] =
+        WeaponType::k_mortar;
+    view.local.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    view.local.state.suit_type = SuitType::k_medium;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
@@ -94,9 +96,9 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
 // actually see a k_weapon/k_grapple arm -- it must come straight from view.state, not stay at the
 // struct's own default.
 TEST(EgoContextFromTest, ArmItemComesFromTheState) {
-    LocalPlayerView view;
-    view.has_body = true;
-    view.state.arm_item = ArmItem::k_weapon;
+    SessionView view;
+    view.local.has_body = true;
+    view.local.state.arm_item = ArmItem::k_weapon;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
@@ -104,8 +106,8 @@ TEST(EgoContextFromTest, ArmItemComesFromTheState) {
 }
 
 TEST(EgoContextFromTest, GivenNormalPassesThroughUnchangedWhenThereIsABody) {
-    LocalPlayerView view;
-    view.has_body = true;
+    SessionView view;
+    view.local.has_body = true;
     Vec3d const normal{0.0, -1.0, 0.0};
 
     EgoContext const ego = egoContextFrom(view, std::optional<Vec3d>{normal});
@@ -117,8 +119,8 @@ TEST(EgoContextFromTest, GivenNormalPassesThroughUnchangedWhenThereIsABody) {
 }
 
 TEST(EgoContextFromTest, NoNormalGivenWhenThereIsABodyStaysEmpty) {
-    LocalPlayerView view;
-    view.has_body = true;
+    SessionView view;
+    view.local.has_body = true;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 

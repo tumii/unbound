@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/app/session_view.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -124,5 +125,54 @@ struct HudStateInput {
 ///   `snapshot`; `match`, `local_team`, `flags`, `fov_deg`, `announcements`, `event_log` are
 ///   copied through like every other field. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
+
+/// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal
+///   state the published `SessionView` has no business carrying.
+/// \detail `match`/`announcements`/`event_log` are built by the caller from the very same view
+///   (`view.match`'s events, joined against `view.roster`/`view.others` and the shell's own
+///   `bot_suit_memory`/`now_ns` through `ui::announcementsFrom`/`ui::eventLogFrom`, and
+///   `view.match` itself through the shell's own banner/colour derivation) -- neither is a plain
+///   view field, so both stay shell-supplied rather than computed inside `hudStateInputFrom`.
+struct ShellHudInputs {
+    AppMode app_mode = AppMode::k_playing;
+    SuitType pending_suit_type = SuitType::k_light;
+    double fps = 0.0;
+    double max_fps = 240.0;
+    render::HudLayout const* layout = nullptr;
+    render::CrosshairSet const* crosshair = nullptr;
+    HudKeyLevels keys;
+    HudWeaponKeyLabels weapon_keys;
+    HudKeyLabels key_labels;
+    bool show_debug_panel = true;
+    OverviewFrame const* overview = nullptr;
+    OverviewTerrain const* overview_terrain = nullptr;
+    OverviewStructures const* overview_structures = nullptr;
+    bool modal_open = false;
+    render::SpeedUnit speed_unit = render::SpeedUnit::k_kmh;
+    std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
+    double fov_deg = 90.0;
+    /// True while the local player is a spectator (no body of its own, by choice or funnel).
+    bool spectating = false;
+    /// The agent a spectator follows this frame, or null (free-flying or not spectating).
+    PlayerState const* followed = nullptr;
+    /// This frame's match HUD view (see `HudStateInput::match`); non-owning, may be null.
+    MatchHudView const* match = nullptr;
+    /// This frame's `announce` feed lines (see `HudStateInput::announcements`).
+    std::vector<HudAnnouncement> announcements;
+    /// This frame's `eventlog` feed lines (see `HudStateInput::event_log`).
+    std::vector<HudAnnouncement> event_log;
+};
+
+/// \brief `HudStateInput` from the published `view` plus the shell-only `shell` inputs.
+/// \detail `snapshot = view.local.state` (buildHudState itself picks `followed` over it, per its
+///   own doc); `timing = view.timing`; `projectile_count = view.projectiles->size()`; `ping =
+///   view.ping`; `flags = view.flags.get()`; `local_team = view.local.server_team`;
+///   `live_owned_mines` counts `view.deployables` for `kind == DeployableKind::k_mine`, `owner ==
+///   view.local.state.agent_id`, `hitpoints > 0` (`physics::liveMineCountForOwner`) -- always the
+///   LOCAL agent's own mines, never a followed spectated agent's. `hide_melee_slot`/
+///   `hide_arm_slot` are `view.tutorial.has_value() && view.tutorial->hide_melee`/`hide_arm` (false
+///   outside the tutorial). Every other field is the same-named `shell` field, copied through
+///   unchanged. Pure.
+[[nodiscard]] HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell);
 
 }  // namespace unbound::app

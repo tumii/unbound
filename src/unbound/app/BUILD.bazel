@@ -97,7 +97,7 @@ cc_library(
     hdrs = ["ego_context.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":session",
+        ":session_view",
         "//src/unbound/core",
         "//src/unbound/input:keymap",
     ],
@@ -108,7 +108,7 @@ cc_test(
     srcs = ["ego_context_test.cc"],
     deps = [
         ":ego_context",
-        ":session",
+        ":session_view",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
@@ -375,6 +375,7 @@ cc_library(
     hdrs = ["hud_state.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":session_view",
         "//src/unbound/config",
         "//src/unbound/input:keymap",
         "//src/unbound/overview:overview_structures",
