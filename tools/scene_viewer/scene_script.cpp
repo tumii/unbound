@@ -4,8 +4,10 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "src/unbound/core/angle.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 
@@ -150,6 +152,14 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
         action.kind = SceneAction::Kind::k_thrust_z;
         action.move_dir = tokens[1][0];
         action.duration_ms = *dur;
+    } else if (name == "aim_at") {
+        if (tokens.size() != 2) return std::string("aim_at needs a target agent index");
+        auto const target = parseI64(std::string(tokens[1]));
+        if (!target || *target < 0) {
+            return "aim_at: invalid target '" + std::string(tokens[1]) + "'";
+        }
+        action.kind = SceneAction::Kind::k_aim_at;
+        action.target_agent = static_cast<int>(*target);
     } else if (name == "look") {
         std::vector<std::string_view> const angles =
             tokens.size() == 2 ? splitOnChar(tokens[1], ',') : std::vector<std::string_view>{};
@@ -166,6 +176,21 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
     return action;
 }
 
+// Splits an optional leading "<agent-index>:" prefix off `spec` (PLAN-scene-trajectories) --
+// recognized iff every character before the first ':' is a decimal digit, since every action name
+// (fire, switch, aim_at, ...) is alphabetic and never starts with one. Returns {0, spec} verbatim
+// when there is no such prefix (including no ':' at all, e.g. plain "jump").
+std::pair<int, std::string_view> splitAgentPrefix(std::string_view spec) {
+    std::size_t const colon = spec.find(':');
+    if (colon == std::string_view::npos) return {0, spec};
+    std::string_view const head = spec.substr(0, colon);
+    if (head.empty()) return {0, spec};
+    for (char c : head) {
+        if (c < '0' || c > '9') return {0, spec};
+    }
+    return {std::stoi(std::string(head)), spec.substr(colon + 1)};
+}
+
 // Splits `text` (a `--do` value) on the top-level commas that separate
 // `spec@ms` elements -- NOT the comma inside a `look:yaw,pitch` spec, since
 // that comma sits before the element's own `@`, while the separator commas
@@ -178,21 +203,122 @@ std::variant<std::vector<SceneAction>, std::string> parseDoValue(std::string_vie
         if (at_pos == std::string_view::npos) {
             return "--do element '" + std::string(text.substr(pos)) + "' is missing '@ms'";
         }
-        std::string_view const spec = text.substr(pos, at_pos - pos);
+        std::string_view const raw_spec = text.substr(pos, at_pos - pos);
         std::size_t const comma_pos = text.find(',', at_pos + 1);
         std::string_view const ms_text = comma_pos == std::string_view::npos
                                              ? text.substr(at_pos + 1)
                                              : text.substr(at_pos + 1, comma_pos - (at_pos + 1));
         auto const ms = parseI64(std::string(ms_text));
         if (!ms) return "--do time '" + std::string(ms_text) + "' is not an integer";
+        auto const [agent_index, spec] = splitAgentPrefix(raw_spec);
         auto action_or_error = parseOneAction(spec, *ms);
         if (std::holds_alternative<std::string>(action_or_error)) {
             return std::get<std::string>(action_or_error);
         }
-        actions.push_back(std::get<SceneAction>(action_or_error));
+        SceneAction action = std::get<SceneAction>(action_or_error);
+        action.agent = agent_index;
+        actions.push_back(action);
         pos = comma_pos == std::string_view::npos ? text.size() : comma_pos + 1;
     }
     return actions;
+}
+
+// Parses one `--agent <k=v>[,<k=v>...]` value into a SceneAgentSpec (PLAN-scene-trajectories); see
+// scene_script.hpp's own grammar doc on SceneScript::agents/parseSceneArgs.
+std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value) {
+    SceneAgentSpec spec;
+    for (std::string_view pair : splitOnChar(value, ',')) {
+        std::size_t const eq = pair.find('=');
+        if (eq == std::string_view::npos) {
+            return "--agent: bad key=value '" + std::string(pair) + "'";
+        }
+        std::string_view const key = pair.substr(0, eq);
+        std::string_view const val = pair.substr(eq + 1);
+        if (key == "suit") {
+            if (val == "light") {
+                spec.suit = SuitType::k_light;
+            } else if (val == "medium") {
+                spec.suit = SuitType::k_medium;
+            } else if (val == "heavy") {
+                spec.suit = SuitType::k_heavy;
+            } else {
+                return "--agent: unknown suit '" + std::string(val) + "'";
+            }
+        } else if (key == "loadout") {
+            auto const n = parseI64(std::string(val));
+            if (!n || *n < 0 || *n > 9) {
+                return "--agent: loadout '" + std::string(val) + "' is out of range (0..9)";
+            }
+            spec.loadout_index = static_cast<int>(*n);
+        } else if (key == "weapons") {
+            std::vector<std::string_view> const tokens = splitOnChar(val, ';');
+            if (tokens.size() > k_inventory_slot_count) {
+                return "--agent: at most " + std::to_string(k_inventory_slot_count) +
+                       " weapon slots";
+            }
+            std::array<WeaponType, k_inventory_slot_count> weapons{};
+            weapons.fill(WeaponType::k_none);
+            for (std::size_t i = 0; i < tokens.size(); ++i) {
+                std::string const token(tokens[i]);
+                WeaponType const weapon = weaponFromConfigToken(token);
+                if (weapon == WeaponType::k_none && token != "none") {
+                    return "--agent: unknown weapon '" + token + "'";
+                }
+                weapons[i] = weapon;
+            }
+            spec.weapons = weapons;
+        } else if (key == "arm") {
+            if (val == "grenade") {
+                spec.arm_item = ArmItem::k_grenade;
+            } else if (val == "protector") {
+                spec.arm_item = ArmItem::k_protector_turret;
+            } else if (val == "weapon") {
+                spec.arm_item = ArmItem::k_weapon;
+            } else if (val == "grapple") {
+                spec.arm_item = ArmItem::k_grapple;
+            } else {
+                return "--agent: unknown arm '" + std::string(val) + "'";
+            }
+        } else if (key == "grenade") {
+            std::size_t const colon = val.find(':');
+            if (colon == std::string_view::npos) {
+                return std::string("--agent: grenade needs chassis:payload");
+            }
+            spec.grenade.chassis = grenadeChassisFromToken(val.substr(0, colon));
+            spec.grenade.payload = grenadePayloadFromToken(val.substr(colon + 1));
+        } else if (key == "x") {
+            auto const d = parseF64(std::string(val));
+            if (!d) return "--agent: invalid x '" + std::string(val) + "'";
+            spec.x_mm = *d;
+        } else if (key == "y") {
+            auto const d = parseF64(std::string(val));
+            if (!d) return "--agent: invalid y '" + std::string(val) + "'";
+            spec.y_mm = *d;
+        } else if (key == "z") {
+            auto const d = parseF64(std::string(val));
+            if (!d) return "--agent: invalid z '" + std::string(val) + "'";
+            spec.z_mm = *d;
+        } else if (key == "team") {
+            auto const n = parseI64(std::string(val));
+            if (!n || *n < 0 || *n > 4) {
+                return "--agent: team '" + std::string(val) + "' is out of range (0..4)";
+            }
+            spec.team = static_cast<int>(*n);
+        } else if (key == "yaw") {
+            auto const d = parseF64(std::string(val));
+            if (!d) return "--agent: invalid yaw '" + std::string(val) + "'";
+            spec.yaw_deg = *d;
+        } else if (key == "flag") {
+            auto const n = parseI64(std::string(val));
+            if (!n || *n < 0 || *n > 4) {
+                return "--agent: flag '" + std::string(val) + "' is out of range (0..4)";
+            }
+            spec.flag_team = static_cast<int>(*n);
+        } else {
+            return "--agent: unknown key '" + std::string(key) + "'";
+        }
+    }
+    return spec;
 }
 
 }  // namespace
@@ -200,6 +326,13 @@ std::variant<std::vector<SceneAction>, std::string> parseDoValue(std::string_vie
 std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_view> const& args) {
     SceneScript script;
     bool have_out = false;
+    // PLAN-scene-trajectories: agents[0] (the ego) is assembled from these plus the existing
+    // suit/loadout/weapons/arm-item/ego-team fields only after the whole argv has been scanned
+    // (--spawn-xy may appear before or after any other flag); agents[1..] are collected here in
+    // argv order as each --agent is seen.
+    double ego_x_mm = 0.0;
+    double ego_y_mm = 0.0;
+    std::vector<SceneAgentSpec> scripted_agents;
 
     for (std::size_t i = 0; i < args.size(); ++i) {
         std::string_view const flag = args[i];
@@ -225,6 +358,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         }
         if (flag == "--flag-dropped") {
             script.flag_dropped = true;
+            continue;
+        }
+        if (flag == "--verify-determinism") {
+            script.verify_determinism = true;
             continue;
         }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
@@ -373,6 +510,24 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             for (SceneAction const& action : std::get<std::vector<SceneAction>>(parsed)) {
                 script.actions.push_back(action);
             }
+        } else if (flag == "--agent") {
+            auto parsed = parseAgentSpec(value);
+            if (std::holds_alternative<std::string>(parsed)) return std::get<std::string>(parsed);
+            scripted_agents.push_back(std::get<SceneAgentSpec>(parsed));
+        } else if (flag == "--spawn-xy") {
+            std::vector<std::string_view> const parts = splitOnChar(value, ',');
+            if (parts.size() != 2) return "invalid --spawn-xy '" + std::string(value) + "'";
+            auto const x = parseF64(std::string(parts[0]));
+            auto const y = parseF64(std::string(parts[1]));
+            if (!x || !y) return "invalid --spawn-xy '" + std::string(value) + "'";
+            ego_x_mm = *x;
+            ego_y_mm = *y;
+        } else if (flag == "--trace") {
+            script.trace_path = std::string(value);
+        } else if (flag == "--until") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 0) return "invalid --until '" + std::string(value) + "'";
+            script.until_ms = *n;
         } else {
             return "unknown argument '" + std::string(flag) + "'";
         }
@@ -383,13 +538,42 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
         !validateLoadout(Loadout{script.suit, *script.weapons, GrenadeSpec{}, script.arm_item})) {
         return "--weapons do not fit suit " + std::string(suitDisplayName(script.suit));
     }
+    if (script.verify_determinism && script.trace_path == "-") {
+        return std::string(
+            "--verify-determinism together with --trace - would interleave the two runs on "
+            "stdout");
+    }
+
+    SceneAgentSpec ego;
+    ego.suit = script.suit;
+    ego.loadout_index = script.loadout_index;
+    ego.weapons = script.weapons;
+    ego.arm_item = script.arm_item;
+    ego.x_mm = ego_x_mm;
+    ego.y_mm = ego_y_mm;
+    ego.team = script.ego_team;
+    script.agents.clear();
+    script.agents.push_back(ego);
+    for (SceneAgentSpec const& agent : scripted_agents) script.agents.push_back(agent);
+
+    for (SceneAction const& action : script.actions) {
+        if (action.agent < 0 || static_cast<std::size_t>(action.agent) >= script.agents.size()) {
+            return "--do: agent " + std::to_string(action.agent) + " does not exist";
+        }
+        if (action.kind == SceneAction::Kind::k_aim_at &&
+            (action.target_agent < 0 ||
+             static_cast<std::size_t>(action.target_agent) >= script.agents.size())) {
+            return "aim_at: agent " + std::to_string(action.target_agent) + " does not exist";
+        }
+    }
+
     std::sort(script.shots_ms.begin(), script.shots_ms.end());
     script.shots_ms.erase(std::unique(script.shots_ms.begin(), script.shots_ms.end()),
                           script.shots_ms.end());
     return script;
 }
 
-PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
+PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::int64_t tick) {
     PlayerInputState input;
     input.timestamp = tickFromNanos(tick * k_physics_tick_ns);
 
@@ -398,6 +582,7 @@ PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
     std::int64_t best_look_ms = -1;
 
     for (SceneAction const& action : script.actions) {
+        if (action.agent != agent_index) continue;
         std::int64_t const start_tick = action.at_ms / k_tick_ms;
         std::int64_t const duration_ticks = action.duration_ms / k_tick_ms;
         switch (action.kind) {
@@ -469,9 +654,30 @@ PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
                     input.view_pitch = pitchToQuantum(action.pitch_deg * std::numbers::pi / 180.0);
                 }
                 break;
+            case SceneAction::Kind::k_aim_at:
+                break;
         }
     }
     return input;
+}
+
+PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
+    return inputForTick(script, 0, tick);
+}
+
+std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index,
+                                      std::int64_t tick) {
+    std::int64_t const tick_ms = tick * k_tick_ms;
+    std::int64_t best_ms = -1;
+    std::optional<int> best_target;
+    for (SceneAction const& action : script.actions) {
+        if (action.agent != agent_index || action.kind != SceneAction::Kind::k_aim_at) continue;
+        if (action.at_ms <= tick_ms && action.at_ms >= best_ms) {
+            best_ms = action.at_ms;
+            best_target = action.target_agent;
+        }
+    }
+    return best_target;
 }
 
 }  // namespace unbound::tools
