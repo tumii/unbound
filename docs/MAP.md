@@ -92,7 +92,7 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,
 `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
 `melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (slots, `Loadout`, `validateLoadout`, `defaultLoadout`; data +
-pure checks) under `weapon.hpp` (table reads), `projectile_kind.hpp` (ball, chaingun round, disc, grenade, mortar, rail slug, shuriken; data
+pure checks) under `weapon.hpp` (table reads), `projectile_kind.hpp` (ball, chaingun round, disc, grenade, mortar, rail slug, shuriken, bolt, explosive-tip bolt; data
 leaf), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 (algorithms, `:sim`),
@@ -101,7 +101,7 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `surface_contact.hpp`, `volume_contact.hpp`, `collision.hpp`, `match_phase.hpp`,
 `slot.hpp`, `constants.hpp` / `sim_constants.hpp` (tuning `k_` values),
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
-`weapon_shape.hpp` (mounts, silhouettes, weapon parts, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), `arm_chain.hpp` (`:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
+`weapon_shape.hpp` (mounts, silhouettes, weapon parts incl. rolled crossbow limbs / `crossbowLimbCount`, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), `arm_chain.hpp` (`:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
 `suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source),
 `tutorial_course.hpp` (`:tutorial_course`, data leaf: the tutorial's phases,
 section spawns, zones, per-phase loadouts/visibility, course constants).
@@ -189,7 +189,7 @@ longer exist):
   `skybox_renderer.hpp` (`:skybox_renderer`, the baked cubemap as the 3D
   background; `buildFaceUploadBuffer` pure);
   `melee_trail.hpp` (`:melee_trail`, pure: the swing's fading slab trail
-  from `PlayerState`); `disc_pose.hpp` (`:disc_pose`, pure: the flat-cylinder pose of a disc projectile); `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
+  from `PlayerState`); `disc_pose.hpp` (`:disc_pose`, pure: the flat-cylinder pose of a disc-like projectile) and `bolt_pose.hpp` (same target: the cylinder-along-velocity pose of a bolt); `hud_bar_values.hpp` (`:hud_bar_values`, pure: bar fractions and labels
   from `PlayerState`, depends on `:hud_layout` and `physics:types`);
   `hud_layout.hpp` (`:hud_layout`, pure: the HUD element grammar, parse/
   serialize, `resolveHudRect`, `defaultHudLines`, and since `a527e72` the

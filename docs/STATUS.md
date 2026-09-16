@@ -808,6 +808,34 @@ history of `docs/plans/PLAN-keymapping.md`)
   ticks — the only producer today (no placement UI; the tutorial map places
   them). Render: 2D quad + hitpoint/shield bars, 3D box + translucent shield
   shell, `deployableColor` by hitpoint fraction. No broad phase (ISSUES).
+- **Impaler: crossbow bolts, magazines and the reload key** (landed
+  2026-09-16 `9f156d4`, PLAN-impaler; design in git history of
+  `docs/plans/PLAN-impaler.md`; PLAYTEST §CB; KEYS `bind_reload`).
+  `ProjectileKind::k_bolt`/`k_bolt_ex` (count 9; gravity arrows, white-red /
+  red palette rows), six `WeaponType` rows `k_impaler_s/m/l` (direct impact)
+  and `k_impaler_ex_s/m/l` (explosive tip, 400 hp peak, count 27) with
+  `WeaponSpec::magazine`/`magazine_reload` (`hasMagazine`); rating: impaler
+  flat hit solved per size 823/763.6/810.4 (the magazine burst-then-reload
+  cycle in `nominalDps`; non-monotonic because the plan's magazine/cooldown/
+  reload numbers are not linear in size), ex-tip 150/140/150 %. Sim:
+  `PlayerState::magazine_rounds[6]`/`magazine_reload_remaining[6]`,
+  `PlayerInputState::reload_pressed` (wire format 28), `stepMagazine`
+  (`physics_world.hpp`: fire decrements; empty or off-hand auto-reloads,
+  off-hand at half rate; manual reload only on a non-full magazine; a reload
+  that starts this tick blocks the same tick's fire), stamped at spawn/reset/
+  `setAgentWeapons`. Key: `InputAction::k_reload`, `bind_reload = R` (out of
+  the tutorial walkthrough; masked by the tutorial gates). HUD:
+  `weaponRowFill` (reload fraction) and `weaponRowMagazineText` ("n/m").
+  Presentation: crossbow part tables (long box + 2/4/6 limbs, `WeaponPart::
+  roll_rad`, `crossbowLimbCount`, `crossbowSpinAngle` steps 2π/limbs per shot,
+  frozen during reload; envelopes 193/234/275 from the exact limb bound),
+  `render/bolt_pose.hpp` (cylinder along velocity), fire tones. Found on the
+  way: `chaingunRingRadiusMm` counted any spinning part — now gated on
+  chaingun barrels. Scenes `weapons_h_impaler_l_burst.sh`,
+  `trace_c_impaler_burst.sh`. Reviewer: mergeable after doc lines + envelope
+  fix (done); art critic: mergeable with follow-ups — the limb spin carries
+  no information (rosette symmetry equals the step), see ISSUES "Impaler
+  leftovers".
 - **Shuriken launcher S/M/L: the direct-hit disc** (landed 2026-09-16
   `dac98af`, PLAN-shuriken-launcher; design in git history of
   `docs/plans/PLAN-shuriken-launcher.md`; PLAYTEST §CA).
