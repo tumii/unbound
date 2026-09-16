@@ -218,8 +218,9 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         unbound::WeaponType const weapon = state.weapons[i];
+        auto const slot = static_cast<unbound::InventorySlot>(i);
         double const spin_rad =
-            unbound::chaingunSpinAngle(state, static_cast<unbound::InventorySlot>(i));
+            unbound::chaingunSpinAngle(state, slot) + unbound::crossbowSpinAngle(state, slot);
         unbound::WeaponPartPoses const parts =
             unbound::weaponPartPoses(*poses[i], weapon, spin_rad);
         SDL_FColor const color = color_for_weapon(weapon);

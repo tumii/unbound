@@ -239,11 +239,18 @@ struct WeaponPartPoses {
 };
 
 /// \brief The parts of `type` placed in `envelope`'s frame: each part's centre is
-///   `envelope.center + right*o.x + up*o.y + forward*o.z` with `o` the part's `offset` (rotated
-///   by `spin_rad` about the line through `spin_axis_offset` parallel to `forward`, right-hand
-///   rule, when `spins`), basis = the envelope's, half extents = the part's. When
-///   `weaponParts(type)` is empty the result is exactly one `k_box` part equal to `envelope`.
-///   `count` equals `weaponParts(type).size()` or 1.
+///   `envelope.center + right*o.x + up*o.y + forward*o.z` with `o` the part's `offset` rotated by
+///   `roll = part.roll_rad + (part.spins ? spin_rad : 0)` about the line through
+///   `spin_axis_offset` parallel to `forward` (right-hand rule) -- the same offset-rotation shape
+///   every part used before PLAN-impaler, just fed the more general `roll` angle instead of the
+///   bare spin angle (a roll-free, non-spinning part has `roll == 0`, an identity rotation, so
+///   every pre-existing box/shotgun part is unaffected). PLAN-impaler additionally rolls the
+///   returned pose's own `right`/`up` basis by that same `roll` (`right' = right*cos(roll) +
+///   up*sin(roll)`, `up' = up*cos(roll) - right*sin(roll)`) -- a cylinder's shape is unaffected by
+///   this (its `half_extents.x == .y`), so a chaingun barrel's pose is unchanged; a non-cylinder
+///   part (a crossbow limb) is rolled visibly, matching its own rotated position. `forward` and
+///   `half_extents` are the part's own. When `weaponParts(type)` is empty the result is exactly one
+///   `k_box` part equal to `envelope`. `count` equals `weaponParts(type).size()` or 1.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope, WeaponType type,
                                                      double spin_rad) {
@@ -255,24 +262,25 @@ struct WeaponPartPoses {
         return result;
     }
 
-    double const cos_spin = std::cos(spin_rad);
-    double const sin_spin = std::sin(spin_rad);
     std::size_t const n = std::min(parts.size(), k_weapon_part_max);
     for (std::size_t i = 0; i < n; ++i) {
         WeaponPart const& part = parts[i];
-        Vec3<Length> local_offset = part.offset;
-        if (part.spins) {
-            Vec3<Length> const rel = part.offset - part.spin_axis_offset;
-            Length const rx = rel.x * cos_spin - rel.y * sin_spin;
-            Length const ry = rel.x * sin_spin + rel.y * cos_spin;
-            local_offset = part.spin_axis_offset + Vec3<Length>{rx, ry, rel.z};
-        }
+        double const roll = part.roll_rad + (part.spins ? spin_rad : 0.0);
+        double const cos_roll = std::cos(roll);
+        double const sin_roll = std::sin(roll);
+        Vec3<Length> const rel = part.offset - part.spin_axis_offset;
+        Length const rx = rel.x * cos_roll - rel.y * sin_roll;
+        Length const ry = rel.x * sin_roll + rel.y * cos_roll;
+        Vec3<Length> const local_offset = part.spin_axis_offset + Vec3<Length>{rx, ry, rel.z};
+
         Vec3<Length> const center = envelope.center + envelope.right * local_offset.x +
                                     envelope.up * local_offset.y +
                                     envelope.forward * local_offset.z;
-        result.parts[i] =
-            WeaponPartPose{part.shape, WeaponBoxPose{center, envelope.forward, envelope.right,
-                                                     envelope.up, part.half_extents}};
+        Vec3<double> const right_rolled = envelope.right * cos_roll + envelope.up * sin_roll;
+        Vec3<double> const up_rolled = envelope.up * cos_roll - envelope.right * sin_roll;
+        result.parts[i] = WeaponPartPose{
+            part.shape,
+            WeaponBoxPose{center, envelope.forward, right_rolled, up_rolled, part.half_extents}};
     }
     result.count = n;
     return result;
@@ -296,6 +304,43 @@ struct WeaponPartPoses {
     std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
     double const fraction = static_cast<double>(wrapped) / static_cast<double>(period_ns);
     return 2.0 * std::numbers::pi_v<double> * fraction;
+}
+
+/// \brief Crossbow spin angle in radians for the weapon in `slot` (PLAN-impaler, Design "Spin"):
+///   0 for a non-crossbow weapon (`crossbowLimbCount(w) <= 0`) or a full magazine (`fired == 0`
+///   below). Otherwise, with `step = 2*pi / limbs` and `fired = spec.magazine -
+///   state.magazine_rounds[slot]`: while `state.magazine_reload_remaining[slot] > 0` the angle is
+///   frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step * (fired - 1 +
+///   progress)` with `progress = spec.fire_cooldown > 0 ? 1 - state.slot_cooldown_remaining[slot]
+///   / spec.fire_cooldown : 1` -- one step advances smoothly over each burst interval. Wrapped to
+///   [0, 2*pi). Positive is counter-clockwise looking along `forward` (right-hand rotation about
+///   `forward`), matching `weaponPartPoses`' own `roll` convention. Pure.
+/// \pre `slot < k_inventory_slot_count`.
+[[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
+    std::size_t const i = static_cast<std::size_t>(slot);
+    WeaponType const weapon = state.weapons[i];
+    int const limbs = crossbowLimbCount(weapon);
+    if (limbs <= 0) return 0.0;
+
+    WeaponSpec const& spec = weaponSpec(weapon);
+    double const step = 2.0 * std::numbers::pi_v<double> / static_cast<double>(limbs);
+    std::uint8_t const fired = static_cast<std::uint8_t>(spec.magazine - state.magazine_rounds[i]);
+    if (fired == 0) return 0.0;
+
+    double angle;
+    if (state.magazine_reload_remaining[i] > 0 * ns) {
+        angle = step * static_cast<double>(fired);
+    } else {
+        std::int64_t const cooldown_ns = toNanos(spec.fire_cooldown);
+        std::int64_t const remaining_ns = toNanos(state.slot_cooldown_remaining[i]);
+        double const progress = cooldown_ns > 0 ? 1.0 - static_cast<double>(remaining_ns) /
+                                                            static_cast<double>(cooldown_ns)
+                                                : 1.0;
+        angle = step * (static_cast<double>(fired) - 1.0 + progress);
+    }
+    double const two_pi = 2.0 * std::numbers::pi_v<double>;
+    double const wrapped = std::fmod(angle, two_pi);
+    return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
 
 /// \brief `weaponPose` of the equipped weapon at

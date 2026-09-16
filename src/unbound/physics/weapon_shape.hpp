@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <numbers>
 #include <span>
 
 #include "src/unbound/core/units.hpp"
@@ -52,7 +53,10 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 12.0 * mm;
 ///   pistol is longer and narrower than the shotgun (draft: "shotgun short and broad, pistol long
 ///   and thin"). The shuriken launcher (PLAN-shuriken-launcher) is the disc launcher's own shape
 ///   one step thinner on every axis, s/m/l, so the two families read alike but distinct. The
-///   railgun (PLAN-arm-alternatives) is a plain cylinder envelope (draft "cylinder as mock").
+///   railgun (PLAN-arm-alternatives) is a plain cylinder envelope (draft "cylinder as mock"). The
+///   impaler / ex-tip impaler s/m/l (PLAN-impaler) share one envelope per size between the two
+///   families -- a crossbow, long flat boxes overhanging perpendicular to the main box (see
+///   `crossbowLimbCount`/the detail parts tables below).
 ///   PLAN-weapon-presentation grows it again (draft "larger than its beam") now that the arm holds
 ///   it rather than a HUD-corner-constrained mock. The chaingun s/m/l width/height (x/y) shrank
 ///   (PLAN-weapon-presentation, `k_chaingun_barrel_draw_radius_mm`) to the new, thinner barrel
@@ -99,6 +103,19 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 12.0 * mm;
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
         case WeaponType::k_railgun:
             return {60.0 * mm, 60.0 * mm, 550.0 * mm};
+        // impaler / ex-tip impaler s/m/l (PLAN-impaler): a crossbow's limbs sweep
+        // limb_radius + limb_half_span from the stock's own axis at any spin angle -- 190/230/270
+        // covers 60+180/70+220/80+260 exactly, with the stock's own 220/260/300 half-length as the
+        // z half extent (crossbowLimbCount/detail::k_impaler_*_parts below).
+        case WeaponType::k_impaler_s:
+        case WeaponType::k_impaler_ex_s:
+            return {190.0 * mm, 190.0 * mm, 220.0 * mm};
+        case WeaponType::k_impaler_m:
+        case WeaponType::k_impaler_ex_m:
+            return {230.0 * mm, 230.0 * mm, 260.0 * mm};
+        case WeaponType::k_impaler_l:
+        case WeaponType::k_impaler_ex_l:
+            return {270.0 * mm, 270.0 * mm, 300.0 * mm};
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             break;
@@ -267,15 +284,21 @@ inline constexpr Vec3<Length> k_grapple_launcher_half_extents_mm{40.0 * mm, 40.0
 enum class WeaponPartShape : std::uint8_t { k_box, k_cylinder };
 
 /// \brief One solid of a weapon in the weapon's own frame (`WeaponBoxPose`'s right/up/forward):
-///   `offset` is the part centre from the envelope centre; `spins` marks a chaingun barrel, whose
-///   `offset` `weaponPartPoses` rotates about the line through `spin_axis_offset` parallel to
-///   `forward` by the spin angle.
+///   `offset` is the part centre from the envelope centre; `spins` marks a chaingun barrel or a
+///   crossbow limb (PLAN-impaler), whose `offset` `weaponPartPoses` rotates about the line through
+///   `spin_axis_offset` parallel to `forward` by `roll_rad + the spin angle` (a chaingun barrel's
+///   own `roll_rad` is 0, so this is unchanged from before PLAN-impaler for that family).
+///   `roll_rad` (PLAN-impaler) additionally rolls the part's own `right`/`up` basis (and, since
+///   `weaponPartPoses` rotates the offset by the very same angle for a `spins` part, its own
+///   position too) about `forward` -- a crossbow limb's static placement around the ring (0 for a
+///   non-rolled part, e.g. every box/cylinder before this plan).
 struct WeaponPart {
     WeaponPartShape shape = WeaponPartShape::k_box;
     Vec3<Length> offset{};
     Vec3<Length> half_extents{};
     bool spins = false;
     Vec3<Length> spin_axis_offset{};
+    double roll_rad = 0.0;
 };
 
 /// \brief Upper bound of `weaponParts(...).size()` over every weapon (chaingun L: 1 block + 8
@@ -399,13 +422,110 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
      {-190.0 * mm, 0.0 * mm, 0.0 * mm}},
 }};
 
+// Crossbow limbs (PLAN-impaler): one main box (the stock, offset 0 -- rolling it is a no-op on its
+// position) plus `limbs` flat boxes evenly spaced by roll, every part `spins = true` so
+// weaponPartPoses' spin angle (crossbowSpinAngle, weapon_pose.hpp) turns the whole assembly rigidly
+// while each limb keeps its own static roll offset. A limb's own offset {0, limb_radius,
+// limb_forward} rotates with its `roll_rad` exactly like its basis does (weaponPartPoses applies
+// one combined angle to both), so it ends up `limb_radius` out along its own rolled `up` and
+// `limb_forward` along the shared `forward` -- "overhanging perpendicular to the main box". Shared
+// by the impaler and ex-tip impaler families of the same size (weaponParts below).
+inline constexpr double k_pi = std::numbers::pi_v<double>;
+
+inline constexpr std::array<WeaponPart, 3> k_impaler_s_parts{{
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, 0.0 * mm}, {30.0 * mm, 30.0 * mm, 220.0 * mm}},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 60.0 * mm, 120.0 * mm},
+     {180.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     0.0},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 60.0 * mm, 120.0 * mm},
+     {180.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     k_pi},
+}};
+
+inline constexpr std::array<WeaponPart, 5> k_impaler_m_parts{{
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, 0.0 * mm}, {30.0 * mm, 30.0 * mm, 260.0 * mm}},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 70.0 * mm, 150.0 * mm},
+     {220.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     0.0},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 70.0 * mm, 150.0 * mm},
+     {220.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     k_pi / 2.0},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 70.0 * mm, 150.0 * mm},
+     {220.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     k_pi},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 70.0 * mm, 150.0 * mm},
+     {220.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     3.0 * k_pi / 2.0},
+}};
+
+inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
+    {WeaponPartShape::k_box, {0.0 * mm, 0.0 * mm, 0.0 * mm}, {30.0 * mm, 30.0 * mm, 300.0 * mm}},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 80.0 * mm, 180.0 * mm},
+     {260.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     0.0},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 80.0 * mm, 180.0 * mm},
+     {260.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     k_pi / 3.0},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 80.0 * mm, 180.0 * mm},
+     {260.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     2.0 * k_pi / 3.0},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 80.0 * mm, 180.0 * mm},
+     {260.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     k_pi},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 80.0 * mm, 180.0 * mm},
+     {260.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     4.0 * k_pi / 3.0},
+    {WeaponPartShape::k_box,
+     {0.0 * mm, 80.0 * mm, 180.0 * mm},
+     {260.0 * mm, 8.0 * mm, 25.0 * mm},
+     true,
+     {0.0 * mm, 0.0 * mm, 0.0 * mm},
+     5.0 * k_pi / 3.0},
+}};
+
 }  // namespace detail
 
 /// \brief The parts of `type` (Design "Numbers" table): shotgun two boxes side by side, chaingun
-///   s/m/l a block plus 3/5/2x4 spinning barrel cylinders; EMPTY for every other weapon,
-///   meaning "one box, the envelope as posed" (`weaponPartPoses`). Every part lies inside the
-///   envelope `weaponBoxHalfExtents(type)` (barrels: ring radius + barrel radius + cluster offset
-///   <= half width/height; the barrel tips sit exactly at `+half_extents.z`, the muzzle).
+///   s/m/l a block plus 3/5/2x4 spinning barrel cylinders, impaler / ex-tip impaler s/m/l
+///   (PLAN-impaler, shared between the two families of the same size) a stock plus 2/4/6 spinning
+///   limbs; EMPTY for every other weapon, meaning "one box, the envelope as posed"
+///   (`weaponPartPoses`). Every part lies inside the envelope `weaponBoxHalfExtents(type)`
+///   (barrels: ring radius + barrel radius + cluster offset <= half width/height, the barrel tips
+///   sitting exactly at `+half_extents.z`, the muzzle; limbs: `limb_radius + limb_half_span` <=
+///   half width/height at every roll, since a limb's own offset and basis roll together).
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(WeaponType type) {
     switch (type) {
         case WeaponType::k_shotgun:
@@ -418,6 +538,15 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
             return detail::k_chaingun_l_parts;
         case WeaponType::k_railgun:
             return detail::k_railgun_parts;
+        case WeaponType::k_impaler_s:
+        case WeaponType::k_impaler_ex_s:
+            return detail::k_impaler_s_parts;
+        case WeaponType::k_impaler_m:
+        case WeaponType::k_impaler_ex_m:
+            return detail::k_impaler_m_parts;
+        case WeaponType::k_impaler_l:
+        case WeaponType::k_impaler_ex_l:
+            return detail::k_impaler_l_parts;
         default:
             return {};
     }
@@ -437,11 +566,33 @@ inline constexpr std::array<WeaponPart, 9> k_chaingun_l_parts{{
     }
 }
 
+/// \brief Crossbow limbs (PLAN-impaler): impaler / ex-tip impaler s 2, m 4, l 6; 0 for every other
+///   weapon.
+[[nodiscard]] constexpr int crossbowLimbCount(WeaponType type) {
+    switch (type) {
+        case WeaponType::k_impaler_s:
+        case WeaponType::k_impaler_ex_s:
+            return 2;
+        case WeaponType::k_impaler_m:
+        case WeaponType::k_impaler_ex_m:
+            return 4;
+        case WeaponType::k_impaler_l:
+        case WeaponType::k_impaler_ex_l:
+            return 6;
+        default:
+            return 0;
+    }
+}
+
 /// \brief The largest `up` offset (`WeaponPart::offset.y`) among `type`'s spinning barrel parts --
 ///   the topmost point of the barrel cluster, independent of the spin angle -- 0 for a non-
-///   chaingun (`weaponParts` has no spinning parts). `muzzlePoint` uses this so a chaingun round
-///   spawns at the top of the barrel ring rather than the envelope's own centre. Pure, constexpr.
+///   chaingun (`chaingunBarrelCount(type) <= 0`). `muzzlePoint` uses this so a chaingun round
+///   spawns at the top of the barrel ring rather than the envelope's own centre. PLAN-impaler
+///   gates this on `chaingunBarrelCount` explicitly (rather than "`weaponParts` has no spinning
+///   parts", true only before that plan) now that a crossbow's own limbs also spin -- without the
+///   gate this would wrongly read a crossbow's own limb radius as a "ring radius". Pure, constexpr.
 [[nodiscard]] constexpr MilliMeterF64 chaingunRingRadiusMm(WeaponType type) {
+    if (chaingunBarrelCount(type) <= 0) return 0.0 * mm;
     MilliMeterF64 max_up = 0.0 * mm;
     for (WeaponPart const& part : weaponParts(type)) {
         if (!part.spins) continue;
