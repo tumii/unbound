@@ -1217,7 +1217,7 @@ class Renderer3d final : public Renderer {
                 }
                 continue;
             }
-            bool const is_disc = p.kind == ProjectileKind::k_disc;
+            bool const is_disc = isDiscLikeProjectile(p.kind);
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);

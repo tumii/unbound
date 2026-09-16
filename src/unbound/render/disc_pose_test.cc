@@ -89,6 +89,21 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
                      discRenderRadiusMm(WeaponType::k_disc_launcher_l).numerical_value_in(mm));
 }
 
+// PLAN-shuriken-launcher: discPose's own kind is never checked (the caller only ever asks for
+// isDiscLikeProjectile kinds) -- a k_shuriken projectile's drawn radius comes off
+// discRenderRadiusMm(p.weapon) exactly like a disc's, never a re-pinned literal.
+TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
+    ProjectileState p;
+    p.kind = ProjectileKind::k_shuriken;
+    p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
+    p.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    p.weapon = WeaponType::k_shuriken_launcher_m;
+
+    DiscPose const pose = discPose(p);
+    EXPECT_DOUBLE_EQ(pose.radius_mm,
+                     discRenderRadiusMm(WeaponType::k_shuriken_launcher_m).numerical_value_in(mm));
+}
+
 TEST(DiscPoseTest, HalfThicknessIsTheDocumentedFractionOfTheRadius) {
     ProjectileState const p =
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},

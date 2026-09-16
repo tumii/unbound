@@ -29,11 +29,14 @@ enum class ProjectileKind {
     /// PLAN-arm-alternatives: the railgun's slug -- a 5000 m/s, 100ms-lifetime, no-gravity/no-drag
     /// bullet (isSmall, projectile.hpp).
     k_rail_slug,
+    /// PLAN-shuriken-launcher: a 500 km/h, no-gravity, non-bouncing, non-exploding disc -- flies
+    /// exactly like `k_disc` but deals all of its damage on a direct hit, with no splash.
+    k_shuriken,
 };
 
 /// \brief Number of ProjectileKind values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_projectile_kind_count = 6;
+inline constexpr std::size_t k_projectile_kind_count = 7;
 static_assert(k_projectile_kind_count == k_projectile_hue_count,
               "world/projectile_palette.hpp's palette must cover every ProjectileKind");
 
@@ -55,6 +58,8 @@ static_assert(k_projectile_kind_count == k_projectile_hue_count,
             return "mortar";
         case ProjectileKind::k_rail_slug:
             return "rail_slug";
+        case ProjectileKind::k_shuriken:
+            return "shuriken";
     }
     return "test_ball";
 }
@@ -76,6 +81,8 @@ static_assert(k_projectile_kind_count == k_projectile_hue_count,
             return "mortar";
         case ProjectileKind::k_rail_slug:
             return "rail slug";
+        case ProjectileKind::k_shuriken:
+            return "shuriken";
     }
     return "ball";
 }

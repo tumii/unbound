@@ -17,7 +17,7 @@ using namespace mp_units::si::unit_symbols;
 // Every WeaponType except the two never-drawn sentinels has a strictly positive box on every
 // axis; k_arm_throw/k_none are exactly zero.
 TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) {
-    std::array<WeaponType, 15> const real_weapons = {
+    std::array<WeaponType, 18> const real_weapons = {
         WeaponType::k_melee,
         WeaponType::k_pistol,
         WeaponType::k_shotgun,
@@ -29,6 +29,10 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
         WeaponType::k_disc_launcher_s,
         WeaponType::k_disc_launcher_m,
         WeaponType::k_disc_launcher_l,
+        // PLAN-shuriken-launcher
+        WeaponType::k_shuriken_launcher_s,
+        WeaponType::k_shuriken_launcher_m,
+        WeaponType::k_shuriken_launcher_l,
         WeaponType::k_grenade_launcher_s,
         WeaponType::k_grenade_launcher_m,
         WeaponType::k_grenade_launcher_l,
@@ -86,6 +90,38 @@ TEST(WeaponBoxHalfExtentsTest, GrenadeLauncherFamilyStrictlyIncreasesSToMToLInEv
     EXPECT_LT(m.y, l.y);
     EXPECT_LT(s.z, m.z);
     EXPECT_LT(m.z, l.z);
+}
+
+// PLAN-shuriken-launcher: "the disc launcher's own shape one step thinner on every axis, s/m/l" --
+// still its own strictly increasing family.
+TEST(WeaponBoxHalfExtentsTest, ShurikenLauncherFamilyStrictlyIncreasesSToMToLInEveryComponent) {
+    Vec3<Length> const s = weaponBoxHalfExtents(WeaponType::k_shuriken_launcher_s);
+    Vec3<Length> const m = weaponBoxHalfExtents(WeaponType::k_shuriken_launcher_m);
+    Vec3<Length> const l = weaponBoxHalfExtents(WeaponType::k_shuriken_launcher_l);
+    EXPECT_LT(s.x, m.x);
+    EXPECT_LT(m.x, l.x);
+    EXPECT_LT(s.y, m.y);
+    EXPECT_LT(m.y, l.y);
+    EXPECT_LT(s.z, m.z);
+    EXPECT_LT(m.z, l.z);
+}
+
+// The shuriken launcher reads alike but distinct from the disc launcher's own shape (thinner on
+// every axis, s/m/l, per weaponBoxHalfExtents's own doc comment).
+TEST(WeaponBoxHalfExtentsTest, ShurikenLauncherIsThinnerThanTheDiscLauncherAtEverySize) {
+    std::array<WeaponType, 3> const disc = {WeaponType::k_disc_launcher_s,
+                                            WeaponType::k_disc_launcher_m,
+                                            WeaponType::k_disc_launcher_l};
+    std::array<WeaponType, 3> const shuriken = {WeaponType::k_shuriken_launcher_s,
+                                                WeaponType::k_shuriken_launcher_m,
+                                                WeaponType::k_shuriken_launcher_l};
+    for (std::size_t i = 0; i < disc.size(); ++i) {
+        Vec3<Length> const disc_extents = weaponBoxHalfExtents(disc[i]);
+        Vec3<Length> const shuriken_extents = weaponBoxHalfExtents(shuriken[i]);
+        EXPECT_LT(shuriken_extents.x, disc_extents.x) << i;
+        EXPECT_LT(shuriken_extents.y, disc_extents.y) << i;
+        EXPECT_LT(shuriken_extents.z, disc_extents.z) << i;
+    }
 }
 
 TEST(WeaponBoxHalfExtentsTest, PistolIsLongerAndNarrowerThanShotgun) {
@@ -272,6 +308,10 @@ TEST(DiscRenderRadiusMmTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWea
     EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_s), 100.0 * mm);
     EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_m), 130.0 * mm);
     EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_l), 160.0 * mm);
+    // PLAN-shuriken-launcher: its own documented s/m/l radii.
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_shuriken_launcher_s), 90.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_shuriken_launcher_m), 115.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_shuriken_launcher_l), 140.0 * mm);
     EXPECT_EQ(discRenderRadiusMm(WeaponType::k_pistol), 160.0 * mm);
     EXPECT_EQ(discRenderRadiusMm(WeaponType::k_none), 160.0 * mm);
 }
@@ -281,6 +321,27 @@ TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const w = static_cast<WeaponType>(i);
         EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
+    }
+}
+
+// PLAN-shuriken-launcher: the shuriken's own drawn radius must never exceed ITS OWN (smaller,
+// 140mm) physics radius, a tighter bound than the disc's 160mm checked above.
+TEST(DiscRenderRadiusMmTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysicsRadius) {
+    Length const physics_radius =
+        physicsPropertiesForProjectile(ProjectileKind::k_shuriken).radius_mm;
+    for (WeaponType const w : {WeaponType::k_shuriken_launcher_s, WeaponType::k_shuriken_launcher_m,
+                               WeaponType::k_shuriken_launcher_l}) {
+        EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
+    }
+}
+
+// --- isDiscLikeProjectile ---
+
+TEST(IsDiscLikeProjectileTest, TrueOnlyForDiscAndShuriken) {
+    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+        auto const kind = static_cast<ProjectileKind>(i);
+        bool const expected = kind == ProjectileKind::k_disc || kind == ProjectileKind::k_shuriken;
+        EXPECT_EQ(isDiscLikeProjectile(kind), expected) << static_cast<int>(kind);
     }
 }
 
