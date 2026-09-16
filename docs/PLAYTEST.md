@@ -413,3 +413,13 @@ Settings: `./play`, any map, third person (Z), grenade arm.
 450. **Heavy.** Repeat on the Heavy: the same picture scaled up (segments longer and thicker with the suit), joints not much thicker than the segments, the hand reaching the port.
 451. **Flag.** Carry a flag (`dangerous_crossing_t2`, ctf): the pole still starts at the hand; framing is judged in the weapon plan.
 
+## BV. Weapon presentation (PLAN-weapon-presentation, merged 2026-09-16 `2b9dab2`; viewer: railgun stow/swing, grapple launcher and cord start, heavy stow, flag 5 % level / more up / gone down confirmed; the chaingun read at range, first-person railgun and the flag through the chase camera need a human)
+
+Settings: `./play`, third person (Z) unless said otherwise.
+
+452. **Chaingun.** Chaingun M: barrels thin, rounds leave from the top of the barrel ring; the trace is still visible at 50 m. Judge whether the barrels still read as a cluster at 20–30 m and whether the spin is visible while firing (ISSUES "Weapon-presentation leftovers" (a)) — this is a developer call on the draw radius.
+453. **Railgun arm.** Loadout arm = weapon (railgun): idle — the railgun points up-back behind the right shoulder held by the arm, invisible in first person; press F — it swings to the right shoulder within ~0.2 s and the beam leaves its muzzle. Wrong: a railgun on the back stack, or the box detached from the hand mid-swing. Known: it crosses the nameplate from behind (leftovers (d)).
+454. **Grapple arm.** The launcher (a magenta box) sits at the right shoulder in the hand; the cord starts at its muzzle in first and third person, also while attached and while retracting; the arm does not twitch on the cast.
+455. **Heavy stow.** Heavy suit with a mortar (large): the mortar hangs behind the left shoulder tilted slightly, not standing on the back; draw it — it moves to the hand as before.
+456. **Flag framing.** Carry the flag (medium, FOV 90, 1080p): level view — the patch peeks into the top-right corner, roughly a twentieth of the screen; look up — more of it; look down — it leaves. Charging a throw may push it out of view. Wrong: the patch over the crosshair or covering more than a tenth when level.
+
