@@ -420,6 +420,10 @@ bool GameServer::setAgentWeapons(std::uint64_t agent_id,
         agent.weapons = weapons;
         agent.current_slot = current_slot;
         agent.slot_cooldown_remaining.fill(0 * ns);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            agent.magazine_rounds[i] = weaponSpec(weapons[i]).magazine;
+        }
+        agent.magazine_reload_remaining.fill(0 * ns);
         m_pending_slot_grant[agent_id] = current_slot;
         return true;
     }

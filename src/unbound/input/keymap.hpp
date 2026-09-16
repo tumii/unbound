@@ -44,6 +44,9 @@ enum class InputAction : std::uint8_t {
     k_weapon_next,
     k_weapon_prev,
     k_weapon_last,
+    /// PLAN-impaler: manual magazine reload -- `KeyMapper::map`'s rising edge feeds
+    /// `PlayerInputState::reload_pressed`.
+    k_reload,
     k_fov_hold_in,
     k_fov_hold_out,
     k_fov_step_in,
@@ -100,39 +103,40 @@ struct MouseLookAngles {
 /// \brief Turns action levels + ego context + settings into one tick's worth of commands.
 /// \pre map() is called at most once per rendered frame with a non-decreasing `now`; reset()
 ///   between lives.
-/// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire/melee
-///   levels, previous raw levels for the weapon-select actions, the last jet rising-edge time, the
-///   attach toggle latch and whether the ego was attached last frame, and the previous ego slot so
-///   a change can be remembered for `k_weapon_last`). Elemental expansion: `up_jump_jet` resolves
-///   to a jump when `ego.has_body && (ego.grounded || ego.attached)`, otherwise to a jet-up; `down`
-///   and `ski_down` thrust down only when `jet_down_enabled`; `thrust_z` is `+1` for up-only, `-1`
-///   for down-only, `0` for neither or both. `jump_pressed`, `fire_pressed` and `dash_pressed` are
-///   rising edges of the expanded jump/fire/jet signals; a dash fires when the jet signal rises
-///   again within `dash_double_tap_window` of its previous rise. Attach engages by `k_attach`, by
-///   `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement direction (rotated by `view`'s
-///   yaw) into `ego.facing_face_normal` when `attach_with_direction`; `attach_mode` selects between
-///   reporting that engage level directly (`k_hold`) or toggling on its rising edge and clearing
-///   itself the frame the ego stops being attached (`k_toggle`). `melee_pressed` is the rising edge
-///   of `k_melee_attack`, independent of `fire_pressed`/`desired_slot` -- the direct-use melee
-///   shortcut (physics_world.hpp's step() also treats a `fire_pressed` edge as a melee request
-///   when the melee slot is equipped, so this is the ADDITIONAL always-ready key, not the only
-///   way to swing). `desired_slot` follows `k_weapon_slot_1..4`'s rising edge via
-///   `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- a no-op when that returns nullopt (no n-th
-///   occupied non-melee, non-arm slot) -- `k_weapon_slot_melee`'s rising edge setting it to 0
-///   unconditionally (the melee slot is never empty), `k_weapon_next`/`k_weapon_prev` cycling to
-///   the next/previous slot `ego.weapons` has occupied (wrapping, skipping empty slots -- this
-///   can land on the arm slot too, when it holds a weapon), `k_weapon_last` recalling the slot
-///   equipped just before the most recent change to `ego.current_slot`, and otherwise equals
-///   `ego.current_slot`. PLAN-arm-alternatives: with `bool const arm_is_weapon = ego.arm_item ==
-///   ArmItem::k_weapon && ego.weapons[InventorySlot::k_arm] != WeaponType::k_none`, a rising edge
-///   of EITHER `k_throw` or `k_weapon_slot_arm` additionally sets `desired_slot =
-///   InventorySlot::k_arm` (a weapon-select event) when `arm_is_weapon`; otherwise (the utility
-///   arm) `k_weapon_slot_arm`'s rising edge changes nothing, as before. `throw_held` is
-///   `levels[k_throw] && !arm_is_weapon` -- with the arm a weapon slot, F never drives `stepArm`
-///   (the throw key instead only selects the slot; fire fires it), with no edge of its own
-///   otherwise: the arm's charge/cooldown state (PlayerState, see physics_world.hpp's stepArm) is
-///   the edge detector, so this is unaffected by `reset()` -- a still-held throw key reads
-///   `throw_held == true` on the very next `map()` after a `reset()`. `aim_target` rounds
+/// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire/melee/
+///   reload levels, previous raw levels for the weapon-select actions, the last jet rising-edge
+///   time, the attach toggle latch and whether the ego was attached last frame, and the previous
+///   ego slot so a change can be remembered for `k_weapon_last`). Elemental expansion:
+///   `up_jump_jet` resolves to a jump when `ego.has_body && (ego.grounded || ego.attached)`,
+///   otherwise to a jet-up; `down` and `ski_down` thrust down only when `jet_down_enabled`;
+///   `thrust_z` is `+1` for up-only, `-1` for down-only, `0` for neither or both. `jump_pressed`,
+///   `fire_pressed` and `dash_pressed` are rising edges of the expanded jump/fire/jet signals; a
+///   dash fires when the jet signal rises again within `dash_double_tap_window` of its previous
+///   rise. Attach engages by `k_attach`, by `k_ski`/`k_ski_down` when `attach_with_ski`, or by a
+///   movement direction (rotated by `view`'s yaw) into `ego.facing_face_normal` when
+///   `attach_with_direction`; `attach_mode` selects between reporting that engage level directly
+///   (`k_hold`) or toggling on its rising edge and clearing itself the frame the ego stops being
+///   attached (`k_toggle`). `melee_pressed` is the rising edge of `k_melee_attack`, independent of
+///   `fire_pressed`/`desired_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
+///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
+///   is the ADDITIONAL always-ready key, not the only way to swing). `reload_pressed` is the rising
+///   edge of `k_reload` (PLAN-impaler), independent of every other action. `desired_slot` follows
+///   `k_weapon_slot_1..4`'s rising edge via `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- a no-op
+///   when that returns nullopt (no n-th occupied non-melee, non-arm slot) --
+///   `k_weapon_slot_melee`'s rising edge setting it to 0 unconditionally (the melee slot is never
+///   empty), `k_weapon_next`/`k_weapon_prev` cycling to the next/previous slot `ego.weapons` has
+///   occupied (wrapping, skipping empty slots -- this can land on the arm slot too, when it holds a
+///   weapon), `k_weapon_last` recalling the slot equipped just before the most recent change to
+///   `ego.current_slot`, and otherwise equals `ego.current_slot`. PLAN-arm-alternatives: with `bool
+///   const arm_is_weapon = ego.arm_item == ArmItem::k_weapon && ego.weapons[InventorySlot::k_arm]
+///   != WeaponType::k_none`, a rising edge of EITHER `k_throw` or `k_weapon_slot_arm` additionally
+///   sets `desired_slot = InventorySlot::k_arm` (a weapon-select event) when `arm_is_weapon`;
+///   otherwise (the utility arm) `k_weapon_slot_arm`'s rising edge changes nothing, as before.
+///   `throw_held` is `levels[k_throw] && !arm_is_weapon` -- with the arm a weapon slot, F never
+///   drives `stepArm` (the throw key instead only selects the slot; fire fires it), with no edge of
+///   its own otherwise: the arm's charge/cooldown state (PlayerState, see physics_world.hpp's
+///   stepArm) is the edge detector, so this is unaffected by `reset()` -- a still-held throw key
+///   reads `throw_held == true` on the very next `map()` after a `reset()`. `aim_target` rounds
 ///   `aim_world_target` to the nearest millimetre; `view_yaw`/`view_pitch` are `view` quantized
 ///   the same way the SDL sampler used to. Pure with respect to its arguments and its own state;
 ///   never reads devices, clocks or config.
@@ -152,6 +156,7 @@ class KeyMapper {
     bool m_prev_jet = false;
     bool m_prev_fire = false;
     bool m_prev_melee = false;
+    bool m_prev_reload = false;
     bool m_prev_engage = false;
     bool m_prev_attached = false;
     bool m_attach_toggled = false;

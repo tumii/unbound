@@ -1397,6 +1397,331 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
         << "the off-hand slot must decay at exactly half the equipped slot's rate";
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-impaler: stepMagazine, the magazine rule as a pure per-slot tick, unit-testable without a
+// world. Uses the impaler M's own catalogue row (magazine 4, 150ms burst interval, 2000ms reload)
+// for every case with a magazine, and the pistol's own (magazine 0) row for the no-magazine case.
+// ---------------------------------------------------------------------------
+
+TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_pistol);
+    ASSERT_EQ(spec.magazine, 0);
+    MagazineTick const t =
+        stepMagazine(spec, /*rounds=*/0, /*reload_remaining=*/0 * ns,
+                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    EXPECT_EQ(t.rounds, 0);
+    EXPECT_EQ(t.reload_remaining, 0 * ns);
+    EXPECT_TRUE(t.can_fire);
+}
+
+TEST(StepMagazineTest, FullEquippedNoPressIsUnchangedAndCanFire) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    MagazineTick const t = stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true,
+                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    EXPECT_EQ(t.rounds, spec.magazine);
+    EXPECT_EQ(t.reload_remaining, 0 * ns);
+    EXPECT_TRUE(t.can_fire);
+}
+
+TEST(StepMagazineTest, EmptyMagazineStartsAReloadAndCannotFire) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    MagazineTick const t = stepMagazine(spec, /*rounds=*/0, 0 * ns, /*equipped=*/true,
+                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    EXPECT_FALSE(t.can_fire);
+}
+
+// Off-hand: a slot short of a full magazine starts reloading even with no press at all -- the
+// off-hand auto-reload rule.
+TEST(StepMagazineTest, OffHandPartialMagazineStartsAReloadEvenWithoutAPress) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    MagazineTick const t =
+        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
+                     /*equipped=*/false, /*reload_pressed=*/false, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    EXPECT_FALSE(t.can_fire);
+}
+
+TEST(StepMagazineTest, EquippedPartialWithPressStartsAReload) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    MagazineTick const t =
+        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
+                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    EXPECT_FALSE(t.can_fire);
+}
+
+TEST(StepMagazineTest, EquippedPartialWithoutPressDoesNotStartAReload) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
+    MagazineTick const t = stepMagazine(spec, rounds, 0 * ns, /*equipped=*/true,
+                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, 0 * ns);
+    EXPECT_EQ(t.rounds, rounds);
+    EXPECT_TRUE(t.can_fire);
+}
+
+TEST(StepMagazineTest, PressWhileAlreadyReloadingJustDecaysTheTimer) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    NanosecondI64 const remaining = spec.magazine_reload / 2;
+    MagazineTick const t =
+        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 2), remaining,
+                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, remaining - 10'000'000 * ns);
+    EXPECT_FALSE(t.can_fire);
+}
+
+TEST(StepMagazineTest, PressAtFullMagazineDoesNothing) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    MagazineTick const t = stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true,
+                                        /*reload_pressed=*/true, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, 0 * ns);
+    EXPECT_EQ(t.rounds, spec.magazine);
+    EXPECT_TRUE(t.can_fire);
+}
+
+TEST(StepMagazineTest, EquippedDecaysAtTwiceTheOffHandRate) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    NanosecondI64 const remaining = spec.magazine_reload / 2;
+    MagazineTick const equipped_tick =
+        stepMagazine(spec, 0, remaining, /*equipped=*/true, false, 10'000'000 * ns);
+    MagazineTick const off_hand_tick =
+        stepMagazine(spec, 0, remaining, /*equipped=*/false, false, 10'000'000 * ns);
+    NanosecondI64 const equipped_decay = remaining - equipped_tick.reload_remaining;
+    NanosecondI64 const off_hand_decay = remaining - off_hand_tick.reload_remaining;
+    EXPECT_GT(equipped_decay, 0 * ns);
+    EXPECT_EQ(off_hand_decay * 2, equipped_decay);
+}
+
+TEST(StepMagazineTest, ReachingZeroRefillsRoundsToTheFullMagazine) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    MagazineTick const t = stepMagazine(spec, 0, /*reload_remaining=*/5'000'000 * ns,
+                                        /*equipped=*/true, false, 10'000'000 * ns);
+    ASSERT_EQ(t.reload_remaining, 0 * ns) << "test setup: dt must exceed the remaining reload";
+    EXPECT_EQ(t.rounds, spec.magazine);
+    EXPECT_TRUE(t.can_fire);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-impaler: step()'s own integration of the magazine rule -- the burst-then-reload timeline,
+// off-hand half-rate refill, manual reload edge cases, and non-magazine weapons staying
+// untouched.
+// ---------------------------------------------------------------------------
+
+// Acceptance criterion: holding fire with an impaler M empties its magazine at the burst
+// interval, then fires no more until the reload elapses, then empties another magazine.
+TEST(StepMagazineIntegrationTest,
+     HoldingFireEmptiesTheMagazineThenPausesForTheReloadThenFiresAgain) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] =
+        spec.magazine;  // as if freshly spawned/reloaded
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+
+    std::vector<int> fire_ticks;
+    std::int64_t const total_ticks =
+        (spec.magazine - 1) * toNanos(spec.fire_cooldown) / 10'000'000 +
+        toNanos(spec.magazine_reload) / 10'000'000 + 2 * toNanos(spec.fire_cooldown) / 10'000'000 +
+        20;
+    for (std::int64_t t = 1; t <= total_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) fire_ticks.push_back(static_cast<int>(t));
+    }
+
+    ASSERT_GE(fire_ticks.size(), static_cast<std::size_t>(spec.magazine) + 1)
+        << "not enough fires in the window to see a second burst start";
+    // The first `magazine` fires are the first burst, one per cooldown.
+    for (std::size_t i = 1; i < static_cast<std::size_t>(spec.magazine); ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], toNanos(spec.fire_cooldown) / 10'000'000)
+            << "burst fire " << i;
+    }
+    // The gap to the second burst's first shot is strictly longer than one cooldown -- the reload
+    // actually ran.
+    std::size_t const magazine_index = static_cast<std::size_t>(spec.magazine);
+    EXPECT_GT(fire_ticks[magazine_index] - fire_ticks[magazine_index - 1],
+              toNanos(spec.fire_cooldown) / 10'000'000);
+}
+
+// A reload that starts this tick blocks a fire the SAME tick: the last round empties the
+// magazine, and rule 2a (rounds == 0) only sees that on the NEXT tick, so no fire happens on the
+// tick right after the magazine empties even though fire_held stays true and the burst cooldown
+// alone would otherwise allow one.
+TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_s);  // magazine 2, simplest case
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_impaler_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_small)] = spec.magazine;
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+
+    // Fire until the round that empties the magazine (magazine 2: the SECOND fire).
+    std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_small);
+    PlayerState last_shot = state;
+    bool emptied = false;
+    for (int guard = 0; guard < 100 && !emptied; ++guard) {
+        last_shot = step(last_shot, input, map, LightSuit{});
+        emptied = last_shot.fire_requested_this_tick && last_shot.magazine_rounds[slot_index] == 0;
+    }
+    ASSERT_TRUE(emptied) << "test setup: the magazine must actually empty within the guard window";
+    ASSERT_EQ(last_shot.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_small)], 0);
+    ASSERT_EQ(last_shot.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_small)],
+              0 * ns)
+        << "the tick that fires the last round must not itself start the reload";
+
+    PlayerState const next = step(last_shot, input, map, LightSuit{});
+    EXPECT_FALSE(next.fire_requested_this_tick)
+        << "the tick right after the magazine empties starts the reload and must not fire";
+    EXPECT_EQ(next.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_small)],
+              spec.magazine_reload);
+}
+
+// Off-hand: an impaler with rounds short of a full magazine in a non-equipped slot reloads at
+// half the equipped rate and eventually reaches full, with no press at all.
+TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWithNoPress) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);  // impaler off-hand
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = spec.magazine - 1;
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+
+    std::int64_t const off_hand_reload_ticks = 2 * toNanos(spec.magazine_reload) / 10'000'000 + 5;
+    for (std::int64_t t = 0; t < off_hand_reload_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+    }
+    EXPECT_EQ(state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)],
+              spec.magazine);
+    EXPECT_EQ(state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+              0 * ns);
+}
+
+// Manual reload: pressing R while equipped with rounds short of a full magazine starts a reload
+// of the full documented duration; pressing again at full, or mid-reload, changes nothing.
+TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFullOrMidReload) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = spec.magazine - 1;
+
+    PlayerInputState reload_input;
+    reload_input.desired_slot = state.current_slot;
+    reload_input.reload_pressed = true;
+
+    PlayerState const reloading = step(state, reload_input, map, LightSuit{});
+    EXPECT_EQ(
+        reloading.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+        spec.magazine_reload);
+
+    // A second press mid-reload changes nothing beyond the ordinary decay.
+    PlayerState const mid_reload = step(reloading, reload_input, map, LightSuit{});
+    NanosecondI64 const expected_after_one_tick = spec.magazine_reload - 10'000'000 * ns;
+    EXPECT_EQ(
+        mid_reload.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+        expected_after_one_tick);
+
+    // A press at a full magazine does nothing.
+    PlayerState full_state = state;
+    full_state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = spec.magazine;
+    PlayerState const still_full = step(full_state, reload_input, map, LightSuit{});
+    EXPECT_EQ(
+        still_full.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+        0 * ns);
+    EXPECT_EQ(still_full.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)],
+              spec.magazine);
+}
+
+// Non-magazine weapons: magazine_rounds/magazine_reload_remaining stay 0 forever, and their fire
+// behaviour is unaffected (mirrors ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown, the same
+// scenario, now also asserting the magazine fields never move off 0).
+TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZeroForever) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+
+    for (int t = 0; t < 60; ++t) {
+        state = step(state, input, map, LightSuit{});
+        for (NanosecondI64 const& remaining : state.magazine_reload_remaining) {
+            EXPECT_EQ(remaining, 0 * ns) << "tick " << t;
+        }
+        for (std::uint8_t const rounds : state.magazine_rounds) {
+            EXPECT_EQ(rounds, 0) << "tick " << t;
+        }
+    }
+}
+
+// PLAN-impaler: bolt_ex explodes on ground contact with a small splash on top of its own
+// (smaller) direct-hit damage; a plain bolt has no splash at all -- both descend identically and
+// land at the same point, off a nearby agent's own capsule so only splash (never a direct hit)
+// could ever reach it.
+TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashButPlainBoltDoesNot) {
+    GameMap const map = makeFlatTestMap();
+    ASSERT_TRUE(yieldPropertiesForProjectile(ProjectileKind::k_bolt_ex).has_explosion);
+    ASSERT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_bolt).has_explosion);
+
+    auto make_descending_bolt = [](ProjectileKind kind) {
+        ProjectileState p;
+        p.kind = kind;
+        p.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+        p.prev_position = p.position;
+        p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+        return p;
+    };
+    PlayerState nearby;
+    nearby.agent_id = 1;
+    nearby.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+    nearby.prev_position = nearby.position;
+
+    WorldState ex_world;
+    ex_world.projectiles = {make_descending_bolt(ProjectileKind::k_bolt_ex)};
+    ex_world.agents = {nearby};
+    WorldStepEvents ex_events;
+    WorldState const ex_next = stepWorld(ex_world, WorldInput{}, map, nullptr, &ex_events);
+
+    ASSERT_EQ(ex_events.explosions.size(), 1u);
+    EXPECT_EQ(ex_events.explosions.front().kind, ProjectileKind::k_bolt_ex);
+    ASSERT_EQ(ex_next.agents.size(), 1u);
+    EXPECT_LT(ex_next.agents[0].shield + ex_next.agents[0].armor, nearby.shield + nearby.armor)
+        << "the nearby agent must take splash damage from the bolt_ex's blast";
+
+    WorldState plain_world;
+    plain_world.projectiles = {make_descending_bolt(ProjectileKind::k_bolt)};
+    plain_world.agents = {nearby};
+    WorldStepEvents plain_events;
+    WorldState const plain_next = stepWorld(plain_world, WorldInput{}, map, nullptr, &plain_events);
+
+    EXPECT_TRUE(plain_events.explosions.empty());
+    ASSERT_EQ(plain_next.agents.size(), 1u);
+    EXPECT_EQ(plain_next.agents[0].shield + plain_next.agents[0].armor,
+              nearby.shield + nearby.armor)
+        << "a plain bolt has no splash -- a nearby-but-not-hit agent must take no damage";
+}
+
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
 // spawns weaponSpec(...).pellets projectiles per fire request, one FireEvent
 // each, with the spec's damage_percent copied onto every one of them -- this

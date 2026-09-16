@@ -142,6 +142,9 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
     } else if (name == "dash") {
         if (tokens.size() != 1) return std::string("dash takes no arguments");
         action.kind = SceneAction::Kind::k_dash;
+    } else if (name == "reload") {
+        if (tokens.size() != 1) return std::string("reload takes no arguments");
+        action.kind = SceneAction::Kind::k_reload;
     } else if (name == "thrust_z") {
         if (tokens.size() != 3 || tokens[1].size() != 1 ||
             tokens[1].find_first_of("ud") == std::string_view::npos) {
@@ -641,6 +644,9 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
                 break;
             case SceneAction::Kind::k_dash:
                 if (tick == start_tick) input.dash_pressed = true;
+                break;
+            case SceneAction::Kind::k_reload:
+                if (tick == start_tick) input.reload_pressed = true;
                 break;
             case SceneAction::Kind::k_thrust_z:
                 if (tick >= start_tick && tick < start_tick + duration_ticks) {

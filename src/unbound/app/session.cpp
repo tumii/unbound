@@ -401,6 +401,10 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.weapons = loadout.weapons;
     state.current_slot = defaultSpawnSlot(loadout.weapons);
     state.slot_cooldown_remaining.fill(0 * ns);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        state.magazine_rounds[i] = weaponSpec(loadout.weapons[i]).magazine;
+    }
+    state.magazine_reload_remaining.fill(0 * ns);
     state.grenade = loadout.grenade;
     state.arm_item = loadout.arm_item;
     state.grenades_ready = armCapacity(loadout.suit, loadout.arm_item);

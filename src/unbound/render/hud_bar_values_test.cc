@@ -394,6 +394,67 @@ TEST(ArmFillFractionTest, GrappleCooldownAtAQuarterOfItsOwnFireCooldownIsThreeQu
     EXPECT_NEAR(armFillFraction(state), 0.75f, 1e-6f);
 }
 
+// -- weaponRowFill / weaponRowMagazineText (PLAN-impaler) ---------------------
+
+TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    state.weapons[slot] = WeaponType::k_impaler_m;
+    state.magazine_reload_remaining[slot] = weaponSpec(WeaponType::k_impaler_m).magazine_reload / 2;
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
+}
+
+TEST(WeaponRowFillTest, MagazineWeaponNotReloadingIsOne) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    state.weapons[slot] = WeaponType::k_impaler_m;
+    state.magazine_reload_remaining[slot] = 0 * ns;
+    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+}
+
+// A magazine weapon's bar never reflects the burst interval itself -- mid-burst (cooldown
+// ticking, no reload running) still reads a full bar.
+TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    state.weapons[slot] = WeaponType::k_impaler_m;
+    state.slot_cooldown_remaining[slot] = weaponSpec(WeaponType::k_impaler_m).fire_cooldown / 2;
+    state.magazine_reload_remaining[slot] = 0 * ns;
+    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+}
+
+TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[slot] = WeaponType::k_pistol;
+    state.slot_cooldown_remaining[slot] = weaponSpec(WeaponType::k_pistol).fire_cooldown / 4;
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+}
+
+TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[slot] = WeaponType::k_pistol;
+    state.slot_cooldown_remaining[slot] = 0 * ns;
+    EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
+}
+
+TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    state.weapons[slot] = WeaponType::k_impaler_m;
+    state.magazine_rounds[slot] = 2;
+    EXPECT_EQ(weaponRowMagazineText(state, slot),
+              "2/" + std::to_string(weaponSpec(WeaponType::k_impaler_m).magazine));
+}
+
+TEST(WeaponRowMagazineTextTest, NonMagazineWeaponIsEmpty) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[slot] = WeaponType::k_pistol;
+    EXPECT_EQ(weaponRowMagazineText(state, slot), "");
+}
+
 // -- Smoke: the path drawHudLayout takes for a `bar`, minus ImGui --------------
 
 TEST(HudBarValuesSmokeTest, DefaultLayoutsStatusBarsReadInRangeNonEmptyLabels) {

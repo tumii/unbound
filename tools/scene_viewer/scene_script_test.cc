@@ -211,6 +211,18 @@ TEST(ParseSceneArgsTest, DashParsesAsAnInstantaneousAction) {
     EXPECT_EQ(script.actions[0].at_ms, 300);
 }
 
+// PLAN-impaler: k_reload is instantaneous, like k_dash/k_fire -- no duration parameter, just
+// `reload@<at_ms>`.
+TEST(ParseSceneArgsTest, ReloadParsesAsAnInstantaneousAction) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "reload@300"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_reload);
+    EXPECT_EQ(script.actions[0].at_ms, 300);
+}
+
 // `thrust_z:u|d:<ms>` -- the vertical thrust direction ('u'/'d') plus its
 // held duration.
 TEST(ParseSceneArgsTest, ThrustZUpParsesDirectionAndDuration) {
@@ -559,6 +571,17 @@ TEST(InputForTickTest, DashIsAnEdgeOnItsTickOnly) {
     EXPECT_FALSE(inputForTick(script, 9).dash_pressed);
     EXPECT_TRUE(inputForTick(script, 10).dash_pressed);
     EXPECT_FALSE(inputForTick(script, 11).dash_pressed);
+}
+
+// PLAN-impaler: k_reload is instantaneous (reload_pressed), same shape as k_dash's own
+// dash_pressed.
+TEST(InputForTickTest, ReloadIsAnEdgeOnItsTickOnly) {
+    SceneScript script;
+    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_reload, .at_ms = 100});
+
+    EXPECT_FALSE(inputForTick(script, 9).reload_pressed);
+    EXPECT_TRUE(inputForTick(script, 10).reload_pressed);
+    EXPECT_FALSE(inputForTick(script, 11).reload_pressed);
 }
 
 // k_thrust_z is held: thrust_z is +1 for 'u' across the whole covered tick

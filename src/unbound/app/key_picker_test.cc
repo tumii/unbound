@@ -79,15 +79,17 @@ TEST(KeyPickerTableTest, TheTwentyFiveConfigKeysAreDistinctAndExcludeBindOpenMen
     EXPECT_EQ(keys.count("bind_open_menu"), 0u);
 }
 
-// Acceptance criterion: the union of the 25 config_keys plus bind_open_menu equals exactly the
-// set of input-domain BindingFields that are non-empty (primary or secondary) in a default-
-// constructed GameConfig -- so a future default binding cannot silently fall out of the
-// walkthrough.
+// Acceptance criterion: the union of the 25 config_keys plus bind_open_menu and bind_reload
+// equals exactly the set of input-domain BindingFields that are non-empty (primary or secondary)
+// in a default-constructed GameConfig -- so a future default binding cannot silently fall out of
+// the walkthrough. bind_reload (PLAN-impaler) is deliberately excluded from the walkthrough
+// itself (like bind_open_menu) -- see that plan's Scope, "Out".
 TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBoundInputBinding) {
     std::set<std::string_view> walkthrough_keys;
     for (KeyPickerStep const& s : keyPickerEssentials()) walkthrough_keys.insert(s.config_key);
     for (KeyPickerStep const& s : keyPickerExtras()) walkthrough_keys.insert(s.config_key);
     walkthrough_keys.insert("bind_open_menu");
+    walkthrough_keys.insert("bind_reload");
 
     GameConfig const defaults;
     std::set<std::string_view> default_bound_input_bindings;

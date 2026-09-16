@@ -215,6 +215,19 @@ TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
+// PLAN-impaler: the manual magazine reload binding, default R, independent of
+// bind_fire/bind_throw/bind_melee.
+TEST(GameConfigTest, BindReloadDefaultsToRAndParsesAnOverride) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("", &warnings).bind_reload.primary, "R");
+    EXPECT_TRUE(parseGameConfig("", &warnings).bind_reload.secondary.empty());
+
+    GameConfig const config = parseGameConfig("bind_reload = T, Keypad 3\n", &warnings);
+    EXPECT_EQ(config.bind_reload.primary, "T");
+    EXPECT_EQ(config.bind_reload.secondary, "Keypad 3");
+    EXPECT_TRUE(warnings.empty());
+}
+
 TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Provisional default V (the user picks the final side-switch bind).
@@ -568,6 +581,17 @@ TEST(GameConfigTest, BindThrowRoundTripsThroughTheInputDomain) {
     EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
     EXPECT_EQ(result.config.bind_throw.primary, "G");
     EXPECT_TRUE(result.config.bind_throw.secondary.empty());
+}
+
+TEST(GameConfigTest, BindReloadRoundTripsThroughTheInputDomain) {
+    GameConfig custom;
+    custom.bind_reload = {"T", ""};
+    DomainParseResult const result = parseGameConfigDomain(
+        ConfigSection::k_input, serializeGameConfigDomain(ConfigSection::k_input, custom));
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.bind_reload.primary, "T");
+    EXPECT_TRUE(result.config.bind_reload.secondary.empty());
 }
 
 TEST(GameConfigTest, DomainParseRejectsCrossDomainKeyAsHardError) {

@@ -116,9 +116,10 @@ class GameServer {
     ///   field of it (2026-09-07 developer finding, "to stop abuse").
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
-    /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, and every
-    ///   `slot_cooldown_remaining` zeroed -- leaving position, velocity, energy, armor and shield
-    ///   untouched. The tutorial's weapon grants.
+    /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
+    ///   `slot_cooldown_remaining` zeroed, and every `magazine_rounds`/`magazine_reload_remaining`
+    ///   re-stamped from the new weapons (PLAN-impaler, same rule as a fresh spawn) -- leaving
+    ///   position, velocity, energy, armor and shield untouched. The tutorial's weapon grants.
     /// \pre Between ticks. `validateLoadout(Loadout{that agent's suit_type, weapons})` holds and
     ///   `weapons[current_slot] != WeaponType::k_none`; a violation returns false and changes
     ///   nothing.
