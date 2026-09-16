@@ -120,4 +120,22 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
 void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
                    std::vector<ExplosionEvent> const& explosion_events);
 
+/// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
+///   != k_none` (see `FlagDropKind`, physics/events.hpp): the carrier's arm is released (as a
+///   capture/throw/death does), the flag becomes `k_flying` from the carrier's position with
+///   velocity `normalize(event.velocity) * k_flag_conc_speed_mm_s + carrier.velocity` for
+///   `k_conc` (straight up, i.e. `(0, 0, 1) * k_flag_conc_speed_mm_s + carrier.velocity`, when
+///   `event.velocity` is the zero vector) or the zero vector for `k_in_place`,
+///   `return_remaining_ns = next->flag_return_ns`, and a `FlagEvent{k_dropped, carrier_id,
+///   flag_team, 0}` is emitted. An event naming an agent that is missing, has `armor <= 0`, does
+///   not have `arm_item == k_flag`, or is not the CURRENT holder of a `k_carried` flag (e.g. a
+///   second event on the same carrier this same tick, after the first has already dropped it)
+///   does nothing.
+/// \pre None. `events_out` may be null. Pure over its inputs. Called by stepWorld right after
+///   `resolveProjectileCollisions` and before `advanceFlags` -- so the newly `k_flying` flag is
+///   already carried-forward by the time `advanceFlags` steps every flag's flight/ground physics
+///   for this same tick, rather than waiting a full tick behind the drop.
+void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& damage_events,
+                          WorldStepEvents* events_out);
+
 }  // namespace unbound

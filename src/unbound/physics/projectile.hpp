@@ -559,12 +559,21 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
 ///   `now` drives that grace and the chassis-specific proximity gates above. A direct hit's damage
 ///   is `k_damage_per_joule * impact kinetic energy + weaponSpec(p.weapon).flat_hit_damage` (0 for
-///   every exploding kind's own row), then scaled by `p.damage_percent / 100` and floored at 1.
-///   Agents are mutated in place (velocity knockback + armor/shield damage via applyDamage).
-///   `damage_out` (optional) receives one DamageEvent per direct hit {projectile owner, agent id,
-///   hitpoints removed} for attribution stats. `friendly_fire` is the session rule
-///   (WorldState::friendly_fire): with it off, a round still despawns/bounces on a teammate but
-///   deals no damage (see damageLands); the firer's team is read off `agents` by owner id.
+///   every exploding kind's own row), then scaled by `p.damage_percent / 100` and floored at 1 --
+///   EXCEPT a `k_grenade` round whose `payload` is `k_shock` (physics/grenade.hpp's
+///   GrenadePayload), whose direct-hit damage is instead `shockHitpoints(agent.energy, 1.0)`
+///   (physics/shock.hpp, a direct/centre hit) and which, on landing (damageLands), also raises the
+///   target's `overcharge_remaining_ns` to `k_shock_overcharge_ns` (never lowers it), even when
+///   the computed hitpoints round to 0. Agents are mutated in place (velocity knockback +
+///   armor/shield damage via applyDamage). `damage_out` (optional) receives one DamageEvent per
+///   direct hit {projectile owner, agent id, hitpoints removed} for attribution stats, its
+///   `flag_drop` field `k_conc`/`k_in_place` for a landing, non-self hit by a `k_grenade` round
+///   whose payload is `k_kinetic`/`k_shock` respectively, `k_none` otherwise (every other kind, an
+///   explosive payload, or a self-hit) -- see `FlagDropKind`'s own doc and
+///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`, which consumes it. `friendly_fire` is the
+///   session rule (WorldState::friendly_fire): with it off, a round still despawns/bounces on a
+///   teammate but deals no damage (see damageLands); the firer's team is read off `agents` by
+///   owner id.
 /// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
 ///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
@@ -673,8 +682,10 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   `damage_percent` BEFORE it is stored on the returned state, so both the direct-hit damage
 ///   (`resolveProjectileCollisions`) and, later, the splash damage
 ///   (`weaponSpec(k_arm_throw).damage_percent` is never read again after spawn) see the
-///   already-halved value; every other item/payload combination leaves it unscaled. Called by
-///   stepWorld exactly when PlayerState::throw_requested_this_tick is set.
+///   already-halved value; every other item/payload combination -- including a `k_shock` grenade,
+///   whose own damage rule (`resolveProjectileCollisions`/`applyExplosionForce`) reads
+///   `PlayerState::energy` instead of this field -- leaves it unscaled. Called by stepWorld
+///   exactly when PlayerState::throw_requested_this_tick is set.
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint);

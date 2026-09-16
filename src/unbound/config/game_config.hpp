@@ -411,7 +411,7 @@ struct GameConfig {
     // arm's modular grenade (physics/grenade.hpp's GrenadeSpec) and arm_item is what the arm
     // currently holds (physics/arm_item.hpp's ArmItem): unlike the suit/weapon-slot fields, their
     // choices are the fixed literal tokens "impact|bouncy|sticky|mine|ground_mine",
-    // "explosive|kinetic" and "grenade|protector|weapon|grapple" (config stays physics-free
+    // "explosive|kinetic|shock" and "grenade|protector|weapon|grapple" (config stays physics-free
     // without needing installLoadoutChoices for these two fields -- see game_config_fields.cpp),
     // defaulting to "bouncy"/"explosive"/"grenade" (today's plain grenade). arm_weapon
     // (PLAN-arm-alternatives) is the arm-slot weapon's own token when arm_item == "weapon"

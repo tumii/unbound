@@ -1,5 +1,6 @@
 #include "src/unbound/physics/explosion.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -7,6 +8,7 @@
 
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 
@@ -78,12 +80,12 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impuls
     return direction * velocity_delta_mm_per_s;
 }
 
-// Damage at `target_position`, falling off differently than the impulse
-// above per the user's spec: full peak_damage out to *half* the blast
-// radius (not just at the exact center), then a linear taper from there
-// to exactly 0 at the full radius.
-double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
-                                 Vec3d const& target_position) {
+// The falloff FRACTION (not yet scaled by any peak_damage) at `target_position`, per the user's
+// spec: 1.0 out to *half* the blast radius (not just at the exact center), then a linear taper
+// from there to exactly 0 at the full radius -- shared by explosionDamageAtDistance's ordinary
+// (explosive/kinetic) peak_damage scaling and applyExplosionForce's k_shock branch, which instead
+// feeds this same fraction into shockHitpoints.
+double explosionDamageFalloffFraction(Explosion const& explosion, Vec3d const& target_position) {
     double const radius_mm = explosion.radius_mm.numerical_value_in(mm);
     if (radius_mm <= 0.0) return 0.0;
     Vec3d const center = toVec3d(explosion.position);
@@ -92,9 +94,15 @@ double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
     if (distance >= radius_mm) return 0.0;
 
     double const half_radius_mm = radius_mm * 0.5;
-    if (distance <= half_radius_mm) return peak_damage;
-    double const falloff = (radius_mm - distance) / (radius_mm - half_radius_mm);
-    return peak_damage * falloff;
+    if (distance <= half_radius_mm) return 1.0;
+    return (radius_mm - distance) / (radius_mm - half_radius_mm);
+}
+
+// Damage at `target_position`: `peak_damage * explosionDamageFalloffFraction(...)` -- see that
+// function's own comment for the falloff shape.
+double explosionDamageAtDistance(Explosion const& explosion, double peak_damage,
+                                 Vec3d const& target_position) {
+    return peak_damage * explosionDamageFalloffFraction(explosion, target_position);
 }
 
 }  // namespace
@@ -120,9 +128,20 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
         agent.velocity = toExactSpeedVec(agent_v);
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
-        double const scaled_peak_damage = peak_damage * (explosion.damage_percent / 100.0);
-        double const damage =
-            explosionDamageAtDistance(explosion, scaled_peak_damage, toVec3d(agent.position));
+        double damage = 0.0;
+        if (explosion.payload == GrenadePayload::k_shock) {
+            double const fraction =
+                explosionDamageFalloffFraction(explosion, toVec3d(agent.position));
+            if (fraction > 0.0) {
+                damage = static_cast<double>(shockHitpoints(agent.energy, fraction));
+                agent.overcharge_remaining_ns =
+                    std::max(agent.overcharge_remaining_ns, k_shock_overcharge_ns);
+            }
+        } else {
+            double const scaled_peak_damage = peak_damage * (explosion.damage_percent / 100.0);
+            damage =
+                explosionDamageAtDistance(explosion, scaled_peak_damage, toVec3d(agent.position));
+        }
         std::int32_t const removed = applyDamage(
             agent, static_cast<std::int32_t>(std::llround(damage)), explosion.spawn_timestamp);
         if (damage_out != nullptr && removed > 0) {
