@@ -82,13 +82,23 @@ inline constexpr double k_rating_tolerance = 0.15;
 }
 
 /// \brief `t`'s nominal damage per second: `pellets * nominalShotDamage(t) * 1e9 /
-///   fire_cooldown_ns`. 0 when `pellets == 0` or `fire_cooldown == 0`. (A follow-up plan,
-///   PLAN-impaler, extends this with a magazine weapon's cycle formula.)
+///   fire_cooldown_ns`. 0 when `pellets == 0` or `fire_cooldown == 0`. For a magazine weapon
+///   (`hasMagazine(t)`, PLAN-impaler) this instead rates one full burst-then-reload cycle:
+///   `magazine * nominalShotDamage(t) / cycle_s`, with `cycle_s = (magazine - 1) *
+///   fire_cooldown_s + magazine_reload_s` -- the time to empty a full magazine at the burst
+///   interval, then fully reload it.
 /// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
 [[nodiscard]] constexpr double nominalDps(WeaponType t) {
     WeaponSpec const& spec = weaponSpec(t);
     if (spec.pellets == 0 || spec.fire_cooldown == 0 * ns) return 0.0;
     double const cooldown_ns = static_cast<double>(toNanos(spec.fire_cooldown));
+    if (spec.magazine > 0) {
+        double const cooldown_s = cooldown_ns * 1e-9;
+        double const reload_s = static_cast<double>(toNanos(spec.magazine_reload)) * 1e-9;
+        double const cycle_s = static_cast<double>(spec.magazine - 1) * cooldown_s + reload_s;
+        if (cycle_s <= 0.0) return 0.0;
+        return static_cast<double>(spec.magazine) * nominalShotDamage(t) / cycle_s;
+    }
     return static_cast<double>(spec.pellets) * nominalShotDamage(t) * 1e9 / cooldown_ns;
 }
 
@@ -118,6 +128,12 @@ inline constexpr double k_rating_tolerance = 0.15;
         case WeaponType::k_shuriken_launcher_s:
         case WeaponType::k_shuriken_launcher_m:
         case WeaponType::k_shuriken_launcher_l:
+        case WeaponType::k_impaler_s:
+        case WeaponType::k_impaler_m:
+        case WeaponType::k_impaler_l:
+        case WeaponType::k_impaler_ex_s:
+        case WeaponType::k_impaler_ex_m:
+        case WeaponType::k_impaler_ex_l:
         case WeaponType::k_grenade_launcher_s:
         case WeaponType::k_grenade_launcher_m:
         case WeaponType::k_grenade_launcher_l:
