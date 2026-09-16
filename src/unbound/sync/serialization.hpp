@@ -35,8 +35,12 @@ namespace unbound {
 ///   (PLAN-grapple-rope) for `PlayerState::grapple_bend_count`/`grapple_bends`/`grapple_miss`/
 ///   `grapple_cast_origin`, landing right after `grapple_rest_length_mm`, in that order: `u8
 ///   grapple_bend_count`, both `grapple_bends` slots (each `i32 x, y, z`, always written, zeroed
-///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`).
-inline constexpr std::uint8_t k_snapshot_format_version = 26;
+///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`). Bumped
+///   to 27 (PLAN-shuriken-launcher) for no new field -- `ProjectileKind::k_shuriken` and
+///   `WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
+///   (`k_projectile_kind_count` 6 -> 7, `k_weapon_type_count` 18 -> 21), so an old build's decoder
+///   would reject a byte a new build legitimately writes.
+inline constexpr std::uint8_t k_snapshot_format_version = 27;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

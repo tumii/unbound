@@ -20,12 +20,12 @@ struct ProjectileHue {
 
 /// \brief Number of rows in the palette below -- must match physics/projectile_kind.hpp's
 ///   `k_projectile_kind_count` (checked there: physics depends on world, not the reverse).
-inline constexpr std::uint8_t k_projectile_hue_count = 6;
+inline constexpr std::uint8_t k_projectile_hue_count = 7;
 
 /// \brief `kind`'s hue, indexed by the raw `ProjectileKind` byte (physics/projectile_kind.hpp:
-///   0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar, 5 rail_slug). Any other byte
-///   falls back to test_ball's colour, the same fallback `colorForProjectileKind` used before
-///   this split.
+///   0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar, 5 rail_slug, 6 shuriken). Any
+///   other byte falls back to test_ball's colour, the same fallback `colorForProjectileKind` used
+///   before this split.
 /// \detail THE palette: render/visuals.hpp's `colorForProjectileKind` (tracer/explosion colour)
 ///   and the browser watch view's JS colour table are both derived from this, never re-hardcoded.
 [[nodiscard]] constexpr ProjectileHue projectileHue(std::uint8_t kind) {
@@ -40,6 +40,9 @@ inline constexpr std::uint8_t k_projectile_hue_count = 6;
             return ProjectileHue{0.25f, 0.8f, 0.35f};  // mortar, green
         case 5:
             return ProjectileHue{0.2f, 0.95f, 1.0f};  // rail_slug, cyan (draft "cyan")
+        case 6:
+            // shuriken, white-blue (draft "very bright blue, almost white").
+            return ProjectileHue{0.85f, 0.95f, 1.0f};
         default:
             return ProjectileHue{0.85f, 0.15f, 0.15f};  // test_ball / fallback, original red
     }
