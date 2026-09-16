@@ -13,7 +13,6 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
-#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -2233,16 +2232,14 @@ int main(int argc, char** argv) {
             // a different clock that made age_s come out large-negative and
             // left a line to fall off the ring instead of fading. Same
             // convention the hit marker and match banner compare against.
-            // While the input field is open every line reads as freshly received (a hugely
-            // negative age): chatOverlayLinesFrom's own hold/fade never kicks in.
+            // While the input field is open, chatOverlayLinesFrom's own chat_input_open holds
+            // every line at alpha 1 without reading chat_now_ns at all.
             std::int64_t const chat_now_ns =
-                chat_input_open ? std::numeric_limits<std::int64_t>::min()
-                                : std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                      frame_start.time_since_epoch())
-                                      .count();
+                std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
+                    .count();
             std::vector<unbound::ui::ChatOverlayLine> const chat_lines =
                 unbound::ui::chatOverlayLinesFrom(*view->chat, roster, *view->stats, own_team,
-                                                  chat_now_ns, &chatScopeColor);
+                                                  chat_now_ns, &chatScopeColor, chat_input_open);
             // The chat window's rect comes from the layout's first ENABLED `chat` element -- none
             // (missing or every one disabled) hides chat entirely, same as any other element type.
             unbound::render::HudElement const* chat_element = nullptr;

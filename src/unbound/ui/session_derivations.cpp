@@ -112,17 +112,21 @@ std::vector<ChatOverlayLine> chatOverlayLinesFrom(std::vector<ChatLineTag> const
                                                   std::vector<PlayerTag> const& roster,
                                                   std::vector<PlayerScore> const& stats,
                                                   std::uint8_t viewer_team, std::int64_t now_ns,
-                                                  ScopeColorFn scope_color) {
+                                                  ScopeColorFn scope_color, bool chat_input_open) {
     std::vector<ChatOverlayLine> lines;
     lines.reserve(chat.size());
     for (ChatLineTag const& line : chat) {
-        double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
         float alpha;
-        if (age_s <= k_chat_line_hold_s) {
+        if (chat_input_open) {
             alpha = 1.0f;
         } else {
-            double const fade = 1.0 - (age_s - k_chat_line_hold_s) / k_chat_line_fade_s;
-            alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
+            double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
+            if (age_s <= k_chat_line_hold_s) {
+                alpha = 1.0f;
+            } else {
+                double const fade = 1.0 - (age_s - k_chat_line_hold_s) / k_chat_line_fade_s;
+                alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
+            }
         }
         if (alpha <= 0.0f) continue;
 

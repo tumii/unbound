@@ -67,10 +67,12 @@ struct ChatOverlayLine {
     std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory);
 
 /// \brief Chat overlay lines, oldest first (draw order), for every `chat` line whose age is not
-///   yet fully faded: `chat_input_open`-style "always alpha 1" is the caller's own decision (pass
-///   `now_ns` equal to a line's own `received_at_ns` to force alpha 1 for every line, matching
-///   main.cpp's chat-field-open rule) -- ages are measured as `(now_ns - received_at_ns) / 1e9`
-///   against `k_chat_line_hold_s`/`k_chat_line_fade_s` (this header's own mirrored values).
+///   yet fully faded: with `chat_input_open` true every line holds at alpha 1 regardless of age
+///   (the caller's chat-field-open rule) and `now_ns` is not read at all, so a sentinel `now_ns`
+///   is never needed (and never safe -- `now_ns - received_at_ns` on two arbitrary nanosecond
+///   epoch stamps is one signed subtraction away from overflow). Otherwise ages are measured as
+///   `(now_ns - received_at_ns) / 1e9` against `k_chat_line_hold_s`/`k_chat_line_fade_s` (this
+///   header's own mirrored values).
 /// \detail `viewer_team` is the viewing agent's own team (`k_spectator_team` while spectating, per
 ///   `LocalPlayerView::server_team`'s own convention) -- a spectator is a permitted recipient of
 ///   every team's line (see `chatLineColor`'s own doc), so this is also the `own_team` argument
@@ -81,7 +83,7 @@ struct ChatOverlayLine {
 [[nodiscard]] std::vector<ChatOverlayLine> chatOverlayLinesFrom(
     std::vector<ChatLineTag> const& chat, std::vector<PlayerTag> const& roster,
     std::vector<PlayerScore> const& stats, std::uint8_t viewer_team, std::int64_t now_ns,
-    ScopeColorFn scope_color);
+    ScopeColorFn scope_color, bool chat_input_open = false);
 
 /// \brief The `eventlog` feed lines for `events` as seen by `viewer_agent`/`viewer_team`, newest
 ///   first, aged to `alpha > 0`, at most `ui::k_event_log_max_visible` lines (see
