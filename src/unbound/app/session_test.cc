@@ -29,6 +29,7 @@
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -611,6 +612,99 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
     EXPECT_FALSE(second.has_body);
     EXPECT_EQ(toNanos(second.world_tick), toNanos(world.tick));
     EXPECT_NE(toNanos(second.world_tick), toNanos(first.world_tick));
+}
+
+// SessionView's own doc contract: every pointer member is non-null (and empty) even before the
+// first setWorld/setRoster/etc. call, thanks to its own default member initializers -- a
+// default-constructed view must never hand a caller a null vector to dereference.
+TEST(SessionViewTest, EveryPointerMemberIsNonNullAndEmptyBeforeAnyBuilderCall) {
+    SessionView const view;
+    ASSERT_NE(view.others, nullptr);
+    EXPECT_TRUE(view.others->empty());
+    ASSERT_NE(view.projectiles, nullptr);
+    EXPECT_TRUE(view.projectiles->empty());
+    ASSERT_NE(view.explosions, nullptr);
+    EXPECT_TRUE(view.explosions->empty());
+    ASSERT_NE(view.deployables, nullptr);
+    EXPECT_TRUE(view.deployables->empty());
+    ASSERT_NE(view.flags, nullptr);
+    EXPECT_TRUE(view.flags->empty());
+    ASSERT_NE(view.roster, nullptr);
+    EXPECT_TRUE(view.roster->empty());
+    ASSERT_NE(view.stats, nullptr);
+    EXPECT_TRUE(view.stats->empty());
+    ASSERT_NE(view.spawn_markers, nullptr);
+    EXPECT_TRUE(view.spawn_markers->empty());
+    ASSERT_NE(view.chat, nullptr);
+    EXPECT_TRUE(view.chat->empty());
+}
+
+// SessionViewBuilder::setWorld's own doc contract: offset_mm is added to the published LOCAL
+// copy's position only (the correction smoother's residual) -- every other agent's own published
+// position must be untouched by it.
+TEST(SessionViewBuilderSetWorldTest, OffsetIsAddedToTheLocalCopyOnlyNotToOthers) {
+    GameMap const map = makeFlatMap();
+    WorldState world;
+    world.tick = tickFromNanos(0);
+    world.slice = Slice{};
+    PlayerState other =
+        makeSpawnState(map, 5000.0, 6000.0, defaultLoadout(SuitType::k_light), 0 * ns);
+    other.agent_id = k_ego_agent_id + 1;
+    PlayerState local =
+        makeSpawnState(map, 1000.0, 2000.0, defaultLoadout(SuitType::k_light), 0 * ns);
+    local.agent_id = k_ego_agent_id;
+    // The local agent deliberately sits AFTER the other one, mirroring setWorld's own "never the
+    // vector front" rule tested above.
+    world.agents.push_back(other);
+    world.agents.push_back(local);
+
+    Vec3i const offset{500, -300, 100};
+    SessionViewBuilder builder;
+    builder.setWorld(world, k_ego_agent_id, offset, ui::BodilessKind::k_watching, 0);
+
+    LocalPlayerView const view = builder.current().local;
+    ASSERT_TRUE(view.has_body);
+    EXPECT_EQ(toMillimeters(view.state.position.x) - toMillimeters(local.position.x), offset.x);
+    EXPECT_EQ(toMillimeters(view.state.position.y) - toMillimeters(local.position.y), offset.y);
+    EXPECT_EQ(toMillimeters(view.state.position.z) - toMillimeters(local.position.z), offset.z);
+
+    ASSERT_EQ(builder.current().others->size(), 1u);
+    PlayerState const& other_out = builder.current().others->front();
+    EXPECT_EQ(other_out.position.x, other.position.x)
+        << "the offset leaked into an agent OTHER than the local one";
+    EXPECT_EQ(other_out.position.y, other.position.y);
+    EXPECT_EQ(other_out.position.z, other.position.z);
+}
+
+// SessionViewBuilder's own doc contract: "the rarely-changing vectors keep their previous
+// shared_ptr until set again" -- roster/stats/spawn_markers/chat alike. A publish with no setter
+// call in between must hand out the SAME shared_ptr each of the four fields already held; calling
+// exactly one setter again must swap only that one field's pointer, leaving the other three alone.
+TEST(SessionViewBuilderPublishTest, RarelyChangingVectorPointersPersistUntilSetAgain) {
+    SnapshotBuffer<SessionView> buffer;
+    SessionViewBuilder builder;
+    builder.setRoster({PlayerTag{.agent_id = 1, .name = "a"}});
+    builder.setStats({PlayerScore{.agent_id = 1}});
+    builder.setSpawnMarkers({SpawnMarkerTag{.agent_id = 1}});
+    builder.setChat({ChatLineTag{.from_agent = 1, .text = "hi"}});
+    builder.publish(&buffer);
+    std::shared_ptr<SessionView const> const first = buffer.readShared();
+
+    // No setter touched at all before this second publish.
+    builder.publish(&buffer);
+    std::shared_ptr<SessionView const> const second = buffer.readShared();
+    EXPECT_EQ(first->roster, second->roster);
+    EXPECT_EQ(first->stats, second->stats);
+    EXPECT_EQ(first->spawn_markers, second->spawn_markers);
+    EXPECT_EQ(first->chat, second->chat);
+
+    builder.setRoster({PlayerTag{.agent_id = 2, .name = "b"}});
+    builder.publish(&buffer);
+    std::shared_ptr<SessionView const> const third = buffer.readShared();
+    EXPECT_NE(third->roster, second->roster) << "setRoster must mint a fresh shared_ptr";
+    EXPECT_EQ(third->stats, second->stats) << "an untouched setter's pointer must not move";
+    EXPECT_EQ(third->spawn_markers, second->spawn_markers);
+    EXPECT_EQ(third->chat, second->chat);
 }
 
 // THE join-funnel-bypass regression net (ISSUES.md): drives the REAL session
@@ -1513,6 +1607,92 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
            "routed, so the ring never pruned";
     EXPECT_LT(largest_batch, static_cast<std::size_t>(k_host_batch_cap))
         << "batches grew to the cap: the host is re-sending events the client already acked";
+}
+
+// PLAN-session-view smoke test: a real runClientThread against a real GameHost over loopback
+// UDP -- the same entry points main.cpp uses -- ends up publishing a SessionView that carries the
+// roster, the scoreboard stats and a chat line the host posted, exactly what the render thread
+// reads every frame instead of the eighteen SnapshotBuffers this plan replaced.
+TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedChatLine) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(SuitType::k_light);
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    WorldState const initial_world;
+    GameHost host(
+        map, initial_world, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity identity;
+    identity.name = "tester";
+
+    // Published before the client thread's own loop ever reads it (SnapshotBuffer is
+    // latest-wins), picked up as soon as the handshake's pre-loop Welcome hands it a body.
+    respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, Slice{},
+                                          Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    {
+        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                            &sound_queue, &loop_queue, &map, std::string("test"),
+                            std::string("127.0.0.1"), host_link->localPort(), identity);
+
+        // Pumps the host while the client thread handshakes, announces its identity and spawns.
+        auto const spawn_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < spawn_deadline) {
+            host.poll();
+            host.tick();
+            if (session_view_buffer.read().local.has_body) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        ASSERT_TRUE(session_view_buffer.read().local.has_body) << "the joiner never spawned";
+
+        // The host's own roster/stats bookkeeping needs a few more ticks (set the tick the
+        // joiner's id and identity are BOTH known) before either broadcasts -- pump until this
+        // client's published view actually carries both, rather than a fixed tick count.
+        auto const roster_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < roster_deadline) {
+            host.poll();
+            host.tick();
+            std::shared_ptr<SessionView const> const view = session_view_buffer.readShared();
+            if (!view->roster->empty() && !view->stats->empty()) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+
+        host.postLocalChat(ChatScope::k_all, "hello from host");
+
+        auto const chat_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < chat_deadline) {
+            host.poll();
+            host.tick();
+            if (!session_view_buffer.readShared()->chat->empty()) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }  // jthread's destructor requests stop and joins
+
+    std::shared_ptr<SessionView const> const view = session_view_buffer.readShared();
+    EXPECT_FALSE(view->roster->empty()) << "the joiner's own roster entry never arrived";
+    EXPECT_FALSE(view->stats->empty()) << "the joiner's own scoreboard row never arrived";
+    ASSERT_FALSE(view->chat->empty()) << "the host's chat line never reached the joiner";
+    EXPECT_EQ(view->chat->back().text, "hello from host");
 }
 
 }  // namespace
