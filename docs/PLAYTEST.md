@@ -433,3 +433,8 @@ Settings: `./play`, third person (Z) unless said otherwise.
 459. `./play --tutorial`: the whole course — name prompt via chat, key walkthrough, completion written (`tutorial_completed = 1`). Wrong: the tutorial not reacting to chat, the key picker not opening, or opening twice.
 460. `./play --host` + a joiner: HUD bars, scoreboard, chat (incl. the "server" line from `/map`), event log, team borders in the viewer's team colour, spectator F5/F6/F7 follow HUD (the mine pips follow the spectated agent), `/map` change — all as before. Wrong: any stale or frozen HUD element (a view member left unset), a one-frame flicker on respawn or map change.
 
+## BY. Scene trajectories (PLAN-scene-trajectories, merged 2026-09-16 `949a4dd`; orchestrator: three scenes byte-identical vs main, the two-agent trace and `--verify-determinism` run; the whole scene set was not re-shot)
+
+461. `bazel build //tools/scene_viewer`, then `for s in tools/scene_viewer/scenes/*.sh; do bash "$s" /tmp/unbound_sv/all/$(basename "$s" .sh); done` on this commit and on `f615ffe` (before the merge): every PNG byte-identical (`cmp`). Wrong: any differing PNG in a single-agent scene.
+462. `bash tools/scene_viewer/scenes/trace_a_two_agents.sh`: the first invocation prints `event damage 0 1 …` lines, the second exits 0.
+

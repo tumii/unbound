@@ -302,7 +302,15 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
 - `csvs/`: the game-design source of truth (human-owned).
 - `tools/scene_viewer/`: the agents' eye — `scene_viewer` (`testonly`
   cc_binary) boots the 3D renderer on a scripted scene and writes screenshots;
-  `scene_script.hpp` (pure: CLI → `SceneScript`, `inputForTick`). Depends on
+  `scene_script.hpp` (pure: CLI → `SceneScript`, N-agent grammar `--agent`,
+  `<i>:` action prefix, `aim_at:<i>`, `--spawn-xy`, `--trace`, `--until`,
+  `--verify-determinism`; `inputForTick(script, agent, tick)`);
+  `scene_runner.hpp/.cpp` (`:scene_runner`, `testonly`, no SDL/GPU: builds
+  the map and world from a `SceneScript`, `sceneInputsForTick`, `stepScene`,
+  `appendTrace`, `firstDivergingTick`) shared by `scene_viewer` and the
+  sandbox-runnable `scene_trace` cc_binary, which writes the plain-text
+  integer-only state trace (format documented in STATUS "Scene trajectories").
+  `scene_viewer` depends on
   `app` (`frame_scene`, `session`, `screenshot_writer`), `render:backend_3d`,
   `render:api`, `render:view_tuning`, `physics`, `world`, `config`,
   `platform`, `testing`; never `net`/`serve`.

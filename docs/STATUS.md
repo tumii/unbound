@@ -351,6 +351,35 @@ hand-copied `maps/*.fpsmap` can no longer shadow a fresh bake. The old
 `cp -f bazel-bin/maps/*.fpsmap maps/` step is gone; the load-failure hint says
 so. `maps/*.fpsmap` in the working tree is now dead weight (still gitignored).
 
+**Scene trajectories — multi-agent scripted scenes and headless traces**
+(landed 2026-09-16 `949a4dd`, PLAN-scene-trajectories; design in git history of
+`docs/plans/PLAN-scene-trajectories.md`; PLAYTEST §BY)
+- `scene_script.hpp` grammar: `--agent <k=v>[,...]` (repeatable: suit, team,
+  x/y/z, yaw, weapons, grenade, flag, loadout), `<i>:` prefix on `--do`
+  elements, `aim_at:<i>` (face agent i's capsule centre), `--spawn-xy`,
+  `--trace <path>|-`, `--until <ms>`, `--verify-determinism`;
+  `inputForTick(script, agent_index, tick)`, `aimAtTargetForTick`.
+  `--verify-determinism` together with `--trace -` is a parse error (the two
+  outputs would interleave); `scenes/trace_a_two_agents.sh` runs two
+  invocations.
+- `scene_runner.hpp` (`:scene_runner`, `testonly`, no SDL/GPU):
+  `buildSceneSetup` (map + world, agents placed on the surface, carried flags
+  seeded), `sceneInputsForTick` (aim_at → `view_yaw = yawToQuantum(atan2(dy,
+  dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot))`), `stepScene`,
+  `appendTrace`, `firstDivergingTick`/`firstDivergingSignature`,
+  `lastSceneTick`, `agentCapsuleCentre` (same formula as the sim's file-local
+  `agentCenter` in grapple_step.cpp — keep in sync by hand).
+- `scene_trace` cc_binary: the same scene grammar, no renderer; writes one
+  line per agent per tick (`agent <tick> <id> <15 integer fields>`), plus
+  `event damage|death|fire|explosion|despawn|melee|deployable_damage|
+  deployable_destroyed|flag …` lines in that order, integers only; exit 0, 2
+  bad argument, 4 divergence under `--verify-determinism`, 5 map load failure.
+- `scene_viewer.cpp` no longer builds worlds or aims itself (calls the runner)
+  and draws scripted agents as bots; the orchestrator verified three existing
+  scenes byte-identical against main. `--deployables` stays cosmetic (never in
+  `world.deployables`, so no `deployable` trace lines). Reviewer: mergeable
+  after MAP.md + a `\brief` (done). No art-critic round (no visual change).
+
 **Scene viewer — an eye for agents** (`tools/scene_viewer`, `app/frame_scene`;
 landed 2026-09-03, PLAN-weapon-models Phase A; first pictures 2026-09-03 after
 the hidden-window fix `0736d71` — PLAYTEST §X)
