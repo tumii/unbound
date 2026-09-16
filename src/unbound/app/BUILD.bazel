@@ -225,6 +225,21 @@ cc_library(
     ],
 )
 
+# PLAN-session-view: the tutorial's shell-side state machine (name capture, key-walkthrough
+# open/finish latch, completion write), pure over the published SessionView -- the director
+# itself (physics thread) is untouched.
+cc_library(
+    name = "tutorial_shell",
+    srcs = ["tutorial_shell.cpp"],
+    hdrs = ["tutorial_shell.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_view",
+        ":tutorial_channels",
+        "//src/unbound/ui:tutorial_view",
+    ],
+)
+
 # The tutorial boss's scripted input (PLAN-tutorial-map): pure over (boss state, target, now,
 # script) -- launch/fall/volley state machine, header-only.
 cc_library(
