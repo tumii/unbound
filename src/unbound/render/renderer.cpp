@@ -1505,10 +1505,12 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const s =
             sliceCoordinate(slice, static_cast<double>(p.position.x.numerical_value_in(mm)),
                             static_cast<double>(p.position.y.numerical_value_in(mm)));
+        double const radius_mm = isDiscLikeProjectile(p.kind)
+                                     ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                                     : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
         drawSweptCapsule(renderer, camera, prev_s,
                          static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
-                         static_cast<double>(p.position.z.numerical_value_in(mm)),
-                         projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm),
+                         static_cast<double>(p.position.z.numerical_value_in(mm)), radius_mm,
                          colorForProjectileKind(p.kind));
     }
 }

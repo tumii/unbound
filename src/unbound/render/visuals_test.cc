@@ -123,6 +123,13 @@ TEST(TrailWindowNsForProjectileTest, RailSlugWindowMatchesTheRailgunsOwnFireCool
               toNanos(weaponSpec(WeaponType::k_railgun).fire_cooldown));
 }
 
+// PLAN-shuriken-launcher: "flies flat and fast like the disc, so shares its trail window" -- a
+// relation off the disc's own window, never a re-pinned duration.
+TEST(TrailWindowNsForProjectileTest, ShurikenWindowMatchesTheDiscsOwnWindow) {
+    EXPECT_EQ(trailWindowNsForProjectile(ProjectileKind::k_shuriken),
+              trailWindowNsForProjectile(ProjectileKind::k_disc));
+}
+
 TEST(TrailHeadAlphaForProjectileTest, FullBrightForTheBeamTrailMutedStreakForEveryOtherKind) {
     EXPECT_EQ(trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug), 1.0f);
     for (ProjectileKind const kind :
