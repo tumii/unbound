@@ -10,7 +10,7 @@ namespace {
 
 TEST(GrenadeCardinalityTest, ChassisCountIsFive) { EXPECT_EQ(k_grenade_chassis_count, 5u); }
 
-TEST(GrenadeCardinalityTest, PayloadCountIsTwo) { EXPECT_EQ(k_grenade_payload_count, 2u); }
+TEST(GrenadeCardinalityTest, PayloadCountIsThree) { EXPECT_EQ(k_grenade_payload_count, 3u); }
 
 // --- grenadeChassisToken / grenadeChassisFromToken: round trip every value,
 // per the CSV's five chassis rows. ---
