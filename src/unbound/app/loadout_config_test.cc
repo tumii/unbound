@@ -269,6 +269,28 @@ TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     EXPECT_EQ(round.grenade.payload, GrenadePayload::k_kinetic);
 }
 
+// PLAN-loadout-free-slots: a heavy carrying the mortar in its FIRST numbered position (not the
+// default loadout's fourth) round-trips through loadoutToConfig/loadoutFromConfig by position,
+// same as any other arrangement -- a position carries no size of its own any more.
+TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlot) {
+    GameConfig config;
+    Loadout original;
+    original.suit = SuitType::k_heavy;
+    original.weapons = {WeaponType::k_melee,           WeaponType::k_mortar,
+                        WeaponType::k_pistol,          WeaponType::k_chaingun_s,
+                        WeaponType::k_disc_launcher_m, WeaponType::k_none};
+    ASSERT_TRUE(validateLoadout(original));
+
+    loadoutToConfig(config, 6, "Front Loaded", original);
+    EXPECT_EQ(config.loadout_6_weapon_1, "mortar");
+
+    Loadout const round = loadoutFromConfig(config, 6);
+    EXPECT_EQ(round.suit, SuitType::k_heavy);
+    for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+        EXPECT_EQ(round.weapons[s], original.weapons[s]) << "slot " << s;
+    }
+}
+
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_heavy);

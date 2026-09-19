@@ -439,5 +439,24 @@ TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMountOfI
     }
 }
 
+// PLAN-loadout-free-slots's own designated example: a mortar (large-category) sitting at
+// k_weapon_1 still mounts like a large weapon, and a pistol (sidearm-category) sitting at
+// k_weapon_4 still mounts like a sidearm -- the WEAPON's own category decides, never the numbered
+// position it happens to occupy.
+TEST(WeaponMountTest, AMortarInWeaponSlotOneMountsLargeAndAPistolInWeaponSlotFourMountsSidearm) {
+    std::array<WeaponType, k_inventory_slot_count> weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_mortar;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_pistol;
+
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_1, weapons),
+              heldMount(SlotCategory::k_large));
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_1, weapons),
+              idleMount(SlotCategory::k_large));
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_4, weapons),
+              heldMount(SlotCategory::k_sidearm));
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_4, weapons),
+              idleMount(SlotCategory::k_sidearm));
+}
+
 }  // namespace
 }  // namespace unbound
