@@ -853,6 +853,31 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Shock payload and forced flag drops** (landed 2026-09-19 `fe4f8da`,
+  PLAN-shock-payload-flag-drop; design in git history of
+  `docs/plans/PLAN-shock-payload-flag-drop.md`; PLAYTEST §CC).
+  `GrenadePayload::k_shock` (count 3; loadout choice, mines and grenades):
+  `physics/shock.hpp` `shockHitpoints(energy, fraction)` = 25 % of the
+  target's current energy scaled by the falloff (a full-energy light takes
+  250), `k_shock_overcharge_ns` 2 s of `PlayerState::overcharge_remaining_ns`
+  that blocks energy regen (never jet drain; set even at 0 damage inside the
+  blast), `k_shock_impulse_percent` 50. `Explosion::payload`,
+  `ExplosionEvent::impulse_percent`, wire format 29. Forced drops:
+  `DamageEvent::flag_drop` (`FlagDropKind`) is set only by a landing direct
+  hit of a `k_grenade` projectile with payload kinetic (`k_conc`: the flag
+  flies off along the hit at `k_flag_conc_speed_mm_s`) or shock
+  (`k_in_place`: zero velocity), never on a self-hit, a spawn-held or a
+  friendly-fire-suppressed target; the event is emitted when `removed > 0 ||
+  flag_drop != k_none` (a zero-energy carrier still drops), and zero-amount
+  events are ignored by kill attribution and both hit-confirm paths.
+  `applyForcedFlagDrops` runs right after `resolveProjectileCollisions`;
+  `applyFlagHits` scales its blast push by `impulse_percent` and exempts the
+  flag the same explosion just dropped in place. HUD: the energy text gains
+  " OC" while overcharged. Viewer: `--grenade <chassis>:<payload>` for the
+  ego; scenes `trace_d_kinetic_conc.sh` (flag +4000 mm in 50 ticks),
+  `trace_e_shock_drop.sh` (+64 mm). Reviewer: one must-fix (zero-energy
+  carrier kept the flag) fixed and pinned through `stepWorld`. No art-critic
+  round (the only visible change is the " OC" text).
 - **Developer hand-tuning 2026-09-19 (`c30b9b6`) and its fix-forward
   (`506910c`)**: mortar drag 4.5e-6/mm, blast radius 12 m, impulse 12e6
   kg·mm/s, peak 1200, launch speed 100 m/s; chaingun barrel draw radius 30 mm.

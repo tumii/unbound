@@ -465,3 +465,12 @@ Settings: `./play` local, loadout with `impaler_m` (medium slot) and `impaler_ex
 473. **Bolts.** Aimed at a bot 20 m away with a slight arc: the white-red bolt drops visibly over distance and takes ~the row's flat damage on a direct hit, with no blast; the ex-tip bolt is red and its hit bursts (400 hp peak, 3 m radius) with splash on neighbours. Say whether both bolts are visible in flight over terrain.
 474. **Crossbow.** Third person: a long box with limbs perpendicular; say whether you can see the limbs step per shot and freeze during the reload (the critic could not: leftovers (b)).
 
+## CC. Shock payload and forced flag drops (PLAN-shock-payload-flag-drop, merged 2026-09-19 `fe4f8da`; unit, stepWorld and scene-trace tested; never seen in play)
+
+Settings: `./play --host` + a joiner (or bots), ctf on `dangerous_crossing_t2`; loadout grenade = impact chassis with the kinetic, then the shock payload (loadout screen N).
+
+475. **Shock damage and overcharge.** Hit a full-energy light directly: it loses about 250 hp (a quarter of its energy) and its energy bar stops refilling for ~2 s — on the victim's HUD the energy text reads "… OC" for that time; jetting still drains normally. Hit the same target again at low energy: much less damage, the overcharge still restarts. Wrong: regen continuing, or the jet blocked.
+476. **Kinetic conc.** Direct-hit a flag carrier with a kinetic grenade: the flag flies out of their hand along the hit (several metres) and they keep their arm item. Wrong: the flag staying carried, or dropping at their feet.
+477. **Shock drop.** Direct-hit a carrier with a shock grenade, also one whose energy is empty: the flag drops where they stand without being flung. Note whether the standing carrier simply picks it up again at once (ISSUES "Shock-payload leftovers" (d)).
+478. **Must not drop.** A splash (near miss), a teammate's grenade with friendly fire off, your own grenade, or a hit on a player still inside the spawn shell: the flag stays carried.
+
