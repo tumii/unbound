@@ -14,6 +14,7 @@ cc_library(
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/overview",
+        "//src/unbound/physics:types",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
         "//src/unbound/render:hud_layout",
