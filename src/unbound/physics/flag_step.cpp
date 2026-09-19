@@ -402,6 +402,54 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
     }
 }
 
+void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& damage_events,
+                          WorldStepEvents* events_out) {
+    for (DamageEvent const& event : damage_events) {
+        if (event.flag_drop == FlagDropKind::k_none) continue;
+        PlayerState* carrier = findAgentMutable(next->agents, event.target_agent);
+        if (carrier == nullptr || carrier->armor <= 0) continue;
+        if (carrier->arm_item != ArmItem::k_flag) continue;
+        std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, carrier->agent_id);
+        if (!index.has_value()) continue;
+        FlagState& flag = next->flags[*index];
+
+        double vx = 0.0;
+        double vy = 0.0;
+        double vz = 0.0;
+        if (event.flag_drop == FlagDropKind::k_conc) {
+            double const ex = event.velocity.x.numerical_value_in(mm / s);
+            double const ey = event.velocity.y.numerical_value_in(mm / s);
+            double const ez = event.velocity.z.numerical_value_in(mm / s);
+            double const event_speed = std::sqrt(ex * ex + ey * ey + ez * ez);
+            double dir_x = 0.0;
+            double dir_y = 0.0;
+            double dir_z = 1.0;
+            if (event_speed > 1e-6) {
+                dir_x = ex / event_speed;
+                dir_y = ey / event_speed;
+                dir_z = ez / event_speed;
+            }
+            double const conc_speed = static_cast<double>(k_flag_conc_speed_mm_s);
+            vx = dir_x * conc_speed + carrier->velocity.x.numerical_value_in(mm / s);
+            vy = dir_y * conc_speed + carrier->velocity.y.numerical_value_in(mm / s);
+            vz = dir_z * conc_speed + carrier->velocity.z.numerical_value_in(mm / s);
+        }
+
+        std::uint64_t const carrier_id = carrier->agent_id;
+        std::uint8_t const flag_team = flag.team_id;
+        flag.position = carrier->position;
+        flag.phase = FlagPhase::k_flying;
+        flag.holder = 0;
+        flag.velocity = toExactSpeedVecMm(vx, vy, vz);
+        flag.return_remaining_ns = next->flag_return_ns;
+        releaseFlagArm(*carrier);
+        if (events_out != nullptr) {
+            events_out->flags.push_back(
+                FlagEvent{FlagEventKind::k_dropped, carrier_id, flag_team, 0});
+        }
+    }
+}
+
 namespace {
 
 // Scales (dvx, dvy, dvz) down (uniformly, preserving direction) so its magnitude never exceeds
@@ -414,6 +462,28 @@ void clampFlagVelocityDelta(double* dvx, double* dvy, double* dvz) {
     *dvx *= scale;
     *dvy *= scale;
     *dvz *= scale;
+}
+
+// Whether `explosion` is the exact detonation that made `applyForcedFlagDrops` drop `flag` IN
+// PLACE this same tick (PLAN-shock-payload-flag-drop fix round 1): true iff `damage_events`
+// contains a landing direct hit with `flag_drop == k_in_place` whose (source_owner, position)
+// exactly match `explosion`'s own (owner, position) -- guaranteed bit-identical for the SAME
+// grenade's contact-then-detonation (world_step.cpp copies the projectile's own final position,
+// set by the direct hit, into both the DamageEvent and the Explosion/ExplosionEvent it spawns
+// this same tick) -- AND that touches `flag` (flagTouches), so a second, unrelated flag sitting
+// within the same blast radius is never exempted, only the one THIS exact hit actually dropped.
+bool explosionForcedThisFlagDropInPlace(FlagState const& flag, ExplosionEvent const& explosion,
+                                        std::vector<DamageEvent> const& damage_events) {
+    for (DamageEvent const& event : damage_events) {
+        if (event.flag_drop != FlagDropKind::k_in_place) continue;
+        if (event.source_owner != explosion.owner) continue;
+        if (event.position.x != explosion.position.x || event.position.y != explosion.position.y ||
+            event.position.z != explosion.position.z) {
+            continue;
+        }
+        if (flagTouches(flag, event.position)) return true;
+    }
+    return false;
 }
 
 }  // namespace
@@ -449,6 +519,7 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
         double const com_z = static_cast<double>(toMillimeters(flag.position.z)) +
                              toMillimetersF64(k_flag_com_height_mm);
         for (ExplosionEvent const& event : explosion_events) {
+            if (explosionForcedThisFlagDropInPlace(flag, event, damage_events)) continue;
             double const radius_mm =
                 toMillimetersF64(yieldPropertiesForProjectile(event.kind).explosion_radius_mm);
             if (radius_mm <= 0.0) continue;
@@ -470,7 +541,8 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
             double const push_speed_mm_s =
                 yieldPropertiesForProjectile(event.kind)
                     .explosion_peak_impulse.numerical_value_in(kg * mm / s) *
-                k_flag_explosion_impulse_scale * falloff / flag_mass_kg;
+                k_flag_explosion_impulse_scale * falloff / flag_mass_kg *
+                (event.impulse_percent / 100.0);
             double dvx = dir_x * push_speed_mm_s;
             double dvy = dir_y * push_speed_mm_s;
             double dvz = dir_z * push_speed_mm_s;

@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <sstream>
@@ -9,6 +11,8 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -26,11 +30,17 @@
 // trace_a_two_agents.sh's own args.
 namespace {
 
+using unbound::FlagEvent;
+using unbound::FlagEventKind;
 using unbound::flatFloor;
 using unbound::GameConfig;
+using unbound::GrenadeChassis;
+using unbound::GrenadePayload;
+using unbound::GrenadeSpec;
 using unbound::k_inventory_slot_count;
 using unbound::k_test_tick_ns;
 using unbound::SuitType;
+using unbound::toMillimeters;
 using unbound::toNanos;
 using unbound::weaponSpec;
 using unbound::WeaponSpec;
@@ -254,6 +264,97 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
         if (sub == "fire") ++fire_line_count;
     }
     EXPECT_EQ(fire_line_count, static_cast<std::int64_t>(spec.magazine)) << trace;
+
+    EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
+}
+
+// PLAN-shock-payload-flag-drop's own two trace scenes (tools/scene_viewer/scenes/
+// trace_d_kinetic_conc.sh / trace_e_shock_drop.sh's own args): agent 1 (light, team 2, `flag=1` --
+// carries a freshly-seeded team-1 flag) stands still at x=4000mm; the ego (light, team 1, the
+// arm's own grenade set to `impact:<payload>`) aims at agent 1 from tick 0 and charges/releases the
+// arm's throw (`throw_hold` 600ms, past the arm's spin-up so releasing launches immediately). The
+// direct hit forces the flag out (`event flag dropped 1 1 0`, FlagEventKind::k_dropped, agent 1,
+// flag_team 1) -- this shared runner collects the flag's own x position every tick plus every tick
+// a matching FlagEvent fires, for either payload.
+SceneScript buildKineticOrShockFlagDropScript(GrenadePayload payload) {
+    SceneScript script;
+    script.suit = SuitType::k_light;
+    script.grenade = GrenadeSpec{GrenadeChassis::k_impact, payload};
+    script.agents.resize(2);
+    script.agents[0].team = 1;
+    script.agents[1].suit = SuitType::k_light;
+    script.agents[1].team = 2;
+    script.agents[1].x_mm = 4000.0;
+    script.agents[1].flag_team = 1;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_throw_hold, .at_ms = 0, .duration_ms = 600, .agent = 0});
+    script.until_ms = 1500;
+    return script;
+}
+
+struct KineticOrShockDropRun {
+    std::vector<double> flag_x_mm;
+    std::vector<std::int64_t> drop_ticks;  // ticks whose events carried `k_dropped`, agent == 1
+};
+
+KineticOrShockDropRun runKineticOrShockFlagDropScene(SceneScript const& script,
+                                                     GameConfig const& config,
+                                                     std::int64_t last_tick) {
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), config);
+    WorldState world = setup.world;
+    KineticOrShockDropRun run;
+    for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
+        SceneTick const stepped = stepScene(script, world, setup.map, tick);
+        world = stepped.world;
+        run.flag_x_mm.push_back(
+            world.flags.empty() ? 0.0
+                                : static_cast<double>(toMillimeters(world.flags[0].position.x)));
+        for (FlagEvent const& e : stepped.events.flags) {
+            if (e.kind == FlagEventKind::k_dropped && e.agent == 1) run.drop_ticks.push_back(tick);
+        }
+    }
+    return run;
+}
+
+TEST(SceneTraceSmokeTest, KineticGrenadeDirectHitConcsTheFlagFartherThanOneMetreWithinFiftyTicks) {
+    SceneScript const script = buildKineticOrShockFlagDropScript(GrenadePayload::k_kinetic);
+    GameConfig const config;
+    std::int64_t const last_tick = lastSceneTick(script);
+
+    KineticOrShockDropRun const run = runKineticOrShockFlagDropScene(script, config, last_tick);
+
+    ASSERT_FALSE(run.drop_ticks.empty()) << "the kinetic direct hit never forced the flag drop";
+    std::int64_t const drop_tick = run.drop_ticks.front();
+    std::int64_t const later_tick =
+        std::min<std::int64_t>(drop_tick + 50, static_cast<std::int64_t>(run.flag_x_mm.size()) - 1);
+    ASSERT_GT(later_tick, drop_tick) << "the scene did not run 50 ticks past the drop";
+
+    double const delta_mm = std::abs(run.flag_x_mm[later_tick] - run.flag_x_mm[drop_tick]);
+    EXPECT_GT(delta_mm, 1000.0)
+        << "a kinetic direct hit must conc the flag more than a metre within 50 ticks of the drop";
+
+    EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
+}
+
+TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTicks) {
+    SceneScript const script = buildKineticOrShockFlagDropScript(GrenadePayload::k_shock);
+    GameConfig const config;
+    std::int64_t const last_tick = lastSceneTick(script);
+
+    KineticOrShockDropRun const run = runKineticOrShockFlagDropScene(script, config, last_tick);
+
+    ASSERT_FALSE(run.drop_ticks.empty()) << "the shock direct hit never forced the flag drop";
+    std::int64_t const drop_tick = run.drop_ticks.front();
+    std::int64_t const later_tick =
+        std::min<std::int64_t>(drop_tick + 50, static_cast<std::int64_t>(run.flag_x_mm.size()) - 1);
+    ASSERT_GT(later_tick, drop_tick) << "the scene did not run 50 ticks past the drop";
+
+    double const delta_mm = std::abs(run.flag_x_mm[later_tick] - run.flag_x_mm[drop_tick]);
+    EXPECT_LE(delta_mm, 500.0)
+        << "a shock direct hit must drop the flag without extra impulse (stays within 500mm over "
+           "the following 50 ticks)";
 
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }

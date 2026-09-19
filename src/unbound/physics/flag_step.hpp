@@ -105,8 +105,19 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
 ///   absorbed: a perfectly inelastic collision); (b) each `ExplosionEvent` whose kind has
 ///   `explosion_radius_mm > 0` and whose centre is within that radius of the flag's own centre of
 ///   mass `com = position + (0, 0, k_flag_com_height_mm)` adds `normalize(com - centre) *
-///   (explosion_peak_impulse * k_flag_explosion_impulse_scale * (1 - distance / radius) /
-///   k_flag_mass_kg)` (`ẑ` when `com == centre`). Each single contribution is clamped to
+///   (explosion_peak_impulse * k_flag_explosion_impulse_scale * (1 - distance / radius) *
+///   (event.impulse_percent / 100) / k_flag_mass_kg)` (`ẑ` when `com == centre`) -- PLAN-shock-
+///   payload-flag-drop fix round 1: `event.impulse_percent` (copied from the exploding
+///   `Explosion::impulse_percent`, 100 = unscaled, 200 kinetic, `k_shock_impulse_percent` (50)
+///   shock) gives the flag the SAME payload-scaled blast discount every agent/deployable already
+///   gets from `applyExplosionForce`, rather than always assuming a full-strength blast. EXCEPT:
+///   an `ExplosionEvent` skips a flag entirely when `damage_events` shows that exact detonation
+///   (matched by `(owner, position)`, bit-identical for the same grenade's contact-then-blast) is
+///   what `applyForcedFlagDrops` used to drop THIS flag `k_in_place` this same tick -- a shock
+///   hit's "drop without extra impulse" must hold in the full tick, not just in
+///   `applyForcedFlagDrops`'s own zero-velocity assignment, which the co-located detonation would
+///   otherwise immediately override; a DIFFERENT flag within the same blast radius (not the one
+///   that detonation dropped) is never exempted. Each single contribution is clamped to
 ///   `k_flag_hit_max_delta_mm_s` before it is added; contributions accumulate (two hits in one
 ///   tick add twice). A flag whose velocity is non-zero afterwards and was `k_dropped` becomes
 ///   `k_flying` (`advanceFlags` re-lands it next tick if it is still on the ground, then it
@@ -119,5 +130,32 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
 ///   no-op.
 void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
                    std::vector<ExplosionEvent> const& explosion_events);
+
+/// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
+///   != k_none` (see `FlagDropKind`, physics/events.hpp): the carrier's arm is released (as a
+///   capture/throw/death does), the flag becomes `k_flying` from the carrier's position with
+///   velocity `normalize(event.velocity) * k_flag_conc_speed_mm_s + carrier.velocity` for
+///   `k_conc` (straight up, i.e. `(0, 0, 1) * k_flag_conc_speed_mm_s + carrier.velocity`, when
+///   `event.velocity` is the zero vector) or the zero vector for `k_in_place`,
+///   `return_remaining_ns = next->flag_return_ns`, and a `FlagEvent{k_dropped, carrier_id,
+///   flag_team, 0}` is emitted. An event naming an agent that is missing, has `armor <= 0`, does
+///   not have `arm_item == k_flag`, or is not the CURRENT holder of a `k_carried` flag (e.g. a
+///   second event on the same carrier this same tick, after the first has already dropped it)
+///   does nothing.
+/// \pre None. `events_out` may be null. Pure over its inputs. Called by stepWorld right after
+///   `resolveProjectileCollisions` and before `advanceFlags` -- so the newly `k_flying` flag is
+///   already carried-forward by the time `advanceFlags` steps every flag's flight/ground physics
+///   for this same tick, rather than waiting a full tick behind the drop.
+/// \detail A `k_in_place` drop's own zero velocity assignment here is not the end of the story:
+///   the SAME grenade almost always also detonates this same tick (every chassis explodes on an
+///   agent contact, regardless of payload), and `applyFlagHits` (called later this tick) would
+///   otherwise immediately push the newly `k_flying` flag from that co-located blast. That
+///   exemption -- "this flag is exempt from the push of the explosion that dropped it" -- lives in
+///   `applyFlagHits` itself (matched against the very `DamageEvent{..., flag_drop = k_in_place}`
+///   this function consumed, by `(source_owner, position)`), not here: this function only ever
+///   sets the flag's velocity once, from `damage_events` alone, and has no `ExplosionEvent` to
+///   reason about.
+void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& damage_events,
+                          WorldStepEvents* events_out);
 
 }  // namespace unbound

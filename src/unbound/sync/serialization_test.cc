@@ -797,6 +797,63 @@ TEST(SerializationTest, ExplosionImpulsePercentRoundTrips) {
     EXPECT_EQ(restored.explosions[0].impulse_percent, 200);
 }
 
+// PLAN-shock-payload-flag-drop: wire 29 -- GrenadePayload::k_shock round-trips on every carrier
+// (PlayerState::grenade, ProjectileState::payload, DeployableState::payload) and the new
+// Explosion::payload field, plus PlayerState::overcharge_remaining_ns.
+
+TEST(SerializationTest, PlayerGrenadePayloadRoundTripsShock) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].grenade.payload = GrenadePayload::k_shock;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].grenade.payload, GrenadePayload::k_shock);
+}
+
+TEST(SerializationTest, ProjectilePayloadRoundTripsShock) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].payload = GrenadePayload::k_shock;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    EXPECT_EQ(restored.projectiles[0].payload, GrenadePayload::k_shock);
+}
+
+TEST(SerializationTest, PlayerOverchargeRemainingNsRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].overcharge_remaining_ns = 1'750'000'000 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(toNanos(restored.agents[0].overcharge_remaining_ns), 1'750'000'000);
+}
+
+TEST(SerializationTest, ExplosionPayloadRoundTripsShock) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.explosions.empty());
+    world.explosions[0].payload = GrenadePayload::k_shock;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.explosions.empty());
+    EXPECT_EQ(restored.explosions[0].payload, GrenadePayload::k_shock);
+}
+
+// The wire-decode range check every GrenadePayload carrier shares: a byte at
+// k_grenade_payload_count (3, now that k_shock exists) is rejected -- checked here on the
+// newly-added Explosion::payload field specifically
+// (PlayerState::grenade/ProjectileState::payload/DeployableState::payload's own range checks are
+// covered by their pre-existing "...RejectsOnePastIt" tests above, parameterized on the same
+// symbol).
+TEST(SerializationTest, ExplosionPayloadByteAtOrPastCountThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.explosions.empty());
+    world.explosions[0].payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 // ---------------------------------------------------------------------------
 // PLAN-deployables: WorldState::deployables, `k_deployables` section
 // (0b100), format version 11.
@@ -1132,6 +1189,20 @@ TEST(SerializationTest, DeployablePayloadByteAcceptsKineticAndRejectsOnePastIt) 
     d.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
     world.deployables = {d};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+// PLAN-shock-payload-flag-drop: a mine's own blast payload round-trips k_shock too, not just
+// k_kinetic (the pre-existing case above).
+TEST(SerializationTest, DeployablePayloadRoundTripsShock) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_mine;
+    d.payload = GrenadePayload::k_shock;
+    world.deployables = {d};
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.deployables.empty());
+    EXPECT_EQ(restored.deployables[0].payload, GrenadePayload::k_shock);
 }
 
 TEST(SerializationTest, DeployableMineNearestMmNegativeThrows) {

@@ -143,7 +143,7 @@ TEST(InstallLoadoutChoicesTest,
 TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens) {
     std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine",
                                                             "ground_mine"};
-    std::vector<std::string_view> const expected_payload = {"explosive", "kinetic"};
+    std::vector<std::string_view> const expected_payload = {"explosive", "kinetic", "shock"};
     std::vector<std::string_view> const expected_arm_item = {"grenade", "protector", "weapon",
                                                              "grapple"};
     EXPECT_EQ(choicesFor("loadout_1_grenade_chassis"), expected_chassis);

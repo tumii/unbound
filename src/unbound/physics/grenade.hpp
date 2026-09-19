@@ -25,13 +25,19 @@ enum class GrenadeChassis : std::uint8_t {
     k_ground_mine,
 };
 
-/// \brief The two grenade payloads, per the CSV's grenade payload rows: `k_explosive` is pure
+/// \brief The three grenade payloads, per the CSV's grenade payload rows: `k_explosive` is pure
 ///   damage at the chassis/weapon's own numbers; `k_kinetic` halves the damage and doubles the
-///   impulse (knockback) -- see `ProjectileState::payload`'s own comment and `Explosion::
-///   impulse_percent`.
+///   impulse (knockback), and its direct hit "concs" a carried flag away (see
+///   `ProjectileState::payload`'s own comment, `Explosion::impulse_percent` and
+///   `physics/events.hpp`'s `FlagDropKind`); `k_shock` (PLAN-shock-payload-flag-drop) replaces the
+///   ordinary damage figure with an energy-proportional hit that also suspends the target's energy
+///   regeneration for a short window ("overcharge" -- see `physics/shock.hpp`'s
+///   `shockHitpoints`/`k_shock_overcharge_ns`), leaves `damage_percent` unscaled, and its direct
+///   hit drops a carried flag in place rather than conc'ing it away.
 enum class GrenadePayload : std::uint8_t {
     k_explosive,
     k_kinetic,
+    k_shock,
 };
 
 /// \brief Number of `GrenadeChassis` values -- the wire-decode range check (sync/serialization)
@@ -39,7 +45,7 @@ enum class GrenadePayload : std::uint8_t {
 inline constexpr std::size_t k_grenade_chassis_count = 5;
 /// \brief Number of `GrenadePayload` values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_grenade_payload_count = 2;
+inline constexpr std::size_t k_grenade_payload_count = 3;
 
 /// \brief One modular grenade: a chassis (impact behaviour) plus a payload (damage/impulse
 ///   profile), freely combinable per the CSV ("grenades have some different payloads and some
@@ -98,14 +104,16 @@ struct GrenadeSpec {
     return "Bouncy";
 }
 
-/// \brief `payload`'s lowercase config token ("explosive"/"kinetic") -- what the `loadouts` config
-///   domain's `loadout_N_grenade_payload` field stores on disk.
+/// \brief `payload`'s lowercase config token ("explosive"/"kinetic"/"shock") -- what the
+///   `loadouts` config domain's `loadout_N_grenade_payload` field stores on disk.
 [[nodiscard]] constexpr std::string_view grenadePayloadToken(GrenadePayload payload) {
     switch (payload) {
         case GrenadePayload::k_explosive:
             return "explosive";
         case GrenadePayload::k_kinetic:
             return "kinetic";
+        case GrenadePayload::k_shock:
+            return "shock";
     }
     return "explosive";
 }
@@ -114,6 +122,7 @@ struct GrenadeSpec {
 ///   the default (`k_explosive`) for an unrecognized token.
 [[nodiscard]] constexpr GrenadePayload grenadePayloadFromToken(std::string_view token) {
     if (token == "kinetic") return GrenadePayload::k_kinetic;
+    if (token == "shock") return GrenadePayload::k_shock;
     return GrenadePayload::k_explosive;
 }
 

@@ -114,7 +114,10 @@ struct WorldStepTiming {
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
 ///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
 ///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
-///   carried flag's own throw is spawned from the throw loop (before `armPlaces`); every flag then
+///   carried flag's own throw is spawned from the throw loop (before `armPlaces`); a kinetic/shock
+///   grenade's landing direct hit on a flag carrier forces the flag out right after the
+///   projectile/agent collision pass (physics/flag_step.hpp's `applyForcedFlagDrops`, PLAN-shock-
+///   payload-flag-drop), before the same tick's `resolveProjectileFlagHits`; every flag then
 ///   advances (physics/flag_step.hpp's `advanceFlags`) and resolves this tick's touches
 ///   (`resolveFlagTouches`) after the deployable prune and before the death-attribution block below
 ///   -- an empty `prev.flags` reproduces byte-identical results to before flags existed.

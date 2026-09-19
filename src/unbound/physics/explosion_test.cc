@@ -4,6 +4,7 @@
 
 #include <cmath>
 
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
@@ -268,6 +269,155 @@ TEST(ApplyExplosionForceTest, ImpulsePercent200DoublesVelocityChangeAtDistanceZe
 
     EXPECT_NEAR(at_100, (k_peak_impulse / LightSuit{}.mass()).numerical_value_in(mm / s), 1.0);
     EXPECT_NEAR(at_200, at_100 * 2.0, 1.0);
+}
+
+// A shock blast's own impulse_percent (physics/shock.hpp's k_shock_impulse_percent, 50) is applied
+// through the very same peak_impulse scaling as the kinetic case above -- half the knockback of an
+// unscaled (100) blast at the same distance, regardless of payload.
+TEST(ApplyExplosionForceTest, ImpulsePercent50HalvesVelocityChangeAtDistanceZeroRelativeTo100) {
+    constexpr MomentumF64 k_peak_impulse = 800'000.0 * kg * mm / s;
+
+    auto const knockback_at_centre = [&](std::uint8_t impulse_percent) {
+        Explosion explosion;
+        explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        explosion.radius_mm = 6000.0 * mm;
+        explosion.source_projectile_kind = ProjectileKind::k_grenade;
+        explosion.impulse_percent = impulse_percent;
+
+        PlayerState ego;
+        ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
+        return length(toVec3d(ego.velocity));
+    };
+
+    double const at_100 = knockback_at_centre(100);
+    double const at_50 = knockback_at_centre(50);
+
+    EXPECT_GT(at_100, 0.0);
+    EXPECT_NEAR(at_50, at_100 * 0.5, 1.0);
+}
+
+// --- Shock payload (PLAN-shock-payload-flag-drop): the damage rule switches to an
+// energy-proportional hit and the target's overcharge is raised, per explosion.hpp's own \detail
+// on applyExplosionForce. ---
+
+// The same linear falloff fraction the ordinary damage path uses (plateau to half the radius, then
+// a linear taper to 0 at the radius) feeds shockHitpoints instead of the peak_damage formula:
+// full-strength (fraction 1) within the plateau, exactly half that at 3/4 radius (fraction 0.5),
+// and 0 at/beyond the radius (fraction 0).
+TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand) {
+    constexpr double k_radius_mm = 4000.0;
+    constexpr std::int32_t k_energy = 1000;
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = k_radius_mm * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.payload = GrenadePayload::k_shock;
+
+    auto const armor_lost_at = [&](double distance_mm) {
+        PlayerState ego;
+        ego.energy = k_energy;
+        ego.shield = 0;  // drained, so damage reaches armor where this test can see it
+        ego.position =
+            Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
+        std::vector<ProjectileState> projectiles;
+        // peak_damage is irrelevant to the shock rule (see the dedicated test below) -- passed as
+        // a plainly wrong value so a bug that fell back to the ordinary formula would stand out.
+        applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 999.0, ego, projectiles);
+        return LightSuit::armorMax() - ego.armor;
+    };
+
+    EXPECT_EQ(armor_lost_at(0.0), shockHitpoints(k_energy, 1.0));
+    EXPECT_EQ(armor_lost_at(k_radius_mm * 0.5), shockHitpoints(k_energy, 1.0))
+        << "the plateau extends to half the radius, same as the ordinary damage falloff";
+    EXPECT_EQ(armor_lost_at(k_radius_mm * 0.75), shockHitpoints(k_energy, 0.5));
+    EXPECT_EQ(armor_lost_at(k_radius_mm), 0);
+}
+
+// The payload's own damage_percent/peak_damage are NOT applied to a shock blast -- the
+// energy-proportional figure replaces them entirely, so varying either changes nothing.
+TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.payload = GrenadePayload::k_shock;
+
+    auto const armor_lost = [&](double peak_damage, std::uint8_t damage_percent) {
+        Explosion e = explosion;
+        e.damage_percent = damage_percent;
+        PlayerState ego;
+        ego.energy = 1000;
+        ego.shield = 0;
+        ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // dead centre
+        std::vector<ProjectileState> projectiles;
+        applyExplosionForceToEgo(e, 0.0 * kg * mm / s, peak_damage, ego, projectiles);
+        return LightSuit::armorMax() - ego.armor;
+    };
+
+    std::int32_t const baseline = armor_lost(100.0, 100);
+    EXPECT_EQ(armor_lost(9999.0, 100), baseline);
+    EXPECT_EQ(armor_lost(100.0, 50), baseline);
+    EXPECT_EQ(armor_lost(100.0, 150), baseline);
+}
+
+// A shock blast overcharges every agent it reaches, even one with no energy to lose -- 0 computed
+// hitpoints still raises overcharge_remaining_ns to the documented window.
+TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZeroDamage) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.payload = GrenadePayload::k_shock;
+
+    PlayerState ego;
+    ego.energy = 0;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
+
+    EXPECT_EQ(ego.armor, LightSuit::armorMax()) << "no energy, no hitpoints removed";
+    EXPECT_EQ(ego.overcharge_remaining_ns, k_shock_overcharge_ns);
+}
+
+// The overcharge assignment is a max-with-current, never a downgrade: an agent already overcharged
+// past the documented window keeps its own (higher) remaining time.
+TEST(ApplyExplosionForceTest, ShockBlastNeverLowersAnAlreadyHigherOvercharge) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.payload = GrenadePayload::k_shock;
+
+    PlayerState ego;
+    ego.energy = 1000;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    NanosecondI64 const higher = 2 * k_shock_overcharge_ns;
+    ego.overcharge_remaining_ns = higher;
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
+
+    EXPECT_EQ(ego.overcharge_remaining_ns, higher);
+}
+
+// A blast the agent is beyond the radius of (fraction 0, damageLands aside) never overcharges --
+// only a hit that actually lands raises it.
+TEST(ApplyExplosionForceTest, ShockBlastBeyondItsRadiusNeitherDamagesNorOvercharges) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 1000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.payload = GrenadePayload::k_shock;
+
+    PlayerState ego;
+    ego.energy = 1000;
+    ego.position = Vec3Point<ExactLength>{50'000 * mm, 0 * mm, 0 * mm};  // far outside the radius
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
+
+    EXPECT_EQ(ego.armor, LightSuit::armorMax());
+    EXPECT_EQ(ego.overcharge_remaining_ns, 0 * ns);
 }
 
 // --- Friendly fire ------------------------------------------------------

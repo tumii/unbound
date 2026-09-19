@@ -10,6 +10,7 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -881,6 +882,221 @@ TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProporti
 
     ASSERT_GT(at_100, 100) << "test setup: base damage must be well clear of the floor";
     EXPECT_EQ(at_50, at_100 / 2);
+}
+
+// --- Shock/kinetic payload direct hits + FlagDropKind (PLAN-shock-payload-flag-drop) ---
+
+namespace {
+
+// A k_grenade round (k_impact chassis, so no bounce-window/proximity gating can muddy the direct-
+// hit sweep) overlapping the target's capsule surface, ready to resolve a direct hit -- mirrors the
+// chaingun-round-overlapping-a-suit setup used throughout this file, just with a grenade instead.
+ProjectileState grenadeOverlappingSuit(GrenadePayload payload, std::uint64_t owner) {
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+    ProjectileState round;
+    round.kind = ProjectileKind::k_grenade;
+    round.chassis = GrenadeChassis::k_impact;
+    round.payload = payload;
+    round.owner = owner;
+    round.spawn_timestamp = tickFromNanos(0);
+    round.position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + grenade.collisionVolume().radius_mm) -
+                                 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{-5000 * mm / s, 0 * mm / s, 0 * mm / s};
+    return round;
+}
+
+}  // namespace
+
+// A shock direct hit replaces the ordinary kinetic-energy damage with shockHitpoints(energy, 1.0)
+// (a direct/centre hit) and raises overcharge_remaining_ns to the documented window.
+TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverchargesTheTarget) {
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_shock, 7)};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].energy = 1000;
+    agents[0].shield = 0;  // drained, so the hit lands on armor where this test can see it
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].amount, shockHitpoints(1000, 1.0));
+    EXPECT_EQ(LightSuit::armorMax() - agents[0].armor, shockHitpoints(1000, 1.0));
+    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_shock_overcharge_ns);
+}
+
+// Even a target with no energy at all -- 0 computed hitpoints -- still gets a DamageEvent: the
+// rewritten contract emits whenever `removed > 0` OR `flag_drop != k_none`, and a landing shock
+// direct hit's flag_drop (k_in_place) carries no energy floor, so the event (amount 0, flag_drop
+// k_in_place) must still land for `applyForcedFlagDrops` to force the drop. The target is still
+// overcharged too.
+TEST(ResolveProjectileCollisionsTest,
+     ShockDirectHitAtZeroEnergyDealsNoDamageButStillEmitsAnInPlaceFlagDropEvent) {
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_shock, 7)};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].energy = 0;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u)
+        << "a landing shock hit's flag_drop must still emit an event, even at removed == 0";
+    EXPECT_EQ(damage[0].amount, 0);
+    EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_in_place);
+    EXPECT_EQ(agents[0].armor, LightSuit::armorMax());
+    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_shock_overcharge_ns);
+}
+
+// A kinetic or shock direct hit on a spawn-held carrier (materialising, invulnerable) emits
+// nothing at all: applyDamage no-ops entirely while spawn_hold_remaining_ns > 0 (removed == 0),
+// and the rewritten flag_drop rule explicitly excludes a spawn-held target (flag_drop == k_none)
+// -- so neither emission condition holds.
+TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNothing) {
+    for (GrenadePayload const payload : {GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+        std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(payload, 7)};
+
+        std::vector<PlayerState> agents(1);
+        agents[0].agent_id = 2;
+        agents[0].spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
+        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].prev_position = agents[0].position;
+
+        std::vector<DamageEvent> damage;
+        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+        EXPECT_TRUE(damage.empty()) << "payload " << static_cast<int>(payload);
+        EXPECT_EQ(agents[0].armor, LightSuit::armorMax())
+            << "payload " << static_cast<int>(payload);
+    }
+}
+
+TEST(ResolveProjectileCollisionsTest, KineticDirectHitSetsFlagDropConc) {
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_kinetic, 7)};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_conc);
+}
+
+TEST(ResolveProjectileCollisionsTest, ShockDirectHitSetsFlagDropInPlace) {
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_shock, 7)};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_in_place);
+}
+
+TEST(ResolveProjectileCollisionsTest, ExplosivePayloadDirectHitNeverSetsFlagDrop) {
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_explosive, 7)};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_none);
+}
+
+// A non-grenade direct hit (a chaingun round) never sets flag_drop, even though the hit lands
+// normally.
+TEST(ResolveProjectileCollisionsTest, NonGrenadeDirectHitNeverSetsFlagDrop) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_none);
+}
+
+// A self-hit (source_owner == target_agent) never sets flag_drop, even for a kinetic/shock payload
+// that would otherwise conc/drop a flag.
+TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrShockPayload) {
+    for (GrenadePayload const payload : {GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+        std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(payload, /*owner=*/2)};
+
+        std::vector<PlayerState> agents(1);
+        agents[0].agent_id = 2;  // same id as the round's own owner -- a self-hit
+        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].prev_position = agents[0].position;
+
+        std::vector<DamageEvent> damage;
+        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+        ASSERT_EQ(damage.size(), 1u) << "payload " << static_cast<int>(payload);
+        EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_none)
+            << "payload " << static_cast<int>(payload);
+    }
+}
+
+// A friendly hit with friendly fire off deals no damage (damageLands is false) -- and, exactly
+// like the zero-energy shock case above, a hit that removes nothing gets no attribution DamageEvent
+// at all, so no flag_drop is ever surfaced for applyForcedFlagDrops to act on: a friendly hit force
+// nothing, per the plan's own acceptance criteria.
+TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFlagDrop) {
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_kinetic, 7)};
+
+    std::vector<PlayerState> agents(2);
+    agents[0].agent_id = 2;
+    agents[0].team_id = 3;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+    agents[1].agent_id = 7;  // the round's own firer, far away, on the same team
+    agents[1].team_id = 3;
+    agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    agents[1].prev_position = agents[1].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
+                                /*friendly_fire=*/false);
+
+    EXPECT_TRUE(damage.empty()) << "0 hitpoints removed -- no attribution event, so no flag_drop";
+    EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints) << "the hit truly dealt no damage";
 }
 
 // The direct-hit path consults the same friendly-fire rule the splash does:

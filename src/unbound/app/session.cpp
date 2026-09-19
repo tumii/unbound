@@ -683,7 +683,8 @@ void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int
 }
 
 bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id) {
-    return event.source_owner == local_agent_id && event.target_agent != event.source_owner;
+    return event.source_owner == local_agent_id && event.target_agent != event.source_owner &&
+           event.amount > 0;
 }
 
 // Scans this tick's damage events for one confirming the local player's own
