@@ -257,6 +257,8 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
                 damage_percent = static_cast<std::uint8_t>(damage_percent / 2);
             }
             d.damage_percent = damage_percent;
+            d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
+            d.mine_armed = false;
             break;
         }
         case DeployableKind::k_protector_turret: {
@@ -287,18 +289,33 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     d.shield_max = 0;
     d.payload = projectile.payload;
     d.damage_percent = projectile.damage_percent;
+    d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
+    d.mine_armed = false;
     return d;
 }
 
-MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents) {
+MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents,
+                  TickPoint now, NanosecondI64 dt) {
     DeployableState next = mine;
+
+    if (!mine.mine_armed) {
+        next.mine_arm_remaining_ns =
+            std::max<NanosecondI64>(0 * ns, mine.mine_arm_remaining_ns - dt);
+        next.mine_alert = false;
+        next.mine_nearest_mm = 0;
+        if (next.mine_arm_remaining_ns <= 0 * ns) {
+            next.mine_armed = true;
+            next.mine_armed_at = now;
+        }
+        return {next, false};
+    }
 
     Vec3<Length> const mine_center = toLengthVec(mine.center);
     std::int32_t nearest_mm = 0;
     bool contact = false;
     bool have_agent = false;
     for (PlayerState const& agent : agents) {
-        if (!hostileToDeployable(agent, mine)) continue;
+        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
         Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
         Vec3<Length> const feet = toLengthVec(agent.position);
         Vec3<Length> const center =
@@ -319,7 +336,8 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     }
 
     if (!have_agent) {
-        next.mine_armed = false;
+        next.mine_alert = false;
+        next.mine_nearest_mm = 0;
         return {next, false};
     }
 
@@ -327,18 +345,17 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
         next.mine_nearest_mm = nearest_mm;
         return {next, true};
     }
-    if (mine.mine_armed && nearest_mm > mine.mine_nearest_mm) {
+    if (mine.mine_alert && nearest_mm > mine.mine_nearest_mm) {
         next.mine_nearest_mm = nearest_mm;
         return {next, true};
     }
 
     double const blast_radius_mm = toMillimetersF64(
         yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm);
-    double const arm_radius_mm = blast_radius_mm * k_mine_arm_fraction_percent / 100.0;
-    bool const armed_candidate =
-        mine.mine_armed || static_cast<double>(nearest_mm) <= arm_radius_mm;
-    next.mine_armed = armed_candidate && static_cast<double>(nearest_mm) <= blast_radius_mm;
-    next.mine_nearest_mm = nearest_mm;
+    double const capture_radius_mm = blast_radius_mm * k_mine_arm_fraction_percent / 100.0;
+    bool const alert = static_cast<double>(nearest_mm) <= capture_radius_mm;
+    next.mine_alert = alert;
+    next.mine_nearest_mm = alert ? nearest_mm : 0;
     return {next, false};
 }
 

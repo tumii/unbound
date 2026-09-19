@@ -182,13 +182,24 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
                 std::max<NanosecondI64>(0 * ns, prev.armed_remaining_ns - k_physics_tick_ns * ns);
             out.should_despawn = out.armed_remaining_ns <= 0 * ns;
         } else {
-            out.should_despawn = (now - prev.spawn_timestamp) >= chassis_props.lifetime;
+            // 0 (every chassis today, PLAN-mine-behaviour) means "no lifetime of its own" rather
+            // than "already expired" -- matching chassisProperties(...).hard_fuse's own `> 0 * ns`
+            // guard below. Dead in practice for a mine: world_step.cpp removes a k_hover mine from
+            // the projectile list the very tick stepProjectile sets motion_out to k_hover, so no
+            // k_hover projectile ever reaches this branch on a later tick during real play.
+            out.should_despawn = chassis_props.lifetime > 0 * ns &&
+                                 (now - prev.spawn_timestamp) >= chassis_props.lifetime;
         }
         return out;
     }
 
     ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
     Length const radius = physics.radius_mm;
+    // The hover chassis (k_mine, PLAN-mine-behaviour) ignores its kind's own gravity/drag numbers
+    // entirely while still k_free: no gravity, and k_mine_air_drag_coeff instead of the plain
+    // grenade row's -- see chassisProperties' and k_mine_air_drag_coeff's own doc comments.
+    bool const is_hover_chassis =
+        prev.kind == ProjectileKind::k_grenade && chassisProperties(prev.chassis).hovers;
 
     Vec3<Length> const prev_pos = toLengthVec(prev.position);
     Vec3<Speed> const prev_v = prev.velocity;
@@ -199,9 +210,12 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // m/s^2; the Euler step is Speed + Acceleration * Duration.
     static constexpr Vec3<Acceleration> k_gravity_accel{0.0 * mm / (s * s), 0.0 * mm / (s * s),
                                                         -k_gravity};
-    Vec3<Acceleration> const air_drag_accel = prev_v * (-physics.air_drag_coeff * prev_speed);
-    Vec3<Acceleration> const accel =
-        physics.affected_by_gravity ? k_gravity_accel + air_drag_accel : air_drag_accel;
+    PerMilliMeterF64 const air_drag_coeff =
+        is_hover_chassis ? k_mine_air_drag_coeff : physics.air_drag_coeff;
+    Vec3<Acceleration> const air_drag_accel = prev_v * (-air_drag_coeff * prev_speed);
+    Vec3<Acceleration> const accel = (!is_hover_chassis && physics.affected_by_gravity)
+                                         ? k_gravity_accel + air_drag_accel
+                                         : air_drag_accel;
 
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
     Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
@@ -220,8 +234,13 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     ChassisProperties chassis_props{};
     if (prev.kind == ProjectileKind::k_grenade) {
         chassis_props = chassisProperties(prev.chassis);
+        // The hover chassis (k_mine) may bounce off a wall/the ground for its whole k_free
+        // flight, ungated by bounce_window (unused/0 for it) -- it settles by speed/backstop
+        // instead, below.
         should_bounce =
-            chassis_props.bounces && now - prev.spawn_timestamp < chassis_props.bounce_window;
+            chassis_props.hovers
+                ? chassis_props.bounces
+                : chassis_props.bounces && now - prev.spawn_timestamp < chassis_props.bounce_window;
     } else if (prev.kind == ProjectileKind::k_mortar) {
         FuseProperties const fuse = fuseProperties(prev.kind);
         if (now - prev.spawn_timestamp >= fuse.bounce_window) {
@@ -476,12 +495,15 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     bool should_despawn = hit_something && !should_bounce;
 
-    // Sticky/mine transition on their first surface/structure contact -- overrides the generic
-    // despawn-on-non-bouncing-contact decision above, since neither chassis explodes on terrain
-    // contact (see GrenadeChassis's own comment). A mine ALSO transitions on reaching its own
-    // settle time with no contact at all (mid-air settle). Both zero the velocity and hold
-    // position where this tick's geometry resolution already left it (the contact point, or --
-    // for a mine settling mid-flight -- wherever it was this tick).
+    // Sticky sticks on its first surface/structure contact -- overrides the generic
+    // despawn-on-non-bouncing-contact decision above, since it doesn't explode on terrain contact
+    // (see GrenadeChassis's own comment); the hover chassis (k_mine) instead settles once this
+    // tick's post-drag speed drops below k_mine_settle_speed_mm_s, or once k_mine_settle_max_ns
+    // has elapsed since spawn regardless of speed -- with no contact required at all (mid-air
+    // settle), and unaffected by whether it just bounced off something this same tick. Both zero
+    // the velocity and hold position where this tick's geometry resolution already left it (the
+    // contact point, the post-bounce point, or -- settling mid-flight -- wherever it was this
+    // tick).
     ProjectileMotion motion_out = prev.motion;
     NanosecondI64 armed_remaining_out = prev.armed_remaining_ns;
     if (prev.kind == ProjectileKind::k_grenade) {
@@ -490,8 +512,9 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             motion_out = ProjectileMotion::k_stuck;
             armed_remaining_out = chassis_props.fuse_after_impact;
             new_v = Vec3<Speed>{};
-        } else if (prev.chassis == GrenadeChassis::k_mine &&
-                   (hit_something || now - prev.spawn_timestamp >= chassis_props.settle)) {
+        } else if (chassis_props.hovers && (magnitude(new_v).numerical_value_in(mm / s) <
+                                                static_cast<double>(k_mine_settle_speed_mm_s) ||
+                                            now - prev.spawn_timestamp >= k_mine_settle_max_ns)) {
             should_despawn = false;
             motion_out = ProjectileMotion::k_hover;
             new_v = Vec3<Speed>{};

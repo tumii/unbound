@@ -36,9 +36,14 @@ inline constexpr MilliMeterF64 k_protector_radius_mm = 500.0 * mm;
 ///   tower".
 inline constexpr MilliMeterF64 k_protector_tower_height_mm = 500.0 * mm;
 
-/// \brief Mine arm threshold, as a percent of the grenade blast radius (draft: "once they were in
-///   80% of its blast radius").
+/// \brief The mine's capture radius, as a percent of the grenade blast radius (draft: "once they
+///   were in 80% of its blast radius"). PLAN-mine-behaviour: arming is now purely timed
+///   (`k_mine_arm_delay_ns`), so this fraction no longer gates arming itself -- it gates
+///   `DeployableState::mine_alert` and the retreat-detonate rule instead (see `stepMine`).
 inline constexpr int k_mine_arm_fraction_percent = 80;
+/// \brief Time from creation (placement or settling) until an armed mine's timer expires -- draft
+///   "arm after 3s (blink red once, beep once)". See `stepMine`.
+inline constexpr NanosecondI64 k_mine_arm_delay_ns = 3'000'000'000 * ns;
 /// \brief The protector's target-tracking radius (draft: "within 10m radius").
 inline constexpr MilliMeterF64 k_protector_track_radius_mm = 10000.0 * mm;
 /// \brief The protector's muzzle offset from its centre: outside the 1m cube's 866mm half-diagonal
@@ -149,12 +154,24 @@ struct DeployableState {
     /// The mine's blast damage_percent -- k_mine only, `weaponSpec(k_arm_throw).damage_percent`,
     /// halved for a `k_kinetic` payload (see `placedDeployable`/`mineFromProjectile`).
     std::uint8_t damage_percent = 100;
-    /// Whether the mine is currently armed -- k_mine only; see `stepMine`.
+    /// Whether the mine is currently armed (its `mine_arm_remaining_ns` timer has reached 0) --
+    /// k_mine only; see `stepMine`.
     bool mine_armed = false;
-    /// The nearest HOSTILE agent distance (mm) as of the last tick this mine was armed -- k_mine
-    /// only, valid only while `mine_armed`; the placer and their teammates never count (see
-    /// `hostileToDeployable`/`stepMine`).
+    /// The nearest agent (ANY agent -- no friend-or-foe, PLAN-mine-behaviour) distance (mm) while
+    /// `mine_alert`, 0 otherwise -- k_mine only, valid only while `mine_armed`; see `stepMine`.
     std::int32_t mine_nearest_mm = 0;
+    /// Countdown to arming -- k_mine only; decremented by `dt` each `stepMine` tick, reaching 0
+    /// arms the mine (`mine_armed = true`, `mine_armed_at = now`) and is thereafter held at 0.
+    /// Seeded to `k_mine_arm_delay_ns` by `placedDeployable`/`mineFromProjectile`. See `stepMine`.
+    NanosecondI64 mine_arm_remaining_ns = 0 * ns;
+    /// The tick the mine armed -- k_mine only, meaningful only while `mine_armed`. Authoritative
+    /// sim state (never wall-clock) that `render::mineDisplayColor`'s post-arm flash and alert
+    /// blink phase, and the sound edge detector's own "already armed before I started watching"
+    /// check, both derive from. See `stepMine`.
+    TickPoint mine_armed_at = tickFromNanos(0);
+    /// Whether an agent (ANY agent) is currently inside the mine's capture radius -- k_mine only,
+    /// meaningful only while `mine_armed`; see `stepMine`.
+    bool mine_alert = false;
     /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret only.
     std::uint16_t aim_yaw = 0;
     /// The turret's barrel pitch, quantized, clamped to `+/- k_pitch_quarter_turn_units` --
