@@ -455,6 +455,22 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             } else {
                 return "unknown --menu '" + std::string(value) + "'";
             }
+        } else if (flag == "--menu-focus") {
+            if (value == "melee") {
+                script.menu_focus = InventorySlot::k_melee;
+            } else if (value == "weapon_1") {
+                script.menu_focus = InventorySlot::k_weapon_1;
+            } else if (value == "weapon_2") {
+                script.menu_focus = InventorySlot::k_weapon_2;
+            } else if (value == "weapon_3") {
+                script.menu_focus = InventorySlot::k_weapon_3;
+            } else if (value == "weapon_4") {
+                script.menu_focus = InventorySlot::k_weapon_4;
+            } else if (value == "arm") {
+                script.menu_focus = InventorySlot::k_arm;
+            } else {
+                return "unknown --menu-focus '" + std::string(value) + "'";
+            }
         } else if (flag == "--arm-item") {
             if (value == "grenade") {
                 script.arm_item = ArmItem::k_grenade;

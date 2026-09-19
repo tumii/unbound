@@ -9,12 +9,14 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <vector>
 
 #include "src/unbound/app/loadout_config.hpp"
-#include "src/unbound/app/loadout_stats.hpp"
+#include "src/unbound/app/loadout_panel_model.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
@@ -40,16 +42,43 @@ std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot s
     return options;
 }
 
+void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot) {
+    screen->selected_row = row;
+    screen->focused_slot = slot;
+}
+
 namespace {
 
-// The window's own sizing (drawLoadoutScreen) and the row layout's wrap check (drawRow) both key
-// off these: the window fits the viewport with a fixed margin on every side (never runs off a
-// short screen, e.g. 720px tall) and the nine rows scroll inside it; a weapon-slot combo is
-// k_weapon_combo_width_px wide (drawWeaponCombo's own SetNextItemWidth), so a row wraps to a new
-// line once its remaining width can no longer fit a slot's label plus that combo.
+// The window's own sizing (drawLoadoutScreen) fits the viewport with a fixed margin on every
+// side (never runs off a short screen, e.g. 720px tall); the left column is
+// k_left_column_fraction of the window's own content width, the right column the rest.
 constexpr float k_loadout_window_margin_px = 24.0f;
 constexpr float k_loadout_window_max_width_px = 900.0f;
-constexpr float k_weapon_combo_width_px = 140.0f;
+constexpr float k_left_column_fraction = 0.55f;
+// Room a weapon combo's own dropdown arrow and frame padding take beyond the label text itself
+// (ImGui's combo box has no public "size to content" helper).
+constexpr float k_weapon_combo_chrome_px = 40.0f;
+
+// The width every weapon-slot combo (a numbered position or the arm's own weapon slot) uses:
+// the longest `weaponSpec(...).name` in `k_weapon_table` (melee/arm_throw/none excluded -- never
+// a combo option) plus k_weapon_combo_chrome_px, so no option's label -- including a size suffix
+// like "Shuriken Launcher L" or "Grenade Launcher M" -- is ever clipped. Computed once (the font
+// never changes size mid-session) on first call, which only ever happens inside a live ImGui
+// frame (drawWeaponCombo is only reachable from drawLoadoutScreen).
+float weaponComboWidthPx() {
+    static float const k_width = [] {
+        float longest = 0.0f;
+        for (WeaponSpec const& row : k_weapon_table) {
+            if (row.type == WeaponType::k_melee || row.type == WeaponType::k_arm_throw ||
+                row.type == WeaponType::k_none) {
+                continue;
+            }
+            longest = std::max(longest, ImGui::CalcTextSize(std::string(row.name).c_str()).x);
+        }
+        return longest + k_weapon_combo_chrome_px;
+    }();
+    return k_width;
+}
 
 std::string capitalizedToken(std::string_view token) {
     std::string out(token);
@@ -63,6 +92,7 @@ void seedRows(LoadoutScreen* screen, GameConfig const& config) {
         screen->rows[i - 1].loadout = loadoutFromConfig(config, i);
     }
     screen->dirty = false;
+    screen->focused_slot.reset();
 }
 
 std::string weaponOptionLabel(WeaponType t) {
@@ -70,23 +100,17 @@ std::string weaponOptionLabel(WeaponType t) {
     return std::string(weaponSpec(t).name);
 }
 
-bool drawSuitCombo(SuitType* suit) {
+bool drawSuitRadio(SuitType* suit) {
     static constexpr std::array<SuitType, 3> k_suits = {SuitType::k_light, SuitType::k_medium,
                                                         SuitType::k_heavy};
     bool changed = false;
-    ImGui::SetNextItemWidth(100.0f);
-    std::string const current(suitDisplayName(*suit));
-    if (ImGui::BeginCombo("##suit", current.c_str())) {
-        for (SuitType const option : k_suits) {
-            bool const selected = option == *suit;
-            std::string const label(suitDisplayName(option));
-            if (ImGui::Selectable(label.c_str(), selected)) {
-                *suit = option;
-                changed = true;
-            }
-            if (selected) ImGui::SetItemDefaultFocus();
+    for (std::size_t i = 0; i < k_suits.size(); ++i) {
+        if (i != 0) ImGui::SameLine();
+        std::string const label(suitDisplayName(k_suits[i]));
+        if (ImGui::RadioButton(label.c_str(), *suit == k_suits[i])) {
+            *suit = k_suits[i];
+            changed = true;
         }
-        ImGui::EndCombo();
     }
     return changed;
 }
@@ -97,7 +121,7 @@ bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slo
     ImGui::PushID(imgui_id);
     std::vector<WeaponType> const options = weaponOptionsForSlot(row, slot);
     std::string const current_label = weaponOptionLabel(*weapon);
-    ImGui::SetNextItemWidth(k_weapon_combo_width_px);
+    ImGui::SetNextItemWidth(weaponComboWidthPx());
     if (ImGui::BeginCombo("##w", current_label.c_str())) {
         for (WeaponType const option : options) {
             bool const selected = option == *weapon;
@@ -161,10 +185,17 @@ bool drawGrenadePayloadCombo(GrenadePayload* payload) {
     return changed;
 }
 
-// The arm's item combo: "Grenade" (always selectable), "Protector" (CSV: heavy-only, at least
-// k_protector_min_grenade_slots grenade slots -- selectable and labelled plain "Protector" on a
-// suit that qualifies, disabled and labelled "Protector (heavy)" otherwise), "Weapon" and
-// "Grapple" (PLAN-arm-alternatives: always selectable, no suit restriction).
+// The arm item's own display text: "Utility" for the plain grenade arm (PLAN-loadout-screen-v2 --
+// the backlog's own wording), the capitalized token for every other item.
+std::string armItemDisplayLabel(ArmItem item) {
+    if (item == ArmItem::k_grenade) return "Utility";
+    return capitalizedToken(armItemToken(item));
+}
+
+// The arm's item combo: "Utility" (always selectable, the plain grenade arm), "Protector" (CSV:
+// heavy-only, at least k_protector_min_grenade_slots grenade slots -- selectable on a suit that
+// qualifies, disabled and labelled "Protector (heavy)" otherwise), "Weapon" and "Grapple"
+// (PLAN-arm-alternatives: always selectable, no suit restriction).
 bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
     static constexpr std::array<ArmItem, 4> k_arm_item_options = {
         ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple};
@@ -172,7 +203,7 @@ bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
     bool changed = false;
     ImGui::PushID("arm");
     ImGui::SetNextItemWidth(120.0f);
-    std::string const current = capitalizedToken(armItemToken(*arm_item));
+    std::string const current = armItemDisplayLabel(*arm_item);
     if (ImGui::BeginCombo("##arm", current.c_str())) {
         for (ArmItem const option : k_arm_item_options) {
             bool const selected = option == *arm_item;
@@ -180,7 +211,7 @@ bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
             bool const disabled = is_protector && !protector_available;
             std::string const label = is_protector && !protector_available
                                           ? "Protector (heavy)"
-                                          : capitalizedToken(armItemToken(option));
+                                          : armItemDisplayLabel(option);
             ImGui::BeginDisabled(disabled);
             if (ImGui::Selectable(label.c_str(), selected)) {
                 *arm_item = option;
@@ -195,98 +226,115 @@ bool drawArmItemCombo(SuitType suit, ArmItem* arm_item) {
     return changed;
 }
 
-void drawStatsLine(Loadout const& loadout) {
-    LoadoutStats const stats = loadoutStats(loadout);
-    std::string line = stats.suit_name + "  mass " +
-                       std::to_string(static_cast<int>(stats.mass_kg)) + "kg  energy " +
-                       std::to_string(stats.energy_max) + "  armor " +
-                       std::to_string(stats.armor_max);
-    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (stats.weapon_names[i].empty()) continue;
-        line += "  " + stats.weapon_names[i] + " (" +
-                std::to_string(static_cast<int>(stats.dps_estimate[i])) + " dps)";
+// The left column's selectable list of all nine rows: key, name, a red INVALID tag. Clicking a
+// row makes it screen->selected_row; does not touch focused_slot (only a combo edit does that).
+void drawRowList(LoadoutScreen* screen) {
+    for (int i = 1; i <= 9; ++i) {
+        LoadoutScreenRow const& row = screen->rows[i - 1];
+        ImGui::PushID(i);
+        std::string const label = std::to_string(i) + ": " + row.name;
+        if (ImGui::Selectable(label.c_str(), screen->selected_row == i)) screen->selected_row = i;
+        if (!loadoutRowValid(row)) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "INVALID");
+        }
+        ImGui::PopID();
     }
-    line += "  grenades: " + stats.grenade_line;
-    ImGui::TextWrapped("%s", line.c_str());
 }
 
-void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_select) {
+// The left column's editor for screen->selected_row only: name, suit, the suit's own weapon
+// positions, the arm item (plus its own weapon combo/grenade submenus), Select.
+void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& on_select) {
+    int const i = screen->selected_row;
     LoadoutScreenRow& row = screen->rows[i - 1];
     ImGui::PushID(i);
-    ImGui::Separator();
-    ImGui::Text("%d:", i);
-    ImGui::SameLine();
+
     char name_buf[64];
     std::strncpy(name_buf, row.name.c_str(), sizeof(name_buf) - 1);
     name_buf[sizeof(name_buf) - 1] = '\0';
-    ImGui::SetNextItemWidth(160.0f);
+    ImGui::SetNextItemWidth(220.0f);
     if (ImGui::InputText("##name", name_buf, sizeof(name_buf))) {
         row.name = name_buf;
         screen->dirty = true;
     }
-    ImGui::SameLine();
-    bool changed = drawSuitCombo(&row.loadout.suit);
-    // Weapon slots start their own line below name/suit, then wrap onto further lines by
-    // available width instead of running past the window's right edge (a heavy suit's four slots,
-    // each a label plus a k_weapon_combo_width_px combo, do not fit one line at any window width
-    // this screen offers) -- ImGui has no automatic same-line wrap of its own.
+
+    if (drawSuitRadio(&row.loadout.suit)) {
+        row.loadout = sanitizeLoadout(row.loadout);
+        screen->dirty = true;
+        screen->focused_slot.reset();
+    }
+
     int slot_number = 0;
     for (InventorySlot const slot : k_weapon_slots) {
         if (!suitHasSlot(row.loadout.suit, slot)) continue;
         ++slot_number;
-        std::string const label = "slot " + std::to_string(slot_number);
-        float const pair_w = ImGui::CalcTextSize(label.c_str()).x + k_weapon_combo_width_px +
-                             2.0f * ImGui::GetStyle().ItemSpacing.x;
-        if (slot_number == 1 || ImGui::GetContentRegionAvail().x < pair_w) {
-            ImGui::NewLine();
-        } else {
-            ImGui::SameLine();
-        }
+        std::string const label = "Slot " + std::to_string(slot_number);
         ImGui::TextUnformatted(label.c_str());
         ImGui::SameLine();
-        changed |= drawWeaponCombo(label.c_str(), row.loadout, slot,
-                                   &row.loadout.weapons[static_cast<std::size_t>(slot)]);
+        if (drawWeaponCombo(label.c_str(), row.loadout, slot,
+                            &row.loadout.weapons[static_cast<std::size_t>(slot)])) {
+            row.loadout = sanitizeLoadout(row.loadout);
+            screen->dirty = true;
+            noteLoadoutEdit(screen, i, slot);
+        }
     }
-    // The grenade combos likewise start their own line rather than risk being the pair that
-    // overflows the last weapon-slot line. The arm combo comes first: switching away from the
-    // plain grenade (protector, weapon, grapple) makes the chassis/payload combos moot, so they
-    // are disabled rather than hidden -- the row keeps its own last-chosen chassis/payload ready
-    // for when the arm switches back. PLAN-arm-alternatives: when the arm is a weapon slot, a
-    // weapon combo follows the arm combo on the same line (weaponOptionsForSlot(row, k_arm) --
-    // the railgun plus any sidearm/small weapon).
-    ImGui::NewLine();
-    ImGui::TextUnformatted("arm");
+
+    ImGui::TextUnformatted("Arm:");
     ImGui::SameLine();
-    changed |= drawArmItemCombo(row.loadout.suit, &row.loadout.arm_item);
+    bool arm_changed = drawArmItemCombo(row.loadout.suit, &row.loadout.arm_item);
     if (row.loadout.arm_item == ArmItem::k_weapon) {
         ImGui::SameLine();
-        changed |=
-            drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm,
-                            &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
+        if (drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm,
+                            &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)])) {
+            arm_changed = true;
+        }
     }
-    bool const arm_is_grenade = row.loadout.arm_item == ArmItem::k_grenade;
-    ImGui::SameLine();
-    ImGui::TextUnformatted("grenade");
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!arm_is_grenade);
-    changed |= drawGrenadeChassisCombo(&row.loadout.grenade.chassis);
-    ImGui::SameLine();
-    changed |= drawGrenadePayloadCombo(&row.loadout.grenade.payload);
-    ImGui::EndDisabled();
-    if (changed) {
+    if (arm_changed) {
         row.loadout = sanitizeLoadout(row.loadout);
         screen->dirty = true;
+        screen->focused_slot.reset();
     }
-    drawStatsLine(row.loadout);
+    // The grenade chassis/payload submenus only make sense under the plain utility arm -- hidden
+    // (not merely disabled) for any other arm_item.
+    if (row.loadout.arm_item == ArmItem::k_grenade) {
+        ImGui::TextUnformatted("Grenade:");
+        ImGui::SameLine();
+        bool grenade_changed = drawGrenadeChassisCombo(&row.loadout.grenade.chassis);
+        ImGui::SameLine();
+        grenade_changed |= drawGrenadePayloadCombo(&row.loadout.grenade.payload);
+        if (grenade_changed) {
+            row.loadout = sanitizeLoadout(row.loadout);
+            screen->dirty = true;
+        }
+    }
+
     bool const valid = loadoutRowValid(row);
     if (!valid) {
-        ImGui::SameLine();
         ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "INVALID");
     }
     ImGui::BeginDisabled(!valid);
     if (ImGui::Button("Select")) on_select(i, row.loadout);
     ImGui::EndDisabled();
     ImGui::PopID();
+}
+
+// The right column: the four LoadoutPanelModel blocks, the warning line in red.
+void drawRightColumn(LoadoutScreenRow const& row, std::optional<InventorySlot> focused_slot) {
+    LoadoutPanelModel const model = loadoutPanelModel(row, focused_slot);
+    for (std::string const& line : model.suit_lines) ImGui::TextUnformatted(line.c_str());
+    ImGui::Separator();
+    for (std::string const& line : model.capacity_lines) ImGui::TextUnformatted(line.c_str());
+    if (!model.weapon_lines.empty()) {
+        ImGui::Separator();
+        for (std::string const& line : model.weapon_lines) ImGui::TextUnformatted(line.c_str());
+    }
+    ImGui::Separator();
+    for (std::string const& line : model.arm_lines) ImGui::TextUnformatted(line.c_str());
+    if (model.warning.has_value()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.3f, 0.3f, 1.0f));
+        ImGui::TextWrapped("%s", model.warning->c_str());
+        ImGui::PopStyleColor();
+    }
 }
 
 void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir) {
@@ -316,9 +364,7 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
                        LoadoutSelectCallback const& on_select) {
     if (!screen->open) return;
     // Sized to the viewport (minus a fixed margin) rather than a flat 760x560 -- a 720px-tall
-    // screen must never see the window run off its bottom. The nine rows, which do not fit that
-    // height even at 1920x1080, scroll inside their own child region below the fixed Save/Revert
-    // row instead.
+    // screen must never see the window run off its bottom.
     ImVec2 const display_size = ImGui::GetIO().DisplaySize;
     float const window_w =
         std::min(k_loadout_window_max_width_px, display_size.x - 2.0f * k_loadout_window_margin_px);
@@ -332,8 +378,20 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     if (ImGui::Button("Revert")) seedRows(screen, *config);
     ImGui::SameLine();
     ImGui::TextUnformatted(screen->dirty ? "(unsaved edits)" : "");
-    ImGui::BeginChild("##rows", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-    for (int i = 1; i <= 9; ++i) drawRow(screen, i, on_select);
+    ImGui::Separator();
+
+    float const content_w = ImGui::GetContentRegionAvail().x;
+    float const left_w = content_w * k_left_column_fraction;
+    float const right_w = content_w - left_w - ImGui::GetStyle().ItemSpacing.x;
+    ImGui::BeginChild("##left", ImVec2(left_w, 0.0f), ImGuiChildFlags_Borders);
+    drawRowList(screen);
+    ImGui::Separator();
+    drawSelectedRowEditor(screen, on_select);
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("##right", ImVec2(right_w, 0.0f), ImGuiChildFlags_Borders);
+    drawRightColumn(screen->rows[static_cast<std::size_t>(screen->selected_row - 1)],
+                    screen->focused_slot);
     ImGui::EndChild();
     ImGui::End();
 }

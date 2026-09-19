@@ -104,10 +104,20 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   at the same index. Only `type`/`name` are compared, never the whole line or its
 ///   anchor/offset/color/size tokens, so repositioning or restyling a default element on
 ///   purpose never trips the hint -- only a schema line whose semantic identity changed does.
-/// \pre out_open_hud_browser != nullptr.
+///   The `loadouts` section (PLAN-loadout-screen-v2) shows `loadoutHintText(*config)` above its
+///   field rows plus an "Open loadout screen" button that sets `*out_open_loadout_screen` true the
+///   frame it is clicked (left false otherwise) -- main.cpp closes this menu and opens the loadout
+///   screen the same way the N key does.
+/// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr.
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
-                    bool* out_open_hud_browser);
+                    bool* out_open_hud_browser, bool* out_open_loadout_screen);
+
+/// \brief The settings menu's `loadouts` section hint: "Raw loadout fields. Edit them in the
+///   loadout screen (<key>)." where `<key>` is `config.bind_loadout_screen.primary`, or
+///   "unbound" when that binding is empty.
+/// \detail Pure; drawConfigMenu uses this for the real widget.
+[[nodiscard]] std::string loadoutHintText(GameConfig const& config);
 
 /// \brief Feeds one SDL event to an in-progress keybind capture. Key-down: Escape cancels,
 ///   Backspace clears the slot, any other key assigns its scancode name. Mouse-button-down assigns
