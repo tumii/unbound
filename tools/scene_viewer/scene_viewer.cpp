@@ -555,7 +555,13 @@ int main(int argc, char** argv) {
         scene_input.ego_name = "scene_viewer";
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
+        // The sim's own deployables (a thrown/placed mine, a placed protector turret, ...) drawn
+        // alongside the cosmetic `--deployables` fixture above -- world.deployables was never fed
+        // in before this fix, so no thrown or placed mine/protector ever appeared in a shot (the
+        // arm flash, the alert blink, the hovering mine were all invisible to a scripted scene).
         scene_input.deployables = scene_deployables;
+        scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
+                                       world.deployables.end());
         scene_input.flags = world.flags;
         scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
