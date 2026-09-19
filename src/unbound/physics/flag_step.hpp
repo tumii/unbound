@@ -24,12 +24,11 @@ namespace unbound {
 ///   (semi-implicit Euler: velocity first, then position), x/y clamped into
 ///   `effectivePlayBounds(map)` (a clamped axis's velocity zeroed); the first tick the pole base
 ///   is at or below the ground found by `clearanceAlong` from `k_flag_ground_probe_up_mm` above
-///   it lands: `z = ground`, `vz = 0`, `vx`/`vy` KEPT, phase `k_dropped` (no ground within
-///   `k_flag_ground_probe_range_mm` keeps it flying). `k_dropped`: slides -- horizontal speed
-///   decreases by `k_flag_ground_friction_decel * dt`, plus `k_stiction_max_decel * (1 - speed /
-///   k_stiction_speed) * dt` while `speed < k_stiction_speed`, never below 0; position moves by
-///   the (reduced) velocity, x/y clamped as in flight, z re-probed onto the ground (unchanged when
-///   no ground is within range); the phase stays `k_dropped`. `k_flying`/`k_dropped` then decay
+///   it lands and STICKS (PLAN-flag-physics-2, "flag ... should stick the landing"): `z = ground`,
+///   velocity `(0, 0, 0)` on every axis, phase `k_dropped` (no ground within
+///   `k_flag_ground_probe_range_mm` keeps it flying). `k_dropped`: a planted flag -- position and
+///   velocity are never touched here (no slide, no ground re-probe; only an `ExplosionEvent` via
+///   `applyFlagHits` can move it again, becoming `k_flying`). `k_flying`/`k_dropped` then decay
 ///   `return_remaining_ns` by `dt`; reaching 0 returns the flag home (`position = stand`, velocity
 ///   zero, `k_home`, a `k_returned` event with `agent == 0`). `k_home`: untouched.
 /// \pre `dt > 0`; `next->flag_return_ns >= 0`.

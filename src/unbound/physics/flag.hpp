@@ -22,8 +22,8 @@
 namespace unbound {
 
 /// \brief Where a flag is: `k_home` (at its own stand), `k_carried` (an agent holds it),
-///   `k_flying` (thrown or dropped and still falling/sliding), `k_dropped` (settled on the ground,
-///   not yet returned).
+///   `k_flying` (thrown, dropped, or unearthed and still falling), `k_dropped` (planted on the
+///   ground where it landed, not yet returned or unearthed).
 enum class FlagPhase : std::uint8_t { k_home, k_carried, k_flying, k_dropped };
 
 /// \brief Number of `FlagPhase` values -- the wire-decode range check (sync/serialization) rejects
@@ -33,13 +33,15 @@ inline constexpr std::size_t k_flag_phase_count = 4;
 /// \brief One flag: the element type of `WorldState::flags`, one per `ObjectiveKind::k_flag_stand`
 ///   objective of the map, in objective order (`initialFlags`).
 /// \detail Fixed-point like `PlayerState`. `position` is the pole base: equals `stand` while
-///   `k_home`, the holder's capsule centre while `k_carried` (the renderer alone offsets the held
-///   pose), a ballistic point while `k_flying`, the ground point while `k_dropped` (sliding to
-///   rest, `stepDroppedFlag`).
+///   `k_home`, the holder's capsule centre while `k_carried`, a ballistic point while `k_flying`,
+///   the ground point it landed on while `k_dropped` -- PLAN-flag-physics-2: landing sticks, so a
+///   `k_dropped` flag's `position` never changes on its own (`physics/flag_step.hpp`'s
+///   `advanceFlags`); only an unearthing `ExplosionEvent` (`applyFlagHits`) moves it again, first
+///   by making it `k_flying`.
 ///   `holder` is meaningful only while `k_carried` (0 is a valid id: the host's own ego);
-///   `velocity` while `k_flying` (ballistic) AND `k_dropped` (a slide's own horizontal velocity,
-///   `physics/flag_step.hpp`'s `stepDroppedFlag`); `return_remaining_ns` only while
-///   `k_flying`/`k_dropped`.
+///   `velocity` while `k_flying` (ballistic); a `k_dropped` flag's `velocity` is always zero (set
+///   by the landing that planted it) until an unearthing blast makes it `k_flying` again;
+///   `return_remaining_ns` only while `k_flying`/`k_dropped`.
 struct FlagState {
     std::uint8_t team_id = 1;
     FlagPhase phase = FlagPhase::k_home;
@@ -98,11 +100,6 @@ inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
 ///   (`projectile_properties.hpp`), terminal speed ~31 m/s (was ~57 m/s at the old 3x value).
 ///   Engineering value.
 inline constexpr PerMilliMeterF64 k_flag_air_drag_coeff = 1e-5 / mm;
-/// \brief Coulomb deceleration of a sliding `k_dropped` flag (mu ~0.5 on `k_gravity`) -- draft
-///   ctf-stuff "the usual friction->stiction route" (the agents' own stiction rule,
-///   `k_stiction_speed`/`k_stiction_max_decel` in `constants.hpp`, is added on top below
-///   `k_stiction_speed`). Engineering value.
-inline constexpr Acceleration k_flag_ground_friction_decel = 5000.0 * mm / (s * s);
 /// \brief Cap on the velocity change a single hit or blast may add to a flag -- engineering value,
 ///   so a mortar shell cannot launch the flag across the map.
 inline constexpr Speed k_flag_hit_max_delta_mm_s = 20000.0 * mm / s;
