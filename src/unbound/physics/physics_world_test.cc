@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -3272,6 +3273,231 @@ TEST(JetHoldTest, ThrustZOffFaceRoutesToSurfaceThrustManeuverNotTheHold) {
     // The surface-frame thrust drove the resting body along the face; the
     // hold applies no tangential thrust, so it would have left vy near zero.
     EXPECT_LT(a.velocity.y.numerical_value_in(mm / s), -50);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-flag-carrier-load, gravity-gating fix (physics_world.hpp step()'s own PLAN-flag-carrier-
+// load paragraph, physics/flag.hpp's flagCarryVelocityCorrection \detail): whether a tick taxes
+// gravity's own k_gravity * k_physics_tick out of dv_non_gravity depends on whether `accel`
+// actually carried gravity at full, uncancelled strength that tick -- NOT on the `grounded` flag
+// alone. Each case below is one of the states that doc paragraph names by name, checked against
+// the documented formula itself (not just a carrier-vs-twin ordering, which the plan's original
+// three StepWorldTest scenarios already established and which this defect could slip past: the
+// bug still gave carrier < twin, just by the wrong amount). An identical non-carrier twin supplies
+// the tick's own real (suit-only) velocity change the correction is computed from.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// The velocity change gravity ALONE contributes over one physics tick -- negative z, since
+// k_gravity (sim_constants.hpp) is stored as a positive downward magnitude.
+Vec3<Speed> gravityDvPerTick() {
+    return Vec3<Speed>{0.0 * (mm / s), 0.0 * (mm / s), -(k_gravity * k_physics_tick)};
+}
+
+// The flag-carry correction the documented formula predicts for one tick, given the raw (suit-
+// only) velocity change an identical twin actually observed, and whether step()'s own doc says
+// gravity was taxed out of it this tick.
+Vec3<Speed> expectedFlagCorrection(KilogramF64 suit_mass, Vec3<Speed> const& start_velocity,
+                                   Vec3<Speed> const& twin_dv_full, bool gravity_taxed_out,
+                                   NanosecondI64 dt) {
+    Vec3<Speed> const dv_non_gravity =
+        gravity_taxed_out ? (twin_dv_full - gravityDvPerTick()) : twin_dv_full;
+    return flagCarryVelocityCorrection(suit_mass, start_velocity, dv_non_gravity, dt);
+}
+
+// Tolerance for comparing a hand-computed expectation (the twin's own observed dv run through the
+// documented formula) against the real stepWorld()/step() output: generous enough for fixed-point
+// rounding across a whole tick's integration, but far below the ~8.9 mm/s (a light suit's share,
+// k_flag_mass_kg/(suit_mass+k_flag_mass_kg), of one tick's k_gravity * k_physics_tick) that
+// applying -- or skipping -- the subtraction on the wrong tick would misplace.
+constexpr Speed k_gravity_gating_tolerance = 5.0 * (mm / s);
+
+}  // namespace
+
+// "The one state that keeps full, unshared gravity in dv despite grounded reading true is jetting
+// with a direction held and no face support (the first ticks of a jet-off the ground): the full dv
+// there still gets g*k_physics_tick subtracted before it reaches the correction." Settle both
+// agents onto the ground first (so `grounded` genuinely reads true), then jet with thrust_z held
+// (a direction, not a bare hover) for exactly one tick.
+TEST(FlagCarrierGravityGatingTest, JetLaunchFromTheGroundWithADirectionStillTaxesGravityOut) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    WorldInput const idle_input;  // settle onto the floor first
+    for (int i = 0; i < 10; ++i) world = stepWorld(world, idle_input, map);
+    ASSERT_EQ(world.agents.size(), 2u);
+    ASSERT_TRUE(world.agents[0].grounded) << "test setup: must have settled onto the ground";
+    ASSERT_TRUE(world.agents[1].grounded);
+
+    Vec3<Speed> const start_velocity_carrier{world.agents[0].velocity};
+    Vec3<Speed> const start_velocity_twin{world.agents[1].velocity};
+
+    PlayerInputState jet_up;
+    jet_up.jet_held = true;
+    jet_up.thrust_z = 1;  // a direction held -- not a bare hover
+    WorldInput input;
+    input.agent_inputs = {jet_up, jet_up};
+
+    WorldState const next = stepWorld(world, input, map);  // the first launch tick
+    ASSERT_EQ(next.agents.size(), 2u);
+    Vec3<Speed> const twin_velocity{next.agents[1].velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity_twin;
+
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), start_velocity_carrier, twin_dv_full,
+                               /*gravity_taxed_out=*/true, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
+}
+
+// "...nor jetting with gravity cancelled outright by a hover..." A bare jet press with no
+// direction at all (thrust_z stays 0, no move key held) -- nothing subtracted; the correction
+// reads straight off whatever raw dv hovering itself produces.
+TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // clear of the ground
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    PlayerInputState hover_input;
+    hover_input.jet_held = true;  // no direction at all: thrust_z stays 0, no move key
+    WorldInput input;
+    input.agent_inputs = {hover_input, hover_input};
+
+    WorldState const next = stepWorld(world, input, map);
+    ASSERT_EQ(next.agents.size(), 2u);
+
+    Vec3<Speed> const twin_velocity{next.agents[1].velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity;  // both started at rest
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), Vec3<Speed>{}, twin_dv_full,
+                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
+}
+
+// "...or jet_hold." The active off-line-velocity-cancel hold engages only while ski + attach + jet
+// are all held on an already-attached face (JetHoldTest's own GateRequiresBothSkiAndJet, just
+// above) -- exactly the "attached to a face and jetting" state the fix names. Reuses that section's
+// own wall-ride fixture and calls step() directly (the same level flagCarryVelocityCorrection is
+// wired into, one below stepWorld()).
+TEST(FlagCarrierGravityGatingTest, AttachedAndJetHoldingDoesNotTaxGravityAtAll) {
+    GameMap const map = makeWallMap();
+    PlayerState carrier = attachedWallRider(9000.0);
+    carrier.arm_item = ArmItem::k_flag;
+    PlayerState const twin = attachedWallRider(9000.0);
+
+    PlayerInputState in;
+    in.ski_held = true;
+    in.attach_held = true;
+    in.jet_held = true;
+    in.move_forward = true;  // horizontal ride line -- jet_hold's own fixture
+    in.view_yaw = k_yaw_plus_y_wall;
+
+    Vec3<Speed> const start_velocity{carrier.velocity};  // both start identical
+    PlayerState const carrier_next = step(carrier, in, map, LightSuit{}, freeHeading());
+    PlayerState const twin_next = step(twin, in, map, LightSuit{}, freeHeading());
+
+    ASSERT_TRUE(carrier_next.structure_supported) << "test setup: must stay attached";
+    ASSERT_TRUE(twin_next.structure_supported);
+
+    Vec3<Speed> const twin_velocity{twin_next.velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity;
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), start_velocity, twin_dv_full,
+                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{carrier_next.velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
+}
+
+// "...neither resting on the ground (`grounded && !jetting`...)..." Settled on the floor, not
+// jetting at all (an idle stand): nothing subtracted.
+TEST(FlagCarrierGravityGatingTest, RestingOnTheGroundNotJettingDoesNotTaxGravityAtAll) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    WorldInput const idle_input;  // settle onto the floor, nothing held
+    for (int i = 0; i < 10; ++i) world = stepWorld(world, idle_input, map);
+    ASSERT_EQ(world.agents.size(), 2u);
+    ASSERT_TRUE(world.agents[0].grounded) << "test setup: must have settled onto the ground";
+    ASSERT_TRUE(world.agents[1].grounded);
+
+    Vec3<Speed> const start_velocity_carrier{world.agents[0].velocity};
+    Vec3<Speed> const start_velocity_twin{world.agents[1].velocity};
+
+    WorldState const next = stepWorld(world, idle_input, map);  // one more resting tick
+    ASSERT_EQ(next.agents.size(), 2u);
+    Vec3<Speed> const twin_velocity{next.agents[1].velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity_twin;
+
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), start_velocity_carrier, twin_dv_full,
+                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
 }
 
 // The anisotropic ski edge filter itself: a pure decompose-and-scale with no
