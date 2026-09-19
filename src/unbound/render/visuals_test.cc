@@ -224,17 +224,21 @@ TEST(BeamTrailAlphaTest, IsPositiveStrictlyBeforeTheWindowEndsAndZeroAtOrBeyondI
     EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns + 1), 0.0f);
 }
 
-// "linearly down to 0 at trailWindowNsForProjectile(kind)" -- the exact documented formula, off
-// the header's own head-alpha/window functions rather than a re-derived or pinned number.
-TEST(BeamTrailAlphaTest, DecaysLinearlyFromTheHeadAlphaToZeroOverTheWindow) {
-    std::int64_t const window_ns = trailWindowNsForProjectile(ProjectileKind::k_rail_slug);
+// PLAN-rail-beam-visibility: beamTrailAlpha holds full head brightness for k_beam_hold_ns
+// (including its own end), then fades linearly to 0 over the next k_beam_fade_ns -- not a single
+// linear ramp over the whole window (trailWindowNsForProjectile's own combined value).
+TEST(BeamTrailAlphaTest, HoldsHeadBrightnessThenFadesLinearlyOverTheFadeWindow) {
     float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
-    for (std::int64_t const age_ns : {window_ns / 4, window_ns / 2, window_ns * 3 / 4}) {
-        float const expected =
-            head * (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
-        EXPECT_NEAR(beamTrailAlpha(ProjectileKind::k_rail_slug, age_ns), expected, 1e-5f)
-            << "age_ns=" << age_ns;
-    }
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns / 2), head);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns), head);
+
+    float const early_fade =
+        beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns + k_beam_fade_ns / 4);
+    float const late_fade =
+        beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns + k_beam_fade_ns * 3 / 4);
+    EXPECT_LT(early_fade, head);
+    EXPECT_GT(late_fade, 0.0f);
+    EXPECT_LT(late_fade, early_fade);
 }
 
 // --- beamSegment (2026-09-08 art-critic fix round 3): builds a beam trail's own drawn segment
