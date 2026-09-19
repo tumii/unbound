@@ -531,3 +531,10 @@ Settings: `./play` local, chaingun M.
 503. **Stream.** Fire a long burst across a dark hillside and against the sky, third person and first person: bright tapered lines from the muzzle. Wrong: dots or beads, or invisible against the sky (the viewer suggests this at 15 m and beyond, ISSUES "Chaingun-tracer leftovers" (a)). Over-corrected: a solid laser wall hiding the target, or your own stream filling the first-person view.
 504. **Shotgun and turret.** Shotgun: six short needles. Protector turret volleys: the same look.
 505. **Aim.** First person, level aim at a wall 15 m away: say whether the stream lands at the crosshair or clearly below it ((d)).
+
+## CJ. Mine distance to the suit's surface (PLAN-mine-nearest-surface, merged 2026-09-19 `c381f1c`; unit and stepWorld tested, the existing mine scene trace is tick-identical; nothing visible changed, never seen in play)
+
+Settings: `./play --host`, second client as heavy.
+
+506. **Masking.** Place a mine, stand 3 m from it (alert blinking). The second player jets past at 4.5 m: no detonation. You step back: detonation.
+507. **Suit parity.** A heavy and a light approach the same mine from opposite sides: the alert starts at the same visible gap for both. Wrong: the heavy has to come visibly closer.
