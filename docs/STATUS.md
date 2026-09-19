@@ -990,8 +990,13 @@ history of `docs/plans/PLAN-keymapping.md`)
   kind (`seedTrail` in both backends uses the round's pre-step position); the
   railgun's shot is one beam from the muzzle along the fired velocity to the
   impact/despawn point (`render/visuals.hpp` `beamSegment`, `isBeamTrailProjectile`,
-  `beamTrailAlpha`), full at the fire tick, fading over its 1.5 s window, drawn
-  in every camera. Two real defects surfaced by it: `projectile.cpp`'s map-edge
+  `beamTrailAlpha`), drawn in every camera; since PLAN-rail-beam-visibility
+  (merged 2026-09-19 `dcd00ad`, PLAYTEST §CG) it holds full for `k_beam_hold_ns`
+  (1.3 s) and fades over `k_beam_fade_ns` (0.2 s) in both backends, the beam-kind
+  list lives in `physics/projectile_properties.hpp` `isBeamProjectile`, and
+  `RemoteProjectileReconstructor` keeps a finished beam round frozen for
+  `k_remote_beam_linger` (200 ms) and no longer drops it on a same-batch
+  despawn, so a late remote slug is seen at least once. Two real defects surfaced by it: `projectile.cpp`'s map-edge
   clamp clipped one axis and left the others at full-tick travel (bending any
   round that crossed an edge within a tick — only the 49 m/tick slug ever did;
   now the whole segment scales to the first crossing, a one-way determinism

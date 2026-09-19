@@ -504,3 +504,12 @@ Settings: `./play` local, default loadouts.
 491. **Arm.** Set Arm to Weapon: the grenade submenus disappear (hidden, not greyed) and a red two-line warning about the flag appears; back to Utility: they return. Wrong: warning cut off at the panel edge.
 492. **Settings hint.** Esc menu, scroll to the loadouts section at the very bottom: the hint names your loadout key (N) and the button opens the screen. Say whether the hint should move to the top ((d)).
 493. **Browser.** `./play --configure`, loadouts tab: nine cards with the same four blocks and the same numbers as in game; slots hide per suit, grenade pickers hide per arm; save, reopen in game: identical. Wrong: any number differing between game and browser; over-corrected: pickers disabled instead of hidden.
+
+## CG. Rail beam visibility (PLAN-rail-beam-visibility, merged 2026-09-19 `dcd00ad`; viewer: a local shot's beam holds byte-identical 200-1450 ms, measures alpha 0.50 at 1600 ms, is gone at 1750 ms, leaves the muzzle without a gap; a remote shooter, the 2D view and any real map have no picture)
+
+Settings: `./play --host` on machine A, `./play --connect <A>` on B, both with arm = weapon / railgun.
+
+494. **Remote beam.** B watches A fire across open ground: a bright cyan beam from A's muzzle, solid for a bit over a second, then gone within a blink. Wrong: nothing (the state before this plan), or a beam that starts fading at once. Over-corrected: beams stacking into a permanent lattice when A fires at the 1.5 s cadence (at most one full and one fading beam per shooter is correct).
+495. **Both seats.** The same from A's seat watching B, and B watching its own shot: identical look.
+496. **2D view.** F1 to the 2D view: the beam holds, then fades. Wrong: a beam fading from the first frame.
+497. **Terrain.** Fire along the ground on `rolling_hills`: say whether grid or height lines cut the beam into dashes (ISSUES "Rail-beam-visibility leftovers" (a)) and whether the faded tail is visible over light ground.
