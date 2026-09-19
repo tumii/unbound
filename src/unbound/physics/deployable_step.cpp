@@ -294,6 +294,20 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     return d;
 }
 
+std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
+                                   PlayerState const& agent) {
+    Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+    Vec3<Length> const feet = toLengthVec(agent.position);
+    Vec3<Length> const center = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+    Vec3<Length> bottom;
+    Vec3<Length> top;
+    capsuleAxisEndpoints(center, volume, bottom, top);
+    Length const axis_dist = distanceToCapsuleAxis(toLengthVec(mine_center), bottom, top);
+    double const surface_mm = std::max(
+        0.0, axis_dist.numerical_value_in(mm) - toMillimetersF64(suitRadiusMm(agent.suit_type)));
+    return static_cast<std::int32_t>(std::llround(surface_mm));
+}
+
 MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& agents,
                   TickPoint now, NanosecondI64 dt) {
     DeployableState next = mine;
@@ -310,33 +324,23 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
         return {next, false};
     }
 
-    Vec3<Length> const mine_center = toLengthVec(mine.center);
     std::int32_t nearest_mm = 0;
     bool contact = false;
     bool have_agent = false;
     for (PlayerState const& agent : agents) {
         if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
-        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
-        Vec3<Length> const feet = toLengthVec(agent.position);
-        Vec3<Length> const center =
-            feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
-        Vec3<Length> bottom;
-        Vec3<Length> top;
-        capsuleAxisEndpoints(center, volume, bottom, top);
-        Length const dist = distanceToCapsuleAxis(mine_center, bottom, top);
-        std::int32_t const dist_mm =
-            static_cast<std::int32_t>(std::llround(dist.numerical_value_in(mm)));
-        if (!have_agent || dist_mm < nearest_mm) {
+        std::int32_t const surface_mm = mineSurfaceDistanceMm(mine.center, agent);
+        if (!have_agent || surface_mm < nearest_mm) {
             have_agent = true;
-            nearest_mm = dist_mm;
+            nearest_mm = surface_mm;
         }
         // Evaluated per agent, independent of which agent ends up nearest overall: a closer
         // agent that isn't touching (its own, smaller, suit radius) must never mask a farther
         // agent that IS touching (its own, larger, suit radius) -- "an armed mine detonates on
         // contact" is a per-agent test, not a function of the single tracked nearest distance.
-        double const contact_threshold_mm =
-            toMillimetersF64(suitRadiusMm(agent.suit_type)) + toMillimetersF64(k_mine_radius_mm);
-        if (static_cast<double>(dist_mm) <= contact_threshold_mm) contact = true;
+        // Mathematically identical to the old axis-distance <= suitRadius + k_mine_radius_mm test,
+        // since mineSurfaceDistanceMm only subtracts that same suit radius before clamping at 0.
+        if (static_cast<double>(surface_mm) <= toMillimetersF64(k_mine_radius_mm)) contact = true;
     }
 
     if (!have_agent) {
