@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -12,6 +13,13 @@
 
 namespace unbound {
 
+/// \brief How long a finished beam-kind round (`isBeamProjectile`) stays in `projectiles()` at its
+///   final, frozen state after it ends, so a renderer that only samples the latest reconstructed
+///   frame is never left with zero sightings of a shot whose own flight resolved within a single
+///   tick (PLAN-rail-beam-visibility, engineering value: more than a few frames at any realistic
+///   client frame rate).
+inline constexpr NanosecondI64 k_remote_beam_linger = 200'000'000 * ns;
+
 /// \brief Reconstructs REMOTE agents' projectiles on the networked client by re-simulating them
 ///   from reliable fire events instead of sampling their positions from 20 Hz snapshots.
 /// \detail Gives full-rate, sub-tick-correct remote projectiles for presentation/effect-timing
@@ -21,16 +29,29 @@ class RemoteProjectileReconstructor {
     /// `local_agent_id` -- skip own shots (those are predicted by GameClient).
     explicit RemoteProjectileReconstructor(std::uint64_t local_agent_id);
 
-    /// Process delivered events: spawn on k_fire (remote owner), remove on
-    ///   k_despawn/k_explosion. `constraint` is forwarded to stepProjectile.
+    /// \brief Processes delivered events: spawns a tracked round on `k_fire` from a remote owner
+    ///   (a `k_fire` whose `owner == local_agent_id` is ignored -- that shot is predicted by
+    ///   GameClient already).
+    /// \detail A `k_despawn`/`k_explosion` for a tracked round that is not a beam kind
+    ///   (`isBeamProjectile`) removes it immediately, as before. For a tracked BEAM-kind round
+    ///   that has not yet finished (see `step`), the event does not remove it: it only records
+    ///   that the round has ended server-side, so the next `step` call finishes catching it up to
+    ///   its own end (collision or lifetime) instead of stopping short at whatever tick the event
+    ///   itself carries. `constraint` is forwarded to `stepProjectile`.
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
 
-    /// Advance every tracked projectile from its stepped-to tick up to `now_tick` via
-    ///   stepProjectile (catch-up for late-arriving fire events). Removes projectiles that hit
-    ///   terrain/structure/deployable (should_despawn) or exceed their lifetime.
-    /// \detail `deployables` is the client's current best knowledge of them
-    /// (`GameClient::state()`'s
-    ///   own `WorldState::deployables`) -- a reconstructed round collides with whatever the client
+    /// \brief Advances every tracked projectile from its stepped-to tick up to `now_tick` via
+    ///   `stepProjectile` (catch-up for late-arriving fire events).
+    /// \detail A round that hits a solid or outlives its lifetime is removed immediately, EXCEPT a
+    ///   beam kind (`isBeamProjectile`): it instead stays in `projectiles()`, frozen at its last
+    ///   stepped state (`should_despawn` forced to `false` in that frozen copy so a renderer never
+    ///   treats it as a fresh despawn event) until `now_tick` is `k_remote_beam_linger` or more
+    ///   past the tick it ended, at which point it is removed. A tracked beam-kind round for which
+    ///   `ingest` recorded a despawn/explosion continues catching up past `now_tick` if needed
+    ///   (bounded, like every other catch-up, by the same runaway cap) until it reaches its own
+    ///   end, rather than stopping at `now_tick` while still apparently in flight. `deployables` is
+    ///   the client's current best knowledge of them (`GameClient::state()`'s own
+    ///   `WorldState::deployables`) -- a reconstructed round collides with whatever the client
     ///   currently knows; a deployable destroyed between two full snapshots may stop a
     ///   reconstructed round for up to one full-snapshot period.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
@@ -46,6 +67,8 @@ class RemoteProjectileReconstructor {
     struct Tracked {
         ProjectileState state;
         TickPoint stepped_to;
+        bool despawn_requested = false;
+        std::optional<TickPoint> finished_at;
     };
 
     std::uint64_t m_local_agent_id;

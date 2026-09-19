@@ -174,11 +174,15 @@ TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
     EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_mortar));
 }
 
-// "the railgun's own 1.5s fire_cooldown" -- the beam trail's fade window is exactly the railgun
-// weapon's own cooldown, a relation off the weapon table rather than a re-pinned duration.
-TEST(TrailWindowNsForProjectileTest, RailSlugWindowMatchesTheRailgunsOwnFireCooldown) {
+// PLAN-rail-beam-visibility: the beam trail's own combined window is its hold-then-fade curve's
+// own two pieces added together (trailWindowNsForProjectile's own \detail), NOT an independently
+// re-pinned duration and, since the earlier PLAN-arm-alternatives version of this same relation
+// happened to equal the railgun weapon's own fire_cooldown (1.5s, weapon_table.hpp), NOT that
+// either -- that coincidence broke the moment the hold/fade split landed (1.3s + 0.2s is still
+// 1.5s numerically, but nothing ties it to the weapon's cooldown any more).
+TEST(TrailWindowNsForProjectileTest, RailSlugWindowIsTheBeamHoldPlusFadeConstants) {
     EXPECT_EQ(trailWindowNsForProjectile(ProjectileKind::k_rail_slug),
-              toNanos(weaponSpec(WeaponType::k_railgun).fire_cooldown));
+              k_beam_hold_ns + k_beam_fade_ns);
 }
 
 // PLAN-shuriken-launcher: "flies flat and fast like the disc, so shares its trail window" -- a
@@ -224,17 +228,21 @@ TEST(BeamTrailAlphaTest, IsPositiveStrictlyBeforeTheWindowEndsAndZeroAtOrBeyondI
     EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns + 1), 0.0f);
 }
 
-// "linearly down to 0 at trailWindowNsForProjectile(kind)" -- the exact documented formula, off
-// the header's own head-alpha/window functions rather than a re-derived or pinned number.
-TEST(BeamTrailAlphaTest, DecaysLinearlyFromTheHeadAlphaToZeroOverTheWindow) {
-    std::int64_t const window_ns = trailWindowNsForProjectile(ProjectileKind::k_rail_slug);
+// PLAN-rail-beam-visibility: beamTrailAlpha holds full head brightness for k_beam_hold_ns
+// (including its own end), then fades linearly to 0 over the next k_beam_fade_ns -- not a single
+// linear ramp over the whole window (trailWindowNsForProjectile's own combined value).
+TEST(BeamTrailAlphaTest, HoldsHeadBrightnessThenFadesLinearlyOverTheFadeWindow) {
     float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
-    for (std::int64_t const age_ns : {window_ns / 4, window_ns / 2, window_ns * 3 / 4}) {
-        float const expected =
-            head * (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
-        EXPECT_NEAR(beamTrailAlpha(ProjectileKind::k_rail_slug, age_ns), expected, 1e-5f)
-            << "age_ns=" << age_ns;
-    }
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns / 2), head);
+    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns), head);
+
+    float const early_fade =
+        beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns + k_beam_fade_ns / 4);
+    float const late_fade =
+        beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns + k_beam_fade_ns * 3 / 4);
+    EXPECT_LT(early_fade, head);
+    EXPECT_GT(late_fade, 0.0f);
+    EXPECT_LT(late_fade, early_fade);
 }
 
 // --- beamSegment (2026-09-08 art-critic fix round 3): builds a beam trail's own drawn segment

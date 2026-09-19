@@ -1375,7 +1375,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 // ego window); `head_alpha_of` its own head brightness (the shared muted
 // k_trail_start_alpha for the ego and every projectile kind but the railgun's
 // beam, full bright for that one -- render/visuals.hpp's
-// trailHeadAlphaForProjectile).
+// trailHeadAlphaForProjectile). An entry whose kind is a beam trail
+// (isBeamTrailProjectile) fades by render/visuals.hpp's own beamTrailAlpha
+// (hold-then-fade) instead of the linear ramp every other entry uses.
 template <typename RadiusOf, typename ColorOf, typename WindowOf, typename HeadAlphaOf>
 void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                    std::deque<TrailEntry> const& trail, std::int64_t now_ns, double z_offset_mm,
@@ -1388,8 +1390,11 @@ void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& sl
         std::int64_t const age_ns = now_ns - from_entry.timestamp_ns;
         if (age_ns < 0 || age_ns >= window_ns) continue;
 
-        float const alpha = head_alpha_of(from_entry) *
-                            (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
+        float const alpha =
+            isBeamTrailProjectile(from_entry.kind)
+                ? beamTrailAlpha(from_entry.kind, age_ns)
+                : head_alpha_of(from_entry) *
+                      (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
         double const from_s = sliceCoordinate(slice, static_cast<double>(from_entry.position.x),
                                               static_cast<double>(from_entry.position.y));
         double const to_s = sliceCoordinate(slice, static_cast<double>(to_entry.position.x),
