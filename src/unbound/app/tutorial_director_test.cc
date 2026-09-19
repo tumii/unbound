@@ -44,10 +44,10 @@ bool const k_g_loadout_test_choices_installed = [] {
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
-        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_1", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_2", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_3", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_4", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_arm_weapon", weapon_choices);
     }
     return true;
@@ -245,7 +245,7 @@ void advanceToPLeavePhase(Harness& h) {
         for (int t = 0; t < 500 && !destroyed; ++t) {
             PlayerState const ego = *h.ego();
             PlayerInputState in;
-            in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+            in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             in.fire_pressed = (t % 110 == 0);
             in.fire_held = (t % 110 == 0);
             in.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(block_x)), 0 * mm,
@@ -274,7 +274,7 @@ void advanceToPLeavePhase(Harness& h) {
         groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1100.0, h.director.phase()));
     for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_shielded; ++t) {
         PlayerInputState in;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         in.fire_pressed = (t % 20 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
@@ -287,7 +287,7 @@ void advanceToPLeavePhase(Harness& h) {
 
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_disc; ++t) {
         PlayerInputState in;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
@@ -302,7 +302,7 @@ void advanceToPLeavePhase(Harness& h) {
         groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1100.0, h.director.phase()));
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_grenades; ++t) {
         PlayerInputState in;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[1])), 0 * mm,
@@ -956,7 +956,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // GameServer::setAgentWeapons/tick(), stepWorld's ordinary switch rule reads that stale slot
     // as an explicit request back to melee and reverts the grant.
     h.tick();
-    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm))
+    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1))
         << "the ball launcher grant must survive the tick's own stale input";
     // From here on a real client mirrors the now-observed current_slot on every idle tick (only an
     // explicit weapon-key edge would request a different one, and none of the tutorial's slot keys
@@ -966,7 +966,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
         PlayerInputState in;
         in.desired_slot = h.ego()->current_slot;
         h.tick(in);
-        EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm))
+        EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1))
             << "current_slot must stay on the sidearm while idle";
     }
 
@@ -975,7 +975,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     {
         PlayerState const ego = *h.ego();
         PlayerInputState in;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         in.fire_pressed = true;
         in.aim_target = ego.position + Vec3<ExactLength>{10000 * mm, 0 * mm, 0 * mm};
         h.tick(in);
@@ -998,7 +998,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
         for (int t = 0; t < 500 && !destroyed; ++t) {
             PlayerState const ego = *h.ego();
             PlayerInputState in;
-            in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+            in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             in.fire_pressed = (t % 110 == 0);
             in.fire_held = (t % 110 == 0);
             in.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(block_x)), 0 * mm,
@@ -1029,7 +1029,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // The pistol grant lands on the NEXT beforeTick, same one-tick-grant discipline as k_fire's
     // own ball-launcher grant above.
     h.tick();
-    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm))
+    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1))
         << "the pistol grant must survive the tick's own stale input";
 
     // k_shielded: a single landed hit on the first shielded block -- a few pistol shots (150 ms
@@ -1039,7 +1039,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
         groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[0] - 1100.0, h.director.phase()));
     for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_shielded; ++t) {
         PlayerInputState in;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         in.fire_pressed = (t % 20 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
@@ -1054,7 +1054,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // The disc launcher grant lands on the NEXT beforeTick; k_disc's own spawnSlotForPhase (2,
     // the small slot) is what the one-tick override applies here.
     h.tick();
-    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small))
+    EXPECT_EQ(h.ego()->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
         << "the disc launcher grant must survive the tick's own stale input";
 
     // k_disc: destroy the first (already-hit) shielded block with the disc launcher S (small
@@ -1064,7 +1064,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
     // the gap and self-collide with the environment before it ever reaches the block.
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_disc; ++t) {
         PlayerInputState in;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[0])), 0 * mm,
@@ -1082,7 +1082,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseToCompletionAndEndsWithGatesAllTrue
         groundedEgoOnTheFloorAt(tutorial::k_shielded_block_x_mm[1] - 1100.0, h.director.phase()));
     for (int t = 0; t < 400 && h.director.phase() == tutorial::Phase::k_grenades; ++t) {
         PlayerInputState in;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.fire_pressed = (t % 70 == 0);
         in.aim_target = Vec3Point<ExactLength>{
             exactLengthFromMm(std::llround(tutorial::k_shielded_block_x_mm[1])), 0 * mm,
@@ -1357,14 +1357,14 @@ TEST(TutorialDirectorTest, ParcoursStationsEnforceTheirOwnLatchesGatesMarkerZone
                 .numerical_value_in(mm);
         h.server.resetAgent(k_ego_agent_id,
                             ego_at(leave_spawn.x_mm + tutorial::k_zone_arrival_radius_mm + 1.0,
-                                  leave_spawn.y_mm, leave_ground_mm, h.director.phase()));
+                                   leave_spawn.y_mm, leave_ground_mm, h.director.phase()));
         tick_without_physics();
         EXPECT_GT(h.director.view().tasks.size(), 1u)
             << "one mm past the arrival radius must not switch the zone yet";
 
         h.server.resetAgent(k_ego_agent_id,
                             ego_at(leave_spawn.x_mm + tutorial::k_zone_arrival_radius_mm - 1.0,
-                                  leave_spawn.y_mm, leave_ground_mm, h.director.phase()));
+                                   leave_spawn.y_mm, leave_ground_mm, h.director.phase()));
         tick_without_physics();
         ASSERT_EQ(h.director.view().tasks.size(), 1u)
             << "one mm inside the arrival radius must switch to k_p_leave's own (singleton) zone";

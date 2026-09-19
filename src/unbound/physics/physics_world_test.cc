@@ -1115,25 +1115,25 @@ TEST(WeaponSwitchTest, SwitchesToDesiredSlotWhenOccupied) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     ASSERT_EQ(currentWeapon(state), WeaponType::k_melee);  // the default (slot 0)
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state = step(state, input, map, LightSuit{});
 
     EXPECT_EQ(currentWeapon(state), WeaponType::k_pistol);
-    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
 }
 
 TEST(WeaponSwitchTest, IgnoresDesiredSlotThatIsEmpty) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_none;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_none;
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state = step(state, input, map, LightSuit{});
 
     EXPECT_EQ(currentWeapon(state), WeaponType::k_melee);  // unchanged
@@ -1148,35 +1148,35 @@ TEST(WeaponSwitchTest, SwitchSetsPreviousSlotAndFullSwitchTicksThenDecrementsToZ
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state = step(state, input, map, LightSuit{});
 
-    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_small));
-    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
     EXPECT_EQ(state.slot_switch_ticks, k_slot_switch_ticks);
 
     state = step(state, input, map, LightSuit{});
     EXPECT_EQ(state.slot_switch_ticks, k_slot_switch_ticks - 1);
-    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
 
     for (int i = 0; i < k_slot_switch_ticks - 1; ++i) state = step(state, input, map, LightSuit{});
     EXPECT_EQ(state.slot_switch_ticks, 0);
-    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
 }
 
 TEST(WeaponSwitchTest, SwitchToAnEmptySlotLeavesSwapBookkeepingUnchanged) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_none;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_none;
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state = step(state, input, map, LightSuit{});
 
     EXPECT_EQ(state.current_slot, 0);
@@ -1188,22 +1188,22 @@ TEST(WeaponSwitchTest, SwitchingBackMidSwapRestartsTheCountdownFromTheInterrupte
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState to_small;
-    to_small.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    to_small.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state = step(state, to_small, map, LightSuit{});
     state = step(state, to_small, map, LightSuit{});  // one tick into the swap
     ASSERT_LT(state.slot_switch_ticks, k_slot_switch_ticks);
 
     PlayerInputState back_to_sidearm;
-    back_to_sidearm.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    back_to_sidearm.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state = step(state, back_to_sidearm, map, LightSuit{});
 
-    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
-    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_small));
+    EXPECT_EQ(state.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
+    EXPECT_EQ(state.previous_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
     EXPECT_EQ(state.slot_switch_ticks, k_slot_switch_ticks);
 }
 
@@ -1213,8 +1213,8 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
     input.fire_held = true;
@@ -1266,8 +1266,8 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState pressed_input;
     pressed_input.fire_held = true;
@@ -1296,8 +1296,8 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -1322,8 +1322,8 @@ TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_chaingun_m;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_chaingun_m;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -1345,8 +1345,8 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -1373,12 +1373,12 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // equipped: small
-    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // equipped: small
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         200'000'000 * ns;
-    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_sidearm)] =
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         200'000'000 * ns;
 
     PlayerInputState input;
@@ -1387,11 +1387,11 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
     PlayerState const next = step(state, input, map, LightSuit{});
 
     NanosecondI64 const full_tick_decay =
-        state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] -
-        next.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)];
+        state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] -
+        next.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)];
     NanosecondI64 const off_hand_decay =
-        state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_sidearm)] -
-        next.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_sidearm)];
+        state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)] -
+        next.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)];
 
     EXPECT_GT(full_tick_decay, 0 * ns);
     EXPECT_EQ(off_hand_decay * 2, full_tick_decay)
@@ -1517,9 +1517,9 @@ TEST(StepMagazineIntegrationTest,
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] =
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         spec.magazine;  // as if freshly spawned/reloaded
 
     PlayerInputState input;
@@ -1559,16 +1559,16 @@ TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_s);  // magazine 2, simplest case
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_impaler_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_small)] = spec.magazine;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_impaler_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = spec.magazine;
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
     input.fire_held = true;
 
     // Fire until the round that empties the magazine (magazine 2: the SECOND fire).
-    std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_small);
+    std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_2);
     PlayerState last_shot = state;
     bool emptied = false;
     for (int guard = 0; guard < 100 && !emptied; ++guard) {
@@ -1576,15 +1576,16 @@ TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick
         emptied = last_shot.fire_requested_this_tick && last_shot.magazine_rounds[slot_index] == 0;
     }
     ASSERT_TRUE(emptied) << "test setup: the magazine must actually empty within the guard window";
-    ASSERT_EQ(last_shot.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_small)], 0);
-    ASSERT_EQ(last_shot.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_small)],
-              0 * ns)
+    ASSERT_EQ(last_shot.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)], 0);
+    ASSERT_EQ(
+        last_shot.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+        0 * ns)
         << "the tick that fires the last round must not itself start the reload";
 
     PlayerState const next = step(last_shot, input, map, LightSuit{});
     EXPECT_FALSE(next.fire_requested_this_tick)
         << "the tick right after the magazine empties starts the reload and must not fire";
-    EXPECT_EQ(next.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_small)],
+    EXPECT_EQ(next.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               spec.magazine_reload);
 }
 
@@ -1595,10 +1596,10 @@ TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWit
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);  // impaler off-hand
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = spec.magazine - 1;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);  // impaler off-hand
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = spec.magazine - 1;
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -1607,9 +1608,9 @@ TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWit
     for (std::int64_t t = 0; t < off_hand_reload_ticks; ++t) {
         state = step(state, input, map, LightSuit{});
     }
-    EXPECT_EQ(state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)],
+    EXPECT_EQ(state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               spec.magazine);
-    EXPECT_EQ(state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+    EXPECT_EQ(state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               0 * ns);
 }
 
@@ -1620,9 +1621,9 @@ TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFu
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_medium)] = WeaponType::k_impaler_m;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_medium);
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = spec.magazine - 1;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = spec.magazine - 1;
 
     PlayerInputState reload_input;
     reload_input.desired_slot = state.current_slot;
@@ -1630,24 +1631,24 @@ TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFu
 
     PlayerState const reloading = step(state, reload_input, map, LightSuit{});
     EXPECT_EQ(
-        reloading.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+        reloading.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
         spec.magazine_reload);
 
     // A second press mid-reload changes nothing beyond the ordinary decay.
     PlayerState const mid_reload = step(reloading, reload_input, map, LightSuit{});
     NanosecondI64 const expected_after_one_tick = spec.magazine_reload - 10'000'000 * ns;
     EXPECT_EQ(
-        mid_reload.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+        mid_reload.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
         expected_after_one_tick);
 
     // A press at a full magazine does nothing.
     PlayerState full_state = state;
-    full_state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)] = spec.magazine;
+    full_state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = spec.magazine;
     PlayerState const still_full = step(full_state, reload_input, map, LightSuit{});
     EXPECT_EQ(
-        still_full.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_medium)],
+        still_full.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
         0 * ns);
-    EXPECT_EQ(still_full.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_medium)],
+    EXPECT_EQ(still_full.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               spec.magazine);
 }
 
@@ -1658,8 +1659,8 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -1734,8 +1735,8 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     WorldState world;
     PlayerState agent;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     world.agents.push_back(agent);
 
     PlayerInputState in;
@@ -1791,8 +1792,9 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
     WorldState world;
     PlayerState agent;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_disc_launcher_l;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        WeaponType::k_disc_launcher_l;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     world.agents.push_back(agent);
 
     PlayerInputState in;
@@ -1822,8 +1824,9 @@ TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
     PlayerState agent;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.team_id = 2;
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_disc_launcher_l;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        WeaponType::k_disc_launcher_l;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     world.agents.push_back(agent);
 
     PlayerInputState in;
@@ -3823,8 +3826,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     WorldState world;
     PlayerState agent;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     world.agents.push_back(agent);
 
     PlayerInputState in = armInput();
@@ -3869,8 +3872,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     // run) -- the point under test is that the hand weapon's cooldown gate is untouched by
     // the arm, not the exact tick their cadences happen to coincide on.
     in.fire_held = true;
-    world.agents.front().slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_small)] =
-        0 * ns;
+    world.agents.front()
+        .slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
     WorldInput swing_end_input;
     swing_end_input.agent_inputs.push_back(in);
     WorldStepEvents swing_end_events;
@@ -4060,8 +4063,8 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agent.prev_position = agent.position;
     agent.spawn_hold_remaining_ns = 30'000'000 * ns;
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     world.agents.push_back(agent);
 
     PlayerInputState in;
@@ -4098,17 +4101,17 @@ TEST(StepHeldBodyTest, SlotSwitchStillRunsWhileHeld) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.spawn_hold_remaining_ns = 10'000'000 * ns;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
 
     PlayerInputState input;
-    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     input.jet_held = true;
     input.thrust_z = 1;  // must still be ignored -- proves the freeze applies this same tick
 
     PlayerState const stepped = step(state, input, map, LightSuit{});
 
     EXPECT_EQ(currentWeapon(stepped), WeaponType::k_pistol);
-    EXPECT_EQ(stepped.current_slot, static_cast<std::uint8_t>(InventorySlot::k_sidearm));
+    EXPECT_EQ(stepped.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
     EXPECT_EQ(stepped.position.z, state.position.z) << "movement/jet must still be ignored";
 }
 
@@ -4582,8 +4585,8 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -4606,8 +4609,8 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;

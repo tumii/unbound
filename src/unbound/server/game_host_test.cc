@@ -157,7 +157,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     auto input_at = [&](int k, bool fire) {
         PlayerInputState s;
         s.timestamp = tickFromNanos(base + static_cast<std::int64_t>(k + 1) * 10'000'000);
-        s.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        s.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         s.fire_held = fire;
         s.fire_pressed = fire;  // the light default's small-slot weapon (a disc launcher) is
                                 // semi-auto: the rising edge IS the "click" this test is about.
@@ -764,7 +764,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     Vec3Point<ExactLength> const position_at_spawn = spawned->position;
 
     PlayerInputState fire;
-    fire.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // the ego's chaingun
+    fire.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // the ego's chaingun
     fire.fire_held = true;
     fire.aim_target = spawned->position;
 

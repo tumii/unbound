@@ -51,8 +51,11 @@ namespace unbound {
 ///   `putExplosion`/`getExplosion`). Bumped to 30 (PLAN-mine-behaviour) for
 ///   `DeployableState::mine_arm_remaining_ns`/`mine_armed_at`/`mine_alert` (landing right after
 ///   `mine_nearest_mm` in `putDeployable`/`getDeployable`; `mine_alert` range-checked like
-///   `mine_armed`).
-inline constexpr std::uint8_t k_snapshot_format_version = 30;
+///   `mine_armed`). Bumped to 31 (PLAN-loadout-free-slots): no wire field moved or grew, but the
+///   MEANING of a `Loadout`/`PlayerState` weapon-slot byte changed (a suit's four numbered
+///   positions carry no size of their own any more, only a per-suit capacity count) -- readers on
+///   the old semantics must not silently accept the new bytes.
+inline constexpr std::uint8_t k_snapshot_format_version = 31;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

@@ -22,7 +22,7 @@ constexpr int k_input_lead_ticks = 3;
 
 WeaponType weaponForSuit(SuitType suit) {
     Loadout const loadout = defaultLoadout(suit);
-    return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)];
+    return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)];
 }
 
 int fireCooldownTicks(WeaponType weapon) {
@@ -93,7 +93,7 @@ PlayerInputState StressClient::buildInput() {
     // Always the suit's small-slot weapon (see weaponForSuit): hold fire if it's automatic
     // (medium/heavy's chaingun), otherwise fire once per cooldown, gated on the server's own
     // fire-event ack (m_last_fire_ack_tick) rather than the locally predicted tick.
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     if (weaponSpec(m_weapon).automatic) {
         in.fire_held = true;
     } else {

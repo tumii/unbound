@@ -237,7 +237,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 
     EXPECT_EQ(spawn.suit_type, loadout.suit);
     EXPECT_EQ(spawn.weapons, loadout.weapons);
-    EXPECT_EQ(spawn.current_slot, static_cast<std::uint8_t>(InventorySlot::k_large));
+    EXPECT_EQ(spawn.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
     for (NanosecondI64 const& cooldown : spawn.slot_cooldown_remaining) {
         EXPECT_EQ(cooldown, 0 * ns);
     }
@@ -290,7 +290,7 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
 TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
     GameMap const map = makeFlatMap();
     Loadout loadout = defaultLoadout(SuitType::k_light);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_impaler_s;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_impaler_s;
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
@@ -299,7 +299,7 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
             << "slot " << i;
         EXPECT_EQ(spawn.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
     }
-    EXPECT_GT(spawn.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_small)], 0)
+    EXPECT_GT(spawn.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)], 0)
         << "test setup: the impaler row must actually carry a magazine";
 }
 
@@ -547,7 +547,7 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
 TEST(MakeSpawnStateTest, CurrentSlotAlwaysMatchesDefaultSpawnSlotForTheLoadout) {
     GameMap const map = makeFlatMap();
     Loadout loadout = defaultLoadout(SuitType::k_medium);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_pistol;
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
@@ -1305,7 +1305,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         // only ever watches.
         PlayerInputState a_in;
         a_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        a_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        a_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         a_in.fire_held = true;
         a_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is automatic
                                    // and only reads fire_held, but setting the edge too is
@@ -1396,7 +1396,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         link.advance();
         PlayerInputState shooter_in;
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         shooter_in.fire_held = true;
         shooter_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                          // automatic and only reads fire_held, but setting
@@ -1494,7 +1494,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableEventReceiver) {
         link.advance();
         PlayerInputState shooter_in;
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         shooter_in.fire_held = true;
         shooter_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                          // automatic and only reads fire_held, but setting
@@ -1614,7 +1614,7 @@ TEST(SessionNetTest, TheClientsOwnEventAckPrunesTheHostsRing) {
         link.advance();
         PlayerInputState shooter_in;
         shooter_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
-        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        shooter_in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         shooter_in.fire_held = true;
         shooter_in.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                          // automatic and only reads fire_held, but setting

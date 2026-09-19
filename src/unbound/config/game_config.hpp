@@ -402,11 +402,14 @@ struct GameConfig {
     // this module stays free of a `physics` dependency (world only, see docs/MAP.md) -- and mapped
     // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). The melee slot
     // is not a field: it is always the melee weapon until melee variants exist. Suit choices are
-    // "light"/"medium"/"heavy"; weapon-slot choices are "none" plus each fitting weapon's
-    // lowercase snake_case config token (physics/weapon_table.hpp's weaponConfigToken, e.g.
-    // "disc_launcher_s" -- NOT the capitalized display name a screen or a form label shows),
-    // filled at startup by app/loadout_config.hpp's installLoadoutChoices (this struct's own
-    // defaults below are spelled out independently of that fill, matching physics/loadout.hpp's
+    // "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (PLAN-loadout-free-
+    // slots -- a position carries no size of its own; what a suit may carry is a per-suit
+    // capacity count, physics/loadout.hpp's `capacityHolds`), each offering the SAME choice list:
+    // "none" plus every weapon's lowercase snake_case config token (physics/weapon_table.hpp's
+    // weaponConfigToken, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
+    // form label shows), filled at startup by app/loadout_config.hpp's installLoadoutChoices
+    // (this struct's own defaults below are spelled out independently of that fill, matching
+    // physics/loadout.hpp's
     // defaultLoadout for 1-3, the light loadout for 4-9). grenade_chassis/grenade_payload are the
     // arm's modular grenade (physics/grenade.hpp's GrenadeSpec) and arm_item is what the arm
     // currently holds (physics/arm_item.hpp's ArmItem): unlike the suit/weapon-slot fields, their
@@ -421,90 +424,90 @@ struct GameConfig {
     // with an empty arm slot to the railgun).
     std::string loadout_1_name = "Light";
     std::string loadout_1_suit = "light";
-    std::string loadout_1_sidearm = "pistol";
-    std::string loadout_1_small = "disc_launcher_s";
-    std::string loadout_1_medium = "none";
-    std::string loadout_1_large = "none";
+    std::string loadout_1_weapon_1 = "pistol";
+    std::string loadout_1_weapon_2 = "disc_launcher_s";
+    std::string loadout_1_weapon_3 = "none";
+    std::string loadout_1_weapon_4 = "none";
     std::string loadout_1_grenade_chassis = "bouncy";
     std::string loadout_1_grenade_payload = "explosive";
     std::string loadout_1_arm_item = "grenade";
     std::string loadout_1_arm_weapon = "none";
     std::string loadout_2_name = "Medium";
     std::string loadout_2_suit = "medium";
-    std::string loadout_2_sidearm = "pistol";
-    std::string loadout_2_small = "chaingun_s";
-    std::string loadout_2_medium = "disc_launcher_m";
-    std::string loadout_2_large = "none";
+    std::string loadout_2_weapon_1 = "pistol";
+    std::string loadout_2_weapon_2 = "chaingun_s";
+    std::string loadout_2_weapon_3 = "disc_launcher_m";
+    std::string loadout_2_weapon_4 = "none";
     std::string loadout_2_grenade_chassis = "bouncy";
     std::string loadout_2_grenade_payload = "explosive";
     std::string loadout_2_arm_item = "grenade";
     std::string loadout_2_arm_weapon = "none";
     std::string loadout_3_name = "Heavy";
     std::string loadout_3_suit = "heavy";
-    std::string loadout_3_sidearm = "shotgun";
-    std::string loadout_3_small = "chaingun_s";
-    std::string loadout_3_medium = "disc_launcher_m";
-    std::string loadout_3_large = "mortar";
+    std::string loadout_3_weapon_1 = "shotgun";
+    std::string loadout_3_weapon_2 = "chaingun_s";
+    std::string loadout_3_weapon_3 = "disc_launcher_m";
+    std::string loadout_3_weapon_4 = "mortar";
     std::string loadout_3_grenade_chassis = "bouncy";
     std::string loadout_3_grenade_payload = "explosive";
     std::string loadout_3_arm_item = "grenade";
     std::string loadout_3_arm_weapon = "none";
     std::string loadout_4_name = "Loadout 4";
     std::string loadout_4_suit = "light";
-    std::string loadout_4_sidearm = "pistol";
-    std::string loadout_4_small = "disc_launcher_s";
-    std::string loadout_4_medium = "none";
-    std::string loadout_4_large = "none";
+    std::string loadout_4_weapon_1 = "pistol";
+    std::string loadout_4_weapon_2 = "disc_launcher_s";
+    std::string loadout_4_weapon_3 = "none";
+    std::string loadout_4_weapon_4 = "none";
     std::string loadout_4_grenade_chassis = "bouncy";
     std::string loadout_4_grenade_payload = "explosive";
     std::string loadout_4_arm_item = "grenade";
     std::string loadout_4_arm_weapon = "none";
     std::string loadout_5_name = "Loadout 5";
     std::string loadout_5_suit = "light";
-    std::string loadout_5_sidearm = "pistol";
-    std::string loadout_5_small = "disc_launcher_s";
-    std::string loadout_5_medium = "none";
-    std::string loadout_5_large = "none";
+    std::string loadout_5_weapon_1 = "pistol";
+    std::string loadout_5_weapon_2 = "disc_launcher_s";
+    std::string loadout_5_weapon_3 = "none";
+    std::string loadout_5_weapon_4 = "none";
     std::string loadout_5_grenade_chassis = "bouncy";
     std::string loadout_5_grenade_payload = "explosive";
     std::string loadout_5_arm_item = "grenade";
     std::string loadout_5_arm_weapon = "none";
     std::string loadout_6_name = "Loadout 6";
     std::string loadout_6_suit = "light";
-    std::string loadout_6_sidearm = "pistol";
-    std::string loadout_6_small = "disc_launcher_s";
-    std::string loadout_6_medium = "none";
-    std::string loadout_6_large = "none";
+    std::string loadout_6_weapon_1 = "pistol";
+    std::string loadout_6_weapon_2 = "disc_launcher_s";
+    std::string loadout_6_weapon_3 = "none";
+    std::string loadout_6_weapon_4 = "none";
     std::string loadout_6_grenade_chassis = "bouncy";
     std::string loadout_6_grenade_payload = "explosive";
     std::string loadout_6_arm_item = "grenade";
     std::string loadout_6_arm_weapon = "none";
     std::string loadout_7_name = "Loadout 7";
     std::string loadout_7_suit = "light";
-    std::string loadout_7_sidearm = "pistol";
-    std::string loadout_7_small = "disc_launcher_s";
-    std::string loadout_7_medium = "none";
-    std::string loadout_7_large = "none";
+    std::string loadout_7_weapon_1 = "pistol";
+    std::string loadout_7_weapon_2 = "disc_launcher_s";
+    std::string loadout_7_weapon_3 = "none";
+    std::string loadout_7_weapon_4 = "none";
     std::string loadout_7_grenade_chassis = "bouncy";
     std::string loadout_7_grenade_payload = "explosive";
     std::string loadout_7_arm_item = "grenade";
     std::string loadout_7_arm_weapon = "none";
     std::string loadout_8_name = "Loadout 8";
     std::string loadout_8_suit = "light";
-    std::string loadout_8_sidearm = "pistol";
-    std::string loadout_8_small = "disc_launcher_s";
-    std::string loadout_8_medium = "none";
-    std::string loadout_8_large = "none";
+    std::string loadout_8_weapon_1 = "pistol";
+    std::string loadout_8_weapon_2 = "disc_launcher_s";
+    std::string loadout_8_weapon_3 = "none";
+    std::string loadout_8_weapon_4 = "none";
     std::string loadout_8_grenade_chassis = "bouncy";
     std::string loadout_8_grenade_payload = "explosive";
     std::string loadout_8_arm_item = "grenade";
     std::string loadout_8_arm_weapon = "none";
     std::string loadout_9_name = "Loadout 9";
     std::string loadout_9_suit = "light";
-    std::string loadout_9_sidearm = "pistol";
-    std::string loadout_9_small = "disc_launcher_s";
-    std::string loadout_9_medium = "none";
-    std::string loadout_9_large = "none";
+    std::string loadout_9_weapon_1 = "pistol";
+    std::string loadout_9_weapon_2 = "disc_launcher_s";
+    std::string loadout_9_weapon_3 = "none";
+    std::string loadout_9_weapon_4 = "none";
     std::string loadout_9_grenade_chassis = "bouncy";
     std::string loadout_9_grenade_payload = "explosive";
     std::string loadout_9_arm_item = "grenade";

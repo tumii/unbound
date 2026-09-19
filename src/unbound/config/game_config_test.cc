@@ -36,10 +36,10 @@ bool const k_g_loadout_test_choices_installed = [] {
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
-        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_1", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_2", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_3", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_4", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_arm_weapon", weapon_choices);
     }
     return true;
@@ -628,10 +628,10 @@ TEST(GameConfigTest, LoadoutSuitFieldParses) {
 TEST(GameConfigTest, LoadoutWeaponSlotBadTokenWarnsAndKeepsDefault) {
     GameConfig const defaults;
     std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("loadout_2_small = frobnicator\n", &warnings);
-    EXPECT_EQ(config.loadout_2_small, defaults.loadout_2_small);
+    GameConfig const config = parseGameConfig("loadout_2_weapon_2 = frobnicator\n", &warnings);
+    EXPECT_EQ(config.loadout_2_weapon_2, defaults.loadout_2_weapon_2);
     ASSERT_EQ(warnings.size(), 1u);
-    EXPECT_NE(warnings[0].find("loadout_2_small"), std::string::npos);
+    EXPECT_NE(warnings[0].find("loadout_2_weapon_2"), std::string::npos);
 }
 
 // The seeded defaults (9 loadouts x 6 fields) survive a domain serialize ->
@@ -646,9 +646,9 @@ TEST(GameConfigTest, LoadoutsDomainRoundTripsItsSeededDefaults) {
     EXPECT_EQ(result.config.loadout_1_name, defaults.loadout_1_name);
     EXPECT_EQ(result.config.loadout_1_suit, defaults.loadout_1_suit);
     EXPECT_EQ(result.config.loadout_3_suit, defaults.loadout_3_suit);
-    EXPECT_EQ(result.config.loadout_3_large, defaults.loadout_3_large);
+    EXPECT_EQ(result.config.loadout_3_weapon_4, defaults.loadout_3_weapon_4);
     EXPECT_EQ(result.config.loadout_9_name, defaults.loadout_9_name);
-    EXPECT_EQ(result.config.loadout_9_medium, defaults.loadout_9_medium);
+    EXPECT_EQ(result.config.loadout_9_weapon_3, defaults.loadout_9_weapon_3);
     // The re-serialized round trip is byte-for-byte the same text.
     EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_loadouts, result.config), text);
 }

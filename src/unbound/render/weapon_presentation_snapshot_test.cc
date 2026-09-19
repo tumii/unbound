@@ -34,10 +34,10 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
 
     PlayerState state;
     state.suit_type = SuitType::k_medium;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_shotgun;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
-    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slot_switch_ticks = 5;  // mid-swap: previous_slot and current_slot both live
     state.melee_cooldown_remaining = spec.cooldown - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
@@ -82,9 +82,9 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
     state.weapons = defaultLoadout(SuitType::k_heavy).weapons;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_chaingun_l;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
-    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_large)] =
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_chaingun_l;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weaponSpec(WeaponType::k_chaingun_l).fire_cooldown / 2;
     state.view_yaw = yawToQuantum(std::numbers::pi_v<double> / 2.0);
     state.arm_cooldown_remaining =
