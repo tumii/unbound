@@ -19,8 +19,8 @@ TEST(OpenLoadoutScreenTest, SeedsAllNineRowsFromConfigAndOpensClean) {
     GameConfig config;
     config.loadout_5_name = "Ambusher";
     config.loadout_5_suit = "heavy";
-    config.loadout_5_sidearm = "shotgun";
-    config.loadout_5_large = "mortar";
+    config.loadout_5_weapon_1 = "shotgun";
+    config.loadout_5_weapon_4 = "mortar";
 
     LoadoutScreen screen;
     screen.dirty = true;  // leftover state from a previous open -- must be cleared
@@ -42,7 +42,7 @@ TEST(OpenLoadoutScreenTest, SeedsAllNineRowsFromConfigAndOpensClean) {
     LoadoutScreenRow const& ambusher = screen.rows[4];
     EXPECT_EQ(ambusher.name, "Ambusher");
     EXPECT_EQ(ambusher.loadout.suit, SuitType::k_heavy);
-    EXPECT_EQ(ambusher.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+    EXPECT_EQ(ambusher.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               WeaponType::k_mortar);
 }
 
@@ -57,7 +57,7 @@ TEST(LoadoutRowValidTest, ADefaultLoadoutRowIsValid) {
 // slot) fails validateLoadout, so the screen's INVALID tag must read false.
 TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
     Loadout invalid = defaultLoadout(SuitType::k_light);
-    invalid.weapons[static_cast<std::size_t>(InventorySlot::k_large)] = WeaponType::k_mortar;
+    invalid.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_mortar;
     LoadoutScreenRow row{"Broken", invalid};
     EXPECT_FALSE(loadoutRowValid(row));
 }
@@ -77,7 +77,7 @@ TEST(LoadoutRowValidTest, AnOutOfRangeGrenadeByteMakesAnOtherwiseFineRowInvalid)
 TEST(WeaponOptionsForSlotTest,
      MediumSlotOnAMediumSuitIncludesPistolChainguSAndDiscMButExcludesMortar) {
     std::vector<WeaponType> const options =
-        weaponOptionsForSlot(SuitType::k_medium, InventorySlot::k_medium);
+        weaponOptionsForSlot(defaultLoadout(SuitType::k_medium), InventorySlot::k_weapon_3);
     auto const has = [&](WeaponType w) {
         return std::find(options.begin(), options.end(), w) != options.end();
     };
@@ -94,7 +94,7 @@ TEST(WeaponOptionsForSlotTest,
 // doc comment), no fitting weapon at all.
 TEST(WeaponOptionsForSlotTest, ASlotTheSuitLacksHasOnlyTheNoneOption) {
     std::vector<WeaponType> const options =
-        weaponOptionsForSlot(SuitType::k_light, InventorySlot::k_medium);
+        weaponOptionsForSlot(defaultLoadout(SuitType::k_light), InventorySlot::k_weapon_3);
     EXPECT_EQ(options, std::vector<WeaponType>{WeaponType::k_none});
 }
 
@@ -104,7 +104,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             std::vector<WeaponType> const options =
-                weaponOptionsForSlot(suit, static_cast<InventorySlot>(i));
+                weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
             EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_melee),
                       options.end());
             EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_arm_throw),

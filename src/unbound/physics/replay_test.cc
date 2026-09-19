@@ -58,7 +58,7 @@ WorldState makeInitialWorld() {
     w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
     w.agents.push_back(ego);                                                    // ego (id 0)
     w.agents.push_back(makeAgent(1, 1500.0, 0.0, 5000.0, SuitType::k_medium));  // bot ahead (id 1)
     w.agents.push_back(makeAgent(2, -2000.0, 0.0, 6000.0, SuitType::k_heavy));  // bot behind (id 2)
@@ -103,7 +103,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
             ego.thrust_z = -1;
         }
         ego.fire_held = (t % 10) < 3;
-        ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         ego.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 
         WorldInput wi;
@@ -295,7 +295,7 @@ TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     WorldState initial;
     initial.slice = Slice{};
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
     ego.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
     initial.agents.push_back(ego);
 
@@ -1002,8 +1002,8 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     WorldState initial;
     initial.slice = Slice{};
     PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
-    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
+    agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     initial.agents.push_back(agent);
 
     PlayerInputState fire;

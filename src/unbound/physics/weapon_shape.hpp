@@ -25,8 +25,11 @@ namespace unbound {
 ///   held mount, mirroring the large slot's `k_shoulder`), or behind the left shoulder
 ///   (PLAN-weapon-presentation: the large-category weapon's own idle mount, replacing `k_back` for
 ///   that category so a heavy weapon no longer stands in the back stack). Which one applies is
-///   `heldMount`/`idleMount` of the weapon's own category for slots `k_sidearm`..`k_large`, or
-///   `heldMountForSlot`/`idleMountForSlot` for `InventorySlot::k_arm`.
+///   `heldMount`/`idleMount` of the weapon's own category (`SlotCategory`) -- read straight off
+///   the melee slot's fixed category, or (PLAN-loadout-free-slots: the four numbered weapon
+///   positions carry no category of their own) off the occupying weapon's own category via
+///   `heldMountForSlot`/`idleMountForSlot` -- the same two functions `InventorySlot::k_arm` also
+///   uses, forcing `k_right_shoulder` regardless of category.
 enum class WeaponMount : std::uint8_t {
     k_hand,
     k_shoulder,
@@ -167,21 +170,29 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
     return WeaponMount::k_back;
 }
 
-/// \brief `heldMount(category)`, except `slot == InventorySlot::k_arm` -> `k_right_shoulder`
-///   (PLAN-arm-alternatives, draft: "weapon is drawn above right shoulder -- mirror large weapon
-///   slot") regardless of the arm weapon's own category.
-[[nodiscard]] constexpr WeaponMount heldMountForSlot(InventorySlot slot, SlotCategory category) {
+/// \brief `heldMount(weaponSpec(weapons[slot]).slot)`, except `slot == InventorySlot::k_arm` ->
+///   `k_right_shoulder` (PLAN-arm-alternatives, draft: "weapon is drawn above right shoulder --
+///   mirror large weapon slot") regardless of the arm weapon's own category. Keys on the WEAPON's
+///   own catalogue category (PLAN-loadout-free-slots: a slot is a position, not a size), not on
+///   which numbered position it sits in -- a mortar in `k_weapon_1` still hangs like a large
+///   weapon.
+/// \pre `slot < k_inventory_slot_count`.
+[[nodiscard]] constexpr WeaponMount heldMountForSlot(
+    InventorySlot slot, std::array<WeaponType, k_inventory_slot_count> const& weapons) {
     if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
-    return heldMount(category);
+    return heldMount(weaponSpec(weapons[static_cast<std::size_t>(slot)]).slot);
 }
 
-/// \brief `idleMount(category)`, except `slot == InventorySlot::k_arm` -> `k_right_shoulder`
-///   (PLAN-weapon-presentation: the arm-slot weapon is never in the back stack -- its idle
-///   presentation is the arm-held pose `arm_pose.hpp`'s `armWeaponBoxPose` computes, not a
-///   `weaponPose` mount; this fallback only keeps the function total for a direct caller).
-[[nodiscard]] constexpr WeaponMount idleMountForSlot(InventorySlot slot, SlotCategory category) {
+/// \brief `idleMount(weaponSpec(weapons[slot]).slot)`, except `slot == InventorySlot::k_arm` ->
+///   `k_right_shoulder` (PLAN-weapon-presentation: the arm-slot weapon is never in the back stack
+///   -- its idle presentation is the arm-held pose `arm_pose.hpp`'s `armWeaponBoxPose` computes,
+///   not a `weaponPose` mount; this fallback only keeps the function total for a direct caller).
+///   Keys on the WEAPON's own catalogue category, same as `heldMountForSlot`.
+/// \pre `slot < k_inventory_slot_count`.
+[[nodiscard]] constexpr WeaponMount idleMountForSlot(
+    InventorySlot slot, std::array<WeaponType, k_inventory_slot_count> const& weapons) {
     if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
-    return idleMount(category);
+    return idleMount(weaponSpec(weapons[static_cast<std::size_t>(slot)]).slot);
 }
 
 /// \brief Ticks `PlayerState::slot_switch_ticks` starts at on a slot change (15 = 150 ms) -- CSV

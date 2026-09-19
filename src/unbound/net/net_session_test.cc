@@ -151,7 +151,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
         PlayerInputState in;
         in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.fire_held = true;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
         return in;
     };
@@ -329,7 +329,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     GameServer server(map, Slice{}, 512);
 
     PlayerState shooter = makeAgent(0.0, 5000.0);
-    shooter.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =
+    shooter.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         WeaponType::k_disc_launcher_s;
     std::uint64_t const ego = server.addAgent(shooter);
     GameClient client(map, ego, server.state(), 512);
@@ -373,7 +373,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         bool const press = (t % 10) == 1;
         in.fire_pressed = press;
         in.fire_held = press;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.aim_target = turret.center;
         in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         PlayerInputState const stamped = client.predict(in);
@@ -534,7 +534,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         in.move_forward = (t % 4) < 2;
         in.move_right = (t / 10) % 2 == 0;
         in.jet_held = (t % 3) != 0;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         return in;
     };
 
@@ -632,7 +632,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
     LoopbackLink
         link;  // lossless, zero latency -- the loadout path is the point, not the transport
 
-    std::uint8_t const mortar_slot = static_cast<std::uint8_t>(InventorySlot::k_large);
+    std::uint8_t const mortar_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     std::int64_t last_applied = -1;
     for (int t = 1; t <= 20; ++t) {
         link.advance();

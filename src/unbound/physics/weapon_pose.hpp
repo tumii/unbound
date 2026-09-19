@@ -343,15 +343,15 @@ struct WeaponPartPoses {
     return wrapped < 0.0 ? wrapped + two_pi : wrapped;
 }
 
-/// \brief `weaponPose` of the equipped weapon at
-///   `heldMountForSlot(slot, weaponSpec(currentWeapon(state)).slot)` -- the pose the muzzle is
-///   read from, unaffected by any swap in flight. For `state.current_slot == InventorySlot::k_arm`
-///   this is the right-shoulder mount (PLAN-arm-alternatives).
+/// \brief `weaponPose` of the equipped weapon at `heldMountForSlot(slot, state.weapons)` -- the
+///   pose the muzzle is read from, unaffected by any swap in flight. For
+///   `state.current_slot == InventorySlot::k_arm` this is the right-shoulder mount
+///   (PLAN-arm-alternatives).
 /// \pre `aim_dir` is a unit vector; `state.current_slot < k_inventory_slot_count`.
 [[nodiscard]] inline WeaponBoxPose heldWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir) {
     auto const slot = static_cast<InventorySlot>(state.current_slot);
-    WeaponMount const mount = heldMountForSlot(slot, weaponSpec(currentWeapon(state)).slot);
+    WeaponMount const mount = heldMountForSlot(slot, state.weapons);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
@@ -359,8 +359,7 @@ struct WeaponPartPoses {
 /// \pre As `weaponPose`.
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state,
                                                   Vec3<double> const& aim_dir, InventorySlot slot) {
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
-    WeaponMount const mount = idleMountForSlot(slot, weaponSpec(weapon).slot);
+    WeaponMount const mount = idleMountForSlot(slot, state.weapons);
     return weaponPose(state, aim_dir, slot, mount);
 }
 
@@ -553,8 +552,7 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
 
         if (state.previous_slot != state.current_slot && i == state.previous_slot &&
             state.slot_switch_ticks > 0) {
-            WeaponMount const held_mount =
-                heldMountForSlot(slot, weaponSpec(state.weapons[i]).slot);
+            WeaponMount const held_mount = heldMountForSlot(slot, state.weapons);
             WeaponBoxPose const held_as_if_current = weaponPose(state, aim_dir, slot, held_mount);
             WeaponBoxPose const idle = idleWeaponPose(state, aim_dir, slot);
             result[i] = blendWeaponPose(held_as_if_current, idle, progress);

@@ -173,7 +173,7 @@ TEST(BossInputTest, AimTargetIsAlwaysSetToTheRealTargetNotLeftAtTheStructDefault
 // Finding 6's new behaviour: a target behind the boss (positive x delta, the opposite side from
 // the no-target fallback's -x direction) makes the volley alternate the arm's grenade throw
 // (shot parity 0, 2) with the sidearm/shotgun (shot parity 1, 3) instead of the documented
-// mortar/disc/grenade-launcher/shotgun order, pinned to InventorySlot::k_sidearm throughout, and
+// mortar/disc/grenade-launcher/shotgun order, pinned to InventorySlot::k_weapon_1 throughout, and
 // still relaunches (jump/jet bobbing) after the fourth action.
 TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) {
     PlayerState boss = makeBoss();
@@ -220,7 +220,7 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
 }
 
 // Integration check (real stepWorld, not just bossInput in isolation): the behind-target branch's
-// sidearm action actually fires the shotgun bossLoadout() carries in InventorySlot::k_sidearm --
+// sidearm action actually fires the shotgun bossLoadout() carries in InventorySlot::k_weapon_1 --
 // a six-pellet volley, all ProjectileKind::k_chaingun_round (the shotgun's own catalogue row,
 // physics/weapon_table.hpp), the unique signature six simultaneous same-kind projectiles from one
 // fire_requested tick gives among every weapon in bossLoadout().

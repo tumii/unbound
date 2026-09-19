@@ -41,7 +41,7 @@ PlayerInputState shooterInput(int t) {
     in.move_right = (t / 10) % 2 == 0;
     in.jet_held = (t % 3) != 0;
     in.fire_held = (t % 5) < 2;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
@@ -95,7 +95,7 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
     auto tagged = [](int t, bool fire) {
         PlayerInputState in;
         in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.fire_held = fire;
         in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
         return in;
@@ -137,14 +137,14 @@ PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
 TEST(GameServerTest, FreshAgentWithNoBufferedInputKeepsItsSpawnedSlotOnItsFirstTick) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState spawned = makeAgent(0.0, 1000.0);
-    spawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);  // not melee
+    spawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // not melee
     std::uint64_t const id = server.addAgent(spawned);
 
     server.tick();  // no input ever queued for this id
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small))
+    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
         << "a fresh agent's first tick must not force it back to melee";
 }
 
@@ -164,13 +164,13 @@ TEST(GameServerTest, ResetAgentErasesTheOldInputSoTheRespawnedSlotSurvivesTheNex
     // Respawn with a fresh body already equipped with a non-melee slot; no input is queued for
     // this new life.
     PlayerState respawned = makeAgent(0.0, 1000.0, id);
-    respawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    respawned.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     server.resetAgent(id, respawned);
     server.tick();
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small))
+    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
         << "resetAgent must erase the old life's input, not coast it into the new one";
 }
 
@@ -182,7 +182,7 @@ TEST(GameServerTest, ACoastedTickAfterOneRealSlotSwitchInputStillHoldsTheRequest
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));  // spawns on melee
 
     PlayerInputState switch_input;
-    switch_input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    switch_input.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     server.setInput(id, switch_input);
     server.tick();  // one real input requesting the switch
 
@@ -191,7 +191,7 @@ TEST(GameServerTest, ACoastedTickAfterOneRealSlotSwitchInputStillHoldsTheRequest
 
     PlayerState const* agent = findAgent(server.state(), id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_small));
+    EXPECT_EQ(agent->current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_2));
 }
 
 // Regression for "the host's dead ego lingers as a corpse": stepWorld used to
@@ -922,7 +922,7 @@ ModeRules instantDuelRules(std::uint32_t score_limit) {
 bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t victim,
                      int max_ticks) {
     PlayerInputState in;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.fire_held = true;
     // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
     // rather than steeply below it, so the muzzle-relative launch direction (see
@@ -1102,7 +1102,7 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     }
     ASSERT_EQ(server.state().phase, MatchPhase::k_live);
     PlayerInputState in;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.fire_held = true;
     // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
     // rather than steeply below it, so the muzzle-relative launch direction (see
@@ -2237,7 +2237,7 @@ PlayerState sliceWarsDuelist(double x_mm, double y_mm) {
 bool sliceWarsTickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t victim,
                               Vec3Point<ExactLength> aim_target, int max_ticks) {
     PlayerInputState in;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.fire_held = true;
     in.aim_target = aim_target;
     for (int t = 0; t < max_ticks; ++t) {

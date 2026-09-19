@@ -37,7 +37,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
 /// \brief A PlayerState at position `(x_mm, 0, z_mm)` mm (`prev_position` set
 /// equal to `position`), with the given `id` and `suit`, its small inventory
-/// slot (`InventorySlot::k_small`) loaded with `WeaponType::k_chaingun_s`.
+/// slot (`InventorySlot::k_weapon_2`) loaded with `WeaponType::k_chaingun_s`.
 /// \detail Every suite that fires through this fixture gets the old
 /// chaingun's automatic, cooldown-gated behaviour, selected by `egoInput`
 /// below.
@@ -49,7 +49,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
                                         exactLengthFromMm(std::llround(z_mm))};
     p.prev_position = p.position;
     p.suit_type = suit;
-    p.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
+    p.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
     return p;
 }
 
@@ -57,7 +57,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// index `t`: `timestamp = t * k_test_tick_ns`; `move_right` true while
 /// `(t / 12) % 2 == 0` (toggles every 12 ticks); `jet_held` true except when
 /// `t % 3 == 0`; `fire_held` true while `(t % 6) < 2`; `desired_slot =
-/// InventorySlot::k_small`; `aim_target = (6000, 0, 1500)` mm.
+/// InventorySlot::k_weapon_2`; `aim_target = (6000, 0, 1500)` mm.
 /// \detail The timestamp is overwritten with the tick-tag by
 /// `GameClient::predict`; it only matters for tests that queue inputs
 /// directly.
@@ -67,7 +67,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     in.move_right = (t / 12) % 2 == 0;
     in.jet_held = (t % 3) != 0;
     in.fire_held = (t % 6) < 2;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }

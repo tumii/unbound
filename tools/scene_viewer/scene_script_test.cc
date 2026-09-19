@@ -348,9 +348,8 @@ TEST(ParseSceneArgsTest, NoWeaponsFlagLeavesWeaponsAtNullopt) {
     EXPECT_FALSE(std::get<SceneScript>(result).weapons.has_value());
 }
 
-// chaingun_s (not chaingun_m -- a medium-category weapon can't sit in the small-category slot at
-// index 2, for any suit; see loadout.hpp's weaponCategoryFitsInventoryCategory) so the set stays
-// a valid loadout for the default (light) suit.
+// chaingun_s (not chaingun_m -- a light suit's own capacity has no medium allowance at all; see
+// loadout.hpp's capacityHolds) so the set stays a valid loadout for the default (light) suit.
 TEST(ParseSceneArgsTest, WeaponsSetsTheGivenSlotsAndFillsTheRestWithNone) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--weapons", "melee,pistol,chaingun_s"});
@@ -659,7 +658,7 @@ TEST(ParseSceneArgsTest, NoAgentFlagLeavesOneAgentMirroringTopLevelFlags) {
     EXPECT_EQ(ego.arm_item, ArmItem::k_grapple);
     EXPECT_EQ(ego.team, 2);
     ASSERT_TRUE(ego.weapons.has_value());
-    EXPECT_EQ((*ego.weapons)[static_cast<std::size_t>(InventorySlot::k_medium)],
+    EXPECT_EQ((*ego.weapons)[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               WeaponType::k_chaingun_m);
     EXPECT_EQ(script.until_ms, 0);
     EXPECT_EQ(script.trace_path, "");
@@ -694,9 +693,10 @@ TEST(ParseSceneArgsTest, EveryAgentKeyRoundTrips) {
     EXPECT_EQ(a.suit, SuitType::k_heavy);
     EXPECT_EQ(a.loadout_index, 0);
     ASSERT_TRUE(a.weapons.has_value());
-    EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_medium)],
+    EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               WeaponType::k_disc_launcher_m);
-    EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_large)], WeaponType::k_mortar);
+    EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+              WeaponType::k_mortar);
     EXPECT_EQ(a.arm_item, ArmItem::k_protector_turret);
     EXPECT_EQ(a.grenade.chassis, GrenadeChassis::k_sticky);
     EXPECT_EQ(a.grenade.payload, GrenadePayload::k_kinetic);

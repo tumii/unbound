@@ -36,10 +36,10 @@ bool const k_g_loadout_test_choices_installed = [] {
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
-        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_1", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_2", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_3", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_4", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_arm_weapon", weapon_choices);
     }
     return true;
@@ -628,10 +628,10 @@ TEST(GameConfigTest, LoadoutSuitFieldParses) {
 TEST(GameConfigTest, LoadoutWeaponSlotBadTokenWarnsAndKeepsDefault) {
     GameConfig const defaults;
     std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("loadout_2_small = frobnicator\n", &warnings);
-    EXPECT_EQ(config.loadout_2_small, defaults.loadout_2_small);
+    GameConfig const config = parseGameConfig("loadout_2_weapon_2 = frobnicator\n", &warnings);
+    EXPECT_EQ(config.loadout_2_weapon_2, defaults.loadout_2_weapon_2);
     ASSERT_EQ(warnings.size(), 1u);
-    EXPECT_NE(warnings[0].find("loadout_2_small"), std::string::npos);
+    EXPECT_NE(warnings[0].find("loadout_2_weapon_2"), std::string::npos);
 }
 
 // The seeded defaults (9 loadouts x 6 fields) survive a domain serialize ->
@@ -646,9 +646,9 @@ TEST(GameConfigTest, LoadoutsDomainRoundTripsItsSeededDefaults) {
     EXPECT_EQ(result.config.loadout_1_name, defaults.loadout_1_name);
     EXPECT_EQ(result.config.loadout_1_suit, defaults.loadout_1_suit);
     EXPECT_EQ(result.config.loadout_3_suit, defaults.loadout_3_suit);
-    EXPECT_EQ(result.config.loadout_3_large, defaults.loadout_3_large);
+    EXPECT_EQ(result.config.loadout_3_weapon_4, defaults.loadout_3_weapon_4);
     EXPECT_EQ(result.config.loadout_9_name, defaults.loadout_9_name);
-    EXPECT_EQ(result.config.loadout_9_medium, defaults.loadout_9_medium);
+    EXPECT_EQ(result.config.loadout_9_weapon_3, defaults.loadout_9_weapon_3);
     // The re-serialized round trip is byte-for-byte the same text.
     EXPECT_EQ(serializeGameConfigDomain(ConfigSection::k_loadouts, result.config), text);
 }
@@ -663,6 +663,149 @@ TEST(GameConfigTest, LoadoutsDomainRejectsCrossDomainKeyAsHardError) {
     ASSERT_EQ(result.errors.size(), 1u);
     EXPECT_NE(result.errors[0].find("window_width"), std::string::npos);
     EXPECT_TRUE(result.warnings.empty());
+}
+
+// -- canonicalLoadoutKey / the read-only loadout weapon-slot key aliases (PLAN-loadout-free-slots
+// fix round 1) --------------------------------------------------------
+
+TEST(CanonicalLoadoutKeyTest, ResolvesAllFourOldSuffixesToTheNewNumberedKeysOnTwoDifferentNs) {
+    EXPECT_EQ(canonicalLoadoutKey("loadout_1_sidearm"), "loadout_1_weapon_1");
+    EXPECT_EQ(canonicalLoadoutKey("loadout_1_small"), "loadout_1_weapon_2");
+    EXPECT_EQ(canonicalLoadoutKey("loadout_1_medium"), "loadout_1_weapon_3");
+    EXPECT_EQ(canonicalLoadoutKey("loadout_1_large"), "loadout_1_weapon_4");
+    EXPECT_EQ(canonicalLoadoutKey("loadout_7_sidearm"), "loadout_7_weapon_1");
+    EXPECT_EQ(canonicalLoadoutKey("loadout_7_small"), "loadout_7_weapon_2");
+    EXPECT_EQ(canonicalLoadoutKey("loadout_7_medium"), "loadout_7_weapon_3");
+    EXPECT_EQ(canonicalLoadoutKey("loadout_7_large"), "loadout_7_weapon_4");
+}
+
+// canonicalLoadoutKey's own \brief: an ordinary key (not naming any alias at all) and the NEW keys
+// themselves (not aliases of themselves) both answer empty.
+TEST(CanonicalLoadoutKeyTest, EmptyForAnOrdinaryKeyAndForTheNewKeysThemselves) {
+    EXPECT_TRUE(canonicalLoadoutKey("window_width").empty());
+    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_suit").empty());
+    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_name").empty());
+    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_1").empty());
+    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_2").empty());
+    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_3").empty());
+    EXPECT_TRUE(canonicalLoadoutKey("loadout_1_weapon_4").empty());
+}
+
+// A personal .loadouts.cfg written before this plan, naming only the old keys, keeps its own
+// picks: no "unknown key" warning, and every numbered position field is filled from the old key's
+// own value.
+TEST(GameConfigTest, LoadoutsDomainParsesOldSidearmSmallMediumLargeKeysWithNoUnknownKeyWarning) {
+    std::string const text =
+        "loadout_4_sidearm = shotgun\n"
+        "loadout_4_small = chaingun_s\n"
+        "loadout_4_medium = disc_launcher_m\n"
+        "loadout_4_large = mortar\n";
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_loadouts, text);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.loadout_4_weapon_1, "shotgun");
+    EXPECT_EQ(result.config.loadout_4_weapon_2, "chaingun_s");
+    EXPECT_EQ(result.config.loadout_4_weapon_3, "disc_launcher_m");
+    EXPECT_EQ(result.config.loadout_4_weapon_4, "mortar");
+}
+
+// Old alias keys sitting next to an ordinary field in the same file leave that field's own,
+// perfectly normal parse undisturbed.
+TEST(GameConfigTest, OldAliasKeysNextToAnOrdinaryFieldLeaveThatFieldUndisturbed) {
+    std::string const text =
+        "loadout_4_name = Ambusher\n"
+        "loadout_4_sidearm = shotgun\n"
+        "loadout_4_large = mortar\n";
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_loadouts, text);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+    EXPECT_EQ(result.config.loadout_4_name, "Ambusher");
+    EXPECT_EQ(result.config.loadout_4_weapon_1, "shotgun");
+    EXPECT_EQ(result.config.loadout_4_weapon_4, "mortar");
+}
+
+// canonicalLoadoutKey's own \detail: when a file names BOTH the old and the new key for the same
+// position, the new key's value always wins, regardless of which line comes first.
+TEST(GameConfigTest, NewWeaponKeyWinsOverAnOldAliasRegardlessOfLineOrder) {
+    DomainParseResult const old_then_new = parseGameConfigDomain(
+        ConfigSection::k_loadouts, "loadout_4_sidearm = shotgun\nloadout_4_weapon_1 = mortar\n");
+    EXPECT_TRUE(old_then_new.ok());
+    EXPECT_TRUE(old_then_new.warnings.empty())
+        << (old_then_new.warnings.empty() ? "" : old_then_new.warnings[0]);
+    EXPECT_EQ(old_then_new.config.loadout_4_weapon_1, "mortar");
+
+    DomainParseResult const new_then_old = parseGameConfigDomain(
+        ConfigSection::k_loadouts, "loadout_4_weapon_1 = mortar\nloadout_4_sidearm = shotgun\n");
+    EXPECT_TRUE(new_then_old.ok());
+    EXPECT_TRUE(new_then_old.warnings.empty())
+        << (new_then_old.warnings.empty() ? "" : new_then_old.warnings[0]);
+    EXPECT_EQ(new_then_old.config.loadout_4_weapon_1, "mortar");
+}
+
+// A bad value read THROUGH an old alias key follows the same soft-fail rule as any other enum
+// field: a warning, and the (aliased) field keeps its default.
+TEST(GameConfigTest, ABadValueThroughAnOldAliasKeyWarnsAndKeepsTheDefault) {
+    GameConfig const defaults;
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_loadouts, "loadout_4_sidearm = frobnicator\n");
+    EXPECT_TRUE(result.ok());
+    ASSERT_EQ(result.warnings.size(), 1u);
+    EXPECT_EQ(result.config.loadout_4_weapon_1, defaults.loadout_4_weapon_1);
+}
+
+// Same hard-error rule as every other cross-domain key (DomainParseRejectsCrossDomainKeyAsHardError
+// / LoadoutsDomainRejectsCrossDomainKeyAsHardError above), exercised through an OLD alias key: it
+// must be rejected the exact same way its resolved new key would be, never silently accepted or
+// merely warned about.
+TEST(GameConfigTest, OldAliasKeyInTheWrongDomainIsTheSameHardErrorAsTheNewKey) {
+    DomainParseResult const result =
+        parseGameConfigDomain(ConfigSection::k_input, "loadout_4_sidearm = shotgun\n");
+    EXPECT_FALSE(result.ok());
+    ASSERT_EQ(result.errors.size(), 1u);
+    EXPECT_TRUE(result.errors[0].find("loadout_4_sidearm") != std::string::npos ||
+                result.errors[0].find("loadout_4_weapon_1") != std::string::npos)
+        << result.errors[0];
+    EXPECT_TRUE(result.warnings.empty());
+}
+
+// Read-only: fieldDescriptors() never lists an old suffix key -- a save always writes the new key.
+TEST(GameConfigTest, DescriptorTableNeverListsAnOldLoadoutWeaponSlotKey) {
+    auto const& descriptors = fieldDescriptors();
+    auto const has_key = [&](std::string const& key) {
+        return std::any_of(descriptors.begin(), descriptors.end(),
+                           [&](FieldDescriptor const& f) { return f.key == key; });
+    };
+    for (int i = 1; i <= 9; ++i) {
+        std::string const n = std::to_string(i);
+        for (std::string const suffix : {"_sidearm", "_small", "_medium", "_large"}) {
+            EXPECT_FALSE(has_key("loadout_" + n + suffix))
+                << "loadout_" << n << suffix << " should not be a live descriptor";
+        }
+    }
+}
+
+// Same read-only guarantee, exercised against the schema the browser panel renders from.
+TEST(GameConfigTest, ConfigSchemaJsonNeverContainsAnOldLoadoutWeaponSlotKey) {
+    std::string const schema = configSchemaJson();
+    for (int i = 1; i <= 9; ++i) {
+        std::string const n = std::to_string(i);
+        for (std::string const suffix : {"_sidearm", "_small", "_medium", "_large"}) {
+            std::string const needle = "loadout_" + n + suffix + "\"";
+            EXPECT_EQ(schema.find(needle), std::string::npos) << needle;
+        }
+    }
+}
+
+// Same read-only guarantee, exercised against the text a loadouts-domain save actually writes.
+TEST(GameConfigTest, SerializedLoadoutsDomainNeverContainsAnOldLoadoutWeaponSlotKey) {
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_loadouts, GameConfig{});
+    for (int i = 1; i <= 9; ++i) {
+        std::string const n = std::to_string(i);
+        for (std::string const suffix : {"_sidearm", "_small", "_medium", "_large"}) {
+            std::string const needle = "loadout_" + n + suffix + " =";
+            EXPECT_EQ(text.find(needle), std::string::npos) << needle;
+        }
+    }
 }
 
 // -- HUD domain (PLAN-hud-layout) --------------------------------------

@@ -351,8 +351,8 @@ struct CoursePoint {
 }
 
 /// \brief The equipped slot a grant or spawn selects for `phase`: 0 (melee) before k_fire, 1
-///   (sidearm) from k_fire through k_shielded and again from k_grenades on, 2 (small) for k_disc
-///   itself (so the newly-granted disc launcher is what fires first).
+///   (`k_weapon_1`) from k_fire through k_shielded and again from k_grenades on, 2
+///   (`k_weapon_2`) for k_disc itself (so the newly-granted disc launcher is what fires first).
 [[nodiscard]] constexpr std::uint8_t spawnSlotForPhase(Phase phase) {
     switch (phase) {
         case Phase::k_name:
