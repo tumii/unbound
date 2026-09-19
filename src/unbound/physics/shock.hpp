@@ -32,7 +32,7 @@ inline constexpr int k_shock_impulse_percent = 50;
 ///   the blast's own edge) removes from a target with `energy`: `energy *
 ///   k_shock_damage_percent_of_energy / 100 * fraction`, rounded half away from zero (matching
 ///   `llround` for the non-negative inputs `\pre` requires) -- never negative, 0 for
-///   `energy <= 0`.
+///   `energy <= 0`. (Manual round: `constexpr` forbids `llround`.)
 /// \pre `0 <= fraction <= 1`.
 [[nodiscard]] constexpr std::int32_t shockHitpoints(std::int32_t energy, double fraction) {
     if (energy <= 0) return 0;

@@ -184,8 +184,10 @@ struct ServeSettings {
 };
 
 /// \brief Whether `event` confirms the LOCAL player's own shot landed on someone else --
-///   source is `local_agent_id` and it isn't self-damage (source_owner == target_agent,
-///   e.g. a disc jump catching its own blast).
+///   source is `local_agent_id`, it isn't self-damage (source_owner == target_agent, e.g. a disc
+///   jump catching its own blast), and it actually removed hitpoints (`amount > 0`) -- a
+///   zero-amount event (a shock hit forcing a flag drop on an empty-energy target,
+///   PLAN-shock-payload-flag-drop) confirms no hit.
 /// \detail Pure; the session loops call it once per tick's damage events to decide whether
 ///   to publish a HitConfirmation.
 bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id);

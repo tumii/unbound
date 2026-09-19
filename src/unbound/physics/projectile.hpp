@@ -566,15 +566,20 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   (physics/shock.hpp, a direct/centre hit) and which, on landing (damageLands), also raises the
 ///   target's `overcharge_remaining_ns` to `k_shock_overcharge_ns` (never lowers it), even when
 ///   the computed hitpoints round to 0. Agents are mutated in place (velocity knockback +
-///   armor/shield damage via applyDamage). `damage_out` (optional) receives one DamageEvent per
-///   direct hit {projectile owner, agent id, hitpoints removed} for attribution stats, its
-///   `flag_drop` field `k_conc`/`k_in_place` for a landing, non-self hit by a `k_grenade` round
-///   whose payload is `k_kinetic`/`k_shock` respectively, `k_none` otherwise (every other kind, an
-///   explosive payload, or a self-hit) -- see `FlagDropKind`'s own doc and
-///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`, which consumes it. `friendly_fire` is the
+///   armor/shield damage via applyDamage). A landing hit's `flag_drop` (see `FlagDropKind`'s own
+///   doc) is `k_conc`/`k_in_place` when the round is a `k_grenade` whose `payload` is
+///   `k_kinetic`/`k_shock` respectively, the target is not the round's own owner (no self-drop),
+///   and the target is not currently spawn-held (`spawn_hold_remaining_ns > 0`, materialising and
+///   invulnerable); `k_none` for every other kind/payload/self-hit/spawn-held case.
+///   `damage_out` (optional) receives one DamageEvent per direct hit {projectile owner, agent id,
+///   hitpoints removed, ..., flag_drop} for attribution stats and, via
+///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`, the forced flag drop -- EMITTED WHEN
+///   `removed > 0` OR `flag_drop != k_none` (a `k_shock` direct hit on a zero-energy target has
+///   `removed == 0` yet still emits the event so the drop lands: the developer's decision "direct
+///   hit on a carrier drops the flag in place" carries no energy floor). `friendly_fire` is the
 ///   session rule (WorldState::friendly_fire): with it off, a round still despawns/bounces on a
-///   teammate but deals no damage (see damageLands); the firer's team is read off `agents` by
-///   owner id.
+///   teammate but deals no damage AND drops no flag (the whole block, including `flag_drop`, is
+///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id.
 /// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
 ///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
