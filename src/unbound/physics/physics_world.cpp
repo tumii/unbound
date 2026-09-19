@@ -947,12 +947,25 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // Carried-flag load (PLAN-flag-carrier-load): the flag's own inertia and air drag act on its
     // carrier as one external correction, after every other velocity contribution this tick
     // (thrust/run/ski/jump/dash) and before position integration. Gravity's own contribution to
-    // `new_v - prev_v` is excluded while airborne (it accelerates both masses alike); while
-    // grounded, the ground's reaction already cancelled it in `accel`, so the full change is used.
+    // `new_v - prev_v` must never be shared (it accelerates both masses alike), so it is excluded
+    // from `dv_non_gravity` exactly when `accel` actually carried it: `resting_on_ground` only
+    // cancels gravity's normal component (the ground/attach reaction), not the tangential pull a
+    // slope still applies, but that tangential remainder is deliberately left untaxed here too,
+    // same simplification as the fully-grounded case. While jetting, gravity is fully cancelled
+    // outright rather than left in `accel` in three of its four dispatch branches -- jet_hold,
+    // the no-direction hover, and any face attachment (`face_support_active`, which `accel =
+    // thrust_accel` there drops entirely, per that branch's own "gravity is fully cancelled
+    // here" comment) -- and left FULLY present (not shared at all with the ground reaction) only
+    // in the fourth, unattached thrust-vectoring branch (a direction held, no face support): that
+    // is the "first ticks of a jet-off the ground" case, and it must still subtract `gravity_dv`
+    // even though `grounded` reads true that tick.
     if (prev.arm_item == ArmItem::k_flag) {
         Vec3<Speed> const dv = new_v - prev_v;
         Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
-        Vec3<Speed> const dv_non_gravity = grounded ? dv : dv - gravity_dv;
+        bool const jet_cancels_gravity =
+            jetting && (face_support_active || (!walk_direction_engaged && dir_z == 0.0));
+        bool const gravity_already_excluded = resting_on_ground || jet_cancels_gravity;
+        Vec3<Speed> const dv_non_gravity = gravity_already_excluded ? dv : dv - gravity_dv;
         NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
         new_v = new_v + flagCarryVelocityCorrection(suit.mass(), prev_v, dv_non_gravity, tick_dt);
     }
