@@ -105,7 +105,7 @@ inline constexpr PerMilliMeterF64 k_flag_air_drag_coeff = 1e-5 / mm;
 inline constexpr Speed k_flag_hit_max_delta_mm_s = 20000.0 * mm / s;
 /// \brief Fraction of a projectile's own `explosion_peak_impulse` a flag receives at the blast
 ///   centre (falloff-scaled to 0 at the radius) -- see `applyFlagHits`. Engineering value: a disc
-///   gives ~20 m/s, a grenade ~8 m/s.
+///   gives ~40 m/s, a grenade ~8 m/s.
 inline constexpr double k_flag_explosion_impulse_scale = 0.1;
 /// \brief Fraction of a direct hit's own inelastic-collision share a `k_flying` flag actually
 ///   receives -- PLAN-flag-physics-2, developer decision 2026-09-19 ("flag should not have any
@@ -116,7 +116,7 @@ inline constexpr double k_flag_explosion_impulse_scale = 0.1;
 inline constexpr double k_flag_direct_hit_scale = 0.1;
 /// \brief Minimum magnitude an `ExplosionEvent`'s own contribution (see `applyFlagHits`) must
 ///   reach to unearth a planted (`k_dropped`) flag -- PLAN-flag-physics-2, developer decision
-///   2026-09-19: a disc (~20 m/s at the blast centre) unearths within ~85% of its own explosion
+///   2026-09-19: a disc (~40 m/s at the blast centre) unearths within ~93% of its own explosion
 ///   radius, a grenade (~8 m/s) within ~60%. Engineering value. Sub-threshold blasts never
 ///   accumulate across the same tick (each is evaluated alone).
 inline constexpr Speed k_flag_unearth_min_delta_mm_s = 3000.0 * mm / s;
