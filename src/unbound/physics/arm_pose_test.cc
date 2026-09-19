@@ -236,9 +236,11 @@ TEST(ArmWeaponBoxPoseTest,
 }
 
 // While the arm slot is neither current nor the just-left previous slot: the grip equals the idle
-// hand bit-exactly (solvePosture is skipped, armPose's own \detail), and the idle orientation tilts
-// well above horizontal ("out of sight in first person") -- the plan's own >= 15 degree bound,
-// checked loosely since the actual idle tilt is much steeper.
+// hand bit-exactly (an algebraic identity regardless of what armPose's hand numerically is --
+// armWeaponBoxPose's own \detail; PLAN-rail-idle-and-crosshair lowered that hand, via solvePosture,
+// so this no longer needs solvePosture to be skipped), and the idle orientation tilts well above
+// horizontal ("out of sight in first person") -- the plan's own >= 15 degree bound, checked loosely
+// since the actual idle tilt is much steeper.
 TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWellAboveHorizontal) {
     PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
