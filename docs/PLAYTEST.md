@@ -474,3 +474,13 @@ Settings: `./play --host` + a joiner (or bots), ctf on `dangerous_crossing_t2`; 
 477. **Shock drop.** Direct-hit a carrier with a shock grenade, also one whose energy is empty: the flag drops where they stand without being flung. Note whether the standing carrier simply picks it up again at once (ISSUES "Shock-payload leftovers" (d)).
 478. **Must not drop.** A splash (near miss), a teammate's grenade with friendly fire off, your own grenade, or a hit on a player still inside the spawn shell: the flag stays carried.
 
+## CD. Mine behaviour (PLAN-mine-behaviour, merged 2026-09-19 `370b755`; viewer: the arm flash, the 4 Hz alert blink at 9 m, the hover mine hanging in mid-air confirmed; a headless trace confirms an enemy's retreat detonating the mine; sounds, feel and the 2D view need a human)
+
+Settings: `./play --host` + a joiner or bots; loadout grenade chassis = ground mine, then (hover) mine; explosive payload.
+
+479. **Arming.** Place a ground mine and walk 6 m away at once: it lies dark brown and silent for 3 s, then flashes red once with one beep and goes quiet brown. Wrong: armed at once; no beep; a beep for mines that were already armed when you joined.
+480. **No friend-or-foe.** Walk back within ~5 m of your own armed mine: it blinks red at 4 Hz with a double beep; touch it and it detonates; step back out after the blink started and it detonates too. A teammate gets the same treatment. Say whether your own mine blinking at you is acceptable, and note that both throws land inside the radius (ISSUES "Mine-behaviour leftovers" (e)).
+481. **Enemy.** An enemy walking up to an armed mine sees it blink; turning back inside the radius detonates it; walking on until contact detonates it; shooting it detonates it. With you standing nearer to the mine than the enemy, the enemy's retreat may not register ((f)).
+482. **Hover mine.** Throw it upward: it flies without dropping, slows hard within about a second, stops in mid-air 3–5 m out (it may bounce off a wall first) and stays there; then it arms and behaves like the ground mine. Wrong: it arcs down like a grenade, or drifts.
+483. **Findability.** Say whether you can find your own dark brown mine on real terrain at 10–20 m, and whether an enemy could ((a)).
+

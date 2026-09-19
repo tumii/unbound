@@ -747,6 +747,30 @@ history of `docs/plans/PLAN-keymapping.md`)
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
   = 200 ms of thrust at the suit's own drain rate, a burn in progress runs
   to 0 (`PlayerState::jetting` doubles as the latch). Wire format 14.
+- **Mine behaviour: timed arming, no friend-or-foe, alert, a hover mine that
+  hovers** (landed 2026-09-19 `370b755`, PLAN-mine-behaviour; design in git
+  history of `docs/plans/PLAN-mine-behaviour.md`; PLAYTEST §CD; supersedes the
+  mine rules in the entry below). A mine is inert for `k_mine_arm_delay_ns`
+  (3 s; `mine_arm_remaining_ns`), then `mine_armed` with `mine_armed_at =
+  now`. Armed: no friend-or-foe (developer decision 2026-09-15) — contact by
+  ANY live, non-spawn-held agent (its own `suitRadiusMm` + the mine radius)
+  detonates; the nearest agent entering the capture radius raises
+  `mine_alert`; once alerted, that nearest distance rising again (retreat)
+  detonates; damage detonates as before. Hover chassis (`mine`):
+  `ChassisProperties::hovers` — no gravity, `k_mine_air_drag_coeff`, settles
+  into a mid-air deployable below `k_mine_settle_speed_mm_s` or after
+  `k_mine_settle_max_ns` (measured 0.94 s / 3.07 m for a full throw); bounces
+  off walls on the way. Wire format 30. Presentation:
+  `render::mineDisplayColor` (dark brown `k_mine_color`; red for
+  `k_mine_arm_flash_ns` 200 ms when it arms; 4 Hz red blink while alerted) in
+  both backends; `SoundKind::k_mine_armed` (one beep) and `k_mine_alert`
+  (double beep) through `app::MineSoundEdges` on the host, local and client
+  paths (no cue for a mine first seen already armed long ago). Scene
+  `trace_f_mine_alert.sh`; `scene_viewer` now draws the simulated
+  `world.deployables`. Reviewer: mergeable; one orchestrator fix (contact per
+  agent, not only the nearest). Art critic: mergeable, the alert blink is
+  unmistakable at 9 m; readability follow-up in ISSUES "Mine-behaviour
+  leftovers".
 - **Deployables: ground mines and the protector turret** (landed 2026-09-07
   `f440adf`; design in git history of `docs/plans/PLAN-deployables.md`;
   PLAYTEST §BA). The arm slot's item (`ArmItem`, `physics/arm_item.hpp`:

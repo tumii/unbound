@@ -84,7 +84,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 `:api`/`:backend_2d`, `app`, `serve`, `net` codecs, `tools/scene_viewer`.
 
 ### physics
-`deployable.hpp` (`:types`, `DeployableState` data leaf + `deployableSolid`), `flag.hpp` (`:types`, `FlagState`/`FlagPhase` data leaf + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `armCanHandleFlag`), `flag_pose.hpp` (`:types`, `flagPoseAt`/`heldFlagPose` for both renderers), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`, called by `stepWorld` before the death prune),
+`deployable.hpp` (`:types`, `DeployableState` data leaf incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag.hpp` (`:types`, `FlagState`/`FlagPhase` data leaf + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `armCanHandleFlag`), `flag_pose.hpp` (`:types`, `flagPoseAt`/`heldFlagPose` for both renderers), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`, called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
 `stepDeployableShield`; implementation in `:sim`);
 The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
@@ -244,7 +244,7 @@ into the command fields of `PlayerInputState` (`jet_held`, `thrust_z`,
 `jump_pressed`, `ski_held`, `attach_held`, `dash_pressed`, `fire_pressed`,
 weapon selection); edges, the dash double-tap window and attach hold/toggle
 live here, never in `step()`. `app/frame_scene.hpp` (`:frame_scene`) builds the
-world-facing `FrameScene` for both main.cpp and `tools/scene_viewer`. `app/ego_context.hpp` (`:ego_context`, deps
+world-facing `FrameScene` for both main.cpp and `tools/scene_viewer`. `app/session_view.hpp` (inside `:session`: `SessionView`, the one struct the session threads publish per tick, and `SessionViewBuilder`; its data types live in `render/session_types.hpp`), `app/hud_state.hpp` (`hudStateInputFrom(view, ShellHudInputs)`), `app/tutorial_shell.hpp` (`TutorialShell`: the shell half of the tutorial as one-shot actions), `app/mine_sound_edges.hpp` (`MineSoundEdges`: arm/alert beep cues from successive deployable lists). `app/ego_context.hpp` (`:ego_context`, deps
 `:session`, `core`, `input:keymap`) builds the `EgoContext` from the local
 player view.
 
