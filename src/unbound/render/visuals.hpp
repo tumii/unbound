@@ -8,6 +8,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -370,6 +371,39 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
     return SDL_FColor{lerp(k_deployable_full_color.r, k_deployable_empty_color.r),
                       lerp(k_deployable_full_color.g, k_deployable_empty_color.g),
                       lerp(k_deployable_full_color.b, k_deployable_empty_color.b), 1.0f};
+}
+
+// --- Mine visuals (PLAN-mine-behaviour) --------------------------------
+// A mine no longer reads as an in-flight grenade (colorForProjectileKind's orange): dark brown at
+// rest, flashing red once right after it arms, then blinking red at 4Hz while an agent sits inside
+// its capture radius (DeployableState::mine_alert).
+
+inline constexpr SDL_FColor k_mine_color{0.36f, 0.22f, 0.10f, 1.0f};       // dark brown
+inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
+/// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,
+///   "blink red once".
+inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
+/// \brief The alert blink's full period (ns): red for its first half, k_mine_color for its second
+///   -- engineering value, a 4Hz blink ("blinking red repeatedly").
+inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
+
+/// \brief The colour a `k_mine` deployable draws at `sim_now_ns` (the sim tick's own raw
+///   nanoseconds, `core/units.hpp`'s `toNanos`, never wall-clock): `k_mine_alert_color` while
+///   `d.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since `d.mine_armed_at`
+///   (the post-arm flash), or while `d.mine_alert` and the elapsed time since `mine_armed_at`
+///   falls in the first half of every `k_mine_alert_blink_period_ns` period (the alert blink);
+///   `k_mine_color` otherwise, including the whole time a mine is still arming (`!mine_armed`).
+/// \pre `d.kind == k_mine`.
+[[nodiscard]] constexpr SDL_FColor mineDisplayColor(DeployableState const& d,
+                                                    std::int64_t sim_now_ns) {
+    if (!d.mine_armed) return k_mine_color;
+    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.mine_armed_at);
+    if (since_armed_ns < k_mine_arm_flash_ns) return k_mine_alert_color;
+    if (d.mine_alert &&
+        (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2)) {
+        return k_mine_alert_color;
+    }
+    return k_mine_color;
 }
 
 // --- HUD overlay panel background ------------------------------------------

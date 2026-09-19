@@ -927,7 +927,9 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
             d.hitpoints_max > 0
                 ? std::clamp(static_cast<double>(d.hitpoints) / d.hitpoints_max, 0.0, 1.0)
                 : 0.0;
-        SDL_FColor const fill_color = deployableColor(hitpoint_fraction);
+        SDL_FColor const fill_color = d.kind == DeployableKind::k_mine
+                                          ? mineDisplayColor(d, toNanos(now))
+                                          : deployableColor(hitpoint_fraction);
 
         bool const regenerating =
             render::shieldRegenerating(d.shield, d.shield_max, d.last_damage, now);
