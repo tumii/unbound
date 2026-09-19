@@ -350,6 +350,9 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.payload, GrenadePayload::k_kinetic);
     EXPECT_EQ(d.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent / 2);
     EXPECT_EQ(d.yaw, 1234);
+    // PLAN-mine-behaviour: a placed mine starts unarmed with a fresh arm-delay countdown.
+    EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
+    EXPECT_FALSE(d.mine_armed);
 }
 
 TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
@@ -385,9 +388,20 @@ TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
     EXPECT_EQ(toMillimeters(d.center.z), 4000);
     EXPECT_EQ(d.payload, GrenadePayload::k_kinetic);
     EXPECT_EQ(d.damage_percent, 55);
+    // PLAN-mine-behaviour: a settled hover mine starts unarmed with a fresh arm-delay countdown,
+    // same as a placed ground mine.
+    EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
+    EXPECT_FALSE(d.mine_armed);
 }
 
 // --- stepMine ---
+//
+// PLAN-mine-behaviour rewrote stepMine's whole contract (timed arming instead of distance-based
+// arming, no friend-or-foe, an alert flag plus retreat-after-alert detonation) and its signature
+// (added `now`/`dt`) -- every test below replaces the old distance-arming/friend-or-foe suite
+// with one exercising the new rules; none of the old expectations still describe real behaviour.
+
+constexpr NanosecondI64 k_mine_test_dt = k_physics_tick_ns * ns;
 
 DeployableState makeMine(double x_mm) {
     DeployableState mine;
@@ -395,6 +409,15 @@ DeployableState makeMine(double x_mm) {
     mine.hitpoints = k_mine_hitpoints;
     mine.hitpoints_max = k_mine_hitpoints;
     mine.center = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 900 * mm};
+    mine.mine_arm_remaining_ns = k_mine_arm_delay_ns;
+    return mine;
+}
+
+DeployableState makeArmedMine(double x_mm) {
+    DeployableState mine = makeMine(x_mm);
+    mine.mine_arm_remaining_ns = 0 * ns;
+    mine.mine_armed = true;
+    mine.mine_armed_at = tickFromNanos(0);
     return mine;
 }
 
@@ -406,156 +429,154 @@ PlayerState makeAgentAt(double x_mm) {
     return agent;
 }
 
-TEST(StepMineTest, NoAgentsNeverArmsOrDetonates) {
-    DeployableState const mine = makeMine(0.0);
-    MineTick const tick = stepMine(mine, {});
-    EXPECT_FALSE(tick.detonate);
-    EXPECT_FALSE(tick.next.mine_armed);
-}
-
-TEST(StepMineTest, ContactDetonatesEvenOnTheArmingTick) {
+TEST(StepMineTest, UnarmedMineIsInertOnContactByAnyoneBeforeItsArmDelayElapses) {
     DeployableState const mine = makeMine(0.0);
     std::vector<PlayerState> const agents = {makeAgentAt(0.0)};  // standing right on it
-    MineTick const tick = stepMine(mine, agents);
-    EXPECT_TRUE(tick.detonate);
+    MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_armed);
+    EXPECT_FALSE(tick.next.mine_alert);
+    EXPECT_EQ(tick.next.mine_arm_remaining_ns, k_mine_arm_delay_ns - k_mine_test_dt);
 }
 
-TEST(StepMineTest, ArmsWithinTheArmRadiusAndDoesNotDetonateWhileApproaching) {
+TEST(StepMineTest, TheArmingTickArmsStampsMineArmedAtToNowAndNeverDetonatesEvenOnContact) {
     DeployableState mine = makeMine(0.0);
-    // Comfortably inside the arm radius (80% of the grenade's 6000mm blast radius = 4800mm) but
-    // far outside contact distance.
-    std::vector<PlayerState> const agents = {makeAgentAt(3000.0)};
-    MineTick const tick = stepMine(mine, agents);
+    mine.mine_arm_remaining_ns = k_mine_test_dt;                 // one tick from arming
+    std::vector<PlayerState> const agents = {makeAgentAt(0.0)};  // contact, even so
+    TickPoint const now = tickFromNanos(5'000'000'000);
+    MineTick const tick = stepMine(mine, agents, now, k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
     EXPECT_TRUE(tick.next.mine_armed);
-    EXPECT_EQ(tick.next.mine_nearest_mm, 3000);
+    EXPECT_EQ(tick.next.mine_armed_at, now);
+    EXPECT_EQ(tick.next.mine_arm_remaining_ns, 0 * ns);
 }
 
-TEST(StepMineTest, ArmedThenDistanceRisingDetonates) {
-    DeployableState mine = makeMine(0.0);
-    mine.mine_armed = true;
+TEST(StepMineTest, ArmedWithNoAgentsAtAllClearsAlertAndNeverDetonates) {
+    DeployableState mine = makeArmedMine(0.0);
+    mine.mine_alert = true;
     mine.mine_nearest_mm = 3000;
-    std::vector<PlayerState> const agents = {makeAgentAt(3500.0)};  // moved farther away
-    MineTick const tick = stepMine(mine, agents);
-    EXPECT_TRUE(tick.detonate);
+    MineTick const tick = stepMine(mine, {}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_TRUE(tick.next.mine_armed);
+    EXPECT_FALSE(tick.next.mine_alert);
+    EXPECT_EQ(tick.next.mine_nearest_mm, 0);
 }
 
-TEST(StepMineTest, ArmedThenAgentStandingStillNeverDetonates) {
-    DeployableState mine = makeMine(0.0);
-    mine.mine_armed = true;
-    mine.mine_nearest_mm = 3000;
-    std::vector<PlayerState> const agents = {makeAgentAt(3000.0)};  // unchanged distance
-    MineTick const tick = stepMine(mine, agents);
+TEST(StepMineTest, ArmedIgnoresASpawnHeldAgentEvenInContact) {
+    DeployableState const mine = makeArmedMine(0.0);
+    PlayerState agent = makeAgentAt(0.0);
+    agent.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_alert);
+}
+
+TEST(StepMineTest, ArmedIgnoresAZeroArmorAgentEvenInContact) {
+    DeployableState const mine = makeArmedMine(0.0);
+    PlayerState agent = makeAgentAt(0.0);
+    agent.armor = 0;
+    MineTick const tick = stepMine(mine, {agent}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
 }
 
-// A mine with nothing nearby simply never detonates -- it has no lifetime of its own (2026-09-07
-// developer finding "should stay alive until destroyed").
-TEST(StepMineTest, NeverDetonatesOnItsOwnWithNothingEverNearby) {
-    DeployableState const mine = makeMine(0.0);
-    MineTick tick{mine, false};
-    for (int i = 0; i < 200; ++i) tick = stepMine(tick.next, {});
-    EXPECT_FALSE(tick.detonate);
-}
-
-// \detail: "no agent at all -> mine_armed = false, return" -- an armed mine whose only nearby
-// agent leaves the field disarms instead of detonating.
-TEST(StepMineTest, ArmedThenTheOnlyAgentRemovedDisarmsWithoutDetonating) {
-    DeployableState mine = makeMine(0.0);
-    mine.mine_armed = true;
-    mine.mine_nearest_mm = 3000;
-    MineTick const tick = stepMine(mine, {});
-    EXPECT_FALSE(tick.detonate);
-    EXPECT_FALSE(tick.next.mine_armed);
-}
-
-// \detail: "mine_armed && d > mine_nearest_mm -> detonate" -- a jump clear past the blast radius
-// R is still just a distance rise, and must detonate exactly like any smaller rise.
-TEST(StepMineTest, ArmedThenAgentJumpingPastTheBlastRadiusInOneTickDetonates) {
-    DeployableState mine = makeMine(0.0);
-    mine.mine_armed = true;
-    mine.mine_nearest_mm = 3000;
-    std::vector<PlayerState> const agents = {makeAgentAt(9000.0)};  // well past R (6000mm)
-    MineTick const tick = stepMine(mine, agents);
-    EXPECT_TRUE(tick.detonate);
-}
-
-// \detail: arming over several ticks of a steadily approaching agent -- armed once d <= 4800mm,
-// and never detonates while d keeps decreasing tick over tick.
-TEST(StepMineTest, ArmsPartwayThroughAMultiTickApproachAndNeverDetonatesWhileClosing) {
-    DeployableState mine = makeMine(0.0);
-    bool armed_at_some_point = false;
-    // Stops comfortably above contact distance (a light's own suit radius plus the mine's 300mm --
-    // well under 1000mm either way): entering contact is its OWN documented detonation rule, not a
-    // violation of "never detonates while closing".
-    for (double x_mm = 10000.0; x_mm >= 1000.0; x_mm -= 500.0) {
-        std::vector<PlayerState> const agents = {makeAgentAt(x_mm)};
-        MineTick const tick = stepMine(mine, agents);
-        ASSERT_FALSE(tick.detonate)
-            << "must not detonate while the agent keeps closing (x=" << x_mm << ")";
-        if (tick.next.mine_armed) armed_at_some_point = true;
-        mine = tick.next;
-    }
-    EXPECT_TRUE(armed_at_some_point);
-    EXPECT_TRUE(mine.mine_armed) << "well inside the arm radius by the end of the approach";
-}
-
-// 2026-09-07 developer playtest: "mines go into the placer's team, not triggering on any
-// teammate; ... trigger on self when placing next to oneself -- both are circumvented by the
-// friend-or-foe mechanism". The placer standing directly on their own mine never arms, contacts
-// or detonates it, on the arming tick or any later one.
-TEST(StepMineTest, PlacerStandingOnTheirOwnMineNeverDetonatesIt) {
-    DeployableState mine = makeMine(0.0);
+// No friend-or-foe (2026-09-19 developer decision): the mine's own placer standing on it detonates
+// it exactly like any other agent would.
+TEST(StepMineTest, ArmedDetonatesOnContactByItsOwnPlacer) {
+    DeployableState mine = makeArmedMine(0.0);
     mine.owner = 1;
-    mine.team_id = 0;
-    std::vector<PlayerState> const placer = {makeAgentAt(0.0)};  // agent_id 1, right on the mine
-    MineTick const tick = stepMine(mine, placer);
-    EXPECT_FALSE(tick.detonate);
-    EXPECT_FALSE(tick.next.mine_armed);
+    PlayerState placer = makeAgentAt(0.0);
+    placer.agent_id = 1;
+    MineTick const tick = stepMine(mine, {placer}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_TRUE(tick.detonate);
 }
 
-// The same scene with a teammate (same numbered team, different agent) standing on the mine:
-// still no trigger.
-TEST(StepMineTest, TeammateStandingOnThePlacersMineNeverDetonatesIt) {
-    DeployableState mine = makeMine(0.0);
+// No friend-or-foe: a teammate on the placer's own numbered team also detonates it on contact.
+TEST(StepMineTest, ArmedDetonatesOnContactByATeammate) {
+    DeployableState mine = makeArmedMine(0.0);
     mine.owner = 1;
     mine.team_id = 7;
     PlayerState teammate = makeAgentAt(0.0);
     teammate.agent_id = 2;
     teammate.team_id = 7;
-    MineTick const tick = stepMine(mine, {teammate});
-    EXPECT_FALSE(tick.detonate);
-    EXPECT_FALSE(tick.next.mine_armed);
-}
-
-// An enemy (different owner, no teams numbered) standing on the same mine detonates it exactly
-// like the pre-existing ContactDetonatesEvenOnTheArmingTick case.
-TEST(StepMineTest, AnEnemyStandingOnThePlacersMineDetonatesIt) {
-    DeployableState mine = makeMine(0.0);
-    mine.owner = 1;
-    PlayerState enemy = makeAgentAt(0.0);
-    enemy.agent_id = 2;
-    MineTick const tick = stepMine(mine, {enemy});
+    MineTick const tick = stepMine(mine, {teammate}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_TRUE(tick.detonate);
 }
 
-// An enemy on the placer's own numbered team's mine (different numbered team) also detonates it,
-// while a friendly agent standing right beside the enemy is not what arms it -- only the enemy's
-// own distance is ever considered.
-TEST(StepMineTest, ArmsFromTheNearestEnemyOnlyIgnoringACloserTeammate) {
-    DeployableState mine = makeMine(0.0);
+TEST(StepMineTest, ArmedTeammateInsideTheCaptureRadiusSetsAlertWithoutDetonating) {
+    DeployableState mine = makeArmedMine(0.0);
     mine.owner = 1;
     mine.team_id = 7;
-    PlayerState teammate = makeAgentAt(0.0);  // standing right on it, but on the placer's team
+    PlayerState teammate = makeAgentAt(3000.0);  // inside 80% of 6000mm = 4800mm, not in contact
     teammate.agent_id = 2;
     teammate.team_id = 7;
-    PlayerState enemy = makeAgentAt(3000.0);  // within the arm radius, not in contact
-    enemy.agent_id = 3;
-    enemy.team_id = 8;
-    MineTick const tick = stepMine(mine, {teammate, enemy});
+    MineTick const tick = stepMine(mine, {teammate}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
-    EXPECT_TRUE(tick.next.mine_armed);
+    EXPECT_TRUE(tick.next.mine_alert);
     EXPECT_EQ(tick.next.mine_nearest_mm, 3000);
+}
+
+TEST(StepMineTest, AlertThenDistanceRisingByOneMillimetreDetonates) {
+    DeployableState mine = makeArmedMine(0.0);
+    mine.mine_alert = true;
+    mine.mine_nearest_mm = 3000;
+    std::vector<PlayerState> const agents = {makeAgentAt(3001.0)};
+    MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_TRUE(tick.detonate);
+}
+
+TEST(StepMineTest, AlertThenDistanceFallingDoesNotDetonateAndUpdatesNearest) {
+    DeployableState mine = makeArmedMine(0.0);
+    mine.mine_alert = true;
+    mine.mine_nearest_mm = 3000;
+    std::vector<PlayerState> const agents = {makeAgentAt(2500.0)};
+    MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_TRUE(tick.next.mine_alert);
+    EXPECT_EQ(tick.next.mine_nearest_mm, 2500);
+}
+
+// Retreat-after-alert is gated on ever having been alerted: an agent that stays OUTSIDE the
+// capture radius the whole time, even while moving further away, never triggers it.
+TEST(StepMineTest, AnAgentOutsideTheCaptureRadiusMovingAwayWithoutEverAlertingDoesNotDetonate) {
+    DeployableState const mine = makeArmedMine(0.0);
+    std::vector<PlayerState> const agents = {makeAgentAt(9000.0)};  // well past the 4800mm radius
+    MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_FALSE(tick.detonate);
+    EXPECT_FALSE(tick.next.mine_alert);
+}
+
+TEST(StepMineTest, ArmedContactDetonatesRegardlessOfPriorAlertState) {
+    DeployableState const mine = makeArmedMine(0.0);
+    std::vector<PlayerState> const agents = {makeAgentAt(0.0)};  // standing right on it
+    MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_TRUE(tick.detonate);
+}
+
+// A mine with nothing nearby simply never detonates -- it has no lifetime of its own (2026-09-07
+// developer finding "should stay alive until destroyed").
+TEST(StepMineTest, NeverDetonatesOnItsOwnWithNothingEverNearby) {
+    DeployableState const mine = makeArmedMine(0.0);
+    MineTick tick{mine, false};
+    for (int i = 0; i < 200; ++i) tick = stepMine(tick.next, {}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_FALSE(tick.detonate);
+}
+
+TEST(StepMineTest, ArmedNeverDetonatesWhileAnAgentKeepsClosingAndSetsAlertOnceInsideCaptureRadius) {
+    DeployableState mine = makeArmedMine(0.0);
+    bool alerted_at_some_point = false;
+    // Stops comfortably above contact distance (a light's own suit radius plus the mine's 300mm --
+    // well under 1000mm either way): entering contact is its OWN documented detonation rule, not a
+    // violation of "never detonates while closing".
+    for (double x_mm = 10000.0; x_mm >= 1000.0; x_mm -= 500.0) {
+        std::vector<PlayerState> const agents = {makeAgentAt(x_mm)};
+        MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
+        ASSERT_FALSE(tick.detonate)
+            << "must not detonate while the agent keeps closing (x=" << x_mm << ")";
+        if (tick.next.mine_alert) alerted_at_some_point = true;
+        mine = tick.next;
+    }
+    EXPECT_TRUE(alerted_at_some_point);
+    EXPECT_TRUE(mine.mine_alert) << "well inside the capture radius by the end of the approach";
 }
 
 // --- hostileToDeployable ---

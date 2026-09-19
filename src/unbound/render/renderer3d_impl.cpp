@@ -923,10 +923,10 @@ class Renderer3d final : public Renderer {
                                                  deployableColor(hitpoint_fraction));
                         break;
                     case DeployableKind::k_mine:
-                        m_entity->addOrientedCylinder(
-                            center, Vec3{0.0, 0.0, 1.0}, toMillimetersF64(k_mine_radius_mm),
-                            toMillimetersF64(k_mine_half_thickness_mm),
-                            colorForProjectileKind(ProjectileKind::k_grenade));
+                        m_entity->addOrientedCylinder(center, Vec3{0.0, 0.0, 1.0},
+                                                      toMillimetersF64(k_mine_radius_mm),
+                                                      toMillimetersF64(k_mine_half_thickness_mm),
+                                                      mineDisplayColor(deployable, s.snapshot_ns));
                         break;
                     case DeployableKind::k_protector_turret: {
                         Vec3 const tower_center{center.x, center.y,

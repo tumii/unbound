@@ -2712,11 +2712,16 @@ TEST(ChassisPropertiesTest, StickyArmsATwoSecondFuseAfterImpactAndNeverBounces) 
     EXPECT_EQ(p.fuse_after_impact, 2'000'000'000 * ns);
 }
 
-TEST(ChassisPropertiesTest, MineSettlesAfterOneSecondAndLivesSixtySeconds) {
+// PLAN-mine-behaviour rewrote the hover chassis's own flight rule: `settle`/`lifetime` are no
+// longer meaningful (0, unused -- the hover chassis settles by speed/backstop instead, see
+// k_mine_settle_speed_mm_s/k_mine_settle_max_ns), and it now bounces off terrain/structures (like
+// a wall) for as long as it stays k_free, unlike the old "never bounces" mine.
+TEST(ChassisPropertiesTest, MineHoversBouncesUntilItSettlesAndHasNoTimedSettleOrLifetimeOfItsOwn) {
     ChassisProperties const p = chassisProperties(GrenadeChassis::k_mine);
-    EXPECT_FALSE(p.bounces);
-    EXPECT_EQ(p.settle, 1'000'000'000 * ns);
-    EXPECT_EQ(p.lifetime, 60'000'000'000 * ns);
+    EXPECT_TRUE(p.hovers);
+    EXPECT_TRUE(p.bounces);
+    EXPECT_EQ(p.settle, 0 * ns);
+    EXPECT_EQ(p.lifetime, 0 * ns);
 }
 
 // ---------------------------------------------------------------------------
@@ -2809,30 +2814,98 @@ TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayin
     EXPECT_TRUE(state.should_despawn);
 }
 
-// --- mine: settles to a stationary hover after 1s (even mid-air, no
-// contact needed), stays put with no gravity, and explodes alone after 60s. ---
+// --- mine (PLAN-mine-behaviour): no gravity while k_free, decelerates under
+// k_mine_air_drag_coeff, settles to a stationary hover once its speed drops below
+// k_mine_settle_speed_mm_s or k_mine_settle_max_ns elapses (whichever first), stays put with no
+// gravity once hovering, and has no lifetime of its own. ---
+//
+// PLAN-mine-behaviour replaced the old "settle after a flat 1s, then a fixed 60s hover lifetime"
+// rule with the speed/backstop rule above (chassisProperties(k_mine).settle/lifetime are now 0,
+// unused) and made the mine chassis bounce off terrain while still k_free -- every test below
+// replaces the old fixed-1s-settle/60s-lifetime suite, none of which still describes real
+// behaviour.
 
-TEST(StepProjectileChassisTest, MineSettlesToHoverAfterOneSecondEvenWithNoContactAtAll) {
+TEST(StepProjectileChassisTest,
+     MineHasNoGravityDeceleratesMonotonicallyAndSettlesBelowTheSpeedThresholdWithinTwoSeconds) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
     state.kind = ProjectileKind::k_grenade;
     state.chassis = GrenadeChassis::k_mine;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};  // high in the air
-    state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
+    // The arm throw's own launch speed (41.7 m/s), level (zero pitch).
+    state.velocity = Vec3<ExactSpeed>{41'700 * mm / s, 0 * mm / s, 0 * mm / s};
 
-    ProjectileState const before_settle = stepProjectile(state, map, tickFromNanos(900'000'000));
-    EXPECT_EQ(before_settle.motion, ProjectileMotion::k_free);
-
-    ProjectileState const after_settle = stepProjectile(state, map, tickFromNanos(1'000'000'000));
-    EXPECT_EQ(after_settle.motion, ProjectileMotion::k_hover);
-    EXPECT_EQ(after_settle.velocity.x, 0 * mm / s);
-    EXPECT_EQ(after_settle.velocity.y, 0 * mm / s);
-    EXPECT_EQ(after_settle.velocity.z, 0 * mm / s);
-    EXPECT_FALSE(after_settle.should_despawn);
+    double prev_speed_mm_s = 41'700.0;
+    bool settled = false;
+    for (std::int64_t t = 1; t <= 200 && !settled; ++t) {  // up to 2s
+        TickPoint const now = tickFromNanos(t * k_physics_tick_ns);
+        state = stepProjectile(state, map, now);
+        EXPECT_NEAR(static_cast<double>(toMillimeters(state.position.z)), 50'000.0, 10.0)
+            << "tick " << t;  // no gravity: z barely moves
+        if (state.motion == ProjectileMotion::k_hover) {
+            settled = true;
+            EXPECT_EQ(state.velocity.x, 0 * mm / s);
+            EXPECT_EQ(state.velocity.y, 0 * mm / s);
+            EXPECT_EQ(state.velocity.z, 0 * mm / s);
+            EXPECT_FALSE(state.should_despawn);
+            continue;
+        }
+        double const speed_mm_s = std::sqrt(
+            std::pow(static_cast<double>(state.velocity.x.numerical_value_in(mm / s)), 2.0) +
+            std::pow(static_cast<double>(state.velocity.y.numerical_value_in(mm / s)), 2.0) +
+            std::pow(static_cast<double>(state.velocity.z.numerical_value_in(mm / s)), 2.0));
+        EXPECT_LE(speed_mm_s, prev_speed_mm_s) << "tick " << t;
+        prev_speed_mm_s = speed_mm_s;
+    }
+    EXPECT_TRUE(settled) << "must have settled below the speed threshold within 2s of a 41.7 m/s "
+                            "throw";
 }
 
-TEST(StepProjectileChassisTest, MineStaysPutOnceHoveringNoGravityDriftOverManyTicks) {
+TEST(StepProjectileChassisTest, MineSettlesAtTheBackstopEvenWhenStillFasterThanTheSpeedThreshold) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_mine;
+    state.spawn_timestamp = tickFromNanos(0);
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
+    // Set directly (not decayed from a real throw's own history) so it is still comfortably above
+    // k_mine_settle_speed_mm_s (1000mm/s) after just one tick's drag -- isolating the backstop
+    // clause of the "speed OR backstop" settle rule from the speed clause the previous test
+    // already covers. At today's k_mine_air_drag_coeff a real throw's own decay always crosses the
+    // speed threshold well before k_mine_settle_max_ns elapses (see that constant's own doc
+    // comment), so this exact combination cannot arise from an ordinary throw.
+    state.velocity = Vec3<ExactSpeed>{5'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState const before = stepProjectile(
+        state, map, tickFromNanos(toNanos(k_mine_settle_max_ns) - k_physics_tick_ns));
+    EXPECT_EQ(before.motion, ProjectileMotion::k_free);
+
+    ProjectileState const after =
+        stepProjectile(state, map, tickFromNanos(toNanos(k_mine_settle_max_ns)));
+    EXPECT_EQ(after.motion, ProjectileMotion::k_hover);
+    EXPECT_FALSE(after.should_despawn);
+}
+
+TEST(StepProjectileChassisTest, MineBouncesOffAWallWhileStillFlyingInsteadOfDespawning) {
+    GameMap const map = makeFlatGroundMap();
+    ProjectileState state;
+    state.kind = ProjectileKind::k_grenade;
+    state.chassis = GrenadeChassis::k_mine;
+    state.spawn_timestamp = tickFromNanos(0);
+    // Flying straight at the map's own +x edge (100m half-width, minus the grenade's own 70mm
+    // radius): one tick crosses it.
+    state.position = Vec3Point<ExactLength>{99'700 * mm, 0 * mm, 50'000 * mm};
+    state.velocity = Vec3<ExactSpeed>{41'700 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    ProjectileState const next = stepProjectile(state, map, tickFromNanos(k_physics_tick_ns));
+    EXPECT_FALSE(next.should_despawn);
+    EXPECT_EQ(next.motion, ProjectileMotion::k_free);
+    EXPECT_LT(next.velocity.x, 0 * mm / s);  // reflected back inward, not silently despawned
+}
+
+TEST(StepProjectileChassisTest,
+     MineStaysPutOnceHoveringNoGravityDriftOverManyTicksAndNeverExpires) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
     state.kind = ProjectileKind::k_grenade;
@@ -2841,31 +2914,16 @@ TEST(StepProjectileChassisTest, MineStaysPutOnceHoveringNoGravityDriftOverManyTi
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
 
-    // Comfortably inside the 60s lifetime the whole time -- this is purely
-    // about the "stays put, no gravity" half of the k_hover contract.
-    TickPoint const now = tickFromNanos(10'000'000'000);
+    // Well past the OLD (pre-PLAN-mine-behaviour) 60s hover lifetime the whole time -- a settled
+    // mine has no lifetime of its own any more (2026-09-07 developer finding, PLAN-mine-behaviour's
+    // own chassisProperties(k_mine).lifetime == 0).
+    TickPoint const now = tickFromNanos(600'000'000'000);
     for (int t = 0; t < 100; ++t) {
         state = stepProjectile(state, map, now);
         EXPECT_FALSE(state.should_despawn) << "tick " << t;
         EXPECT_EQ(toMillimeters(state.position.z), 50'000) << "tick " << t;
         EXPECT_EQ(state.velocity.z, 0 * mm / s) << "tick " << t;
     }
-}
-
-TEST(StepProjectileChassisTest, MineExplodesAtSixtySecondsAloneViaItsOwnLifetime) {
-    GameMap const map = makeFlatGroundMap();
-    ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_mine;
-    state.motion = ProjectileMotion::k_hover;
-    state.spawn_timestamp = tickFromNanos(0);
-    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
-
-    ProjectileState const before = stepProjectile(state, map, tickFromNanos(59'000'000'000));
-    EXPECT_FALSE(before.should_despawn);
-
-    ProjectileState const after = stepProjectile(state, map, tickFromNanos(60'000'000'000));
-    EXPECT_TRUE(after.should_despawn);
 }
 
 // A settled (k_hover) mine no longer detonates via resolveProjectileCollisions proximity --

@@ -393,16 +393,37 @@ inline FuseProperties fuseProperties(ProjectileKind kind) {
     }
 }
 
+/// \brief The hover chassis's own air-drag coefficient (PLAN-mine-behaviour), replacing the plain
+///   grenade row's `k_air_drag_coeff` (`GrenadeProjectile`) while `ChassisProperties::hovers` is
+///   set: engineering value tuned so a level throw at the arm's own launch speed (41.7 m/s) slows
+///   below `k_mine_settle_speed_mm_s` and settles into `k_hover`, measured (the discrete 100 Hz
+///   `stepProjectile` integration, not a continuous approximation) at 940 ms after spawn having
+///   travelled 3.07 m -- inside the "slows down rapidly", "3-5 m" target.
+inline constexpr PerMilliMeterF64 k_mine_air_drag_coeff = 1e-3 / mm;
+/// \brief Below this speed (mm/s) a hover-chassis grenade settles into `k_hover` -- see
+///   `k_mine_air_drag_coeff`'s own doc for how quickly a thrown mine reaches it.
+inline constexpr std::int64_t k_mine_settle_speed_mm_s = 1000;
+/// \brief Backstop: a hover-chassis grenade settles into `k_hover` once this long has elapsed
+///   since spawn regardless of speed (defends against a chassis/coefficient retune that would
+///   otherwise leave it flying indefinitely; not expected to fire before the speed threshold
+///   above does at today's `k_mine_air_drag_coeff`).
+inline constexpr NanosecondI64 k_mine_settle_max_ns = 3'000'000'000 * ns;
+
 /// \brief Per-chassis timing for a `k_grenade` projectile (see `GrenadeChassis`): `bounce_window`
 ///   is how long a bouncy grenade keeps bouncing before its next impact detonates it;
 ///   `fuse_after_impact` is how long a sticky grenade counts down once stuck
 ///   (`ProjectileState::armed_remaining_ns`); `hard_fuse` detonates a still-flying (`k_free`)
 ///   grenade regardless of any impact, the pre-stick/pre-hover backstop for impact/bouncy/sticky;
-///   `settle` is how long a mine flies before hovering even with no contact at all; `lifetime` is
-///   how long a hovering mine (`k_hover`) survives before detonating on its own;
-///   `proximity_radius_mm` is the detonation-by-nearness radius for a bouncy grenade past its
-///   bounce window or a settled mine; `bounces` is whether the chassis reflects off terrain at all
-///   (only `k_bouncy`, within its window).
+///   `settle`/`lifetime` are unused (0) by every chassis today (PLAN-mine-behaviour: the hover
+///   chassis's own settle/backstop timing lives in `k_mine_settle_speed_mm_s`/
+///   `k_mine_settle_max_ns` instead, and a settled mine deployable has no lifetime of its own,
+///   2026-09-07 developer finding); `proximity_radius_mm` is the detonation-by-nearness radius for
+///   a bouncy grenade past its bounce window; `bounces` is whether the chassis reflects off
+///   terrain at all (`k_bouncy` within its window, and the hover chassis for as long as it is
+///   still `k_free` -- PLAN-mine-behaviour: "may have bounced off a surface/wall"); `hovers`
+///   (PLAN-mine-behaviour) marks the chassis whose flight has no gravity, drags at
+///   `k_mine_air_drag_coeff` instead of its kind's own coefficient, and settles by speed/backstop
+///   instead of `bounce_window`/`hard_fuse` (see `stepProjectile`'s own hover-chassis doc).
 struct ChassisProperties {
     NanosecondI64 bounce_window = 0 * ns;
     NanosecondI64 fuse_after_impact = 0 * ns;
@@ -411,28 +432,35 @@ struct ChassisProperties {
     NanosecondI64 lifetime = 0 * ns;
     MilliMeterF64 proximity_radius_mm = 0.0 * mm;
     bool bounces = false;
+    bool hovers = false;
 };
 
-/// \brief `chassis`'s ChassisProperties, per the Design numbers (PLAN-weapons-balance): impact
-///   {hard_fuse 5s, never bounces}; bouncy {bounce_window 1s, hard_fuse 2s, proximity 500mm,
-///   bounces}; sticky {fuse_after_impact 2s, hard_fuse 5s, never bounces}; mine {settle 1s,
-///   lifetime 60s, never bounces -- `proximity_radius_mm` is 0/unused, PLAN-deployables' 80%-of-
-///   blast-radius arming rule (physics/deployable_step.hpp's `stepMine`) replaces it once the mine
-///   has become a deployable}; ground_mine `{}` (never flies -- placed directly as a deployable,
-///   see `armPlaces`).
+/// \brief `chassis`'s ChassisProperties, per the Design numbers (PLAN-weapons-balance, hover rules
+///   from PLAN-mine-behaviour): impact {hard_fuse 5s, never bounces}; bouncy {bounce_window 1s,
+///   hard_fuse 2s, proximity 500mm, bounces}; sticky {fuse_after_impact 2s, hard_fuse 5s, never
+///   bounces}; mine {bounces (until it settles), hovers -- no gravity, `k_mine_air_drag_coeff`
+///   drag, settles by `k_mine_settle_speed_mm_s`/`k_mine_settle_max_ns` -- `proximity_radius_mm`
+///   is 0/unused, PLAN-mine-behaviour's timed-arming rule (physics/deployable_step.hpp's
+///   `stepMine`) replaces it once the mine has become a deployable}; ground_mine `{}` (never
+///   flies -- placed directly as a deployable, see `armPlaces`).
 [[nodiscard]] constexpr ChassisProperties chassisProperties(GrenadeChassis chassis) {
     switch (chassis) {
         case GrenadeChassis::k_impact:
-            return {0 * ns, 0 * ns, 5'000'000'000 * ns, 0 * ns, 0 * ns, 0.0 * mm, false};
+            return {0 * ns, 0 * ns, 5'000'000'000 * ns, 0 * ns, 0 * ns, 0.0 * mm, false, false};
         case GrenadeChassis::k_bouncy:
-            return {1'000'000'000 * ns, 0 * ns, 2'000'000'000 * ns, 0 * ns, 0 * ns,
-                    500.0 * mm,         true};
+            return {1'000'000'000 * ns,
+                    0 * ns,
+                    2'000'000'000 * ns,
+                    0 * ns,
+                    0 * ns,
+                    500.0 * mm,
+                    true,
+                    false};
         case GrenadeChassis::k_sticky:
-            return {0 * ns, 2'000'000'000 * ns, 5'000'000'000 * ns, 0 * ns, 0 * ns, 0.0 * mm,
+            return {0 * ns, 2'000'000'000 * ns, 5'000'000'000 * ns, 0 * ns, 0 * ns, 0.0 * mm, false,
                     false};
         case GrenadeChassis::k_mine:
-            return {0 * ns,   0 * ns, 0 * ns, 1'000'000'000 * ns, 60'000'000'000 * ns,
-                    0.0 * mm, false};
+            return {0 * ns, 0 * ns, 0 * ns, 0 * ns, 0 * ns, 0.0 * mm, true, true};
         case GrenadeChassis::k_ground_mine:
             return {};
     }
@@ -481,21 +509,31 @@ struct ChassisProperties {
 ///   freezing a sliding/rolling body's horizontal motion in place tick after tick instead of
 ///   letting it advance.
 /// \detail For `kind == k_grenade`, `prev.chassis` (not `prev.kind`) picks the impact behaviour via
-///   `chassisProperties`: a `k_free`-motion grenade whose chassis `bounces` follows the same
-///   bounce-window-then-despawn rule as before (`k_bouncy`); a non-bouncing chassis instead
-///   despawns (and so explodes) on its first surface/structure contact (`k_impact`), OR, if
-///   `k_sticky`, sticks instead of despawning -- `out.motion` becomes `k_stuck`, velocity is
-///   zeroed, and `out.armed_remaining_ns` is seeded from `chassisProperties(...).fuse_after_impact`
-///   -- OR, if `k_mine`, hovers instead -- `out.motion` becomes `k_hover`, velocity zeroed, no
-///   despawn. A `k_mine` also transitions to `k_hover` on reaching `chassisProperties(...).settle`
-///   since spawn even with NO contact at all (mid-air settle). Every chassis still despawns at
+///   `chassisProperties`: a `k_free`-motion grenade whose chassis `bounces` (and does not `hover`)
+///   follows the same bounce-window-then-despawn rule as before (`k_bouncy`); a non-bouncing,
+///   non-hovering chassis instead despawns (and so explodes) on its first surface/structure
+///   contact (`k_impact`), OR, if `k_sticky`, sticks instead of despawning -- `out.motion` becomes
+///   `k_stuck`, velocity is zeroed, and `out.armed_remaining_ns` is seeded from
+///   `chassisProperties(...).fuse_after_impact` -- OR, if `hovers` (`k_mine`, PLAN-mine-behaviour),
+///   neither gravity nor its kind's own `physicsPropertiesForProjectile` drag coefficient apply
+///   (`k_mine_air_drag_coeff` instead, see its own doc); it still bounces off terrain/structures at
+///   its kind's restitution for as long as it stays `k_free` (`chassis_props.bounces`, ungated by
+///   `bounce_window`, unlike `k_bouncy`) -- "may have bounced off a surface/wall" -- but hovers
+///   (`out.motion = k_hover`, velocity zeroed, no despawn) once this tick's post-drag speed drops
+///   below `k_mine_settle_speed_mm_s`, or once `now - prev.spawn_timestamp` reaches
+///   `k_mine_settle_max_ns` regardless of speed (whichever comes first), matching mid-air, at rest
+///   on the ground, or against a wall alike. Every chassis but the hovering one still despawns at
 ///   `chassisProperties(...).hard_fuse` since spawn while still `k_free`, a backstop matching the
-///   pre-chassis hard fuse. A `prev.motion == k_stuck` grenade skips all physics/collision and only
-///   decrements `armed_remaining_ns` by one tick, despawning at 0. A `prev.motion == k_hover`
-///   grenade likewise skips all physics and despawns once `now - prev.spawn_timestamp` reaches
-///   `chassisProperties(...).lifetime`; proximity/contact-triggered mine detonation is
-///   `resolveProjectileCollisions`'s job (it alone has the agents). Mortar (`k_mortar`) is
-///   unaffected -- its own bounce-window-then-despawn rule via `fuseProperties` is unchanged.
+///   pre-chassis hard fuse (the hover chassis's own `hard_fuse` is 0, i.e. none -- its settle rule
+///   above is what ends its flight). A `prev.motion == k_stuck` grenade skips all physics/collision
+///   and only decrements `armed_remaining_ns` by one tick, despawning at 0. A `prev.motion ==
+///   k_hover` grenade likewise skips all physics and despawns once `now - prev.spawn_timestamp`
+///   reaches `chassisProperties(...).lifetime` -- 0 (unused) for every chassis today, so this never
+///   fires in practice (world_step.cpp removes a `k_hover` mine from the projectile list the very
+///   tick it settles, see `mineFromProjectile`); proximity/contact-triggered mine detonation once
+///   it is a deployable is `stepMine`'s job (physics/deployable_step.hpp), not
+///   `resolveProjectileCollisions`'s. Mortar (`k_mortar`) is unaffected -- its own
+///   bounce-window-then-despawn rule via `fuseProperties` is unchanged.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards

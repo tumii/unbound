@@ -428,7 +428,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // protector's own round) explodes through that exact same path.
     for (DeployableState& mine : next.deployables) {
         if (mine.kind != DeployableKind::k_mine || mine.hitpoints <= 0) continue;
-        MineTick const tick = stepMine(mine, next.agents);
+        MineTick const tick = stepMine(mine, next.agents, next.tick, dt);
         mine = tick.next;
         if (tick.detonate) mine.hitpoints = 0;
     }
