@@ -11,7 +11,6 @@
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 
@@ -298,10 +297,7 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
     Vec3<Length> const to_aim = toLengthVec(input.aim_target) - origin;
     Vec3<double> const dir = magnitude(to_aim) < 1.0 * mm ? view_dir : normalized(to_aim);
-    double const launch_speed_mm_per_s =
-        weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
-    Vec3<Speed> const launch_velocity =
-        Vec3<Speed>{agent.velocity} + dir * (launch_speed_mm_per_s * mm / s);
+    Vec3<Speed> const launch_velocity = Vec3<Speed>{agent.velocity} + dir * flagThrowSpeed();
 
     flag.position = toExactLengthPoint(origin);
     flag.velocity = toExactSpeedVec(launch_velocity);

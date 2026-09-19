@@ -57,9 +57,10 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 /// \brief The throw of a carried flag by `agent` (called by stepWorld from the throw loop when
 ///   `agent.arm_item == k_flag && agent.throw_requested_this_tick`): the flag `agent` holds leaves
 ///   from `throwOrigin(agent, aimDirFromViewAngles(agent))` toward `input.aim_target` (the view
-///   direction when the target is within 1 mm of the origin) at
-///   `weaponSpec(k_arm_throw).launch_speed_mm_per_second` plus `agent.velocity`, phase `k_flying`,
-///   `return_remaining_ns = flag_return_ns`, holder 0; the arm is released (`k_thrown`).
+///   direction when the target is within 1 mm of the origin) at `flagThrowSpeed()` (PLAN-flag-
+///   physics-2: the arm's own throw energy, not the grenade's launch speed) plus `agent.velocity`,
+///   phase `k_flying`, `return_remaining_ns = flag_return_ns`, holder 0; the arm is released
+///   (`k_thrown`).
 /// \pre `agent` is an element of `next->agents`.
 /// \detail When `agent` holds no flag (inconsistent state) only the arm is released and no event
 ///   is emitted. `events_out` may be null.
