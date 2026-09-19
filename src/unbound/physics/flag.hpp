@@ -154,10 +154,13 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
 ///   |velocity| * velocity * dt)` (PLAN-flag-carrier-load).
 /// \pre `suit_mass > 0`; `dt > 0`.
 /// \detail `velocity` is the carrier's velocity at the start of the tick; `dv_non_gravity` is the
-///   suit's own velocity change this tick with gravity's `g * dt` removed when airborne (the caller
-///   passes the full change when grounded). Zero `velocity` and zero `dv_non_gravity` give zero.
-///   The result always opposes `dv_non_gravity` and `velocity`; its magnitude never exceeds
-///   `|dv_non_gravity| + c |v|^2 dt`. Pure.
+///   suit's own velocity change this tick with gravity's own `g * dt` removed whenever the
+///   caller's `accel` actually carried gravity at full, uncancelled strength that tick -- the
+///   caller passes the full change, unmodified, whenever gravity was instead already cancelled or
+///   partly cancelled by a ground/attach reaction or an outright jetting cancel (physics_world.hpp
+///   step()'s own doc names exactly which states those are). Zero `velocity` and zero
+///   `dv_non_gravity` give zero. The result always opposes `dv_non_gravity` and `velocity`; its
+///   magnitude never exceeds `|dv_non_gravity| + c |v|^2 dt`. Pure.
 [[nodiscard]] inline Vec3<Speed> flagCarryVelocityCorrection(KilogramF64 suit_mass,
                                                              Vec3<Speed> const& velocity,
                                                              Vec3<Speed> const& dv_non_gravity,
