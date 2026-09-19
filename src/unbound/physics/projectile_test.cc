@@ -1306,11 +1306,11 @@ TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::restitution(), 0.2);
     EXPECT_TRUE(MortarShell::bouncesOnImpact());
     EXPECT_EQ(MortarShell::lifetime(), 21'000'000'000 * ns);  // fuse() + 1s margin
-    EXPECT_EQ(MortarShell::airDragCoeff(), 1.5e-6 / mm);
+    EXPECT_EQ(MortarShell::airDragCoeff(), 4.5e-6 / mm);
     EXPECT_TRUE(MortarShell::hasExplosion());
-    EXPECT_EQ(MortarShell::explosionRadiusMm(), 9000.0 * mm);
-    EXPECT_EQ(MortarShell::explosionPeakImpulse(), 10'000'000.0 * kg * mm / s);
-    EXPECT_EQ(MortarShell::explosionPeakDamage(), 1000.0);
+    EXPECT_EQ(MortarShell::explosionRadiusMm(), 12'000.0 * mm);
+    EXPECT_EQ(MortarShell::explosionPeakImpulse(), 12'000'000.0 * kg * mm / s);
+    EXPECT_EQ(MortarShell::explosionPeakDamage(), 1200.0);
     EXPECT_EQ(MortarShell::bounceWindow(), 500'000'000 * ns);
     EXPECT_EQ(MortarShell::fuse(), 20'000'000'000 * ns);
     EXPECT_EQ(MortarShell::proximityRadiusMm(), 900.0 * mm);
