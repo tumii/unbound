@@ -1155,11 +1155,38 @@ TEST(DefaultCrosshairLinesTest, HasAtLeastOneLineForEachDocumentedGroupAndParses
     CrosshairSet const set = parseCrosshairFile(text);
     EXPECT_TRUE(set.errors.empty());
     ASSERT_EQ(set.elements.size(), lines.size());
-    for (std::string const& group : {"default", "kind:disc", "kind:grenade"}) {
+    for (std::string const& group : {"default", "kind:disc", "kind:grenade", "weapon:railgun"}) {
         EXPECT_TRUE(std::any_of(set.elements.begin(), set.elements.end(), [&](HudElement const& e) {
             return e.group == group;
         })) << group;
     }
+}
+
+// PLAN-rail-idle-and-crosshair test contract: "parse defaultCrosshairLines() -> a CrosshairSet
+// whose railgun candidates are exactly two circles; a non-railgun weapon still resolves to its
+// old group."
+TEST(DefaultCrosshairLinesTest,
+     RailgunResolvesToExactlyTwoCirclesAndOtherWeaponsKeepTheirOwnGroup) {
+    std::vector<std::string> const lines = defaultCrosshairLines();
+    std::string text;
+    for (std::string const& line : lines) text += line + "\n";
+    CrosshairSet const set = parseCrosshairFile(text);
+    ASSERT_TRUE(set.errors.empty());
+
+    std::string const railgun_group = resolveCrosshairGroup(set, WeaponType::k_railgun);
+    EXPECT_EQ(railgun_group, "weapon:railgun");
+    std::vector<HudElement const*> railgun_elements;
+    for (HudElement const& e : set.elements) {
+        if (e.group == railgun_group) railgun_elements.push_back(&e);
+    }
+    ASSERT_EQ(railgun_elements.size(), 2u);
+    for (HudElement const* e : railgun_elements) {
+        EXPECT_EQ(e->type, HudElementType::k_circle);
+    }
+
+    // Weapons the plan left untouched still resolve to the group they always did.
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "default");
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_disc_launcher_m), "kind:disc");
 }
 
 }  // namespace
