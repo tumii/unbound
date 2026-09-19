@@ -64,6 +64,23 @@ FlagState homeFlag(std::uint8_t team_id, double x_mm, double y_mm, double z_mm) 
     return flag;
 }
 
+// A single tilted floor, no ceiling, built from testing::map_fixtures_detail's own grid builder
+// (the same pattern projectile_test.cc's slopedFloorAndCeiling() uses) -- a genuinely sloped
+// analytic plane rather than flatFloor()'s z == 0 everywhere, for advanceFlags' own "onto a
+// slope" landing class.
+GameMap slopedFloor() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    constexpr double k_slope = 0.15;  // unmistakably tilted, still well within a 45-degree ramp
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    auto const floor_height_mm = [](double x_mm, double) { return k_slope * x_mm; };
+    map.layers.push_back(
+        map_fixtures_detail::buildTiltedLayer(k_n, k_n, k_cell, k_slope, 0.0, floor_height_mm));
+    buildRegionIndex(&map);
+    return map;
+}
+
 // --- advanceFlags ---
 
 // (a) carried + holder alive -> position follows the holder.
@@ -364,6 +381,65 @@ TEST(AdvanceFlagsTest, PlantedFlagNeverMovesEvenWithALeftoverVelocity) {
     }
     EXPECT_LT(next.flags[0].return_remaining_ns, next.flag_return_ns)
         << "the return timer must still be decaying underneath the planted flag";
+}
+
+// Test contract: "onto a slope (no slide afterwards)" -- a flag falling with horizontal speed
+// onto a genuinely tilted floor sticks exactly like the flat-floor case (LandingZeroesEveryAxis
+// OfVelocity above), and then stays fixed at the point it landed for many further ticks, unlike
+// the pre-PLAN-flag-physics-2 friction/stiction slide down the slope.
+TEST(AdvanceFlagsTest, LandingOnASlopeSticksAndNeverSlidesAfterward) {
+    GameMap const map = slopedFloor();
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 1000.0, 0.0, 1000.0);  // comfortably above the sloped surface here
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = next.flag_return_ns;
+    flag.velocity = Vec3<ExactSpeed>{4'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    next.flags = {flag};
+
+    bool landed = false;
+    for (int tick = 0; tick < 200 && !landed; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        if (next.flags[0].phase == FlagPhase::k_dropped) landed = true;
+    }
+    ASSERT_TRUE(landed) << "the flag never landed on the slope within 200 ticks";
+    EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(next.flags[0].velocity.y.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(next.flags[0].velocity.z.numerical_value_in(mm / s), 0);
+
+    std::int64_t const landed_x = toMillimeters(next.flags[0].position.x);
+    std::int64_t const landed_y = toMillimeters(next.flags[0].position.y);
+    std::int64_t const landed_z = toMillimeters(next.flags[0].position.z);
+    for (int tick = 0; tick < 200; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        ASSERT_EQ(next.flags[0].phase, FlagPhase::k_dropped) << "tick " << tick;
+        EXPECT_EQ(toMillimeters(next.flags[0].position.x), landed_x)
+            << "no slide down the slope, tick " << tick;
+        EXPECT_EQ(toMillimeters(next.flags[0].position.y), landed_y) << "tick " << tick;
+        EXPECT_EQ(toMillimeters(next.flags[0].position.z), landed_z) << "tick " << tick;
+    }
+}
+
+// Test contract: "no ground within probe range keeps flying (unchanged)" -- a flag whose pole
+// base sits well past the ground probe's own reach (k_flag_ground_probe_up_mm +
+// k_flag_ground_probe_range_mm above the true floor) never lands, no matter how the probe is
+// aimed, because clearanceAlong finds nothing solid to report.
+TEST(AdvanceFlagsTest, FlagsWithNoGroundWithinProbeRangeKeepsFlying) {
+    GameMap const map = flatFloor();  // floor at z == 0
+    double const probe_reach_mm = toMillimetersF64(k_flag_ground_probe_up_mm) +
+                                  toMillimetersF64(k_flag_ground_probe_range_mm);
+    WorldState next;
+    next.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, probe_reach_mm + 5000.0);  // well past the probe's reach
+    flag.phase = FlagPhase::k_flying;
+    flag.return_remaining_ns = next.flag_return_ns;
+    next.flags = {flag};
+
+    for (int tick = 0; tick < 20; ++tick) {
+        advanceFlags(&next, map, k_dt, nullptr);
+        ASSERT_EQ(next.flags[0].phase, FlagPhase::k_flying)
+            << "no ground is within probe range yet, tick " << tick;
+    }
 }
 
 // --- resolveFlagTouches ---
@@ -1168,6 +1244,181 @@ TEST(ApplyFlagHitsTest, ExplosionBelowTheComLiftsADroppedFlagStraightUp) {
     EXPECT_GT(next.flags[0].velocity.z.numerical_value_in(mm / s), 0.0);
     EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
     EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
+}
+
+// The distance from the flag's own centre of mass a grenade blast (default, unscaled,
+// impulse_percent == 100) must sit at to contribute exactly `target_mm_per_s` (pre-clamp) --
+// applyFlagHits' own documented formula, solved for distance, computed independently from the
+// same public tables applyFlagHits reads (yieldPropertiesForProjectile,
+// k_flag_explosion_impulse_scale, k_flag_mass_kg), used to place blasts at an exact distance
+// relative to k_flag_unearth_min_delta_mm_s without ever asserting that constant's own literal
+// value.
+double distanceForGrenadeContributionMmPerS(double target_mm_per_s) {
+    auto const& yield = yieldPropertiesForProjectile(ProjectileKind::k_grenade);
+    double const peak_impulse_kg_mm_per_s =
+        yield.explosion_peak_impulse.numerical_value_in(kg * mm / s);
+    double const radius_mm = toMillimetersF64(yield.explosion_radius_mm);
+    double const peak_contribution_mm_per_s = peak_impulse_kg_mm_per_s *
+                                              k_flag_explosion_impulse_scale /
+                                              k_flag_mass_kg.numerical_value_in(kg);
+    return radius_mm * (1.0 - target_mm_per_s / peak_contribution_mm_per_s);
+}
+
+// A grenade ExplosionEvent directly below `flag`'s own centre of mass (k_flag_com_height_mm above
+// its pole base) at exactly `distance_from_com_mm` -- applyFlagHits' own direction
+// (normalize(com - centre)) is then always straight up, and the delta magnitude is exactly what
+// distanceForGrenadeContributionMmPerS solved for.
+ExplosionEvent grenadeBelowComAt(FlagState const& flag, double distance_from_com_mm) {
+    double const com_z_mm = toMillimeters(flag.position.z) + toMillimetersF64(k_flag_com_height_mm);
+    return explosionEventAt(pointAt(toMillimeters(flag.position.x), toMillimeters(flag.position.y),
+                                    com_z_mm - distance_from_com_mm),
+                            ProjectileKind::k_grenade);
+}
+
+// PLAN-flag-physics-2 test contract: explosion x planted x just below the unearth threshold --
+// the blast's own contribution never reaches the flag at all, checked one blast alone (never in
+// combination, see TwoSubThresholdExplosionsInOneTickNeverAccumulate below).
+TEST(ApplyFlagHitsTest, ExplosionJustBelowTheUnearthThresholdLeavesAPlantedFlagPlanted) {
+    double const threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const distance_mm = distanceForGrenadeContributionMmPerS(threshold_mm_s - 200.0);
+
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {grenadeBelowComAt(flag, distance_mm)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped)
+        << "a sub-threshold blast must leave a planted flag exactly as it was";
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+}
+
+// explosion x planted x exactly AT the threshold -- the doc's own ">=" makes this inclusive.
+TEST(ApplyFlagHitsTest, ExplosionExactlyAtTheUnearthThresholdUnearthsAPlantedFlag) {
+    double const threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const distance_mm = distanceForGrenadeContributionMmPerS(threshold_mm_s);
+
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {grenadeBelowComAt(flag, distance_mm)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying)
+        << "a blast whose own magnitude exactly reaches the threshold must still unearth it";
+    EXPECT_GT(next.flags[0].velocity.z.numerical_value_in(mm / s), 0.0);
+}
+
+// explosion x planted x clearly ABOVE the threshold -- unearths, same as
+// ExplosionBelowTheComLiftsADroppedFlagStraightUp below but framed against the named threshold.
+TEST(ApplyFlagHitsTest, ExplosionAboveTheUnearthThresholdUnearthsAPlantedFlag) {
+    double const threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const distance_mm = distanceForGrenadeContributionMmPerS(threshold_mm_s + 200.0);
+
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {grenadeBelowComAt(flag, distance_mm)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_GT(next.flags[0].velocity.z.numerical_value_in(mm / s), 0.0);
+}
+
+// Two sub-threshold blasts in the SAME applyFlagHits call, each below the threshold alone (and
+// summing to well past it), still leave a planted flag untouched -- applyFlagHits' own doc:
+// "several sub-threshold blasts in the same tick never accumulate toward the threshold (each is
+// evaluated alone)".
+TEST(ApplyFlagHitsTest, TwoSubThresholdExplosionsInOneTickNeverAccumulate) {
+    double const threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const distance_mm = distanceForGrenadeContributionMmPerS(threshold_mm_s - 200.0);
+    ASSERT_LT(2.0 * (threshold_mm_s - 200.0), threshold_mm_s * 2.0)
+        << "sanity: the two contributions would exceed the threshold if summed";
+
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {grenadeBelowComAt(flag, distance_mm),
+                                                          grenadeBelowComAt(flag, distance_mm)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped)
+        << "each sub-threshold blast is evaluated alone, never summed toward the threshold";
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+}
+
+// The unearth lift floor: a blast at the flag's own COM HEIGHT but offset horizontally (so its
+// natural direction is purely horizontal, zero vertical component) still raises the newly
+// k_flying flag's own velocity.z up to at least k_flag_unearth_min_lift_mm_s -- "so a blast level
+// with the flag's own centre of mass still clears the ground instead of advanceFlags re-planting
+// it the very next tick".
+TEST(ApplyFlagHitsTest,
+     UnearthingBlastRaisesVelocityZToAtLeastTheLiftFloorEvenWhenLevelWithTheCom) {
+    double const threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const magnitude_mm_s = threshold_mm_s + 3000.0;  // clearly above threshold, under both
+                                                            // the peak (8000) and the hit-delta cap
+    double const distance_mm = distanceForGrenadeContributionMmPerS(magnitude_mm_s);
+
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+    double const com_z_mm = toMillimetersF64(k_flag_com_height_mm);
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(pointAt(-distance_mm, 0.0, com_z_mm), ProjectileKind::k_grenade)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s), magnitude_mm_s, 1.0)
+        << "the horizontal share is the blast's own natural contribution, untouched by the floor";
+    EXPECT_QUANTITY_NEAR(k_flag_unearth_min_lift_mm_s, next.flags[0].velocity.z, 1.0 * (mm / s))
+        << "the floor raises a level-with-the-COM blast's own zero vertical share up to the "
+           "documented minimum lift";
+}
+
+// k_flying flags take EVERY blast, including one whose own magnitude never reaches the unearth
+// threshold that only ever gates a k_dropped flag.
+TEST(ApplyFlagHitsTest, FlyingFlagTakesASubThresholdExplosionUnlikeAPlantedOne) {
+    double const threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const magnitude_mm_s = threshold_mm_s - 200.0;
+    double const distance_mm = distanceForGrenadeContributionMmPerS(magnitude_mm_s);
+
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_flying;
+    next.flags = {flag};
+    std::vector<DamageEvent> const damage_events;
+    std::vector<ExplosionEvent> const explosion_events = {grenadeBelowComAt(flag, distance_mm)};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_NEAR(next.flags[0].velocity.z.numerical_value_in(mm / s), magnitude_mm_s, 1.0)
+        << "a k_flying flag takes a sub-threshold blast in full -- the threshold never gates it";
 }
 
 // A blast centred exactly on the flag's own centre of mass (zero-length dir(com - centre)) falls
