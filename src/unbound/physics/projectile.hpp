@@ -329,13 +329,14 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr MilliMeterF64 k_radius_mm = 150.0 * mm;
     static constexpr double k_restitution = 0.2;  // duller bounce than the grenade's 0.5
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
-        1.5e-6 / mm;  // "non-aerodynamic", heavier than grenade
-    // "HUGE" splash/knockback per the user's spec -- clearly bigger than
-    // both DiscProjectile's and GrenadeProjectile's. +50% (PLAN-weapons-balance, draft: 6000 *
-    // 1.5).
-    static constexpr MilliMeterF64 k_explosion_radius_mm = 9000.0 * mm;
-    static constexpr MomentumF64 k_explosion_peak_impulse = 10'000'000.0 * kg * mm / s;
-    static constexpr double k_explosion_peak_damage = 1000.0;  // "huge", per the user's tuning pass
+        4.5e-6 / mm;  // "non-aerodynamic", heavier than grenade -- developer's hand-tuning pass
+    // "HUGE" splash/knockback per the user's spec -- clearly bigger than both DiscProjectile's and
+    // GrenadeProjectile's. Developer's hand-tuning pass; kept in sync with
+    // projectile_properties.hpp's k_mortar row (this class is the one place these numbers are
+    // authored -- see this header's own comment above ProjectilePhysicsProperties).
+    static constexpr MilliMeterF64 k_explosion_radius_mm = 12'000.0 * mm;
+    static constexpr MomentumF64 k_explosion_peak_impulse = 12'000'000.0 * kg * mm / s;
+    static constexpr double k_explosion_peak_damage = 1200.0;  // "huge", per the developer's tuning
     static constexpr NanosecondI64 k_bounce_window =
         500'000'000 * ns;                                         // 0.5s -- heavier, less bouncy
     static constexpr NanosecondI64 k_fuse = 20'000'000'000 * ns;  // 20s, hand-tuned
