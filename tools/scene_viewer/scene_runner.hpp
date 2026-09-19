@@ -38,11 +38,13 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   way, and `sanitizeLoadout` repairs the result -- so `--arm-item weapon` alone (no explicit
 ///   railgun/pistol/... token in the sixth `--weapons` slot, or no `--weapons` at all) still
 ///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|grapple` clears
-///   any weapon `--loadout`'s own saved config had left there. `script.agents[0].grenade` is NOT
-///   consulted -- the ego's grenade comes from `defaultLoadout`/the saved config exactly as
-///   before this plan added per-agent grenades (a saved config's own custom grenade choice for
-///   `--loadout 1..9` is therefore preserved, unlike a scripted non-ego agent's, which always
-///   comes from its own `grenade=` key).
+///   any weapon `--loadout`'s own saved config had left there. `script.grenade`, when given
+///   (PLAN-shock-payload-flag-drop's top-level `--grenade <chassis>:<payload>`), then replaces
+///   `loadout.grenade` the same way; `nullopt` (the default) leaves the loadout's own grenade
+///   untouched, so a saved config's own custom grenade choice for `--loadout 1..9` is preserved
+///   exactly as before this flag existed. `script.agents[0].grenade` is NOT consulted here (the
+///   ego's own per-scene grenade lives in `script.grenade`, not in `agents[0]`, unlike a
+///   scripted non-ego agent's, which always comes from its own `grenade=` key).
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
 
 /// \brief `state` with `position.z` reset to the surface it would land and rest on: `state`'s own

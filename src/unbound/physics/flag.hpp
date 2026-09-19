@@ -110,6 +110,12 @@ inline constexpr double k_flag_explosion_impulse_scale = 0.1;
 ///   back".
 inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
 
+/// \brief Speed a kinetic ("conc") direct hit gives a carried flag along the hit direction (plus
+///   the carrier's own velocity) -- PLAN-shock-payload-flag-drop, engineering value: 8 m/s, under
+///   `k_flag_hit_max_delta_mm_s` (20 m/s), so a conced flag lands a few metres away, "flies away"
+///   without being launched across the map. See `physics/flag_step.hpp`'s `applyForcedFlagDrops`.
+inline constexpr std::int64_t k_flag_conc_speed_mm_s = 8000;
+
 /// \brief How far above the pole base the ground probe starts -- engineering choice, sees 1.5 m
 ///   below the pole base per tick, safe up to 150 m/s of fall.
 inline constexpr MilliMeterF64 k_flag_ground_probe_up_mm = 500.0 * mm;

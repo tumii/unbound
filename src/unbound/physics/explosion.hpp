@@ -6,6 +6,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 
@@ -27,10 +28,17 @@ struct Explosion {
     std::uint8_t damage_percent = 100;
     // The exploding grenade's own payload knockback scale (physics/grenade.hpp's GrenadePayload):
     // 100 for k_explosive (unscaled) or every non-grenade kind, 200 for a k_kinetic grenade ("half
-    // damage, double knockback") -- applyExplosionForce scales its peak_impulse argument by this
-    // BEFORE the falloff (damage_percent above is a separate, independent scale, never touched by
-    // this one).
+    // damage, double knockback"), physics/shock.hpp's k_shock_impulse_percent (50) for a k_shock
+    // grenade ("drop without extra impulse") -- applyExplosionForce scales its peak_impulse
+    // argument by this BEFORE the falloff (damage_percent above is a separate, independent scale,
+    // never touched by this one).
     std::uint8_t impulse_percent = 100;
+    // The exploding grenade's own payload (physics/grenade.hpp's GrenadePayload), k_explosive for
+    // every non-grenade kind: k_shock switches applyExplosionForce's damage rule from
+    // peak_damage/damage_percent to an energy-proportional hit (physics/shock.hpp's
+    // shockHitpoints) and raises the target's overcharge_remaining_ns whenever the blast reaches
+    // it; k_explosive/k_kinetic use the ordinary peak_damage*damage_percent falloff unchanged.
+    GrenadePayload payload = GrenadePayload::k_explosive;
 };
 
 /// \brief One-shot outward impulse: falls off LINEARLY from peak_impulse at distance 0 to exactly
@@ -58,6 +66,14 @@ struct Explosion {
 ///   (WorldState::friendly_fire): with it off, a teammate takes the blast's IMPULSE but none of its
 ///   damage (see damageLands) -- so a boost from a teammate's blast still works while the damage
 ///   does not.
+/// \detail `explosion.payload == k_shock`: per agent, damage is `shockHitpoints(agent.energy,
+///   fraction)` (physics/shock.hpp) instead of `peak_damage * fraction * damage_percent / 100`,
+///   where `fraction` is the same linear falloff fraction (1 within half the radius, tapering to 0
+///   at the radius) the ordinary damage path already computes; `agent.overcharge_remaining_ns` is
+///   raised to `k_shock_overcharge_ns` (never lowered) for every agent the blast REACHES (`fraction
+///   > 0`) that `damageLands` -- even when the computed hitpoints round to 0 (an empty-energy
+///   target is still overcharged). Deployables are unaffected by `k_shock` (no energy pool to key
+///   off): their splash damage always uses the ordinary `peak_damage`/`damage_percent` falloff.
 /// \detail For every deployable, the damage point is the nearest point of its solid to the blast
 ///   centre (`nearestStructureSurface` over the one-element span `{deployableSolid(d)}` with
 ///   `max_distance = explosion.radius_mm`; no point within the radius = no damage); damage =

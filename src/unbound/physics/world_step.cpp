@@ -13,6 +13,7 @@
 #include "src/unbound/physics/grapple_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -400,6 +401,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out,
                                 next.friendly_fire);
+    // A kinetic/shock grenade's direct hit on a flag carrier forces the drop right away (PLAN-
+    // shock-payload-flag-drop) -- before resolveProjectileFlagHits/advanceFlags, so the newly
+    // k_flying flag is stepped by this same tick's advanceFlags rather than a tick late.
+    applyForcedFlagDrops(&next, local_damage, events_out);
     // A round still live after the agent/terrain pass above (PLAN-flag) can still hit a
     // k_flying/k_dropped flag this same tick -- consumed exactly like a terrain impact; see
     // resolveProjectileFlagHits's own doc. next.flags is still this tick's carried-forward
@@ -470,12 +475,23 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.damage_percent = p.damage_percent;
         // A kinetic grenade's payload doubles the blast's knockback (CSV "half damage, double
         // knockback") -- damage_percent above already carries the halved value (set at spawn,
-        // spawnThrownProjectile), so only the impulse side needs the payload check here.
-        explosion.impulse_percent =
-            p.kind == ProjectileKind::k_grenade && p.payload == GrenadePayload::k_kinetic ? 200
-                                                                                          : 100;
-        local_explosions.push_back(
-            ExplosionEvent{next.tick, p.owner, p.id, p.kind, explosion.position});
+        // spawnThrownProjectile), so only the impulse side needs the payload check here. A shock
+        // grenade's payload instead halves it (k_shock_impulse_percent, "drop without extra
+        // impulse"); explosion.payload carries the payload itself onward so
+        // applyExplosionForce's shock damage rule applies (k_explosive for every non-grenade
+        // kind, unaffected).
+        explosion.payload =
+            p.kind == ProjectileKind::k_grenade ? p.payload : GrenadePayload::k_explosive;
+        explosion.impulse_percent = 100;
+        if (p.kind == ProjectileKind::k_grenade) {
+            if (p.payload == GrenadePayload::k_kinetic) {
+                explosion.impulse_percent = 200;
+            } else if (p.payload == GrenadePayload::k_shock) {
+                explosion.impulse_percent = k_shock_impulse_percent;
+            }
+        }
+        local_explosions.push_back(ExplosionEvent{next.tick, p.owner, p.id, p.kind,
+                                                  explosion.position, explosion.impulse_percent});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
@@ -511,10 +527,16 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             explosion.source_projectile_kind = ProjectileKind::k_grenade;
             explosion.spawn_timestamp = next.tick;
             explosion.damage_percent = mine.damage_percent;
-            explosion.impulse_percent = mine.payload == GrenadePayload::k_kinetic ? 200 : 100;
-            local_explosions.push_back(
-                ExplosionEvent{next.tick, mine.owner, deployableProjectileId(mine.id, 0),
-                               ProjectileKind::k_grenade, explosion.position});
+            explosion.payload = mine.payload;
+            explosion.impulse_percent = 100;
+            if (mine.payload == GrenadePayload::k_kinetic) {
+                explosion.impulse_percent = 200;
+            } else if (mine.payload == GrenadePayload::k_shock) {
+                explosion.impulse_percent = k_shock_impulse_percent;
+            }
+            local_explosions.push_back(ExplosionEvent{
+                next.tick, mine.owner, deployableProjectileId(mine.id, 0),
+                ProjectileKind::k_grenade, explosion.position, explosion.impulse_percent});
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(explosion, grenade_yield.explosion_peak_impulse,
@@ -585,7 +607,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // Attribute each death before pruning: the killer is the source of the
     // LAST damage that landed on the victim this tick (== victim for a
     // self/environment kill). All damage flows through applyDamage's events,
-    // so every armor<=0 death this tick has at least one.
+    // so every armor<=0 death this tick has at least one -- with real (> 0)
+    // amount: a zero-amount event (a flag-forcing shock hit on an empty-energy
+    // target, PLAN-shock-payload-flag-drop fix round 2, or resolveProjectileFlagHits'
+    // own zero-amount self-hit sentinel for a flag shot) never removed any armor, so it
+    // must never win attribution over a real hit that actually did.
     if (events_out != nullptr) {
         for (PlayerState const& agent : next.agents) {
             if (agent.armor > 0) continue;
@@ -593,7 +619,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             DamageSource cause = DamageSource::k_environment;
             ProjectileKind kind = ProjectileKind::k_test_ball;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
-                if (it->target_agent == agent.agent_id) {
+                if (it->target_agent == agent.agent_id && it->amount > 0) {
                     killer = it->source_owner;
                     cause = it->source;
                     kind = it->kind;

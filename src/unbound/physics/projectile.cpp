@@ -9,6 +9,7 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
@@ -734,18 +735,48 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // should_despawn triggers an explosion. Floored at 1 so any real contact registers. See
         // projectileImpactDamage/k_damage_per_joule for the calibration. Scaled by the firing
         // weapon's own damage_percent (ProjectileState::damage_percent, set at spawn) -- 100 is
-        // unscaled.
+        // unscaled. A k_grenade round with a k_shock payload replaces this figure entirely with
+        // an energy-proportional hit (physics/shock.hpp's shockHitpoints at fraction 1.0 -- a
+        // direct/centre hit) and overcharges the target instead.
         Vec3<Speed> const impact_velocity = velocities[i] - agent_velocities[best_agent];
+        GrenadePayload const grenade_payload = (*projectiles)[i].payload;
+        bool const is_shock_grenade =
+            kind == ProjectileKind::k_grenade && grenade_payload == GrenadePayload::k_shock;
         std::int32_t const direct_hit_damage =
-            projectileImpactDamage((*projectiles)[i], impact_velocity);
+            is_shock_grenade ? shockHitpoints(agent.energy, 1.0)
+                             : projectileImpactDamage((*projectiles)[i], impact_velocity);
         std::uint64_t const owner = (*projectiles)[i].owner;
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
+            if (is_shock_grenade) {
+                agent.overcharge_remaining_ns =
+                    std::max(agent.overcharge_remaining_ns, k_shock_overcharge_ns);
+            }
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
-            if (damage_out != nullptr && removed > 0) {
+            // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
+            // (invulnerable, materialising), forces a carried flag out of their arm -- k_conc for
+            // a kinetic payload, k_in_place for shock; see FlagDropKind's own doc and
+            // physics/flag_step.hpp's applyForcedFlagDrops. Computed regardless of `removed`: a
+            // zero-energy shock target still has its flag dropped (shockHitpoints(0, 1.0) == 0,
+            // but the developer's decision -- "direct hit on a carrier drops the flag in place"
+            // -- carries no energy floor).
+            FlagDropKind flag_drop = FlagDropKind::k_none;
+            if (kind == ProjectileKind::k_grenade && owner != agent.agent_id &&
+                agent.spawn_hold_remaining_ns <= 0 * ns) {
+                if (grenade_payload == GrenadePayload::k_kinetic) {
+                    flag_drop = FlagDropKind::k_conc;
+                } else if (grenade_payload == GrenadePayload::k_shock) {
+                    flag_drop = FlagDropKind::k_in_place;
+                }
+            }
+            // The event itself still needs EITHER real damage OR a forced drop to be worth
+            // recording -- a landing hit that does neither (an explosive/other-kind hit dealing 0,
+            // which floors at 1 and so never actually happens today, but kept as the general rule)
+            // stays unreported, exactly as before this addition.
+            if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
                 damage_out->push_back(
                     DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
                                 toExactSpeedVec(velocities[i]), properties[i].mass,
-                                DamageSource::k_projectile, kind});
+                                DamageSource::k_projectile, kind, flag_drop});
             }
         }
         if (kind == ProjectileKind::k_test_ball) {

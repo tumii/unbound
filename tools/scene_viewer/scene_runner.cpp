@@ -25,9 +25,8 @@ namespace {
 constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
 
 // The loadout a SCRIPTED (non-ego) agent spawns with -- the per-agent analogue of
-// resolveLoadout, additionally consulting `spec.grenade` (there is no equivalent top-level
-// --grenade flag for the ego, so resolveLoadout never touches it, preserving the ego's exact
-// pre-plan behaviour).
+// resolveLoadout, additionally consulting `spec.grenade` (PLAN-shock-payload-flag-drop's
+// top-level `--grenade` flag is resolveLoadout's own equivalent for the ego, below).
 Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config) {
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
                                               : app::loadoutFromConfig(config, spec.loadout_index);
@@ -106,6 +105,7 @@ Loadout resolveLoadout(SceneScript const& script, GameConfig const& config) {
                           : app::loadoutFromConfig(config, script.loadout_index);
     if (script.weapons.has_value()) loadout.weapons = *script.weapons;
     loadout.arm_item = script.arm_item;
+    if (script.grenade.has_value()) loadout.grenade = *script.grenade;
     return sanitizeLoadout(loadout);
 }
 

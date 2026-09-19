@@ -450,6 +450,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
     putU8(b, static_cast<std::uint8_t>(p.stowed_arm_item));
+    putNanos(b, p.overcharge_remaining_ns);
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
 PlayerState getPlayer(Reader& r) {
@@ -508,6 +509,7 @@ PlayerState getPlayer(Reader& r) {
     p.view_pitch = checkedViewPitch(r);
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     p.stowed_arm_item = checkedArmItem(r);
+    p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
     return p;
 }
 
@@ -670,6 +672,7 @@ void putExplosion(Bytes& b, Explosion const& e) {
     putTick(b, e.spawn_timestamp);
     putU8(b, e.damage_percent);
     putU8(b, e.impulse_percent);
+    putU8(b, static_cast<std::uint8_t>(e.payload));
 }
 Explosion getExplosion(Reader& r) {
     Explosion e;
@@ -679,6 +682,7 @@ Explosion getExplosion(Reader& r) {
     e.spawn_timestamp = getTick(r);
     e.damage_percent = r.u8();
     e.impulse_percent = r.u8();
+    e.payload = checkedGrenadePayload(r);
     return e;
 }
 

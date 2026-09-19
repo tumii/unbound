@@ -43,8 +43,13 @@ namespace unbound {
 ///   `PlayerState::magazine_rounds`/`magazine_reload_remaining` (landing right after
 ///   `slot_cooldown_remaining` in `putPlayer`/`getPlayer`), `PlayerInputState::reload_pressed`
 ///   (landing right after `desired_slot` in `putInput`/`getInput`), and the further-grown wire
-///   range checks (`k_projectile_kind_count` 7 -> 9, `k_weapon_type_count` 21 -> 27).
-inline constexpr std::uint8_t k_snapshot_format_version = 28;
+///   range checks (`k_projectile_kind_count` 7 -> 9, `k_weapon_type_count` 21 -> 27). Bumped to 29
+///   (PLAN-shock-payload-flag-drop) for `GrenadePayload::k_shock` (`k_grenade_payload_count` 2 ->
+///   3, read by the existing `GrenadePayload` range checks -- no new wire field there),
+///   `PlayerState::overcharge_remaining_ns` (landing right after `stowed_arm_item` in
+///   `putPlayer`/`getPlayer`) and `Explosion::payload` (landing right after `impulse_percent` in
+///   `putExplosion`/`getExplosion`).
+inline constexpr std::uint8_t k_snapshot_format_version = 29;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

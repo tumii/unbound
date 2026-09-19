@@ -188,6 +188,14 @@ struct SceneScript {
     /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
     /// `ArmItem::k_grenade`, the loadout's own default arm.
     ArmItem arm_item = ArmItem::k_grenade;
+    /// `--grenade <chassis>:<payload>` (PLAN-shock-payload-flag-drop): replaces the EGO's
+    /// loadout's own `grenade` (its `--loadout`'s default or saved value) after `--loadout`/
+    /// `--weapons`/`--arm-item` -- the top-level counterpart to `SceneAgentSpec::grenade` (a
+    /// scripted non-ego `--agent`'s own `grenade=` key), added since a kinetic/shock-payload
+    /// smoke scene needs the EGO itself to throw a specific chassis/payload rather than accept
+    /// `defaultLoadout`'s always-{bouncy, explosive}. `nullopt` (the default) leaves the
+    /// loadout's own grenade untouched, exactly as before this flag existed.
+    std::optional<GrenadeSpec> grenade;
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
     /// default -- most scenes have no use for either).
     bool deployables = false;
@@ -273,8 +281,9 @@ struct SceneScript {
 ///   `--until <ms>`, `--verify-determinism`, a `<i>:` prefix on a `--do` element (targets
 ///   `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On success, `shots_ms` comes
 ///   back sorted ascending and deduplicated, `agents[0]` is always present (built from
-///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--ego-team`/`--spawn-xy`/`--spawn`), and every
-///   field `args` did not set keeps `SceneScript`'s own default. On failure, the returned string
+///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
+///   `--spawn-xy`/`--spawn`), and every field `args` did not set keeps `SceneScript`'s own
+///   default. On failure, the returned string
 ///   names what was wrong (e.g. `"--out is required"`, `"unknown --camera 'sideways'"`, `"switch:
 ///   slot 9 is out of range (0..4)"`, an unknown `--agent` key, an out-of-range `--agent`
 ///   `team`/`loadout`/`flag`, a `<i>:`/`aim_at` target naming an agent that doesn't exist by the

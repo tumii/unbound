@@ -155,8 +155,8 @@ bool drawGrenadeChassisCombo(GrenadeChassis* chassis) {
 }
 
 bool drawGrenadePayloadCombo(GrenadePayload* payload) {
-    static constexpr std::array<GrenadePayload, 2> k_payload_options = {GrenadePayload::k_explosive,
-                                                                        GrenadePayload::k_kinetic};
+    static constexpr std::array<GrenadePayload, 3> k_payload_options = {
+        GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock};
     bool changed = false;
     ImGui::PushID("payload");
     ImGui::SetNextItemWidth(110.0f);

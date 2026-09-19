@@ -321,6 +321,16 @@ struct PlayerState {
     /// Authoritative, rides the wire.
     ArmItem stowed_arm_item = ArmItem::k_grenade;
 
+    /// Time energy regeneration stays suspended after a landing shock hit
+    /// (physics/shock.hpp's `k_shock_overcharge_ns`), 0 = not overcharged --
+    /// decays by dt each tick in step(), which skips ONLY the not-jetting regen
+    /// line while this is positive (jet/edge-hold drain are unaffected). Raised
+    /// to the max of itself and `k_shock_overcharge_ns` by a landing shock hit,
+    /// whether a direct hit (`resolveProjectileCollisions`) or a splash
+    /// (`applyExplosionForce`) -- see `physics/grenade.hpp`'s
+    /// `GrenadePayload::k_shock`. Authoritative, rides the wire.
+    NanosecondI64 overcharge_remaining_ns = 0 * ns;
+
     PlayerDebugInfo debug;
 };
 
