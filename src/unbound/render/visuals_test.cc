@@ -174,11 +174,15 @@ TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
     EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_mortar));
 }
 
-// "the railgun's own 1.5s fire_cooldown" -- the beam trail's fade window is exactly the railgun
-// weapon's own cooldown, a relation off the weapon table rather than a re-pinned duration.
-TEST(TrailWindowNsForProjectileTest, RailSlugWindowMatchesTheRailgunsOwnFireCooldown) {
+// PLAN-rail-beam-visibility: the beam trail's own combined window is its hold-then-fade curve's
+// own two pieces added together (trailWindowNsForProjectile's own \detail), NOT an independently
+// re-pinned duration and, since the earlier PLAN-arm-alternatives version of this same relation
+// happened to equal the railgun weapon's own fire_cooldown (1.5s, weapon_table.hpp), NOT that
+// either -- that coincidence broke the moment the hold/fade split landed (1.3s + 0.2s is still
+// 1.5s numerically, but nothing ties it to the weapon's cooldown any more).
+TEST(TrailWindowNsForProjectileTest, RailSlugWindowIsTheBeamHoldPlusFadeConstants) {
     EXPECT_EQ(trailWindowNsForProjectile(ProjectileKind::k_rail_slug),
-              toNanos(weaponSpec(WeaponType::k_railgun).fire_cooldown));
+              k_beam_hold_ns + k_beam_fade_ns);
 }
 
 // PLAN-shuriken-launcher: "flies flat and fast like the disc, so shares its trail window" -- a
