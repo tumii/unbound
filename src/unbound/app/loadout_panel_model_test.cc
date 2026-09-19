@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iomanip>
 #include <optional>
+#include <sstream>
 #include <string>
 
 #include "gtest/gtest.h"
@@ -112,6 +114,26 @@ TEST(LoadoutPanelModelTest, FocusedMeleeSlotLeavesWeaponLinesEmpty) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
     EXPECT_TRUE(model.weapon_lines.empty());
+}
+
+// PLAN-loadout-screen-v2 fix round 1: shots_per_second now prints to two decimal places (was one)
+// so rate * per-hit visibly agrees with dps for a slow-firing weapon -- pinned here for the heavy
+// default's own large-slot weapon (the mortar), per loadoutPanelModel's own \detail.
+TEST(LoadoutPanelModelTest, WeaponRateLinePrintsShotsPerSecondToTwoDecimalPlaces) {
+    LoadoutScreenRow const row{"Heavy", defaultLoadout(SuitType::k_heavy)};
+    LoadoutStats const stats = loadoutStats(row.loadout);
+    std::size_t const large_index = static_cast<std::size_t>(InventorySlot::k_weapon_4);
+    ASSERT_TRUE(stats.weapons[large_index].has_value());
+
+    std::ostringstream expected_rate;
+    expected_rate << std::fixed << std::setprecision(2)
+                  << stats.weapons[large_index]->shots_per_second;
+    std::string const expected = "rate " + expected_rate.str() + "/s";
+
+    LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_4);
+    EXPECT_NE(std::find(model.weapon_lines.begin(), model.weapon_lines.end(), expected),
+              model.weapon_lines.end())
+        << expected;
 }
 
 // -- warning ----------------------------------------------------------------------------------

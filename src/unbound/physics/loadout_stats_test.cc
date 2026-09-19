@@ -127,6 +127,24 @@ TEST(LoadoutStatsTest, ArmLineNamesTheGrappleAndItsPouchCountWhenArmItemIsGrappl
               "Arm: " + std::to_string(grenadeCountForSuit(SuitType::k_heavy)) + " x Grapple");
 }
 
+// PLAN-loadout-screen-v2 fix round 1: arm_line now starts with "Arm: " uniformly for every
+// loadout-eligible arm item (protector/an arm weapon/grapple/the plain grenade), not just the
+// grapple/grenade/protector cases it already had -- pinned across all four ArmItem choices a
+// loadout may validly request (k_flag is excluded: validateLoadout rejects it, sanitizeLoadout
+// resets it).
+TEST(LoadoutStatsTest, ArmLineAlwaysStartsWithArmColonForEveryLoadoutEligibleArmItem) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    for (ArmItem const item :
+         {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
+        loadout.arm_item = item;
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            item == ArmItem::k_weapon ? WeaponType::k_railgun : WeaponType::k_none;
+        LoadoutStats const stats = loadoutStats(loadout);
+        EXPECT_TRUE(stats.arm_line.starts_with("Arm: "))
+            << armItemToken(item) << ": " << stats.arm_line;
+    }
+}
+
 // arm_capacity itself is armCapacity(suit, arm_item) for every item, not just the plain grenade --
 // the railgun/grapple pouches share the same grenadeCountForSuit ladder.
 TEST(LoadoutStatsTest, ArmCapacityForTheArmWeaponMatchesArmCapacity) {
@@ -256,6 +274,14 @@ TEST(LoadoutStatsTest, ClassCountsCountUsedStrictlyByCategoryEvenWhenAMediumRide
                 break;
         }
     }
+}
+
+// The plan's own acceptance criterion, verbatim: weaponStats(k_disc_launcher_l).dps ==
+// nominalDps(...) -- a large-slot weapon distinct from the small/medium ones already exercised
+// above.
+TEST(LoadoutStatsTest, WeaponStatsDpsForDiscLauncherLEqualsNominalDps) {
+    WeaponStats const stats = weaponStats(WeaponType::k_disc_launcher_l);
+    EXPECT_DOUBLE_EQ(stats.dps, nominalDps(WeaponType::k_disc_launcher_l));
 }
 
 // PLAN-impaler: a magazine weapon's own magazine/reload readout, read straight off weaponSpec.
