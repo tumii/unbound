@@ -95,6 +95,25 @@ ToneSpec explosionTone(ProjectileKind kind) {
 // projectile kind (a swing never carries one).
 ToneSpec meleeSwingTone() { return {320.0, 60, 0.22, 2, 0.05, 0.4}; }
 
+// The mine's own single beep (PLAN-mine-behaviour): a plain, short blip -- engineering values.
+// k_mine_alert's tone is the SAME shape a musical fifth (x1.5) higher; the double-beep itself is
+// two of these events pushed 120ms apart by the producer, not encoded here.
+constexpr double k_mine_beep_freq_hz = 880.0;
+constexpr int k_mine_beep_duration_ms = 60;
+constexpr double k_mine_beep_amplitude = 0.25;
+constexpr double k_mine_alert_freq_scale = 1.5;
+ToneSpec mineArmedTone() {
+    return {k_mine_beep_freq_hz, k_mine_beep_duration_ms, k_mine_beep_amplitude, 2, 0.0, 0.0};
+}
+ToneSpec mineAlertTone() {
+    return {k_mine_beep_freq_hz * k_mine_alert_freq_scale,
+            k_mine_beep_duration_ms,
+            k_mine_beep_amplitude,
+            2,
+            0.0,
+            0.0};
+}
+
 }  // namespace
 
 ToneSpec synthesize(SoundEvent event) {
@@ -108,6 +127,12 @@ ToneSpec synthesize(SoundEvent event) {
             break;
         case SoundKind::k_explosion:
             tone = explosionTone(event.projectile_kind);
+            break;
+        case SoundKind::k_mine_armed:
+            tone = mineArmedTone();
+            break;
+        case SoundKind::k_mine_alert:
+            tone = mineAlertTone();
             break;
     }
     if (event.origin == SoundOrigin::k_remote) {

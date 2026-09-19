@@ -13,6 +13,8 @@ enum class SoundKind : std::uint8_t {
     k_fire,         // a projectile was spawned
     k_explosion,    // a projectile detonated
     k_melee_swing,  // a melee attack was committed
+    k_mine_armed,   // a mine's arm timer just reached 0 (PLAN-mine-behaviour)
+    k_mine_alert,   // an agent just entered an armed mine's capture radius
 };
 
 /// \brief An event's local-vs-remote origin: the same action plays a crisp local variant and a
@@ -37,8 +39,10 @@ struct SoundEvent {
     SoundOrigin origin = SoundOrigin::k_local;
     /// The firing/detonating projectile's kind -- selects the fire timbre and (via the sim's own
     ///   blast figure) scales the explosion's oomph. Meaningless for k_melee_swing (a swing
-    ///   carries no projectile): synthesize()'s melee branch never reads it, so producers pass
-    ///   k_test_ball there as inert filler, not a claim about what swung.
+    ///   carries no projectile) and k_mine_armed/k_mine_alert (a mine's own beeps are fixed
+    ///   tones, PLAN-mine-behaviour): synthesize()'s melee/mine branches never read it, so
+    ///   producers pass k_test_ball or k_grenade there as inert filler, not a claim about what
+    ///   swung or which mine.
     ProjectileKind projectile_kind = ProjectileKind::k_test_ball;
     SoundVec3 source_position;  // where it happened, world mm -- for spatialization
     /// When the sound should start, as steady_clock ns (producers convert the sim tick to
@@ -60,10 +64,15 @@ struct ToneSpec {
 };
 
 /// \brief Maps a sound event to the ToneSpec that synthesizes it.
-/// \detail Dispatches on `event.kind` to the per-projectile fire timbre, the melee whoosh, or the
-///   blast-scaled explosion tone; a `SoundOrigin::k_remote` event then has its frequency,
-///   amplitude, and sub_amplitude scaled down for a duller confirmation. Pure (no audio device),
-///   so the kind/projectile -> sound decision is unit-testable.
+/// \detail Dispatches on `event.kind` to the per-projectile fire timbre, the melee whoosh, the
+///   blast-scaled explosion tone, or (PLAN-mine-behaviour, `event.projectile_kind` ignored for
+///   both) one of the mine's own fixed beeps: `k_mine_armed` a single 880 Hz/60 ms/0.25-amplitude
+///   tone, `k_mine_alert` the same tone a musical fifth higher (1320 Hz) -- the caller (the
+///   producer, `app::MineSoundEdges`'s consumer) is what turns one `k_mine_alert` cue into the
+///   double beep, by pushing two `k_mine_alert` events 120 ms apart, not this function. A
+///   `SoundOrigin::k_remote` event then has its frequency, amplitude, and sub_amplitude scaled
+///   down for a duller confirmation. Pure (no audio device), so the kind/projectile -> sound
+///   decision is unit-testable.
 ToneSpec synthesize(SoundEvent event);
 
 /// \brief Renders a ToneSpec to mono float PCM at `sample_rate`: the partials + noise under the
