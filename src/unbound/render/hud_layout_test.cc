@@ -1027,7 +1027,8 @@ TEST(ParseCrosshairFileTest, TheShippedLinesParseAsTheirDocumentedGroupsInOrderN
     for (std::size_t i = 0; i < set.elements.size(); ++i) {
         std::string expected_group = "default";
         if (i >= 4 && i < 12) expected_group = "kind:disc";
-        if (i >= 12) expected_group = "kind:grenade";
+        if (i >= 12 && i < 16) expected_group = "kind:grenade";
+        if (i >= 16) expected_group = "weapon:railgun";
         EXPECT_EQ(set.elements[i].group, expected_group) << "line " << i;
     }
 }

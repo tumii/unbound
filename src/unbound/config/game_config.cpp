@@ -653,7 +653,12 @@ std::string_view defaultCrosshairFileText() {
         "type=line name=grenade_tick_2 group=kind:grenade anchor=center offset=0,0 "
         "color=#EBEBEBDC from=-3,9 to=3,9 thickness=1.5\n"
         "type=line name=grenade_tick_3 group=kind:grenade anchor=center offset=0,0 "
-        "color=#EBEBEBDC from=-2,14 to=2,14 thickness=1.5\n";
+        "color=#EBEBEBDC from=-2,14 to=2,14 thickness=1.5\n"
+        "# railgun: a dot inside a ring\n"
+        "type=circle name=rail_ring group=weapon:railgun anchor=center offset=0,0 "
+        "color=#EBEBEBDC border=1.5 radius=11\n"
+        "type=circle name=rail_dot group=weapon:railgun anchor=center offset=0,0 "
+        "color=#EBEBEBDC border=2 radius=1\n";
     return k_text;
 }
 
