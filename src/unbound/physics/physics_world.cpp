@@ -9,6 +9,7 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/movement.hpp"
@@ -941,6 +942,19 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         Vec3<double> const dash_dir =
             grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
         new_v = new_v + dash_dir * suit.dashImpulse();
+    }
+
+    // Carried-flag load (PLAN-flag-carrier-load): the flag's own inertia and air drag act on its
+    // carrier as one external correction, after every other velocity contribution this tick
+    // (thrust/run/ski/jump/dash) and before position integration. Gravity's own contribution to
+    // `new_v - prev_v` is excluded while airborne (it accelerates both masses alike); while
+    // grounded, the ground's reaction already cancelled it in `accel`, so the full change is used.
+    if (prev.arm_item == ArmItem::k_flag) {
+        Vec3<Speed> const dv = new_v - prev_v;
+        Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
+        Vec3<Speed> const dv_non_gravity = grounded ? dv : dv - gravity_dv;
+        NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
+        new_v = new_v + flagCarryVelocityCorrection(suit.mass(), prev_v, dv_non_gravity, tick_dt);
     }
 
     Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
