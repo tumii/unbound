@@ -30,6 +30,14 @@ inline constexpr Length k_tol = 1e-6 * mm;
 
 NanosecondI64 const k_reload = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
 
+std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
+std::array<Vec3<double>, 4> const k_cardinal_aims = {
+    Vec3<double>{1.0, 0.0, 0.0},
+    Vec3<double>{-1.0, 0.0, 0.0},
+    Vec3<double>{0.0, 1.0, 0.0},
+    Vec3<double>{0.0, -1.0, 0.0},
+};
+
 // --- armMotion ---
 
 TEST(ArmMotionTest, AllZeroStateIsIdleAtZeroProgress) {
@@ -295,6 +303,135 @@ TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWith
     EXPECT_NEAR(previous_angle_to_held, 0.0, 1e-6) << "fully held must face exactly held.forward";
 }
 
+// --- idleArmWeaponTopZ (PLAN-rail-idle-and-crosshair) ---
+
+// idleArmWeaponTopZ's own \brief, spelled out independently of the function under test: the
+// k_right_shoulder held pose's own centre z at a LEVEL heading, plus the box's own up half extent.
+TEST(IdleArmWeaponTopZTest, EqualsHeldRightShoulderPoseTopZOnLevelHeadingForEverySuit) {
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+    for (SuitType suit : k_suits) {
+        PlayerState state = makeArmWeaponState(suit, WeaponType::k_railgun);
+        detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
+        WeaponBoxPose const held = weaponPose(state, heading.horizontal, InventorySlot::k_arm,
+                                              WeaponMount::k_right_shoulder);
+        Vec3<Length> const half_extents = weaponBoxHalfExtents(WeaponType::k_railgun);
+        Length const expected = held.center.z + half_extents.y;
+        EXPECT_QUANTITY_NEAR(expected, idleArmWeaponTopZ(state, aim_dir), k_tol)
+            << static_cast<int>(suit);
+    }
+}
+
+// "Invariant under aim_dir's own pitch -- only heading matters": every pitch at the SAME yaw
+// yields the identical cap.
+TEST(IdleArmWeaponTopZTest, InvariantUnderAimPitchForTheSameHeading) {
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    double const yaw_rad = 0.4;
+    Length const level = idleArmWeaponTopZ(state, aimDirFromYawPitch(yaw_rad, 0.0));
+    for (double pitch_deg : {-60.0, -20.0, 20.0, 60.0}) {
+        double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
+        Vec3<double> const aim_dir = aimDirFromYawPitch(yaw_rad, pitch_rad);
+        EXPECT_QUANTITY_NEAR(level, idleArmWeaponTopZ(state, aim_dir), k_tol) << pitch_deg;
+    }
+}
+
+// --- armWeaponBoxPose idle (PLAN-rail-idle-and-crosshair) ---
+
+// idleArmWeaponDrop's own \detail spells out the axis-aligned-box support-function identity for a
+// box's own top z (the max over its eight corners) from its centre and orthonormal axes alone;
+// reused here to measure armWeaponBoxPose's own idle box without re-deriving its internals.
+Length maxCornerZ(WeaponBoxPose const& box) {
+    return box.center.z + box.half_extents.x * std::abs(box.right.z) +
+           box.half_extents.y * std::abs(box.up.z) + box.half_extents.z * std::abs(box.forward.z);
+}
+
+std::array<double, 3> const k_idle_pitch_degrees = {-60.0, 0.0, 60.0};
+
+// Acceptance criterion: "max corner z of armWeaponBoxPose <= idleArmWeaponTopZ + 1 mm, and > the
+// shoulder thruster z (the tip still shows above the shoulder)" -- armPose's own \detail names the
+// root's own z offset "the thrusters' own height", so pose.root.z stands in for "the shoulder
+// thruster z" here.
+TEST(ArmWeaponBoxPoseTest,
+     IdleMaxCornerZStaysWithinTheCapAndAboveTheShoulderAcrossSuitsAndPitches) {
+    Length const one_mm = 1.0 * mm;
+    for (SuitType suit : k_suits) {
+        for (double pitch_deg : k_idle_pitch_degrees) {
+            PlayerState state = makeArmWeaponState(suit, WeaponType::k_railgun);
+            state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.slot_switch_ticks = 0;
+            double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
+            Vec3<double> const aim_dir = aimDirFromYawPitch(0.0, pitch_rad);
+
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim_dir);
+            Length const top_z = maxCornerZ(box);
+            EXPECT_LE(top_z, idleArmWeaponTopZ(state, aim_dir) + one_mm)
+                << static_cast<int>(suit) << " pitch=" << pitch_deg;
+
+            Length const shoulder_z = armPose(state, aim_dir).root.z;
+            EXPECT_GT(top_z, shoulder_z) << static_cast<int>(suit) << " pitch=" << pitch_deg;
+        }
+    }
+}
+
+// "Idle grip == armPose().hand bit-exact" -- the algebraic identity armWeaponBoxPose's own
+// \detail documents, checked across every suit and the same pitch sweep as the corner-z bound
+// above.
+TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
+    for (SuitType suit : k_suits) {
+        for (double pitch_deg : k_idle_pitch_degrees) {
+            PlayerState state = makeArmWeaponState(suit, WeaponType::k_railgun);
+            state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+            state.slot_switch_ticks = 0;
+            double const pitch_rad = pitch_deg * std::numbers::pi_v<double> / 180.0;
+            Vec3<double> const aim_dir = aimDirFromYawPitch(0.0, pitch_rad);
+
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim_dir);
+            Vec3<Length> const grip =
+                box.center - box.forward * (box.half_extents.z - k_arm_grip_inset_mm);
+            Vec3<Length> const hand = armPose(state, aim_dir).hand;
+            EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol)
+                << static_cast<int>(suit) << " pitch=" << pitch_deg;
+            EXPECT_QUANTITY_NEAR(grip.y, hand.y, k_tol);
+            EXPECT_QUANTITY_NEAR(grip.z, hand.z, k_tol);
+        }
+    }
+}
+
+// Blend endpoint: at slotSwitchProgress == 0 (the tick the arm slot just became current) the
+// orientation matches the idle box's own (blendWeaponPose's own "`from` at t == 0" contract), and
+// the grip still algebraically tracks armPose's own hand.
+TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGripTracksHand) {
+    Vec3<double> const aim_dir{1.0, 0.0, 0.0};
+
+    PlayerState becoming_current = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    becoming_current.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    becoming_current.slot_switch_ticks = k_slot_switch_ticks;
+    ASSERT_NEAR(slotSwitchProgress(becoming_current), 0.0, 1e-9);
+
+    PlayerState never_selected = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    never_selected.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    never_selected.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    never_selected.slot_switch_ticks = 0;
+
+    WeaponBoxPose const at_zero = armWeaponBoxPose(becoming_current, aim_dir);
+    WeaponBoxPose const idle = armWeaponBoxPose(never_selected, aim_dir);
+
+    EXPECT_NEAR(at_zero.forward.x, idle.forward.x, 1e-9);
+    EXPECT_NEAR(at_zero.forward.y, idle.forward.y, 1e-9);
+    EXPECT_NEAR(at_zero.forward.z, idle.forward.z, 1e-9);
+    EXPECT_NEAR(at_zero.right.x, idle.right.x, 1e-9);
+    EXPECT_NEAR(at_zero.right.y, idle.right.y, 1e-9);
+    EXPECT_NEAR(at_zero.right.z, idle.right.z, 1e-9);
+
+    Vec3<Length> const grip =
+        at_zero.center - at_zero.forward * (at_zero.half_extents.z - k_arm_grip_inset_mm);
+    Vec3<Length> const hand = armPose(becoming_current, aim_dir).hand;
+    EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol);
+    EXPECT_QUANTITY_NEAR(grip.y, hand.y, k_tol);
+    EXPECT_QUANTITY_NEAR(grip.z, hand.z, k_tol);
+}
+
 // --- armPose ---
 
 Vec3<double> const k_world_up{0.0, 0.0, 1.0};
@@ -331,14 +468,6 @@ Length clampedZ(SuitType suit, Length z) {
     Length const ceiling = std::max(ordinary_ceiling, z);
     return std::clamp(z, floor, ceiling);
 }
-
-std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
-std::array<Vec3<double>, 4> const k_cardinal_aims = {
-    Vec3<double>{1.0, 0.0, 0.0},
-    Vec3<double>{-1.0, 0.0, 0.0},
-    Vec3<double>{0.0, 1.0, 0.0},
-    Vec3<double>{0.0, -1.0, 0.0},
-};
 
 // Round-5 developer re-shoot correction's own three relations (arm_pose.hpp's armPose \detail),
 // pinned independently of the full formula reconstruction above so a further root retune that
