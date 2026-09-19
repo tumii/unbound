@@ -12,19 +12,20 @@
 namespace unbound::app {
 
 /// \brief Fills the `loadouts` domain's seven per-loadout `EnumField` choice lists (suit,
-///   sidearm/small/medium/large weapon, arm weapon) from the game's own tables (physics/suit.hpp,
+///   weapon_1/2/3/4 position, arm weapon) from the game's own tables (physics/suit.hpp,
 ///   physics/weapon_table.hpp). Call once at startup before the schema is used (config dir
 ///   seeding, `/schema`, any parse of a `.loadouts.cfg` file). Idempotent: recomputes the same
 ///   lists from the same constant tables every call.
-/// \detail Suit choices are `light`/`medium`/`heavy`. A weapon-slot's choices are `none` plus the
-///   `weaponConfigToken` (physics/weapon_table.hpp -- a lowercase snake_case token, e.g.
-///   "disc_launcher_s", NOT `WeaponSpec::name`'s capitalized display text) of every
-///   `k_weapon_table` row whose own slot category fits that inventory slot
-///   (`weaponCategoryFitsInventoryCategory`), in table order, excluding `k_melee`, `k_arm_throw`
-///   and `k_none` (the melee slot is not a config field; `none` already covers "empty"). The arm
-///   weapon's choices (PLAN-arm-alternatives) are `none` plus every `k_weapon_table` row that
-///   fits `InventorySlot::k_arm` (`weaponFitsSlot`, physics/weapon.hpp -- the arm slot has no
-///   suit dependency, so `SuitType::k_light` is used to evaluate it), in table order: the
+/// \detail Suit choices are `light`/`medium`/`heavy`. Each of the four numbered positions'
+///   choices is the SAME list (PLAN-loadout-free-slots: a position carries no size of its own):
+///   `none` plus the `weaponConfigToken` (physics/weapon_table.hpp -- a lowercase snake_case
+///   token, e.g. "disc_launcher_s", NOT `WeaponSpec::name`'s capitalized display text) of every
+///   `k_weapon_table` row, in table order, excluding `k_melee`, `k_arm_throw` and `k_none` (the
+///   melee slot is not a config field; `none` already covers "empty"). Filtering by what actually
+///   fits a suit/position happens in the loadout screen (`weaponFitsLoadout`), not in this
+///   schema. The arm weapon's choices (PLAN-arm-alternatives) are `none` plus every
+///   `k_weapon_table` row that is `arm_only` or whose own category is sidearm/small (the arm
+///   slot's own fixed capacity, unchanged by PLAN-loadout-free-slots), in table order: the
 ///   railgun (`arm_only`) plus every sidearm/small-category weapon (a pistol, a chaingun S...).
 void installLoadoutChoices();
 

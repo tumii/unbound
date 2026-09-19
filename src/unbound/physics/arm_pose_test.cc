@@ -241,8 +241,8 @@ TEST(ArmWeaponBoxPoseTest,
 // checked loosely since the actual idle tilt is much steeper.
 TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWellAboveHorizontal) {
     PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
-    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slot_switch_ticks = 0;
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 

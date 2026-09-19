@@ -31,7 +31,7 @@ WorldInput egoInput(int t, std::size_t agent_count) {
     ego.ski_held = (t / 25) % 2 == 0;
     ego.attach_held = ego.ski_held;
     ego.fire_held = (t % 8) < 2;
-    ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     ego.aim_target = Vec3Point<ExactLength>{40000 * mm, 0 * mm, 2000 * mm};
 
     WorldInput wi;

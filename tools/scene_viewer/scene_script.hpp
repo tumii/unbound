@@ -176,8 +176,10 @@ struct SceneScript {
     /// scene this run. See `SceneMenu`.
     SceneMenu menu = SceneMenu::k_none;
     /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weaponConfigToken`s in
-    /// `InventorySlot` order (the sixth is the arm slot, PLAN-arm-alternatives), the rest
-    /// `k_none`, replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
+    /// `InventorySlot` order -- melee, then the four numbered weapon POSITIONS (PLAN-loadout-
+    /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a
+    /// per-suit capacity count), then the arm slot (PLAN-arm-alternatives) -- the rest `k_none`,
+    /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
     /// `validateLoadout(Loadout{suit, weapons, GrenadeSpec{}, arm_item})`. `nullopt` = the
     /// loadout's own weapons.
     std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;

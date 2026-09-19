@@ -151,14 +151,14 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
     script.agents.resize(2);
     script.agents[1].suit = SuitType::k_light;
     std::array<WeaponType, k_inventory_slot_count> bad_weapons{};
-    bad_weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_mortar;
+    bad_weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_mortar;
     script.agents[1].weapons = bad_weapons;
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
     Loadout const loadout{agent.suit_type, agent.weapons, agent.grenade, agent.arm_item};
     EXPECT_TRUE(validateLoadout(loadout));
-    EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
+    EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_mortar);
 }
 
@@ -341,7 +341,7 @@ TEST(FirstDivergingTickTest, AgreesForATwoAgentDamageSceneOver150Ticks) {
         .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_switch,
                                          .at_ms = 0,
-                                         .slot = static_cast<int>(InventorySlot::k_small),
+                                         .slot = static_cast<int>(InventorySlot::k_weapon_2),
                                          .agent = 0});
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_fire_hold, .at_ms = 50, .duration_ms = 800, .agent = 0});
