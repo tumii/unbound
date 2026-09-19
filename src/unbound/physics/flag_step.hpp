@@ -24,12 +24,11 @@ namespace unbound {
 ///   (semi-implicit Euler: velocity first, then position), x/y clamped into
 ///   `effectivePlayBounds(map)` (a clamped axis's velocity zeroed); the first tick the pole base
 ///   is at or below the ground found by `clearanceAlong` from `k_flag_ground_probe_up_mm` above
-///   it lands: `z = ground`, `vz = 0`, `vx`/`vy` KEPT, phase `k_dropped` (no ground within
-///   `k_flag_ground_probe_range_mm` keeps it flying). `k_dropped`: slides -- horizontal speed
-///   decreases by `k_flag_ground_friction_decel * dt`, plus `k_stiction_max_decel * (1 - speed /
-///   k_stiction_speed) * dt` while `speed < k_stiction_speed`, never below 0; position moves by
-///   the (reduced) velocity, x/y clamped as in flight, z re-probed onto the ground (unchanged when
-///   no ground is within range); the phase stays `k_dropped`. `k_flying`/`k_dropped` then decay
+///   it lands and STICKS (PLAN-flag-physics-2, "flag ... should stick the landing"): `z = ground`,
+///   velocity `(0, 0, 0)` on every axis, phase `k_dropped` (no ground within
+///   `k_flag_ground_probe_range_mm` keeps it flying). `k_dropped`: a planted flag -- position and
+///   velocity are never touched here (no slide, no ground re-probe; only an `ExplosionEvent` via
+///   `applyFlagHits` can move it again, becoming `k_flying`). `k_flying`/`k_dropped` then decay
 ///   `return_remaining_ns` by `dt`; reaching 0 returns the flag home (`position = stand`, velocity
 ///   zero, `k_home`, a `k_returned` event with `agent == 0`). `k_home`: untouched.
 /// \pre `dt > 0`; `next->flag_return_ns >= 0`.
@@ -58,9 +57,10 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 /// \brief The throw of a carried flag by `agent` (called by stepWorld from the throw loop when
 ///   `agent.arm_item == k_flag && agent.throw_requested_this_tick`): the flag `agent` holds leaves
 ///   from `throwOrigin(agent, aimDirFromViewAngles(agent))` toward `input.aim_target` (the view
-///   direction when the target is within 1 mm of the origin) at
-///   `weaponSpec(k_arm_throw).launch_speed_mm_per_second` plus `agent.velocity`, phase `k_flying`,
-///   `return_remaining_ns = flag_return_ns`, holder 0; the arm is released (`k_thrown`).
+///   direction when the target is within 1 mm of the origin) at `flagThrowSpeed()` (PLAN-flag-
+///   physics-2: the arm's own throw energy, not the grenade's launch speed) plus `agent.velocity`,
+///   phase `k_flying`, `return_remaining_ns = flag_return_ns`, holder 0; the arm is released
+///   (`k_thrown`).
 /// \pre `agent` is an element of `next->agents`.
 /// \detail When `agent` holds no flag (inconsistent state) only the arm is released and no event
 ///   is emitted. `events_out` may be null.
@@ -98,30 +98,42 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
                                std::vector<FlagState> const& flags,
                                std::vector<DamageEvent>* damage_out);
 
-/// \brief Momentum a shot or blast hands a free flag. For every `k_flying`/`k_dropped` flag of
-///   `next->flags` (a `k_home`/`k_carried` flag is never touched), EVERY matching event this tick
-///   adds to `flag.velocity`: (a) each `DamageEvent` whose `position` passes `flagTouches` and
-///   whose `impactor_mass > 0` adds `event.velocity * (m / (m + k_flag_mass_kg))` (the round is
-///   absorbed: a perfectly inelastic collision); (b) each `ExplosionEvent` whose kind has
-///   `explosion_radius_mm > 0` and whose centre is within that radius of the flag's own centre of
-///   mass `com = position + (0, 0, k_flag_com_height_mm)` adds `normalize(com - centre) *
-///   (explosion_peak_impulse * k_flag_explosion_impulse_scale * (1 - distance / radius) *
-///   (event.impulse_percent / 100) / k_flag_mass_kg)` (`ẑ` when `com == centre`) -- PLAN-shock-
-///   payload-flag-drop fix round 1: `event.impulse_percent` (copied from the exploding
-///   `Explosion::impulse_percent`, 100 = unscaled, 200 kinetic, `k_shock_impulse_percent` (50)
-///   shock) gives the flag the SAME payload-scaled blast discount every agent/deployable already
-///   gets from `applyExplosionForce`, rather than always assuming a full-strength blast. EXCEPT:
-///   an `ExplosionEvent` skips a flag entirely when `damage_events` shows that exact detonation
-///   (matched by `(owner, position)`, bit-identical for the same grenade's contact-then-blast) is
-///   what `applyForcedFlagDrops` used to drop THIS flag `k_in_place` this same tick -- a shock
-///   hit's "drop without extra impulse" must hold in the full tick, not just in
-///   `applyForcedFlagDrops`'s own zero-velocity assignment, which the co-located detonation would
-///   otherwise immediately override; a DIFFERENT flag within the same blast radius (not the one
-///   that detonation dropped) is never exempted. Each single contribution is clamped to
-///   `k_flag_hit_max_delta_mm_s` before it is added; contributions accumulate (two hits in one
-///   tick add twice). A flag whose velocity is non-zero afterwards and was `k_dropped` becomes
-///   `k_flying` (`advanceFlags` re-lands it next tick if it is still on the ground, then it
-///   slides). `return_remaining_ns` is never changed here.
+/// \brief Momentum a shot or blast hands a free flag. Only `k_flying`/`k_dropped` flags of
+///   `next->flags` are ever touched (a `k_home`/`k_carried` flag never is). (a) DIRECT HITS: each
+///   `DamageEvent` whose `position` passes `flagTouches` and whose `impactor_mass > 0` adds
+///   `event.velocity * (m / (m + k_flag_mass_kg)) * k_flag_direct_hit_scale` (the round is
+///   absorbed: a perfectly inelastic collision, scaled down -- PLAN-flag-physics-2, "should not
+///   have any bounce ... easy to shoot it very far away with chain gun even") to a `k_flying` flag
+///   ONLY; a `k_dropped` (planted) flag gains nothing at all from a direct hit -- the round is
+///   still consumed upstream by `resolveProjectileFlagHits`, only its momentum is discarded here.
+///   (b) EXPLOSIONS: each `ExplosionEvent` whose kind has `explosion_radius_mm > 0` and whose
+///   centre is within that radius of the flag's own centre of mass `com = position + (0, 0,
+///   k_flag_com_height_mm)` has a contribution `normalize(com - centre) * (explosion_peak_impulse
+///   * k_flag_explosion_impulse_scale * (1 - distance / radius) * (event.impulse_percent / 100) /
+///   k_flag_mass_kg)` (`ẑ` when `com == centre`) -- PLAN-shock-payload-flag-drop fix round 1:
+///   `event.impulse_percent` (copied from the exploding `Explosion::impulse_percent`, 100 =
+///   unscaled, 200 kinetic, `k_shock_impulse_percent` (50) shock) gives the flag the SAME payload-
+///   scaled blast discount every agent/deployable already gets from `applyExplosionForce`, rather
+///   than always assuming a full-strength blast. That contribution is added to a `k_flying` flag
+///   unconditionally, but to a `k_dropped` (planted) flag ONLY when its own magnitude (before the
+///   `k_flag_hit_max_delta_mm_s` clamp below) is `>= k_flag_unearth_min_delta_mm_s`
+///   (PLAN-flag-physics-2, "an explosion can unearth it, lift it and move it") -- a sub-threshold
+///   blast leaves a planted flag exactly as it was, and several sub-threshold blasts in the same
+///   tick never accumulate toward the threshold (each is evaluated alone). An unearthing blast
+///   additionally raises the flag's own resulting `velocity.z` to at least
+///   `k_flag_unearth_min_lift_mm_s` (so a blast level with the flag's own centre of mass still
+///   clears the ground instead of `advanceFlags` re-planting it the very next tick) and the flag
+///   becomes `k_flying`. EXCEPT: an `ExplosionEvent` skips a flag entirely (before either of the
+///   above) when `damage_events` shows that exact detonation (matched by `(owner, position)`, bit-
+///   identical for the same grenade's contact-then-blast) is what `applyForcedFlagDrops` used to
+///   drop THIS flag `k_in_place` this same tick -- a shock hit's "drop without extra impulse" must
+///   hold in the full tick, not just in `applyForcedFlagDrops`'s own zero-velocity assignment,
+///   which the co-located detonation would otherwise immediately override; a DIFFERENT flag within
+///   the same blast radius (not the one that detonation dropped) is never exempted. Each single
+///   APPLIED contribution (direct hit, or explosion once the `k_dropped` threshold check above has
+///   passed) is clamped to `k_flag_hit_max_delta_mm_s` before it is added; contributions
+///   accumulate (two qualifying hits/blasts in one tick add twice). `return_remaining_ns` is never
+///   changed here.
 /// \detail `damage_events`/`explosion_events` are the records `stepWorld` collects this tick
 ///   regardless of whether its own caller asked for `WorldStepEvents` back (events are otherwise
 ///   a side channel that never feeds back into `WorldState` -- this is the one exception, so the
