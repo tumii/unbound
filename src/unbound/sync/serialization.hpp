@@ -48,8 +48,11 @@ namespace unbound {
 ///   3, read by the existing `GrenadePayload` range checks -- no new wire field there),
 ///   `PlayerState::overcharge_remaining_ns` (landing right after `stowed_arm_item` in
 ///   `putPlayer`/`getPlayer`) and `Explosion::payload` (landing right after `impulse_percent` in
-///   `putExplosion`/`getExplosion`).
-inline constexpr std::uint8_t k_snapshot_format_version = 29;
+///   `putExplosion`/`getExplosion`). Bumped to 30 (PLAN-mine-behaviour) for
+///   `DeployableState::mine_arm_remaining_ns`/`mine_armed_at`/`mine_alert` (landing right after
+///   `mine_nearest_mm` in `putDeployable`/`getDeployable`; `mine_alert` range-checked like
+///   `mine_armed`).
+inline constexpr std::uint8_t k_snapshot_format_version = 30;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

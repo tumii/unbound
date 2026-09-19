@@ -1118,8 +1118,9 @@ TEST(SerializationTest, NextDeployableIdBelowOneThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// The Test contract's own fixture: a mine (armed, nearest 1234) and a protector (aim, cooldown,
-// rounds_fired 7, burst_remaining 2) round-trip every one of their per-kind fields.
+// The Test contract's own fixture: a mine (armed, nearest 1234, PLAN-mine-behaviour's own
+// arm-timer/alert fields) and a protector (aim, cooldown, rounds_fired 7, burst_remaining 2)
+// round-trip every one of their per-kind fields.
 TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
 
@@ -1129,6 +1130,9 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     mine.damage_percent = 77;
     mine.mine_armed = true;
     mine.mine_nearest_mm = 1234;
+    mine.mine_arm_remaining_ns = 0 * ns;
+    mine.mine_armed_at = tickFromNanos(2'500'000'000);
+    mine.mine_alert = true;
 
     DeployableState protector = makeDeployableBeta();
     protector.kind = DeployableKind::k_protector_turret;
@@ -1151,6 +1155,9 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     EXPECT_EQ(r_mine.damage_percent, 77);
     EXPECT_TRUE(r_mine.mine_armed);
     EXPECT_EQ(r_mine.mine_nearest_mm, 1234);
+    EXPECT_EQ(r_mine.mine_arm_remaining_ns, 0 * ns);
+    EXPECT_EQ(r_mine.mine_armed_at, tickFromNanos(2'500'000'000));
+    EXPECT_TRUE(r_mine.mine_alert);
 
     DeployableState const& r_protector = restored.deployables[1];
     EXPECT_EQ(r_protector.kind, DeployableKind::k_protector_turret);
