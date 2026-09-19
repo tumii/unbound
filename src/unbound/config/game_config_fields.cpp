@@ -6,6 +6,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -138,6 +139,19 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     }
     return fields;
 }
+
+// PLAN-loadout-free-slots fix round 1: the four numbered positions' PRE-PLAN-loadout-free-slots
+// key suffixes, oldest first, paired with the new suffix naming the SAME position (the four
+// positions are identical by construction -- only the key spelling changed). Consulted by
+// canonicalLoadoutKey below; never added to loadoutFieldDescriptors()/loadoutFieldKeys() above,
+// so neither the serializer nor the schema/browser panel ever lists an old key.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 4>
+    k_loadout_weapon_key_alias_suffixes = {{
+        {"_sidearm", "_weapon_1"},
+        {"_small", "_weapon_2"},
+        {"_medium", "_weapon_3"},
+        {"_large", "_weapon_4"},
+    }};
 
 // "hud_element_1".."hud_element_64": STATIC storage for the same reason loadoutFieldKeys() is
 // (the FieldDescriptor rows below hold `string_view`s into this).
@@ -350,6 +364,19 @@ bool g_enum_choices_ever_installed = false;
 std::vector<FieldDescriptor> const& fieldDescriptors() {
     g_field_descriptors_read = true;
     return mutableFieldDescriptors();
+}
+
+std::string_view canonicalLoadoutKey(std::string_view key) {
+    for (auto const& [old_suffix, new_suffix] : k_loadout_weapon_key_alias_suffixes) {
+        if (key.size() <= old_suffix.size()) continue;
+        if (key.substr(key.size() - old_suffix.size()) != old_suffix) continue;
+        std::string const candidate =
+            std::string(key.substr(0, key.size() - old_suffix.size())) + std::string(new_suffix);
+        for (std::string const& canonical : loadoutFieldKeys()) {
+            if (canonical == candidate) return canonical;
+        }
+    }
+    return {};
 }
 
 void setEnumFieldChoices(std::string_view key, std::vector<std::string_view> choices) {
