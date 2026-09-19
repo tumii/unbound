@@ -92,6 +92,7 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,
 `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
 `melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `suitCapacity`/`capacityHolds`/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
+`loadout_stats.hpp` (pure suit/weapon/capacity/arm readout for the loadout screen and `serve`'s `/loadout_tables`; the `:types` target's one `.cpp`);
 pure checks) under `weapon.hpp` (table reads), `projectile_kind.hpp` (ball, chaingun round, disc, grenade, mortar, rail slug, shuriken, bolt, explosive-tip bolt; data
 leaf), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
@@ -254,7 +255,7 @@ joining client, `LocalPlayerView`, `publishWorld`), `main.cpp` (minimal
 orchestration by intent), `cli_args.hpp` (dependency-free argv parsing shared by
 both binaries), `launch.hpp` (child-process spawner for the panel),
 `ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge),
-`loadout_stats` (pure readout), `loadout_screen` (the ImGui modal), and the
+`loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `physics/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`,
 `mouse_sensitivity`, `config_menu`, `binding_capture` (SDL event → binding name, shared by the settings menu and the tutorial walkthrough), `key_picker` (the walkthrough's step table and stage machine), `player_config` (name → config slug, uniquing, six-domain install), `screenshot_writer`; `hud_state` (`buildHudState`,
 the HUD builder both `main.cpp` and the scene viewer use). The tutorial lives
