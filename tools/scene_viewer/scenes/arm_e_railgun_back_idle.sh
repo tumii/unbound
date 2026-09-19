@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# PLAN-arm-alternatives (fix round 1, art-critic addition): the railgun idling in the back stack
-# at its own lateral index (InventorySlot::k_arm, +200mm right of the small/medium/large boxes'
-# own -100/0/+100mm run) when the arm slot is NOT equipped -- no --do at all, so current_slot
-# stays melee (0) and the railgun never leaves its idle pose. A fixed back orbit so the whole
-# stack (small/medium/large empty here, just the arm's own cyan cylinder) is visible clear of the
-# back thruster sphere. Wrong: the cylinder missing entirely, sitting inside/overlapping the
-# thruster sphere, or at the same lateral offset as another back-stack slot. Run
+# PLAN-rail-idle-and-crosshair (re-shot; was PLAN-arm-alternatives fix round 1's "back stack"
+# framing, stale since PLAN-weapon-presentation moved the arm-slot weapon's idle box off the
+# k_back mount onto the hand-attached arm-chain pose): the railgun idling behind the right
+# shoulder when the arm slot is NOT equipped -- no --do at all, so current_slot stays melee (0)
+# and the railgun never leaves its idle pose. Its own tip is now capped at
+# idleArmWeaponTopZ (the same box's own top z held level, aiming straight forward) instead of
+# towering over the head, so the highest point sits a bit above the shoulder line, never above
+# the helmet. Companion: arm_j_railgun_idle_side.sh (same pose, side camera -- confirms the box
+# sits behind the shoulder, not poking out to the side). Wrong: the cylinder missing entirely,
+# its tip above the helmet, or buried inside the back/shoulder geometry. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
