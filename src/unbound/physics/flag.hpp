@@ -9,6 +9,9 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The flag: the map-side ObjectiveKind::k_flag_stand's runtime state -- data plus the pure
@@ -90,9 +93,11 @@ inline constexpr KilogramF64 k_flag_mass_kg = 10.0 * kg;
 ///   3 m pole).
 inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
 /// \brief Quadratic air-drag coefficient of a flying flag (`a = -c * |v| * v`) -- draft ctf-stuff
-///   "drag (has a 'large' surface)"; 3x the grenade's own (`projectile_properties.hpp`), terminal
-///   speed ~57 m/s. Engineering value.
-inline constexpr PerMilliMeterF64 k_flag_air_drag_coeff = 3e-6 / mm;
+///   "drag (has a 'large' surface)", raised for "work high wind resistance (should not fly as far
+///   as a grenade)" (PLAN-flag-physics-2, developer decision 2026-09-19): 10x the grenade's own
+///   (`projectile_properties.hpp`), terminal speed ~31 m/s (was ~57 m/s at the old 3x value).
+///   Engineering value.
+inline constexpr PerMilliMeterF64 k_flag_air_drag_coeff = 1e-5 / mm;
 /// \brief Coulomb deceleration of a sliding `k_dropped` flag (mu ~0.5 on `k_gravity`) -- draft
 ///   ctf-stuff "the usual friction->stiction route" (the agents' own stiction rule,
 ///   `k_stiction_speed`/`k_stiction_max_decel` in `constants.hpp`, is added on top below
@@ -105,10 +110,45 @@ inline constexpr Speed k_flag_hit_max_delta_mm_s = 20000.0 * mm / s;
 ///   centre (falloff-scaled to 0 at the radius) -- see `applyFlagHits`. Engineering value: a disc
 ///   gives ~20 m/s, a grenade ~8 m/s.
 inline constexpr double k_flag_explosion_impulse_scale = 0.1;
+/// \brief Fraction of a direct hit's own inelastic-collision share a `k_flying` flag actually
+///   receives -- PLAN-flag-physics-2, developer decision 2026-09-19 ("flag should not have any
+///   bounce... easy to shoot it very far away with chain gun even"): same factor as
+///   `k_flag_explosion_impulse_scale`, so a 0.25 kg chaingun round on a flying flag nets roughly
+///   2 m/s instead of the un-scaled ~19.5 m/s. A `k_dropped` (planted) flag ignores direct hits
+///   entirely -- see `applyFlagHits`.
+inline constexpr double k_flag_direct_hit_scale = 0.1;
+/// \brief Minimum magnitude an `ExplosionEvent`'s own contribution (see `applyFlagHits`) must
+///   reach to unearth a planted (`k_dropped`) flag -- PLAN-flag-physics-2, developer decision
+///   2026-09-19: a disc (~20 m/s at the blast centre) unearths within ~85% of its own explosion
+///   radius, a grenade (~8 m/s) within ~60%. Engineering value. Sub-threshold blasts never
+///   accumulate across the same tick (each is evaluated alone).
+inline constexpr Speed k_flag_unearth_min_delta_mm_s = 3000.0 * mm / s;
+/// \brief The minimum upward speed an unearthing blast gives a planted flag (see
+///   `applyFlagHits`), so a blast level with the flag's own centre of mass still lifts it clear of
+///   the ground instead of `advanceFlags` re-planting it the very next tick. Engineering value,
+///   PLAN-flag-physics-2 developer decision 2026-09-19.
+inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
 /// \brief How far straight back (horizontal, against the holder's own yaw) the held pole's foot
 ///   is pulled at full windup -- draft ctf-stuff "while charging the throw, flag should move
 ///   back".
 inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
+
+/// \brief Launch speed of a thrown flag: the throwing arm does the same WORK on the flag it always
+///   does on a grenade (PLAN-flag-physics-2, developer decision 2026-09-19, "same arm energy" --
+///   holding kinetic energy `1/2 m v^2` constant across the two masses), so the flag's own launch
+///   speed is `weaponSpec(k_arm_throw).launch_speed_mm_per_second * sqrt(grenade mass / flag
+///   mass)` -- roughly 14.4 m/s (well below the grenade's own ~41.7 m/s), a standing 45-degree
+///   throw landing ~16 m out. Computed from the weapon table and the projectile-physics table,
+///   never a literal, so it tracks either table if either is retuned.
+/// \detail Pure.
+[[nodiscard]] inline Speed flagThrowSpeed() {
+    double const grenade_mass_kg =
+        physicsPropertiesForProjectile(ProjectileKind::k_grenade).mass.numerical_value_in(kg);
+    double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const arm_launch_speed_mm_per_s =
+        weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
+    return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
+}
 
 /// \brief Speed a kinetic ("conc") direct hit gives a carried flag along the hit direction (plus
 ///   the carrier's own velocity) -- PLAN-shock-payload-flag-drop, engineering value: 8 m/s, under
