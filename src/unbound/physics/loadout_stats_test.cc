@@ -76,14 +76,14 @@ TEST(LoadoutStatsTest, ArmLineIsTheDocumentedCountTimesCapitalizedChassisPayload
     Loadout loadout = defaultLoadout(SuitType::k_light);
     loadout.grenade = GrenadeSpec{GrenadeChassis::k_bouncy, GrenadePayload::k_explosive};
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "3 x Bouncy Explosive");
+    EXPECT_EQ(stats.arm_line, "Arm: 3 x Bouncy Explosive");
 }
 
 TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "5 x Mine Kinetic");
+    EXPECT_EQ(stats.arm_line, "Arm: 5 x Mine Kinetic");
 }
 
 // PLAN-deployables acceptance criteria: the arm row names the protector turret, not a
@@ -92,7 +92,7 @@ TEST(LoadoutStatsTest, ArmLineNamesTheProtectorTurretWhenArmItemIsProtector) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.arm_item = ArmItem::k_protector_turret;
     LoadoutStats const stats = loadoutStats(loadout);
-    EXPECT_EQ(stats.arm_line, "1 x Protector turret");
+    EXPECT_EQ(stats.arm_line, "Arm: 1 x Protector turret");
 }
 
 // PLAN-arm-alternatives: k_weapon with the railgun gets its own "<n> shots (middle dot) Railgun"
@@ -124,7 +124,7 @@ TEST(LoadoutStatsTest, ArmLineNamesTheGrappleAndItsPouchCountWhenArmItemIsGrappl
     loadout.arm_item = ArmItem::k_grapple;
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.arm_line,
-              std::to_string(grenadeCountForSuit(SuitType::k_heavy)) + " x Grapple");
+              "Arm: " + std::to_string(grenadeCountForSuit(SuitType::k_heavy)) + " x Grapple");
 }
 
 // arm_capacity itself is armCapacity(suit, arm_item) for every item, not just the plain grenade --

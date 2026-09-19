@@ -75,11 +75,12 @@ struct LoadoutStats {
     /// `weaponStats(loadout.weapons[i])`.
     std::array<std::optional<WeaponStats>, k_inventory_slot_count> weapons;
     std::uint8_t arm_capacity = 0;  ///< `armCapacity(loadout.suit, loadout.arm_item)`.
-    /// Per `arm_item` (unchanged since before this plan, PLAN-arm-alternatives/PLAN-deployables):
-    /// "<count> x Protector turret" for the protector; "<count> shots (middle dot) Railgun" for
-    /// `k_weapon` with the railgun; "Arm: <weapon name>" for `k_weapon` with any other arm weapon;
-    /// "<count> x Grapple" for the grapple; otherwise "<count> x <chassis> <payload>" with the
-    /// chassis/payload tokens capitalized, e.g. "3 x Bouncy Explosive".
+    /// Always starts with "Arm: " (PLAN-loadout-screen-v2: one labelled shape for all four
+    /// loadout-eligible arm items), then, per `arm_item`: "<count> x Protector turret" for the
+    /// protector; "<count> shots (middle dot) Railgun" for `k_weapon` with the railgun; the
+    /// weapon's own name for `k_weapon` with any other arm weapon; "<count> x Grapple" for the
+    /// grapple; otherwise "<count> x <chassis> <payload>" with the chassis/payload tokens
+    /// capitalized, e.g. "Arm: 3 x Bouncy Explosive".
     std::string arm_line;
     bool arm_can_handle_flag = false;  ///< `armCanHandleFlag(loadout.arm_item)`.
 };

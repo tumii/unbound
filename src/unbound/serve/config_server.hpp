@@ -51,10 +51,17 @@ struct StartAction {
 //   GET  /crosshair_selectors      JSON {"weapons":[{"token","family","kind"|null,"name"},…]}
 //                                 for every WeaponType but none, in enum order -- the browser's
 //                                 copy of the crosshair cascade (physics/weapon_table.hpp)
-//   GET  /loadout_tables           JSON {"suits":[…],"weapons":[…],"arm_items":[…],
-//                                 "chassis":[…],"payloads":[…],"warning":"…"} -- the loadouts
-//                                 tab's own copy of the suit/weapon/arm-item/grenade tables,
-//                                 built from physics/loadout_stats.hpp (PLAN-loadout-screen-v2)
+//   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
+//                                 "regen","mass_kg","thrusters","grenades","slots",
+//                                 "capacity":{"sidearm","small","medium","large"}}…],
+//                                 "weapons":[{"token","name","category","profile","dps",
+//                                 "shot_damage","rate","speed_kph","splash_m","magazine",
+//                                 "reload_s","arm_only"}…],
+//                                 "arm_items":[{"token","name","flag_capable"}…],
+//                                 "chassis":[tokens…], "payloads":[tokens…], "warning":"…"} --
+//                                 the loadouts tab's own copy of the suit/weapon/arm-item/grenade
+//                                 tables, built from physics/loadout_stats.hpp
+//                                 (PLAN-loadout-screen-v2)
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info)
 //   POST /overview                body "ip[:port]" -> that server's live overview

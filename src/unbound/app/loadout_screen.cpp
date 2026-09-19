@@ -55,7 +55,30 @@ namespace {
 constexpr float k_loadout_window_margin_px = 24.0f;
 constexpr float k_loadout_window_max_width_px = 900.0f;
 constexpr float k_left_column_fraction = 0.55f;
-constexpr float k_weapon_combo_width_px = 140.0f;
+// Room a weapon combo's own dropdown arrow and frame padding take beyond the label text itself
+// (ImGui's combo box has no public "size to content" helper).
+constexpr float k_weapon_combo_chrome_px = 40.0f;
+
+// The width every weapon-slot combo (a numbered position or the arm's own weapon slot) uses:
+// the longest `weaponSpec(...).name` in `k_weapon_table` (melee/arm_throw/none excluded -- never
+// a combo option) plus k_weapon_combo_chrome_px, so no option's label -- including a size suffix
+// like "Shuriken Launcher L" or "Grenade Launcher M" -- is ever clipped. Computed once (the font
+// never changes size mid-session) on first call, which only ever happens inside a live ImGui
+// frame (drawWeaponCombo is only reachable from drawLoadoutScreen).
+float weaponComboWidthPx() {
+    static float const k_width = [] {
+        float longest = 0.0f;
+        for (WeaponSpec const& row : k_weapon_table) {
+            if (row.type == WeaponType::k_melee || row.type == WeaponType::k_arm_throw ||
+                row.type == WeaponType::k_none) {
+                continue;
+            }
+            longest = std::max(longest, ImGui::CalcTextSize(std::string(row.name).c_str()).x);
+        }
+        return longest + k_weapon_combo_chrome_px;
+    }();
+    return k_width;
+}
 
 std::string capitalizedToken(std::string_view token) {
     std::string out(token);
@@ -98,7 +121,7 @@ bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slo
     ImGui::PushID(imgui_id);
     std::vector<WeaponType> const options = weaponOptionsForSlot(row, slot);
     std::string const current_label = weaponOptionLabel(*weapon);
-    ImGui::SetNextItemWidth(k_weapon_combo_width_px);
+    ImGui::SetNextItemWidth(weaponComboWidthPx());
     if (ImGui::BeginCombo("##w", current_label.c_str())) {
         for (WeaponType const option : options) {
             bool const selected = option == *weapon;
@@ -308,7 +331,9 @@ void drawRightColumn(LoadoutScreenRow const& row, std::optional<InventorySlot> f
     ImGui::Separator();
     for (std::string const& line : model.arm_lines) ImGui::TextUnformatted(line.c_str());
     if (model.warning.has_value()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%s", model.warning->c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.3f, 0.3f, 1.0f));
+        ImGui::TextWrapped("%s", model.warning->c_str());
+        ImGui::PopStyleColor();
     }
 }
 

@@ -22,6 +22,12 @@ std::string formatOneDecimal(double value) {
     return std::string(buf);
 }
 
+std::string formatTwoDecimals(double value) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.2f", value);
+    return std::string(buf);
+}
+
 std::string_view categoryLabel(SlotCategory category) {
     switch (category) {
         case SlotCategory::k_melee:
@@ -69,7 +75,7 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
             model.weapon_lines.push_back(std::string(weapon->name));
             model.weapon_lines.push_back("dps " + formatInt(weapon->dps));
             model.weapon_lines.push_back("per hit " + formatInt(weapon->shot_damage));
-            model.weapon_lines.push_back("rate " + formatOneDecimal(weapon->shots_per_second) +
+            model.weapon_lines.push_back("rate " + formatTwoDecimals(weapon->shots_per_second) +
                                          "/s");
             model.weapon_lines.push_back("speed " + formatInt(weapon->muzzle_speed_kph) + " km/h");
             if (weapon->splash_radius_m > 0.0) {

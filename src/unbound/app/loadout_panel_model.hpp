@@ -27,14 +27,17 @@ struct LoadoutPanelModel {
     /// "dps <dps>"; "per hit <shot_damage>"; "rate <shots_per_second>/s"; "speed
     /// <muzzle_speed_kph> km/h"; "splash <splash_radius_m> m" (omitted when `splash_radius_m ==
     /// 0`); "magazine <magazine>, reload <magazine_reload_s> s" (omitted when `magazine == 0`).
-    /// Every number is rounded to an integer except `shots_per_second`/`magazine_reload_s`/
-    /// `splash_radius_m`, shown to one decimal place.
+    /// Every number is rounded to an integer except `shots_per_second` (two decimal places --
+    /// one decimal rounds a slow-firing weapon's own rate coarsely enough that rate * per-hit
+    /// visibly disagrees with dps, e.g. the mortar's 0.4762/s showing as "0.5") and
+    /// `magazine_reload_s`/`splash_radius_m` (one decimal place).
     std::vector<std::string> weapon_lines;
-    /// One line: `LoadoutStats::arm_line` verbatim (already reads e.g. "3 x Bouncy Explosive",
-    /// "5 shots (middle dot) Railgun", "Arm: Pistol", "1 x Protector turret", "5 x Grapple"
-    /// depending on `arm_item` -- see that field's own doc for the exact per-item text).
+    /// One line: `LoadoutStats::arm_line` verbatim -- always starts with "Arm: " (already reads
+    /// e.g. "Arm: 3 x Bouncy Explosive", "Arm: 5 shots (middle dot) Railgun", "Arm: Pistol",
+    /// "Arm: 1 x Protector turret", "Arm: 5 x Grapple" depending on `arm_item` -- see that
+    /// field's own doc for the exact per-item text).
     std::vector<std::string> arm_lines;
-    /// `physics::k_arm_flag_warning` when `!LoadoutStats::arm_can_handle_flag`, else unset.
+    /// `unbound::k_arm_flag_warning` when `!LoadoutStats::arm_can_handle_flag`, else unset.
     std::optional<std::string> warning;
 };
 
