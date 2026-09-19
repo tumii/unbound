@@ -675,7 +675,7 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     EXPECT_NEAR(toMillimeters(thrown.position.y), origin.y.numerical_value_in(mm), 1.0);
     EXPECT_NEAR(toMillimeters(thrown.position.z), origin.z.numerical_value_in(mm), 1.0);
 
-    double const launch_speed = weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
+    double const launch_speed = flagThrowSpeed().numerical_value_in(mm / s);
     EXPECT_NEAR(thrown.velocity.x.numerical_value_in(mm / s), 0.0, 1e-3);
     EXPECT_NEAR(thrown.velocity.y.numerical_value_in(mm / s), 0.0, 1e-3);
     EXPECT_NEAR(thrown.velocity.z.numerical_value_in(mm / s), launch_speed + 300.0, 1.0);
@@ -711,7 +711,7 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     launchFlag(&next, next.agents[0], input, nullptr);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    double const launch_speed = weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
+    double const launch_speed = flagThrowSpeed().numerical_value_in(mm / s);
     EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s), view_dir.x * launch_speed,
                 1.0);
     EXPECT_NEAR(next.flags[0].velocity.y.numerical_value_in(mm / s), view_dir.y * launch_speed,
@@ -1856,11 +1856,10 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     WorldState world;
     world.flag_return_ns = 20'000'000'000 * ns;  // 20s: seeded fast rather than depending on the
                                                  // 60s default, but generous -- PLAN-flag-
-                                                 // physics-2's heavier air drag (and, once the
-                                                 // arm throws at its own energy, its slower
-                                                 // launch speed) takes noticeably longer to land
-                                                 // than before, and the timer keeps decaying
-                                                 // while planted, too
+                                                 // physics-2's slower throw speed and heavier
+                                                 // drag take noticeably longer to land than the
+                                                 // arm-throw's own speed would, and the timer
+                                                 // keeps decaying while planted, too
     world.flags = {homeFlag(2, k_start_x, 0.0, 0.0)};
 
     PlayerState agent = agentAt(1, k_start_x, 0.0, 0.0);  // standing right on the enemy flag
@@ -1870,10 +1869,10 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
 
     // Aimed steeply down (mostly vertical, a small forward nudge only to stay clear of
     // launchFlag's own "aim_target within 1 mm of the origin" fallback) rather than the
-    // near-horizontal aim a level view would give: the arm-throw's fixed launch speed (tens of
-    // m/s, weaponSpec(k_arm_throw)) covers this flat map's 16 m span in well under a second on a
-    // flat trajectory, so a level throw lands at or past the play bounds; a steep one lands
-    // almost on top of the thrower instead, comfortably inside them.
+    // near-horizontal aim a level view would give: flagThrowSpeed() still covers this flat map's
+    // 16 m span well within the play bounds on a flat trajectory, so a level throw risks landing
+    // at or past the play bounds; a steep one lands almost on top of the thrower instead,
+    // comfortably inside them.
     Vec3<double> const throw_view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const throw_origin = throwOrigin(agent, throw_view_dir);
     PlayerInputState player_input;
