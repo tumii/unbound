@@ -233,6 +233,109 @@ TEST(StepWorldTest, FutureAgentTimestampIsSlavedToTheWorldTick) {
 }
 
 // ---------------------------------------------------------------------------
+// PLAN-flag-carrier-load: the carried flag's mass and drag load its carrier (physics/flag.hpp's
+// flagCarryVelocityCorrection, wired into step()). Relations only, as the plan's Test contract
+// requires -- never an absolute speed. arm_item alone gates the correction (Scope), so these
+// fixtures set it directly without an actual FlagState/grab.
+// ---------------------------------------------------------------------------
+
+TEST(StepWorldTest, FlagCarrierClimbsSlowerThanANonCarrierUnderTheSameJetInput) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    PlayerState non_carrier = PlayerState{};
+    non_carrier.agent_id = 2;
+    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier, non_carrier};
+
+    PlayerInputState jet_up;
+    jet_up.jet_held = true;
+    jet_up.thrust_z = 1;
+    WorldInput input;
+    input.agent_inputs = {jet_up, jet_up};
+
+    for (int i = 0; i < 50; ++i) world = stepWorld(world, input, map);
+
+    ASSERT_EQ(world.agents.size(), 2u);
+    ExactSpeed const carrier_vz = world.agents[0].velocity.z;
+    ExactSpeed const non_carrier_vz = world.agents[1].velocity.z;
+    EXPECT_GT(carrier_vz.numerical_value_in(mm / s), 0.0)
+        << "test setup: the carrier must actually be climbing";
+    EXPECT_LT(carrier_vz, non_carrier_vz);
+}
+
+// With no input at all, both agents' first tick of free fall is driven purely by gravity: the
+// flag's own mass/drag correction is zero whenever both `velocity` and the suit's own non-gravity
+// `dv` are zero (flagCarryVelocityCorrection's own zero-inputs contract), so the two must match
+// exactly, not just approximately.
+TEST(StepWorldTest, FlagCarrierFreeFallFromRestMatchesANonCarrierOnTheFirstTick) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    PlayerState non_carrier = PlayerState{};
+    non_carrier.agent_id = 2;
+    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier, non_carrier};
+
+    WorldInput const idle_input;  // no keys held anywhere -- pure free fall
+    WorldState const next = stepWorld(world, idle_input, map);
+
+    ASSERT_EQ(next.agents.size(), 2u);
+    EXPECT_LT(next.agents[0].velocity.z.numerical_value_in(mm / s), 0.0)
+        << "test setup: both agents must actually be falling";
+    EXPECT_EQ(next.agents[0].velocity.z, next.agents[1].velocity.z);
+}
+
+TEST(StepWorldTest, FlagCarrierGainsLessSpeedThanANonCarrierFromTheSameDash) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerState non_carrier = PlayerState{};
+    non_carrier.agent_id = 2;
+    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
+
+    WorldState world;
+    world.agents = {carrier, non_carrier};
+
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    WorldInput input;
+    input.agent_inputs = {dash_input, dash_input};
+
+    WorldState const next = stepWorld(world, input, map);
+
+    ASSERT_EQ(next.agents.size(), 2u);
+    double const carrier_speed = speedMag(Vec3<Speed>{next.agents[0].velocity});
+    double const non_carrier_speed = speedMag(Vec3<Speed>{next.agents[1].velocity});
+    EXPECT_GT(carrier_speed, 0.0) << "test setup: the dash must actually move the carrier";
+    EXPECT_LT(carrier_speed, non_carrier_speed);
+}
+
+// ---------------------------------------------------------------------------
 // PLAN-deployables: the arm's placement path end to end through stepWorld
 // (sanity coverage for the coder's own steps -- the tester's contract covers the exhaustive
 // cases).
