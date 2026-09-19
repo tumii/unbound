@@ -51,6 +51,10 @@ constexpr float k_unit_cylinder_half_length_mm = 1.0f;
 struct VertUniforms {
     float mvp[16];            // view_proj * model, column-major (camera3d.hpp)
     float normal_matrix[16];  // rotates the normal (entity.vert) -- see PendingDraw's own comment
+    // x = radius at in_position.z < 0 (the mesh's "start" ring), y = radius at z >= 0 (the "end"
+    // ring), z/w unused padding -- see PendingDraw's own comment. {1, 1} for every draw except the
+    // truncated-cone tracer segments.
+    float radius_range[4];
 };
 
 // Builds a model matrix (column-vector convention, matching translation()/uniformScale() in
@@ -372,8 +376,8 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
 }
 
 void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh,
-                             Mat4 const& model, Mat4 const& normal_matrix,
-                             SDL_FColor const& color) {
+                             Mat4 const& model, Mat4 const& normal_matrix, SDL_FColor const& color,
+                             double radius_start_mm, double radius_end_mm) {
     Mat4 const mvp = m_view_proj * model;
     Vec3 const center_mm{model.at(0, 3), model.at(1, 3), model.at(2, 3)};
 
@@ -387,6 +391,8 @@ void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& me
     draw.color[1] = color.g;
     draw.color[2] = color.b;
     draw.color[3] = color.a;
+    draw.radius_start_mm = static_cast<float>(radius_start_mm);
+    draw.radius_end_mm = static_cast<float>(radius_end_mm);
     draw.view_depth_mm = dot(m_camera_forward, center_mm - m_camera_pos_mm);
     list->push_back(draw);
 }
@@ -479,6 +485,27 @@ void EntityRenderer::addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const&
     addDraw(&m_translucent, m_cone_mesh, matrices.model, matrices.normal_matrix, color);
 }
 
+void EntityRenderer::addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
+                                                double start_radius_mm, double end_radius_mm,
+                                                SDL_FColor const& start_color,
+                                                SDL_FColor const& end_color) {
+    if (start_radius_mm <= 0.0 && end_radius_mm <= 0.0) return;
+    Vec3 const axis_vec = end_mm - start_mm;
+    double const length_mm = std::sqrt(dot(axis_vec, axis_vec));
+    if (length_mm <= 0.0) return;
+    Vec3 const axis = axis_vec * (1.0 / length_mm);
+    // Unlike orientedCylinderMatrices' own callers, the basis's x/y columns stay at unit length
+    // here (radius_mm = 1.0): the two end radii are applied per-ring in the shader instead (see
+    // the header's own doc comment).
+    OrientedCylinderMatrices const matrices = orientedCylinderMatrices(
+        (start_mm + end_mm) * 0.5, axis, /*radius_mm=*/1.0, length_mm * 0.5);
+    SDL_FColor const mean_color{
+        (start_color.r + end_color.r) * 0.5f, (start_color.g + end_color.g) * 0.5f,
+        (start_color.b + end_color.b) * 0.5f, (start_color.a + end_color.a) * 0.5f};
+    addDraw(&m_translucent, m_cylinder_mesh, matrices.model, matrices.normal_matrix, mean_color,
+            start_radius_mm, end_radius_mm);
+}
+
 void EntityRenderer::addOrientedCylinder(Vec3 const& center_mm, Vec3 const& axis, double radius_mm,
                                          double half_length_mm, SDL_FColor const& color) {
     if (radius_mm <= 0.0 || half_length_mm <= 0.0) return;
@@ -518,6 +545,10 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             std::memcpy(vert_uniforms.mvp, draw.mvp, sizeof(vert_uniforms.mvp));
             std::memcpy(vert_uniforms.normal_matrix, draw.normal_matrix,
                         sizeof(vert_uniforms.normal_matrix));
+            vert_uniforms.radius_range[0] = draw.radius_start_mm;
+            vert_uniforms.radius_range[1] = draw.radius_end_mm;
+            vert_uniforms.radius_range[2] = 0.0f;
+            vert_uniforms.radius_range[3] = 0.0f;
             FragUniforms frag_uniforms;
             std::memcpy(frag_uniforms.color, draw.color, sizeof(frag_uniforms.color));
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));

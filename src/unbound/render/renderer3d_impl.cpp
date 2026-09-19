@@ -1198,6 +1198,42 @@ class Renderer3d final : public Renderer {
             length_mm * 0.5, color);
     }
 
+    /// \brief Draws `kind`'s own tracer along `path_head_first` (newest first, `render::visuals`'
+    ///   `TrailEntry`/`ui::TracerPathPoint` head-first convention) at `sim_now_ns`, `radius_mm` the
+    ///   kind's own head/streak radius (already resolved by the caller -- `discRenderRadiusMm` for
+    ///   a disc-like kind, `projectileHeadRenderRadiusMm` otherwise), in `color`.
+    /// \detail `render::usesConeTracer(kind)` (currently only `k_chaingun_round`, including its
+    ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
+    ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
+    ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
+    ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer.
+    void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first, ProjectileKind kind,
+                    double radius_mm, std::int64_t sim_now_ns, SDL_FColor const& color) {
+        ui::TracerParams const params{
+            radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
+            render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
+            render::tracerTailRadiusScaleForProjectile(kind)};
+        std::int64_t const window_ns = trailWindowNsForProjectile(kind);
+        if (render::usesConeTracer(kind)) {
+            for (ui::TracerCone const& cone :
+                 ui::buildTracerCones(path_head_first, params, window_ns, sim_now_ns)) {
+                SDL_FColor start_color = color;
+                start_color.a = cone.start_alpha;
+                SDL_FColor end_color = color;
+                end_color.a = cone.end_alpha;
+                m_entity->addTranslucentOrientedCone(cone.start, cone.end, cone.start_radius_mm,
+                                                     cone.end_radius_mm, start_color, end_color);
+            }
+            return;
+        }
+        for (ui::TracerSample const& sample :
+             ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns)) {
+            SDL_FColor streak_color = color;
+            streak_color.a = sample.alpha;
+            m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
+        }
+    }
+
     void drawProjectiles(FrameScene const& s) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
         // current snapshot spans; the streak fades by age within each kind's window.
@@ -1236,16 +1272,7 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            ui::TracerParams const params{
-                radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
-                render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(p.kind),
-                render::tracerTailRadiusScaleForProjectile(p.kind)};
-            for (ui::TracerSample const& sample : ui::buildTracerStreak(
-                     path, params, trailWindowNsForProjectile(p.kind), sim_now_ns)) {
-                SDL_FColor streak_color = color;
-                streak_color.a = sample.alpha;
-                m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
-            }
+            drawTracer(path, p.kind, radius_mm, sim_now_ns, color);
             if (is_disc) {
                 render::DiscPose const disc = render::discPose(p);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
@@ -1282,16 +1309,7 @@ class Renderer3d final : public Renderer {
                     {toRenderVec3(entries[n - 1].position), entries[n - 1].timestamp_ns});
             }
 
-            ui::TracerParams const params{
-                radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
-                render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
-                render::tracerTailRadiusScaleForProjectile(kind)};
-            for (ui::TracerSample const& sample : ui::buildTracerStreak(
-                     path, params, trailWindowNsForProjectile(kind), sim_now_ns)) {
-                SDL_FColor streak_color = color;
-                streak_color.a = sample.alpha;
-                m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
-            }
+            drawTracer(path, kind, radius_mm, sim_now_ns, color);
         }
 
         // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-

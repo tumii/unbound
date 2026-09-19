@@ -104,14 +104,16 @@ constexpr double k_tracer_fill_step_radius_factor = .5;  // sample spacing, in b
 constexpr int k_tracer_max_fill_per_segment =
     24;  // cap so a very fast round can't explode the count
 
-// Per-kind overrides: chaingun rounds render as a bright, constant-width beam
-// (90% of the inter-shot gap is trail, 10% is dark → near-continuous stream).
+// Per-kind overrides: chaingun rounds render as a tapered cone tracer (usesConeTracer below)
+// instead of the general sphere streak -- PLAN-chaingun-tracer, replacing the earlier bright
+// constant-width beam tuning (the streak read as a chain of dim beads with gaps at 833 m/s / 10ms
+// ticks; a solid cone per path segment reads as continuous lines of fire instead).
 
 /// \brief The tracer streak's alpha just behind the head, for a projectile of `kind`.
 constexpr float tracerHeadAlphaForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
-            return 0.7f;
+            return 0.55f;
         default:
             return k_tracer_head_alpha;
     }
@@ -121,10 +123,19 @@ constexpr float tracerHeadAlphaForProjectile(ProjectileKind kind) {
 constexpr double tracerTailRadiusScaleForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
-            return 1.0;
+            return 0.0;  // a point: the cone tracer's own tail comes to a sharp end
         default:
             return k_tracer_tail_radius_scale;
     }
+}
+
+/// \brief Whether `kind`'s own tracer draws as contiguous truncated cones (`ui::buildTracerCones`,
+///   `EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload) instead of the general
+///   sphere streak (`ui::buildTracerStreak`, `addTranslucentSphere`). True only for
+///   `k_chaingun_round` (PLAN-chaingun-tracer) -- every other kind is unchanged, including the
+///   protector turret's own rounds and shotgun pellets, which share this same `ProjectileKind`.
+constexpr bool usesConeTracer(ProjectileKind kind) {
+    return kind == ProjectileKind::k_chaingun_round;
 }
 
 }  // namespace unbound::render

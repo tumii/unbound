@@ -317,6 +317,17 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "entity_visual_tuning_test",
+    srcs = ["entity_visual_tuning_test.cc"],
+    deps = [
+        ":entity_visual_tuning",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The drawn disc's world pose (PLAN-visual-fidelity-weapons-arm): pure, a function of the
 # projectile's own state alone, so both the sim (radius) and the 3D renderer (radius, axis,
 # thickness) agree. Standard-library only -- no SDL -- exercised entirely by gtest. Also carries
