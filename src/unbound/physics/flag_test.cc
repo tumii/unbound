@@ -215,6 +215,62 @@ TEST(FlagCarryVelocityCorrectionTest, LighterSuitGetsALargerCorrectionThanHeavie
               magnitude(heavy).numerical_value_in(m / s));
 }
 
+// The share is (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)) -- monotonically decreasing in
+// suit_mass -- so all three suit masses (not just the light/heavy extremes above) must order the
+// same way: light > medium > heavy.
+TEST(FlagCarryVelocityCorrectionTest, TheThreeSuitsOrderStrictlyByMassAllElseEqual) {
+    Vec3<Speed> const v{10.0 * (m / s), 5.0 * (m / s), 0.0 * (m / s)};
+    Vec3<Speed> const dv{1.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+    NanosecondI64 const dt = 10'000'000 * ns;
+
+    double const light = magnitude(flagCarryVelocityCorrection(LightSuit::mass(), v, dv, dt))
+                             .numerical_value_in(m / s);
+    double const medium = magnitude(flagCarryVelocityCorrection(MediumSuit::mass(), v, dv, dt))
+                              .numerical_value_in(m / s);
+    double const heavy = magnitude(flagCarryVelocityCorrection(HeavySuit::mass(), v, dv, dt))
+                             .numerical_value_in(m / s);
+
+    EXPECT_GT(light, medium);
+    EXPECT_GT(medium, heavy);
+}
+
+// Only the drag contribution (velocity * |v| * dt) scales with dt -- dv_non_gravity is already a
+// per-tick change, not a rate -- so with dv_non_gravity held at zero, doubling dt must exactly
+// double the correction.
+TEST(FlagCarryVelocityCorrectionTest, DragOnlyCorrectionScalesLinearlyWithDt) {
+    Vec3<Speed> const zero_dv{};
+    Vec3<Speed> const v{20.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+    NanosecondI64 const dt = 5'000'000 * ns;
+    NanosecondI64 const dt2 = 2 * dt;
+
+    Vec3<Speed> const result1 = flagCarryVelocityCorrection(MediumSuit::mass(), v, zero_dv, dt);
+    Vec3<Speed> const result2 = flagCarryVelocityCorrection(MediumSuit::mass(), v, zero_dv, dt2);
+
+    double const magnitude1 = magnitude(result1).numerical_value_in(m / s);
+    double const magnitude2 = magnitude(result2).numerical_value_in(m / s);
+    EXPECT_GT(magnitude1, 0.0) << "test setup: v != 0 must produce a nonzero drag correction";
+    EXPECT_NEAR(magnitude2, magnitude1 * 2.0, magnitude1 * 2.0 * 1e-9);
+}
+
+// \pre allows any dt > 0, down to the smallest representable positive tick -- the pure formula
+// must stay well-behaved (correctly signed, and smaller than a normal 10ms tick's own result)
+// rather than blowing up or flipping sign at that edge.
+TEST(FlagCarryVelocityCorrectionTest, AVerySmallPositiveDtStillOpposesVelocityAndStaysSmall) {
+    Vec3<Speed> const zero_dv{};
+    Vec3<Speed> const v{20.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+    NanosecondI64 const tiny_dt = 1 * ns;
+    NanosecondI64 const normal_dt = 10'000'000 * ns;
+
+    Vec3<Speed> const tiny_result =
+        flagCarryVelocityCorrection(MediumSuit::mass(), v, zero_dv, tiny_dt);
+    Vec3<Speed> const normal_result =
+        flagCarryVelocityCorrection(MediumSuit::mass(), v, zero_dv, normal_dt);
+
+    EXPECT_LT(tiny_result.x.numerical_value_in(m / s), 0.0) << "still opposes velocity";
+    EXPECT_LT(magnitude(tiny_result).numerical_value_in(m / s),
+              magnitude(normal_result).numerical_value_in(m / s));
+}
+
 // --- flagIndexHeldBy ---
 
 TEST(FlagIndexHeldByTest, NoFlagCarriedYieldsNullopt) {
