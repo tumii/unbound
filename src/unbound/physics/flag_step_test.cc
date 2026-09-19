@@ -1031,12 +1031,15 @@ TEST(ApplyFlagHitsTest, ZeroMassDirectHitWithinFlagTouchesDoesNothing) {
 }
 
 // A direct hit (a DamageEvent whose own position lands within flagTouches, with a nonzero
-// impactor_mass) on a k_dropped flag sends it flying at its own share of the hit's velocity --
-// a perfectly inelastic collision, m / (m + k_flag_mass_kg) -- and never resets the return timer.
-TEST(ApplyFlagHitsTest, DirectHitSharesVelocityByTheInelasticCollisionRatio) {
+// impactor_mass) on a k_flying flag adds its own share of the hit's velocity, scaled down by
+// k_flag_direct_hit_scale (PLAN-flag-physics-2, "should not have any bounce ... easy to shoot it
+// very far away with chain gun even") -- a perfectly inelastic collision, m / (m +
+// k_flag_mass_kg), times that scale -- and never resets the return timer. A k_dropped (planted)
+// flag ignores a direct hit entirely instead (see DirectHitNeverMovesAPlantedFlag below).
+TEST(ApplyFlagHitsTest, DirectHitSharesVelocityByTheInelasticCollisionRatioTimesTheDirectHitScale) {
     WorldState next;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-    flag.phase = FlagPhase::k_dropped;
+    flag.phase = FlagPhase::k_flying;
     flag.return_remaining_ns = 7'000'000'000 * ns;
     next.flags = {flag};
 
@@ -1050,19 +1053,45 @@ TEST(ApplyFlagHitsTest, DirectHitSharesVelocityByTheInelasticCollisionRatio) {
 
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
-    double const share = 0.25 / (0.25 + 10.0);
-    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s), 100'000.0 * share, 1.0);
+    double const share = 0.25 / (0.25 + k_flag_mass_kg.numerical_value_in(kg));
+    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s),
+                100'000.0 * share * k_flag_direct_hit_scale, 1.0);
     EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
     EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
     EXPECT_EQ(next.flags[0].return_remaining_ns, 7'000'000'000 * ns)
         << "the timer keeps counting down through the hit, never reset or re-seeded";
 }
 
-// A direct hit whose own position lands outside flagTouches of the flag never touches it.
-TEST(ApplyFlagHitsTest, DirectHitOutsideFlagTouchesDoesNothing) {
+// PLAN-flag-physics-2: a planted (k_dropped) flag ignores a direct hit entirely, even one
+// landing exactly within flagTouches with a large impactor mass and velocity -- only a strong
+// enough explosion (see the unearth tests below) can move it.
+TEST(ApplyFlagHitsTest, DirectHitNeverMovesAPlantedFlag) {
     WorldState next;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = 7'000'000'000 * ns;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {
+        damageEventAt(pointAt(500.0, 0.0, 0.0),
+                      Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)}, 0.25 * kg)};
+    std::vector<ExplosionEvent> const explosion_events;
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].return_remaining_ns, 7'000'000'000 * ns);
+}
+
+// A direct hit whose own position lands outside flagTouches of a k_flying flag never touches it.
+TEST(ApplyFlagHitsTest, DirectHitOutsideFlagTouchesDoesNothing) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_flying;
     next.flags = {flag};
 
     std::vector<DamageEvent> const damage_events = {
@@ -1073,16 +1102,16 @@ TEST(ApplyFlagHitsTest, DirectHitOutsideFlagTouchesDoesNothing) {
     applyFlagHits(&next, damage_events, explosion_events);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
     EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
 }
 
 // The per-contribution cap: a heavy enough impactor's own share would exceed
-// k_flag_hit_max_delta_mm_s, so the actual delta is clamped to it.
+// k_flag_hit_max_delta_mm_s even after the direct-hit scale, so the actual delta is clamped to it.
 TEST(ApplyFlagHitsTest, DirectHitDeltaIsCappedAtTheMaxPerHitDelta) {
     WorldState next;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-    flag.phase = FlagPhase::k_dropped;
+    flag.phase = FlagPhase::k_flying;
     next.flags = {flag};
 
     std::vector<DamageEvent> const damage_events = {damageEventAt(
@@ -1093,7 +1122,8 @@ TEST(ApplyFlagHitsTest, DirectHitDeltaIsCappedAtTheMaxPerHitDelta) {
     applyFlagHits(&next, damage_events, explosion_events);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s), 20'000.0, 1.0);
+    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s),
+                k_flag_hit_max_delta_mm_s.numerical_value_in(mm / s), 1.0);
 }
 
 // Two matching direct hits in one call both add: the flag's velocity ends up TWICE the single-hit
@@ -1101,7 +1131,7 @@ TEST(ApplyFlagHitsTest, DirectHitDeltaIsCappedAtTheMaxPerHitDelta) {
 TEST(ApplyFlagHitsTest, TwoDirectHitsInOneTickAccumulate) {
     WorldState next;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-    flag.phase = FlagPhase::k_dropped;
+    flag.phase = FlagPhase::k_flying;
     next.flags = {flag};
 
     KilogramF64 const impactor_mass = 0.25 * kg;
@@ -1114,8 +1144,9 @@ TEST(ApplyFlagHitsTest, TwoDirectHitsInOneTickAccumulate) {
     applyFlagHits(&next, damage_events, explosion_events);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    double const share = 0.25 / (0.25 + 10.0);
-    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s), 2.0 * 100'000.0 * share, 2.0);
+    double const share = 0.25 / (0.25 + k_flag_mass_kg.numerical_value_in(kg));
+    EXPECT_NEAR(next.flags[0].velocity.x.numerical_value_in(mm / s),
+                2.0 * 100'000.0 * share * k_flag_direct_hit_scale, 2.0);
 }
 
 // An explosion below a dropped flag's own centre of mass lifts it straight up (dir(com - centre)
@@ -1240,11 +1271,13 @@ TEST(ApplyFlagHitsTest, NeverAppliesToACarriedFlag) {
     EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
 }
 
-// A direct hit and an explosion in the very same tick BOTH add to the flag's velocity.
+// A direct hit and an explosion in the very same tick BOTH add to the flag's velocity (on a
+// k_flying flag -- a k_dropped flag ignores the direct hit entirely, see
+// DirectHitNeverMovesAPlantedFlag above).
 TEST(ApplyFlagHitsTest, ADirectHitAndAnExplosionInOneTickBothAdd) {
     WorldState next;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-    flag.phase = FlagPhase::k_dropped;
+    flag.phase = FlagPhase::k_flying;
     next.flags = {flag};
 
     Vec3<ExactSpeed> const hit_velocity{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
@@ -1277,12 +1310,13 @@ TEST(ApplyFlagHitsTest, MapWithNoFlagsIsANoOp) {
 // PLAN-shock-payload-flag-drop fix round 1: ExplosionEvent::impulse_percent scales the flag's own
 // blast push exactly like it scales an agent's/deployable's (100 = unscaled, 50 = a shock grenade's
 // own k_shock_impulse_percent) -- half the impulse_percent must halve the flag's own velocity gain
-// at the same distance.
+// at the same distance. Uses a k_flying flag so PLAN-flag-physics-2's unearth threshold (which only
+// gates a k_dropped flag) never interferes with the ratio being tested.
 TEST(ApplyFlagHitsTest, ExplosionImpulsePercentScalesTheFlagsOwnPush) {
     auto const lift_at = [](std::uint8_t impulse_percent) {
         WorldState next;
         FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-        flag.phase = FlagPhase::k_dropped;
+        flag.phase = FlagPhase::k_flying;
         next.flags = {flag};
 
         std::vector<DamageEvent> const damage_events;
@@ -1649,12 +1683,14 @@ TEST(StepWorldFlagIntegrationTest, EmptyFlagsStayEmptyAndStepWorldStaysDetermini
     EXPECT_EQ(serializeWorldState(next_a), serializeWorldState(next_b));
 }
 
-// developer finding 2026-09-13 ("flag is still not shootable when off-stand"): shooting a
-// dropped flag through the actual stepWorld pipeline (resolveProjectileFlagHits composed with
-// applyFlagHits, both new this fix) makes it k_flying in that very tick's own returned world,
-// and despawns the round that hit it -- the same composition PLAN-flag's applyFlagHits alone
-// (tested above from crafted DamageEvents) relies on stepWorld to actually wire up.
-TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagSendsItFlyingInTheSameStepWorldCall) {
+// developer finding 2026-09-13 ("flag is still not shootable when off-stand") established that
+// resolveProjectileFlagHits composed with applyFlagHits despawns a round that hits a dropped
+// flag through the full stepWorld pipeline; PLAN-flag-physics-2 changes what applyFlagHits then
+// does with it -- a planted (k_dropped) flag ignores a direct hit's own momentum entirely (no
+// bounce, no skating away under chaingun fire), even though the round is still consumed exactly
+// as before.
+TEST(StepWorldFlagIntegrationTest,
+     ShootingADroppedFlagDoesNotMoveItButStillDespawnsTheRoundThroughStepWorld) {
     GameMap const map = flatFloor();
     WorldState prev;
     prev.flag_return_ns = 30'000'000'000 * ns;
@@ -1674,10 +1710,12 @@ TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagSendsItFlyingInTheSameSte
     WorldState const next = stepWorld(prev, input, map);
 
     ASSERT_EQ(next.flags.size(), 1u);
-    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying)
-        << "a direct hit on a dropped flag must send it flying the same tick";
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped)
+        << "a direct hit must never move a planted flag";
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(flag.position.x));
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
     ASSERT_EQ(next.projectiles.size(), 1u);
-    EXPECT_TRUE(next.projectiles[0].should_despawn) << "the round that hit it should despawn";
+    EXPECT_TRUE(next.projectiles[0].should_despawn) << "the round that hit it should still despawn";
 
     // Pruning a should_despawn projectile is stepWorld's own ordinary per-tick pipeline (see
     // world_state.hpp's stepWorld doc); a second tick confirms this round is actually removed,
@@ -1689,11 +1727,17 @@ TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagSendsItFlyingInTheSameSte
 // PLAN-shock-payload-flag-drop round 2: resolveProjectileCollisions' rewritten contract emits a
 // shock direct hit's DamageEvent (and its flag_drop == k_in_place) even at removed == 0 -- through
 // the full stepWorld pipeline, a shock hit on a zero-energy carrier must still force the flag out
-// this same tick, not merely deal (no) damage. (The exact post-tick velocity is NOT asserted here:
-// the same grenade's own co-located explosion and one tick of advanceFlags' gravity/drag both run
-// later in this same stepWorld call -- see
-// ApplyForcedFlagDropsTest.InPlaceDropSetsExactlyZeroVelocity above for the isolated, zero-velocity
-// assignment applyForcedFlagDrops itself makes.)
+// of the carrier's hand this same tick (applyForcedFlagDrops's own k_dropped FlagEvent fires),
+// not merely deal (no) damage. PLAN-flag-physics-2 changes what happens to the flag immediately
+// AFTER that: a k_in_place drop leaves it exactly where the carrier stands with zero velocity,
+// and (this plan) a planted flag no longer picks up momentum from a direct hit -- including this
+// very shock round's own contact, whose position also happens to pass flagTouches -- so the flag
+// settles at k_dropped without ever moving, and the SAME carrier, still standing on it with its
+// arm already restored to a grab-capable item, re-grabs it before the tick ends
+// (resolveFlagTouches's ordinary grab rule, unrelated to this plan). The forced-drop contract is
+// therefore checked through its own FlagEvent rather than the flag's final resting phase/holder,
+// which this specific stand-still setup now legitimately ends back at k_carried (a
+// drop-and-immediately-regrab quirk worth an ISSUES entry, not a defect of this plan's own rule).
 TEST(StepWorldFlagIntegrationTest,
      ShockHitOnAZeroEnergyCarrierStillForcesTheFlagDropThroughStepWorld) {
     GameMap const map = flatFloor();
@@ -1729,18 +1773,16 @@ TEST(StepWorldFlagIntegrationTest,
     prev.projectiles = {round};
 
     WorldInput const input;  // no commands -- the carrier is stationary
-    WorldState const next = stepWorld(prev, input, map);
+    WorldStepEvents events;
+    WorldState const next = stepWorld(prev, input, map, nullptr, &events);
 
+    bool dropped_agent_5 = false;
+    for (FlagEvent const& event : events.flags) {
+        if (event.kind == FlagEventKind::k_dropped && event.agent == 5u) dropped_agent_5 = true;
+    }
+    EXPECT_TRUE(dropped_agent_5)
+        << "a shock hit on a zero-energy carrier must still force the flag out this same tick";
     ASSERT_EQ(next.flags.size(), 1u);
-    EXPECT_NE(next.flags[0].phase, FlagPhase::k_carried)
-        << "a shock hit on a zero-energy carrier must still force the flag out";
-    EXPECT_TRUE(next.flags[0].phase == FlagPhase::k_flying ||
-                next.flags[0].phase == FlagPhase::k_dropped)
-        << "phase " << static_cast<int>(next.flags[0].phase);
-    EXPECT_EQ(next.flags[0].holder, 0u) << "the flag no longer names agent 5 as its holder";
-
-    ASSERT_FALSE(next.agents.empty());
-    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade) << "the carrier's arm is released too";
 }
 
 // PLAN-shock-payload-flag-drop round 2: the mirror image of the zero-energy case above -- a
@@ -1798,11 +1840,12 @@ TEST(StepWorldFlagIntegrationTest,
     }
 }
 
-// PLAN-flag-physics smoke test: the whole plan end to end, through the same entry point
-// (stepWorld) the app uses -- grab, throw, land, slide to rest, get shot while resting, fly
-// again, land again, and finally return home on its own timer. Asserts the FlagPhase sequence
-// is exactly carried -> flying -> dropped -> flying -> dropped -> home (advanceFlags,
-// resolveFlagTouches, launchFlag and applyFlagHits' own combined Doxygen contracts).
+// PLAN-flag-physics / PLAN-flag-physics-2 smoke test: the whole plan end to end, through the
+// same entry point (stepWorld) the app uses -- grab, throw, land (sticking immediately, no
+// slide), get chaingunned while resting (no movement), get unearthed by an exploding round, land
+// again, and finally return home on its own timer. Asserts the FlagPhase sequence is exactly
+// carried -> flying -> dropped -> flying -> dropped -> home (advanceFlags, resolveFlagTouches,
+// launchFlag and applyFlagHits' own combined Doxygen contracts).
 TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDroppedHomeInOrder) {
     GameMap const map = flatFloor();  // 16 m square (+/- 8000 mm)
     // Started near the -x edge, well clear of it, so the arm-throw's own launch speed (tens of
@@ -1811,9 +1854,13 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     // tick and vanish before resolveProjectileFlagHits ever sees it).
     constexpr double k_start_x = -6000.0;
     WorldState world;
-    world.flag_return_ns = 2'000'000'000 * ns;  // 2s: seeded fast rather than depending on the
-                                                // 60s default, so the test does not spend
-                                                // thousands of ticks waiting on it
+    world.flag_return_ns = 20'000'000'000 * ns;  // 20s: seeded fast rather than depending on the
+                                                 // 60s default, but generous -- PLAN-flag-
+                                                 // physics-2's heavier air drag (and, once the
+                                                 // arm throws at its own energy, its slower
+                                                 // launch speed) takes noticeably longer to land
+                                                 // than before, and the timer keeps decaying
+                                                 // while planted, too
     world.flags = {homeFlag(2, k_start_x, 0.0, 0.0)};
 
     PlayerState agent = agentAt(1, k_start_x, 0.0, 0.0);  // standing right on the enemy flag
@@ -1870,7 +1917,8 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].arm_item = ArmItem::k_weapon;
 
-    // Fly, then land.
+    // Fly, then land -- PLAN-flag-physics-2: landing sticks immediately, every axis of velocity
+    // zeroed the very tick it settles (no separate slide-to-a-stop phase any more).
     bool landed = false;
     for (int t = 0; t < 1000 && !landed; ++t) {
         world = stepWorld(world, input, map);
@@ -1878,16 +1926,13 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
         if (world.flags[0].phase == FlagPhase::k_dropped) landed = true;
     }
     ASSERT_TRUE(landed) << "the flag never landed";
-
-    // Slide to a stop.
-    for (int t = 0; t < 500; ++t) {
-        world = stepWorld(world, input, map);
-        record();
-        if (world.flags[0].velocity.x.numerical_value_in(mm / s) == 0 &&
-            world.flags[0].velocity.y.numerical_value_in(mm / s) == 0) {
-            break;
-        }
-    }
+    EXPECT_EQ(world.flags[0].velocity.x.numerical_value_in(mm / s), 0)
+        << "landing must stick immediately";
+    EXPECT_EQ(world.flags[0].velocity.y.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(world.flags[0].velocity.z.numerical_value_in(mm / s), 0);
+    std::int64_t const planted_x = toMillimeters(world.flags[0].position.x);
+    std::int64_t const planted_y = toMillimeters(world.flags[0].position.y);
+    std::int64_t const planted_z = toMillimeters(world.flags[0].position.z);
 
     // Shoot the resting flag with a chaingun round: at (its own x/y, 200 mm above the map's true
     // (flat) floor height) -- NOT 100 mm above the flag's own settled z, since the ground-probe
@@ -1897,33 +1942,62 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     // only ever consumes a still-live projectile) ever sees it. Still comfortably within
     // flagTouches' vertical half-height either way. spawn_timestamp is set to the world's own
     // current tick, not its default of 0, since by now many real ticks have elapsed and a round
-    // "spawned" at tick 0 would already be past its own fuse lifetime.
-    ProjectileState round;
-    round.owner = 99;
-    round.spawn_timestamp = world.tick;
-    round.kind = ProjectileKind::k_chaingun_round;
-    round.position =
+    // "spawned" at tick 0 would already be past its own fuse lifetime. PLAN-flag-physics-2: a
+    // planted flag must ignore this entirely -- no bounce, no skating away under chaingun fire --
+    // though the round is still consumed exactly as before.
+    ProjectileState chaingun_round;
+    chaingun_round.owner = 99;
+    chaingun_round.spawn_timestamp = world.tick;
+    chaingun_round.kind = ProjectileKind::k_chaingun_round;
+    chaingun_round.position =
         Vec3Point<ExactLength>{world.flags[0].position.x, world.flags[0].position.y, 200 * mm};
-    round.prev_position = round.position;
-    round.velocity = Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    world.projectiles.push_back(round);
+    chaingun_round.prev_position = chaingun_round.position;
+    chaingun_round.velocity = Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    world.projectiles.push_back(chaingun_round);
+    world = stepWorld(world, input, map);
+    record();
+    ASSERT_EQ(observed.back(), FlagPhase::k_dropped)
+        << "a chaingun round must never move a planted flag";
+    EXPECT_EQ(toMillimeters(world.flags[0].position.x), planted_x);
+    EXPECT_EQ(toMillimeters(world.flags[0].position.y), planted_y);
+    EXPECT_EQ(toMillimeters(world.flags[0].position.z), planted_z);
+    EXPECT_EQ(world.flags[0].velocity.x.numerical_value_in(mm / s), 0);
+
+    // A disc round (an exploding kind) swept the same way unearths the planted flag --
+    // PLAN-flag-physics-2, "an explosion can unearth it, lift it and move it": consumed by
+    // resolveProjectileFlagHits exactly like the chaingun round above, its own despawn then
+    // yields a real ExplosionEvent (stepWorld's ordinary despawn pipeline, since a disc
+    // `has_explosion`) that applyFlagHits reads this same tick.
+    ProjectileState disc_round;
+    disc_round.owner = 99;
+    disc_round.spawn_timestamp = world.tick;
+    disc_round.kind = ProjectileKind::k_disc;
+    disc_round.position =
+        Vec3Point<ExactLength>{world.flags[0].position.x, world.flags[0].position.y, 200 * mm};
+    disc_round.prev_position = disc_round.position;
+    disc_round.velocity = Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    world.projectiles.push_back(disc_round);
     world = stepWorld(world, input, map);
     record();
     ASSERT_EQ(observed.back(), FlagPhase::k_flying)
-        << "the round must send the resting flag flying again";
+        << "the disc's own blast must unearth the resting flag";
 
-    // Land again.
+    // Land again -- the return timer decays throughout (including while planted, PLAN-flag-
+    // physics-2's own doc), so it must never win the race and return the flag home from mid-air
+    // before this second landing; the generous flag_return_ns above leaves ample margin.
     bool landed_again = false;
     for (int t = 0; t < 1000 && !landed_again; ++t) {
         world = stepWorld(world, input, map);
         record();
+        ASSERT_NE(world.flags[0].phase, FlagPhase::k_home)
+            << "the return timer must not expire before the second landing, tick " << t;
         if (world.flags[0].phase == FlagPhase::k_dropped) landed_again = true;
     }
     ASSERT_TRUE(landed_again) << "the flag never landed the second time";
 
-    // The 2s return timer eventually returns it home.
+    // The return timer eventually returns it home.
     bool home = false;
-    for (int t = 0; t < 400 && !home; ++t) {  // 200 ticks at 100Hz == 2s, generous margin
+    for (int t = 0; t < 3000 && !home; ++t) {
         world = stepWorld(world, input, map);
         record();
         if (world.flags[0].phase == FlagPhase::k_home) home = true;

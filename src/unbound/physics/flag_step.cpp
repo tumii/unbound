@@ -439,27 +439,38 @@ bool explosionForcedThisFlagDropInPlace(FlagState const& flag, ExplosionEvent co
 void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_events,
                    std::vector<ExplosionEvent> const& explosion_events) {
     double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const unearth_threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const unearth_lift_mm_s = k_flag_unearth_min_lift_mm_s.numerical_value_in(mm / s);
     for (FlagState& flag : next->flags) {
-        if (flag.phase != FlagPhase::k_flying && flag.phase != FlagPhase::k_dropped) continue;
+        bool const was_dropped = flag.phase == FlagPhase::k_dropped;
+        if (!was_dropped && flag.phase != FlagPhase::k_flying) continue;
 
         double vx = flag.velocity.x.numerical_value_in(mm / s);
         double vy = flag.velocity.y.numerical_value_in(mm / s);
         double vz = flag.velocity.z.numerical_value_in(mm / s);
         bool changed = false;
+        bool unearthed = false;
 
-        for (DamageEvent const& event : damage_events) {
-            double const impactor_mass_kg = event.impactor_mass.numerical_value_in(kg);
-            if (impactor_mass_kg <= 0.0) continue;
-            if (!flagTouches(flag, event.position)) continue;
-            double const share = impactor_mass_kg / (impactor_mass_kg + flag_mass_kg);
-            double dvx = event.velocity.x.numerical_value_in(mm / s) * share;
-            double dvy = event.velocity.y.numerical_value_in(mm / s) * share;
-            double dvz = event.velocity.z.numerical_value_in(mm / s) * share;
-            clampFlagVelocityDelta(&dvx, &dvy, &dvz);
-            vx += dvx;
-            vy += dvy;
-            vz += dvz;
-            changed = true;
+        // A planted (k_dropped) flag ignores direct hits entirely -- only a strong enough
+        // explosion (below) can move it.
+        if (!was_dropped) {
+            for (DamageEvent const& event : damage_events) {
+                double const impactor_mass_kg = event.impactor_mass.numerical_value_in(kg);
+                if (impactor_mass_kg <= 0.0) continue;
+                if (!flagTouches(flag, event.position)) continue;
+                double const share = impactor_mass_kg / (impactor_mass_kg + flag_mass_kg);
+                double dvx =
+                    event.velocity.x.numerical_value_in(mm / s) * share * k_flag_direct_hit_scale;
+                double dvy =
+                    event.velocity.y.numerical_value_in(mm / s) * share * k_flag_direct_hit_scale;
+                double dvz =
+                    event.velocity.z.numerical_value_in(mm / s) * share * k_flag_direct_hit_scale;
+                clampFlagVelocityDelta(&dvx, &dvy, &dvz);
+                vx += dvx;
+                vy += dvy;
+                vz += dvz;
+                changed = true;
+            }
         }
 
         double const com_x = static_cast<double>(toMillimeters(flag.position.x));
@@ -491,6 +502,9 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
                     .explosion_peak_impulse.numerical_value_in(kg * mm / s) *
                 k_flag_explosion_impulse_scale * falloff / flag_mass_kg *
                 (event.impulse_percent / 100.0);
+            // A sub-threshold blast leaves a planted flag exactly as it was; each blast is
+            // evaluated alone against was_dropped, never against an accumulated total.
+            if (was_dropped && push_speed_mm_s < unearth_threshold_mm_s) continue;
             double dvx = dir_x * push_speed_mm_s;
             double dvy = dir_y * push_speed_mm_s;
             double dvz = dir_z * push_speed_mm_s;
@@ -499,16 +513,13 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
             vy += dvy;
             vz += dvz;
             changed = true;
+            if (was_dropped) unearthed = true;
         }
 
         if (!changed) continue;
+        if (unearthed) vz = std::max(vz, unearth_lift_mm_s);
         flag.velocity = toExactSpeedVecMm(vx, vy, vz);
-        bool const still_moving = flag.velocity.x.numerical_value_in(mm / s) != 0.0 ||
-                                  flag.velocity.y.numerical_value_in(mm / s) != 0.0 ||
-                                  flag.velocity.z.numerical_value_in(mm / s) != 0.0;
-        if (flag.phase == FlagPhase::k_dropped && still_moving) {
-            flag.phase = FlagPhase::k_flying;
-        }
+        if (unearthed) flag.phase = FlagPhase::k_flying;
     }
 }
 
