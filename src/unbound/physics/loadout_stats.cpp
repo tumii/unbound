@@ -87,7 +87,9 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
     stats.weapon_slot_count = suitWeaponSlotCount(loadout.suit);
 
     SuitCapacity const cap = suitCapacity(loadout.suit);
-    std::array<std::uint8_t, 4> used{};  // sidearm, small, medium, large
+    // Tally each of the four numbered positions' weapon by its own class:
+    // used[0] sidearm, used[1] small, used[2] medium, used[3] large.
+    std::array<std::uint8_t, 4> used{};
     std::size_t const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     std::size_t const last = static_cast<std::size_t>(InventorySlot::k_weapon_4);
     for (std::size_t i = first; i <= last; ++i) {
@@ -107,7 +109,9 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
                 ++used[3];
                 break;
             case SlotCategory::k_melee:
-                break;  // never happens for a valid loadout row
+                // A melee-category weapon in a numbered position never happens for a valid
+                // loadout row.
+                break;
         }
     }
     stats.class_counts = {
@@ -126,19 +130,21 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
     stats.arm_capacity = armCapacity(loadout.suit, loadout.arm_item);
     stats.arm_can_handle_flag = armCanHandleFlag(loadout.arm_item);
     WeaponType const arm_weapon = loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    std::string arm_body;
     if (loadout.arm_item == ArmItem::k_protector_turret) {
-        stats.arm_line = std::to_string(stats.arm_capacity) + " x Protector turret";
+        arm_body = std::to_string(stats.arm_capacity) + " x Protector turret";
     } else if (loadout.arm_item == ArmItem::k_weapon && arm_weapon == WeaponType::k_railgun) {
-        stats.arm_line = std::to_string(stats.arm_capacity) + " shots \xC2\xB7 Railgun";
+        arm_body = std::to_string(stats.arm_capacity) + " shots \xC2\xB7 Railgun";
     } else if (loadout.arm_item == ArmItem::k_weapon) {
-        stats.arm_line = "Arm: " + std::string(weaponSpec(arm_weapon).name);
+        arm_body = std::string(weaponSpec(arm_weapon).name);
     } else if (loadout.arm_item == ArmItem::k_grapple) {
-        stats.arm_line = std::to_string(stats.arm_capacity) + " x Grapple";
+        arm_body = std::to_string(stats.arm_capacity) + " x Grapple";
     } else {
-        stats.arm_line = std::to_string(stats.arm_capacity) + " x " +
-                         capitalized(grenadeChassisToken(loadout.grenade.chassis)) + " " +
-                         capitalized(grenadePayloadToken(loadout.grenade.payload));
+        arm_body = std::to_string(stats.arm_capacity) + " x " +
+                   capitalized(grenadeChassisToken(loadout.grenade.chassis)) + " " +
+                   capitalized(grenadePayloadToken(loadout.grenade.payload));
     }
+    stats.arm_line = "Arm: " + arm_body;
     return stats;
 }
 

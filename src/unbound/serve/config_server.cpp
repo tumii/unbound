@@ -86,7 +86,9 @@ p.dim { color:#778; }
 .loadout-left { flex:1 1 55%; min-width:0; }
 .loadout-right { flex:1 1 45%; min-width:0; color:#9ab; }
 .loadout-right div { margin:0.05em 0; }
-.loadout-right .warning { color:#e08080; margin-top:0.4em; }
+.loadout-block { border-top:1px solid #334; margin-top:0.4em; padding-top:0.4em; }
+.loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
+.loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
 </style></head>
 <body>
 <h1>unbound</h1>
@@ -1316,15 +1318,18 @@ function loadoutClassCounts(suit, tokens) {
 // The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
 // verbatim (`suit.grenades` is that suit's own `armCapacity` for every item but the protector,
 // which is always exactly 1).
+// Mirrors physics/loadout_stats.hpp's LoadoutStats::arm_line rule verbatim: always "Arm: "
+// followed by one of the four items' own shape, per that field's own doc.
 function loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken) {
-  if (armItemToken === 'protector') return '1 x Protector turret';
+  if (armItemToken === 'protector') return 'Arm: 1 x Protector turret';
   if (armItemToken === 'weapon') {
-    if (armWeaponToken === 'railgun') return suit.grenades + ' shots · Railgun';
+    if (armWeaponToken === 'railgun') return 'Arm: ' + suit.grenades + ' shots · Railgun';
     const weapon = armWeaponToken !== 'none' ? loadoutWeaponInfo(armWeaponToken) : null;
     return 'Arm: ' + (weapon ? weapon.name : 'none');
   }
-  if (armItemToken === 'grapple') return suit.grenades + ' x Grapple';
-  return suit.grenades + ' x ' + titleCaseToken(chassisToken) + ' ' + titleCaseToken(payloadToken);
+  if (armItemToken === 'grapple') return 'Arm: ' + suit.grenades + ' x Grapple';
+  return 'Arm: ' + suit.grenades + ' x ' + titleCaseToken(chassisToken) + ' ' +
+         titleCaseToken(payloadToken);
 }
 
 // One "key = value" row reused by every card field: a plain text/select input built directly
@@ -1371,41 +1376,65 @@ function loadoutWeaponSelectOptions(tokens) {
                                                                        : titleCaseToken(token) }));
 }
 
+// Appends one bordered `.loadout-block` (mirroring the in-game screen's own ImGui::Separator()
+// between blocks) holding one `<div>` per line -- skipped entirely for an empty block (the
+// weapon block while nothing is focused).
+function appendLoadoutBlock(right, lines) {
+  if (lines.length === 0) return;
+  const block = document.createElement('div');
+  block.className = 'loadout-block';
+  for (const line of lines) {
+    const div = document.createElement('div');
+    div.textContent = line;
+    block.append(div);
+  }
+  right.append(block);
+}
+
 function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armWeaponToken,
                                   chassisToken, payloadToken, focusSlot) {
   right.innerHTML = '';
-  const lines = [];
-  lines.push(suit.name);
-  lines.push('Hitpoints ' + suit.hitpoints);
-  lines.push('Shield ' + suit.shield);
-  lines.push('Energy ' + suit.energy + ' (+' + suit.regen + '/s)');
-  lines.push('Mass ' + Math.round(suit.mass_kg) + ' kg');
-  lines.push('Thrusters ' + suit.thrusters);
-  lines.push('Weapon slots ' + suit.slots);
-  for (const count of loadoutClassCounts(suit, currentTokens)) {
-    lines.push(count.category + ' ' + count.used + '/' + count.capacity);
-  }
+
+  const suitLines = [
+    suit.name,
+    'Hitpoints ' + suit.hitpoints,
+    'Shield ' + suit.shield,
+    'Energy ' + suit.energy + ' (+' + suit.regen + '/s)',
+    'Mass ' + Math.round(suit.mass_kg) + ' kg',
+    'Thrusters ' + suit.thrusters,
+    'Weapon slots ' + suit.slots,
+  ];
+
+  const capacityLines = loadoutClassCounts(suit, currentTokens).map(
+      count => count.category + ' ' + count.used + '/' + count.capacity);
+
+  const weaponLines = [];
   if (focusSlot && focusSlot <= suit.slots) {
     const token = currentTokens[focusSlot - 1];
     const weapon = token !== 'none' ? loadoutWeaponInfo(token) : null;
     if (weapon) {
-      lines.push(weapon.name);
-      lines.push('dps ' + Math.round(weapon.dps));
-      lines.push('per hit ' + Math.round(weapon.shot_damage));
-      lines.push('rate ' + weapon.rate.toFixed(1) + '/s');
-      lines.push('speed ' + Math.round(weapon.speed_kph) + ' km/h');
-      if (weapon.splash_m > 0) lines.push('splash ' + weapon.splash_m.toFixed(1) + ' m');
+      weaponLines.push(weapon.name);
+      weaponLines.push('dps ' + Math.round(weapon.dps));
+      weaponLines.push('per hit ' + Math.round(weapon.shot_damage));
+      // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
+      // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
+      weaponLines.push('rate ' + weapon.rate.toFixed(2) + '/s');
+      weaponLines.push('speed ' + Math.round(weapon.speed_kph) + ' km/h');
+      if (weapon.splash_m > 0) weaponLines.push('splash ' + weapon.splash_m.toFixed(1) + ' m');
       if (weapon.magazine > 0) {
-        lines.push('magazine ' + weapon.magazine + ', reload ' + weapon.reload_s.toFixed(1) + ' s');
+        weaponLines.push('magazine ' + weapon.magazine + ', reload ' +
+                         weapon.reload_s.toFixed(1) + ' s');
       }
     }
   }
-  lines.push(loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken));
-  for (const line of lines) {
-    const div = document.createElement('div');
-    div.textContent = line;
-    right.append(div);
-  }
+
+  const armLines = [loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken)];
+
+  appendLoadoutBlock(right, suitLines);
+  appendLoadoutBlock(right, capacityLines);
+  appendLoadoutBlock(right, weaponLines);
+  appendLoadoutBlock(right, armLines);
+
   const armInfo = loadoutArmItemInfo(armItemToken);
   if (armInfo && !armInfo.flag_capable) {
     const warning = document.createElement('div');
