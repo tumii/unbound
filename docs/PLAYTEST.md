@@ -548,3 +548,11 @@ Settings: `./play`, ctf on `dangerous_crossing_t2`.
 510. **Blasts.** Disc at its base: it hops a few metres and plants again. Grenade 3 m away: nothing.
 511. **Ski throw.** Throw while skiing at 40 m/s: it carries forward with you, then brakes hard in the air.
 512. **Shock on a standing carrier.** Shock-hit a carrier who stands still: expect the drop message and the flag straight back in their hands (known, ISSUES "Shock-payload leftovers" (d)); say how much that matters.
+
+## CL. Flag carrier load (PLAN-flag-carrier-load, merged 2026-09-20 `31628ca`; unit and step tested against an uncarried twin; nothing visible changed, never felt in play)
+
+Settings: `./play`, ctf.
+
+513. **Light.** Ski the same downhill line with and without the flag: with the flag the speed bar tops out visibly lower and jetting uphill is more sluggish. Wrong: no difference. Over-corrected: a light carrier cannot reach about 35 m/s on a route that gives 50 m/s without it.
+514. **Heavy.** Barely noticeable.
+515. **Jet-off.** Light carrier, jump-jet straight off the ground and hover: no hitch or sag in the first instant compared with no flag (the first version taxed gravity there; fixed before merge).
