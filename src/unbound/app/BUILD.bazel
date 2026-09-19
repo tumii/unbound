@@ -333,6 +333,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "mine_sound_edges_test",
+    srcs = ["mine_sound_edges_test.cc"],
+    deps = [
+        ":mine_sound_edges",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # cm/360 + dpi -> radians per mouse count, the live mouselook sensitivity the
 # shell reads from GameConfig every frame. Dependency-free leaf, unit-tested.
 cc_library(

@@ -1222,6 +1222,43 @@ TEST(SerializationTest, DeployableMineNearestMmNegativeThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// Wire v30 (k_snapshot_format_version's own doc comment): "mine_alert range-checked like
+// mine_armed". A C++ `bool` can only ever be true/false, so the only way to observe the wire's own
+// range check is to locate `mine_alert`'s own byte by diffing two otherwise-identical encodings
+// that differ in nothing but that one field -- guaranteed to be exactly one byte apart per this
+// module's own "little-endian, fixed-width encoding" doc comment (serialization.hpp) -- and forge
+// a value neither `false` (0) nor `true` (1) there.
+TEST(SerializationTest, DeployableMineAlertByteRejectsAnythingOtherThanZeroOrOne) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_mine;
+    d.mine_armed = true;
+    d.mine_alert = false;
+    world.deployables = {d};
+    std::vector<std::byte> const alert_false = serializeWorldState(world);
+
+    d.mine_alert = true;
+    world.deployables = {d};
+    std::vector<std::byte> const alert_true = serializeWorldState(world);
+
+    ASSERT_EQ(alert_false.size(), alert_true.size());
+    std::size_t diff_index = alert_false.size();
+    int diff_count = 0;
+    for (std::size_t i = 0; i < alert_false.size(); ++i) {
+        if (alert_false[i] != alert_true[i]) {
+            diff_index = i;
+            ++diff_count;
+        }
+    }
+    ASSERT_EQ(diff_count, 1) << "mine_alert must land in exactly one fixed-width wire byte";
+    EXPECT_EQ(alert_false[diff_index], std::byte{0});
+    EXPECT_EQ(alert_true[diff_index], std::byte{1});
+
+    std::vector<std::byte> garbage = alert_true;
+    garbage[diff_index] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
+}
+
 TEST(SerializationTest, DeployableAimPitchOutOfRangeThrows) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();
