@@ -1111,7 +1111,14 @@ history of `docs/plans/PLAN-keymapping.md`)
   `armKeyframes(k_weapon)` stows it behind the right shoulder tilted up and
   `armWeaponBoxPose` (arm_pose.hpp) hangs the box off the hand, following
   `slotSwitchProgress` into today's `k_right_shoulder` held pose (grip inset
-  0, muzzle unchanged). Since PLAN-rail-idle-and-crosshair (merged 2026-09-19
+  0, muzzle unchanged). Chaingun-round tracers (chaingun, shotgun pellets,
+  protector turret) are tapered cones since PLAN-chaingun-tracer (merged
+  2026-09-19 `89c1d98`, PLAYTEST §CI): `ui/projectile_tracer.hpp`
+  `buildTracerCones`, `render/entity_visual_tuning.hpp` `usesConeTracer`,
+  `EntityRenderer::addTranslucentOrientedCone` (6-argument frustum overload) and
+  a per-ring `radius_range` uniform in `shaders/entity.vert` that is {1,1} for
+  every other draw; other kinds keep the sphere streak (`drawTracer` in
+  `renderer3d_impl.cpp`). Since PLAN-rail-idle-and-crosshair (merged 2026-09-19
   `bf75a48`, PLAYTEST §CH) the idle hand is lowered in world z so the idle
   box's top stays at `idleArmWeaponTopZ` (the held pose's top at a level
   heading, pitch-invariant; `detail::idleArmWeaponDrop`), `solvePosture` always

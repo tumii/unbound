@@ -523,3 +523,11 @@ Settings: `./play` local, arm = weapon / railgun, third person where a step says
 500. **Heavy back stack.** Heavy, default loadout, look at a bot or a second client in profile: say whether the idle arm cuts through the stowed disc launcher ((b)).
 501. **Crosshair.** Railgun selected at your usual resolution, aim at bright ground and at sky: a thin ring with a centre dot; other weapons keep their crosshair. Say whether the dot reads as a dot and survives a bright background ((e)).
 502. **At range.** A bot with an idle arm railgun at 20 m and 60 m: say whether the cyan bar reads as a weapon or as a beam fragment ((d)).
+
+## CI. Chaingun tracer (PLAN-chaingun-tracer, merged 2026-09-19 `89c1d98`; viewer: a continuous tapered line in first person at 1080p, a dotted 1 px hairline from the side at 15 m, other draws byte-identical to before; no picture of a stream, of sky or terrain, or of the protector turret)
+
+Settings: `./play` local, chaingun M.
+
+503. **Stream.** Fire a long burst across a dark hillside and against the sky, third person and first person: bright tapered lines from the muzzle. Wrong: dots or beads, or invisible against the sky (the viewer suggests this at 15 m and beyond, ISSUES "Chaingun-tracer leftovers" (a)). Over-corrected: a solid laser wall hiding the target, or your own stream filling the first-person view.
+504. **Shotgun and turret.** Shotgun: six short needles. Protector turret volleys: the same look.
+505. **Aim.** First person, level aim at a wall 15 m away: say whether the stream lands at the crosshair or clearly below it ((d)).
