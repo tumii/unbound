@@ -68,6 +68,47 @@ TEST(SoundTest, ExplosionOomphScalesWithLoad) {
     EXPECT_LE(disc.amplitude, mortar.amplitude);
 }
 
+// PLAN-mine-behaviour: the mine's own two beeps -- fixed tones, distinct from each other and from
+// every other SoundKind. Never pin the exact Hz (an engineering value, not a documented contract
+// number); only the inequalities the doc actually promises.
+TEST(SoundTest, MineArmedAndAlertTonesAreDistinctFromEachOtherAndEveryOtherKind) {
+    ToneSpec const armed = synthesize({SoundKind::k_mine_armed, SoundOrigin::k_local});
+    ToneSpec const alert = synthesize({SoundKind::k_mine_alert, SoundOrigin::k_local});
+    EXPECT_NE(armed.freq_hz, alert.freq_hz);
+
+    // Fire/explosion timbres are per-projectile-kind (PerWeaponFireTimbresDiffer above), so "every
+    // other kind" is checked against every REAL weapon-fired projectile kind, not k_test_ball --
+    // its own doc comment (projectile.hpp) says it is not part of any playable loadout, kept only
+    // because other existing tests construct one directly.
+    for (ProjectileKind kind : {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc,
+                                ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
+        ToneSpec const fire = synthesize({SoundKind::k_fire, SoundOrigin::k_local, kind});
+        ToneSpec const explosion = synthesize({SoundKind::k_explosion, SoundOrigin::k_local, kind});
+        EXPECT_NE(armed.freq_hz, fire.freq_hz) << "kind=" << static_cast<int>(kind);
+        EXPECT_NE(alert.freq_hz, fire.freq_hz) << "kind=" << static_cast<int>(kind);
+        EXPECT_NE(armed.freq_hz, explosion.freq_hz) << "kind=" << static_cast<int>(kind);
+        EXPECT_NE(alert.freq_hz, explosion.freq_hz) << "kind=" << static_cast<int>(kind);
+    }
+    ToneSpec const melee = synthesize({SoundKind::k_melee_swing, SoundOrigin::k_local});
+    EXPECT_NE(armed.freq_hz, melee.freq_hz);
+    EXPECT_NE(alert.freq_hz, melee.freq_hz);
+}
+
+// SoundEvent::projectile_kind's own doc comment: "meaningless for ... k_mine_armed/k_mine_alert
+// ... synthesize()'s ... mine branches never read it".
+TEST(SoundTest, MineTonesIgnoreProjectileKind) {
+    auto const armed_with = [](ProjectileKind kind) {
+        return synthesize({SoundKind::k_mine_armed, SoundOrigin::k_local, kind});
+    };
+    ToneSpec const with_test_ball = armed_with(ProjectileKind::k_test_ball);
+    ToneSpec const with_grenade = armed_with(ProjectileKind::k_grenade);
+    ToneSpec const with_mortar = armed_with(ProjectileKind::k_mortar);
+    EXPECT_EQ(with_test_ball.freq_hz, with_grenade.freq_hz);
+    EXPECT_EQ(with_test_ball.freq_hz, with_mortar.freq_hz);
+    EXPECT_EQ(with_test_ball.duration_ms, with_grenade.duration_ms);
+    EXPECT_EQ(with_test_ball.amplitude, with_grenade.amplitude);
+}
+
 TEST(SoundTest, QueueIsFifoAndDrainClears) {
     SoundQueue queue;
     queue.push({SoundKind::k_fire, SoundOrigin::k_local});
