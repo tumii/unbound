@@ -105,7 +105,7 @@ inline constexpr PerMilliMeterF64 k_flag_air_drag_coeff = 1e-5 / mm;
 inline constexpr Speed k_flag_hit_max_delta_mm_s = 20000.0 * mm / s;
 /// \brief Fraction of a projectile's own `explosion_peak_impulse` a flag receives at the blast
 ///   centre (falloff-scaled to 0 at the radius) -- see `applyFlagHits`. Engineering value: a disc
-///   gives ~20 m/s, a grenade ~8 m/s.
+///   gives ~40 m/s, a grenade ~8 m/s.
 inline constexpr double k_flag_explosion_impulse_scale = 0.1;
 /// \brief Fraction of a direct hit's own inelastic-collision share a `k_flying` flag actually
 ///   receives -- PLAN-flag-physics-2, developer decision 2026-09-19 ("flag should not have any
@@ -116,7 +116,7 @@ inline constexpr double k_flag_explosion_impulse_scale = 0.1;
 inline constexpr double k_flag_direct_hit_scale = 0.1;
 /// \brief Minimum magnitude an `ExplosionEvent`'s own contribution (see `applyFlagHits`) must
 ///   reach to unearth a planted (`k_dropped`) flag -- PLAN-flag-physics-2, developer decision
-///   2026-09-19: a disc (~20 m/s at the blast centre) unearths within ~85% of its own explosion
+///   2026-09-19: a disc (~40 m/s at the blast centre) unearths within ~93% of its own explosion
 ///   radius, a grenade (~8 m/s) within ~60%. Engineering value. Sub-threshold blasts never
 ///   accumulate across the same tick (each is evaluated alone).
 inline constexpr Speed k_flag_unearth_min_delta_mm_s = 3000.0 * mm / s;
@@ -145,6 +145,32 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
     double const arm_launch_speed_mm_per_s =
         weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
+}
+
+/// \brief The velocity correction a carried flag adds to its carrier over one tick: the pair
+///   moves as one body of `suit_mass + k_flag_mass_kg`, the flag contributing inertia against the
+///   suit's own non-gravity velocity change and its own quadratic air drag:
+///   `-(k_flag_mass_kg / (suit_mass + k_flag_mass_kg)) * (dv_non_gravity + k_flag_air_drag_coeff *
+///   |velocity| * velocity * dt)` (PLAN-flag-carrier-load).
+/// \pre `suit_mass > 0`; `dt > 0`.
+/// \detail `velocity` is the carrier's velocity at the start of the tick; `dv_non_gravity` is the
+///   suit's own velocity change this tick with gravity's own `g * dt` removed whenever the
+///   caller's `accel` actually carried gravity at full, uncancelled strength that tick -- the
+///   caller passes the full change, unmodified, whenever gravity was instead already cancelled or
+///   partly cancelled by a ground/attach reaction or an outright jetting cancel (physics_world.hpp
+///   step()'s own doc names exactly which states those are). Zero `velocity` and zero
+///   `dv_non_gravity` give zero. The result always opposes `dv_non_gravity` and `velocity`; its
+///   magnitude never exceeds `|dv_non_gravity| + c |v|^2 dt`. Pure.
+[[nodiscard]] inline Vec3<Speed> flagCarryVelocityCorrection(KilogramF64 suit_mass,
+                                                             Vec3<Speed> const& velocity,
+                                                             Vec3<Speed> const& dv_non_gravity,
+                                                             NanosecondI64 dt) {
+    Speed const speed = magnitude(velocity);
+    Vec3<Acceleration> const drag_accel = velocity * (k_flag_air_drag_coeff * speed);
+    Vec3<Speed> const drag_dv = drag_accel * dt;
+    double const share =
+        (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)).numerical_value_in(mp_units::one);
+    return (dv_non_gravity + drag_dv) * (-share);
 }
 
 /// \brief Speed a kinetic ("conc") direct hit gives a carried flag along the hit direction (plus

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -2408,6 +2409,52 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     EXPECT_EQ(observed, (std::vector<FlagPhase>{FlagPhase::k_carried, FlagPhase::k_flying,
                                                 FlagPhase::k_dropped, FlagPhase::k_flying,
                                                 FlagPhase::k_dropped, FlagPhase::k_home}));
+}
+
+// PLAN-flag-carrier-load smoke test: a full ctf scene (grab an enemy flag, cross the map, capture
+// at the carrier's own stand) through stepWorld, run alongside an uncarried twin taking the same
+// route with the same input -- asserts only that the capture completes and that the carrier's own
+// top speed never exceeds the twin's (physics/flag.hpp's flagCarryVelocityCorrection's own
+// contract; the exact speeds are not this test's concern).
+TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFasterThanItsTwin) {
+    GameMap const map = flatFloor();  // 16 m square (+/- 8000 mm)
+    constexpr double k_enemy_stand_x = 6000.0;
+    constexpr double k_twin_offset_y = 3000.0;  // outside k_flag_grab_radius_mm of either stand
+
+    WorldState world;
+    world.flags = {homeFlag(1, 0.0, 0.0, 0.0), homeFlag(2, k_enemy_stand_x, 0.0, 0.0)};
+
+    PlayerState carrier = agentAt(1, k_enemy_stand_x, 0.0, 0.0);  // standing on the enemy stand
+    carrier.team_id = 1;
+    PlayerState twin = agentAt(2, k_enemy_stand_x, k_twin_offset_y, 0.0);  // same run, no flag
+    twin.team_id = 1;
+    world.agents = {carrier, twin};
+
+    PlayerInputState run_toward_home;
+    run_toward_home.move_left = true;  // slice direction is +x by default -- left runs toward -x
+    WorldInput input;
+    input.agent_inputs = {run_toward_home, run_toward_home};
+
+    double carrier_top_speed_mm_s = 0.0;
+    double twin_top_speed_mm_s = 0.0;
+    bool captured = false;
+    for (int t = 0; t < 500 && !captured; ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        ASSERT_EQ(world.agents.size(), 2u) << "tick " << t;
+        carrier_top_speed_mm_s =
+            std::max(carrier_top_speed_mm_s,
+                     magnitude(Vec3<Speed>{world.agents[0].velocity}).numerical_value_in(mm / s));
+        twin_top_speed_mm_s =
+            std::max(twin_top_speed_mm_s,
+                     magnitude(Vec3<Speed>{world.agents[1].velocity}).numerical_value_in(mm / s));
+        for (FlagEvent const& e : events.flags) {
+            if (e.kind == FlagEventKind::k_captured) captured = true;
+        }
+    }
+
+    EXPECT_TRUE(captured) << "the ctf scene never completed a capture within the tick budget";
+    EXPECT_LT(carrier_top_speed_mm_s, twin_top_speed_mm_s);
 }
 
 }  // namespace
