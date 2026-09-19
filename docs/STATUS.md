@@ -1468,7 +1468,13 @@ history of `docs/plans/PLAN-keymapping.md`)
   only when its own push reaches `k_flag_unearth_min_delta_mm_s` (each blast
   judged alone, vz floored at `k_flag_unearth_min_lift_mm_s`), and the throw
   speed is `flagThrowSpeed()` (the grenade throw's kinetic energy on 10 kg,
-  ~14 m/s). What follows describes the hit sums otherwise unchanged:
+  ~14 m/s). Carrying costs speed since PLAN-flag-carrier-load (merged
+  2026-09-20 `31628ca`, PLAYTEST §CL): while `arm_item == k_flag`, `step()` adds
+  `flagCarryVelocityCorrection` (`physics/flag.hpp`: the flag's mass share of
+  the tick's non-gravity velocity change plus the flag's own air drag) after
+  the dash and before position integration; gravity is never shared (the
+  states are listed in `step()`'s Doxygen); non-carriers are bit-identical.
+  What follows describes the hit sums otherwise unchanged:
   `applyFlagHits` sums every
   hit this tick: a direct hit adds an inelastic share from the new
   `DamageEvent::impactor_mass`, an explosion pushes along blast → centre of
