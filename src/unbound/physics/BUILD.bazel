@@ -360,6 +360,18 @@ cc_test(
     ],
 )
 
+# PLAN-shock-payload-flag-drop: physics/shock.hpp's own Test contract for shockHitpoints --
+# :types only (the header itself depends on core alone).
+cc_test(
+    name = "shock_test",
+    srcs = ["shock_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-flag: physics/flag.hpp's data plus its pure predicates (initialFlags, armCanHandleFlag,
 # flagTouches, flagIndexHeldBy) -- :types only, no simulation kernel.
 cc_test(

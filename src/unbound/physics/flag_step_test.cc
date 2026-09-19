@@ -1328,6 +1328,314 @@ TEST(ApplyFlagHitsTest, MapWithNoFlagsIsANoOp) {
     EXPECT_TRUE(next.flags.empty());
 }
 
+// PLAN-shock-payload-flag-drop fix round 1: ExplosionEvent::impulse_percent scales the flag's own
+// blast push exactly like it scales an agent's/deployable's (100 = unscaled, 50 = a shock grenade's
+// own k_shock_impulse_percent) -- half the impulse_percent must halve the flag's own velocity gain
+// at the same distance.
+TEST(ApplyFlagHitsTest, ExplosionImpulsePercentScalesTheFlagsOwnPush) {
+    auto const lift_at = [](std::uint8_t impulse_percent) {
+        WorldState next;
+        FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+        flag.phase = FlagPhase::k_dropped;
+        next.flags = {flag};
+
+        std::vector<DamageEvent> const damage_events;
+        ExplosionEvent event =
+            explosionEventAt(pointAt(0.0, 0.0, -1000.0), ProjectileKind::k_grenade);
+        event.impulse_percent = impulse_percent;
+        std::vector<ExplosionEvent> const explosion_events = {event};
+
+        applyFlagHits(&next, damage_events, explosion_events);
+        return next.flags[0].velocity.z.numerical_value_in(mm / s);
+    };
+
+    double const at_100 = lift_at(100);
+    double const at_50 = lift_at(50);
+
+    EXPECT_GT(at_100, 0.0);
+    EXPECT_NEAR(at_50, at_100 * 0.5, 1.0);
+}
+
+// PLAN-shock-payload-flag-drop fix round 1: an ExplosionEvent that matches (by owner + position) a
+// `flag_drop == k_in_place` DamageEvent in the SAME `damage_events` this call receives is exempt --
+// a flag sitting exactly where that drop left it takes no push from that co-located detonation --
+// while a DIFFERENT flag within the same blast radius is still pushed normally.
+TEST(ApplyFlagHitsTest,
+     ExplosionMatchingAnInPlaceDropIsExemptForThatFlagButNotADifferentOneInRange) {
+    WorldState next;
+    FlagState dropped_in_place = homeFlag(1, 0.0, 0.0, 0.0);
+    dropped_in_place.phase = FlagPhase::k_flying;  // just set k_flying by applyForcedFlagDrops
+    dropped_in_place.position = pointAt(0.0, 0.0, 0.0);    // the carrier's own position
+    FlagState other_flag = homeFlag(2, 3000.0, 0.0, 0.0);  // elsewhere, still within blast range
+    other_flag.phase = FlagPhase::k_dropped;
+    next.flags = {dropped_in_place, other_flag};
+
+    std::vector<DamageEvent> const damage_events = {[] {
+        DamageEvent event;
+        event.source_owner = 5;
+        event.position = pointAt(0.0, 0.0, 0.0);
+        event.flag_drop = FlagDropKind::k_in_place;
+        return event;
+    }()};
+    ExplosionEvent explosion;
+    explosion.owner = 5;
+    explosion.position = pointAt(0.0, 0.0, 0.0);
+    explosion.kind = ProjectileKind::k_grenade;
+    std::vector<ExplosionEvent> const explosion_events = {explosion};
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 2u);
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s)
+        << "the flag this exact detonation just dropped in place must take no push from it";
+    EXPECT_NE(next.flags[1].velocity.x, 0 * mm / s)
+        << "a different flag within the same blast radius must still be pushed normally";
+}
+
+// --- applyForcedFlagDrops ---
+
+DamageEvent forcedDropEventAt(std::uint64_t target_agent, FlagDropKind flag_drop,
+                              Vec3<ExactSpeed> const& velocity) {
+    DamageEvent event;
+    event.target_agent = target_agent;
+    event.flag_drop = flag_drop;
+    event.velocity = velocity;
+    return event;
+}
+
+// (a) A landing k_conc event releases the carrier's arm, sets the flag k_flying with holder 0,
+// return_remaining_ns == next->flag_return_ns, a velocity whose delta from the carrier's own is
+// exactly k_flag_conc_speed_mm_s in magnitude and parallel to the hit's own direction, and emits
+// FlagEvent{k_dropped, carrier, flag_team, 0}.
+TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpeedAndDirection) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.velocity = Vec3<ExactSpeed>{500 * (mm / s), -200 * (mm / s), 0 * (mm / s)};
+    next.agents = {carrier};
+    next.flag_return_ns = 20'000'000'000 * ns;
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    // A 3-4-5 triangle, magnitude exactly 5000 mm/s, so the expected unit direction is exact.
+    Vec3<ExactSpeed> const hit_velocity{3000 * (mm / s), 4000 * (mm / s), 0 * (mm / s)};
+    std::vector<DamageEvent> const damage_events = {
+        forcedDropEventAt(5, FlagDropKind::k_conc, hit_velocity)};
+
+    WorldStepEvents events;
+    applyForcedFlagDrops(&next, damage_events, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    FlagState const& dropped = next.flags[0];
+    EXPECT_EQ(dropped.phase, FlagPhase::k_flying);
+    EXPECT_EQ(dropped.holder, 0u);
+    EXPECT_EQ(dropped.return_remaining_ns, next.flag_return_ns);
+
+    double const dvx = dropped.velocity.x.numerical_value_in(mm / s) -
+                       carrier.velocity.x.numerical_value_in(mm / s);
+    double const dvy = dropped.velocity.y.numerical_value_in(mm / s) -
+                       carrier.velocity.y.numerical_value_in(mm / s);
+    double const dvz = dropped.velocity.z.numerical_value_in(mm / s) -
+                       carrier.velocity.z.numerical_value_in(mm / s);
+    double const delta_magnitude = std::sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
+    EXPECT_NEAR(delta_magnitude, static_cast<double>(k_flag_conc_speed_mm_s), 1.0);
+    double const dot_with_hit_direction = (dvx * 0.6 + dvy * 0.8) / delta_magnitude;  // (3,4,0)/5
+    EXPECT_NEAR(dot_with_hit_direction, 1.0, 1e-3);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade) << "the carrier's arm is released";
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
+    EXPECT_EQ(events.flags[0].agent, 5u);
+    EXPECT_EQ(events.flags[0].flag_team, 2);
+}
+
+// (b) A zero event velocity falls back to straight up.
+TEST(ApplyForcedFlagDropsTest, ConcDropWithZeroEventVelocityGoesStraightUp) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    next.agents = {carrier};
+    next.flag_return_ns = 20'000'000'000 * ns;
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {forcedDropEventAt(
+        5, FlagDropKind::k_conc, Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+
+    applyForcedFlagDrops(&next, damage_events, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
+    EXPECT_EQ(next.flags[0].velocity.y.numerical_value_in(mm / s), 0);
+    EXPECT_NEAR(next.flags[0].velocity.z.numerical_value_in(mm / s),
+                static_cast<double>(k_flag_conc_speed_mm_s), 1.0);
+}
+
+// (c) k_in_place sets exactly zero velocity, regardless of the event's own velocity.
+TEST(ApplyForcedFlagDropsTest, InPlaceDropSetsExactlyZeroVelocity) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 500 * (mm / s), 0 * (mm / s)};
+    next.agents = {carrier};
+    next.flag_return_ns = 20'000'000'000 * ns;
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {
+        forcedDropEventAt(5, FlagDropKind::k_in_place,
+                          Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+
+    applyForcedFlagDrops(&next, damage_events, nullptr);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+}
+
+// (d) An event naming a live agent that is NOT currently the holder of a carried flag does
+// nothing.
+TEST(ApplyForcedFlagDropsTest, TargetNotCurrentlyHoldingAFlagDoesNothing) {
+    WorldState next;
+    PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
+    agent.arm_item = ArmItem::k_grenade;  // not holding any flag
+    next.agents = {agent};
+    next.flags = {homeFlag(2, 0.0, 0.0, 0.0)};  // k_home, held by no one
+
+    std::vector<DamageEvent> const damage_events = {forcedDropEventAt(
+        5, FlagDropKind::k_conc, Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+
+    WorldStepEvents events;
+    applyForcedFlagDrops(&next, damage_events, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// (e) A dead (armor <= 0) named agent does nothing, even while still holding the flag.
+TEST(ApplyForcedFlagDropsTest, DeadTargetDoesNothing) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.armor = 0;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {forcedDropEventAt(
+        5, FlagDropKind::k_conc, Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+
+    applyForcedFlagDrops(&next, damage_events, nullptr);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 5u);
+}
+
+// (f) An event naming an agent id absent from next->agents entirely does nothing.
+TEST(ApplyForcedFlagDropsTest, MissingAgentDoesNothing) {
+    WorldState next;
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;  // agent 5 does not exist in next.agents at all
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {forcedDropEventAt(
+        5, FlagDropKind::k_conc, Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+
+    applyForcedFlagDrops(&next, damage_events, nullptr);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 5u);
+}
+
+// (g) Two events naming the same carrier in one tick: only the first finds a flag still carried by
+// it, so exactly one drop and one FlagEvent result.
+TEST(ApplyForcedFlagDropsTest, TwoEventsOnTheSameCarrierYieldOnlyOneDrop) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    next.agents = {carrier};
+    next.flag_return_ns = 20'000'000'000 * ns;
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    Vec3<ExactSpeed> const hit_velocity{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    std::vector<DamageEvent> const damage_events = {
+        forcedDropEventAt(5, FlagDropKind::k_conc, hit_velocity),
+        forcedDropEventAt(5, FlagDropKind::k_in_place, hit_velocity)};
+
+    WorldStepEvents events;
+    applyForcedFlagDrops(&next, damage_events, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    ASSERT_EQ(events.flags.size(), 1u)
+        << "the second event finds no carried flag left to drop -- only one drop this tick";
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
+    EXPECT_EQ(events.flags[0].agent, 5u);
+}
+
+// (h) k_none does nothing at all.
+TEST(ApplyForcedFlagDropsTest, KNoneDoesNothing) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {forcedDropEventAt(
+        5, FlagDropKind::k_none, Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+
+    WorldStepEvents events;
+    applyForcedFlagDrops(&next, damage_events, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// (i) events_out == nullptr is accepted.
+TEST(ApplyForcedFlagDropsTest, NullEventsOutIsAccepted) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> const damage_events = {forcedDropEventAt(
+        5, FlagDropKind::k_conc, Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
+
+    EXPECT_NO_THROW(applyForcedFlagDrops(&next, damage_events, nullptr));
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+}
+
 // --- stepWorld integration ---
 
 // A carried flag thrown through the ordinary throw key: no projectile is spawned, no FireEvent

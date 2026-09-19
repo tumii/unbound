@@ -42,7 +42,8 @@ TEST(GrenadeChassisTokenTest, UnrecognizedTokenReadsAsTheDefaultBouncy) {
 // --- grenadePayloadToken / grenadePayloadFromToken: round trip both values. ---
 
 TEST(GrenadePayloadTokenTest, EveryPayloadRoundTripsThroughItsToken) {
-    for (GrenadePayload const payload : {GrenadePayload::k_explosive, GrenadePayload::k_kinetic}) {
+    for (GrenadePayload const payload :
+         {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
         EXPECT_EQ(grenadePayloadFromToken(grenadePayloadToken(payload)), payload);
     }
 }
@@ -50,6 +51,7 @@ TEST(GrenadePayloadTokenTest, EveryPayloadRoundTripsThroughItsToken) {
 TEST(GrenadePayloadTokenTest, TokensAreTheDocumentedLowercaseSpellings) {
     EXPECT_EQ(grenadePayloadToken(GrenadePayload::k_explosive), "explosive");
     EXPECT_EQ(grenadePayloadToken(GrenadePayload::k_kinetic), "kinetic");
+    EXPECT_EQ(grenadePayloadToken(GrenadePayload::k_shock), "shock");
 }
 
 TEST(GrenadePayloadTokenTest, UnrecognizedTokenReadsAsTheDefaultExplosive) {
