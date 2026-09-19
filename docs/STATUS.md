@@ -747,6 +747,21 @@ history of `docs/plans/PLAN-keymapping.md`)
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
   = 200 ms of thrust at the suit's own drain rate, a burn in progress runs
   to 0 (`PlayerState::jetting` doubles as the latch). Wire format 14.
+- **Loadout screen v2: two columns with a stats panel** (landed 2026-09-19
+  `81b3dc1`, PLAN-loadout-screen-v2; design in git history of
+  `docs/plans/PLAN-loadout-screen-v2.md`; PLAYTEST §CF). `loadout_stats`
+  moved to `physics/loadout_stats.hpp` (`:types`; `LoadoutStats` with the
+  full suit block, `ClassCount` used/capacity per class, `WeaponStats` incl.
+  magazine/reload/splash, `arm_line` always "Arm: …", `arm_can_handle_flag`,
+  `k_arm_flag_warning`). `app/loadout_panel_model.hpp` builds the right
+  column's lines (rate two decimals); `app/loadout_screen` draws rows and
+  pickers left, suit / capacity / focused weapon / arm + red flag warning
+  right; weapon combos sized to the longest name; grenade submenus hidden
+  for non-grenade arms. `serve` `GET /loadout_tables` feeds the browser's
+  loadouts tab (nine cards, same blocks, JS mirror of `capacityHolds`). The
+  settings menu's loadouts section carries `loadoutHintText` + an "Open
+  loadout screen" button. Viewer: `--menu-focus melee|weapon_1..4|arm`,
+  scene `ui_f_loadout_screen_heavy_focus.sh`.
 - **Loadout free slots: positions and a per-suit capacity count** (landed
   2026-09-19 `9fd9a93`, PLAN-loadout-free-slots; design in git history of
   `docs/plans/PLAN-loadout-free-slots.md`; PLAYTEST §CE; KEYS "Weapon slot
@@ -1231,7 +1246,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   `disc_launcher_s`, … `none`; `weaponFromConfigToken` is the inverse) seeded
   from `defaultLoadout` for 1–3. `app/loadout_config` bridges config ↔
   `Loadout` (`installLoadoutChoices` fills the enum choices at startup in both
-  binaries; `loadoutFromConfig` sanitizes), `app/loadout_stats` derives the
+  binaries; `loadoutFromConfig` sanitizes), `physics/loadout_stats` derives the
   readout, `app/loadout_screen` is the ImGui modal on **N** (rows 1–9,
   suit/weapon combos, Select / Save / Revert; owns the keyboard like the
   config menu, mouselook released). Map-screen keys **1–9** pick a loadout

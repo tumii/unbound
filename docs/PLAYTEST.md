@@ -493,3 +493,14 @@ Settings: `./play` local, loadout screen (N), heavy row.
 486. **Old config.** Start with a personal `.loadouts.cfg` that still uses `loadout_3_sidearm = …` style keys: your picks are kept (no "unknown key" warnings in the console), and after Save the file contains only `loadout_3_weapon_1..4`.
 487. **Browser panel.** `./play --configure`: the loadouts group shows `loadout_N_weapon_1..4`, grouped as before.
 
+
+## CF. Loadout screen v2 (PLAN-loadout-screen-v2, merged 2026-09-19 `81b3dc1`; viewer: both columns, the focused weapon block, full long weapon names, the wrapped red flag warning and "Arm: …" lines seen at 720p/1080p; the settings hint and the browser tab have no picture)
+
+Settings: `./play` local, default loadouts.
+
+488. **Two columns.** Press N, click row 3 (heavy): the right column shows Hitpoints 3500, Shield 500, Energy 4000, Mass 700 kg, Thrusters 8, Weapon slots 4, counters all 1/1.
+489. **Counters.** Set slot 4 to "none": "large 0/1". Set slot 1 to Disc Launcher L: "large 1/1", "sidearm 0/1". Put two mediums on a heavy: "medium 2/1" on a valid row — say whether that reads as an error (ISSUES "Loadout-screen-v2 leftovers" (c)).
+490. **Weapon block.** Click the slot-2 combo (Chaingun S): the block shows its dps / per hit / rate / speed, and rate x per hit gives dps (mortar: 0.48/s x 1200 = 571). Say whether you miss a highlight on the slot being read out ((a)).
+491. **Arm.** Set Arm to Weapon: the grenade submenus disappear (hidden, not greyed) and a red two-line warning about the flag appears; back to Utility: they return. Wrong: warning cut off at the panel edge.
+492. **Settings hint.** Esc menu, scroll to the loadouts section at the very bottom: the hint names your loadout key (N) and the button opens the screen. Say whether the hint should move to the top ((d)).
+493. **Browser.** `./play --configure`, loadouts tab: nine cards with the same four blocks and the same numbers as in game; slots hide per suit, grenade pickers hide per arm; save, reopen in game: identical. Wrong: any number differing between game and browser; over-corrected: pickers disabled instead of hidden.
