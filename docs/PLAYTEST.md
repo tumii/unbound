@@ -513,3 +513,13 @@ Settings: `./play --host` on machine A, `./play --connect <A>` on B, both with a
 495. **Both seats.** The same from A's seat watching B, and B watching its own shot: identical look.
 496. **2D view.** F1 to the 2D view: the beam holds, then fades. Wrong: a beam fading from the first frame.
 497. **Terrain.** Fire along the ground on `rolling_hills`: say whether grid or height lines cut the beam into dashes (ISSUES "Rail-beam-visibility leftovers" (a)) and whether the faded tail is visible over light ground.
+
+## CH. Rail idle pose and crosshair (PLAN-rail-idle-and-crosshair, merged 2026-09-19 `bf75a48`; viewer: the stowed rail on light/medium/heavy from back, side and front, the ring-and-dot crosshair at 720p seen; no picture at range, at 1080p over bright ground, or of the swing to the firing position)
+
+Settings: `./play` local, arm = weapon / railgun, third person where a step says so.
+
+498. **Idle height.** Third person, another slot selected, each suit: the rail sits behind the right shoulder with its tip about level with the held pose's top. Expect it slightly above the head (about 0.1 m light, 0.4 m heavy). Decide: acceptable, or must it stay below the helmet (ISSUES "Rail-idle-and-crosshair leftovers" (a)). Wrong: towering as before (twice that). Over-corrected: buried in the back stack or invisible from the front.
+499. **Swing.** Select the arm slot: the rail swings to the firing position exactly as before, no jump at the start of the swing.
+500. **Heavy back stack.** Heavy, default loadout, look at a bot or a second client in profile: say whether the idle arm cuts through the stowed disc launcher ((b)).
+501. **Crosshair.** Railgun selected at your usual resolution, aim at bright ground and at sky: a thin ring with a centre dot; other weapons keep their crosshair. Say whether the dot reads as a dot and survives a bright background ((e)).
+502. **At range.** A bot with an idle arm railgun at 20 m and 60 m: say whether the cyan bar reads as a weapon or as a beam fragment ((d)).

@@ -1111,7 +1111,13 @@ history of `docs/plans/PLAN-keymapping.md`)
   `armKeyframes(k_weapon)` stows it behind the right shoulder tilted up and
   `armWeaponBoxPose` (arm_pose.hpp) hangs the box off the hand, following
   `slotSwitchProgress` into today's `k_right_shoulder` held pose (grip inset
-  0, muzzle unchanged). Grapple: `armKeyframes(k_grapple)` is the firing
+  0, muzzle unchanged). Since PLAN-rail-idle-and-crosshair (merged 2026-09-19
+  `bf75a48`, PLAYTEST §CH) the idle hand is lowered in world z so the idle
+  box's top stays at `idleArmWeaponTopZ` (the held pose's top at a level
+  heading, pitch-invariant; `detail::idleArmWeaponDrop`), `solvePosture` always
+  runs for `k_weapon`, and the railgun has its own crosshair group
+  `weapon:railgun` (ring + dot, `defaultCrosshairLines`, mirrored in
+  `defaultCrosshairFileText` and `configs/default.crosshair.cfg`). Grapple: `armKeyframes(k_grapple)` is the firing
   posture always; `grappleMuzzlePoint` (the shoulder muzzle) is the sim cast
   origin in `world_step.cpp` and the rope's player end in both renderers; a
   launcher box (`k_grapple_launcher_half_extents_mm` 40×40×250) is drawn in
