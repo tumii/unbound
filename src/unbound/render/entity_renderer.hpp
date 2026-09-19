@@ -174,6 +174,23 @@ class EntityRenderer {
     void addTranslucentOrientedCone(Vec3 const& apex_mm, Vec3 const& base_center_mm,
                                     double base_radius_mm, SDL_FColor const& color);
 
+    /// \brief Submits a TRANSLUCENT truncated cone (frustum) from `start_mm` (radius
+    ///   `start_radius_mm`) to `end_mm` (radius `end_radius_mm`) -- the chaingun tracer's own cone
+    ///   segments (`ui::buildTracerCones`, PLAN-chaingun-tracer). Either radius may be 0 (a true
+    ///   cone tip, e.g. the tracer's own tail segment); ignored if BOTH are `<= 0` or `start_mm ==
+    ///   end_mm`.
+    /// \detail Reuses the shared unit cylinder mesh (radius 1mm at each end) placed by the same
+    ///   basis `addOrientedCylinder` builds, but with the basis's own x/y columns left at unit
+    ///   length: the two radii are instead applied per-ring in the vertex shader (entity.vert's
+    ///   `radius_range`, `in_position.z < 0` selects `start_radius_mm`, `>= 0` selects
+    ///   `end_radius_mm`) since a single affine model matrix cannot give the mesh's two end rings
+    ///   independent radii. `color` is the mean of `start_color` and `end_color` component-wise
+    ///   (one alpha per cone, not per vertex -- PLAN-chaingun-tracer's own simplification: the
+    ///   segments are short, ~10 per tracer window).
+    void addTranslucentOrientedCone(Vec3 const& start_mm, Vec3 const& end_mm,
+                                    double start_radius_mm, double end_radius_mm,
+                                    SDL_FColor const& start_color, SDL_FColor const& end_color);
+
     /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
     ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
     /// \detail The shared unit cylinder mesh (`buildCylinder(1, 1, k_capsule_segments)`) is placed
@@ -217,6 +234,12 @@ class EntityRenderer {
         float mvp[16] = {};
         float normal_matrix[16] = {};
         float color[4] = {};
+        // Per-ring radial scale applied in entity.vert BEFORE mvp (in_position.z < 0 -> start,
+        // >= 0 -> end): 1.0/1.0 (a no-op) for every draw except the truncated-cone tracer segments
+        // (addTranslucentOrientedCone's 6-argument overload), which is the only shape whose two end
+        // rings need independent radii a single affine model matrix cannot express.
+        float radius_start_mm = 1.0f;
+        float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
     };
 
@@ -226,8 +249,11 @@ class EntityRenderer {
     // regardless of its sign, so reusing `model` is exact, not an approximation) and a distinct,
     // separately-derived matrix for addOrientedBox's non-uniform scale. Center (for the
     // translucent back-to-front sort) is read off `model`'s own translation column.
+    // `radius_start_mm`/`radius_end_mm` default to 1.0 (a no-op radial scale, see PendingDraw) for
+    // every caller except the truncated-cone tracer segments.
     void addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh, Mat4 const& model,
-                 Mat4 const& normal_matrix, SDL_FColor const& color);
+                 Mat4 const& normal_matrix, SDL_FColor const& color, double radius_start_mm = 1.0,
+                 double radius_end_mm = 1.0);
 
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
