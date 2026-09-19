@@ -94,7 +94,11 @@ namespace unbound {
 ///      damage still destroys it through the ordinary damage path regardless of arming).
 ///   2) Armed, no such agent at all: `next.mine_alert = false`, `next.mine_nearest_mm = 0`, no
 ///      detonation.
-///   3) Armed, contact (`d <= suitRadiusMm(agent) + k_mine_radius_mm`): detonates.
+///   3) Armed, contact: detonates if ANY qualifying agent's own capsule-axis distance is `<=`
+///      THAT agent's own `suitRadiusMm(agent) + k_mine_radius_mm`, evaluated independently per
+///      agent -- NOT a function of `d`/the single nearest agent (a closer agent standing just
+///      outside its own, smaller, suit radius must never mask a farther agent who IS touching its
+///      own, larger, suit radius; "an armed mine detonates on contact" is a per-agent test).
 ///   4) Armed, `mine.mine_alert && d > mine.mine_nearest_mm`: detonates (a tracked agent's
 ///      distance rose -- "retreat after alert"; `mine_nearest_mm` is 0 whenever `!mine_alert`, so
 ///      this never fires the tick alert first turns on).
