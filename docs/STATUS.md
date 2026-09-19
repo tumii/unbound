@@ -822,7 +822,11 @@ history of `docs/plans/PLAN-keymapping.md`)
   mints from it). Mines: hover mines convert on settling (`mineFromProjectile`),
   ground mines are placed; `stepMine` arms on approach and detonates when the
   nearest agent's distance rises again, on contact, or on damage, chain-reacting
-  in the same tick; nothing distinguishes friend from foe; a mine outside the
+  in the same tick (distances are capsule-SURFACE distances since
+  PLAN-mine-nearest-surface, merged 2026-09-19 `c381f1c`, PLAYTEST §CJ:
+  `mineSurfaceDistanceMm` in `physics/deployable_step.hpp`; `mine_nearest_mm`
+  now holds a surface distance; the single nearest agent masks farther ones by
+  design; contact outcomes unchanged); nothing distinguishes friend from foe; a mine outside the
   play bounds vanishes without a blast. Protector: tower + dome + barrel
   (`deployableHalfExtents`), `stepProtector` tracks the nearest hostile
   large/slow projectile within its radius and fires chaingun rounds with lead
