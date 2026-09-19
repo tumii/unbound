@@ -175,6 +175,12 @@ struct SceneScript {
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     SceneMenu menu = SceneMenu::k_none;
+    /// `--menu-focus melee|weapon_1|weapon_2|weapon_3|weapon_4|arm` (PLAN-loadout-screen-v2): with
+    /// `--menu loadout`, the loadout screen's own `LoadoutScreen::focused_slot` -- so the right
+    /// column's weapon block is populated for a scripted screenshot. `nullopt` (the default,
+    /// absent flag) leaves it unset, matching `LoadoutScreen`'s own default (no weapon focused).
+    /// No effect without `--menu loadout`.
+    std::optional<InventorySlot> menu_focus;
     /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weaponConfigToken`s in
     /// `InventorySlot` order -- melee, then the four numbered weapon POSITIONS (PLAN-loadout-
     /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a
