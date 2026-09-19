@@ -25,14 +25,22 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 ps.velocity = e.velocity;
                 ps.spawn_timestamp = e.tick;
                 ps.should_despawn = false;
-                m_tracked.push_back(Tracked{ps, e.tick});
+                m_tracked.push_back(Tracked{ps, e.tick, false, std::nullopt});
                 break;
             }
             case NetEventKind::k_despawn:
-            case NetEventKind::k_explosion:
-                std::erase_if(m_tracked,
-                              [&](Tracked const& t) { return t.state.id == e.projectile_id; });
+            case NetEventKind::k_explosion: {
+                auto const it =
+                    std::find_if(m_tracked.begin(), m_tracked.end(),
+                                 [&](Tracked const& t) { return t.state.id == e.projectile_id; });
+                if (it == m_tracked.end()) break;
+                if (isBeamProjectile(it->state.kind) && !it->finished_at.has_value()) {
+                    it->despawn_requested = true;
+                } else if (!isBeamProjectile(it->state.kind)) {
+                    m_tracked.erase(it);
+                }
                 break;
+            }
         }
     }
 }
@@ -45,14 +53,24 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
 
     std::erase_if(m_tracked, [&](Tracked& t) {
+        if (t.finished_at.has_value()) {
+            return now_tick - *t.finished_at >= k_remote_beam_linger;
+        }
+
+        bool const beam = isBeamProjectile(t.state.kind);
         int steps = 0;
-        while (t.stepped_to < now_tick && steps < k_max_catchup_ticks) {
+        while (steps < k_max_catchup_ticks &&
+               (t.stepped_to < now_tick || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids);
             t.stepped_to = next;
             ++steps;
-            if (t.state.should_despawn) return true;
-            if (isProjectileExpired(t.state, t.stepped_to)) return true;
+            bool const ended = t.state.should_despawn || isProjectileExpired(t.state, t.stepped_to);
+            if (!ended) continue;
+            if (!beam) return true;
+            t.state.should_despawn = false;
+            t.finished_at = t.stepped_to;
+            return false;
         }
         return false;
     });
