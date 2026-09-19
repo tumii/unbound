@@ -48,7 +48,7 @@ inline constexpr std::array<std::uint8_t, 4> k_boss_volley_slots = {4, 3, 2, 1};
 ///   irrelevant to the arm throw itself (an independent launcher, physics/physics_world.cpp's
 ///   stepArm), but keeps `current_slot` off melee between shots.
 inline constexpr std::uint8_t k_boss_sidearm_slot =
-    static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
 /// \brief One tick of the heavy's input: launch (jump on the first launch tick, then jet up for
 ///   k_boss_launch_ticks), fall (no keys until `boss.grounded`), volley (four actions, then

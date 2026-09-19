@@ -197,21 +197,4 @@ struct WeaponFiringProperties {
     return {spec.fire_cooldown, spec.launch_speed_mm_per_second};
 }
 
-/// \brief Whether `t` may sit in inventory slot `s` of `suit`.
-/// \detail True iff `suit` has slot `s` (`suitHasSlot`) and either `t == k_none` (an empty slot is
-///   always allowed where the suit has one) or `t`'s own catalogue slot category fits `s`
-///   (`weaponCategoryFitsInventoryCategory`), AND -- PLAN-arm-alternatives -- `t` is not an
-///   `arm_only` row (the railgun) outside `s == InventorySlot::k_arm`. `k_arm_throw` never fits
-///   any slot -- it is never carried in hand. For `s == InventorySlot::k_arm` specifically this
-///   reduces to: `k_none`, the railgun (`arm_only`, category fits by construction), or any row
-///   whose own category is `k_sidearm` or `k_small` (the arm slot's own capacity, `categoryOfSlot`
-///   -- so a pistol or a chaingun S also fit there, a chaingun M/L or anything larger does not).
-[[nodiscard]] constexpr bool weaponFitsSlot(WeaponType t, SuitType suit, InventorySlot s) {
-    if (!suitHasSlot(suit, s)) return false;
-    if (t == WeaponType::k_none) return true;
-    if (t == WeaponType::k_arm_throw) return false;
-    if (weaponSpec(t).arm_only && s != InventorySlot::k_arm) return false;
-    return weaponCategoryFitsInventoryCategory(weaponSpec(t).slot, categoryOfSlot(s));
-}
-
 }  // namespace unbound

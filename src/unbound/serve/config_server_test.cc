@@ -37,10 +37,10 @@ bool const k_g_loadout_test_choices_installed = [] {
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
-        setEnumFieldChoices("loadout_" + n + "_sidearm", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_small", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_medium", weapon_choices);
-        setEnumFieldChoices("loadout_" + n + "_large", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_1", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_2", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_3", weapon_choices);
+        setEnumFieldChoices("loadout_" + n + "_weapon_4", weapon_choices);
     }
     return true;
 }();
@@ -346,7 +346,7 @@ TEST(ConfigServerTest, SchemaListsLoadoutFieldsWithTheirInstalledChoices) {
         EXPECT_NE(schema->find(R"("key":"loadout_3_suit","section":"loadouts","kind":"enum")"),
                   std::string::npos);
         EXPECT_NE(schema->find(R"("choices":["light","medium","heavy"])"), std::string::npos);
-        EXPECT_NE(schema->find(R"("key":"loadout_3_large","section":"loadouts","kind":"enum")"),
+        EXPECT_NE(schema->find(R"("key":"loadout_3_weapon_4","section":"loadouts","kind":"enum")"),
                   std::string::npos);
         EXPECT_NE(schema->find(R"("key":"loadout_3_name","section":"loadouts","kind":"string")"),
                   std::string::npos);
@@ -362,9 +362,9 @@ TEST(ConfigServerTest, LoadoutsDomainNamedConfigRoundTripsRealWeaponTokens) {
         std::string const body =
             "loadout_4_name = Lobber\n"
             "loadout_4_suit = heavy\n"
-            "loadout_4_sidearm = shotgun\n"
-            "loadout_4_medium = disc_launcher_m\n"
-            "loadout_4_large = mortar\n";
+            "loadout_4_weapon_1 = shotgun\n"
+            "loadout_4_weapon_3 = disc_launcher_m\n"
+            "loadout_4_weapon_4 = mortar\n";
         auto const saved = httpRequest(port, "POST", "/configs/loadouts/myset", body);
         ASSERT_TRUE(saved.has_value());
         EXPECT_NE(saved->find("200 OK"), std::string::npos);
@@ -377,9 +377,9 @@ TEST(ConfigServerTest, LoadoutsDomainNamedConfigRoundTripsRealWeaponTokens) {
         GameConfig const merged = loadGameConfigFromDomains(config_dir);
         EXPECT_EQ(merged.loadout_4_name, "Lobber");
         EXPECT_EQ(merged.loadout_4_suit, "heavy");
-        EXPECT_EQ(merged.loadout_4_sidearm, "shotgun");
-        EXPECT_EQ(merged.loadout_4_medium, "disc_launcher_m");
-        EXPECT_EQ(merged.loadout_4_large, "mortar");
+        EXPECT_EQ(merged.loadout_4_weapon_1, "shotgun");
+        EXPECT_EQ(merged.loadout_4_weapon_3, "disc_launcher_m");
+        EXPECT_EQ(merged.loadout_4_weapon_4, "mortar");
     });
 }
 
@@ -390,11 +390,12 @@ TEST(ConfigServerTest, LoadoutsDomainPostWarnsOnUnknownWeaponTokenButStillSaves)
     std::string const config_dir = tempConfigDir("config_server_test_loadout_bad_token");
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const saved = httpRequest(port, "POST", "/configs/loadouts/myset2",
-                                       "loadout_2_small = frobnicator\n");
+                                       "loadout_2_weapon_2 = frobnicator\n");
         ASSERT_TRUE(saved.has_value());
         EXPECT_NE(saved->find("200 OK"), std::string::npos);
         EXPECT_NE(saved->find("saved"), std::string::npos);
-        EXPECT_NE(saved->find("loadout_2_small"), std::string::npos);  // the warning names the key
+        EXPECT_NE(saved->find("loadout_2_weapon_2"),
+                  std::string::npos);  // the warning names the key
 
         auto const read_back = httpRequest(port, "GET", "/configs/loadouts/myset2");
         ASSERT_TRUE(read_back.has_value());

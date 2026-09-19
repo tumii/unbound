@@ -401,33 +401,61 @@ TEST(WeaponPartsTest, RailgunIsExactlyOneCylinderFillingItsEnvelope) {
 }
 
 TEST(WeaponMountTest, HeldMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCategory) {
-    EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, SlotCategory::k_small),
-              WeaponMount::k_right_shoulder);
-    EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, SlotCategory::k_sidearm),
-              WeaponMount::k_right_shoulder);
+    std::array<WeaponType, k_inventory_slot_count> weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_chaingun_s;
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_pistol;
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
 }
 
 // PLAN-weapon-presentation: the arm-slot weapon is never in the back stack.
 TEST(WeaponMountTest, IdleMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCategory) {
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_small),
-              WeaponMount::k_right_shoulder);
-    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, SlotCategory::k_sidearm),
-              WeaponMount::k_right_shoulder);
+    std::array<WeaponType, k_inventory_slot_count> weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_chaingun_s;
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_pistol;
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
 }
 
 // Every other slot's heldMountForSlot/idleMountForSlot reduces to the plain, non-slot-aware
-// heldMount/idleMount -- the arm slot is the one exception, per both functions' own \brief.
-TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMount) {
+// heldMount/idleMount of the WEAPON's own category (PLAN-loadout-free-slots: a position carries
+// no category of its own any more) -- the arm slot is the one exception, per both functions' own
+// \brief.
+TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMountOfItsOwnWeapon) {
     std::array<InventorySlot, 5> const other_slots = {
-        InventorySlot::k_melee, InventorySlot::k_sidearm, InventorySlot::k_small,
-        InventorySlot::k_medium, InventorySlot::k_large};
+        InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+        InventorySlot::k_weapon_3, InventorySlot::k_weapon_4};
+    std::array<WeaponType, 5> const slot_weapons = {
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
+        WeaponType::k_disc_launcher_m, WeaponType::k_disc_launcher_l};
     std::array<SlotCategory, 5> const categories = {SlotCategory::k_melee, SlotCategory::k_sidearm,
                                                     SlotCategory::k_small, SlotCategory::k_medium,
                                                     SlotCategory::k_large};
     for (std::size_t i = 0; i < other_slots.size(); ++i) {
-        EXPECT_EQ(heldMountForSlot(other_slots[i], categories[i]), heldMount(categories[i])) << i;
-        EXPECT_EQ(idleMountForSlot(other_slots[i], categories[i]), idleMount(categories[i])) << i;
+        std::array<WeaponType, k_inventory_slot_count> weapons{};
+        weapons[static_cast<std::size_t>(other_slots[i])] = slot_weapons[i];
+        EXPECT_EQ(heldMountForSlot(other_slots[i], weapons), heldMount(categories[i])) << i;
+        EXPECT_EQ(idleMountForSlot(other_slots[i], weapons), idleMount(categories[i])) << i;
     }
+}
+
+// PLAN-loadout-free-slots's own designated example: a mortar (large-category) sitting at
+// k_weapon_1 still mounts like a large weapon, and a pistol (sidearm-category) sitting at
+// k_weapon_4 still mounts like a sidearm -- the WEAPON's own category decides, never the numbered
+// position it happens to occupy.
+TEST(WeaponMountTest, AMortarInWeaponSlotOneMountsLargeAndAPistolInWeaponSlotFourMountsSidearm) {
+    std::array<WeaponType, k_inventory_slot_count> weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_mortar;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_pistol;
+
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_1, weapons),
+              heldMount(SlotCategory::k_large));
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_1, weapons),
+              idleMount(SlotCategory::k_large));
+    EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_4, weapons),
+              heldMount(SlotCategory::k_sidearm));
+    EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_4, weapons),
+              idleMount(SlotCategory::k_sidearm));
 }
 
 }  // namespace

@@ -57,7 +57,7 @@ TEST(MessagesTest, InputRoundTrips) {
     in.timestamp = tickFromNanos(50'000'000);
     in.move_right = true;
     in.fire_held = true;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
 
     PlayerInputState in2;

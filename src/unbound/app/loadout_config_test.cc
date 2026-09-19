@@ -56,48 +56,30 @@ TEST(InstallLoadoutChoicesTest, SuitChoicesAreLightMediumHeavy) {
     EXPECT_EQ(choicesFor("loadout_1_suit"), expected);
 }
 
-// Per the header: "none" plus every table row whose own slot category is
-// sidearm, in table declaration order -- pistol, shotgun, thumper today.
-TEST(InstallLoadoutChoicesTest, SidearmChoicesAreNoneAndEveryFittingRowInTableOrder) {
+// PLAN-loadout-free-slots: a position carries no size of its own, so its choices are "none" plus
+// EVERY table row (melee/arm_throw/none excluded), in table declaration order -- not just the
+// rows that used to fit the old "sidearm" slot's own category.
+TEST(InstallLoadoutChoicesTest, Weapon1ChoicesAreNoneAndEveryTableRowInOrder) {
     installLoadoutChoices();
-    std::vector<std::string_view> const expected = {"none", "pistol", "shotgun", "thumper",
-                                                    "ball_launcher"};
-    EXPECT_EQ(choicesFor("loadout_1_sidearm"), expected);
+    std::vector<std::string_view> const& weapon_1 = choicesFor("loadout_1_weapon_1");
+    EXPECT_TRUE(contains(weapon_1, "none"));
+    EXPECT_TRUE(contains(weapon_1, "pistol"));
+    EXPECT_TRUE(contains(weapon_1, "shotgun"));
+    EXPECT_TRUE(contains(weapon_1, "mortar"));
+    EXPECT_TRUE(contains(weapon_1, "disc_launcher_l"));
+    EXPECT_FALSE(contains(weapon_1, "melee"));
+    EXPECT_FALSE(contains(weapon_1, "arm_throw"));
 }
 
-// The capacity-ladder rule (PLAN-weapons-balance) means a sidearm-category weapon like the pistol
-// now fits every non-melee slot a suit has, not just its own; a small-category weapon (the small
-// disc launcher) fits small and up, but never the flat sidearm slot.
-TEST(InstallLoadoutChoicesTest, PistolFitsSmallMediumAndLargeToo) {
+// The four numbered positions carry no size of their own any more (PLAN-loadout-free-slots) -- what
+// actually fits is a per-suit capacity, applied at the loadout screen (weaponFitsLoadout), not in
+// this schema -- so every position offers the exact same choice list.
+TEST(InstallLoadoutChoicesTest, AllFourPositionsShareTheSameChoiceList) {
     installLoadoutChoices();
-    EXPECT_TRUE(contains(choicesFor("loadout_1_small"), "pistol"));
-    EXPECT_TRUE(contains(choicesFor("loadout_1_medium"), "pistol"));
-    EXPECT_TRUE(contains(choicesFor("loadout_1_large"), "pistol"));
-}
-
-TEST(InstallLoadoutChoicesTest, DiscLauncherSFitsSmallAndUpButNotTheFlatSidearmSlot) {
-    installLoadoutChoices();
-    EXPECT_TRUE(contains(choicesFor("loadout_1_small"), "disc_launcher_s"));
-    EXPECT_TRUE(contains(choicesFor("loadout_1_medium"), "disc_launcher_s"));
-    EXPECT_TRUE(contains(choicesFor("loadout_1_large"), "disc_launcher_s"));
-    EXPECT_FALSE(contains(choicesFor("loadout_1_sidearm"), "disc_launcher_s"));
-}
-
-// The large slot accepts sidearm/small/medium/large-category weapons (the single capacity ladder
-// PLAN-weapons-balance's weaponCategoryFitsInventoryCategory rule builds -- a sidearm weapon like
-// the pistol fits every non-melee slot) but never melee or the arm_throw sentinel.
-TEST(InstallLoadoutChoicesTest, LargeChoicesIncludeEveryFittingRowAndExcludeMeleeArmThrow) {
-    installLoadoutChoices();
-    std::vector<std::string_view> const& large = choicesFor("loadout_1_large");
-    for (char const* token :
-         {"none", "mortar", "chaingun_s", "chaingun_m", "chaingun_l", "disc_launcher_s",
-          "disc_launcher_m", "disc_launcher_l", "grenade_launcher_s", "grenade_launcher_m",
-          "grenade_launcher_l", "pistol", "shotgun", "thumper"}) {
-        EXPECT_TRUE(contains(large, token)) << "missing: " << token;
-    }
-    for (char const* token : {"melee", "arm_throw"}) {
-        EXPECT_FALSE(contains(large, token)) << "unexpectedly present: " << token;
-    }
+    std::vector<std::string_view> const& weapon_1 = choicesFor("loadout_1_weapon_1");
+    EXPECT_EQ(choicesFor("loadout_1_weapon_2"), weapon_1);
+    EXPECT_EQ(choicesFor("loadout_1_weapon_3"), weapon_1);
+    EXPECT_EQ(choicesFor("loadout_1_weapon_4"), weapon_1);
 }
 
 TEST(InstallLoadoutChoicesTest, FillsAllNineLoadoutsEveryField) {
@@ -105,29 +87,30 @@ TEST(InstallLoadoutChoicesTest, FillsAllNineLoadoutsEveryField) {
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         EXPECT_FALSE(choicesFor("loadout_" + n + "_suit").empty()) << n;
-        EXPECT_FALSE(choicesFor("loadout_" + n + "_sidearm").empty()) << n;
-        EXPECT_FALSE(choicesFor("loadout_" + n + "_small").empty()) << n;
-        EXPECT_FALSE(choicesFor("loadout_" + n + "_medium").empty()) << n;
-        EXPECT_FALSE(choicesFor("loadout_" + n + "_large").empty()) << n;
+        EXPECT_FALSE(choicesFor("loadout_" + n + "_weapon_1").empty()) << n;
+        EXPECT_FALSE(choicesFor("loadout_" + n + "_weapon_2").empty()) << n;
+        EXPECT_FALSE(choicesFor("loadout_" + n + "_weapon_3").empty()) << n;
+        EXPECT_FALSE(choicesFor("loadout_" + n + "_weapon_4").empty()) << n;
     }
 }
 
 TEST(InstallLoadoutChoicesTest, CallingTwiceLeavesTheChoicesUnchanged) {
     installLoadoutChoices();
-    std::vector<std::string_view> const first_sidearm = choicesFor("loadout_1_sidearm");
-    std::vector<std::string_view> const first_large = choicesFor("loadout_9_large");
+    std::vector<std::string_view> const first_weapon_1 = choicesFor("loadout_1_weapon_1");
+    std::vector<std::string_view> const first_weapon_4 = choicesFor("loadout_9_weapon_4");
     installLoadoutChoices();
-    EXPECT_EQ(choicesFor("loadout_1_sidearm"), first_sidearm);
-    EXPECT_EQ(choicesFor("loadout_9_large"), first_large);
+    EXPECT_EQ(choicesFor("loadout_1_weapon_1"), first_weapon_1);
+    EXPECT_EQ(choicesFor("loadout_9_weapon_4"), first_weapon_4);
 }
 
 // The grenade chassis/payload/arm_item EnumFields' choices are the fixed literal tokens
 // (game_config.hpp's own doc comment: "unlike the suit/weapon-slot fields, their choices are the
 // fixed literal tokens... config stays physics-free without needing installLoadoutChoices for
 // these three") -- present without ever calling installLoadoutChoices.
-// PLAN-arm-alternatives: the arm weapon's own choices are "none" plus every row that fits
-// InventorySlot::k_arm (weaponFitsSlot) -- the railgun (arm_only), plus every sidearm/small
-// weapon, but never a medium-or-larger one.
+// PLAN-arm-alternatives: the arm weapon's own choices are "none" plus every row that is arm_only
+// or whose own category is sidearm/small (the arm slot's own fixed capacity, unchanged by
+// PLAN-loadout-free-slots) -- the railgun (arm_only), plus every sidearm/small weapon, but never
+// a medium-or-larger one.
 TEST(InstallLoadoutChoicesTest,
      ArmWeaponChoicesIncludeRailgunPistolAndChaingunSNotChaingunMOrMortar) {
     installLoadoutChoices();
@@ -207,22 +190,22 @@ TEST(LoadoutFromConfigTest, ProtectorOnALightSuitIsSanitizedBackToGrenade) {
 TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     GameConfig config;
     config.loadout_1_suit = "heavy";
-    config.loadout_1_sidearm = "shotgun";
-    config.loadout_1_small = "chaingun_s";
-    config.loadout_1_medium = "disc_launcher_m";
-    config.loadout_1_large = "mortar";
+    config.loadout_1_weapon_1 = "shotgun";
+    config.loadout_1_weapon_2 = "chaingun_s";
+    config.loadout_1_weapon_3 = "disc_launcher_m";
+    config.loadout_1_weapon_4 = "mortar";
     Loadout const loadout = loadoutFromConfig(config, 1);
 
     EXPECT_EQ(loadout.suit, SuitType::k_heavy);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
               WeaponType::k_melee);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)],
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
               WeaponType::k_shotgun);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_chaingun_s);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_medium)],
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               WeaponType::k_disc_launcher_m);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               WeaponType::k_mortar);
     EXPECT_TRUE(validateLoadout(loadout));
 }
@@ -230,9 +213,9 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
 TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
     GameConfig config;
     config.loadout_1_suit = "heavy";
-    config.loadout_1_small = "frobnicator";
+    config.loadout_1_weapon_2 = "frobnicator";
     Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)],
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_none);
 }
 
@@ -248,9 +231,9 @@ TEST(LoadoutFromConfigTest, UnrecognizedSuitTokenReadsAsLight) {
 TEST(LoadoutFromConfigTest, LightSuitWithALargeSlotWeaponIsSanitizedToNone) {
     GameConfig config;
     config.loadout_1_suit = "light";
-    config.loadout_1_large = "mortar";
+    config.loadout_1_weapon_4 = "mortar";
     Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               WeaponType::k_none);
     EXPECT_TRUE(validateLoadout(loadout));
 }
@@ -284,6 +267,28 @@ TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     Loadout const round = loadoutFromConfig(config, 4);
     EXPECT_EQ(round.grenade.chassis, GrenadeChassis::k_mine);
     EXPECT_EQ(round.grenade.payload, GrenadePayload::k_kinetic);
+}
+
+// PLAN-loadout-free-slots: a heavy carrying the mortar in its FIRST numbered position (not the
+// default loadout's fourth) round-trips through loadoutToConfig/loadoutFromConfig by position,
+// same as any other arrangement -- a position carries no size of its own any more.
+TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlot) {
+    GameConfig config;
+    Loadout original;
+    original.suit = SuitType::k_heavy;
+    original.weapons = {WeaponType::k_melee,           WeaponType::k_mortar,
+                        WeaponType::k_pistol,          WeaponType::k_chaingun_s,
+                        WeaponType::k_disc_launcher_m, WeaponType::k_none};
+    ASSERT_TRUE(validateLoadout(original));
+
+    loadoutToConfig(config, 6, "Front Loaded", original);
+    EXPECT_EQ(config.loadout_6_weapon_1, "mortar");
+
+    Loadout const round = loadoutFromConfig(config, 6);
+    EXPECT_EQ(round.suit, SuitType::k_heavy);
+    for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+        EXPECT_EQ(round.weapons[s], original.weapons[s]) << "slot " << s;
+    }
 }
 
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
@@ -363,7 +368,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
     GameConfig const config;  // loadout 3's seeded default: heavy, ..., mortar in the large slot
     Loadout const loadout = loadoutFromConfig(config, 3);
     ASSERT_EQ(loadout.suit, SuitType::k_heavy);
-    ASSERT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+    ASSERT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               WeaponType::k_mortar);
     ASSERT_TRUE(validateLoadout(loadout));
 
@@ -402,7 +407,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
         if (a.agent_id != joiner) continue;
         found = true;
         EXPECT_EQ(a.suit_type, SuitType::k_heavy);
-        EXPECT_EQ(a.weapons[static_cast<std::size_t>(InventorySlot::k_large)],
+        EXPECT_EQ(a.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
                   WeaponType::k_mortar);
     }
     EXPECT_TRUE(found) << "the joiner's agent never showed up in the host's world";

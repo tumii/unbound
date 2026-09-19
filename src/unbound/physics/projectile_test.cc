@@ -2133,8 +2133,8 @@ TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 3'000 * mm, 6'000 * mm};
@@ -2153,8 +2153,8 @@ TEST(SpawnFiredProjectileTest,
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
@@ -2175,8 +2175,8 @@ TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCent
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
@@ -2219,8 +2219,9 @@ TEST(SpawnFiredProjectileTest, SpawnPositionEqualsTheMuzzlePointForADisc) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_disc_launcher_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        WeaponType::k_disc_launcher_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
@@ -2249,8 +2250,8 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_pistol;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{20'000 * mm, -4'000 * mm, 1'000 * mm};
@@ -2354,8 +2355,8 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
@@ -2390,8 +2391,9 @@ TEST(SpawnFiredProjectileTest, SpawnPositionIsDeterministicAcrossRepeatedCalls) 
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_disc_launcher_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        WeaponType::k_disc_launcher_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
@@ -2488,9 +2490,9 @@ void expectThrownRayPassesThroughAimTarget(Vec3Point<ExactLength> const& aim_tar
 template <SuitEntityType Suit>
 void expectRayPassesThroughAimTargetForHandShoulderAndThrow(
     Vec3Point<ExactLength> const& aim_target) {
-    expectFiredRayPassesThroughAimTarget<Suit>(WeaponType::k_pistol, InventorySlot::k_sidearm,
+    expectFiredRayPassesThroughAimTarget<Suit>(WeaponType::k_pistol, InventorySlot::k_weapon_1,
                                                aim_target);
-    expectFiredRayPassesThroughAimTarget<Suit>(WeaponType::k_mortar, InventorySlot::k_large,
+    expectFiredRayPassesThroughAimTarget<Suit>(WeaponType::k_mortar, InventorySlot::k_weapon_4,
                                                aim_target);
     expectThrownRayPassesThroughAimTarget<Suit>(aim_target);
 }
@@ -2524,8 +2526,8 @@ TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsR
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_shotgun;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{2'000 * mm, 0 * mm, 0 * mm};
@@ -2648,13 +2650,13 @@ void expectThrownFallsBackWhenAimTargetIsBehindTheThrowOrigin() {
 
 TEST(SpawnFiredProjectileTest, FallsBackToAimDirectionWhenAimTargetIsBehindTheMuzzle) {
     expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<LightSuit>(WeaponType::k_pistol,
-                                                                  InventorySlot::k_sidearm);
+                                                                  InventorySlot::k_weapon_1);
     expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<MediumSuit>(WeaponType::k_pistol,
-                                                                   InventorySlot::k_sidearm);
+                                                                   InventorySlot::k_weapon_1);
     expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<HeavySuit>(WeaponType::k_pistol,
-                                                                  InventorySlot::k_sidearm);
+                                                                  InventorySlot::k_weapon_1);
     expectFiredFallsBackWhenAimTargetIsBehindTheMuzzle<HeavySuit>(WeaponType::k_mortar,
-                                                                  InventorySlot::k_large);
+                                                                  InventorySlot::k_weapon_4);
 }
 
 TEST(SpawnThrownProjectileTest, FallsBackToAimDirectionWhenAimTargetIsBehindTheThrowOrigin) {
@@ -3129,8 +3131,8 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = WeaponType::k_chaingun_s;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
@@ -3146,8 +3148,8 @@ TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactExplosiveChassisAndPayload) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_sidearm)] = WeaponType::k_thumper;
-    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_sidearm);
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_thumper;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
@@ -3170,8 +3172,8 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyExplosiveChas
                                WeaponType::k_grenade_launcher_l}) {
         PlayerState state;
         state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_small)] = w;
-        state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_small);
+        state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+        state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
         ProjectileState const fired =
             spawnFiredProjectile(state, input, suit, MovementConstraint{});

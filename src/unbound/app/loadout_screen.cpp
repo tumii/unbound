@@ -19,24 +19,23 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 namespace unbound::app {
 
-// The non-melee inventory slots a row may draw a weapon combo for, in InventorySlot order.
+// The four numbered weapon positions a row may draw a weapon combo for, in InventorySlot order.
 constexpr std::array<InventorySlot, 4> k_weapon_slots = {
-    InventorySlot::k_sidearm, InventorySlot::k_small, InventorySlot::k_medium,
-    InventorySlot::k_large};
+    InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
+    InventorySlot::k_weapon_4};
 
-std::vector<WeaponType> weaponOptionsForSlot(SuitType suit, InventorySlot slot) {
+std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot) {
     std::vector<WeaponType> options = {WeaponType::k_none};
-    for (WeaponSpec const& row : k_weapon_table) {
-        if (row.type == WeaponType::k_melee || row.type == WeaponType::k_arm_throw ||
-            row.type == WeaponType::k_none) {
+    for (WeaponSpec const& table_row : k_weapon_table) {
+        if (table_row.type == WeaponType::k_melee || table_row.type == WeaponType::k_arm_throw ||
+            table_row.type == WeaponType::k_none) {
             continue;
         }
-        if (weaponFitsSlot(row.type, suit, slot)) options.push_back(row.type);
+        if (weaponFitsLoadout(row, slot, table_row.type)) options.push_back(table_row.type);
     }
     return options;
 }
@@ -56,22 +55,6 @@ std::string capitalizedToken(std::string_view token) {
     std::string out(token);
     if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
     return out;
-}
-
-char const* slotCategoryLabel(SlotCategory category) {
-    switch (category) {
-        case SlotCategory::k_melee:
-            return "melee";
-        case SlotCategory::k_sidearm:
-            return "sidearm";
-        case SlotCategory::k_small:
-            return "small";
-        case SlotCategory::k_medium:
-            return "medium";
-        case SlotCategory::k_large:
-            return "large";
-    }
-    return "sidearm";
 }
 
 void seedRows(LoadoutScreen* screen, GameConfig const& config) {
@@ -108,10 +91,11 @@ bool drawSuitCombo(SuitType* suit) {
     return changed;
 }
 
-bool drawWeaponCombo(char const* imgui_id, SuitType suit, InventorySlot slot, WeaponType* weapon) {
+bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slot,
+                     WeaponType* weapon) {
     bool changed = false;
     ImGui::PushID(imgui_id);
-    std::vector<WeaponType> const options = weaponOptionsForSlot(suit, slot);
+    std::vector<WeaponType> const options = weaponOptionsForSlot(row, slot);
     std::string const current_label = weaponOptionLabel(*weapon);
     ImGui::SetNextItemWidth(k_weapon_combo_width_px);
     if (ImGui::BeginCombo("##w", current_label.c_str())) {
@@ -250,8 +234,7 @@ void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_selec
     for (InventorySlot const slot : k_weapon_slots) {
         if (!suitHasSlot(row.loadout.suit, slot)) continue;
         ++slot_number;
-        std::string const label = "slot " + std::to_string(slot_number) + " (" +
-                                  slotCategoryLabel(categoryOfSlot(slot)) + ")";
+        std::string const label = "slot " + std::to_string(slot_number);
         float const pair_w = ImGui::CalcTextSize(label.c_str()).x + k_weapon_combo_width_px +
                              2.0f * ImGui::GetStyle().ItemSpacing.x;
         if (slot_number == 1 || ImGui::GetContentRegionAvail().x < pair_w) {
@@ -261,7 +244,7 @@ void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_selec
         }
         ImGui::TextUnformatted(label.c_str());
         ImGui::SameLine();
-        changed |= drawWeaponCombo(label.c_str(), row.loadout.suit, slot,
+        changed |= drawWeaponCombo(label.c_str(), row.loadout, slot,
                                    &row.loadout.weapons[static_cast<std::size_t>(slot)]);
     }
     // The grenade combos likewise start their own line rather than risk being the pair that
@@ -269,7 +252,7 @@ void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_selec
     // plain grenade (protector, weapon, grapple) makes the chassis/payload combos moot, so they
     // are disabled rather than hidden -- the row keeps its own last-chosen chassis/payload ready
     // for when the arm switches back. PLAN-arm-alternatives: when the arm is a weapon slot, a
-    // weapon combo follows the arm combo on the same line (weaponOptionsForSlot(suit, k_arm) --
+    // weapon combo follows the arm combo on the same line (weaponOptionsForSlot(row, k_arm) --
     // the railgun plus any sidearm/small weapon).
     ImGui::NewLine();
     ImGui::TextUnformatted("arm");
@@ -278,7 +261,7 @@ void drawRow(LoadoutScreen* screen, int i, LoadoutSelectCallback const& on_selec
     if (row.loadout.arm_item == ArmItem::k_weapon) {
         ImGui::SameLine();
         changed |=
-            drawWeaponCombo("arm_weapon", row.loadout.suit, InventorySlot::k_arm,
+            drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm,
                             &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     }
     bool const arm_is_grenade = row.loadout.arm_item == ArmItem::k_grenade;

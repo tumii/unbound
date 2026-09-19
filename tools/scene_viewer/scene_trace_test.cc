@@ -73,10 +73,11 @@ TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterminist
     script.agents[1].x_mm = 6000.0;
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
-    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_switch,
-                                         .at_ms = 0,
-                                         .slot = static_cast<int>(unbound::InventorySlot::k_small),
-                                         .agent = 0});
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_switch,
+                    .at_ms = 0,
+                    .slot = static_cast<int>(unbound::InventorySlot::k_weapon_2),
+                    .agent = 0});
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_fire_hold, .at_ms = 50, .duration_ms = 800, .agent = 0});
     script.until_ms = 1500;
@@ -145,10 +146,11 @@ TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion)
     script.agents[1].x_mm = 15000.0;
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
-    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_switch,
-                                         .at_ms = 0,
-                                         .slot = static_cast<int>(unbound::InventorySlot::k_large),
-                                         .agent = 0});
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_switch,
+                    .at_ms = 0,
+                    .slot = static_cast<int>(unbound::InventorySlot::k_weapon_4),
+                    .agent = 0});
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_fire, .at_ms = 50, .agent = 0});
     script.until_ms = 1500;
@@ -217,10 +219,11 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
     script.agents[1].x_mm = 12000.0;
     script.actions.push_back(SceneAction{
         .kind = SceneAction::Kind::k_aim_at, .at_ms = 0, .agent = 0, .target_agent = 1});
-    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_switch,
-                                         .at_ms = 0,
-                                         .slot = static_cast<int>(unbound::InventorySlot::k_medium),
-                                         .agent = 0});
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_switch,
+                    .at_ms = 0,
+                    .slot = static_cast<int>(unbound::InventorySlot::k_weapon_3),
+                    .agent = 0});
     std::int64_t const fire_start_ms = 50;
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_fire_hold,
                                          .at_ms = fire_start_ms,

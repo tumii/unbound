@@ -27,20 +27,20 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
     EXPECT_EQ(stats.armor_max, HeavySuit::armorMax());
 
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
-    std::size_t const sidearm_index = static_cast<std::size_t>(InventorySlot::k_sidearm);
-    std::size_t const large_index = static_cast<std::size_t>(InventorySlot::k_large);
+    std::size_t const weapon_1_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::size_t const weapon_4_index = static_cast<std::size_t>(InventorySlot::k_weapon_4);
 
     // Melee never spawns a projectile (pellets == 0), so its dps is the flat 0
     // every non-firing row gets.
     EXPECT_EQ(stats.dps_estimate[melee_index], 0.0);
     // The heavy default's sidearm (shotgun) and large slot (mortar) both
     // actually fire, so both must read a positive relative dps.
-    EXPECT_GT(stats.dps_estimate[sidearm_index], 0.0);
-    EXPECT_GT(stats.dps_estimate[large_index], 0.0);
+    EXPECT_GT(stats.dps_estimate[weapon_1_index], 0.0);
+    EXPECT_GT(stats.dps_estimate[weapon_4_index], 0.0);
 
     // Names are read straight from the table, not duplicated here.
-    EXPECT_EQ(stats.weapon_names[sidearm_index], weaponSpec(heavy.weapons[sidearm_index]).name);
-    EXPECT_EQ(stats.weapon_names[large_index], weaponSpec(WeaponType::k_mortar).name);
+    EXPECT_EQ(stats.weapon_names[weapon_1_index], weaponSpec(heavy.weapons[weapon_1_index]).name);
+    EXPECT_EQ(stats.weapon_names[weapon_4_index], weaponSpec(WeaponType::k_mortar).name);
 }
 
 // An empty (k_none) slot -- the light default's medium and large slots -- has
@@ -48,15 +48,15 @@ TEST(LoadoutStatsTest, HeavyDefaultReadsTheSuitAndTableStraight) {
 TEST(LoadoutStatsTest, EmptySlotHasNoNameAndZeroDps) {
     Loadout const light = defaultLoadout(SuitType::k_light);
     LoadoutStats const stats = loadoutStats(light);
-    std::size_t const medium_index = static_cast<std::size_t>(InventorySlot::k_medium);
-    std::size_t const large_index = static_cast<std::size_t>(InventorySlot::k_large);
+    std::size_t const medium_index = static_cast<std::size_t>(InventorySlot::k_weapon_3);
+    std::size_t const weapon_4_index = static_cast<std::size_t>(InventorySlot::k_weapon_4);
     ASSERT_EQ(light.weapons[medium_index], WeaponType::k_none);
-    ASSERT_EQ(light.weapons[large_index], WeaponType::k_none);
+    ASSERT_EQ(light.weapons[weapon_4_index], WeaponType::k_none);
 
     EXPECT_TRUE(stats.weapon_names[medium_index].empty());
     EXPECT_EQ(stats.dps_estimate[medium_index], 0.0);
-    EXPECT_TRUE(stats.weapon_names[large_index].empty());
-    EXPECT_EQ(stats.dps_estimate[large_index], 0.0);
+    EXPECT_TRUE(stats.weapon_names[weapon_4_index].empty());
+    EXPECT_EQ(stats.dps_estimate[weapon_4_index], 0.0);
 }
 
 // PLAN-weapons-balance: grenade_count/grenade_line -- the arm's own line, read straight from
@@ -137,12 +137,12 @@ TEST(LoadoutStatsTest, GrenadeCountForTheArmWeaponMatchesArmCapacity) {
 TEST(LoadoutStatsTest, DpsEstimateEqualsNominalDpsForTheLightDefaultLoadout) {
     Loadout const light = defaultLoadout(SuitType::k_light);
     LoadoutStats const stats = loadoutStats(light);
-    std::size_t const sidearm_index = static_cast<std::size_t>(InventorySlot::k_sidearm);
-    std::size_t const small_index = static_cast<std::size_t>(InventorySlot::k_small);
-    ASSERT_EQ(light.weapons[sidearm_index], WeaponType::k_pistol);
+    std::size_t const weapon_1_index = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::size_t const small_index = static_cast<std::size_t>(InventorySlot::k_weapon_2);
+    ASSERT_EQ(light.weapons[weapon_1_index], WeaponType::k_pistol);
     ASSERT_EQ(light.weapons[small_index], WeaponType::k_disc_launcher_s);
 
-    EXPECT_DOUBLE_EQ(stats.dps_estimate[sidearm_index], nominalDps(WeaponType::k_pistol));
+    EXPECT_DOUBLE_EQ(stats.dps_estimate[weapon_1_index], nominalDps(WeaponType::k_pistol));
     EXPECT_DOUBLE_EQ(stats.dps_estimate[small_index], nominalDps(WeaponType::k_disc_launcher_s));
 }
 
