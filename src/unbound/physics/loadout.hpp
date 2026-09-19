@@ -156,9 +156,13 @@ struct Loadout {
 ///   `slot`; `k_none` always fits a slot the suit has; not `k_arm_throw`; an `arm_only` row (the
 ///   railgun) only in `k_arm`; a melee-category weapon only in `k_melee`) and, for the four
 ///   numbered positions, `capacityHolds` once `t` is placed there -- the loadout screen's live
-///   option filter. For `slot == k_arm`: `k_none`, an `arm_only` row, or a sidearm/small-category
-///   row (unchanged from before this plan). Ignores the melee-not-empty, grenade, protector and
-///   arm_item rules `validateLoadout` also checks -- this is a per-slot/per-weapon question only.
+///   option filter. For `slot == k_arm`: `k_none`, or a sidearm- or small-category row --
+///   `arm_only` does NOT bypass this category check (unchanged from before this plan: the arm
+///   slot's own capacity is small regardless of `arm_only`; today's one `arm_only` row, the
+///   railgun, happens to be small-category, so this has no visible effect yet, but a future
+///   `arm_only` row of a bigger category would still be rejected here). Ignores the
+///   melee-not-empty, grenade, protector and arm_item rules `validateLoadout` also checks -- this
+///   is a per-slot/per-weapon question only.
 /// \pre `loadout.weapons`' entries and `t` are valid `WeaponType`s.
 /// \detail A slot the suit lacks never fits anything, not even `k_none` -- the caller (the
 ///   loadout screen) never draws a combo for such a slot in the first place, so this only matters
@@ -173,8 +177,7 @@ struct Loadout {
     if (slot == InventorySlot::k_melee) return spec.slot == SlotCategory::k_melee;
     if (spec.slot == SlotCategory::k_melee) return false;
     if (slot == InventorySlot::k_arm) {
-        return spec.arm_only || spec.slot == SlotCategory::k_sidearm ||
-               spec.slot == SlotCategory::k_small;
+        return spec.slot == SlotCategory::k_sidearm || spec.slot == SlotCategory::k_small;
     }
     std::array<WeaponType, k_inventory_slot_count> trial = loadout.weapons;
     trial[static_cast<std::size_t>(slot)] = t;
@@ -188,9 +191,11 @@ struct Loadout {
 ///   then `weapons[i] == k_none`; `weapons[i] != k_arm_throw` for every slot; and an `arm_only`
 ///   row (PLAN-arm-alternatives, e.g. the railgun) is rejected in every slot but `k_arm`. The
 ///   melee slot additionally requires its own weapon to be melee-category (so it may never be
-///   empty -- checked again explicitly below); the arm slot additionally requires a non-`arm_only`
-///   weapon there to be sidearm- or small-category (unchanged from before this plan -- the arm's
-///   own capacity is small). The four numbered positions carry no per-slot category rule of their
+///   empty -- checked again explicitly below); the arm slot additionally requires the weapon
+///   there to be sidearm- or small-category, `arm_only` rows included (unchanged from before this
+///   plan -- the arm's own capacity is small regardless of `arm_only`; today's one `arm_only`
+///   row, the railgun, happens to be small-category, so this has no visible effect yet). The four
+///   numbered positions carry no per-slot category rule of their
 ///   own -- instead, once every slot above passes, `capacityHolds(loadout.suit, loadout.weapons)`
 ///   must hold across them. Additionally, `grenade.chassis` must be `< k_grenade_chassis_count`
 ///   and `grenade.payload` must be `< k_grenade_payload_count` (both range checks against the raw
@@ -217,8 +222,7 @@ struct Loadout {
         if (slot == InventorySlot::k_melee) {
             if (spec.slot != SlotCategory::k_melee) return false;
         } else if (slot == InventorySlot::k_arm) {
-            if (!spec.arm_only && spec.slot != SlotCategory::k_sidearm &&
-                spec.slot != SlotCategory::k_small) {
+            if (spec.slot != SlotCategory::k_sidearm && spec.slot != SlotCategory::k_small) {
                 return false;
             }
         }
@@ -244,8 +248,11 @@ struct Loadout {
 /// \brief Repairs `loadout` so `validateLoadout` holds on the result. Pure.
 /// \detail Per slot: an out-of-range weapon byte, or `k_arm_throw`, or a weapon in a slot the
 ///   suit lacks, or an `arm_only` row (e.g. the railgun) outside `k_arm`, or a non-melee weapon
-///   in the melee slot, or a non-sidearm/small/non-`arm_only` weapon in the arm slot becomes
-///   `k_none`; a `k_none` in a slot the suit has stays `k_none`. After every slot is fixed, an
+///   in the melee slot, or a non-sidearm/non-small weapon in the arm slot (`arm_only` rows
+///   included -- the arm's own capacity is small regardless of `arm_only`; today's one
+///   `arm_only` row, the railgun, happens to be small-category, so this has no visible effect
+///   yet) becomes `k_none`; a `k_none` in a slot the suit has stays `k_none`. After every slot is
+///   fixed, an
 ///   empty melee slot (always present -- every suit has it) becomes `k_melee`. Then the four
 ///   numbered positions (`k_weapon_1..4`) are walked in order, greedily: each position's weapon
 ///   is kept only if `capacityHolds(loadout.suit, weapons)` still holds with every earlier
@@ -286,8 +293,8 @@ struct Loadout {
             w = WeaponType::k_none;
             continue;
         }
-        if (slot == InventorySlot::k_arm && !spec.arm_only &&
-            spec.slot != SlotCategory::k_sidearm && spec.slot != SlotCategory::k_small) {
+        if (slot == InventorySlot::k_arm && spec.slot != SlotCategory::k_sidearm &&
+            spec.slot != SlotCategory::k_small) {
             w = WeaponType::k_none;
         }
     }
