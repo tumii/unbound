@@ -14,6 +14,7 @@
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -1738,6 +1739,118 @@ TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagSendsItFlyingInTheSameSte
     // not stuck.
     WorldState const after = stepWorld(next, input, map);
     EXPECT_TRUE(after.projectiles.empty()) << "the despawning round should be pruned by now";
+}
+
+// PLAN-shock-payload-flag-drop round 2: resolveProjectileCollisions' rewritten contract emits a
+// shock direct hit's DamageEvent (and its flag_drop == k_in_place) even at removed == 0 -- through
+// the full stepWorld pipeline, a shock hit on a zero-energy carrier must still force the flag out
+// this same tick, not merely deal (no) damage. (The exact post-tick velocity is NOT asserted here:
+// the same grenade's own co-located explosion and one tick of advanceFlags' gravity/drag both run
+// later in this same stepWorld call -- see
+// ApplyForcedFlagDropsTest.InPlaceDropSetsExactlyZeroVelocity above for the isolated, zero-velocity
+// assignment applyForcedFlagDrops itself makes.)
+TEST(StepWorldFlagIntegrationTest,
+     ShockHitOnAZeroEnergyCarrierStillForcesTheFlagDropThroughStepWorld) {
+    GameMap const map = flatFloor();
+    WorldState prev;
+    prev.flag_return_ns = 20'000'000'000 * ns;
+
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.energy = 0;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    prev.agents = {carrier};
+
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    prev.flags = {flag};
+
+    // A shock grenade round overlapping the carrier's own capsule (LightSuit's own default
+    // geometry, matching the direct-hit-sweep contact margin used throughout projectile_test.cc).
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+    ProjectileState round;
+    round.kind = ProjectileKind::k_grenade;
+    round.chassis = GrenadeChassis::k_impact;
+    round.payload = GrenadePayload::k_shock;
+    round.owner = 9;
+    round.spawn_timestamp = tickFromNanos(0);
+    round.position =
+        pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0, 0.0,
+                toMillimetersF64(suit.heightMm()) / 2.0);
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    prev.projectiles = {round};
+
+    WorldInput const input;  // no commands -- the carrier is stationary
+    WorldState const next = stepWorld(prev, input, map);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_NE(next.flags[0].phase, FlagPhase::k_carried)
+        << "a shock hit on a zero-energy carrier must still force the flag out";
+    EXPECT_TRUE(next.flags[0].phase == FlagPhase::k_flying ||
+                next.flags[0].phase == FlagPhase::k_dropped)
+        << "phase " << static_cast<int>(next.flags[0].phase);
+    EXPECT_EQ(next.flags[0].holder, 0u) << "the flag no longer names agent 5 as its holder";
+
+    ASSERT_FALSE(next.agents.empty());
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade) << "the carrier's arm is released too";
+}
+
+// PLAN-shock-payload-flag-drop round 2: the mirror image of the zero-energy case above -- a
+// spawn-held carrier (materialising, invulnerable) hit by a kinetic or shock grenade is excluded
+// from flag_drop entirely (resolveProjectileCollisions' own rewritten doc: "...and the target is
+// not currently spawn-held"), so through the full stepWorld pipeline neither payload ever forces
+// the flag out: it stays exactly k_carried, by the same holder, arm untouched.
+TEST(StepWorldFlagIntegrationTest,
+     KineticOrShockHitOnASpawnHeldCarrierDropsNothingThroughStepWorld) {
+    GameMap const map = flatFloor();
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+
+    for (GrenadePayload const payload : {GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+        WorldState prev;
+        prev.flag_return_ns = 20'000'000'000 * ns;
+
+        PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+        carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
+        carrier.arm_item = ArmItem::k_flag;
+        carrier.stowed_arm_item = ArmItem::k_grenade;
+        prev.agents = {carrier};
+
+        FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+        flag.phase = FlagPhase::k_carried;
+        flag.holder = 5;
+        prev.flags = {flag};
+
+        ProjectileState round;
+        round.kind = ProjectileKind::k_grenade;
+        round.chassis = GrenadeChassis::k_impact;
+        round.payload = payload;
+        round.owner = 9;
+        round.spawn_timestamp = tickFromNanos(0);
+        round.position =
+            pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0,
+                    0.0, toMillimetersF64(suit.heightMm()) / 2.0);
+        round.prev_position = round.position;
+        round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+        prev.projectiles = {round};
+
+        WorldInput const input;
+        WorldStepEvents events;
+        WorldState const next = stepWorld(prev, input, map, nullptr, &events);
+
+        EXPECT_TRUE(events.flags.empty())
+            << "payload " << static_cast<int>(payload) << " -- no FlagEvent at all";
+        ASSERT_EQ(next.flags.size(), 1u) << "payload " << static_cast<int>(payload);
+        EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried)
+            << "payload " << static_cast<int>(payload);
+        EXPECT_EQ(next.flags[0].holder, 5u) << "payload " << static_cast<int>(payload);
+        ASSERT_FALSE(next.agents.empty()) << "payload " << static_cast<int>(payload);
+        EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag)
+            << "payload " << static_cast<int>(payload) << " -- the arm is never released";
+    }
 }
 
 // PLAN-flag-physics smoke test: the whole plan end to end, through the same entry point
