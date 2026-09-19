@@ -303,6 +303,29 @@ TEST(SaveConfigDomainTest, OverwritesAnExistingFileForTheSameNameAndDomain) {
     EXPECT_EQ(result.config.tutorial_completed, 1);
 }
 
+// -- loadoutHintText (PLAN-loadout-screen-v2) --------------------------------------------------
+
+TEST(ConfigMenuLoadoutHintTextTest, NamesTheConfiguredPrimaryBinding) {
+    GameConfig config;
+    config.bind_loadout_screen.primary = "N";
+    EXPECT_EQ(loadoutHintText(config), "Raw loadout fields. Edit them in the loadout screen (N).");
+}
+
+TEST(ConfigMenuLoadoutHintTextTest, NamesADifferentConfiguredPrimaryBinding) {
+    GameConfig config;
+    config.bind_loadout_screen.primary = "F6";
+    EXPECT_EQ(loadoutHintText(config), "Raw loadout fields. Edit them in the loadout screen (F6).");
+}
+
+// An empty primary binding falls back to the literal word "unbound", per loadoutHintText's own
+// \brief -- not the empty string itself.
+TEST(ConfigMenuLoadoutHintTextTest, EmptyPrimaryBindingFallsBackToTheWordUnbound) {
+    GameConfig config;
+    config.bind_loadout_screen.primary = "";
+    EXPECT_EQ(loadoutHintText(config),
+              "Raw loadout fields. Edit them in the loadout screen (unbound).");
+}
+
 TEST(SaveConfigDomainTest, NeverDisturbsADifferentDomainsFileForTheSameName) {
     std::string const dir = tempConfigMenuDir("config_menu_save_domain_leaves_other_domains");
     std::filesystem::create_directories(dir);

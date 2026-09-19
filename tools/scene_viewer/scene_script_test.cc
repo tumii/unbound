@@ -340,6 +340,48 @@ TEST(ParseSceneArgsTest, MenuAsTheLastTokenIsAMissingValueError) {
     EXPECT_NE(std::get<std::string>(result).find("--menu"), std::string::npos);
 }
 
+// -- --menu-focus (PLAN-loadout-screen-v2) -----------------------------------------------------
+
+// Absent --menu-focus leaves SceneScript::menu_focus at its own default (nullopt), matching
+// LoadoutScreen's own default of no weapon focused.
+TEST(ParseSceneArgsTest, NoMenuFocusFlagLeavesItAtNullopt) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).menu_focus.has_value());
+}
+
+TEST(ParseSceneArgsTest, MenuFocusAcceptsEveryDocumentedSlotToken) {
+    std::pair<char const*, InventorySlot> const cases[] = {
+        {"melee", InventorySlot::k_melee},       {"weapon_1", InventorySlot::k_weapon_1},
+        {"weapon_2", InventorySlot::k_weapon_2}, {"weapon_3", InventorySlot::k_weapon_3},
+        {"weapon_4", InventorySlot::k_weapon_4}, {"arm", InventorySlot::k_arm},
+    };
+    for (auto const& [token, expected] : cases) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--menu", "loadout", "--menu-focus", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        SceneScript const& script = std::get<SceneScript>(result);
+        ASSERT_TRUE(script.menu_focus.has_value()) << token;
+        EXPECT_EQ(*script.menu_focus, expected) << token;
+    }
+}
+
+// parseSceneArgs has no undefined input -- an unrecognized --menu-focus value is a parse error
+// naming the flag, like --camera's/--menu's own errors.
+TEST(ParseSceneArgsTest, MenuFocusUnknownValueIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu-focus", "shield"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--menu-focus"), std::string::npos);
+}
+
+TEST(ParseSceneArgsTest, MenuFocusAsTheLastTokenIsAMissingValueError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--menu-focus"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--menu-focus"), std::string::npos);
+}
+
 // -- --weapons --------------------------------------------------------------------------------
 
 TEST(ParseSceneArgsTest, NoWeaponsFlagLeavesWeaponsAtNullopt) {

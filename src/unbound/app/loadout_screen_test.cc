@@ -113,5 +113,50 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
     }
 }
 
+// PLAN-loadout-screen-v2 Test contract: capacity, not position, gates the live filter -- a medium
+// suit that already carries a medium-category weapon in one numbered position offers no SECOND
+// medium-category weapon in either of the other two positions (capacityHolds: medium's own share
+// is exhausted), even though sidearm-category options (a distinct class) stay unaffected.
+TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecondMediumElsewhere) {
+    Loadout loadout{SuitType::k_medium};
+    loadout.weapons = {WeaponType::k_melee, WeaponType::k_disc_launcher_m,
+                       WeaponType::k_none,  WeaponType::k_none,
+                       WeaponType::k_none,  WeaponType::k_none};
+    auto const has_a_medium = [](std::vector<WeaponType> const& options) {
+        return std::find(options.begin(), options.end(), WeaponType::k_disc_launcher_m) !=
+                   options.end() ||
+               std::find(options.begin(), options.end(), WeaponType::k_chaingun_m) != options.end();
+    };
+    std::vector<WeaponType> const options_2 =
+        weaponOptionsForSlot(loadout, InventorySlot::k_weapon_2);
+    std::vector<WeaponType> const options_3 =
+        weaponOptionsForSlot(loadout, InventorySlot::k_weapon_3);
+    EXPECT_FALSE(has_a_medium(options_2));
+    EXPECT_FALSE(has_a_medium(options_3));
+    EXPECT_NE(std::find(options_2.begin(), options_2.end(), WeaponType::k_pistol), options_2.end())
+        << "the sidearm class's own capacity share is untouched by the medium already placed";
+}
+
+// --- noteLoadoutEdit ---
+
+TEST(NoteLoadoutEditTest, SetsSelectedRowAndFocusedSlot) {
+    LoadoutScreen screen;
+    noteLoadoutEdit(&screen, 5, InventorySlot::k_weapon_2);
+    EXPECT_EQ(screen.selected_row, 5);
+    ASSERT_TRUE(screen.focused_slot.has_value());
+    EXPECT_EQ(*screen.focused_slot, InventorySlot::k_weapon_2);
+}
+
+// A later call from a different row/slot overwrites both, regardless of what a previous call set
+// -- there is only ever one "currently focused" row/slot pair.
+TEST(NoteLoadoutEditTest, ALaterCallOverwritesTheSelectedRowAndFocusedSlot) {
+    LoadoutScreen screen;
+    noteLoadoutEdit(&screen, 3, InventorySlot::k_weapon_1);
+    noteLoadoutEdit(&screen, 7, InventorySlot::k_arm);
+    EXPECT_EQ(screen.selected_row, 7);
+    ASSERT_TRUE(screen.focused_slot.has_value());
+    EXPECT_EQ(*screen.focused_slot, InventorySlot::k_arm);
+}
+
 }  // namespace
 }  // namespace unbound::app
