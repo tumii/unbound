@@ -78,14 +78,30 @@ namespace unbound {
 [[nodiscard]] DeployableState mineFromProjectile(ProjectileState const& projectile,
                                                  std::uint64_t id);
 
-/// \brief One mine tick (PLAN-mine-behaviour): `next` with the arming timer/alert advanced,
-///   `detonate` when it must explode this tick.
+/// \brief Distance in whole mm from `mine_center` to the closest point of `agent`'s capsule
+///   surface: the distance from `mine_center` to the capsule's axis segment (the same segment
+///   `stepMine` builds from `agent.position`/`suitHeightMm`/`suitRadiusMm`) minus
+///   `suitRadiusMm(agent.suit_type)`, never below 0 (a centre on or inside the capsule gives 0),
+///   rounded to the nearest mm.
+/// \detail A heavy and a light standing at the same axis distance are NOT equally near by this
+///   measure -- a heavy's larger radius makes its surface closer -- which is the point: two suits
+///   whose surfaces sit at the same distance from the mine are equally near it regardless of which
+///   has the bigger capsule. Pure.
+[[nodiscard]] std::int32_t mineSurfaceDistanceMm(Vec3Point<ExactLength> const& mine_center,
+                                                 PlayerState const& agent);
+
+/// \brief One mine tick (PLAN-mine-behaviour, PLAN-mine-nearest-surface): `next` with the arming
+///   timer/alert advanced, `detonate` when it must explode this tick.
 /// \pre `mine.kind == k_mine`; `dt > 0`.
 /// \detail No friend-or-foe: every agent with `armor > 0` and `spawn_hold_remaining_ns == 0`
 ///   counts -- the placer, their teammates and every enemy alike (2026-09-19 developer decision,
-///   closing ISSUES "Debt critic" mines-team-owned-vs-CSV). `d` = the nearest such agent's
-///   capsule-axis distance from the mine's centre, int mm (or none with no such agent at all).
-///   Rules in order:
+///   closing ISSUES "Debt critic" mines-team-owned-vs-CSV). `ds` = the smallest
+///   `mineSurfaceDistanceMm(mine.center, agent)` over the qualifying agents, int mm, ties toward
+///   the lower agent index (or none with no such agent at all). Only this single nearest agent is
+///   tracked: while agent A stays nearest and does not retreat, another agent B passing farther
+///   out than A neither alerts nor detonates the mine, even if B approaches and leaves again
+///   (2026-09-19 developer decision -- a nearer stationary agent does mask a farther agent's
+///   fly-by; accepted, no per-agent state). Rules in order:
 ///   1) Unarmed (`!mine.mine_armed`): `next.mine_arm_remaining_ns = max(0, mine.
 ///      mine_arm_remaining_ns - dt)`; `next.mine_alert = false`, `next.mine_nearest_mm = 0`; once
 ///      the countdown reaches 0 this tick, `next.mine_armed = true` and `next.mine_armed_at =
@@ -94,16 +110,18 @@ namespace unbound {
 ///      damage still destroys it through the ordinary damage path regardless of arming).
 ///   2) Armed, no such agent at all: `next.mine_alert = false`, `next.mine_nearest_mm = 0`, no
 ///      detonation.
-///   3) Armed, contact: detonates if ANY qualifying agent's own capsule-axis distance is `<=`
-///      THAT agent's own `suitRadiusMm(agent) + k_mine_radius_mm`, evaluated independently per
-///      agent -- NOT a function of `d`/the single nearest agent (a closer agent standing just
-///      outside its own, smaller, suit radius must never mask a farther agent who IS touching its
-///      own, larger, suit radius; "an armed mine detonates on contact" is a per-agent test).
-///   4) Armed, `mine.mine_alert && d > mine.mine_nearest_mm`: detonates (a tracked agent's
-///      distance rose -- "retreat after alert"; `mine_nearest_mm` is 0 whenever `!mine_alert`, so
-///      this never fires the tick alert first turns on).
-///   5) Armed, otherwise: `next.mine_alert = d <= capture radius` (`grenade blast radius *
-///      k_mine_arm_fraction_percent / 100`), `next.mine_nearest_mm = next.mine_alert ? d : 0`.
+///   3) Armed, contact: detonates if ANY qualifying agent's own `mineSurfaceDistanceMm` is `<=`
+///      `k_mine_radius_mm`, evaluated independently per agent -- NOT a function of `ds`/the single
+///      nearest agent (a closer agent standing just outside its own, smaller, suit radius must
+///      never mask a farther agent who IS touching its own, larger, suit radius; "an armed mine
+///      detonates on contact" is a per-agent test). Mathematically identical to comparing the
+///      agent's own capsule-axis distance against `suitRadiusMm(agent) + k_mine_radius_mm`, since
+///      `mineSurfaceDistanceMm` only subtracts that same radius before clamping at 0.
+///   4) Armed, `mine.mine_alert && ds > mine.mine_nearest_mm`: detonates (the tracked agent's
+///      surface distance rose -- "retreat after alert"; `mine_nearest_mm` is 0 whenever
+///      `!mine_alert`, so this never fires the tick alert first turns on).
+///   5) Armed, otherwise: `next.mine_alert = ds <= capture radius` (`grenade blast radius *
+///      k_mine_arm_fraction_percent / 100`), `next.mine_nearest_mm = next.mine_alert ? ds : 0`.
 ///      Never detonates. A mine with nothing ever nearby simply never detonates -- it has no
 ///      lifetime of its own (2026-09-07 developer finding). Damage from a teammate still cannot
 ///      destroy the mine (`applyDeployableDamage`/`damageLands`'s own rule, unchanged). Pure.

@@ -5290,6 +5290,77 @@ TEST(StepWorldDeployablesTest, ShockMineBlastOverchargesTheNearbyAgentItDamages)
            "never does this";
 }
 
+// PLAN-mine-nearest-surface smoke test: through the SAME stepWorld() entry point the app uses --
+// a fresh mine arms after its own delay, sets its alert once an agent closes to within the
+// capture radius, and detonates on the tick the agent's own surface distance rises again
+// (retreat-after-alert) -- never before (not while arming, not while still closing).
+TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertingThroughStepWorld) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+
+    double const heavy_center_z_mm = toMillimetersF64(suitHeightMm(SuitType::k_heavy)) * 0.5;
+    DeployableState mine;
+    mine.id = 1;
+    mine.kind = DeployableKind::k_mine;
+    mine.center =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, static_cast<Millimeters>(heavy_center_z_mm) * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    mine.mine_arm_remaining_ns = k_mine_arm_delay_ns;  // fresh and unarmed, like placedDeployable
+    world.deployables = {mine};
+    world.next_deployable_id = 2;
+
+    PlayerState heavy;
+    heavy.agent_id = 1;
+    heavy.suit_type = SuitType::k_heavy;
+    heavy.position = Vec3Point<ExactLength>{30000 * mm, 0 * mm, 0 * mm};  // far outside any radius
+    world.agents = {heavy};
+
+    // Wait out the arm delay entirely through stepWorld -- the same tick loop the server runs.
+    int const ticks_to_arm = static_cast<int>(toNanos(k_mine_arm_delay_ns) / k_physics_tick_ns) + 2;
+    WorldStepEvents arming_events;
+    for (int i = 0; i < ticks_to_arm; ++i) {
+        world = stepWorld(world, WorldInput{}, map, nullptr, &arming_events);
+    }
+    ASSERT_EQ(world.deployables.size(), 1u);
+    EXPECT_TRUE(world.deployables[0].mine_armed);
+    EXPECT_FALSE(world.deployables[0].mine_alert) << "the agent is still far away";
+    EXPECT_TRUE(arming_events.explosions.empty()) << "arming alone must never detonate the mine";
+
+    // The capture radius stepMine's own doc gives (grenade blast radius * the arm fraction),
+    // derived from the same tables the implementation reads rather than a pinned literal.
+    double const heavy_radius_mm = toMillimetersF64(suitRadiusMm(SuitType::k_heavy));
+    double const capture_radius_mm =
+        toMillimetersF64(
+            yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm) *
+        k_mine_arm_fraction_percent / 100.0;
+    double const alert_ds_mm = capture_radius_mm * 0.5;
+    ASSERT_GT(alert_ds_mm, toMillimetersF64(k_mine_radius_mm))
+        << "the approach distance must land inside the capture radius but outside contact";
+
+    // Walk the agent in to alert distance (a direct reposition rather than simulated movement --
+    // this test's own concern is the mine's reaction to where the agent IS, not how it got there).
+    world.agents[0].position.x = static_cast<Millimeters>(alert_ds_mm + heavy_radius_mm) * mm;
+    WorldStepEvents approach_events;
+    world = stepWorld(world, WorldInput{}, map, nullptr, &approach_events);
+    ASSERT_EQ(world.deployables.size(), 1u) << "must not have detonated while still closing";
+    EXPECT_TRUE(world.deployables[0].mine_alert);
+    EXPECT_TRUE(approach_events.explosions.empty());
+
+    // Pull back out, past the distance the mine just alerted at: retreat-after-alert must
+    // detonate it on THIS tick.
+    world.agents[0].position.x =
+        static_cast<Millimeters>(alert_ds_mm + heavy_radius_mm + 2000.0) * mm;
+    WorldStepEvents retreat_events;
+    world = stepWorld(world, WorldInput{}, map, nullptr, &retreat_events);
+
+    ASSERT_EQ(retreat_events.explosions.size(), 1u)
+        << "the retreat tick must emit exactly one explosion event";
+    EXPECT_EQ(retreat_events.explosions.front().projectile_id, deployableProjectileId(mine.id, 0));
+    EXPECT_TRUE(world.deployables.empty()) << "the detonated mine must be pruned the same tick";
+}
+
 // ---------------------------------------------------------------------------
 // PLAN-weapons-balance smoke test: a sticky grenade's payload through the
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
