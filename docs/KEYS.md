@@ -35,7 +35,7 @@ Two mechanisms exist:
 | Attach (elemental) | `bind_attach` | unbound |
 | First ↔ third person | `bind_toggle_view` | Z |
 | Side view cycle | `bind_toggle_slice_view` | X |
-| Weapon slot 1-4 (n-th *occupied* non-melee slot of the current loadout, inventory order sidearm, small, medium, large, empties skipped) | `bind_weapon_slot_1` … `bind_weapon_slot_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
+| Weapon slot 1-4 (the n-th *occupied* weapon position of the current loadout, positions 1–4 in order, empty positions skipped; a position holds any weapon the suit's capacity allows) | `bind_weapon_slot_1` … `bind_weapon_slot_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
 | Equip melee | `bind_weapon_slot_melee` | unbound |
 | Equip the arm weapon slot (weapon arm only; no-op with the utility arm or the grapple) | `bind_weapon_slot_arm` | unbound |
 | Weapon next / prev (one change per notch per frame) | `bind_weapon_next` / `bind_weapon_prev` | unbound (were Mouse Wheel Down / Up until PLAN-add-fov) |

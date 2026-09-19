@@ -484,3 +484,12 @@ Settings: `./play --host` + a joiner or bots; loadout grenade chassis = ground m
 482. **Hover mine.** Throw it upward: it flies without dropping, slows hard within about a second, stops in mid-air 3–5 m out (it may bounce off a wall first) and stays there; then it arms and behaves like the ground mine. Wrong: it arcs down like a grenade, or drifts.
 483. **Findability.** Say whether you can find your own dark brown mine on real terrain at 10–20 m, and whether an enemy could ((a)).
 
+## CE. Loadout free slots (PLAN-loadout-free-slots, merged 2026-09-19 `9fd9a93`; viewer: the "slot n" labels and a heavy with the mortar in slot 1 / pistol in slot 4 on keys 1 and 4 seen; the config aliases unit-pinned; feel and the browser panel need a human)
+
+Settings: `./play` local, loadout screen (N), heavy row.
+
+484. **Free placement.** Put the mortar in slot 1 and a pistol in slot 4: key 1 draws the mortar, key 4 the pistol; in third person the mortar mounts like a large weapon (stowed behind the left shoulder when idle), the pistol like a sidearm. Wrong: mounts following the slot number.
+485. **Capacity.** On a heavy, two medium weapons are allowed (one rides the large share) but two mortars are not — the second slot's list simply does not offer it. On a medium, a large weapon is offered nowhere; three pistols are allowed. On a light, a medium weapon is offered nowhere.
+486. **Old config.** Start with a personal `.loadouts.cfg` that still uses `loadout_3_sidearm = …` style keys: your picks are kept (no "unknown key" warnings in the console), and after Save the file contains only `loadout_3_weapon_1..4`.
+487. **Browser panel.** `./play --configure`: the loadouts group shows `loadout_N_weapon_1..4`, grouped as before.
+
