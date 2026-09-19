@@ -125,7 +125,9 @@ struct WorldStepTiming {
 ///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death +
 ///   deployable-damage/-destroyed events for attribution stats -- a deterministic side-channel
 ///   that never feeds back into the sim; nullptr skips collecting them entirely (client
-///   prediction / replay).
+///   prediction / replay). Each agent's own per-tick `step()` (physics_world.hpp) applies the
+///   carried flag's own mass/drag load to its carrier -- see that function's own doc for exactly
+///   when.
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr);
 

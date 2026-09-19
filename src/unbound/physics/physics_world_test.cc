@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -230,6 +231,235 @@ TEST(StepWorldTest, FutureAgentTimestampIsSlavedToTheWorldTick) {
     ASSERT_EQ(next.agents.size(), 1u);
     EXPECT_EQ(next.agents[0].timestamp, next.tick);
     EXPECT_EQ(next.tick, world.tick + k_physics_tick_ns * ns);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-flag-carrier-load: the carried flag's mass and drag load its carrier (physics/flag.hpp's
+// flagCarryVelocityCorrection, wired into step()). Relations only, as the plan's Test contract
+// requires -- never an absolute speed. arm_item alone gates the correction (Scope), so these
+// fixtures set it directly without an actual FlagState/grab.
+// ---------------------------------------------------------------------------
+
+TEST(StepWorldTest, FlagCarrierClimbsSlowerThanANonCarrierUnderTheSameJetInput) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    PlayerState non_carrier = PlayerState{};
+    non_carrier.agent_id = 2;
+    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier, non_carrier};
+
+    PlayerInputState jet_up;
+    jet_up.jet_held = true;
+    jet_up.thrust_z = 1;
+    WorldInput input;
+    input.agent_inputs = {jet_up, jet_up};
+
+    for (int i = 0; i < 50; ++i) world = stepWorld(world, input, map);
+
+    ASSERT_EQ(world.agents.size(), 2u);
+    ExactSpeed const carrier_vz = world.agents[0].velocity.z;
+    ExactSpeed const non_carrier_vz = world.agents[1].velocity.z;
+    EXPECT_GT(carrier_vz.numerical_value_in(mm / s), 0.0)
+        << "test setup: the carrier must actually be climbing";
+    EXPECT_LT(carrier_vz, non_carrier_vz);
+}
+
+// With no input at all, both agents' first tick of free fall is driven purely by gravity: the
+// flag's own mass/drag correction is zero whenever both `velocity` and the suit's own non-gravity
+// `dv` are zero (flagCarryVelocityCorrection's own zero-inputs contract), so the two must match
+// exactly, not just approximately.
+TEST(StepWorldTest, FlagCarrierFreeFallFromRestMatchesANonCarrierOnTheFirstTick) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    PlayerState non_carrier = PlayerState{};
+    non_carrier.agent_id = 2;
+    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier, non_carrier};
+
+    WorldInput const idle_input;  // no keys held anywhere -- pure free fall
+    WorldState const next = stepWorld(world, idle_input, map);
+
+    ASSERT_EQ(next.agents.size(), 2u);
+    EXPECT_LT(next.agents[0].velocity.z.numerical_value_in(mm / s), 0.0)
+        << "test setup: both agents must actually be falling";
+    EXPECT_EQ(next.agents[0].velocity.z, next.agents[1].velocity.z);
+}
+
+// Scope: the correction "applies exactly while arm_item == ArmItem::k_flag" -- every OTHER arm
+// item must leave the trajectory untouched, not just the one default (k_grenade) the three tests
+// above happen to compare against. Four otherwise-identical agents, one per non-k_flag ArmItem,
+// under a dash+jet input substantial enough to produce a real correction if any of them
+// mistakenly triggered it: all four must land bit-identical.
+TEST(StepWorldTest, NonFlagArmItemsNeverReceiveTheFlagCarryCorrectionRegardlessOfWhichOne) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<ArmItem> const non_flag_items = {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                                                 ArmItem::k_weapon, ArmItem::k_grapple};
+
+    WorldState world;
+    for (std::size_t i = 0; i < non_flag_items.size(); ++i) {
+        PlayerState agent = PlayerState{};
+        agent.agent_id = i + 1;
+        agent.suit_type = SuitType::k_light;
+        agent.arm_item = non_flag_items[i];
+        agent.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 5000 * mm, 0 * mm, 5000 * mm};
+        world.agents.push_back(agent);
+    }
+
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    WorldInput input;
+    input.agent_inputs.assign(non_flag_items.size(), dash_input);
+
+    for (int i = 0; i < 20; ++i) world = stepWorld(world, input, map);
+
+    ASSERT_EQ(world.agents.size(), non_flag_items.size());
+    double const reference_speed = speedMag(Vec3<Speed>{world.agents[0].velocity});
+    EXPECT_GT(reference_speed, 0.0) << "test setup: the input must actually move the agents";
+    for (std::size_t i = 1; i < world.agents.size(); ++i) {
+        EXPECT_EQ(world.agents[i].velocity.x, world.agents[0].velocity.x)
+            << "arm_item " << static_cast<int>(non_flag_items[i]);
+        EXPECT_EQ(world.agents[i].velocity.y, world.agents[0].velocity.y)
+            << "arm_item " << static_cast<int>(non_flag_items[i]);
+        EXPECT_EQ(world.agents[i].velocity.z, world.agents[0].velocity.z)
+            << "arm_item " << static_cast<int>(non_flag_items[i]);
+    }
+}
+
+// Acceptance criteria: "Level flight at equal start speed with no input: the carrier decelerates
+// faster." Airborne (no ground contact to complicate with friction/ski), no input at all -- the
+// flag's own quadratic drag (plus its share of whatever the suit's own non-gravity dv is) must
+// pull the carrier's horizontal speed below an identical twin's.
+TEST(StepWorldTest, FlagCarrierDeceleratesFasterThanATwinInLevelFlightAtEqualStartSpeed) {
+    GameMap const map = makeFlatTestMap();
+    Vec3<ExactSpeed> const level_flight_velocity{30'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50000 * mm};  // high: never lands
+    carrier.velocity = level_flight_velocity;
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{0 * mm, 5000 * mm, 50000 * mm};
+    twin.velocity = level_flight_velocity;
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    WorldInput const idle_input;  // no keys held -- pure level flight, no thrust
+
+    for (int i = 0; i < 100; ++i) world = stepWorld(world, idle_input, map);
+
+    ASSERT_EQ(world.agents.size(), 2u);
+    double const carrier_horizontal = speedMag(
+        Vec3<Speed>{world.agents[0].velocity.x, world.agents[0].velocity.y, 0.0 * (mm / s)});
+    double const twin_horizontal = speedMag(
+        Vec3<Speed>{world.agents[1].velocity.x, world.agents[1].velocity.y, 0.0 * (mm / s)});
+    EXPECT_GT(twin_horizontal, 0.0) << "test setup: the twin must still be moving horizontally";
+    EXPECT_LT(carrier_horizontal, twin_horizontal);
+}
+
+// flagCarryVelocityCorrection is Pure (flag.hpp's own doc) and the call site gates on THIS tick's
+// arm_item alone (Scope: "applies exactly while arm_item == ArmItem::k_flag") -- so dropping the
+// flag must remove the effect on the very next tick, with no lag from however the velocity got to
+// its current value. Simulated by building up real carrying history under jet thrust, then
+// flipping arm_item away (as a real drop does) without touching position/velocity, and checking
+// the next tick matches a twin that has that exact position/velocity but never carried at all.
+TEST(StepWorldTest, DroppingTheFlagRemovesTheCorrectionOnTheVeryNextTick) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier};
+    PlayerInputState jet_up;
+    jet_up.jet_held = true;
+    jet_up.thrust_z = 1;
+    WorldInput input;
+    input.agent_inputs = {jet_up};
+
+    for (int i = 0; i < 30; ++i) world = stepWorld(world, input, map);  // build up carrying history
+    ASSERT_EQ(world.agents.size(), 1u);
+    ASSERT_GT(world.agents[0].velocity.z.numerical_value_in(mm / s), 0.0)
+        << "test setup: the carrier must actually be climbing";
+
+    // Drop: arm_item changes, position/velocity/everything else carries over untouched.
+    world.agents[0].arm_item = ArmItem::k_grenade;
+    PlayerState const dropped_state = world.agents[0];
+
+    // A twin that starts fresh at exactly this position/velocity, never having carried anything.
+    WorldState twin_world;
+    twin_world.agents = {dropped_state};
+    twin_world.agents[0].agent_id = 2;
+
+    WorldState const next = stepWorld(world, input, map);
+    WorldState const twin_next = stepWorld(twin_world, input, map);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    ASSERT_EQ(twin_next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].velocity.x, twin_next.agents[0].velocity.x);
+    EXPECT_EQ(next.agents[0].velocity.y, twin_next.agents[0].velocity.y);
+    EXPECT_EQ(next.agents[0].velocity.z, twin_next.agents[0].velocity.z);
+}
+
+TEST(StepWorldTest, FlagCarrierGainsLessSpeedThanANonCarrierFromTheSameDash) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerState non_carrier = PlayerState{};
+    non_carrier.agent_id = 2;
+    non_carrier.suit_type = SuitType::k_light;
+    non_carrier.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
+
+    WorldState world;
+    world.agents = {carrier, non_carrier};
+
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    WorldInput input;
+    input.agent_inputs = {dash_input, dash_input};
+
+    WorldState const next = stepWorld(world, input, map);
+
+    ASSERT_EQ(next.agents.size(), 2u);
+    double const carrier_speed = speedMag(Vec3<Speed>{next.agents[0].velocity});
+    double const non_carrier_speed = speedMag(Vec3<Speed>{next.agents[1].velocity});
+    EXPECT_GT(carrier_speed, 0.0) << "test setup: the dash must actually move the carrier";
+    EXPECT_LT(carrier_speed, non_carrier_speed);
 }
 
 // ---------------------------------------------------------------------------
@@ -3043,6 +3273,231 @@ TEST(JetHoldTest, ThrustZOffFaceRoutesToSurfaceThrustManeuverNotTheHold) {
     // The surface-frame thrust drove the resting body along the face; the
     // hold applies no tangential thrust, so it would have left vy near zero.
     EXPECT_LT(a.velocity.y.numerical_value_in(mm / s), -50);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-flag-carrier-load, gravity-gating fix (physics_world.hpp step()'s own PLAN-flag-carrier-
+// load paragraph, physics/flag.hpp's flagCarryVelocityCorrection \detail): whether a tick taxes
+// gravity's own k_gravity * k_physics_tick out of dv_non_gravity depends on whether `accel`
+// actually carried gravity at full, uncancelled strength that tick -- NOT on the `grounded` flag
+// alone. Each case below is one of the states that doc paragraph names by name, checked against
+// the documented formula itself (not just a carrier-vs-twin ordering, which the plan's original
+// three StepWorldTest scenarios already established and which this defect could slip past: the
+// bug still gave carrier < twin, just by the wrong amount). An identical non-carrier twin supplies
+// the tick's own real (suit-only) velocity change the correction is computed from.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// The velocity change gravity ALONE contributes over one physics tick -- negative z, since
+// k_gravity (sim_constants.hpp) is stored as a positive downward magnitude.
+Vec3<Speed> gravityDvPerTick() {
+    return Vec3<Speed>{0.0 * (mm / s), 0.0 * (mm / s), -(k_gravity * k_physics_tick)};
+}
+
+// The flag-carry correction the documented formula predicts for one tick, given the raw (suit-
+// only) velocity change an identical twin actually observed, and whether step()'s own doc says
+// gravity was taxed out of it this tick.
+Vec3<Speed> expectedFlagCorrection(KilogramF64 suit_mass, Vec3<Speed> const& start_velocity,
+                                   Vec3<Speed> const& twin_dv_full, bool gravity_taxed_out,
+                                   NanosecondI64 dt) {
+    Vec3<Speed> const dv_non_gravity =
+        gravity_taxed_out ? (twin_dv_full - gravityDvPerTick()) : twin_dv_full;
+    return flagCarryVelocityCorrection(suit_mass, start_velocity, dv_non_gravity, dt);
+}
+
+// Tolerance for comparing a hand-computed expectation (the twin's own observed dv run through the
+// documented formula) against the real stepWorld()/step() output: generous enough for fixed-point
+// rounding across a whole tick's integration, but far below the ~8.9 mm/s (a light suit's share,
+// k_flag_mass_kg/(suit_mass+k_flag_mass_kg), of one tick's k_gravity * k_physics_tick) that
+// applying -- or skipping -- the subtraction on the wrong tick would misplace.
+constexpr Speed k_gravity_gating_tolerance = 5.0 * (mm / s);
+
+}  // namespace
+
+// "The one state that keeps full, unshared gravity in dv despite grounded reading true is jetting
+// with a direction held and no face support (the first ticks of a jet-off the ground): the full dv
+// there still gets g*k_physics_tick subtracted before it reaches the correction." Settle both
+// agents onto the ground first (so `grounded` genuinely reads true), then jet with thrust_z held
+// (a direction, not a bare hover) for exactly one tick.
+TEST(FlagCarrierGravityGatingTest, JetLaunchFromTheGroundWithADirectionStillTaxesGravityOut) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    WorldInput const idle_input;  // settle onto the floor first
+    for (int i = 0; i < 10; ++i) world = stepWorld(world, idle_input, map);
+    ASSERT_EQ(world.agents.size(), 2u);
+    ASSERT_TRUE(world.agents[0].grounded) << "test setup: must have settled onto the ground";
+    ASSERT_TRUE(world.agents[1].grounded);
+
+    Vec3<Speed> const start_velocity_carrier{world.agents[0].velocity};
+    Vec3<Speed> const start_velocity_twin{world.agents[1].velocity};
+
+    PlayerInputState jet_up;
+    jet_up.jet_held = true;
+    jet_up.thrust_z = 1;  // a direction held -- not a bare hover
+    WorldInput input;
+    input.agent_inputs = {jet_up, jet_up};
+
+    WorldState const next = stepWorld(world, input, map);  // the first launch tick
+    ASSERT_EQ(next.agents.size(), 2u);
+    Vec3<Speed> const twin_velocity{next.agents[1].velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity_twin;
+
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), start_velocity_carrier, twin_dv_full,
+                               /*gravity_taxed_out=*/true, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
+}
+
+// "...nor jetting with gravity cancelled outright by a hover..." A bare jet press with no
+// direction at all (thrust_z stays 0, no move key held) -- nothing subtracted; the correction
+// reads straight off whatever raw dv hovering itself produces.
+TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // clear of the ground
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    PlayerInputState hover_input;
+    hover_input.jet_held = true;  // no direction at all: thrust_z stays 0, no move key
+    WorldInput input;
+    input.agent_inputs = {hover_input, hover_input};
+
+    WorldState const next = stepWorld(world, input, map);
+    ASSERT_EQ(next.agents.size(), 2u);
+
+    Vec3<Speed> const twin_velocity{next.agents[1].velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity;  // both started at rest
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), Vec3<Speed>{}, twin_dv_full,
+                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
+}
+
+// "...or jet_hold." The active off-line-velocity-cancel hold engages only while ski + attach + jet
+// are all held on an already-attached face (JetHoldTest's own GateRequiresBothSkiAndJet, just
+// above) -- exactly the "attached to a face and jetting" state the fix names. Reuses that section's
+// own wall-ride fixture and calls step() directly (the same level flagCarryVelocityCorrection is
+// wired into, one below stepWorld()).
+TEST(FlagCarrierGravityGatingTest, AttachedAndJetHoldingDoesNotTaxGravityAtAll) {
+    GameMap const map = makeWallMap();
+    PlayerState carrier = attachedWallRider(9000.0);
+    carrier.arm_item = ArmItem::k_flag;
+    PlayerState const twin = attachedWallRider(9000.0);
+
+    PlayerInputState in;
+    in.ski_held = true;
+    in.attach_held = true;
+    in.jet_held = true;
+    in.move_forward = true;  // horizontal ride line -- jet_hold's own fixture
+    in.view_yaw = k_yaw_plus_y_wall;
+
+    Vec3<Speed> const start_velocity{carrier.velocity};  // both start identical
+    PlayerState const carrier_next = step(carrier, in, map, LightSuit{}, freeHeading());
+    PlayerState const twin_next = step(twin, in, map, LightSuit{}, freeHeading());
+
+    ASSERT_TRUE(carrier_next.structure_supported) << "test setup: must stay attached";
+    ASSERT_TRUE(twin_next.structure_supported);
+
+    Vec3<Speed> const twin_velocity{twin_next.velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity;
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), start_velocity, twin_dv_full,
+                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{carrier_next.velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
+}
+
+// "...neither resting on the ground (`grounded && !jetting`...)..." Settled on the floor, not
+// jetting at all (an idle stand): nothing subtracted.
+TEST(FlagCarrierGravityGatingTest, RestingOnTheGroundNotJettingDoesNotTaxGravityAtAll) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    WorldInput const idle_input;  // settle onto the floor, nothing held
+    for (int i = 0; i < 10; ++i) world = stepWorld(world, idle_input, map);
+    ASSERT_EQ(world.agents.size(), 2u);
+    ASSERT_TRUE(world.agents[0].grounded) << "test setup: must have settled onto the ground";
+    ASSERT_TRUE(world.agents[1].grounded);
+
+    Vec3<Speed> const start_velocity_carrier{world.agents[0].velocity};
+    Vec3<Speed> const start_velocity_twin{world.agents[1].velocity};
+
+    WorldState const next = stepWorld(world, idle_input, map);  // one more resting tick
+    ASSERT_EQ(next.agents.size(), 2u);
+    Vec3<Speed> const twin_velocity{next.agents[1].velocity};
+    Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity_twin;
+
+    Vec3<Speed> const expected_correction =
+        expectedFlagCorrection(LightSuit::mass(), start_velocity_carrier, twin_dv_full,
+                               /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
+    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
+    Vec3<Speed> const carrier_velocity{next.agents[0].velocity};
+
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
+                         k_gravity_gating_tolerance);
+    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
+                         k_gravity_gating_tolerance);
 }
 
 // The anisotropic ski edge filter itself: a pure decompose-and-scale with no

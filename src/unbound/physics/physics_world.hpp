@@ -66,7 +66,18 @@ namespace unbound {
 ///   slot's magazine (`PlayerState::magazine_rounds`/`magazine_reload_remaining`) advances via
 ///   `stepMagazine` from `prev`'s own values BEFORE the fire decision, which additionally requires
 ///   the equipped slot's `can_fire`; a fire that spends the last round starts that slot's reload
-///   only on the FOLLOWING tick, never the one that just fired.
+///   only on the FOLLOWING tick, never the one that just fired. PLAN-flag-carrier-load: while
+///   `prev.arm_item == ArmItem::k_flag`, `flagCarryVelocityCorrection` (physics/flag.hpp) is added
+///   to the new velocity right after the dash impulse, before position integration -- passed
+///   `prev`'s own velocity and this tick's own `dv_non_gravity`, which is the full `new_v -
+///   prev_v` EXCEPT gravity's own `k_gravity * k_physics_tick` is subtracted out whenever `accel`
+///   actually carried gravity at its full, uncancelled strength this tick: neither resting on the
+///   ground (`grounded && !jetting`, where the ground/attach reaction already cancels gravity's
+///   normal component) nor jetting with gravity cancelled outright by a hover, a face attachment,
+///   or `jet_hold`. The one state that keeps full, unshared gravity in `dv` despite `grounded`
+///   reading true is jetting with a direction held and no face support (the first ticks of a
+///   jet-off the ground): the full `dv` there still gets `g * k_physics_tick` subtracted before it
+///   reaches the correction.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
