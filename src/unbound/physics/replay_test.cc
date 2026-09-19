@@ -161,6 +161,9 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(static_cast<std::int64_t>(d.kind));
         sig.push_back(d.mine_armed ? 1 : 0);
         sig.push_back(d.mine_nearest_mm);
+        sig.push_back(toNanos(d.mine_arm_remaining_ns));
+        sig.push_back(toNanos(d.mine_armed_at));
+        sig.push_back(d.mine_alert ? 1 : 0);
         sig.push_back(d.aim_yaw);
         sig.push_back(d.aim_pitch);
         sig.push_back(toNanos(d.fire_cooldown_remaining_ns));
