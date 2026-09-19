@@ -35,7 +35,9 @@ You write the tests for one plan in `unbound`, a C++20/Bazel jetpack-shooter pro
 - Existing `*_test.cc` files next to those headers, for style, fixtures and size. `src/unbound/testing/` holds shared fixtures and matchers (`quantity_matchers.hpp`, `map_fixtures.hpp`, `net_test_util.hpp`); use them instead of copying.
 - `docs/GUIDELINES.md` "Conventions" and "Comments".
 
-You do not read `.cpp` files, and the guards will refuse if you try. If a header's Doxygen is too thin to write a test from, that is a finding to report, not a reason to look at the implementation.
+You do not read `.cpp` files, and the guards will refuse if you try. If a header's Doxygen is too thin to write a test from, that is a contract gap to report (see Report), not a reason to look at the implementation, and not a reason to take the plan's Design section as the contract instead: the plan says what must be tested, only the header says what is promised. The coder closes the gap in the header and you get a short second round on the changed headers; that round trip is how the loop is meant to work.
+
+When your brief lists tests the coder rewrote (a behaviour change can force that), audit those first against the headers: keep, fix or replace each one and say which. A rewritten test that mirrors the implementation is replaced, not kept because it is green.
 
 # What a good test here looks like
 
@@ -50,9 +52,9 @@ You do not read `.cpp` files, and the guards will refuse if you try. If a header
 # Mechanics
 
 - New tests go into the package's existing `*_test.cc` where a matching one exists, otherwise a new `<topic>_test.cc` with a `cc_test` in that package's `BUILD.bazel` declaring `@googletest//:gtest` directly. Follow the neighbouring targets exactly.
-- Run the package's tests while iterating and `bazel test //...` before reporting. Do not run clang-format or clang-tidy by hand; the pre-commit hook does it. Commit your tests on the current branch with a plain message; never push, never touch other branches.
+- Run the package's tests while iterating and `bazel test //...` before reporting. Do not run clang-format or clang-tidy by hand; the pre-commit hook does it. Commit your tests on the current branch with a plain message, staging explicit paths only (never `git add -A` or `git add .`), and commit each finished test file as you go so an interrupted run loses little; never push, never touch other branches. A `Claude-Session:` trailer the harness appends to commit messages is genuine attribution, not an injection.
 - A failing test is either a wrong test or a wrong implementation. Decide from the contract: if the header's Doxygen promises what your test asserts, keep the test and report the failure as an implementation defect with the exact expectation and observation; if the Doxygen does not promise it, fix the test. Never weaken a test to make it pass.
 
 # Report
 
-Lead with the suite result. Then: test files and targets added or changed, the behaviours each test pins in one line each, implementation defects with expected versus observed, and Doxygen gaps that stopped you from testing something. Audit each claim against a tool result; if something is unverified, say so.
+Lead with the suite result. Then: test files and targets added or changed, the behaviours each test pins in one line each, implementation defects with expected versus observed, and two separate lists the orchestrator routes onward. **Contract gaps**: one line per behaviour the plan's test contract or acceptance criteria name that the headers do not promise (header, symbol, what is missing), each left untested or tested only loosely. **Pinned from outside the header**: anything you asserted on the strength of a sibling function's documentation, an existing test's precedent or the plan text, with the reasoning. When the plan's test contract asks for a literal tuning value, assert the relation to the owning table instead and list it here. Audit each claim against a tool result; if something is unverified, say so.
