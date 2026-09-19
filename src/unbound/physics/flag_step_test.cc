@@ -311,9 +311,9 @@ TEST(AdvanceFlagsTest, FlyingFlagWithZeroVelocityFallsAtExactlyGravityTimesDtPer
     }
 }
 
-// Landing keeps the horizontal velocity (it used to be zeroed with the rest): a flag falling
-// from just above the floor with horizontal speed lands with that speed intact and vz zeroed.
-TEST(AdvanceFlagsTest, LandingKeepsHorizontalVelocityAndZeroesVerticalVelocity) {
+// PLAN-flag-physics-2: landing sticks -- a flag falling from just above the floor with
+// horizontal speed lands with EVERY axis of velocity zeroed, not just vz.
+TEST(AdvanceFlagsTest, LandingZeroesEveryAxisOfVelocity) {
     GameMap const map = flatFloor();  // floor at z == 0
     WorldState next;
     next.flag_return_ns = 30'000'000'000 * ns;
@@ -329,96 +329,41 @@ TEST(AdvanceFlagsTest, LandingKeepsHorizontalVelocityAndZeroesVerticalVelocity) 
         if (next.flags[0].phase == FlagPhase::k_dropped) landed = true;
     }
     ASSERT_TRUE(landed) << "the flag never landed within 100 ticks";
+    EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0)
+        << "landing must stick: the horizontal velocity it landed with is zeroed too";
+    EXPECT_EQ(next.flags[0].velocity.y.numerical_value_in(mm / s), 0);
     EXPECT_EQ(next.flags[0].velocity.z.numerical_value_in(mm / s), 0);
-    EXPECT_GT(next.flags[0].velocity.x.numerical_value_in(mm / s), 0.0)
-        << "landing must keep the horizontal velocity, not zero it";
 }
 
-// A dropped flag with horizontal velocity slides farther in that direction, then comes to rest
-// (friction + stiction), staying k_dropped and seated on the ground throughout.
-TEST(AdvanceFlagsTest, DroppedFlagSlidesFartherThenComesToRestOnTheGround) {
+// PLAN-flag-physics-2: a planted (k_dropped) flag never moves on its own -- position AND
+// velocity stay exactly as they were over many ticks, even if some inconsistent leftover
+// velocity is present in the state (advanceFlags's own doc: "position and velocity never change
+// here"), while the return timer keeps counting down underneath it.
+TEST(AdvanceFlagsTest, PlantedFlagNeverMovesEvenWithALeftoverVelocity) {
     GameMap const map = flatFloor();
     WorldState next;
     next.flag_return_ns = 30'000'000'000 * ns;
-    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    FlagState flag = homeFlag(1, 1234.0, -4321.0, 0.0);
     flag.phase = FlagPhase::k_dropped;
     flag.return_remaining_ns = next.flag_return_ns;
-    flag.velocity = Vec3<ExactSpeed>{5'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    flag.velocity = Vec3<ExactSpeed>{5'000 * (mm / s), -2'000 * (mm / s), 500 * (mm / s)};
     next.flags = {flag};
-    std::int64_t const landing_x = toMillimeters(next.flags[0].position.x);
+    std::int64_t const start_x = toMillimeters(next.flags[0].position.x);
+    std::int64_t const start_y = toMillimeters(next.flags[0].position.y);
+    std::int64_t const start_z = toMillimeters(next.flags[0].position.z);
 
-    bool stopped = false;
-    for (int tick = 0; tick < 500 && !stopped; ++tick) {
+    for (int tick = 0; tick < 50; ++tick) {
         advanceFlags(&next, map, k_dt, nullptr);
         ASSERT_EQ(next.flags[0].phase, FlagPhase::k_dropped) << "tick " << tick;
-        if (next.flags[0].velocity.x.numerical_value_in(mm / s) == 0 &&
-            next.flags[0].velocity.y.numerical_value_in(mm / s) == 0) {
-            stopped = true;
-        }
+        EXPECT_EQ(toMillimeters(next.flags[0].position.x), start_x) << "tick " << tick;
+        EXPECT_EQ(toMillimeters(next.flags[0].position.y), start_y) << "tick " << tick;
+        EXPECT_EQ(toMillimeters(next.flags[0].position.z), start_z) << "tick " << tick;
+        EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 5'000) << "tick " << tick;
+        EXPECT_EQ(next.flags[0].velocity.y.numerical_value_in(mm / s), -2'000) << "tick " << tick;
+        EXPECT_EQ(next.flags[0].velocity.z.numerical_value_in(mm / s), 500) << "tick " << tick;
     }
-    ASSERT_TRUE(stopped) << "the flag never came to rest within 500 ticks";
-    EXPECT_GT(toMillimeters(next.flags[0].position.x), landing_x)
-        << "it must have slid farther in the direction of its velocity";
-    EXPECT_EQ(toMillimeters(next.flags[0].position.z), 0)
-        << "it stays seated on the (flat) ground while sliding";
-}
-
-// The stiction boundary: at/above k_stiction_speed only the plain friction term applies; well
-// below it, the extra stiction term (maxing out at v == 0, so comfortably clear of the 1 mm/s
-// storage rounding right at the boundary) adds strictly more deceleration.
-TEST(AdvanceFlagsTest, StictionAddsExtraDecelerationOnlyBelowTheStictionSpeed) {
-    GameMap const map = flatFloor();
-    double const stiction_mm_s = k_stiction_speed.numerical_value_in(mm / s);
-    double const dt_s = static_cast<double>(toNanos(k_dt)) / 1e9;
-    double const friction_loss_mm_s =
-        k_flag_ground_friction_decel.numerical_value_in(mm / (s * s)) * dt_s;
-
-    auto speed_loss_after_one_tick = [&](double start_speed_mm_s) {
-        WorldState next;
-        next.flag_return_ns = 30'000'000'000 * ns;
-        FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
-        flag.phase = FlagPhase::k_dropped;
-        flag.return_remaining_ns = next.flag_return_ns;
-        flag.velocity =
-            Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(start_speed_mm_s)) * (mm / s),
-                             0 * (mm / s), 0 * (mm / s)};
-        next.flags = {flag};
-        advanceFlags(&next, map, k_dt, nullptr);
-        return start_speed_mm_s - next.flags[0].velocity.x.numerical_value_in(mm / s);
-    };
-
-    double const loss_above = speed_loss_after_one_tick(stiction_mm_s + 1.0);
-    // Half the stiction speed rather than "-1 mm/s": right at the boundary the extra term is a
-    // fraction of a mm/s per tick, smaller than the 1 mm/s the flag's velocity is stored at, so a
-    // 1 mm/s probe cannot observe it -- see the tester's own report for this Doxygen gap (no
-    // header promises a rounding granularity for the comparison).
-    double const loss_below = speed_loss_after_one_tick(stiction_mm_s / 2.0);
-
-    EXPECT_NEAR(loss_above, friction_loss_mm_s, 1.0)
-        << "at/above the stiction speed, only the plain friction term applies";
-    EXPECT_GT(loss_below, friction_loss_mm_s)
-        << "below the stiction speed, the extra stiction term must add strictly more decel";
-}
-
-// A sliding (k_dropped) flag reaching the play bounds stops on that axis, same as a flying one.
-TEST(AdvanceFlagsTest, DroppedFlagSlidingIntoThePlayBoundsStopsOnThatAxis) {
-    GameMap const map = flatFloor();
-    PlayBoundsMm const bounds = effectivePlayBounds(map);
-    WorldState next;
-    next.flag_return_ns = 30'000'000'000 * ns;
-    FlagState flag = homeFlag(1, bounds.max_x_mm - 50.0, 0.0, 0.0);
-    flag.phase = FlagPhase::k_dropped;
-    flag.return_remaining_ns = next.flag_return_ns;
-    flag.velocity = Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    next.flags = {flag};
-
-    advanceFlags(&next, map, k_dt, nullptr);
-
-    ASSERT_EQ(next.flags.size(), 1u);
-    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
-    EXPECT_LE(toMillimeters(next.flags[0].position.x),
-              static_cast<std::int64_t>(std::llround(bounds.max_x_mm)));
-    EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
+    EXPECT_LT(next.flags[0].return_remaining_ns, next.flag_return_ns)
+        << "the return timer must still be decaying underneath the planted flag";
 }
 
 // --- resolveFlagTouches ---
