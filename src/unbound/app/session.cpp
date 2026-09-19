@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/app/mine_sound_edges.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
@@ -682,6 +683,27 @@ void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int
     }
 }
 
+// A mine's own alert cue is a double beep 120ms apart (PLAN-mine-behaviour's own Numbers: "the
+// producer pushes two events with play_at_ns offset by 120 ms"); an armed cue is a single beep.
+// Shared by every sound-producing path (host/local, once per tick; a joined client, once per
+// applied snapshot) so the two-event shape lives in exactly one place.
+constexpr std::int64_t k_mine_alert_double_beep_gap_ns = 120'000'000;
+void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin origin,
+                       std::int64_t play_at_ns, SoundQueue* queue) {
+    for (MineSoundCueOut const& cue : cues) {
+        SoundVec3 const position = toSoundVec3(cue.position);
+        if (cue.cue == MineSoundCue::k_armed) {
+            queue->push(SoundEvent{SoundKind::k_mine_armed, origin, ProjectileKind::k_grenade,
+                                   position, play_at_ns});
+        } else {
+            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, ProjectileKind::k_grenade,
+                                   position, play_at_ns});
+            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, ProjectileKind::k_grenade,
+                                   position, play_at_ns + k_mine_alert_double_beep_gap_ns});
+        }
+    }
+}
+
 bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id) {
     return event.source_owner == local_agent_id && event.target_agent != event.source_owner &&
            event.amount > 0;
@@ -918,6 +940,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // Single machine: the rendered world is this machine's own truth, so all
     // its fire/explosion sounds are local-origin.
     SoundDiffer sound_differ;
+    // Mines are never predicted separately from the server's own world (unlike projectiles/
+    // explosions above): the SAME server state feeds this regardless of k_networked, once per
+    // tick.
+    MineSoundEdges mine_sound_edges;
     // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     // Projectile ids whose explosion sound the look-ahead already scheduled --
@@ -1264,6 +1290,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the simulated-ping path's rendered world is only a prediction) --
         // hit confirmation reads its events directly, regardless of k_networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
+        // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
+        // declaration comment) -- one edge-detector pass over the server's own deployables, once
+        // per tick.
+        pushMineSoundCues(mine_sound_edges.update(server.state().deployables, server.state().tick),
+                          SoundOrigin::k_local, sound_now_ns, sound_queue);
         // Sounds are this machine's own -> local origin, played asap. Networked:
         // the rendered world is the PREDICTED client (replayed on reconcile), so
         // the idempotent diff produces them. Non-networked: the rendered world is
@@ -1405,6 +1436,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // consumed straight from the once-per-tick event stream (no diffing).
     // Projectile ids whose explosion sound the look-ahead already scheduled.
     std::unordered_set<std::uint64_t> scheduled_explosions;
+    // One edge-detector pass over host.state().deployables per tick -- see runPhysicsThread's
+    // identical field for why mines never need the fire/explosion path's own diffing.
+    MineSoundEdges mine_sound_edges;
     // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
@@ -1573,6 +1607,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
+        pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
+                          SoundOrigin::k_local, host_now_ns, sound_queue);
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
                                    host_now_ns, &scheduled_explosions, sound_queue);
         loop_queue->publish(collectLoops(host.state().agents, &loop_prev_velocity));
@@ -1852,6 +1888,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // (remotes included, from their interpolated velocities in render_world).
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     SoundDiffer local_sound_differ;
+    // One edge-detector pass per applied snapshot (PLAN-mine-behaviour's own "client: after each
+    // applied snapshot"), fed the snapshot's OWN deployables/tick rather than client->state()'s
+    // (which also carries local prediction) -- mines are never locally predicted, so the just-
+    // arrived authoritative values are exactly what a host/local pass would have seen.
+    MineSoundEdges mine_sound_edges;
     // Applies an authoritative world -- decoded from a full snapshot OR
     // reconstructed from a delta -- through the one shared path: newest-only,
     // feeds the correction smoother, re-anchors the lead target, stores the
@@ -1875,6 +1916,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             smoother.reset();  // ego (dis)appeared: nothing to ease
         }
         last_applied_snapshot_ns = snapshot_ns;
+        pushMineSoundCues(mine_sound_edges.update(snapshot.deployables, snapshot.tick),
+                          SoundOrigin::k_remote, nowNs(), sound_queue);
         // Lead resync: keep the predicted tick `lead_ticks` ahead of the
         // freshest authoritative tick, clamped so a stall or clock drift
         // can't run it away.
@@ -2030,6 +2073,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             remote_reconstructor = RemoteProjectileReconstructor{local_id};
                             remote_explosions.reset();
                         }
+                        // A genuine world reset (never an ordinary respawn, which leaves the
+                        // world's own deployables untouched): forget every tracked mine so a
+                        // reconnect/map-change doesn't misread an already-armed/alert mine's first
+                        // post-reset snapshot as a stale non-rise (see MineSoundEdges' own doc).
+                        if (was_reconnect || was_map_change) mine_sound_edges.reset();
                         local_sound_differ.reset();
                         input_history.clear();
                         smoother.reset();  // a (re)spawn is a teleport, not a correction

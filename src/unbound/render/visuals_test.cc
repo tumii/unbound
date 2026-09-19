@@ -103,6 +103,64 @@ TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
     EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_full_color.b));
 }
 
+// --- mineDisplayColor (PLAN-mine-behaviour) ---------------------------------
+// dark brown at rest/while arming, a red flash for k_mine_arm_flash_ns right after arming, then a
+// red/brown blink at k_mine_alert_blink_period_ns while an agent is inside the capture radius.
+// Exact colours are engineering choices (never pinned); the timed transitions ARE the contract.
+
+DeployableState makeMineForColor() {
+    DeployableState d;
+    d.kind = DeployableKind::k_mine;
+    return d;
+}
+
+TEST(MineDisplayColorTest, WhileArmingIsAlwaysBrownRegardlessOfElapsedTime) {
+    DeployableState d = makeMineForColor();
+    d.mine_armed = false;
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, 0), k_mine_color));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, 50 * k_mine_arm_flash_ns), k_mine_color));
+}
+
+TEST(MineDisplayColorTest, FlashesRedWithinTheArmFlashWindowAfterArmingEvenWithNoAlert) {
+    DeployableState d = makeMineForColor();
+    d.mine_armed = true;
+    d.mine_armed_at = tickFromNanos(1'000'000'000);
+    d.mine_alert = false;
+    std::int64_t const armed_at_ns = toNanos(d.mine_armed_at);
+    EXPECT_TRUE(
+        sameColor(mineDisplayColor(d, armed_at_ns + k_mine_arm_flash_ns / 2), k_mine_alert_color));
+}
+
+TEST(MineDisplayColorTest, ReturnsToBrownOncePastTheArmFlashWindowWithNoAlert) {
+    DeployableState d = makeMineForColor();
+    d.mine_armed = true;
+    d.mine_armed_at = tickFromNanos(1'000'000'000);
+    d.mine_alert = false;
+    std::int64_t const armed_at_ns = toNanos(d.mine_armed_at);
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, armed_at_ns + k_mine_arm_flash_ns + 100'000'000),
+                          k_mine_color));
+}
+
+// Four points into the alert blink cycle -- start of a period (red), its midpoint (brown), the
+// next period's own start (red again, confirming the blink actually repeats) and its own midpoint
+// (brown) -- all comfortably past the arm flash window so only the alert blink is under test.
+TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmFlash) {
+    DeployableState d = makeMineForColor();
+    d.mine_armed = true;
+    d.mine_armed_at = tickFromNanos(0);
+    d.mine_alert = true;
+
+    std::int64_t const period = k_mine_alert_blink_period_ns;
+    std::int64_t base = k_mine_arm_flash_ns;
+    if (base % period != 0) base += period - (base % period);
+    base += period;  // comfortably clear of the flash window regardless of how it compares
+
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, base), k_mine_alert_color));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period / 2), k_mine_color));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period), k_mine_alert_color));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period + period / 2), k_mine_color));
+}
+
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
 // PLAN-protector-arm-mines-findings item 0, the railgun's near-hitscan slug drawn as one fading
 // beam segment instead of the general per-kind streak of intermediate samples. ---

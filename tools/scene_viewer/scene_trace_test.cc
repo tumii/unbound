@@ -11,6 +11,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/types.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
@@ -30,6 +31,8 @@
 // trace_a_two_agents.sh's own args.
 namespace {
 
+using unbound::DeployableKind;
+using unbound::DeployableState;
 using unbound::FlagEvent;
 using unbound::FlagEventKind;
 using unbound::flatFloor;
@@ -38,6 +41,7 @@ using unbound::GrenadeChassis;
 using unbound::GrenadePayload;
 using unbound::GrenadeSpec;
 using unbound::k_inventory_slot_count;
+using unbound::k_mine_arm_delay_ns;
 using unbound::k_test_tick_ns;
 using unbound::SuitType;
 using unbound::toMillimeters;
@@ -355,6 +359,85 @@ TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTic
     EXPECT_LE(delta_mm, 500.0)
         << "a shock direct hit must drop the flag without extra impulse (stays within 500mm over "
            "the following 50 ticks)";
+
+    EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
+}
+
+// PLAN-mine-behaviour's own smoke scenario (tools/scene_viewer/scenes/trace_f_mine_alert.sh's own
+// args): agent 0 (the ego, heavy, team 1) throws a ground mine at tick 0 (the arm places it ahead
+// along its own default facing); agent 1 (light, the SAME team 1 -- no friend-or-foe) closes to
+// well inside the mine's capture radius, holds, then retreats. Expects: a mine deployable exists;
+// it stays inert (unarmed) for at least its whole k_mine_arm_delay_ns before `mine_armed` rises;
+// and an explosion follows only once the teammate's own retreat begins (never before, from either
+// the placer's earlier contact while placing it or the teammate's approach) --
+// PLAN-mine-behaviour's developer decision that a teammate retreating from an armed mine's alert
+// detonates it exactly like anyone else.
+TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat) {
+    SceneScript script;
+    script.suit = SuitType::k_heavy;
+    script.grenade = GrenadeSpec{GrenadeChassis::k_ground_mine, GrenadePayload::k_explosive};
+    script.agents.resize(2);
+    script.agents[0].team = 1;
+    script.agents[1].suit = SuitType::k_light;
+    script.agents[1].team = 1;  // no friend-or-foe: same team as the placer
+    script.agents[1].x_mm = 8000.0;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_throw_hold, .at_ms = 0, .duration_ms = 600, .agent = 0});
+    // The placer backs far away once the mine is placed, so it never again reads as the mine's own
+    // nearest agent (see the scene script's own comment for why that matters).
+    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_move,
+                                         .at_ms = 700,
+                                         .duration_ms = 2000,
+                                         .move_dir = 'b',
+                                         .agent = 0});
+    // The teammate closes in, holds well inside the capture radius, then retreats.
+    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_move,
+                                         .at_ms = 0,
+                                         .duration_ms = 400,
+                                         .move_dir = 'b',
+                                         .agent = 1});
+    std::int64_t const retreat_start_ms = 4000;
+    script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_move,
+                                         .at_ms = retreat_start_ms,
+                                         .duration_ms = 2000,
+                                         .move_dir = 'f',
+                                         .agent = 1});
+    script.until_ms = 4300;
+
+    GameConfig const config;
+    std::int64_t const last_tick = lastSceneTick(script);
+
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), config);
+    WorldState world = setup.world;
+    bool saw_mine = false;
+    std::optional<std::int64_t> arm_tick;
+    std::optional<std::int64_t> explosion_tick;
+    for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
+        SceneTick const stepped = stepScene(script, world, setup.map, tick);
+        for (DeployableState const& d : stepped.world.deployables) {
+            if (d.kind != DeployableKind::k_mine) continue;
+            saw_mine = true;
+            if (!arm_tick.has_value() && d.mine_armed) arm_tick = tick;
+        }
+        if (!explosion_tick.has_value() && !stepped.events.explosions.empty()) {
+            explosion_tick = tick;
+        }
+        world = stepped.world;
+    }
+
+    ASSERT_TRUE(saw_mine) << "the arm's ground_mine throw never placed a mine deployable";
+
+    std::int64_t const min_arm_tick = toNanos(k_mine_arm_delay_ns) / k_test_tick_ns;
+    ASSERT_TRUE(arm_tick.has_value()) << "the mine never armed";
+    EXPECT_GE(*arm_tick, min_arm_tick)
+        << "a mine must stay inert for its whole k_mine_arm_delay_ns before arming";
+
+    std::int64_t const retreat_start_tick = retreat_start_ms / 10;
+    ASSERT_TRUE(explosion_tick.has_value())
+        << "the armed mine never detonated once its teammate retreated";
+    EXPECT_GE(*explosion_tick, retreat_start_tick)
+        << "no friend-or-foe: the mine must not detonate on the teammate's approach, only once it "
+           "actually retreats";
 
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }
