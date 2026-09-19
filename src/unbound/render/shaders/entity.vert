@@ -6,10 +6,12 @@
 //
 // SDL_GPU SPIR-V binding convention (SDL_gpu.h, SDL_CreateGPUShader): vertex
 // uniform buffers live in set = 1. Pushed per-draw via
-// SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) -- two std140 mat4s:
-// `mvp` is view_proj * model (upload-ready, column-major, camera3d.hpp),
-// placing the vertex; `normal_matrix` is a SEPARATE matrix used ONLY to
-// rotate the normal.
+// SDL_PushGPUVertexUniformData(cmd, /*slot=*/0, ...) -- two std140 mat4s plus
+// one vec4: `mvp` is view_proj * model (upload-ready, column-major,
+// camera3d.hpp), placing the vertex; `normal_matrix` is a SEPARATE matrix
+// used ONLY to rotate the normal; `radius_range` (PLAN-chaingun-tracer) is a
+// per-ring radial scale applied to `in_position.xy` BEFORE `mvp`, in model
+// space.
 //
 // For every rigid + uniform-scale draw (capsules, spheres -- entity_renderer.cpp's
 // addCapsule/addSphere/etc.), `normal_matrix` is simply the model matrix
@@ -21,6 +23,16 @@
 // precomputes that matrix on the CPU (right/half_extents.x, up/half_extents.y,
 // forward/half_extents.z as columns) and pushes it here instead, so this
 // shader never has to invert a matrix itself.
+//
+// `radius_range.x`/`.y` (entity_renderer.cpp's PendingDraw::radius_start_mm/
+// radius_end_mm) are `{1, 1}` for every draw except the chaingun tracer's
+// truncated-cone segments (EntityRenderer::addTranslucentOrientedCone's
+// 6-argument overload): a single affine model matrix cannot give the shared
+// unit cylinder mesh's two end rings (in_position.z < 0, the "start" ring;
+// >= 0, the "end" ring) independent radii, so that ONE case scales
+// `in_position.xy` per-ring here instead. `{1, 1}` is a no-op regardless of
+// `in_position.z`'s sign or range, so every other mesh (whose own radius is
+// already baked into `mvp`'s basis columns) is unaffected.
 
 layout(location = 0) in vec3 in_position;  // model-space millimetres
 layout(location = 1) in vec3 in_normal;    // unit vector, model space
@@ -28,11 +40,14 @@ layout(location = 1) in vec3 in_normal;    // unit vector, model space
 layout(set = 1, binding = 0) uniform VertParams {
     mat4 mvp;             // view_proj * model
     mat4 normal_matrix;   // see above
+    vec4 radius_range;    // x = start-ring radius, y = end-ring radius, zw unused
 } u;
 
 layout(location = 0) out vec3 v_normal;  // world space, normalized in the fragment stage
 
 void main() {
     v_normal = mat3(u.normal_matrix) * in_normal;
-    gl_Position = u.mvp * vec4(in_position, 1.0);
+    float radial_scale = in_position.z < 0.0 ? u.radius_range.x : u.radius_range.y;
+    vec3 scaled_position = vec3(in_position.xy * radial_scale, in_position.z);
+    gl_Position = u.mvp * vec4(scaled_position, 1.0);
 }
