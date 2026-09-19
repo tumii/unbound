@@ -853,6 +853,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Developer hand-tuning 2026-09-19 (`c30b9b6`) and its fix-forward
+  (`506910c`)**: mortar drag 4.5e-6/mm, blast radius 12 m, impulse 12e6
+  kg·mm/s, peak 1200, launch speed 100 m/s; chaingun barrel draw radius 30 mm.
+  Fix-forward kept every number: chaingun envelopes regrown (S 115, M 155,
+  L 325×160), mortar cooldown 1.8 → 2.1 s so the 1200-damage row stays on its
+  rating (571 vs 562.5 dps), `MortarShell`'s authored constants in
+  `projectile.hpp` synced with the `projectile_properties.hpp` table (the
+  entity class is the authored source, the table its documented copy — a
+  hand-tune must touch both; see ISSUES "Two sources for projectile numbers").
 - **Weapons rating baseline** (landed 2026-09-16 `bbd046e`,
   PLAN-weapons-rating-baseline; design in git history of
   `docs/plans/PLAN-weapons-rating-baseline.md`; PLAYTEST §BZ).
