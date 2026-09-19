@@ -329,10 +329,14 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
         if (!have_agent || dist_mm < nearest_mm) {
             have_agent = true;
             nearest_mm = dist_mm;
-            double const contact_threshold_mm = toMillimetersF64(suitRadiusMm(agent.suit_type)) +
-                                                toMillimetersF64(k_mine_radius_mm);
-            contact = static_cast<double>(dist_mm) <= contact_threshold_mm;
         }
+        // Evaluated per agent, independent of which agent ends up nearest overall: a closer
+        // agent that isn't touching (its own, smaller, suit radius) must never mask a farther
+        // agent that IS touching (its own, larger, suit radius) -- "an armed mine detonates on
+        // contact" is a per-agent test, not a function of the single tracked nearest distance.
+        double const contact_threshold_mm =
+            toMillimetersF64(suitRadiusMm(agent.suit_type)) + toMillimetersF64(k_mine_radius_mm);
+        if (static_cast<double>(dist_mm) <= contact_threshold_mm) contact = true;
     }
 
     if (!have_agent) {
