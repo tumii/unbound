@@ -86,8 +86,18 @@ inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 
 // rounds get a short one, slow heavy projectiles a long one -- so both render
 // paths must read THIS table, never a re-hardcoded duration.
 
+// PLAN-rail-beam-visibility: a beam trail (isBeamTrailProjectile) holds full bright long enough to
+// always be sighted on a joined client (its readability IS the whole "who shot from where"
+// signal), then fades out quickly rather than the general streak's immediate linear fade. Numbers
+// are draft (backlog "1.3s full, fade over the next 200ms").
+inline constexpr std::int64_t k_beam_hold_ns = 1'300'000'000;  // 1.3s full bright
+inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 0
+
 /// \brief The fade window (ns) for a projectile of `kind`'s trail streak; see the section comment
-///   above for the shared trail-rendering model.
+///   above for the shared trail-rendering model. `k_rail_slug` (a beam trail,
+///   `isBeamTrailProjectile`) is `k_beam_hold_ns + k_beam_fade_ns` -- its own hold-then-fade
+///   window, not a linear one -- so `k_trail_history_retention_ns` (which must cover every kind's
+///   window) stays correct off this same return value.
 inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
     switch (kind) {
         case ProjectileKind::k_chaingun_round:
@@ -100,10 +110,8 @@ inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
             return 500'000'000;
         case ProjectileKind::k_mortar:
             return 800'000'000;
-        // rail_slug (PLAN-arm-alternatives): draft "visible until next shot could be fired
-        // (1.5s with active reload)" -- the railgun's own 1.5s fire_cooldown.
         case ProjectileKind::k_rail_slug:
-            return 1'500'000'000;
+            return k_beam_hold_ns + k_beam_fade_ns;
         // shuriken (PLAN-shuriken-launcher): flies flat and fast like the disc, so shares its
         // trail window.
         case ProjectileKind::k_shuriken:
@@ -150,9 +158,9 @@ inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
 ///   its ~500m straight-line path reads as an invisible dim smudge rather than a visible shot.
 ///   `kind` has no gravity/drag (`physicsPropertiesForProjectile`), so its path is exactly
 ///   straight for its whole flight and one segment is always correct -- never a chain of them.
-inline constexpr bool isBeamTrailProjectile(ProjectileKind kind) {
-    return kind == ProjectileKind::k_rail_slug;
-}
+///   Forwards to `physics/projectile_properties.hpp`'s `isBeamProjectile` -- that is the one place
+///   the kind list is spelled out.
+inline constexpr bool isBeamTrailProjectile(ProjectileKind kind) { return isBeamProjectile(kind); }
 
 /// \brief The trail's alpha at age 0 ("head brightness"): full bright (1.0) for a beam trail
 ///   (`isBeamTrailProjectile`), the shared muted streak brightness (`k_trail_start_alpha`)
@@ -162,17 +170,18 @@ inline constexpr float trailHeadAlphaForProjectile(ProjectileKind kind) {
 }
 
 /// \brief A beam trail's (`isBeamTrailProjectile`) own alpha `age_ns` after its muzzle entry was
-///   recorded: `trailHeadAlphaForProjectile(kind)` at `age_ns <= 0`, linearly down to 0 at
-///   `trailWindowNsForProjectile(kind)`, and exactly 0 at or beyond that window, for a
-///   non-positive window, or for any `kind` that is not a beam trail. Callers only draw the
-///   segment while this is greater than 0.
+///   recorded: `trailHeadAlphaForProjectile(kind)` for `age_ns <= k_beam_hold_ns` (including
+///   negative ages), then linearly down to 0 at `k_beam_hold_ns + k_beam_fade_ns`, exactly 0 at or
+///   beyond that combined window, and 0 for any `kind` that is not a beam trail. Callers only draw
+///   the segment while this is greater than 0.
 [[nodiscard]] inline constexpr float beamTrailAlpha(ProjectileKind kind, std::int64_t age_ns) {
     if (!isBeamTrailProjectile(kind)) return 0.0f;
-    std::int64_t const window_ns = trailWindowNsForProjectile(kind);
-    if (window_ns <= 0 || age_ns >= window_ns) return 0.0f;
     float const head_alpha = trailHeadAlphaForProjectile(kind);
-    if (age_ns <= 0) return head_alpha;
-    return head_alpha * (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
+    if (age_ns <= k_beam_hold_ns) return head_alpha;
+    std::int64_t const fade_age_ns = age_ns - k_beam_hold_ns;
+    if (fade_age_ns >= k_beam_fade_ns) return 0.0f;
+    return head_alpha *
+           (1.0f - static_cast<float>(fade_age_ns) / static_cast<float>(k_beam_fade_ns));
 }
 
 /// \brief The two world-space (mm) endpoints of a beam trail's (`isBeamTrailProjectile`) own
