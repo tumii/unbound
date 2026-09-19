@@ -895,6 +895,24 @@ std::vector<std::string> defaultCrosshairLines() {
     grenade_tick_3.to_x = 2.0f;
     grenade_tick_3.to_y = 14.0f;
 
+    // The railgun's own precise crosshair: a thin ring (radius matching the default cross's own
+    // 11 px arm) around a small solid centre dot (a 1 px radius circle stroked 2 px wide draws as
+    // a solid ~4 px dot; no separate "filled" grammar key needed).
+    HudElement rail_ring;
+    rail_ring.type = HudElementType::k_circle;
+    rail_ring.name = "rail_ring";
+    rail_ring.group = "weapon:railgun";
+    rail_ring.anchor = HudAnchor::k_center;
+    rail_ring.pivot = HudAnchor::k_center;
+    rail_ring.color = crosshair_color;
+    rail_ring.radius_px = 11.0f;
+    rail_ring.border_px = 1.5f;
+
+    HudElement rail_dot = rail_ring;
+    rail_dot.name = "rail_dot";
+    rail_dot.radius_px = 1.0f;
+    rail_dot.border_px = 2.0f;
+
     return {serializeHudElement(left),
             serializeHudElement(right),
             serializeHudElement(top),
@@ -910,7 +928,9 @@ std::vector<std::string> defaultCrosshairLines() {
             serializeHudElement(grenade_shaft),
             serializeHudElement(grenade_tick_1),
             serializeHudElement(grenade_tick_2),
-            serializeHudElement(grenade_tick_3)};
+            serializeHudElement(grenade_tick_3),
+            serializeHudElement(rail_ring),
+            serializeHudElement(rail_dot)};
 }
 
 std::array<std::string, 64> defaultHudLines() {
