@@ -289,11 +289,15 @@ struct CrosshairSet {
 ///   `group=default` arms (today's crosshair: arms from ±3 to ±11 px, thickness 1.5, color
 ///   #EBEBEBDC, names left/right/top/bottom); the eight `group=kind:disc` lines forming the four
 ///   L-shaped corner brackets of a 24x14 px horizontal box centred on the aim point (each arm 5 px,
-///   thickness 1.5, color #EBEBEBDC); and the four `group=kind:grenade` lines forming a range
+///   thickness 1.5, color #EBEBEBDC); the four `group=kind:grenade` lines forming a range
 ///   ladder -- one vertical line from 0,-4 to 0,+16, plus three horizontal ticks at y=4/9/14 with
-///   widths 8/6/4 px (thickness 1.5, color #EBEBEBDC). Each line is already in
-///   serializeHudElement's canonical form. Parses through parseCrosshairFile (joined by "\n") with
-///   zero errors.
+///   widths 8/6/4 px (thickness 1.5, color #EBEBEBDC); and two `group=weapon:railgun` circles
+///   (PLAN-rail-idle-and-crosshair, "a dot and empty circle around it"), both `color=#EBEBEBDC`,
+///   `anchor=center`: `rail_ring` (radius 11 px, matching the default cross's own 11 px arm,
+///   `border=1.5`) and, inside it, `rail_dot` (radius 1 px, `border=2` -- a 1 px circle stroked
+///   2 px wide draws as a solid ~4 px dot, so no separate "filled" grammar key is needed). Each
+///   line is already in serializeHudElement's canonical form. Parses through parseCrosshairFile
+///   (joined by "\n") with zero errors.
 [[nodiscard]] std::vector<std::string> defaultCrosshairLines();
 
 /// \brief The 64 lines `default.hud.cfg` seeds from: 18 elements -- ping/fps top-right; a

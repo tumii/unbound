@@ -633,7 +633,8 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 ///   independently of render::defaultCrosshairLines() (config may not depend on render; the two
 ///   are pinned equal by game_config_test): a `#` grammar-summary comment and a `#` example
 ///   comment, the four `group=default` arm lines, a `#` comment and the eight `group=kind:disc`
-///   box-corner lines, then a `#` comment and the four `group=kind:grenade` range-ladder lines,
+///   box-corner lines, a `#` comment and the four `group=kind:grenade` range-ladder lines, then a
+///   `#` comment and the two `group=weapon:railgun` circles (PLAN-rail-idle-and-crosshair),
 ///   `\n`-terminated.
 [[nodiscard]] std::string_view defaultCrosshairFileText();
 
