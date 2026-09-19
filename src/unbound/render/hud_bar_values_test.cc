@@ -255,6 +255,26 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
               "500/" + std::to_string(HeavySuit::energyMax()));
 }
 
+// PLAN-shock-payload-flag-drop: the energy reading gains a " OC" suffix while overcharged, and
+// only then.
+TEST(HudBarValueTextTest, EnergySuffixesOCWhileOvercharged) {
+    PlayerState state;
+    state.suit_type = SuitType::k_heavy;
+    state.energy = 500;
+    state.overcharge_remaining_ns = 1'000'000 * ns;
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
+              "500/" + std::to_string(HeavySuit::energyMax()) + " OC");
+}
+
+TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
+    PlayerState state;
+    state.suit_type = SuitType::k_heavy;
+    state.energy = 500;
+    ASSERT_EQ(state.overcharge_remaining_ns, 0 * ns);
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
+              "500/" + std::to_string(HeavySuit::energyMax()));
+}
+
 // 50 m/s = 180 km/h, rounded to a bare integer with NO unit suffix -- the unit suffix is now
 // hudBarUnitCaption's own job, not hudBarValueText's.
 TEST(HudBarValueTextTest, SpeedIsABareRoundedInteger) {

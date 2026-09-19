@@ -313,6 +313,22 @@ TEST(SanitizeLoadoutTest, OutOfRangeGrenadePayloadResetsOnlyPayloadToExplosive) 
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
+// PLAN-shock-payload-flag-drop: the new k_shock payload is a perfectly valid loadout choice, not
+// merely an in-range byte -- validateLoadout accepts it and sanitizeLoadout leaves it untouched.
+TEST(ValidateLoadoutTest, ShockGrenadePayloadValidates) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.grenade.payload = GrenadePayload::k_shock;
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
+TEST(SanitizeLoadoutTest, ShockGrenadePayloadIsKeptAsIs) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.grenade.payload = GrenadePayload::k_shock;
+    Loadout const sanitized = sanitizeLoadout(loadout);
+    EXPECT_EQ(sanitized.grenade.payload, GrenadePayload::k_shock);
+    EXPECT_TRUE(validateLoadout(sanitized));
+}
+
 TEST(SanitizeLoadoutTest, AnOutOfRangeWeaponByteBecomesNone) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_small)] =

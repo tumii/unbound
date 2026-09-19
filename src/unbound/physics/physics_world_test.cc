@@ -11,6 +11,7 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/melee_table.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
@@ -1986,6 +1987,59 @@ TEST(StepTest, DamagedAgentRegeneratesOnceTheDelayHasElapsed) {
         state = step(state, input, map, LightSuit{});
 
     EXPECT_GT(state.shield, 100) << "shield must have regenerated once the delay fully elapsed";
+}
+
+// --- Overcharge (PLAN-shock-payload-flag-drop): PlayerState::overcharge_remaining_ns's own doc --
+// "decays by dt each tick in step(), which skips ONLY the not-jetting regen line while this is
+// positive (jet/edge-hold drain are unaffected)". ---
+
+// While overcharged, a standing (non-jetting) agent below its energy max never gains energy; once
+// the window decays to 0, ordinary regen resumes.
+TEST(StepTest, OverchargeSuppressesEnergyRegenUntilItDecaysToZeroThenRegenResumes) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState a;
+    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    a.energy = 100;  // a small pool, so regen (once it resumes) is visible
+    a.overcharge_remaining_ns = k_shock_overcharge_ns;
+    PlayerInputState const in;  // nothing held: no jet/ski/attach, so this is the pure regen path
+
+    bool regenerated_while_overcharged = false;
+    NanosecondI64 previous_overcharge = a.overcharge_remaining_ns;
+    for (int t = 0; t < 400; ++t) {  // 4s: comfortably past the 2s window
+        std::int32_t const energy_before = a.energy;
+        a = step(a, in, map, LightSuit{});
+        if (previous_overcharge > 0 * ns && a.energy != energy_before) {
+            regenerated_while_overcharged = true;
+        }
+        EXPECT_LE(a.overcharge_remaining_ns, previous_overcharge) << "tick " << t;
+        previous_overcharge = a.overcharge_remaining_ns;
+    }
+
+    EXPECT_FALSE(regenerated_while_overcharged);
+    EXPECT_EQ(a.overcharge_remaining_ns, 0 * ns);
+    EXPECT_GT(a.energy, 100) << "regen must have resumed once overcharge cleared";
+}
+
+// Jet drain is unaffected by overcharge -- an overcharged agent jetting for the same duration ends
+// at exactly the same energy as an otherwise-identical, never-overcharged one.
+TEST(StepTest, OverchargeNeverBlocksJetDrain) {
+    GameMap const map = makeFlatTestMap();
+    PlayerInputState in;
+    in.jet_held = true;
+    in.thrust_z = 1;
+
+    PlayerState baseline;
+    baseline.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    for (int t = 0; t < 30; ++t) baseline = step(baseline, in, map, LightSuit{});
+
+    PlayerState overcharged;
+    overcharged.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    overcharged.overcharge_remaining_ns = k_shock_overcharge_ns;
+    for (int t = 0; t < 30; ++t) overcharged = step(overcharged, in, map, LightSuit{});
+
+    EXPECT_LT(overcharged.energy, 1000) << "test setup: jetting must actually drain energy";
+    EXPECT_EQ(overcharged.energy, baseline.energy)
+        << "jet drain must be identical regardless of overcharge";
 }
 
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
@@ -5192,6 +5246,45 @@ TEST(StepWorldDeployablesTest, TwoMinesOneMeterApartChainReactInTheSameTick) {
     EXPECT_EQ(count_a, 1) << "mine_a must explode exactly once";
     EXPECT_EQ(count_b, 1) << "mine_b's chain-reaction explosion must fire exactly once";
     EXPECT_EQ(events.explosions.size(), 2u);
+}
+
+// PLAN-shock-payload-flag-drop: a mine's own blast payload (DeployableState::payload) switches its
+// damage rule exactly like a thrown grenade's -- a k_shock mine's blast overcharges whoever it
+// reaches, which an explosive/kinetic blast never does, distinguishing the two rules end to end
+// through stepWorld.
+TEST(StepWorldDeployablesTest, ShockMineBlastOverchargesTheNearbyAgentItDamages) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+
+    DeployableState mine;
+    mine.id = 9;
+    mine.kind = DeployableKind::k_mine;
+    mine.payload = GrenadePayload::k_shock;
+    mine.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    world.deployables = {mine};
+    world.projectiles = {makeChainguRoundInto(mine, /*owner=*/42)};
+
+    // Off the round's own flight line, so any damage it takes can only be the mine's splash.
+    PlayerState nearby;
+    nearby.agent_id = 1;
+    nearby.energy = 1000;
+    nearby.position = Vec3Point<ExactLength>{3000 * mm, 2000 * mm, 0 * mm};
+    nearby.prev_position = nearby.position;
+    world.agents = {nearby};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    ASSERT_EQ(events.explosions.size(), 1u);
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_LT(next.agents[0].shield + next.agents[0].armor, nearby.shield + nearby.armor)
+        << "the nearby agent must take splash damage from the mine's blast";
+    EXPECT_EQ(next.agents[0].overcharge_remaining_ns, k_shock_overcharge_ns)
+        << "a shock mine's blast must overcharge whoever it reaches -- an explosive/kinetic mine "
+           "never does this";
 }
 
 // ---------------------------------------------------------------------------
