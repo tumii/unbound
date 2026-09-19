@@ -538,3 +538,13 @@ Settings: `./play --host`, second client as heavy.
 
 506. **Masking.** Place a mine, stand 3 m from it (alert blinking). The second player jets past at 4.5 m: no detonation. You step back: detonation.
 507. **Suit parity.** A heavy and a light approach the same mine from opposite sides: the alert starts at the same visible gap for both. Wrong: the heavy has to come visibly closer.
+
+## CK. Flag physics 2 (PLAN-flag-physics-2, merged 2026-09-19 `4a49cf5`; unit and stepWorld tested incl. 100 rounds on a planted flag and the unearth threshold; no picture, never seen in play)
+
+Settings: `./play`, ctf on `dangerous_crossing_t2`.
+
+508. **Throw.** Grab and throw at 45 degrees from standing: lands about 15 m away, thuds, no slide even on a slope. Wrong: skates or bounces (the state before). Over-corrected: drops at your feet (under 5 m).
+509. **Bullets.** Chaingun a planted flag: tracers vanish into it, it does not move. Shoot it in mid-air: a slight nudge.
+510. **Blasts.** Disc at its base: it hops a few metres and plants again. Grenade 3 m away: nothing.
+511. **Ski throw.** Throw while skiing at 40 m/s: it carries forward with you, then brakes hard in the air.
+512. **Shock on a standing carrier.** Shock-hit a carrier who stands still: expect the drop message and the flag straight back in their hands (known, ISSUES "Shock-payload leftovers" (d)); say how much that matters.

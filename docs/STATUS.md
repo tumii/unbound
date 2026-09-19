@@ -1460,9 +1460,16 @@ history of `docs/plans/PLAN-keymapping.md`)
   (`armPose(...).hand`), leans in the yaw-only frame (pitch never enters: look
   down-left and the patch leaves the first-person frame) and is pulled
   `k_flag_charge_pullback_mm` straight back during windup. Flight: gravity +
-  quadratic drag (`k_flag_air_drag_coeff`); landing keeps the horizontal
-  velocity; `stepDroppedFlag` slides with Coulomb friction plus the agents'
-  stiction rule until rest, re-probing the ground. `applyFlagHits` sums every
+  quadratic drag (`k_flag_air_drag_coeff`, 1e-5/mm). Since PLAN-flag-physics-2
+  (merged 2026-09-19 `4a49cf5`, PLAYTEST §CK): landing sticks (velocity zero on
+  every axis, a planted flag never slides; `stepDroppedFlag` and the ground
+  friction constant are gone), a planted flag ignores direct hits, a flying one
+  takes them at `k_flag_direct_hit_scale`, an explosion unearths a planted flag
+  only when its own push reaches `k_flag_unearth_min_delta_mm_s` (each blast
+  judged alone, vz floored at `k_flag_unearth_min_lift_mm_s`), and the throw
+  speed is `flagThrowSpeed()` (the grenade throw's kinetic energy on 10 kg,
+  ~14 m/s). What follows describes the hit sums otherwise unchanged:
+  `applyFlagHits` sums every
   hit this tick: a direct hit adds an inelastic share from the new
   `DamageEvent::impactor_mass`, an explosion pushes along blast → centre of
   mass (2 m up the pole), each contribution capped at 20 m/s; a pushed dropped
