@@ -1163,6 +1163,34 @@ TEST(ApplyFlagHitsTest, DirectHitNeverMovesAPlantedFlag) {
     EXPECT_EQ(next.flags[0].return_remaining_ns, 7'000'000'000 * ns);
 }
 
+// Acceptance criteria: "100 chaingun-round DamageEvents on a planted flag: position and phase
+// unchanged" -- not just one hit ignored, but a whole magazine's worth in a single tick, ruling
+// out any partial or accumulating leak through the k_dropped gate.
+TEST(ApplyFlagHitsTest, OneHundredDirectHitsInOneTickNeverMoveAPlantedFlag) {
+    WorldState next;
+    FlagState flag = homeFlag(1, 1234.0, -4321.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    next.flags = {flag};
+
+    std::vector<DamageEvent> damage_events;
+    for (int i = 0; i < 100; ++i) {
+        damage_events.push_back(damageEventAt(
+            flag.position, Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+            0.25 * kg));
+    }
+    std::vector<ExplosionEvent> const explosion_events;
+
+    applyFlagHits(&next, damage_events, explosion_events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(flag.position.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(flag.position.y));
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+}
+
 // A direct hit whose own position lands outside flagTouches of a k_flying flag never touches it.
 TEST(ApplyFlagHitsTest, DirectHitOutsideFlagTouchesDoesNothing) {
     WorldState next;
@@ -1973,6 +2001,44 @@ TEST(StepWorldFlagIntegrationTest,
     // not stuck.
     WorldState const after = stepWorld(next, input, map);
     EXPECT_TRUE(after.projectiles.empty()) << "the despawning round should be pruned by now";
+}
+
+// Acceptance criteria: "100 chaingun-round DamageEvents on a planted flag: position and phase
+// unchanged; each round still consumed by resolveProjectileFlagHits" -- through the full
+// stepWorld pipeline this time, a whole magazine landing in the SAME tick.
+TEST(StepWorldFlagIntegrationTest, OneHundredChaingunRoundsInOneTickNeverMoveAPlantedFlag) {
+    GameMap const map = flatFloor();
+    WorldState prev;
+    prev.flag_return_ns = 30'000'000'000 * ns;
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.return_remaining_ns = 20'000'000'000 * ns;
+    prev.flags = {flag};
+
+    for (int i = 0; i < 100; ++i) {
+        ProjectileState round;
+        round.owner = static_cast<std::uint64_t>(9 + i);
+        round.kind = ProjectileKind::k_chaingun_round;
+        round.position = pointAt(0.0, 0.0, 100.0);
+        round.prev_position = round.position;
+        round.velocity = Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+        prev.projectiles.push_back(round);
+    }
+
+    WorldInput const input;  // no agents at all
+    WorldState const next = stepWorld(prev, input, map);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped)
+        << "a hundred simultaneous direct hits must still never move a planted flag";
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(flag.position.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(flag.position.y));
+    EXPECT_EQ(next.flags[0].velocity.x, 0 * mm / s);
+    EXPECT_EQ(next.flags[0].velocity.z, 0 * mm / s);
+    ASSERT_EQ(next.projectiles.size(), 100u);
+    for (ProjectileState const& p : next.projectiles) {
+        EXPECT_TRUE(p.should_despawn) << "every round that hit it should still despawn";
+    }
 }
 
 // PLAN-shock-payload-flag-drop round 2: resolveProjectileCollisions' rewritten contract emits a
