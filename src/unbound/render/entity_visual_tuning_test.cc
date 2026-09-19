@@ -1,0 +1,55 @@
+#include "src/unbound/render/entity_visual_tuning.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+
+#include "src/unbound/physics/projectile_kind.hpp"
+
+// PLAN-chaingun-tracer: k_chaingun_round switches to the cone tracer with its own brighter head
+// alpha and point-tail radius scale; every other kind keeps the general sphere-streak table. The
+// exact chaingun head alpha (0.55f) is an engineering/look value the plan says not to pin -- these
+// tests assert the relation to the shared table instead.
+
+namespace unbound::render {
+namespace {
+
+TEST(UsesConeTracerTest, TrueOnlyForChaingunRoundAcrossEveryKind) {
+    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+        auto const kind = static_cast<ProjectileKind>(i);
+        EXPECT_EQ(usesConeTracer(kind), kind == ProjectileKind::k_chaingun_round)
+            << "kind index " << i;
+    }
+}
+
+TEST(TracerHeadAlphaForProjectileTest, ChaingunRoundIsBrighterThanTheGeneralStreakDefault) {
+    EXPECT_GT(tracerHeadAlphaForProjectile(ProjectileKind::k_chaingun_round), k_tracer_head_alpha);
+}
+
+TEST(TracerHeadAlphaForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
+    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+        auto const kind = static_cast<ProjectileKind>(i);
+        if (kind == ProjectileKind::k_chaingun_round) continue;
+        EXPECT_EQ(tracerHeadAlphaForProjectile(kind), k_tracer_head_alpha) << "kind index " << i;
+    }
+}
+
+// tracerTailRadiusScaleForProjectile's own \detail names 0.0 for the chaingun round explicitly ("a
+// point: the cone tracer's own tail comes to a sharp end") -- this is buildTracerCones's own
+// contiguous-cone contract (the tail end radius is 0 at the window edge), not an incidental
+// engineering constant, so it is asserted directly rather than only as a relation.
+TEST(TracerTailRadiusScaleForProjectileTest, ChaingunRoundTapersToAPoint) {
+    EXPECT_EQ(tracerTailRadiusScaleForProjectile(ProjectileKind::k_chaingun_round), 0.0);
+}
+
+TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
+    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+        auto const kind = static_cast<ProjectileKind>(i);
+        if (kind == ProjectileKind::k_chaingun_round) continue;
+        EXPECT_EQ(tracerTailRadiusScaleForProjectile(kind), k_tracer_tail_radius_scale)
+            << "kind index " << i;
+    }
+}
+
+}  // namespace
+}  // namespace unbound::render
