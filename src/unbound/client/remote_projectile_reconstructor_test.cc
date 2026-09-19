@@ -314,5 +314,207 @@ TEST(RemoteProjectileReconstructor, ResetClearsAll) {
     EXPECT_EQ(reconstructor.projectiles().size(), 0u);
 }
 
+// --- PLAN-rail-beam-visibility: a finished beam-kind (k_rail_slug) round lingers in projectiles()
+// instead of vanishing the instant it despawns/expires, so a renderer that only samples the latest
+// reconstructed frame always sights a remote shot at least once. k_rail_slug's own lifetime is
+// 100ms (10 ticks at k_physics_tick_ns); every scenario below leaves comfortable margin either
+// side of the linger boundary (a separate test nails the exact boundary via a physics oracle) so
+// none of these depend on precisely which tick stepProjectile/isProjectileExpired call the end. ---
+
+// Acceptance criterion: a k_fire ingested well after the round's own lifetime has already elapsed
+// still surfaces it once, frozen and moved from its fire position, then removes it once the linger
+// has clearly elapsed.
+TEST(RemoteProjectileReconstructor, RailSlugLateFireIsPresentOnceThenGoneAfterTheLinger) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_remote_id, 300, ProjectileKind::k_rail_slug);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+
+    // 150ms late: the round's own 100ms lifetime has already elapsed, with 50ms of margin before
+    // the 200ms linger boundary.
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 15 * k_physics_tick_ns), map, constraint,
+                       {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_EQ(reconstructor.projectiles()[0].id, fire.projectile_id);
+    EXPECT_NE(toMillimeters(reconstructor.projectiles()[0].position.x),
+              toMillimeters(fire.position.x))
+        << "it must have flown before freezing, not sat at its own fire position";
+
+    // Comfortably past the linger regardless of exactly which tick it actually finished on.
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 55 * k_physics_tick_ns), map, constraint,
+                       {});
+    EXPECT_EQ(reconstructor.projectiles().size(), 0u);
+}
+
+// Acceptance criterion: a k_despawn delivered in the SAME ingest() batch as its own k_fire (an
+// agent-hit despawn the reconstructor never itself collides for) must not erase the round early --
+// it still lingers past its own natural end.
+TEST(RemoteProjectileReconstructor, RailSlugFireAndDespawnInTheSameBatchStillLingers) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_remote_id, 301, ProjectileKind::k_rail_slug);
+    NetGameEvent const despawn = makeDespawnEvent(
+        tickFromNanos(toNanos(fire_tick) + 2 * k_physics_tick_ns), fire.projectile_id);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire, despawn}, constraint);
+
+    // Past the round's own 10-tick natural end, well inside the 20-tick linger.
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 15 * k_physics_tick_ns), map, constraint,
+                       {});
+    EXPECT_EQ(reconstructor.projectiles().size(), 1u)
+        << "a despawn batched with its own fire must not erase a beam-kind round early";
+}
+
+// Acceptance/test-contract: an on-time fire is present and still advancing while flying, then
+// present but frozen once its own flight ends (within the linger), then gone.
+TEST(RemoteProjectileReconstructor, RailSlugOnTimeFireFliesThenLingersFrozenThenGoes) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_remote_id, 302, ProjectileKind::k_rail_slug);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+
+    // Mid-flight (well inside the 10-tick lifetime).
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 3 * k_physics_tick_ns), map, constraint,
+                       {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    std::int64_t const early_x = toMillimeters(reconstructor.projectiles()[0].position.x);
+
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 6 * k_physics_tick_ns), map, constraint,
+                       {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_NE(toMillimeters(reconstructor.projectiles()[0].position.x), early_x)
+        << "still flying -- its position must keep advancing";
+
+    // Past its own natural end, well inside the linger: present, frozen, and should_despawn reads
+    // false (a renderer must never treat a lingering round as a fresh despawn event).
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 15 * k_physics_tick_ns), map, constraint,
+                       {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_FALSE(reconstructor.projectiles()[0].should_despawn);
+    std::int64_t const frozen_x = toMillimeters(reconstructor.projectiles()[0].position.x);
+
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 19 * k_physics_tick_ns), map, constraint,
+                       {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_EQ(toMillimeters(reconstructor.projectiles()[0].position.x), frozen_x)
+        << "frozen -- must not keep advancing once its own flight has ended";
+
+    // Comfortably past the linger from its natural end.
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 50 * k_physics_tick_ns), map, constraint,
+                       {});
+    EXPECT_EQ(reconstructor.projectiles().size(), 0u);
+}
+
+// Test contract: own-owner fire is never tracked, unchanged for a beam kind too.
+TEST(RemoteProjectileReconstructor, RailSlugOwnShotIsNeverTracked) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({makeFireEvent(fire_tick, k_local_id, 303, ProjectileKind::k_rail_slug)},
+                         constraint);
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 50 * k_physics_tick_ns), map, constraint,
+                       {});
+    EXPECT_EQ(reconstructor.projectiles().size(), 0u);
+}
+
+// Test contract: a non-beam kind ingested long past its own lifetime never appears at all --
+// unlike a beam kind (RailSlugLateFireIsPresentOnceThenGoneAfterTheLinger above), there is no
+// linger to surface it even once.
+TEST(RemoteProjectileReconstructor, NonBeamLateFireNeverAppearsUnlikeABeamKind) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+    // Default kind (k_chaingun_round), whose own lifetime is 1.5s (150 ticks).
+    NetGameEvent const fire = makeFireEvent(fire_tick, k_remote_id, 304);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    // Already well past its own lifetime by the time it is first stepped.
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 200 * k_physics_tick_ns), map, constraint,
+                       {});
+    EXPECT_EQ(reconstructor.projectiles().size(), 0u);
+}
+
+// Test contract: reset() clears a lingering (already-finished, not-yet-removed) beam round too.
+TEST(RemoteProjectileReconstructor, ResetClearsALingeringRailSlugRound) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_remote_id, 305, ProjectileKind::k_rail_slug);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + 15 * k_physics_tick_ns), map, constraint,
+                       {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+
+    reconstructor.reset();
+    EXPECT_EQ(reconstructor.projectiles().size(), 0u);
+}
+
+// Test contract boundary: exactly at now_tick - finished_at == k_remote_beam_linger, the round is
+// removed (the header's own "or more" wording) -- the end tick is found independently via the
+// same physics primitives (stepProjectile, isProjectileExpired) the reconstructor itself steps
+// with, rather than assumed from the lifetime constant.
+TEST(RemoteProjectileReconstructor, RailSlugRemovedExactlyAtTheLingerBoundary) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_remote_id, 306, ProjectileKind::k_rail_slug);
+
+    ProjectileState ref;
+    ref.id = fire.projectile_id;
+    ref.owner = fire.owner;
+    ref.kind = fire.projectile_kind;
+    ref.position = fire.position;
+    ref.prev_position = fire.position;
+    ref.velocity = fire.velocity;
+    ref.spawn_timestamp = fire.tick;
+
+    TickPoint finished_at = fire_tick;
+    bool found_end = false;
+    for (int i = 1; i <= 30; ++i) {
+        TickPoint const next = tickFromNanos(toNanos(fire_tick) + i * k_physics_tick_ns);
+        ref = stepProjectile(ref, map, next, constraint);
+        if (ref.should_despawn || isProjectileExpired(ref, next)) {
+            finished_at = next;
+            found_end = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(found_end) << "the oracle never found the round's own end tick";
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(finished_at, map, constraint, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "lingering right at its own end tick";
+
+    TickPoint const just_under_boundary =
+        tickFromNanos(toNanos(finished_at) + toNanos(k_remote_beam_linger) - k_physics_tick_ns);
+    reconstructor.step(just_under_boundary, map, constraint, {});
+    EXPECT_EQ(reconstructor.projectiles().size(), 1u) << "one tick short of the linger boundary";
+
+    TickPoint const at_boundary =
+        tickFromNanos(toNanos(finished_at) + toNanos(k_remote_beam_linger));
+    reconstructor.step(at_boundary, map, constraint, {});
+    EXPECT_EQ(reconstructor.projectiles().size(), 0u)
+        << "now_tick - finished_at == k_remote_beam_linger must remove it";
+}
+
 }  // namespace
 }  // namespace unbound

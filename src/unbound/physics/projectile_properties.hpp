@@ -116,4 +116,15 @@ inline constexpr std::array<ProjectileYieldProperties, k_projectile_kind_count>
     return detail::k_projectile_yield_properties[static_cast<std::size_t>(kind)];
 }
 
+/// \brief Whether `kind` is drawn and reconstructed as a beam (one straight muzzle-to-end
+///   segment) rather than a chain of discrete samples: true only for the railgun's near-hitscan
+///   slug, `k_rail_slug`; false for every other `ProjectileKind`.
+/// \detail The one place this kind list is spelled out (PLAN-rail-beam-visibility) -- both
+///   `render/visuals.hpp`'s `isBeamTrailProjectile` (drawing) and
+///   `client/remote_projectile_reconstructor.cpp` (a remote beam round's own linger past its
+///   despawn) forward to this instead of restating the switch.
+[[nodiscard]] constexpr bool isBeamProjectile(ProjectileKind kind) {
+    return kind == ProjectileKind::k_rail_slug;
+}
+
 }  // namespace unbound
