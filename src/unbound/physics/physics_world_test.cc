@@ -302,6 +302,132 @@ TEST(StepWorldTest, FlagCarrierFreeFallFromRestMatchesANonCarrierOnTheFirstTick)
     EXPECT_EQ(next.agents[0].velocity.z, next.agents[1].velocity.z);
 }
 
+// Scope: the correction "applies exactly while arm_item == ArmItem::k_flag" -- every OTHER arm
+// item must leave the trajectory untouched, not just the one default (k_grenade) the three tests
+// above happen to compare against. Four otherwise-identical agents, one per non-k_flag ArmItem,
+// under a dash+jet input substantial enough to produce a real correction if any of them
+// mistakenly triggered it: all four must land bit-identical.
+TEST(StepWorldTest, NonFlagArmItemsNeverReceiveTheFlagCarryCorrectionRegardlessOfWhichOne) {
+    GameMap const map = makeFlatTestMap();
+    std::vector<ArmItem> const non_flag_items = {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                                                 ArmItem::k_weapon, ArmItem::k_grapple};
+
+    WorldState world;
+    for (std::size_t i = 0; i < non_flag_items.size(); ++i) {
+        PlayerState agent = PlayerState{};
+        agent.agent_id = i + 1;
+        agent.suit_type = SuitType::k_light;
+        agent.arm_item = non_flag_items[i];
+        agent.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 5000 * mm, 0 * mm, 5000 * mm};
+        world.agents.push_back(agent);
+    }
+
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    WorldInput input;
+    input.agent_inputs.assign(non_flag_items.size(), dash_input);
+
+    for (int i = 0; i < 20; ++i) world = stepWorld(world, input, map);
+
+    ASSERT_EQ(world.agents.size(), non_flag_items.size());
+    double const reference_speed = speedMag(Vec3<Speed>{world.agents[0].velocity});
+    EXPECT_GT(reference_speed, 0.0) << "test setup: the input must actually move the agents";
+    for (std::size_t i = 1; i < world.agents.size(); ++i) {
+        EXPECT_EQ(world.agents[i].velocity.x, world.agents[0].velocity.x)
+            << "arm_item " << static_cast<int>(non_flag_items[i]);
+        EXPECT_EQ(world.agents[i].velocity.y, world.agents[0].velocity.y)
+            << "arm_item " << static_cast<int>(non_flag_items[i]);
+        EXPECT_EQ(world.agents[i].velocity.z, world.agents[0].velocity.z)
+            << "arm_item " << static_cast<int>(non_flag_items[i]);
+    }
+}
+
+// Acceptance criteria: "Level flight at equal start speed with no input: the carrier decelerates
+// faster." Airborne (no ground contact to complicate with friction/ski), no input at all -- the
+// flag's own quadratic drag (plus its share of whatever the suit's own non-gravity dv is) must
+// pull the carrier's horizontal speed below an identical twin's.
+TEST(StepWorldTest, FlagCarrierDeceleratesFasterThanATwinInLevelFlightAtEqualStartSpeed) {
+    GameMap const map = makeFlatTestMap();
+    Vec3<ExactSpeed> const level_flight_velocity{30'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50000 * mm};  // high: never lands
+    carrier.velocity = level_flight_velocity;
+
+    PlayerState twin = PlayerState{};
+    twin.agent_id = 2;
+    twin.suit_type = SuitType::k_light;
+    twin.position = Vec3Point<ExactLength>{0 * mm, 5000 * mm, 50000 * mm};
+    twin.velocity = level_flight_velocity;
+
+    WorldState world;
+    world.agents = {carrier, twin};
+    WorldInput const idle_input;  // no keys held -- pure level flight, no thrust
+
+    for (int i = 0; i < 100; ++i) world = stepWorld(world, idle_input, map);
+
+    ASSERT_EQ(world.agents.size(), 2u);
+    double const carrier_horizontal = speedMag(
+        Vec3<Speed>{world.agents[0].velocity.x, world.agents[0].velocity.y, 0.0 * (mm / s)});
+    double const twin_horizontal = speedMag(
+        Vec3<Speed>{world.agents[1].velocity.x, world.agents[1].velocity.y, 0.0 * (mm / s)});
+    EXPECT_GT(twin_horizontal, 0.0) << "test setup: the twin must still be moving horizontally";
+    EXPECT_LT(carrier_horizontal, twin_horizontal);
+}
+
+// flagCarryVelocityCorrection is Pure (flag.hpp's own doc) and the call site gates on THIS tick's
+// arm_item alone (Scope: "applies exactly while arm_item == ArmItem::k_flag") -- so dropping the
+// flag must remove the effect on the very next tick, with no lag from however the velocity got to
+// its current value. Simulated by building up real carrying history under jet thrust, then
+// flipping arm_item away (as a real drop does) without touching position/velocity, and checking
+// the next tick matches a twin that has that exact position/velocity but never carried at all.
+TEST(StepWorldTest, DroppingTheFlagRemovesTheCorrectionOnTheVeryNextTick) {
+    GameMap const map = makeFlatTestMap();
+
+    PlayerState carrier = PlayerState{};
+    carrier.agent_id = 1;
+    carrier.suit_type = SuitType::k_light;
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+
+    WorldState world;
+    world.agents = {carrier};
+    PlayerInputState jet_up;
+    jet_up.jet_held = true;
+    jet_up.thrust_z = 1;
+    WorldInput input;
+    input.agent_inputs = {jet_up};
+
+    for (int i = 0; i < 30; ++i) world = stepWorld(world, input, map);  // build up carrying history
+    ASSERT_EQ(world.agents.size(), 1u);
+    ASSERT_GT(world.agents[0].velocity.z.numerical_value_in(mm / s), 0.0)
+        << "test setup: the carrier must actually be climbing";
+
+    // Drop: arm_item changes, position/velocity/everything else carries over untouched.
+    world.agents[0].arm_item = ArmItem::k_grenade;
+    PlayerState const dropped_state = world.agents[0];
+
+    // A twin that starts fresh at exactly this position/velocity, never having carried anything.
+    WorldState twin_world;
+    twin_world.agents = {dropped_state};
+    twin_world.agents[0].agent_id = 2;
+
+    WorldState const next = stepWorld(world, input, map);
+    WorldState const twin_next = stepWorld(twin_world, input, map);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    ASSERT_EQ(twin_next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].velocity.x, twin_next.agents[0].velocity.x);
+    EXPECT_EQ(next.agents[0].velocity.y, twin_next.agents[0].velocity.y);
+    EXPECT_EQ(next.agents[0].velocity.z, twin_next.agents[0].velocity.z);
+}
+
 TEST(StepWorldTest, FlagCarrierGainsLessSpeedThanANonCarrierFromTheSameDash) {
     GameMap const map = makeFlatTestMap();
 
