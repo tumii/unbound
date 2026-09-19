@@ -752,18 +752,27 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     std::max(agent.overcharge_remaining_ns, k_shock_overcharge_ns);
             }
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
-            if (damage_out != nullptr && removed > 0) {
-                // A direct grenade hit on someone OTHER than the shooter forces a carried flag
-                // out of their arm -- k_conc for a kinetic payload, k_in_place for shock; see
-                // FlagDropKind's own doc and physics/flag_step.hpp's applyForcedFlagDrops.
-                FlagDropKind flag_drop = FlagDropKind::k_none;
-                if (kind == ProjectileKind::k_grenade && owner != agent.agent_id) {
-                    if (grenade_payload == GrenadePayload::k_kinetic) {
-                        flag_drop = FlagDropKind::k_conc;
-                    } else if (grenade_payload == GrenadePayload::k_shock) {
-                        flag_drop = FlagDropKind::k_in_place;
-                    }
+            // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
+            // (invulnerable, materialising), forces a carried flag out of their arm -- k_conc for
+            // a kinetic payload, k_in_place for shock; see FlagDropKind's own doc and
+            // physics/flag_step.hpp's applyForcedFlagDrops. Computed regardless of `removed`: a
+            // zero-energy shock target still has its flag dropped (shockHitpoints(0, 1.0) == 0,
+            // but the developer's decision -- "direct hit on a carrier drops the flag in place"
+            // -- carries no energy floor).
+            FlagDropKind flag_drop = FlagDropKind::k_none;
+            if (kind == ProjectileKind::k_grenade && owner != agent.agent_id &&
+                agent.spawn_hold_remaining_ns <= 0 * ns) {
+                if (grenade_payload == GrenadePayload::k_kinetic) {
+                    flag_drop = FlagDropKind::k_conc;
+                } else if (grenade_payload == GrenadePayload::k_shock) {
+                    flag_drop = FlagDropKind::k_in_place;
                 }
+            }
+            // The event itself still needs EITHER real damage OR a forced drop to be worth
+            // recording -- a landing hit that does neither (an explosive/other-kind hit dealing 0,
+            // which floors at 1 and so never actually happens today, but kept as the general rule)
+            // stays unreported, exactly as before this addition.
+            if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
                 damage_out->push_back(
                     DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
                                 toExactSpeedVec(velocities[i]), properties[i].mass,

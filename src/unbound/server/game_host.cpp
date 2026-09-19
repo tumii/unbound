@@ -709,9 +709,13 @@ void GameHost::tick(WorldStepTiming* timing_out) {
             // can flash its hit marker -- a pure client has no per-hit damage
             // events of its own (the host reads its own straight from events()).
             // One marker per tick is enough; carried reliably, so a dropped
-            // datagram costs no flash.
+            // datagram costs no flash. `amount > 0` excludes a zero-amount event
+            // (a flag-forcing shock hit on an empty-energy target, PLAN-shock-
+            // payload-flag-drop fix round 2) from flashing a hit marker for a hit
+            // that dealt no damage.
             for (DamageEvent const& d : m_server.events().damage) {
-                if (d.source_owner == *joiner.agent_id && d.target_agent != d.source_owner) {
+                if (d.source_owner == *joiner.agent_id && d.target_agent != d.source_owner &&
+                    d.amount > 0) {
                     joiner.reliable.send(encodeHitConfirm(d.target_agent));
                     break;
                 }

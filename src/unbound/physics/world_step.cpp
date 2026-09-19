@@ -607,7 +607,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // Attribute each death before pruning: the killer is the source of the
     // LAST damage that landed on the victim this tick (== victim for a
     // self/environment kill). All damage flows through applyDamage's events,
-    // so every armor<=0 death this tick has at least one.
+    // so every armor<=0 death this tick has at least one -- with real (> 0)
+    // amount: a zero-amount event (a flag-forcing shock hit on an empty-energy
+    // target, PLAN-shock-payload-flag-drop fix round 2, or resolveProjectileFlagHits'
+    // own zero-amount self-hit sentinel for a flag shot) never removed any armor, so it
+    // must never win attribution over a real hit that actually did.
     if (events_out != nullptr) {
         for (PlayerState const& agent : next.agents) {
             if (agent.armor > 0) continue;
@@ -615,7 +619,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             DamageSource cause = DamageSource::k_environment;
             ProjectileKind kind = ProjectileKind::k_test_ball;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
-                if (it->target_agent == agent.agent_id) {
+                if (it->target_agent == agent.agent_id && it->amount > 0) {
                     killer = it->source_owner;
                     cause = it->source;
                     kind = it->kind;
