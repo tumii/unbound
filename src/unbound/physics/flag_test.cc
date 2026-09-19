@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -132,6 +133,86 @@ TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
     Speed const grenade_launch_speed =
         weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second * (mm / s);
     EXPECT_LT(flagThrowSpeed(), grenade_launch_speed);
+}
+
+// --- flagCarryVelocityCorrection ---
+// PLAN-flag-carrier-load: the flag's own contribution to its carrier's velocity change. See the
+// plan's Test contract -- compared against the formula with the named constants, not literals.
+
+TEST(FlagCarryVelocityCorrectionTest, ZeroVelocityAndZeroDvNonGravityGivesZero) {
+    Vec3<Speed> const zero{};
+    Vec3<Speed> const result =
+        flagCarryVelocityCorrection(LightSuit::mass(), zero, zero, 10'000'000 * ns);
+    EXPECT_QUANTITY_EQ(0.0 * (m / s), result.x);
+    EXPECT_QUANTITY_EQ(0.0 * (m / s), result.y);
+    EXPECT_QUANTITY_EQ(0.0 * (m / s), result.z);
+}
+
+TEST(FlagCarryVelocityCorrectionTest, ThrustOnlyGivesExactlyMinusShareTimesDv) {
+    Vec3<Speed> const zero_v{};
+    Vec3<Speed> const dv{2.0 * (m / s), -1.0 * (m / s), 0.5 * (m / s)};
+    KilogramF64 const suit_mass = MediumSuit::mass();
+    double const share =
+        (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)).numerical_value_in(mp_units::one);
+    Vec3<Speed> const expected = dv * (-share);
+
+    Vec3<Speed> const result = flagCarryVelocityCorrection(suit_mass, zero_v, dv, 10'000'000 * ns);
+    EXPECT_QUANTITY_NEAR(expected.x, result.x, 1e-9 * (m / s));
+    EXPECT_QUANTITY_NEAR(expected.y, result.y, 1e-9 * (m / s));
+    EXPECT_QUANTITY_NEAR(expected.z, result.z, 1e-9 * (m / s));
+}
+
+TEST(FlagCarryVelocityCorrectionTest, DragOnlyOpposesVelocityAndIsQuadraticInSpeed) {
+    Vec3<Speed> const zero_dv{};
+    Vec3<Speed> const v{30.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+    Vec3<Speed> const v2 = v * 2.0;
+    NanosecondI64 const dt = 10'000'000 * ns;
+
+    Vec3<Speed> const result1 = flagCarryVelocityCorrection(LightSuit::mass(), v, zero_dv, dt);
+    Vec3<Speed> const result2 = flagCarryVelocityCorrection(LightSuit::mass(), v2, zero_dv, dt);
+
+    EXPECT_LT(result1.x.numerical_value_in(m / s), 0.0);
+    EXPECT_QUANTITY_NEAR(0.0 * (m / s), result1.y, 1e-12 * (m / s));
+    EXPECT_QUANTITY_NEAR(0.0 * (m / s), result1.z, 1e-12 * (m / s));
+
+    double const magnitude1 = std::abs(result1.x.numerical_value_in(m / s));
+    double const magnitude2 = std::abs(result2.x.numerical_value_in(m / s));
+    EXPECT_NEAR(magnitude2, magnitude1 * 4.0, magnitude1 * 4.0 * 1e-9);
+}
+
+TEST(FlagCarryVelocityCorrectionTest, PureZVelocityGivesACorrectionAlongZOnly) {
+    Vec3<Speed> const zero_dv{};
+    Vec3<Speed> const v{0.0 * (m / s), 0.0 * (m / s), 20.0 * (m / s)};
+    Vec3<Speed> const result =
+        flagCarryVelocityCorrection(LightSuit::mass(), v, zero_dv, 10'000'000 * ns);
+    EXPECT_QUANTITY_NEAR(0.0 * (m / s), result.x, 1e-12 * (m / s));
+    EXPECT_QUANTITY_NEAR(0.0 * (m / s), result.y, 1e-12 * (m / s));
+    EXPECT_LT(result.z.numerical_value_in(m / s), 0.0);
+}
+
+TEST(FlagCarryVelocityCorrectionTest, DiagonalVelocityGivesACorrectionAlongTheSameDiagonal) {
+    Vec3<Speed> const zero_dv{};
+    Vec3<Speed> const v{10.0 * (m / s), 10.0 * (m / s), 10.0 * (m / s)};
+    Vec3<Speed> const result =
+        flagCarryVelocityCorrection(LightSuit::mass(), v, zero_dv, 10'000'000 * ns);
+    double const x = result.x.numerical_value_in(m / s);
+    double const y = result.y.numerical_value_in(m / s);
+    double const z = result.z.numerical_value_in(m / s);
+    EXPECT_LT(x, 0.0);
+    EXPECT_NEAR(x, y, std::abs(x) * 1e-9 + 1e-12);
+    EXPECT_NEAR(y, z, std::abs(y) * 1e-9 + 1e-12);
+}
+
+TEST(FlagCarryVelocityCorrectionTest, LighterSuitGetsALargerCorrectionThanHeavier) {
+    Vec3<Speed> const v{10.0 * (m / s), 5.0 * (m / s), 0.0 * (m / s)};
+    Vec3<Speed> const dv{1.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+    NanosecondI64 const dt = 10'000'000 * ns;
+
+    Vec3<Speed> const light = flagCarryVelocityCorrection(LightSuit::mass(), v, dv, dt);
+    Vec3<Speed> const heavy = flagCarryVelocityCorrection(HeavySuit::mass(), v, dv, dt);
+
+    EXPECT_GT(magnitude(light).numerical_value_in(m / s),
+              magnitude(heavy).numerical_value_in(m / s));
 }
 
 // --- flagIndexHeldBy ---

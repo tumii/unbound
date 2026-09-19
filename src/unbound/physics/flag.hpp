@@ -147,6 +147,29 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 }
 
+/// \brief The velocity correction a carried flag adds to its carrier over one tick: the pair
+///   moves as one body of `suit_mass + k_flag_mass_kg`, the flag contributing inertia against the
+///   suit's own non-gravity velocity change and its own quadratic air drag:
+///   `-(k_flag_mass_kg / (suit_mass + k_flag_mass_kg)) * (dv_non_gravity + k_flag_air_drag_coeff *
+///   |velocity| * velocity * dt)` (PLAN-flag-carrier-load).
+/// \pre `suit_mass > 0`; `dt > 0`.
+/// \detail `velocity` is the carrier's velocity at the start of the tick; `dv_non_gravity` is the
+///   suit's own velocity change this tick with gravity's `g * dt` removed when airborne (the caller
+///   passes the full change when grounded). Zero `velocity` and zero `dv_non_gravity` give zero.
+///   The result always opposes `dv_non_gravity` and `velocity`; its magnitude never exceeds
+///   `|dv_non_gravity| + c |v|^2 dt`. Pure.
+[[nodiscard]] inline Vec3<Speed> flagCarryVelocityCorrection(KilogramF64 suit_mass,
+                                                             Vec3<Speed> const& velocity,
+                                                             Vec3<Speed> const& dv_non_gravity,
+                                                             NanosecondI64 dt) {
+    Speed const speed = magnitude(velocity);
+    Vec3<Acceleration> const drag_accel = velocity * (k_flag_air_drag_coeff * speed);
+    Vec3<Speed> const drag_dv = drag_accel * dt;
+    double const share =
+        (k_flag_mass_kg / (suit_mass + k_flag_mass_kg)).numerical_value_in(mp_units::one);
+    return (dv_non_gravity + drag_dv) * (-share);
+}
+
 /// \brief Speed a kinetic ("conc") direct hit gives a carried flag along the hit direction (plus
 ///   the carrier's own velocity) -- PLAN-shock-payload-flag-drop, engineering value: 8 m/s, under
 ///   `k_flag_hit_max_delta_mm_s` (20 m/s), so a conced flag lands a few metres away, "flies away"
