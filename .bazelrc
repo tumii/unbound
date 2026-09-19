@@ -31,9 +31,12 @@ build:linux --disk_cache=~/.cache/bazel/disk_cache
 # render/terrain_mesh_test.cc). Machine-local settings (--output_user_root,
 # --windows_enable_symlinks, the Windows disk cache) go in
 # %USERPROFILE%\.bazelrc, written by tools/windows/setup.ps1, not here.
-build:windows --compiler=clang-cl
+build:windows --extra_toolchains=@local_config_cc//:cc-toolchain-x64_windows-clang-cl
+build:windows --extra_execution_platforms=//:x64_windows_clang
 build:windows --cxxopt=/std:c++20
 build:windows --host_cxxopt=/std:c++20
+build:windows --cxxopt=/utf-8
+build:windows --host_cxxopt=/utf-8
 build:windows --copt=/O2
 build:windows --copt=/clang:-ffp-contract=off
 build:windows --copt=/D_USE_MATH_DEFINES

@@ -172,10 +172,10 @@ constexpr bool k_can_hot_swap = false;
     unbound::Vec3<unbound::Length> const feet{state.position.x, state.position.y, state.position.z};
     unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
                                                 capsule.heightMm() * 0.5};
-    unbound::NearestSurface const near = unbound::nearestStructureSurface(
+    unbound::NearestSurface const near_var = unbound::nearestStructureSurface(
         map.structures, feet + offset, unbound::k_support_attach_mm * unbound::mm);
-    if (!near.found) return std::nullopt;
-    return unbound::Vec3d{near.normal.x, near.normal.y, near.normal.z};
+    if (!near_var.found) return std::nullopt;
+    return unbound::Vec3d{near_var.normal.x, near_var.normal.y, near_var.normal.z};
 }
 
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).

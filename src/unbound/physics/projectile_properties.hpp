@@ -60,7 +60,7 @@ inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count
         {60.0 * mm, 0.25 * kg, 0.0, 5e-8 / mm, true},     // k_chaingun_round
         {160.0 * mm, 6.0 * kg, 0.0, 1e-8 / mm, false},    // k_disc
         {70.0 * mm, 1.2 * kg, 0.5, 1e-6 / mm, true},      // k_grenade
-        {150.0 * mm, 10.0 * kg, 0.2, 1.5e-6 / mm, true},  // k_mortar
+        {150.0 * mm, 10.0 * kg, 0.2, 4.5e-6 / mm, true},  // k_mortar
         // rail_slug (PLAN-arm-alternatives): a 40mm, 0.1kg slug, no gravity/drag ("nigh-hitscan").
         {40.0 * mm, 0.1 * kg, 0.0, 0.0 / mm, false},  // k_rail_slug
         // shuriken (PLAN-shuriken-launcher): 140mm/4kg, no gravity, "perfect aerodynamic" drag --
@@ -80,10 +80,12 @@ inline constexpr std::array<ProjectileYieldProperties, k_projectile_kind_count>
     k_projectile_yield_properties{{
         {3'000'000'000 * ns, true, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},   // k_test_ball
         {1'500'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_chaingun_round
-        {5'000'000'000 * ns, false, true, 4500.0 * mm, 4'000'000.0 * kg * mm / s, 500.0},  // k_disc
-        {3'000'000'000 * ns, true, true, 6000.0 * mm, 800'000.0 * kg * mm / s, 300.0},  // k_grenade
-        {21'000'000'000 * ns, true, true, 9000.0 * mm, 10'000'000.0 * kg * mm / s,
-         1000.0},  // k_mortar
+        {5'000'000'000 * ns, false, true, 4'500.0 * mm, 4'000'000.0 * kg * mm / s,
+         500.0},  // k_disc
+        {3'000'000'000 * ns, true, true, 6'000.0 * mm, 800'000.0 * kg * mm / s,
+         300.0},  // k_grenade
+        {21'000'000'000 * ns, true, true, 12'000.0 * mm, 12'000'000.0 * kg * mm / s,
+         1200.0},  // k_mortar
         // rail_slug: 100ms lifetime (draft: 500m range at 5000 m/s), never bounces, no explosion.
         {100'000'000 * ns, false, false, 0.0 * mm, 0.0 * kg * mm / s, 0.0},  // k_rail_slug
         // shuriken (PLAN-shuriken-launcher): "shatters after 5[s] travel time" -- lifetime only,
