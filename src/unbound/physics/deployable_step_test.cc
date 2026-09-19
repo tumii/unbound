@@ -8,6 +8,7 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
@@ -394,12 +395,111 @@ TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
     EXPECT_FALSE(d.mine_armed);
 }
 
+// --- mineSurfaceDistanceMm ---
+
+// A mine center at (mine_x, 0, capsule_center_z) sees a purely horizontal axis distance to an
+// agent whose feet sit at (agent_x, 0, 0): the z coordinates already match the capsule's own
+// axis midpoint, so the closest axis point is the capsule center itself. `capsuleCenterZMm`
+// mirrors capsuleAxisEndpoints' own "feet + half the suit height" rule (deployable_step.cpp)
+// without depending on that file-local helper.
+double capsuleCenterZMm(SuitType suit) { return toMillimetersF64(suitHeightMm(suit)) * 0.5; }
+
+PlayerState makeAgentOfSuitAt(SuitType suit, double x_mm) {
+    PlayerState agent;
+    agent.agent_id = 1;
+    agent.suit_type = suit;
+    agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
+    return agent;
+}
+
+Vec3Point<ExactLength> mineCenterLevelWith(SuitType suit, double x_mm) {
+    return Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm,
+                                  static_cast<Millimeters>(capsuleCenterZMm(suit)) * mm};
+}
+
+TEST(MineSurfaceDistanceMmTest, BesideTheMineBeyondTheRadiusReturnsAxisDistanceMinusRadius) {
+    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 2000.0);
+    Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(SuitType::k_light, 0.0);
+    std::int32_t const radius_mm =
+        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 2000 - radius_mm);
+}
+
+TEST(MineSurfaceDistanceMmTest, AboveTheHeadClampsToTheCapsuleTopBeforeSubtractingTheRadius) {
+    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
+    double const top_z_mm = capsuleCenterZMm(SuitType::k_light) +
+                            0.5 * (toMillimetersF64(suitHeightMm(SuitType::k_light)) -
+                                   2.0 * toMillimetersF64(suitRadiusMm(SuitType::k_light)));
+    Vec3Point<ExactLength> const mine_center = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm, static_cast<Millimeters>(top_z_mm + 500.0) * mm};  // 500mm above the head
+    std::int32_t const radius_mm =
+        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 500 - radius_mm);
+}
+
+TEST(MineSurfaceDistanceMmTest, BelowTheFeetClampsToTheCapsuleBottomBeforeSubtractingTheRadius) {
+    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
+    double const bottom_z_mm = capsuleCenterZMm(SuitType::k_light) -
+                               0.5 * (toMillimetersF64(suitHeightMm(SuitType::k_light)) -
+                                      2.0 * toMillimetersF64(suitRadiusMm(SuitType::k_light)));
+    Vec3Point<ExactLength> const mine_center = Vec3Point<ExactLength>{
+        0 * mm, 0 * mm,
+        static_cast<Millimeters>(bottom_z_mm - 400.0) * mm};  // 400mm below the feet
+    std::int32_t const radius_mm =
+        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 400 - radius_mm);
+}
+
+TEST(MineSurfaceDistanceMmTest, MineCenterInsideTheCapsuleReturnsZero) {
+    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
+    Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(SuitType::k_light, 0.0);
+    EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 0);
+}
+
+TEST(MineSurfaceDistanceMmTest, MineCenterExactlyOnTheSurfaceReturnsZero) {
+    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
+    std::int32_t const radius_mm =
+        static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
+    Vec3Point<ExactLength> const mine_center =
+        mineCenterLevelWith(SuitType::k_light, static_cast<double>(radius_mm));
+    EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 0);
+}
+
+TEST(MineSurfaceDistanceMmTest, EverySuitSubtractsItsOwnRadius) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        PlayerState const agent = makeAgentOfSuitAt(suit, 4000.0);
+        Vec3Point<ExactLength> const mine_center = mineCenterLevelWith(suit, 0.0);
+        std::int32_t const radius_mm =
+            static_cast<std::int32_t>(std::llround(toMillimetersF64(suitRadiusMm(suit))));
+        EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), 4000 - radius_mm)
+            << "suit index " << static_cast<int>(suit);
+    }
+}
+
+// Every geometry case above offsets the mine along a single axis, so the true distance is always
+// already a whole number of mm and rounding is a no-op. A diagonal offset gives a genuinely
+// irrational axis distance (700*sqrt(2) ~= 989.9495mm, fractional part ~0.95) so this actually
+// exercises "rounded to the nearest mm" -- floor/trunc would report one whole mm less.
+TEST(MineSurfaceDistanceMmTest, DiagonalOffsetRoundsToTheNearestWholeMillimetre) {
+    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
+    Vec3Point<ExactLength> const mine_center{
+        700 * mm, 700 * mm, static_cast<Millimeters>(capsuleCenterZMm(SuitType::k_light)) * mm};
+    double const true_axis_distance_mm = std::sqrt(700.0 * 700.0 + 700.0 * 700.0);
+    double const radius_mm = toMillimetersF64(suitRadiusMm(SuitType::k_light));
+    std::int32_t const expected =
+        static_cast<std::int32_t>(std::llround(true_axis_distance_mm - radius_mm));
+    EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), expected);
+}
+
 // --- stepMine ---
 //
 // PLAN-mine-behaviour rewrote stepMine's whole contract (timed arming instead of distance-based
 // arming, no friend-or-foe, an alert flag plus retreat-after-alert detonation) and its signature
-// (added `now`/`dt`) -- every test below replaces the old distance-arming/friend-or-foe suite
-// with one exercising the new rules; none of the old expectations still describe real behaviour.
+// (added `now`/`dt`); PLAN-mine-nearest-surface then moved the nearest pick, alert test and
+// retreat test from capsule-axis distance to `mineSurfaceDistanceMm` (surface distance) -- every
+// test below either derives its expectation from `mineSurfaceDistanceMm`/`suitRadiusMm` directly
+// or from a scenario the surface-distance switch does not change (the arming timer, contact,
+// friend-or-foe absence).
 
 constexpr NanosecondI64 k_mine_test_dt = k_physics_tick_ns * ns;
 
@@ -421,12 +521,31 @@ DeployableState makeArmedMine(double x_mm) {
     return mine;
 }
 
+// Feet on the mine's own z-level plane isn't required (stepMine's mine sits at z=900mm, a light
+// suit's own capsule center) -- every stepMine test below uses a light-suit agent unless it says
+// otherwise, so `mineSurfaceDistanceMm(mine.center, makeAgentAt(x))` collapses to
+// `x - suitRadiusMm(k_light)`, matching the horizontal-only geometry `MineSurfaceDistanceMmTest`
+// already pins.
 PlayerState makeAgentAt(double x_mm) {
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
     return agent;
+}
+
+// grenade blast radius * k_mine_arm_fraction_percent / 100 -- the exact formula stepMine's own
+// doc gives for the alert/retreat capture radius, duplicated here (not pinned to a literal) so
+// these tests track the constants rather than a snapshot of their current values.
+double captureRadiusMm() {
+    return toMillimetersF64(
+               yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm) *
+           k_mine_arm_fraction_percent / 100.0;
+}
+
+std::int32_t lightSuitRadiusMm() {
+    return static_cast<std::int32_t>(
+        std::llround(toMillimetersF64(suitRadiusMm(SuitType::k_light))));
 }
 
 TEST(StepMineTest, UnarmedMineIsInertOnContactByAnyoneBeforeItsArmDelayElapses) {
@@ -506,20 +625,22 @@ TEST(StepMineTest, ArmedTeammateInsideTheCaptureRadiusSetsAlertWithoutDetonating
     DeployableState mine = makeArmedMine(0.0);
     mine.owner = 1;
     mine.team_id = 7;
-    PlayerState teammate = makeAgentAt(3000.0);  // inside 80% of 6000mm = 4800mm, not in contact
+    std::int32_t const ds_mm = 3000;  // inside 80% of 6000mm = 4800mm, not in contact
+    PlayerState teammate = makeAgentAt(static_cast<double>(ds_mm + lightSuitRadiusMm()));
     teammate.agent_id = 2;
     teammate.team_id = 7;
     MineTick const tick = stepMine(mine, {teammate}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
     EXPECT_TRUE(tick.next.mine_alert);
-    EXPECT_EQ(tick.next.mine_nearest_mm, 3000);
+    EXPECT_EQ(tick.next.mine_nearest_mm, ds_mm);
 }
 
 TEST(StepMineTest, AlertThenDistanceRisingByOneMillimetreDetonates) {
     DeployableState mine = makeArmedMine(0.0);
     mine.mine_alert = true;
     mine.mine_nearest_mm = 3000;
-    std::vector<PlayerState> const agents = {makeAgentAt(3001.0)};
+    std::vector<PlayerState> const agents = {
+        makeAgentAt(static_cast<double>(3001 + lightSuitRadiusMm()))};
     MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
     EXPECT_TRUE(tick.detonate);
 }
@@ -528,11 +649,149 @@ TEST(StepMineTest, AlertThenDistanceFallingDoesNotDetonateAndUpdatesNearest) {
     DeployableState mine = makeArmedMine(0.0);
     mine.mine_alert = true;
     mine.mine_nearest_mm = 3000;
-    std::vector<PlayerState> const agents = {makeAgentAt(2500.0)};
+    std::vector<PlayerState> const agents = {
+        makeAgentAt(static_cast<double>(2500 + lightSuitRadiusMm()))};
     MineTick const tick = stepMine(mine, agents, tickFromNanos(0), k_mine_test_dt);
     EXPECT_FALSE(tick.detonate);
     EXPECT_TRUE(tick.next.mine_alert);
     EXPECT_EQ(tick.next.mine_nearest_mm, 2500);
+}
+
+// The alert boundary sits exactly at the capture radius in SURFACE-distance terms: a light suit
+// whose surface is exactly there sets the alert, one further millimetre does not.
+TEST(StepMineTest, AlertTurnsOnExactlyAtCaptureRadiusAndNotOneMillimetreBeyond) {
+    DeployableState const mine = makeArmedMine(0.0);
+    std::int32_t const capture_radius_mm =
+        static_cast<std::int32_t>(std::llround(captureRadiusMm()));
+
+    PlayerState const at_radius =
+        makeAgentAt(static_cast<double>(capture_radius_mm + lightSuitRadiusMm()));
+    MineTick const tick_at_radius = stepMine(mine, {at_radius}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_TRUE(tick_at_radius.next.mine_alert);
+    EXPECT_EQ(tick_at_radius.next.mine_nearest_mm, capture_radius_mm);
+
+    PlayerState const one_beyond =
+        makeAgentAt(static_cast<double>(capture_radius_mm + 1 + lightSuitRadiusMm()));
+    MineTick const tick_beyond = stepMine(mine, {one_beyond}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_FALSE(tick_beyond.next.mine_alert);
+    EXPECT_EQ(tick_beyond.next.mine_nearest_mm, 0);
+}
+
+// PLAN-mine-nearest-surface acceptance: a heavy and a light whose capsule SURFACES sit at the
+// same distance from the mine are equally near, even though the light's own capsule AXIS is
+// nearer (a smaller suit radius means less is subtracted). The reported nearest distance is the
+// tied surface value, never the light's raw (smaller) axis distance.
+TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
+    DeployableState const mine = makeArmedMine(0.0);
+    std::int32_t const ds_mm = 2700;
+    PlayerState light =
+        makeAgentOfSuitAt(SuitType::k_light, static_cast<double>(ds_mm) +
+                                                 toMillimetersF64(suitRadiusMm(SuitType::k_light)));
+    light.agent_id = 1;
+    PlayerState heavy =
+        makeAgentOfSuitAt(SuitType::k_heavy, static_cast<double>(ds_mm) +
+                                                 toMillimetersF64(suitRadiusMm(SuitType::k_heavy)));
+    heavy.agent_id = 2;
+    ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
+        << "the light's own axis distance must be the nearer of the two";
+
+    MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_EQ(tick.next.mine_nearest_mm, ds_mm);
+}
+
+// PLAN-mine-nearest-surface acceptance: a heavy whose surface is nearer than a light's surface is
+// the tracked agent even though its axis is farther (light's axis distance 2900mm < heavy's
+// 3000mm, but the heavy's larger radius makes its surface the closer one: 2300mm < 2600mm).
+TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
+    DeployableState const mine = makeArmedMine(0.0);
+    PlayerState heavy = makeAgentOfSuitAt(SuitType::k_heavy, 3000.0);
+    heavy.agent_id = 1;
+    PlayerState light = makeAgentOfSuitAt(SuitType::k_light, 2900.0);
+    light.agent_id = 2;
+    ASSERT_LT(toMillimeters(light.position.x), toMillimeters(heavy.position.x))
+        << "the light must be the nearer of the two by axis distance";
+
+    std::int32_t const heavy_ds = mineSurfaceDistanceMm(mine.center, heavy);
+    std::int32_t const light_ds = mineSurfaceDistanceMm(mine.center, light);
+    ASSERT_LT(heavy_ds, light_ds) << "the heavy must be the nearer of the two by surface distance";
+
+    MineTick const tick = stepMine(mine, {heavy, light}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_EQ(tick.next.mine_nearest_mm, heavy_ds);
+}
+
+// PLAN-mine-nearest-surface acceptance (developer decision 2026-09-19): a stationary agent that
+// stays the overall nearest masks a second agent's whole fly-by, provided the second agent's own
+// surface distance never actually undercuts the first's -- no detonation, no alert change, over
+// the whole pass in or out.
+TEST(StepMineTest, NearerStationaryAgentMasksAFartherFlyByWithoutDetonating) {
+    DeployableState mine = makeArmedMine(0.0);
+    PlayerState placer = makeAgentAt(2000.0);  // ds well inside the capture radius, stays put
+    placer.agent_id = 1;
+    std::int32_t const placer_ds = mineSurfaceDistanceMm(mine.center, placer);
+
+    for (double const flyby_x_mm : {5000.0, 4000.0, 3000.0, 4000.0, 5000.0}) {
+        PlayerState flyby = makeAgentAt(flyby_x_mm);
+        flyby.agent_id = 2;
+        ASSERT_GT(mineSurfaceDistanceMm(mine.center, flyby), placer_ds)
+            << "the fly-by must never come closer than the placer at x=" << flyby_x_mm;
+        MineTick const tick = stepMine(mine, {placer, flyby}, tickFromNanos(0), k_mine_test_dt);
+        ASSERT_FALSE(tick.detonate) << "at x=" << flyby_x_mm;
+        EXPECT_TRUE(tick.next.mine_alert);
+        EXPECT_EQ(tick.next.mine_nearest_mm, placer_ds);
+        mine = tick.next;
+    }
+}
+
+// Closes ISSUES (h): a heavy that IS touching (its own, larger, contact threshold) detonates the
+// mine even though a light stands nearer BY AXIS but is not itself touching (its own, smaller,
+// contact threshold) -- contact is a per-agent test, never a function of which agent is nearest.
+TEST(StepMineTest, TouchingHeavyDetonatesDespiteANearerByAxisNonTouchingLight) {
+    DeployableState const mine = makeArmedMine(0.0);
+    double const heavy_contact_axis_mm =
+        toMillimetersF64(suitRadiusMm(SuitType::k_heavy)) + toMillimetersF64(k_mine_radius_mm);
+    double const light_non_contact_axis_mm = heavy_contact_axis_mm - 100.0;
+    double const light_contact_axis_mm =
+        toMillimetersF64(suitRadiusMm(SuitType::k_light)) + toMillimetersF64(k_mine_radius_mm);
+    ASSERT_LT(light_non_contact_axis_mm, heavy_contact_axis_mm)
+        << "the light must be nearer by axis distance than the heavy";
+    ASSERT_GT(light_non_contact_axis_mm, light_contact_axis_mm)
+        << "the light itself must not be in contact at that axis distance";
+
+    PlayerState light = makeAgentOfSuitAt(SuitType::k_light, light_non_contact_axis_mm);
+    light.agent_id = 1;
+    PlayerState heavy = makeAgentOfSuitAt(SuitType::k_heavy, heavy_contact_axis_mm);
+    heavy.agent_id = 2;
+
+    MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_TRUE(tick.detonate);
+}
+
+// Rule 3's own doc: "Mathematically identical to comparing the agent's own capsule-axis distance
+// against suitRadiusMm(agent) + k_mine_radius_mm" -- exactly at that sum detonates, one mm beyond
+// it never does, for every suit (not just the heavy/light pairing above).
+TEST(StepMineTest, ContactBoundaryMatchesTheOldAxisRuleForEverySuit) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        DeployableState mine;
+        mine.kind = DeployableKind::k_mine;
+        mine.hitpoints = k_mine_hitpoints;
+        mine.hitpoints_max = k_mine_hitpoints;
+        mine.center = mineCenterLevelWith(suit, 0.0);
+        mine.mine_armed = true;
+        mine.mine_arm_remaining_ns = 0 * ns;
+        mine.mine_armed_at = tickFromNanos(0);
+
+        double const contact_axis_mm =
+            toMillimetersF64(suitRadiusMm(suit)) + toMillimetersF64(k_mine_radius_mm);
+
+        PlayerState const touching = makeAgentOfSuitAt(suit, contact_axis_mm);
+        MineTick const touching_tick = stepMine(mine, {touching}, tickFromNanos(0), k_mine_test_dt);
+        EXPECT_TRUE(touching_tick.detonate) << "suit index " << static_cast<int>(suit);
+
+        PlayerState const just_beyond = makeAgentOfSuitAt(suit, contact_axis_mm + 1.0);
+        MineTick const beyond_tick =
+            stepMine(mine, {just_beyond}, tickFromNanos(0), k_mine_test_dt);
+        EXPECT_FALSE(beyond_tick.detonate) << "suit index " << static_cast<int>(suit);
+    }
 }
 
 // Retreat-after-alert is gated on ever having been alerted: an agent that stays OUTSIDE the
