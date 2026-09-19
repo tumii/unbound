@@ -49,4 +49,26 @@ struct TracerParams {
     std::span<TracerPathPoint const> path_head_first, TracerParams const& params,
     std::int64_t window_ns, std::int64_t now_ns);
 
+/// \brief One drawable truncated-cone piece of a tracer, head side first.
+struct TracerCone {
+    render3d::Vec3 start;
+    render3d::Vec3 end;
+    double start_radius_mm = 0.0;
+    double end_radius_mm = 0.0;
+    float start_alpha = 0.0f;
+    float end_alpha = 0.0f;
+};
+
+/// \brief The tracer of a head-first path (`path[0]` = the round now, timestamps non-increasing)
+///   as contiguous cones: one per consecutive pair whose NEWER point is younger than `window_ns`
+///   at `now_ns`. Radius at age `a`: `base_radius_mm * (1 + (tail_radius_scale - 1) * a /
+///   window_ns)`; alpha at age `a`: `head_alpha * (1 - a / window_ns)`; both clamped at the window
+///   edge, where a straddling segment is cut (position linear in time). Consecutive cones share
+///   their joint exactly (`cones[i].end == cones[i+1].start`, same radius and alpha). Pairs with
+///   equal positions are skipped. Empty for a path of fewer than 2 points or `window_ns <= 0`.
+/// \pre `path_head_first` timestamps are non-increasing; `params.base_radius_mm >= 0`.
+[[nodiscard]] std::vector<TracerCone> buildTracerCones(
+    std::span<TracerPathPoint const> path_head_first, TracerParams const& params,
+    std::int64_t window_ns, std::int64_t now_ns);
+
 }  // namespace unbound::ui
