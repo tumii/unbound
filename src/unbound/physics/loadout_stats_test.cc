@@ -5,7 +5,11 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_rating.hpp"
@@ -160,6 +164,147 @@ TEST(LoadoutStatsTest, WeaponStatsCoverTheArmSlotForARealFiringWeapon) {
     ASSERT_TRUE(stats.weapons[arm_index].has_value());
     EXPECT_GT(stats.weapons[arm_index]->dps, 0.0);
     EXPECT_EQ(stats.weapons[arm_index]->name, weaponSpec(WeaponType::k_railgun).name);
+}
+
+// PLAN-loadout-screen-v2: the suit block's remaining fields (shield/energy-regen/thrusters/
+// dash-energy/weapon-slot-count) each read straight off the concrete suit class or the shared
+// shield constant, for every suit -- not just the two fields the pre-existing test above covers.
+TEST(LoadoutStatsTest, SuitBlockRemainingFieldsMatchTheConcreteSuitForEverySuit) {
+    struct Case {
+        SuitType suit;
+        int energy_regen_per_s;
+        int thruster_count;
+        int dash_energy_cost;
+    };
+    Case const cases[] = {
+        {SuitType::k_light, LightSuit::energyRegenPerSecond(), LightSuit::thrusterCount(),
+         LightSuit::dashEnergyCost()},
+        {SuitType::k_medium, MediumSuit::energyRegenPerSecond(), MediumSuit::thrusterCount(),
+         MediumSuit::dashEnergyCost()},
+        {SuitType::k_heavy, HeavySuit::energyRegenPerSecond(), HeavySuit::thrusterCount(),
+         HeavySuit::dashEnergyCost()},
+    };
+    for (Case const& c : cases) {
+        LoadoutStats const stats = loadoutStats(defaultLoadout(c.suit));
+        EXPECT_EQ(stats.shield_max, k_shield_max_hitpoints) << suitDisplayName(c.suit);
+        EXPECT_EQ(stats.energy_regen_per_s, c.energy_regen_per_s) << suitDisplayName(c.suit);
+        EXPECT_EQ(stats.thruster_count, c.thruster_count) << suitDisplayName(c.suit);
+        EXPECT_EQ(stats.dash_energy_cost, c.dash_energy_cost) << suitDisplayName(c.suit);
+        EXPECT_EQ(stats.weapon_slot_count, suitWeaponSlotCount(c.suit)) << suitDisplayName(c.suit);
+    }
+}
+
+// Acceptance criteria's own worked example: a heavy loadout carrying exactly one weapon of each
+// class reads every class_counts entry as used == capacity == 1, in sidearm/small/medium/large
+// order.
+TEST(LoadoutStatsTest, ClassCountsReadOneOfEachClassAtFullCapacityForAHeavyLoadout) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        WeaponType::k_disc_launcher_m;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_mortar;
+    ASSERT_TRUE(validateLoadout(loadout));
+
+    LoadoutStats const stats = loadoutStats(loadout);
+    SlotCategory const expected_order[] = {SlotCategory::k_sidearm, SlotCategory::k_small,
+                                           SlotCategory::k_medium, SlotCategory::k_large};
+    ASSERT_EQ(stats.class_counts.size(), 4u);
+    for (std::size_t i = 0; i < 4; ++i) {
+        EXPECT_EQ(stats.class_counts[i].category, expected_order[i]) << i;
+        EXPECT_EQ(stats.class_counts[i].used, 1) << i;
+        EXPECT_EQ(stats.class_counts[i].capacity, 1) << i;
+    }
+}
+
+// Acceptance criteria's own cumulative-ladder example: two mediums and no large weapon still
+// forms a VALID heavy loadout (one medium rides the large class's own spare capacity share,
+// capacityHolds) -- class_counts must report medium `used` strictly by category (2, not folded
+// into large) while `capacity` stays each class's own suit count.
+TEST(LoadoutStatsTest, ClassCountsCountUsedStrictlyByCategoryEvenWhenAMediumRidesTheLargeShare) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        WeaponType::k_disc_launcher_m;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        WeaponType::k_disc_launcher_m;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_none;
+    ASSERT_TRUE(validateLoadout(loadout)) << "the plan's own worked example must stay a valid "
+                                             "loadout (capacityHolds: 2 mediums+larges <= 1+1)";
+
+    LoadoutStats const stats = loadoutStats(loadout);
+    for (ClassCount const& c : stats.class_counts) {
+        switch (c.category) {
+            case SlotCategory::k_sidearm:
+                EXPECT_EQ(c.used, 1);
+                EXPECT_EQ(c.capacity, 1);
+                break;
+            case SlotCategory::k_small:
+                EXPECT_EQ(c.used, 0);
+                EXPECT_EQ(c.capacity, 1);
+                break;
+            case SlotCategory::k_medium:
+                EXPECT_EQ(c.used, 2);
+                EXPECT_EQ(c.capacity, 1);
+                break;
+            case SlotCategory::k_large:
+                EXPECT_EQ(c.used, 0);
+                EXPECT_EQ(c.capacity, 1);
+                break;
+            case SlotCategory::k_melee:
+                FAIL() << "class_counts must never carry a melee entry";
+                break;
+        }
+    }
+}
+
+// PLAN-impaler: a magazine weapon's own magazine/reload readout, read straight off weaponSpec.
+TEST(LoadoutStatsTest, WeaponStatsForAMagazineWeaponReadsMagazineAndReloadSeconds) {
+    WeaponStats const stats = weaponStats(WeaponType::k_impaler_m);
+    EXPECT_EQ(stats.magazine, weaponSpec(WeaponType::k_impaler_m).magazine);
+    EXPECT_EQ(stats.magazine, 4);
+    double const expected_reload_s =
+        static_cast<double>(toNanos(weaponSpec(WeaponType::k_impaler_m).magazine_reload)) * 1e-9;
+    EXPECT_DOUBLE_EQ(stats.magazine_reload_s, expected_reload_s);
+    EXPECT_DOUBLE_EQ(stats.magazine_reload_s, 2.0);
+}
+
+// A splash weapon's splash_radius_m reads the projectile kind's own explosion radius in metres.
+TEST(LoadoutStatsTest, WeaponStatsForASplashWeaponReadsTheExplosionRadiusInMetres) {
+    WeaponStats const stats = weaponStats(WeaponType::k_disc_launcher_m);
+    double const expected_m =
+        yieldPropertiesForProjectile(weaponSpec(WeaponType::k_disc_launcher_m).kind)
+            .explosion_radius_mm.numerical_value_in(mm) /
+        1000.0;
+    EXPECT_DOUBLE_EQ(stats.splash_radius_m, expected_m);
+    EXPECT_DOUBLE_EQ(stats.splash_radius_m, 4.5);
+}
+
+// A bullet weapon (no splash, no magazine) reads both as zero.
+TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
+    WeaponStats const stats = weaponStats(WeaponType::k_pistol);
+    EXPECT_DOUBLE_EQ(stats.splash_radius_m, 0.0);
+    EXPECT_EQ(stats.magazine, 0);
+    EXPECT_DOUBLE_EQ(stats.magazine_reload_s, 0.0);
+}
+
+// arm_can_handle_flag reads armCanHandleFlag(loadout.arm_item) verbatim for every ArmItem, per
+// loadoutStats' own \detail -- true only for the plain grenade and the protector turret.
+TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);  // >= 5 grenade slots: protector is valid
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon,
+                               ArmItem::k_grapple, ArmItem::k_flag}) {
+        loadout.arm_item = item;
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            item == ArmItem::k_weapon ? WeaponType::k_railgun : WeaponType::k_none;
+        LoadoutStats const stats = loadoutStats(loadout);
+        EXPECT_EQ(stats.arm_can_handle_flag, armCanHandleFlag(item)) << armItemToken(item);
+        if (item == ArmItem::k_grenade || item == ArmItem::k_protector_turret) {
+            EXPECT_TRUE(stats.arm_can_handle_flag) << armItemToken(item);
+        } else {
+            EXPECT_FALSE(stats.arm_can_handle_flag) << armItemToken(item);
+        }
+    }
 }
 
 }  // namespace

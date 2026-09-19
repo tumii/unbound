@@ -525,6 +525,21 @@ cc_library(
     ],
 )
 
+# PLAN-loadout-screen-v2's own Test contract for the right column's pure text builder: suit/
+# capacity/weapon/arm-line block contents plus the arm flag warning, against LoadoutStats/the
+# physics tables rather than pinned literals.
+cc_test(
+    name = "loadout_panel_model_test",
+    srcs = ["loadout_panel_model_test.cc"],
+    deps = [
+        ":loadout_panel_model",
+        ":loadout_screen_row",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
 # walking the nine named loadouts through the loadout_config bridge and physics/loadout_stats.hpp's
 # readout.
