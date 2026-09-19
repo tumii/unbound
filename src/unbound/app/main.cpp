@@ -38,7 +38,6 @@
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
-#include "src/unbound/app/loadout_stats.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
 #include "src/unbound/app/mouselook_pitch.hpp"
 #include "src/unbound/app/player_config.hpp"
@@ -1522,11 +1521,14 @@ int main(int argc, char** argv) {
             }
             // Keys 1-9 while the loadout screen is open select that row -- the exact same
             // choose_loadout the screen's own Select button drives, from the row's CURRENT
-            // (possibly unsaved) working copy.
+            // (possibly unsaved) working copy -- and (PLAN-loadout-screen-v2) make it the
+            // screen's own selected_row, so the left column's editor and right column's stats
+            // follow the same key.
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN) {
                 for (int i = 1; i <= 9; ++i) {
                     if (event.key.scancode == static_cast<SDL_Scancode>(SDL_SCANCODE_1 + (i - 1))) {
+                        loadout_screen.selected_row = i;
                         choose_loadout(i, loadout_screen.rows[i - 1].loadout);
                     }
                 }
@@ -2144,11 +2146,20 @@ int main(int argc, char** argv) {
         if (config_menu.open) unbound::app::drawModalDim();
         bool const menu_was_open = config_menu.open;
         bool open_hud_browser = false;
+        bool open_loadout_screen_from_menu = false;
         if (unbound::app::drawConfigMenu(&config_menu, &config, hud_layout.errors,
-                                         &open_hud_browser)) {
+                                         &open_hud_browser, &open_loadout_screen_from_menu)) {
             apply_bindings();
         }
+        // The loadouts section's "Open loadout screen" button (PLAN-loadout-screen-v2): close
+        // this menu and open the loadout screen the same way bind_loadout_screen (N) does.
+        if (open_loadout_screen_from_menu) config_menu.open = false;
         if (menu_was_open && !config_menu.open) apply_mouse_mode();
+        if (open_loadout_screen_from_menu) {
+            loadout_screen.open = true;
+            unbound::app::openLoadoutScreen(&loadout_screen, config);
+            apply_mouse_mode();
+        }
         if (open_hud_browser) {
             std::optional<std::uint64_t> const pid = unbound::platform::spawnSelf(
                 self_path, {"--configure", "--config-dir", config_dir});

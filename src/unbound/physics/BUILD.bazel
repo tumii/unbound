@@ -33,6 +33,9 @@ cc_test(
 
 cc_library(
     name = "types",
+    srcs = [
+        "loadout_stats.cpp",
+    ],
     hdrs = [
         "arm_item.hpp",
         "arm_pose.hpp",
@@ -50,6 +53,7 @@ cc_library(
         "grenade.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",
+        "loadout_stats.hpp",
         "match_phase.hpp",
         "melee_table.hpp",
         "movement.hpp",
@@ -310,6 +314,18 @@ cc_test(
 cc_test(
     name = "loadout_test",
     srcs = ["loadout_test.cc"],
+    deps = [
+        ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-loadout-screen-v2: physics/loadout_stats.hpp's own Test contract (moved from app/) --
+# :types only, no simulation kernel or ImGui.
+cc_test(
+    name = "loadout_stats_test",
+    srcs = ["loadout_stats_test.cc"],
     deps = [
         ":types",
         "@googletest//:gtest",

@@ -1,0 +1,48 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/app/loadout_screen_row.hpp"
+#include "src/unbound/physics/loadout.hpp"
+
+// The loadout screen's right column, as plain text lines a renderer (app/loadout_screen.cpp's
+// ImGui window, or the browser panel's own JSON-driven DOM) draws verbatim -- pure, no ImGui,
+// every number read through physics/loadout_stats.hpp, never re-derived here. PLAN-loadout-
+// screen-v2.
+namespace unbound::app {
+
+/// \brief The right column as text lines, one vector per block.
+struct LoadoutPanelModel {
+    /// Suit name, then "Hitpoints <armor_max>", "Shield <shield_max>", "Energy <energy_max>
+    /// (+<energy_regen_per_s>/s)", "Mass <mass_kg> kg", "Thrusters <thruster_count>", "Weapon
+    /// slots <weapon_slot_count>" -- `LoadoutStats`' suit block, in that order.
+    std::vector<std::string> suit_lines;
+    /// One line per `LoadoutStats::class_counts` entry, in sidearm/small/medium/large order:
+    /// "<category> <used>/<capacity>", e.g. "medium 0/1".
+    std::vector<std::string> capacity_lines;
+    /// Empty when `focused_slot` is unset or that slot's own `LoadoutStats::weapons` entry is
+    /// `nullopt` (an empty slot, or the melee slot). Otherwise, for the focused weapon: its name;
+    /// "dps <dps>"; "per hit <shot_damage>"; "rate <shots_per_second>/s"; "speed
+    /// <muzzle_speed_kph> km/h"; "splash <splash_radius_m> m" (omitted when `splash_radius_m ==
+    /// 0`); "magazine <magazine>, reload <magazine_reload_s> s" (omitted when `magazine == 0`).
+    /// Every number is rounded to an integer except `shots_per_second`/`magazine_reload_s`/
+    /// `splash_radius_m`, shown to one decimal place.
+    std::vector<std::string> weapon_lines;
+    /// One line: `LoadoutStats::arm_line` verbatim (already reads e.g. "3 x Bouncy Explosive",
+    /// "5 shots (middle dot) Railgun", "Arm: Pistol", "1 x Protector turret", "5 x Grapple"
+    /// depending on `arm_item` -- see that field's own doc for the exact per-item text).
+    std::vector<std::string> arm_lines;
+    /// `physics::k_arm_flag_warning` when `!LoadoutStats::arm_can_handle_flag`, else unset.
+    std::optional<std::string> warning;
+};
+
+/// \brief Builds the model for `row` with the weapon in `focused_slot` highlighted.
+/// \detail `focused_slot == std::nullopt`, or a slot whose own `LoadoutStats::weapons` entry is
+///   `nullopt` (an empty slot or the melee slot), leaves `weapon_lines` empty; every other block
+///   is filled regardless of `focused_slot`. Pure.
+[[nodiscard]] LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
+                                                  std::optional<InventorySlot> focused_slot);
+
+}  // namespace unbound::app

@@ -500,33 +500,34 @@ cc_test(
     ],
 )
 
-# Read-only per-loadout stats readout (suit + per-slot weapon name/DPS) for the loadout screen,
-# read straight from the game's own tables. Pure, renderer-free leaf.
+# LoadoutScreenRow's own tiny leaf, split out so loadout_panel_model (pure, no ImGui) and
+# loadout_screen (ImGui) can both depend on the type without a cycle between the two.
 cc_library(
-    name = "loadout_stats",
-    srcs = ["loadout_stats.cpp"],
-    hdrs = ["loadout_stats.hpp"],
+    name = "loadout_screen_row",
+    hdrs = ["loadout_screen_row.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/core",
         "//src/unbound/physics:types",
     ],
 )
 
-cc_test(
-    name = "loadout_stats_test",
-    srcs = ["loadout_stats_test.cc"],
+# Pure right-column text-line builder for the loadout screen/browser panel (PLAN-loadout-screen-v2):
+# turns a LoadoutScreenRow + focused slot into the four blocks drawLoadoutScreen's right column
+# draws. No ImGui.
+cc_library(
+    name = "loadout_panel_model",
+    srcs = ["loadout_panel_model.cpp"],
+    hdrs = ["loadout_panel_model.hpp"],
+    visibility = ["//visibility:public"],
     deps = [
-        ":loadout_stats",
-        "//src/unbound/core",
+        ":loadout_screen_row",
         "//src/unbound/physics:types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
     ],
 )
 
 # The in-game loadout screen (bind_loadout_screen, default N): an ImGui modal like config_menu's,
-# walking the nine named loadouts through the loadout_config bridge and loadout_stats readout.
+# walking the nine named loadouts through the loadout_config bridge and physics/loadout_stats.hpp's
+# readout.
 cc_library(
     name = "loadout_screen",
     srcs = ["loadout_screen.cpp"],
@@ -534,15 +535,16 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":loadout_config",
-        ":loadout_stats",
+        ":loadout_panel_model",
+        ":loadout_screen_row",
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "@imgui",
     ],
 )
 
-# openLoadoutScreen only -- drawLoadoutScreen is ImGui and is a playtest item (see the plan's Test
-# contract).
+# openLoadoutScreen/noteLoadoutEdit/weaponOptionsForSlot/loadoutRowValid only -- drawLoadoutScreen
+# is ImGui and is a playtest item (see the plan's Test contract).
 cc_test(
     name = "loadout_screen_test",
     srcs = ["loadout_screen_test.cc"],
@@ -787,7 +789,6 @@ cc_binary(
         ":key_picker",
         ":loadout_config",
         ":loadout_screen",
-        ":loadout_stats",
         ":mouse_sensitivity",
         ":cli_args",
         ":launch",
