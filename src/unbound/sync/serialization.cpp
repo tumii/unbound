@@ -579,6 +579,9 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putU8(b, d.damage_percent);
     putBool(b, d.mine_armed);
     putI32(b, d.mine_nearest_mm);
+    putI64(b, toNanos(d.mine_arm_remaining_ns));
+    putTick(b, d.mine_armed_at);
+    putBool(b, d.mine_alert);
     putU16(b, d.aim_yaw);
     putI16(b, d.aim_pitch);
     putI32(b, d.aim_yaw_rate);
@@ -619,6 +622,15 @@ DeployableState getDeployable(Reader& r) {
     if (d.mine_nearest_mm < 0) {
         throw std::runtime_error("deserialize: bad deployable mine_nearest_mm");
     }
+    std::int64_t const mine_arm_remaining_raw = r.i64();
+    if (mine_arm_remaining_raw < 0) {
+        throw std::runtime_error("deserialize: bad deployable mine_arm_remaining_ns");
+    }
+    d.mine_arm_remaining_ns = fromNanos(mine_arm_remaining_raw);
+    d.mine_armed_at = getTick(r);
+    std::uint8_t const mine_alert_raw = r.u8();
+    if (mine_alert_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_alert");
+    d.mine_alert = mine_alert_raw != 0;
     d.aim_yaw = r.u16();
     d.aim_pitch = r.i16();
     if (d.aim_pitch < -k_pitch_quarter_turn_units || d.aim_pitch > k_pitch_quarter_turn_units) {
