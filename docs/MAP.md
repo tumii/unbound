@@ -91,7 +91,7 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration), `entity.hpp`, `suit.hpp`,
 `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
-`melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (slots, `Loadout`, `validateLoadout`, `defaultLoadout`; data +
+`melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `suitCapacity`/`capacityHolds`/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
 pure checks) under `weapon.hpp` (table reads), `projectile_kind.hpp` (ball, chaingun round, disc, grenade, mortar, rail slug, shuriken, bolt, explosive-tip bolt; data
 leaf), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`

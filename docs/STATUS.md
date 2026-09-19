@@ -747,6 +747,29 @@ history of `docs/plans/PLAN-keymapping.md`)
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
   = 200 ms of thrust at the suit's own drain rate, a burn in progress runs
   to 0 (`PlayerState::jetting` doubles as the latch). Wire format 14.
+- **Loadout free slots: positions and a per-suit capacity count** (landed
+  2026-09-19 `9fd9a93`, PLAN-loadout-free-slots; design in git history of
+  `docs/plans/PLAN-loadout-free-slots.md`; PLAYTEST §CE; KEYS "Weapon slot
+  1-4"). `InventorySlot::k_weapon_1..4` are plain positions (wire index
+  unchanged; `suitWeaponSlotCount` light 2 / medium 3 / heavy 4);
+  `SuitCapacity`/`suitCapacity` (light {1,1,0,0}, medium {1,1,1,0}, heavy
+  {1,1,1,1} per class) and `capacityHolds` — a cumulative ladder: a smaller
+  weapon may ride a larger class's share, never the reverse (a heavy may
+  carry two mediums; a medium may carry three pistols; a large weapon never
+  fits a medium); `weaponFitsLoadout(loadout, slot, weapon)` is the one
+  filter (the screen's `weaponOptionsForSlot(Loadout, slot)` sees the other
+  positions' picks); `validateLoadout`; `sanitizeLoadout` keeps the first
+  weapon that fits and clears later ones. `categoryOfSlot`,
+  `weaponCategoryFitsInventoryCategory` and `weaponFitsSlot` are gone. Mounts
+  (`heldMountForSlot`/`idleMountForSlot`) key on the weapon's own category.
+  The arm slot is unchanged (sidearm/small class, also for `arm_only` rows).
+  Config: `loadout_N_weapon_1..4`; every position offers the full weapon
+  list; the old keys `loadout_N_sidearm/small/medium/large` are read-only
+  aliases (`canonicalLoadoutKey`, two-phase `parseGameConfigDomain`: the new
+  key wins in either line order; never written, never in the schema). Wire
+  format 31. Loadout screen labels read "slot n". Reviewer: mergeable after
+  KEYS wording (done); no art-critic round (PLAN-loadout-screen-v2 replaces
+  the screen).
 - **Mine behaviour: timed arming, no friend-or-foe, alert, a hover mine that
   hovers** (landed 2026-09-19 `370b755`, PLAN-mine-behaviour; design in git
   history of `docs/plans/PLAN-mine-behaviour.md`; PLAYTEST §CD; supersedes the
