@@ -211,3 +211,15 @@ different model, re-read that model's "behavioral shifts" notes in the
 reviewer prompt in particular asks for full coverage with confidence and
 severity so the orchestrator can filter, which is the recommended shape for
 review harnesses on the 5-series.
+
+## The Doxygen round trip (by design)
+
+The tester may read headers only, so the header's Doxygen is the whole contract. When a plan names a behaviour the header does not promise, the tester does not take it from the plan's Design section; it reports a **contract gap** (and lists anything it **pinned from outside the header**). The reviewer confirms or rejects each gap and looks for the defect the missing sentence hides. Confirmed gaps go to the coder as must-fix header work with fix round 1, and the tester pins the new sentences in a short follow-up. A round that only closes gaps does not count against the two-round budget. This back-and-forth is the mechanism that keeps the headers good enough to test from; it found real defects (an event gated on `removed > 0` that let a zero-energy carrier keep the flag), so it is not to be shortened by letting the tester read more.
+
+When a behaviour change forces the coder to rewrite existing suites, the coder lists them; the tester audits them against the headers before adding its own, and the reviewer verifies them as contract tests.
+
+The path guards on the tester and the coder are nudges, not boundaries (a shell variable gets past the Bash guard). The discipline rests on the agent files.
+
+## Write-back checklist
+
+After every merge the orchestrator records, in the run log or the report, one line per owned artefact as "touched" or "unchanged: reason": STATUS, ISSUES, PLAYTEST, KEYS, MAP, plan file, worktree and branch, journals. MAP is prompted mechanically from the merge's added, moved and deleted headers. The MERGED line is written before the write-back starts.

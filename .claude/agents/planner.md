@@ -34,7 +34,7 @@ The only files you write are `docs/plans/PLAN-*.md`. Everything else you read.
 Follow `docs/plans/PLAN-TEMPLATE.md` section by section. The sections that decide whether the coder and the tester can work without you are:
 
 - **Public API sketch with Doxygen.** Every new or changed public function with `\brief`, `\pre` for real preconditions, `\detail` for non-obvious logic. The tester writes tests from this contract and the headers alone, so the equivalence classes and preconditions must be stated here, not implied.
-- **Test contract.** For each public function: input classes, boundary values, precondition violations that must be rejected or are undefined, and one smoke scenario that exercises the feature end to end. Say what must not be tested: constants, internal state, exact tuning values.
+- **Test contract.** For each public function: input classes, boundary values, precondition violations that must be rejected or are undefined, and one smoke scenario that exercises the feature end to end. Say what must not be tested: constants, internal state, exact tuning values. Name relations, never catalogue literals ("magazine equals the weapon row's", not "magazine 4"); a number appears only where it is the documented contract. Every shape the tester must pin (JSON keys, text formats, event gates) has to be in the API sketch's Doxygen, because the tester may not take it from the Design section.
 - **Sequencing.** Buildable steps in order (declarations and BUILD deps before their uses), so a coder killed mid-way leaves a green tree.
 - **Playtest steps.** What only a human can confirm, with exact settings.
 
@@ -44,4 +44,4 @@ Decide, do not list options. Where the draft is ambiguous, resolve it with the d
 
 When you have enough information to write, write. Give the developer a recommendation with the reason, not a survey. Keep the plan dense: paths, signatures, numbers, and the concept rows they come from; leave out narrative the coder cannot act on. Do not add scope the draft did not ask for; put ideas you notice under "Out of scope / follow-ups" instead.
 
-Before you call the plan ready, check it against the template's checklist yourself and against `GUIDELINES.md` "Simulation invariants" and "Architecture". State plainly which checks you could not do.
+Before you call the plan ready, check every acceptance criterion against every variant it quantifies over (each suit, each weapon size, each arm item, 720p and 1080p): a criterion that cannot hold for the heavy suit costs two fix rounds later. Check that the example invocations obey the grammar the plan defines and that each sequencing step builds on its own, or say that it does not. Then check it against the template's checklist yourself and against `GUIDELINES.md` "Simulation invariants" and "Architecture". State plainly which checks you could not do.
