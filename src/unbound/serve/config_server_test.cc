@@ -15,6 +15,12 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/loadout_stats.hpp"
+#include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 
@@ -651,6 +657,173 @@ TEST(ConfigServerTest, PageCarriesTheCrosshairPanelMarkers) {
              {R"(id="crosshair-preview")", R"(id="crosshair-weapon")", R"(id="crosshair-zoom")",
               R"(id="cfg-crosshair")", R"(id="form-crosshair")", "crosshair_selectors"}) {
             EXPECT_NE(page->find(marker), std::string::npos) << "missing marker: " << marker;
+        }
+    });
+}
+
+// -- /loadout_tables (PLAN-loadout-screen-v2) --------------------------------------------------
+
+// The endpoint's own comment: every real weapon's config token except melee/arm_throw/none, the
+// three suits, the four loadout-eligible arm items (flag is never a valid loadout choice), and
+// every grenade chassis/payload token -- all as plain substring checks, per the plan's own Test
+// contract ("JSON contains the tokens listed above (substring checks)").
+TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_tokens");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_NE(response->find("200 OK"), std::string::npos);
+        EXPECT_NE(response->find("application/json"), std::string::npos);
+        EXPECT_NE(response->find("\"warning\""), std::string::npos) << *response;
+
+        for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+            WeaponType const w = static_cast<WeaponType>(i);
+            if (w == WeaponType::k_melee || w == WeaponType::k_arm_throw ||
+                w == WeaponType::k_none) {
+                continue;
+            }
+            std::string const token = "\"" + std::string(weaponConfigToken(w)) + "\"";
+            EXPECT_NE(response->find(token), std::string::npos)
+                << "missing weapon token: " << token;
+        }
+        EXPECT_EQ(response->find("\"melee\""), std::string::npos) << *response;
+        EXPECT_EQ(response->find("\"arm_throw\""), std::string::npos) << *response;
+
+        for (char const* suit_token : {"light", "medium", "heavy"}) {
+            EXPECT_NE(response->find(std::string("\"") + suit_token + "\""), std::string::npos)
+                << "missing suit token: " << suit_token;
+        }
+
+        for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                                   ArmItem::k_weapon, ArmItem::k_grapple}) {
+            std::string const token = "\"" + std::string(armItemToken(item)) + "\"";
+            EXPECT_NE(response->find(token), std::string::npos)
+                << "missing arm item token: " << token;
+        }
+        // A loadout may never request the flag (validateLoadout rejects it): it must not be
+        // listed as a choosable arm item.
+        EXPECT_EQ(response->find("\"flag\""), std::string::npos) << *response;
+
+        for (std::size_t i = 0; i < k_grenade_chassis_count; ++i) {
+            std::string const token =
+                "\"" + std::string(grenadeChassisToken(static_cast<GrenadeChassis>(i))) + "\"";
+            EXPECT_NE(response->find(token), std::string::npos)
+                << "missing chassis token: " << token;
+        }
+        for (std::size_t i = 0; i < k_grenade_payload_count; ++i) {
+            std::string const token =
+                "\"" + std::string(grenadePayloadToken(static_cast<GrenadePayload>(i))) + "\"";
+            EXPECT_NE(response->find(token), std::string::npos)
+                << "missing payload token: " << token;
+        }
+    });
+}
+
+// Finds each of `keys`, in order, as a JSON key ("key":) starting no earlier than `from` -- pins
+// an object's own field order straight off config_server.hpp's /loadout_tables Doxygen (fix round
+// 1: it now names every per-object key) without needing to know each field's actual value.
+void expectKeysAppearInOrderFrom(std::string const& json, std::size_t from,
+                                 std::vector<std::string> const& keys) {
+    std::size_t pos = from;
+    for (std::string const& key : keys) {
+        std::string const needle = "\"" + key + "\":";
+        std::size_t const found = json.find(needle, pos);
+        EXPECT_NE(found, std::string::npos) << "missing/out-of-order key: " << key;
+        if (found == std::string::npos) return;
+        pos = found + needle.size();
+    }
+}
+
+// The endpoint's own updated Doxygen names every suit-object key in order, capacity's sub-object
+// included -- pinned against the first suit entry.
+TEST(ConfigServerTest, LoadoutTablesSuitObjectsCarryEveryDocumentedKeyInOrder) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_suit_keys");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const suits_pos = response->find("\"suits\"");
+        ASSERT_NE(suits_pos, std::string::npos) << *response;
+        expectKeysAppearInOrderFrom(
+            *response, suits_pos,
+            {"token", "name", "hitpoints", "shield", "energy", "regen", "mass_kg", "thrusters",
+             "grenades", "slots", "capacity", "sidearm", "small", "medium", "large"});
+    });
+}
+
+// Same, for every weapon-object key.
+TEST(ConfigServerTest, LoadoutTablesWeaponObjectsCarryEveryDocumentedKeyInOrder) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_weapon_keys");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const weapons_pos = response->find("\"weapons\"");
+        ASSERT_NE(weapons_pos, std::string::npos) << *response;
+        expectKeysAppearInOrderFrom(
+            *response, weapons_pos,
+            {"token", "name", "category", "profile", "dps", "shot_damage", "rate", "speed_kph",
+             "splash_m", "magazine", "reload_s", "arm_only"});
+    });
+}
+
+// Same, for every arm-item-object key.
+TEST(ConfigServerTest, LoadoutTablesArmItemObjectsCarryEveryDocumentedKeyInOrder) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_arm_item_keys");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const arm_items_pos = response->find("\"arm_items\"");
+        ASSERT_NE(arm_items_pos, std::string::npos) << *response;
+        expectKeysAppearInOrderFrom(*response, arm_items_pos, {"token", "name", "flag_capable"});
+    });
+}
+
+// The endpoint's own updated Doxygen: "flag_capable" is true only for the two arm items
+// armCanHandleFlag (physics/flag.hpp) allows -- the plan's own acceptance criterion ("four arm
+// items with flag_capable true only for grenade/protector").
+TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_flag_capable");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                                   ArmItem::k_weapon, ArmItem::k_grapple}) {
+            std::string const token_key = "\"token\":\"" + std::string(armItemToken(item)) + "\"";
+            std::size_t const pos = response->find(token_key);
+            ASSERT_NE(pos, std::string::npos) << "missing arm item token: " << armItemToken(item);
+            std::size_t const next_token = response->find("\"token\":\"", pos + token_key.size());
+            std::size_t const flag_pos = response->find("\"flag_capable\":", pos);
+            ASSERT_NE(flag_pos, std::string::npos) << armItemToken(item);
+            ASSERT_LT(flag_pos, next_token)
+                << "flag_capable not inside " << armItemToken(item) << "'s own object";
+            std::string const expected =
+                std::string("\"flag_capable\":") + (armCanHandleFlag(item) ? "true" : "false");
+            EXPECT_EQ(response->compare(flag_pos, expected.size(), expected), 0)
+                << armItemToken(item) << ": " << *response;
+        }
+    });
+}
+
+// The plan's own contract for this endpoint: every number it serves for a suit is read from
+// physics/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout must
+// appear verbatim in the response.
+TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_numbers");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+            LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
+            EXPECT_NE(response->find(std::to_string(stats.armor_max)), std::string::npos)
+                << stats.suit_name << " armor_max " << stats.armor_max;
+            EXPECT_NE(response->find(std::to_string(stats.energy_max)), std::string::npos)
+                << stats.suit_name << " energy_max " << stats.energy_max;
+            EXPECT_NE(response->find(std::to_string(stats.energy_regen_per_s)), std::string::npos)
+                << stats.suit_name << " energy_regen_per_s " << stats.energy_regen_per_s;
+            EXPECT_NE(response->find(std::to_string(stats.thruster_count)), std::string::npos)
+                << stats.suit_name << " thruster_count " << stats.thruster_count;
+            EXPECT_NE(response->find(std::to_string(stats.weapon_slot_count)), std::string::npos)
+                << stats.suit_name << " weapon_slot_count "
+                << static_cast<int>(stats.weapon_slot_count);
         }
     });
 }

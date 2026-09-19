@@ -19,6 +19,12 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/loadout_stats.hpp"
+#include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -75,6 +81,14 @@ p.dim { color:#778; }
 .group-heading { color:#8fd6a0; margin:0.8em 0 0.2em 0; border-top:1px solid #334;
                   padding-top:0.6em; }
 .group-heading:first-child { border-top:0; padding-top:0; }
+.loadout-card { border:1px solid #334; border-radius:4px; padding:0.6em 0.8em; margin:0 0 0.8em 0; }
+.loadout-columns { display:flex; gap:1.2em; align-items:flex-start; }
+.loadout-left { flex:1 1 55%; min-width:0; }
+.loadout-right { flex:1 1 45%; min-width:0; color:#9ab; }
+.loadout-right div { margin:0.05em 0; }
+.loadout-block { border-top:1px solid #334; margin-top:0.4em; padding-top:0.4em; }
+.loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
+.loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
 </style></head>
 <body>
 <h1>unbound</h1>
@@ -124,7 +138,6 @@ default).</p>
 </div>
 <div class="tab" id="tab-loadouts">
 <div class="cfgbar" id="cfg-loadouts"></div>
-<p class="dim">Nine loadouts, keys 1-9 in game; N opens the editor.</p>
 <div id="form-loadouts"></div>
 </div>
 <div class="tab" id="tab-play">
@@ -984,10 +997,6 @@ function titleCaseToken(token) {
   return token.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-function isLoadoutWeaponSlotField(field) {
-  return field.section === 'loadouts' && !field.key.endsWith('_suit');
-}
-
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
@@ -996,7 +1005,7 @@ function makeSelectRow(parent, field, key, value) {
   row.append(label);
   const select = document.createElement('select');
   select.id = 'k_' + key;
-  const labelize = isLoadoutWeaponSlotField(field) ? titleCaseToken : (t => t);
+  const labelize = t => t;
   for (const choice of field.choices) {
     const option = document.createElement('option');
     option.value = choice;
@@ -1093,20 +1102,15 @@ async function load() {
     hud: document.getElementById('form-hud'),
   };
   for (const tab in forms) forms[tab].innerHTML = '';
-  let lastLoadoutGroup = null;
   for (const key of keyOrder) {
     const field = fieldsByKey[key];
     if (field && field.hidden) continue;
     const kind = field ? field.kind : 'string';
     const section = field ? field.section : 'graphics';
+    // The loadouts tab renders its own two-column cards below (renderLoadoutsTab), reading the
+    // same `values`/`fieldsByKey` this loop fills but laying them out itself.
+    if (section === 'loadouts') continue;
     const parent = forms[field ? tabFor(section) : 'settings'];
-    if (section === 'loadouts') {
-      const group = loadoutGroupLabel(key);
-      if (group && group !== lastLoadoutGroup) {
-        appendGroupHeading(parent, group);
-        lastLoadoutGroup = group;
-      }
-    }
     if (kind === 'keybind') makeBindRow(parent, key, values[key]);
     else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
     else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
@@ -1125,6 +1129,9 @@ async function load() {
   await crosshairLoad('default');
   renderCrosshairCfgBar();
   setupCrosshairPreviewClick();
+
+  await loadLoadoutTables();
+  renderLoadoutsTab();
 }
 
 // GET /configs: domain -> discovered names (defaults union saves), so every
@@ -1170,11 +1177,6 @@ function fieldsForDomain(domain) {
 
 // "loadout_<i>_..." -> "Loadout <i>", null for any other key -- the loadouts domain's per-row
 // grouping (CSS/DOM only, the schema itself stays 54 flat rows).
-function loadoutGroupLabel(key) {
-  const m = key.match(/^loadout_(\d+)_/);
-  return m ? ('Loadout ' + m[1]) : null;
-}
-
 function appendGroupHeading(parent, label) {
   const heading = document.createElement('div');
   heading.className = 'group-heading';
@@ -1185,21 +1187,17 @@ function appendGroupHeading(parent, label) {
 // Re-renders just one domain's field form (every domain maps to exactly one
 // tab's form today) from `values`, after a domain-scoped load/save.
 function renderDomainForm(domain) {
+  if (domain === 'loadouts') {
+    renderLoadoutsTab();
+    return;
+  }
   const formId = { graphics: 'form-settings', input: 'form-bindings', player: 'form-player',
-                    server: 'form-serve', loadouts: 'form-loadouts', hud: 'form-hud' }[domain];
+                    server: 'form-serve', hud: 'form-hud' }[domain];
   if (!formId) return;
   const parent = document.getElementById(formId);
   parent.innerHTML = '';
-  let lastLoadoutGroup = null;
   for (const field of fieldsForDomain(domain)) {
     if (field.hidden) continue;
-    if (domain === 'loadouts') {
-      const group = loadoutGroupLabel(field.key);
-      if (group && group !== lastLoadoutGroup) {
-        appendGroupHeading(parent, group);
-        lastLoadoutGroup = group;
-      }
-    }
     if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
     else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
     else if (domain === 'hud') makeHudRow(parent, field, field.key, values[field.key] || '');
@@ -1215,6 +1213,312 @@ function renderDomainForm(domain) {
     if (tutorialField) tutorialField.addEventListener('input', refreshPlayButtons);
     refreshPlayButtons();
   }
+}
+
+// -- loadouts tab (PLAN-loadout-screen-v2): nine two-column cards, pickers left (the same
+// `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
+// untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
+// reads through physics/loadout_stats.hpp, so the two never show different numbers.
+let loadoutTables = { suits: [], weapons: [], arm_items: [], chassis: [], payloads: [],
+                      warning: '' };
+// Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
+// column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
+let loadoutFocusSlot = {};
+
+async function loadLoadoutTables() {
+  loadoutTables = await (await fetch('/loadout_tables')).json();
+}
+
+function loadoutSuitInfo(token) {
+  return loadoutTables.suits.find(s => s.token === token) || loadoutTables.suits[0];
+}
+
+function loadoutWeaponInfo(token) {
+  return loadoutTables.weapons.find(w => w.token === token);
+}
+
+function loadoutArmItemInfo(token) {
+  return loadoutTables.arm_items.find(a => a.token === token);
+}
+
+// "grenade" reads "Utility" (the in-game screen's own wording for the plain grenade arm);
+// every other arm item shows its own table name.
+function loadoutArmItemLabel(token) {
+  if (token === 'grenade') return 'Utility';
+  const info = loadoutArmItemInfo(token);
+  return info ? info.name : titleCaseToken(token);
+}
+
+// Mirrors physics/loadout.hpp's capacityHolds: for each class c from large down to sidearm, the
+// count of `tokens` (weapon config tokens over the four numbered positions; "none" ignored)
+// whose own category ranks >= c must stay within `suitToken`'s own capacity summed over classes
+// >= c.
+function loadoutCapacityHolds(suitToken, tokens) {
+  const rank = { sidearm: 0, small: 1, medium: 2, large: 3 };
+  const used = [0, 0, 0, 0];
+  for (const token of tokens) {
+    if (token === 'none') continue;
+    const weapon = loadoutWeaponInfo(token);
+    if (!weapon || !(weapon.category in rank)) continue;
+    used[rank[weapon.category]]++;
+  }
+  const suit = loadoutSuitInfo(suitToken);
+  const capacity = [suit.capacity.sidearm, suit.capacity.small, suit.capacity.medium,
+                    suit.capacity.large];
+  let usedSum = 0, capacitySum = 0;
+  for (let c = 3; c >= 0; c--) {
+    usedSum += used[c];
+    capacitySum += capacity[c];
+    if (usedSum > capacitySum) return false;
+  }
+  return true;
+}
+
+// The combo options for numbered position `slotIndex` (0-based over `currentTokens`): "none"
+// plus every non-`arm_only` weapon `loadoutCapacityHolds` still accepts once it replaces that
+// position -- the live-filtered option list `weaponOptionsForSlot`/`weaponFitsLoadout`
+// (physics/loadout.hpp) give the in-game screen.
+function loadoutWeaponOptionsForPosition(suitToken, currentTokens, slotIndex) {
+  const options = ['none'];
+  for (const weapon of loadoutTables.weapons) {
+    if (weapon.arm_only) continue;
+    const trial = currentTokens.slice();
+    trial[slotIndex] = weapon.token;
+    if (loadoutCapacityHolds(suitToken, trial)) options.push(weapon.token);
+  }
+  return options;
+}
+
+// The arm slot's own weapon options (only shown while arm_item is "weapon"): "none" plus every
+// sidearm/small-category weapon (the arm's own fixed capacity, unaffected by
+// loadoutCapacityHolds -- physics/loadout.hpp's weaponFitsLoadout never runs the numbered-
+// position capacity rule for `InventorySlot::k_arm`).
+function loadoutArmWeaponOptions() {
+  const options = ['none'];
+  for (const weapon of loadoutTables.weapons) {
+    if (weapon.category === 'sidearm' || weapon.category === 'small') options.push(weapon.token);
+  }
+  return options;
+}
+
+// Per-class carried-vs-capacity counters, in sidearm/small/medium/large order -- mirrors
+// physics/loadout_stats.hpp's `LoadoutStats::class_counts`.
+function loadoutClassCounts(suit, tokens) {
+  const categories = ['sidearm', 'small', 'medium', 'large'];
+  const used = { sidearm: 0, small: 0, medium: 0, large: 0 };
+  for (const token of tokens) {
+    if (token === 'none') continue;
+    const weapon = loadoutWeaponInfo(token);
+    if (weapon && weapon.category in used) used[weapon.category]++;
+  }
+  return categories.map(category => ({ category, used: used[category],
+                                       capacity: suit.capacity[category] }));
+}
+
+// The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
+// verbatim (`suit.grenades` is that suit's own `armCapacity` for every item but the protector,
+// which is always exactly 1).
+// Mirrors physics/loadout_stats.hpp's LoadoutStats::arm_line rule verbatim: always "Arm: "
+// followed by one of the four items' own shape, per that field's own doc.
+function loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken) {
+  if (armItemToken === 'protector') return 'Arm: 1 x Protector turret';
+  if (armItemToken === 'weapon') {
+    if (armWeaponToken === 'railgun') return 'Arm: ' + suit.grenades + ' shots · Railgun';
+    const weapon = armWeaponToken !== 'none' ? loadoutWeaponInfo(armWeaponToken) : null;
+    return 'Arm: ' + (weapon ? weapon.name : 'none');
+  }
+  if (armItemToken === 'grapple') return 'Arm: ' + suit.grenades + ' x Grapple';
+  return 'Arm: ' + suit.grenades + ' x ' + titleCaseToken(chassisToken) + ' ' +
+         titleCaseToken(payloadToken);
+}
+
+// One "key = value" row reused by every card field: a plain text/select input built directly
+// (not makeRow/makeSelectRow, which label themselves with the raw schema key) so the card reads
+// "name"/"suit"/"slot 1"/... instead of "loadout_3_name"/"loadout_3_suit"/"loadout_3_weapon_1".
+function loadoutTextRow(parent, label, key) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const labelEl = document.createElement('label');
+  labelEl.textContent = label;
+  row.append(labelEl);
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'k_' + key;
+  input.value = values[key] || '';
+  input.oninput = () => { values[key] = input.value; };
+  row.append(input);
+  parent.append(row);
+}
+
+function loadoutSelectRow(parent, label, key, options, onChange) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const labelEl = document.createElement('label');
+  labelEl.textContent = label;
+  row.append(labelEl);
+  const select = document.createElement('select');
+  select.id = 'k_' + key;
+  const current = values[key] || options[0].value;
+  for (const option of options) {
+    const optionEl = document.createElement('option');
+    optionEl.value = option.value;
+    optionEl.textContent = option.label;
+    if (option.value === current) optionEl.selected = true;
+    select.append(optionEl);
+  }
+  select.onchange = () => { values[key] = select.value; onChange(); };
+  row.append(select);
+  parent.append(row);
+}
+
+function loadoutWeaponSelectOptions(tokens) {
+  return tokens.map(token => ({ value: token, label: token === 'none' ? 'none'
+                                                                       : titleCaseToken(token) }));
+}
+
+// Appends one bordered `.loadout-block` (mirroring the in-game screen's own ImGui::Separator()
+// between blocks) holding one `<div>` per line -- skipped entirely for an empty block (the
+// weapon block while nothing is focused).
+function appendLoadoutBlock(right, lines) {
+  if (lines.length === 0) return;
+  const block = document.createElement('div');
+  block.className = 'loadout-block';
+  for (const line of lines) {
+    const div = document.createElement('div');
+    div.textContent = line;
+    block.append(div);
+  }
+  right.append(block);
+}
+
+function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armWeaponToken,
+                                  chassisToken, payloadToken, focusSlot) {
+  right.innerHTML = '';
+
+  const suitLines = [
+    suit.name,
+    'Hitpoints ' + suit.hitpoints,
+    'Shield ' + suit.shield,
+    'Energy ' + suit.energy + ' (+' + suit.regen + '/s)',
+    'Mass ' + Math.round(suit.mass_kg) + ' kg',
+    'Thrusters ' + suit.thrusters,
+    'Weapon slots ' + suit.slots,
+  ];
+
+  const capacityLines = loadoutClassCounts(suit, currentTokens).map(
+      count => count.category + ' ' + count.used + '/' + count.capacity);
+
+  const weaponLines = [];
+  if (focusSlot && focusSlot <= suit.slots) {
+    const token = currentTokens[focusSlot - 1];
+    const weapon = token !== 'none' ? loadoutWeaponInfo(token) : null;
+    if (weapon) {
+      weaponLines.push(weapon.name);
+      weaponLines.push('dps ' + Math.round(weapon.dps));
+      weaponLines.push('per hit ' + Math.round(weapon.shot_damage));
+      // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
+      // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
+      weaponLines.push('rate ' + weapon.rate.toFixed(2) + '/s');
+      weaponLines.push('speed ' + Math.round(weapon.speed_kph) + ' km/h');
+      if (weapon.splash_m > 0) weaponLines.push('splash ' + weapon.splash_m.toFixed(1) + ' m');
+      if (weapon.magazine > 0) {
+        weaponLines.push('magazine ' + weapon.magazine + ', reload ' +
+                         weapon.reload_s.toFixed(1) + ' s');
+      }
+    }
+  }
+
+  const armLines = [loadoutArmLine(armItemToken, suit, armWeaponToken, chassisToken, payloadToken)];
+
+  appendLoadoutBlock(right, suitLines);
+  appendLoadoutBlock(right, capacityLines);
+  appendLoadoutBlock(right, weaponLines);
+  appendLoadoutBlock(right, armLines);
+
+  const armInfo = loadoutArmItemInfo(armItemToken);
+  if (armInfo && !armInfo.flag_capable) {
+    const warning = document.createElement('div');
+    warning.className = 'warning';
+    warning.textContent = loadoutTables.warning;
+    right.append(warning);
+  }
+}
+
+function renderLoadoutCard(i) {
+  const nameKey = 'loadout_' + i + '_name';
+  const suitKey = 'loadout_' + i + '_suit';
+  const armItemKey = 'loadout_' + i + '_arm_item';
+  const armWeaponKey = 'loadout_' + i + '_arm_weapon';
+  const chassisKey = 'loadout_' + i + '_grenade_chassis';
+  const payloadKey = 'loadout_' + i + '_grenade_payload';
+  const slotKeys = [1, 2, 3, 4].map(n => 'loadout_' + i + '_weapon_' + n);
+
+  const suitToken = values[suitKey] || 'light';
+  const suit = loadoutSuitInfo(suitToken);
+  const armItemToken = values[armItemKey] || 'grenade';
+  const currentTokens = slotKeys.map(key => values[key] || 'none');
+
+  const card = document.createElement('div');
+  card.className = 'loadout-card';
+  appendGroupHeading(card, 'Loadout ' + i);
+
+  const columns = document.createElement('div');
+  columns.className = 'loadout-columns';
+  const left = document.createElement('div');
+  left.className = 'loadout-left';
+  const right = document.createElement('div');
+  right.className = 'loadout-right';
+  columns.append(left, right);
+  card.append(columns);
+
+  loadoutTextRow(left, 'name', nameKey);
+  loadoutSelectRow(left, 'suit', suitKey,
+                   loadoutTables.suits.map(s => ({ value: s.token, label: s.name })),
+                   renderLoadoutsTab);
+
+  for (let s = 0; s < suit.slots; s++) {
+    const key = slotKeys[s];
+    const options = loadoutWeaponSelectOptions(
+        loadoutWeaponOptionsForPosition(suitToken, currentTokens, s));
+    loadoutSelectRow(left, 'slot ' + (s + 1), key, options, () => {
+      loadoutFocusSlot[i] = s + 1;
+      renderLoadoutsTab();
+    });
+  }
+
+  loadoutSelectRow(
+      left, 'arm', armItemKey,
+      loadoutTables.arm_items.map(a => ({ value: a.token, label: loadoutArmItemLabel(a.token) })),
+      renderLoadoutsTab);
+
+  if (armItemToken === 'weapon') {
+    loadoutSelectRow(left, 'arm weapon', armWeaponKey,
+                     loadoutWeaponSelectOptions(loadoutArmWeaponOptions()), renderLoadoutsTab);
+  }
+  if (armItemToken === 'grenade') {
+    loadoutSelectRow(left, 'chassis', chassisKey,
+                     loadoutTables.chassis.map(c => ({ value: c, label: titleCaseToken(c) })),
+                     renderLoadoutsTab);
+    loadoutSelectRow(left, 'payload', payloadKey,
+                     loadoutTables.payloads.map(p => ({ value: p, label: titleCaseToken(p) })),
+                     renderLoadoutsTab);
+  }
+
+  renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
+                           values[chassisKey] || 'bouncy', values[payloadKey] || 'explosive',
+                           loadoutFocusSlot[i]);
+  return card;
+}
+
+// Rebuilds the whole loadouts tab from `values`/`loadoutTables` -- called once at startup and
+// again on every card edit (a full rebuild is simplest and, at nine small cards, cheap; it also
+// keeps every card's hidden/shown pickers and its own right column consistent with `values` in
+// one place).
+function renderLoadoutsTab() {
+  const parent = document.getElementById('form-loadouts');
+  if (!parent || loadoutTables.suits.length === 0) return;
+  parent.innerHTML = '';
+  for (let i = 1; i <= 9; i++) parent.append(renderLoadoutCard(i));
 }
 
 // The three ordinary Play buttons grey out until the player's own
@@ -1640,6 +1944,131 @@ std::string crosshairSelectorsJson() {
     return out.str();
 }
 
+// SlotCategory/DamageProfile carry no physics-owned config token of their own (unlike WeaponType/
+// ArmItem/GrenadeChassis/GrenadePayload) -- these two mirror the enumerators' own names for
+// loadoutTablesJson's "category"/"profile" fields only.
+std::string_view slotCategoryToken(SlotCategory category) {
+    switch (category) {
+        case SlotCategory::k_melee:
+            return "melee";
+        case SlotCategory::k_sidearm:
+            return "sidearm";
+        case SlotCategory::k_small:
+            return "small";
+        case SlotCategory::k_medium:
+            return "medium";
+        case SlotCategory::k_large:
+            return "large";
+    }
+    return "melee";
+}
+
+std::string_view damageProfileToken(DamageProfile profile) {
+    switch (profile) {
+        case DamageProfile::k_explosive:
+            return "explosive";
+        case DamageProfile::k_direct_impact:
+            return "direct_impact";
+        case DamageProfile::k_sustained:
+            return "sustained";
+        case DamageProfile::k_alpha:
+            return "alpha";
+    }
+    return "explosive";
+}
+
+// SuitType likewise carries no physics-owned config token (app/loadout_config.cpp's is app-local,
+// unreachable from serve -> app is not an allowed dependency direction).
+std::string_view suitConfigToken(SuitType suit) {
+    switch (suit) {
+        case SuitType::k_light:
+            return "light";
+        case SuitType::k_medium:
+            return "medium";
+        case SuitType::k_heavy:
+            return "heavy";
+    }
+    return "light";
+}
+
+// GET /loadout_tables: PLAN-loadout-screen-v2 -- the browser panel's own copy of the suit/weapon/
+// arm-item/grenade tables the in-game loadout screen reads, built entirely from
+// physics/loadout_stats.hpp's loadoutStats/weaponStats, physics/loadout.hpp's suitCapacity and
+// physics/flag.hpp's armCanHandleFlag -- no number typed here.
+std::string loadoutTablesJson() {
+    std::ostringstream out;
+    out << "{\"suits\":[";
+    bool first_suit = true;
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        if (!first_suit) out << ",";
+        first_suit = false;
+        LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
+        SuitCapacity const cap = suitCapacity(suit);
+        out << "{\"token\":" << jsonString(std::string(suitConfigToken(suit)))
+            << ",\"name\":" << jsonString(std::string(stats.suit_name))
+            << ",\"hitpoints\":" << stats.armor_max << ",\"shield\":" << stats.shield_max
+            << ",\"energy\":" << stats.energy_max << ",\"regen\":" << stats.energy_regen_per_s
+            << ",\"mass_kg\":" << stats.mass_kg << ",\"thrusters\":" << stats.thruster_count
+            << ",\"grenades\":" << static_cast<int>(grenadeCountForSuit(suit))
+            << ",\"slots\":" << static_cast<int>(stats.weapon_slot_count) << ",\"capacity\":{"
+            << "\"sidearm\":" << static_cast<int>(cap.sidearm)
+            << ",\"small\":" << static_cast<int>(cap.small)
+            << ",\"medium\":" << static_cast<int>(cap.medium)
+            << ",\"large\":" << static_cast<int>(cap.large) << "}}";
+    }
+    out << "],\"weapons\":[";
+    bool first_weapon = true;
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const type = static_cast<WeaponType>(i);
+        if (type == WeaponType::k_melee || type == WeaponType::k_arm_throw ||
+            type == WeaponType::k_none) {
+            continue;
+        }
+        if (!first_weapon) out << ",";
+        first_weapon = false;
+        WeaponStats const w = weaponStats(type);
+        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(type)))
+            << ",\"name\":" << jsonString(std::string(w.name))
+            << ",\"category\":" << jsonString(std::string(slotCategoryToken(w.category)))
+            << ",\"profile\":" << jsonString(std::string(damageProfileToken(w.profile)))
+            << ",\"dps\":" << w.dps << ",\"shot_damage\":" << w.shot_damage
+            << ",\"rate\":" << w.shots_per_second << ",\"speed_kph\":" << w.muzzle_speed_kph
+            << ",\"splash_m\":" << w.splash_radius_m
+            << ",\"magazine\":" << static_cast<int>(w.magazine)
+            << ",\"reload_s\":" << w.magazine_reload_s
+            << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
+    }
+    out << "],\"arm_items\":[";
+    bool first_arm_item = true;
+    for (ArmItem const item :
+         {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple}) {
+        if (!first_arm_item) out << ",";
+        first_arm_item = false;
+        out << "{\"token\":" << jsonString(std::string(armItemToken(item)))
+            << ",\"name\":" << jsonString(std::string(armItemName(item)))
+            << ",\"flag_capable\":" << (armCanHandleFlag(item) ? "true" : "false") << "}";
+    }
+    out << "],\"chassis\":[";
+    bool first_chassis = true;
+    for (GrenadeChassis const chassis :
+         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
+          GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine}) {
+        if (!first_chassis) out << ",";
+        first_chassis = false;
+        out << jsonString(std::string(grenadeChassisToken(chassis)));
+    }
+    out << "],\"payloads\":[";
+    bool first_payload = true;
+    for (GrenadePayload const payload :
+         {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+        if (!first_payload) out << ",";
+        first_payload = false;
+        out << jsonString(std::string(grenadePayloadToken(payload)));
+    }
+    out << "],\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
+    return out.str();
+}
+
 // Splits "/crosshairs/<name>" into `name`. False on anything else (missing segment, nested path).
 bool parseCrosshairsPath(std::string const& target, std::string* name) {
     static constexpr std::string_view k_prefix = "/crosshairs/";
@@ -1962,6 +2391,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
             respond(fd, "200 OK", "application/json", crosshairsJson(config_dir));
         } else if (request.method == "GET" && request.target == "/crosshair_selectors") {
             respond(fd, "200 OK", "application/json", crosshairSelectorsJson());
+        } else if (request.method == "GET" && request.target == "/loadout_tables") {
+            respond(fd, "200 OK", "application/json", loadoutTablesJson());
         } else if (request.method == "POST" && request.target == "/configs/active") {
             writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
             respond(fd, "200 OK", "text/plain", "saved active selection\n");

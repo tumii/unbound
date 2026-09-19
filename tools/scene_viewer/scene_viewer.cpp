@@ -455,6 +455,10 @@ int main(int argc, char** argv) {
     unbound::app::LoadoutScreen loadout_screen;
     if (script.menu == SceneMenu::k_loadout) {
         unbound::app::openLoadoutScreen(&loadout_screen, config);
+        if (script.loadout_index >= 1 && script.loadout_index <= 9) {
+            loadout_screen.selected_row = script.loadout_index;
+        }
+        loadout_screen.focused_slot = script.menu_focus;
     }
     unbound::ui::JoinFunnel const join_funnel{};
 
@@ -631,8 +635,9 @@ int main(int argc, char** argv) {
             case SceneMenu::k_config: {
                 unbound::app::drawModalDim();
                 bool open_hud_browser = false;
+                bool open_loadout_screen_unused = false;
                 unbound::app::drawConfigMenu(&config_menu, &config, hud.layout.errors,
-                                             &open_hud_browser);
+                                             &open_hud_browser, &open_loadout_screen_unused);
                 break;
             }
             case SceneMenu::k_loadout: {

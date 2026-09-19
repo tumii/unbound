@@ -52,6 +52,12 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
            field.key.starts_with("fov_");
 }
 
+std::string loadoutHintText(GameConfig const& config) {
+    std::string const key =
+        config.bind_loadout_screen.primary.empty() ? "unbound" : config.bind_loadout_screen.primary;
+    return "Raw loadout fields. Edit them in the loadout screen (" + key + ").";
+}
+
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
                       GameConfig const& config) {
     std::error_code ec;
@@ -358,8 +364,9 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
 
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
-                    bool* out_open_hud_browser) {
+                    bool* out_open_hud_browser, bool* out_open_loadout_screen) {
     *out_open_hud_browser = false;
+    *out_open_loadout_screen = false;
     if (!menu->open) return false;
     bool input_domain_loaded = false;
 
@@ -397,6 +404,11 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     "delete it to pick up the current defaults.");
             }
             if (ImGui::Button("Edit in browser")) *out_open_hud_browser = true;
+            ImGui::Separator();
+        }
+        if (section == ConfigSection::k_loadouts) {
+            ImGui::TextWrapped("%s", loadoutHintText(*config).c_str());
+            if (ImGui::Button("Open loadout screen")) *out_open_loadout_screen = true;
             ImGui::Separator();
         }
         bool any_field = false;

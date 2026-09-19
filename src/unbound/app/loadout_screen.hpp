@@ -2,9 +2,11 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "src/unbound/app/loadout_screen_row.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -13,19 +15,17 @@
 // named loadouts, an ImGui modal window like app/config_menu.hpp's settings menu.
 namespace unbound::app {
 
-/// \brief One row of the loadout screen's working copy: a name plus the sim's own `Loadout`.
-struct LoadoutScreenRow {
-    std::string name;
-    Loadout loadout;
-};
-
-/// \brief Persistent state for the modal loadout screen across frames: open/closed and a working
-///   copy of the nine loadouts, edited in place by `drawLoadoutScreen` -- Save commits it into a
-///   `GameConfig` and its file, Revert discards it back to what `config` currently holds.
+/// \brief Persistent state for the modal loadout screen across frames: open/closed, a working
+///   copy of the nine loadouts (edited in place by `drawLoadoutScreen` -- Save commits it into a
+///   `GameConfig` and its file, Revert discards it back to what `config` currently holds), which
+///   row (1..9) the left column currently shows combos for (PLAN-loadout-screen-v2's two-column
+///   layout), and which slot's weapon the right column currently reads stats for, if any.
 struct LoadoutScreen {
     bool open = false;
     std::array<LoadoutScreenRow, 9> rows;
     bool dirty = false;
+    int selected_row = 1;
+    std::optional<InventorySlot> focused_slot;
 };
 
 /// \brief Called when a row is selected (the row's own Select button, or -- driven by main.cpp's
@@ -50,19 +50,33 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 ///   `weaponFitsLoadout(row, slot, ...)` accepts, in table order.
 [[nodiscard]] std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot);
 
-/// \brief Renders the modal window: nine rows (key 1-9, editable name, suit combo, one weapon
-///   combo per numbered position the row's own suit has (`suitWeaponSlotCount`) -- a position the
-///   suit lacks is not drawn at all, labeled "slot N" (PLAN-loadout-free-slots: a position, not a
-///   size), options filtered live by `weaponFitsLoadout` -- a grenade chassis combo, a grenade
-///   payload combo, and the row's `loadoutStats` line), a Select button per row (calls
-///   `on_select`, disabled when `!loadoutRowValid(row)`, which also shows a red "INVALID" tag),
-///   and top-level Save/Revert buttons. Changing the suit combo runs `sanitizeLoadout` on the row
-///   immediately, so its other combos never show a weapon/grenade byte the suit or table can't
-///   hold. Save writes `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded
-///   from a hand-edited file) into `config` (`loadoutToConfig`) and the active loadouts config
-///   file under `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing
-///   `dirty` and the INVALID tag. Revert reloads `screen`'s rows from `config`, discarding unsaved
-///   edits. No-op while `screen->open` is false.
+/// \brief Records that row `row`'s own weapon-slot combo for `slot` just changed: makes `row` the
+///   screen's `selected_row` and `slot` its `focused_slot` -- the pure half of
+///   `drawLoadoutScreen`'s per-combo edit handling, exposed so a test can drive it without ImGui. A
+///   suit or arm-item combo change instead clears `focused_slot` to `std::nullopt` (handled inline
+///   by `drawLoadoutScreen`, since neither names a particular weapon slot).
+/// \pre `1 <= row && row <= 9`.
+void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
+
+/// \brief Renders the modal window as two columns (PLAN-loadout-screen-v2). Left: a selectable
+///   list of the nine rows (key, name, a red "INVALID" tag when `!loadoutRowValid`), then, for
+///   `screen->selected_row` only: an editable name field, a suit radio (Light/Medium/Heavy), one
+///   weapon combo per numbered position the row's own suit has (`suitWeaponSlotCount`) -- a
+///   position the suit lacks is not drawn at all -- options filtered live by `weaponFitsLoadout`,
+///   an arm combo (Utility/Protector/Weapon/Grapple, Protector disabled below
+///   `k_protector_min_grenade_slots`), a weapon combo next to it while the arm is `k_weapon`, and
+///   -- only while the arm is the plain utility grenade (`k_grenade`) -- the grenade chassis and
+///   payload combos, then a Select button (calls `on_select`, disabled when
+///   `!loadoutRowValid(row)`) and top-level Save/Revert buttons. Every weapon-slot combo change
+///   calls `noteLoadoutEdit`; a suit or arm-item combo change instead clears `focused_slot`; every
+///   change runs `sanitizeLoadout` on the row immediately, so its other combos never show a
+///   weapon/grenade byte the suit or table can't hold. Save writes `sanitizeLoadout(row)`
+///   (repairing any row still invalid, e.g. one seeded from a hand-edited file) into `config`
+///   (`loadoutToConfig`) and the active loadouts config file under `config_dir` (the same domain
+///   writer `app/config_menu.hpp`'s Save uses), clearing `dirty`. Revert reloads `screen`'s rows
+///   from `config`, discarding unsaved edits. Right: `loadoutPanelModel(screen->rows[selected_row
+///   - 1], screen->focused_slot)`'s four blocks (suit, capacity counters, the focused weapon, the
+///   arm line), the warning line in red when present. No-op while `screen->open` is false.
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);
 
