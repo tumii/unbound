@@ -476,6 +476,21 @@ TEST(MineSurfaceDistanceMmTest, EverySuitSubtractsItsOwnRadius) {
     }
 }
 
+// Every geometry case above offsets the mine along a single axis, so the true distance is always
+// already a whole number of mm and rounding is a no-op. A diagonal offset gives a genuinely
+// irrational axis distance (700*sqrt(2) ~= 989.9495mm, fractional part ~0.95) so this actually
+// exercises "rounded to the nearest mm" -- floor/trunc would report one whole mm less.
+TEST(MineSurfaceDistanceMmTest, DiagonalOffsetRoundsToTheNearestWholeMillimetre) {
+    PlayerState const agent = makeAgentOfSuitAt(SuitType::k_light, 0.0);
+    Vec3Point<ExactLength> const mine_center{
+        700 * mm, 700 * mm, static_cast<Millimeters>(capsuleCenterZMm(SuitType::k_light)) * mm};
+    double const true_axis_distance_mm = std::sqrt(700.0 * 700.0 + 700.0 * 700.0);
+    double const radius_mm = toMillimetersF64(suitRadiusMm(SuitType::k_light));
+    std::int32_t const expected =
+        static_cast<std::int32_t>(std::llround(true_axis_distance_mm - radius_mm));
+    EXPECT_EQ(mineSurfaceDistanceMm(mine_center, agent), expected);
+}
+
 // --- stepMine ---
 //
 // PLAN-mine-behaviour rewrote stepMine's whole contract (timed arming instead of distance-based
@@ -749,6 +764,34 @@ TEST(StepMineTest, TouchingHeavyDetonatesDespiteANearerByAxisNonTouchingLight) {
 
     MineTick const tick = stepMine(mine, {light, heavy}, tickFromNanos(0), k_mine_test_dt);
     EXPECT_TRUE(tick.detonate);
+}
+
+// Rule 3's own doc: "Mathematically identical to comparing the agent's own capsule-axis distance
+// against suitRadiusMm(agent) + k_mine_radius_mm" -- exactly at that sum detonates, one mm beyond
+// it never does, for every suit (not just the heavy/light pairing above).
+TEST(StepMineTest, ContactBoundaryMatchesTheOldAxisRuleForEverySuit) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        DeployableState mine;
+        mine.kind = DeployableKind::k_mine;
+        mine.hitpoints = k_mine_hitpoints;
+        mine.hitpoints_max = k_mine_hitpoints;
+        mine.center = mineCenterLevelWith(suit, 0.0);
+        mine.mine_armed = true;
+        mine.mine_arm_remaining_ns = 0 * ns;
+        mine.mine_armed_at = tickFromNanos(0);
+
+        double const contact_axis_mm =
+            toMillimetersF64(suitRadiusMm(suit)) + toMillimetersF64(k_mine_radius_mm);
+
+        PlayerState const touching = makeAgentOfSuitAt(suit, contact_axis_mm);
+        MineTick const touching_tick = stepMine(mine, {touching}, tickFromNanos(0), k_mine_test_dt);
+        EXPECT_TRUE(touching_tick.detonate) << "suit index " << static_cast<int>(suit);
+
+        PlayerState const just_beyond = makeAgentOfSuitAt(suit, contact_axis_mm + 1.0);
+        MineTick const beyond_tick =
+            stepMine(mine, {just_beyond}, tickFromNanos(0), k_mine_test_dt);
+        EXPECT_FALSE(beyond_tick.detonate) << "suit index " << static_cast<int>(suit);
+    }
 }
 
 // Retreat-after-alert is gated on ever having been alerted: an agent that stays OUTSIDE the
