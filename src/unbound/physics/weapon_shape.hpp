@@ -58,11 +58,12 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 ///   families -- a crossbow, long flat boxes overhanging perpendicular to the main box (see
 ///   `crossbowLimbCount`/the detail parts tables below).
 ///   PLAN-weapon-presentation grows it again (draft "larger than its beam") now that the arm holds
-///   it rather than a HUD-corner-constrained mock. The chaingun s/m/l width/height (x/y) shrank
-///   (PLAN-weapon-presentation, `k_chaingun_barrel_draw_radius_mm`) to the new, thinner barrel
-///   cluster's own bound (ring radius plus draw radius, plus L's own cluster axis offset); the
-///   forward length (z) is unchanged. L's own height (y) keeps a margin over that tight bound so
-///   the family stays strictly increasing s->m->l on every axis.
+///   it rather than a HUD-corner-constrained mock. The chaingun s/m/l width/height (x/y) is grown
+///   from the barrel cluster's own bound (ring radius plus `k_chaingun_barrel_draw_radius_mm`, plus
+///   L's own cluster axis offset): S 85 + 30 = 115, M 125 + 30 = 155, L 190 + 105 + 30 = 325 (x);
+///   the forward length (z) is unchanged. L's own height (y) keeps a margin over its own tight
+///   bound (105 + 30 = 135) so the family stays strictly increasing s->m->l on every axis (115 <
+///   155 < 160) rather than sitting at that bound.
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
         case WeaponType::k_melee:
@@ -76,11 +77,11 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
         case WeaponType::k_ball_launcher:
             return {55.0 * mm, 55.0 * mm, 130.0 * mm};
         case WeaponType::k_chaingun_s:
-            return {97.0 * mm, 97.0 * mm, 200.0 * mm};
+            return {115.0 * mm, 115.0 * mm, 200.0 * mm};
         case WeaponType::k_chaingun_m:
-            return {137.0 * mm, 137.0 * mm, 260.0 * mm};
+            return {155.0 * mm, 155.0 * mm, 260.0 * mm};
         case WeaponType::k_chaingun_l:
-            return {307.0 * mm, 150.0 * mm, 320.0 * mm};
+            return {325.0 * mm, 160.0 * mm, 320.0 * mm};
         case WeaponType::k_disc_launcher_s:
             return {90.0 * mm, 22.0 * mm, 200.0 * mm};
         case WeaponType::k_disc_launcher_m:
