@@ -1449,7 +1449,10 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
 // inert to every consumer of WorldStepEvents::damage but applyFlagHits itself -- GameServer's own
 // stats among the named consumers (events.hpp's DamageEvent doc). Shooting a dropped flag must
 // bank no kill, no damage, and no death for the shooter, same shape as
-// StatsAreUnaffectedByDeployableDamage above for a deployable hit.
+// StatsAreUnaffectedByDeployableDamage above for a deployable hit. PLAN-flag-physics-2: a planted
+// (k_dropped) flag no longer moves from a direct hit at all ("no skating away under chaingun
+// fire"), so "the flag must actually be hit" is now proven by the round's own consumption
+// (should_despawn, resolveProjectileFlagHits' own contract) rather than by the flag flying off.
 TEST(GameServerTest, StatsAreUnaffectedByAFlagHit) {
     WorldState initial;
     initial.slice = Slice{};
@@ -1476,7 +1479,10 @@ TEST(GameServerTest, StatsAreUnaffectedByAFlagHit) {
     GameServer server(makeFlatMap(), initial, 64);
     server.tick();
     ASSERT_EQ(server.state().flags.size(), 1u);
-    ASSERT_EQ(server.state().flags[0].phase, FlagPhase::k_flying)
+    EXPECT_EQ(server.state().flags[0].phase, FlagPhase::k_dropped)
+        << "a planted flag must never move from a direct hit";
+    ASSERT_EQ(server.state().projectiles.size(), 1u);
+    ASSERT_TRUE(server.state().projectiles[0].should_despawn)
         << "test setup: the flag must actually be hit";
     ASSERT_TRUE(hasAgent(server.state(), 7)) << "the sentinel must not kill its own shooter";
 

@@ -2,11 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // PLAN-flag: physics/flag.hpp's data plus its pure predicates -- initialFlags,
@@ -103,6 +105,33 @@ TEST(FlagTouchesTest, IgnoresPhase) {
     FlagState flag = flagAt(0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_flying;
     EXPECT_TRUE(flagTouches(flag, pointAt(0.0, 0.0, 0.0)));
+}
+
+// --- flagThrowSpeed ---
+
+// PLAN-flag-physics-2: flagThrowSpeed's own contract is a specific formula over two OTHER
+// tables (the arm-throw weapon spec and the grenade's own physics row), computed independently
+// here rather than by calling flagThrowSpeed() itself for the expected value.
+TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectileTables) {
+    double const grenade_mass_kg =
+        physicsPropertiesForProjectile(ProjectileKind::k_grenade).mass.numerical_value_in(kg);
+    double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const arm_launch_speed_mm_per_s =
+        weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
+    Speed const expected =
+        arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
+
+    EXPECT_QUANTITY_NEAR(expected, flagThrowSpeed(), 0.01 * (mm / s));
+}
+
+// The flag is 10 kg against the grenade's much lighter 1.2 kg, so holding the arm's launch WORK
+// constant necessarily gives the flag a lower launch SPEED than the grenade's own arm-throw --
+// "check if [flight] is modelled correctly like 10kg" (the backlog's own bug report) is exactly
+// this relation, not a literal number.
+TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
+    Speed const grenade_launch_speed =
+        weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second * (mm / s);
+    EXPECT_LT(flagThrowSpeed(), grenade_launch_speed);
 }
 
 // --- flagIndexHeldBy ---
