@@ -209,6 +209,21 @@ TEST(IsLocalConfirmedHitTest, FalseForAFlagHitSentinelEvent) {
         << "a flag hit must never ring the shooter's own hit-confirm";
 }
 
+// PLAN-shock-payload-flag-drop round 2: a landing shock hit that forces a flag drop on an
+// empty-energy target now emits a real (non-self, non-sentinel) DamageEvent with amount == 0 --
+// isLocalConfirmedHit's own doc requires amount > 0, so this must still confirm no hit even though
+// source_owner != target_agent (the local agent's own shot did land on someone else, just for 0
+// hitpoints).
+TEST(IsLocalConfirmedHitTest, FalseForAZeroAmountHitOnSomeoneElse) {
+    DamageEvent event;
+    event.source_owner = 0;
+    event.target_agent = 3;
+    event.amount = 0;
+    EXPECT_FALSE(isLocalConfirmedHit(event, /*local_agent_id=*/0))
+        << "a zero-amount event (e.g. a shock hit forcing a drop on an empty-energy target) "
+           "confirms no hit";
+}
+
 // makeSpawnState's own doc contract: the loadout's suit/weapons are copied in verbatim,
 // current_slot starts on the occupied non-melee slot holding the LARGEST-category weapon
 // (defaultSpawnSlot, physics/loadout.hpp) -- the heavy default's largest is the mortar in the

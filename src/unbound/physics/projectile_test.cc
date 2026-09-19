@@ -933,12 +933,13 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
     EXPECT_EQ(agents[0].overcharge_remaining_ns, k_shock_overcharge_ns);
 }
 
-// Even a target with no energy at all -- 0 computed hitpoints, so no DamageEvent is emitted at all
-// (a direct hit that removes nothing gets no attribution, same convention as resolveMeleeHits'
-// documented "only when removed > 0" gate) -- still gets overcharged: the overcharge is written
-// onto PlayerState directly and is keyed on the hit landing, not on the damage actually being
-// nonzero.
-TEST(ResolveProjectileCollisionsTest, ShockDirectHitAtZeroEnergyDealsNoDamageButStillOvercharges) {
+// Even a target with no energy at all -- 0 computed hitpoints -- still gets a DamageEvent: the
+// rewritten contract emits whenever `removed > 0` OR `flag_drop != k_none`, and a landing shock
+// direct hit's flag_drop (k_in_place) carries no energy floor, so the event (amount 0, flag_drop
+// k_in_place) must still land for `applyForcedFlagDrops` to force the drop. The target is still
+// overcharged too.
+TEST(ResolveProjectileCollisionsTest,
+     ShockDirectHitAtZeroEnergyDealsNoDamageButStillEmitsAnInPlaceFlagDropEvent) {
     std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_shock, 7)};
 
     std::vector<PlayerState> agents(1);
@@ -950,9 +951,35 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitAtZeroEnergyDealsNoDamageBut
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
-    EXPECT_TRUE(damage.empty()) << "0 hitpoints removed -- no attribution event";
+    ASSERT_EQ(damage.size(), 1u)
+        << "a landing shock hit's flag_drop must still emit an event, even at removed == 0";
+    EXPECT_EQ(damage[0].amount, 0);
+    EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_in_place);
     EXPECT_EQ(agents[0].armor, LightSuit::armorMax());
     EXPECT_EQ(agents[0].overcharge_remaining_ns, k_shock_overcharge_ns);
+}
+
+// A kinetic or shock direct hit on a spawn-held carrier (materialising, invulnerable) emits
+// nothing at all: applyDamage no-ops entirely while spawn_hold_remaining_ns > 0 (removed == 0),
+// and the rewritten flag_drop rule explicitly excludes a spawn-held target (flag_drop == k_none)
+// -- so neither emission condition holds.
+TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNothing) {
+    for (GrenadePayload const payload : {GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+        std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(payload, 7)};
+
+        std::vector<PlayerState> agents(1);
+        agents[0].agent_id = 2;
+        agents[0].spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
+        agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        agents[0].prev_position = agents[0].position;
+
+        std::vector<DamageEvent> damage;
+        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+        EXPECT_TRUE(damage.empty()) << "payload " << static_cast<int>(payload);
+        EXPECT_EQ(agents[0].armor, LightSuit::armorMax())
+            << "payload " << static_cast<int>(payload);
+    }
 }
 
 TEST(ResolveProjectileCollisionsTest, KineticDirectHitSetsFlagDropConc) {
