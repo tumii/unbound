@@ -103,7 +103,18 @@ configs/*.cfg
 # Agent milestone journals (see docs/ORCHESTRATION.md)
 /.handover/
 
-# Claude Code: agent worktrees, per-user settings, local agent memory
-/.claude/worktrees/
-/.claude/settings.local.json
-/.claude/agent-memory-local/
+# Claude Code: agent worktrees, per-user settings, local agent memory etc.
+/.claude/
+!.claude/agents/
+/.mcp.json
+
+# Other Claude framework files
+/.bash_profile
+/.bashrc
+/.gitconfig
+/.profile
+/.ripgreprc
+/.zprofile
+/.zshrc
+/.gitmodules
+/.idea
