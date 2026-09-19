@@ -64,6 +64,23 @@ struct FieldDescriptor {
 /// \brief One row per `GameConfig` field, in the order the config file groups them.
 std::vector<FieldDescriptor> const& fieldDescriptors();
 
+/// \brief The canonical (post-PLAN-loadout-free-slots) key `key` is a read-only alias of, or an
+///   empty `string_view` if `key` names no known alias (every ordinary key, `fieldDescriptors()`'
+///   own keys included, is not an alias of itself and answers empty here).
+/// \detail PLAN-loadout-free-slots fix round 1: `loadout_N_sidearm`/`_small`/`_medium`/`_large`
+///   (N in 1-9) alias `loadout_N_weapon_1`/`_2`/`_3`/`_4` respectively -- the SAME `GameConfig`
+///   member, since the four numbered positions are identical by construction and only the key
+///   spelling changed. Read-only: `fieldDescriptors()` never lists an old key, so
+///   `serializeGameConfigDomain`/`serializeGameConfig`/`configSchemaJson` never write or show
+///   one -- a save always writes the new key. `parseGameConfigDomain` (game_config.cpp) is the
+///   only reader: an old key it does not otherwise recognize resolves through this function to
+///   the new key's own `FieldDescriptor`, so an existing personal `.loadouts.cfg` predating this
+///   plan keeps its own picks on load instead of falling back to the class default with an
+///   "unknown key" warning. When a file names BOTH the old and the new key for the same
+///   position, the new key's value wins regardless of which line comes first (see
+///   `parseGameConfigDomain`'s own doc for how).
+[[nodiscard]] std::string_view canonicalLoadoutKey(std::string_view key);
+
 /// \brief Replaces the named `EnumField`'s `choices` in place -- the one mutable part of the
 ///   otherwise fixed descriptor table, for a field whose legal values are not known until runtime
 ///   (the loadouts domain: `config` stays free of a `physics` dependency, so its own enum choices
