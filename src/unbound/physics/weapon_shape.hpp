@@ -25,8 +25,11 @@ namespace unbound {
 ///   held mount, mirroring the large slot's `k_shoulder`), or behind the left shoulder
 ///   (PLAN-weapon-presentation: the large-category weapon's own idle mount, replacing `k_back` for
 ///   that category so a heavy weapon no longer stands in the back stack). Which one applies is
-///   `heldMount`/`idleMount` of the weapon's own category for slots `k_sidearm`..`k_large`, or
-///   `heldMountForSlot`/`idleMountForSlot` for `InventorySlot::k_arm`.
+///   `heldMount`/`idleMount` of the weapon's own category (`SlotCategory`) -- read straight off
+///   the melee slot's fixed category, or (PLAN-loadout-free-slots: the four numbered weapon
+///   positions carry no category of their own) off the occupying weapon's own category via
+///   `heldMountForSlot`/`idleMountForSlot` -- the same two functions `InventorySlot::k_arm` also
+///   uses, forcing `k_right_shoulder` regardless of category.
 enum class WeaponMount : std::uint8_t {
     k_hand,
     k_shoulder,
