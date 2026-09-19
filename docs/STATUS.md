@@ -808,6 +808,34 @@ history of `docs/plans/PLAN-keymapping.md`)
   ticks — the only producer today (no placement UI; the tutorial map places
   them). Render: 2D quad + hitpoint/shield bars, 3D box + translucent shield
   shell, `deployableColor` by hitpoint fraction. No broad phase (ISSUES).
+- **Impaler: crossbow bolts, magazines and the reload key** (landed
+  2026-09-16 `9f156d4`, PLAN-impaler; design in git history of
+  `docs/plans/PLAN-impaler.md`; PLAYTEST §CB; KEYS `bind_reload`).
+  `ProjectileKind::k_bolt`/`k_bolt_ex` (count 9; gravity arrows, white-red /
+  red palette rows), six `WeaponType` rows `k_impaler_s/m/l` (direct impact)
+  and `k_impaler_ex_s/m/l` (explosive tip, 400 hp peak, count 27) with
+  `WeaponSpec::magazine`/`magazine_reload` (`hasMagazine`); rating: impaler
+  flat hit solved per size 823/763.6/810.4 (the magazine burst-then-reload
+  cycle in `nominalDps`; non-monotonic because the plan's magazine/cooldown/
+  reload numbers are not linear in size), ex-tip 150/140/150 %. Sim:
+  `PlayerState::magazine_rounds[6]`/`magazine_reload_remaining[6]`,
+  `PlayerInputState::reload_pressed` (wire format 28), `stepMagazine`
+  (`physics_world.hpp`: fire decrements; empty or off-hand auto-reloads,
+  off-hand at half rate; manual reload only on a non-full magazine; a reload
+  that starts this tick blocks the same tick's fire), stamped at spawn/reset/
+  `setAgentWeapons`. Key: `InputAction::k_reload`, `bind_reload = R` (out of
+  the tutorial walkthrough; masked by the tutorial gates). HUD:
+  `weaponRowFill` (reload fraction) and `weaponRowMagazineText` ("n/m").
+  Presentation: crossbow part tables (long box + 2/4/6 limbs, `WeaponPart::
+  roll_rad`, `crossbowLimbCount`, `crossbowSpinAngle` steps 2π/limbs per shot,
+  frozen during reload; envelopes 193/234/275 from the exact limb bound),
+  `render/bolt_pose.hpp` (cylinder along velocity), fire tones. Found on the
+  way: `chaingunRingRadiusMm` counted any spinning part — now gated on
+  chaingun barrels. Scenes `weapons_h_impaler_l_burst.sh`,
+  `trace_c_impaler_burst.sh`. Reviewer: mergeable after doc lines + envelope
+  fix (done); art critic: mergeable with follow-ups — the limb spin carries
+  no information (rosette symmetry equals the step), see ISSUES "Impaler
+  leftovers".
 - **Shuriken launcher S/M/L: the direct-hit disc** (landed 2026-09-16
   `dac98af`, PLAN-shuriken-launcher; design in git history of
   `docs/plans/PLAN-shuriken-launcher.md`; PLAYTEST §CA).
@@ -825,6 +853,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Developer hand-tuning 2026-09-19 (`c30b9b6`) and its fix-forward
+  (`506910c`)**: mortar drag 4.5e-6/mm, blast radius 12 m, impulse 12e6
+  kg·mm/s, peak 1200, launch speed 100 m/s; chaingun barrel draw radius 30 mm.
+  Fix-forward kept every number: chaingun envelopes regrown (S 115, M 155,
+  L 325×160), mortar cooldown 1.8 → 2.1 s so the 1200-damage row stays on its
+  rating (571 vs 562.5 dps), `MortarShell`'s authored constants in
+  `projectile.hpp` synced with the `projectile_properties.hpp` table (the
+  entity class is the authored source, the table its documented copy — a
+  hand-tune must touch both; see ISSUES "Two sources for projectile numbers").
 - **Weapons rating baseline** (landed 2026-09-16 `bbd046e`,
   PLAN-weapons-rating-baseline; design in git history of
   `docs/plans/PLAN-weapons-rating-baseline.md`; PLAYTEST §BZ).

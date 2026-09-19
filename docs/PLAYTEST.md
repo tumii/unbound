@@ -456,3 +456,12 @@ Settings: `./play` local, loadout with `shuriken_launcher_s` (light, small slot)
 469. **Straight flight.** Aimed level, the disc flies straight with no drop over 50 m.
 470. **2D view.** In the slice view the round draws as a disc-sized capsule (90/115/140 mm by size), not a dot.
 
+## CB. Impaler (PLAN-impaler, merged 2026-09-16 `9f156d4`; viewer: HUD "n/m" and reload fill frame-exact, bolt along its velocity, red vs white-red distinct at 12 m confirmed; the limb spin is NOT confirmed (ISSUES "Impaler leftovers" (b)); feel and the reload key need a human)
+
+Settings: `./play` local, loadout with `impaler_m` (medium slot) and `impaler_ex_s` (small slot); a bot to shoot at.
+
+471. **Burst and reload.** Hold fire: 4 bolts leave in quick succession, the row reads "Impaler M 4/4 → 0/4", then a reload fill sweeps across the bar for the row's reload time and fire resumes. Wrong: firing through the reload, or the count not resetting.
+472. **Manual reload.** With 2/4 left press R: the reload starts (fill sweeps), the count returns to 4/4. Press R at 4/4: nothing happens. Switch away with an empty magazine and wait: it refills at half rate; switch back full.
+473. **Bolts.** Aimed at a bot 20 m away with a slight arc: the white-red bolt drops visibly over distance and takes ~the row's flat damage on a direct hit, with no blast; the ex-tip bolt is red and its hit bursts (400 hp peak, 3 m radius) with splash on neighbours. Say whether both bolts are visible in flight over terrain.
+474. **Crossbow.** Third person: a long box with limbs perpendicular; say whether you can see the limbs step per shot and freeze during the reload (the critic could not: leftovers (b)).
+
