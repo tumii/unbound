@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/session_types.hpp"
@@ -20,6 +21,8 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "src/unbound/world/projectile_palette.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 // session_derivations.hpp's own Doxygen: scoreRowsFrom's roster-wins/bot-naming-fallback/
 // spectator-drop/ordering rules, chatOverlayLinesFrom's sender colour/scope colour/spectator tag/
@@ -269,6 +272,94 @@ TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
         eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, now_ns);
 
     EXPECT_EQ(log.size(), k_event_log_max_visible);
+}
+
+// PLAN-event-feed-polish: a kill line's weapon segment (ui::TextSegment::tint == k_projectile)
+// resolves to world::projectileHue(tint_value) converted to a plain 0-255 SegmentColor, not the
+// line's own tone colour.
+TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheProjectilePaletteColour) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_kill;
+    event.subject_agent = 1;
+    event.other_agent = 2;
+    event.detail = static_cast<std::uint8_t>(ProjectileKind::k_disc);
+    std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
+                     render::SpeedUnit::k_kmh, /*now_ns=*/0);
+
+    ASSERT_EQ(log.size(), 1u);
+    HudTextSegment const* weapon_segment = nullptr;
+    for (HudTextSegment const& segment : log[0].segments) {
+        if (segment.text == projectileKindName(ProjectileKind::k_disc)) weapon_segment = &segment;
+    }
+    ASSERT_NE(weapon_segment, nullptr);
+    ASSERT_TRUE(weapon_segment->color.has_value());
+    ProjectileHue const expected = projectileHue(static_cast<std::uint8_t>(ProjectileKind::k_disc));
+    EXPECT_EQ(weapon_segment->color->r, static_cast<std::uint8_t>(expected.r * 255.0f));
+    EXPECT_EQ(weapon_segment->color->g, static_cast<std::uint8_t>(expected.g * 255.0f));
+    EXPECT_EQ(weapon_segment->color->b, static_cast<std::uint8_t>(expected.b * 255.0f));
+}
+
+// A flag line's "flag" segment (tint == k_team) resolves to world::teamHue(winner_team); a viewer
+// on the roster naming the SAME agent that grabbed carries its own roster colour on the name
+// segment regardless (agent wins over tint -- moot for "flag" itself, which never carries an
+// agent, but exercised here on the subject's own name segment sitting right beside it).
+TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAgentWinsOverTint) {
+    std::vector<PlayerTag> const roster = {
+        PlayerTag{.agent_id = 5, .name = "Grabber", .color_r = 9, .color_g = 8, .color_b = 7}};
+    MatchEventData event;
+    event.kind = MatchEventKind::k_flag_taken;
+    event.subject_agent = 5;
+    event.winner_team = 2;
+    std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, roster, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
+                     render::SpeedUnit::k_kmh, /*now_ns=*/0);
+
+    ASSERT_EQ(log.size(), 1u);
+    HudTextSegment const* flag_segment = nullptr;
+    HudTextSegment const* name_segment = nullptr;
+    for (HudTextSegment const& segment : log[0].segments) {
+        if (segment.text == "flag") flag_segment = &segment;
+        if (segment.text == "Grabber") name_segment = &segment;
+    }
+    ASSERT_NE(flag_segment, nullptr);
+    ASSERT_TRUE(flag_segment->color.has_value());
+    TeamHue const expected = teamHue(2).value();
+    EXPECT_EQ(flag_segment->color->r, static_cast<std::uint8_t>(expected.r * 255.0f));
+    EXPECT_EQ(flag_segment->color->g, static_cast<std::uint8_t>(expected.g * 255.0f));
+    EXPECT_EQ(flag_segment->color->b, static_cast<std::uint8_t>(expected.b * 255.0f));
+
+    ASSERT_NE(name_segment, nullptr);
+    ASSERT_TRUE(name_segment->color.has_value());
+    EXPECT_EQ(name_segment->color->r, 9);
+    EXPECT_EQ(name_segment->color->g, 8);
+    EXPECT_EQ(name_segment->color->b, 7);
+}
+
+// A melee kill's untinted weapon segment draws in the line's own tone colour: nullopt.
+TEST(EventLogFromTest, AnUntintedSegmentResolvesToNulloptNotAColour) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_kill;
+    event.subject_agent = 1;
+    event.other_agent = 2;
+    event.detail = k_kill_detail_melee;
+    std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
+                     render::SpeedUnit::k_kmh, /*now_ns=*/0);
+
+    ASSERT_EQ(log.size(), 1u);
+    HudTextSegment const* weapon_segment = nullptr;
+    for (HudTextSegment const& segment : log[0].segments) {
+        if (segment.text == "melee") weapon_segment = &segment;
+    }
+    ASSERT_NE(weapon_segment, nullptr);
+    EXPECT_FALSE(weapon_segment->color.has_value());
 }
 
 // -- announcementsFrom -----------------------------------------------------------------------
