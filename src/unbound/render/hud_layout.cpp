@@ -1167,23 +1167,22 @@ std::array<std::string, 64> defaultHudLines() {
     announce.font_px = 20.0f;
     lines[next++] = serializeHudElement(announce);
 
-    // PLAN-scoreboard-event-log fix round 2: the kill/join/flag event feed, top-right, same
-    // offset magnitude/width/height as `chat`'s mirror on the left -- but placed BELOW the
-    // `announce` band above rather than beside it (announce is centred and, at 1280 wide, its
-    // longer lines reach far enough right to sit under a naive offset=212). announce's own worst
-    // case bottom edge is its offset_y (200) plus drawAnnounceElement's own per-line advance
-    // (font_px 20 + 6 px gap) times ui::k_announce_max_visible (3): 200 + 3 * 26 = 278; +16 px
-    // clearance (the same gap chat leaves under the minimap) puts eventlog's own top at 294,
-    // clear of announce at both 1280x720 and 1280x768 (the offset is height-independent).
+    // PLAN-event-feed-polish: the kill/join/flag event feed, top-right, sized to sit directly
+    // under the score bar's own height and end above the speed bar (1080p-optimised draft rule).
+    // The score bar's bottom edge is its own offset_y (8) + height (56) = 64; top = 64 + 2% of
+    // 1080 (~22, rounded to 24 here) = 88. The vertical speed bar's top edge at 1080p is
+    // (1080 - 144) / 2 = 468; bottom must clear it, so height=360 (bottom 448, 20 px clear). At
+    // 720p the speed bar's top (288) sits inside this band -- accepted by the draft as an
+    // overlap the user can resize away.
     HudElement eventlog;
     eventlog.type = HudElementType::k_eventlog;
     eventlog.name = "eventlog";
     eventlog.anchor = HudAnchor::k_top_right;
     eventlog.pivot = HudAnchor::k_top_right;
     eventlog.offset_x = -16.0f;
-    eventlog.offset_y = 294.0f;
+    eventlog.offset_y = 88.0f;
     eventlog.width = 520.0f;
-    eventlog.height = 240.0f;
+    eventlog.height = 360.0f;
     eventlog.font_px = 16.0f;
     lines[next++] = serializeHudElement(eventlog);
 

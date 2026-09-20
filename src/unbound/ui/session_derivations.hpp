@@ -91,7 +91,12 @@ struct ChatOverlayLine {
 /// \detail Agent names use the same rule as `scoreRowsFrom` (roster, then `others`, then
 ///   `bot_suit_memory`, else "agent <id>"); a sender's team (for `ui::EventActors`) comes from
 ///   `stats` (`PlayerScore::team_id`, the one place that still knows a spectating or dead agent's
-///   team), defaulting to 0 when absent.
+///   team), defaulting to 0 when absent. Each returned segment's `HudTextSegment::color`: when the
+///   source `ui::TextSegment::agent != 0`, the roster's own colour (a live bot's own team colour if
+///   it has no roster entry, else white) -- wins over any tint; otherwise resolved from
+///   `ui::TextSegment::tint` (`world::projectileHue(tint_value)` for `k_projectile`, the raw
+///   `ProjectileKind` byte; `world::teamHue(tint_value)` for `k_team`, white for a `tint_value`
+///   `teamHue` does not know; `nullopt`, the line's own tone colour, for `k_none`).
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,

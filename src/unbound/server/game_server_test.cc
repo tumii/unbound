@@ -13,8 +13,10 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -2171,6 +2173,182 @@ TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
     EXPECT_EQ(server.matchEvents()[1].kind, MatchEventKind::k_flag_taken);
     EXPECT_EQ(server.matchEvents()[1].subject_agent, id);
     for (std::int64_t const score : server.teamScores()) EXPECT_EQ(score, 0);
+}
+
+// PLAN-event-feed-polish: a carrier's death drops the flag (physics/flag_step.cpp's advanceFlags,
+// the holder->armor <= 0 branch); the server maps that FlagEvent into a k_flag_dropped match
+// event, detail 0 (dropped, not thrown), naming the agent the flag left.
+TEST(GameServerTest, CarrierDeathDropsTheFlagAndFiresAFlagDroppedMatchEventWithDetailZero) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
+    ASSERT_TRUE(server.assignTeam(id, 2));                          // an enemy of team 1's flag
+
+    server.tick();  // grabs team 1's flag
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    PlayerState dying = server.state().agents[0];
+    dying.armor = 0;
+    server.resetAgent(id, dying);
+    server.tick();  // advanceFlags sees a dead holder and drops the flag
+
+    ASSERT_FALSE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the flag must actually leave the dead carrier this tick";
+
+    MatchEventData const* dropped = nullptr;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_flag_dropped) dropped = &e;
+    }
+    ASSERT_NE(dropped, nullptr);
+    EXPECT_EQ(dropped->subject_agent, id);
+    EXPECT_EQ(dropped->winner_team, 1) << "the FLAG's own team, not the dropper's";
+    EXPECT_EQ(dropped->detail, 0);
+}
+
+// A voluntary throw (launchFlag, physics/flag_step.cpp) also produces a k_flag_dropped match
+// event, this time with detail 1 -- driving the same arm charge-then-swing timing
+// physics_world_test.cc's StepArmIntegrationTest exercises for a grenade, since a flag's own
+// spin-up/swing durations are identical (armSpinupNs/armFireCooldownNs, weapon.hpp).
+TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 256);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    server.setModeRules(rules);
+
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
+    ASSERT_TRUE(server.assignTeam(id, 2));                          // an enemy of team 1's flag
+
+    server.tick();  // grabs team 1's flag
+    ASSERT_TRUE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the agent must actually grab the flag first";
+
+    PlayerInputState throw_input;
+    throw_input.throw_held = true;
+    server.setInput(id, throw_input);
+
+    std::int64_t const spinup_ticks =
+        (k_arm_spinup_ns.numerical_value_in(ns) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < spinup_ticks + 5; ++t) server.tick();  // hold well past spin-up
+
+    throw_input.throw_held = false;
+    server.setInput(id, throw_input);
+    server.tick();  // the release/commit tick: cooldown starts, the swing has not ended yet
+
+    std::int64_t const swing_ticks =
+        (k_arm_throw_swing_ns.numerical_value_in(ns) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    for (std::int64_t t = 1; t < swing_ticks; ++t) server.tick();
+    server.tick();  // the swing's own end: launchFlag runs this tick
+
+    ASSERT_FALSE(flagIndexHeldBy(server.state().flags, id).has_value())
+        << "test setup: the throw must actually release the flag this tick";
+
+    MatchEventData const* dropped = nullptr;
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_flag_dropped) dropped = &e;
+    }
+    ASSERT_NE(dropped, nullptr);
+    EXPECT_EQ(dropped->subject_agent, id);
+    EXPECT_EQ(dropped->winner_team, 1);
+    EXPECT_EQ(dropped->detail, 1);
+}
+
+// PLAN-event-feed-polish: a shock-payload grenade's direct hit on a live carrier forces the flag
+// loose (physics/flag_step.hpp's applyForcedFlagDrops) even though the hit is zero-energy
+// (projectile and carrier both at rest) and so never kills the carrier --
+// world/match_event.hpp's own doc names this as one of the three causes a k_flag_dropped event
+// fires for ("death, forced drop or throw"). physics/flag_step_test.cc already covers
+// applyForcedFlagDrops itself from hand-built events; this drives it end to end through a real
+// hit so a FORCED drop (as opposed to the death drop and the throw already covered above) is
+// proven to reach GameServer's own match-event stream too.
+TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarrierSurvives) {
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState carrier = makeAgent(0.0, 0.0);
+    carrier.agent_id = 3;
+    carrier.armor = 1'000'000;  // must outlast whatever this tick's blast deals -- only survival,
+                                // not the exact remainder, is asserted below
+    carrier.shield = 0;
+    carrier.arm_item = ArmItem::k_flag;
+    // NOT k_grenade/k_protector_turret (armCanHandleFlag): the arm the forced drop restores must
+    // not itself be grab-eligible, or the carrier (still standing exactly where an "in place" drop
+    // lands) would re-grab its own just-dropped flag within this same tick.
+    carrier.stowed_arm_item = ArmItem::k_weapon;
+    PlayerState shooter = makeAgent(50'000.0, 0.0);  // far away, uninvolved otherwise
+    shooter.agent_id = 7;
+    initial.agents = {carrier, shooter};
+
+    FlagState flag;
+    flag.team_id = 1;
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 3;
+    flag.stand = Vec3Point<ExactLength>{90'000 * mm, 90'000 * mm, 0 * mm};
+    flag.position = carrier.position;
+    initial.flags = {flag};
+    initial.flag_return_ns = 30'000'000'000 * ns;
+
+    ProjectileState shock;  // resting exactly on the carrier: zero relative velocity
+    shock.owner = 7;
+    shock.kind = ProjectileKind::k_grenade;
+    shock.chassis = GrenadeChassis::k_impact;  // explodes on first contact, never bounces past it
+    shock.payload = GrenadePayload::k_shock;
+    shock.position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 900 * mm};
+    shock.prev_position = shock.position;
+    shock.velocity = Vec3<ExactSpeed>{600'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    initial.projectiles = {shock};
+
+    GameServer server(makeFlatMap(), initial, 64);
+    std::vector<MatchEventData> dropped_events;
+    std::vector<FlagEvent> physics_drop_events;
+    for (int t = 0; t < 5; ++t) {
+        server.tick();
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_flag_dropped) dropped_events.push_back(e);
+        }
+        for (FlagEvent const& fe : server.events().flags) {
+            if (fe.kind == FlagEventKind::k_dropped) physics_drop_events.push_back(fe);
+        }
+    }
+
+    PlayerState const* after = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == 3) after = &a;
+    }
+    ASSERT_NE(after, nullptr) << "test setup: the carrier must survive this hit";
+    EXPECT_GT(after->armor, 0);
+
+    ASSERT_FALSE(flagIndexHeldBy(server.state().flags, 3).has_value())
+        << "test setup: the shock hit must actually force the flag loose within these ticks";
+    ASSERT_EQ(physics_drop_events.size(), 1u)
+        << "test setup: the physics layer (WorldStepEvents::flags, physics/flag_step.hpp's "
+           "applyForcedFlagDrops) must fire exactly one FlagEventKind::k_dropped for this hit";
+
+    // world/match_event.hpp's own MatchEventData doc: k_flag_dropped's subject is "the agent the
+    // flag left (death, forced drop OR THROW)" -- the physics-level FlagEventKind::k_dropped
+    // above is confirmed to fire; GameServer must surface the SAME event as a k_flag_dropped
+    // match event exactly like it already does for a death drop (CarrierDeathDropsTheFlag...
+    // above) and a throw (ThrowingTheFlagFires... above).
+    ASSERT_EQ(dropped_events.size(), 1u)
+        << "the forced drop's FlagEventKind::k_dropped never reached GameServer::matchEvents() "
+           "as a k_flag_dropped MatchEventData, even though the physics layer fired it";
+    EXPECT_EQ(dropped_events[0].subject_agent, 3u);
+    EXPECT_EQ(dropped_events[0].winner_team, 1u);
+    EXPECT_EQ(dropped_events[0].detail, 0);
 }
 
 // -- PLAN-slice-wars: the round hooks (server/slice_wars.hpp) ---------------

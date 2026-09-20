@@ -1136,6 +1136,76 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
         << "the client's own decoded snapshot never showed team 1's flag home again";
 }
 
+// PLAN-event-feed-polish's own smoke test (Test contract: "net_session_test-style ctf -- grab
+// then die"): a joiner grabs the enemy flag then dies, and its OWN k_match_event stream over
+// net/reliable_stream (the technique
+// ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeScore below uses) carries
+// k_flag_taken before k_flag_dropped, in that order -- the announcement reaching a joined client
+// end to end through GameHost, not just GameServer's own matchEvents() accessor.
+TEST(NetSessionTest, JoinerGrabsThenDiesAndItsWireOrderIsFlagTakenThenFlagDropped) {
+    GameMap map = makeFlatMap();  // no spawn zones: the spawn request stands as asked
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    LoopbackLink link;
+    GameHost host(
+        map, WorldState{}, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    rules.scoring = ScoringKind::k_captures;
+    host.setModeRules(rules);
+
+    link.client().send(encodeHello());
+    link.advance();
+    host.poll();
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    link.advance();
+    host.poll();
+    ASSERT_EQ(host.clientIds().size(), 1u);
+    std::uint64_t const joiner_id = host.clientIds().front();
+    (void)link.client().receive();  // drain the welcomes
+
+    ReliableStream stream;  // symmetric: unwraps inbound k_match_event AND sends the suicide
+    std::vector<MatchEventKind> flag_kinds_in_wire_order;
+    bool suicide_sent = false;
+
+    for (int t = 0; t < 60 && flag_kinds_in_wire_order.size() < 2; ++t) {
+        for (std::vector<std::byte>& out_dg : stream.drainOutgoing(t)) {
+            link.client().send(std::move(out_dg));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, dg] : link.client().receive()) {
+            stream.unwrap(std::move(dg), &datagrams);
+        }
+        for (std::vector<std::byte> const& dg : datagrams) {
+            if (messageType(dg) != MessageType::k_match_event) continue;
+            MatchEventData const event = decodeMatchEvent(dg);
+            if (event.subject_agent != joiner_id) continue;
+            if (event.kind == MatchEventKind::k_flag_taken ||
+                event.kind == MatchEventKind::k_flag_dropped) {
+                flag_kinds_in_wire_order.push_back(event.kind);
+            }
+        }
+
+        if (!flag_kinds_in_wire_order.empty() && !suicide_sent) {
+            stream.send(encodeSuicideRequest());
+            suicide_sent = true;
+        }
+    }
+
+    ASSERT_EQ(flag_kinds_in_wire_order.size(), 2u)
+        << "the client's own reliable stream never carried both flag events";
+    EXPECT_EQ(flag_kinds_in_wire_order[0], MatchEventKind::k_flag_taken);
+    EXPECT_EQ(flag_kinds_in_wire_order[1], MatchEventKind::k_flag_dropped);
+}
+
 // PLAN-scoreboard-event-log: a joiner's connect (identity + spawn) and later disconnect each
 // reach every OTHER connected client as one k_match_event over its own reliable stream --
 // k_player_joined the tick both its id and its identity are known (game_host.hpp's Joiner doc),
