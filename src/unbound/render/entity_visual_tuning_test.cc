@@ -51,5 +51,16 @@ TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStre
     }
 }
 
+// k_overcharge_shell_color's own comment names its rgb as "the 2D border's exact yellow
+// (render::k_overcharge_color)" and its alpha as "the shield shell's own translucency" -- so
+// k_overcharge_color is its single rgb source and k_shield_shell_color.a its single alpha source,
+// asserted as relations rather than pinning either colour's own component literals.
+TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromTheShieldShell) {
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.r, static_cast<float>(k_overcharge_color[0]) / 255.0f);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.g, static_cast<float>(k_overcharge_color[1]) / 255.0f);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.b, static_cast<float>(k_overcharge_color[2]) / 255.0f);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.a, k_shield_shell_color.a);
+}
+
 }  // namespace
 }  // namespace unbound::render
