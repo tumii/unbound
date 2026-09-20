@@ -26,14 +26,18 @@ enum class GrenadeChassis : std::uint8_t {
 };
 
 /// \brief The three grenade payloads, per the CSV's grenade payload rows: `k_explosive` is pure
-///   damage at the chassis/weapon's own numbers; `k_kinetic` halves the damage and doubles the
-///   impulse (knockback), and its direct hit "concs" a carried flag away (see
-///   `ProjectileState::payload`'s own comment, `Explosion::impulse_percent` and
-///   `physics/events.hpp`'s `FlagDropKind`); `k_shock` (PLAN-shock-payload-flag-drop) replaces the
-///   ordinary damage figure with an energy-proportional hit that also suspends the target's energy
-///   regeneration for a short window ("overcharge" -- see `physics/shock.hpp`'s
-///   `shockHitpoints`/`k_overcharge_ns`), leaves `damage_percent` unscaled, and its direct
-///   hit drops a carried flag in place rather than conc'ing it away.
+///   damage at the chassis/weapon's own numbers; `k_kinetic` halves the damage and boosts the
+///   impulse (knockback) -- a THROWN kinetic grenade (the arm's own throw) doubles it and its
+///   direct hit "concs" a carried flag away, while a FIRED kinetic round (the thumper, any
+///   grenade launcher, PLAN-night1-launcher-kinetic) instead caps the push at
+///   `kineticImpulsePercent`'s own fraction of a disc blast and never forces a flag drop (see
+///   `ProjectileState::payload`'s own comment, `Explosion::impulse_percent`,
+///   `kineticImpulsePercent` and `physics/events.hpp`'s `FlagDropKind`); `k_shock`
+///   (PLAN-shock-payload-flag-drop) replaces the ordinary damage figure with an energy-proportional
+///   hit that also suspends the target's energy regeneration for a short window ("overcharge" --
+///   see `physics/shock.hpp`'s `shockHitpoints`/`k_overcharge_ns`), leaves `damage_percent`
+///   unscaled, and its direct hit (thrown only -- no fired weapon spawns a shock round today) drops
+///   a carried flag in place rather than conc'ing it away.
 enum class GrenadePayload : std::uint8_t {
     k_explosive,
     k_kinetic,
@@ -124,6 +128,30 @@ struct GrenadeSpec {
     if (token == "kinetic") return GrenadePayload::k_kinetic;
     if (token == "shock") return GrenadePayload::k_shock;
     return GrenadePayload::k_explosive;
+}
+
+/// \brief PLAN-night1-launcher-kinetic (developer 2026-09-20): the cap, as a fraction of a disc
+///   blast's own peak impulse, that a FIRED (not thrown) kinetic grenade round's push may reach --
+///   "knockback shall be maximally 66.6% of light disc". See `kineticImpulsePercent`.
+inline constexpr double k_fired_kinetic_push_cap_vs_disc = 0.666;
+
+/// \brief The blast push, as `Explosion::impulse_percent`, of a kinetic grenade round.
+/// \detail Thrown (`thrown == true`): always 200 (CSV "double knockback") -- the arm's own throw,
+///   unaffected by this cap. Fired from a weapon (`thrown == false`): the smaller of 200 and
+///   `floor(100 * k_fired_kinetic_push_cap_vs_disc * disc_peak / grenade_peak)`, so a fired round's
+///   push never exceeds `k_fired_kinetic_push_cap_vs_disc` of a disc blast's own peak impulse at
+///   the same distance. `disc_peak`/`grenade_peak` are `yieldPropertiesForProjectile(k_disc /
+///   k_grenade).explosion_peak_impulse`, both read in the same momentum unit by the caller. The
+///   result is always in `[0, 200]`; truncation towards zero is exact floor since the ratio is
+///   never negative (see `\pre`).
+/// \pre `grenade_peak > 0`; `disc_peak >= 0` (both expressed in the same momentum unit) --
+///   `grenade_peak == 0` is undefined (division by zero).
+[[nodiscard]] constexpr std::uint8_t kineticImpulsePercent(bool thrown, double disc_peak,
+                                                           double grenade_peak) {
+    if (thrown) return 200;
+    double const raw_percent = 100.0 * k_fired_kinetic_push_cap_vs_disc * disc_peak / grenade_peak;
+    double const capped_percent = raw_percent < 200.0 ? raw_percent : 200.0;
+    return static_cast<std::uint8_t>(capped_percent);
 }
 
 /// \brief The motion regime of a projectile: `k_free` is ordinary flight (gravity/drag/bounce);

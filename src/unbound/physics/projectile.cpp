@@ -788,10 +788,14 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // physics/flag_step.hpp's applyForcedFlagDrops. Computed regardless of `removed`: a
             // zero-energy shock target still has its flag dropped (shockHitpoints(0, 1.0) == 0,
             // but the developer's decision -- "direct hit on a carrier drops the flag in place"
-            // -- carries no energy floor).
+            // -- carries no energy floor). PLAN-night1-launcher-kinetic: forced flag drop is
+            // exclusive to a THROWN grenade (the arm's own throw, weapon == k_arm_throw) -- a
+            // fired kinetic round (the thumper, any grenade launcher) never forces a drop, only
+            // the thrown kinetic/shock grenades still do.
             FlagDropKind flag_drop = FlagDropKind::k_none;
             if (kind == ProjectileKind::k_grenade && owner != agent.agent_id &&
-                agent.spawn_hold_remaining_ns <= 0 * ns) {
+                agent.spawn_hold_remaining_ns <= 0 * ns &&
+                (*projectiles)[i].weapon == WeaponType::k_arm_throw) {
                 if (grenade_payload == GrenadePayload::k_kinetic) {
                     flag_drop = FlagDropKind::k_conc;
                 } else if (grenade_payload == GrenadePayload::k_shock) {
@@ -1004,15 +1008,19 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
 }
 
 // The GrenadeSpec a fired (not thrown) weapon's own round spawns as, per the Design: the
-// thumper's round is always {impact, explosive}; every grenade launcher row's round is always
-// {bouncy, explosive} -- neither is ever configured by the loadout screen (only the arm's own
-// grenade, PlayerState::grenade, is). Returns the default {bouncy, explosive} for a non-grenade
-// kind (unread by the caller).
+// thumper's round is always {impact, kinetic}; every grenade launcher row's round is always
+// {bouncy, kinetic} -- neither is ever configured by the loadout screen (only the arm's own
+// grenade, PlayerState::grenade, is). PLAN-night1-launcher-kinetic: every fired grenade round
+// became kinetic (half damage/double rate of fire in the table, a capped push, no forced flag
+// drop -- see kineticImpulsePercent, grenade.hpp, and the flag-drop gate below); explosive
+// grenades are thrown-only now (the arm's own throw). Returns {bouncy, kinetic} for a non-grenade
+// kind too (unread by the caller -- payload/chassis only matter when spec.kind == k_grenade,
+// which is true only for the thumper/grenade-launcher rows this function actually serves).
 GrenadeSpec grenadeSpecForFiredWeapon(WeaponType weapon_type) {
     if (weapon_type == WeaponType::k_thumper) {
-        return {GrenadeChassis::k_impact, GrenadePayload::k_explosive};
+        return {GrenadeChassis::k_impact, GrenadePayload::k_kinetic};
     }
-    return {GrenadeChassis::k_bouncy, GrenadePayload::k_explosive};
+    return {GrenadeChassis::k_bouncy, GrenadePayload::k_kinetic};
 }
 
 }  // namespace
