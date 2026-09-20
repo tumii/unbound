@@ -935,6 +935,17 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Weapon-row pips, pistol magazine** (PLAN-night4-weapon-pips-pistol-magazine,
+  merged 2026-09-20 `481ba4f`; design in the plan's git history; PLAYTEST §CV;
+  scene `tools/scene_viewer/scenes/weapons_pips_a.sh`). Every weapon row with a
+  discrete round count draws one pip per round in its bar area
+  (`render/weapon_pips.hpp` `weaponRowPipFills`, cap `k_weapon_row_max_pips` =
+  12; static fill by rounds, one left-to-right sweep while reloading, the
+  shotgun's two pips follow its cooldown); the name no longer carries
+  "rounds/capacity" (`weaponRowMagazineText` stays for a magazine over the
+  cap). The pistol is a 12-round magazine sidearm: 100 ms cooldown, 1 s reload,
+  per-shot damage unchanged, rating-exempt; it inherits the generic magazine
+  rules (spawn full, `bind_reload`, off-hand auto-reload). No wire change.
 - **Window mode** (PLAN-night3-fullscreen, merged 2026-09-20 `89facca`; design
   in the plan's git history; PLAYTEST §CU; KEYS "Cycle window mode"). Graphics
   key `window_mode` = `borderless` (default) / `fullscreen` / `windowed`

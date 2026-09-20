@@ -638,3 +638,11 @@ Settings: fresh `UNBOUND_CONFIG_DIR`, `./play`; Linux (Wayland and X11 if availa
 550. **F11 once.** Exclusive fullscreen; a mode-switch flicker is acceptable, the image is not stretched. **F11 again:** a centred window of the configured size. **Third:** borderless again. Alt+Enter does the same; on the spawn screen it must not confirm the spawn.
 551. **After each switch.** Fire at a target under the crosshair (aim not offset), open the N and Esc menus (not clipped), Tab scoreboard centred, mouse stays captured in play. Wrong: HUD anchored to the old size, mouse escaping the window.
 552. **Persistence.** Quit and restart: the last mode comes back. Change `window_mode` in the settings menu: it applies at once and is saved without pressing Save (ISSUES "Night3-fullscreen leftovers" (a)); say whether you want that.
+
+## CV. Weapon-row pips, pistol magazine (PLAN-night4-weapon-pips-pistol-magazine, merged 2026-09-20 `481ba4f`; pip fills, pistol cadence, magazine and off-hand reload unit and step tested; viewer: 12 pistol pips legible at 720p and 1080p without overlap, the reload sweep, shotgun and impaler rows, the six-row heavy panel; the HUD editor, the loadout screen's pistol panel, empty pips over a bright sky and a magazine weapon in the arm slot have no picture)
+
+Settings: local; 553 with a second client or a bot.
+
+553. **Pistol duel at 20 m.** The burst feels snappy, the 1 s reload is a real window. Wrong: reload barely noticeable, or the pistol useless. Note that switching away from a part-spent pistol refills it off-hand.
+554. **Reading the pips.** Shotgun pips read as "two shells, both gone"; the impaler name no longer jitters as rounds change. Say whether a reloading row (pips sweeping) is told apart from a partly spent one (ISSUES "Night4 leftovers" (a)), and whether counting 12 pips beats reading "9/12".
+555. **HUD editor and loadout.** Move the weapons element in the HUD editor at 720p: no overlap with 12 pips. Loadout screen with the pistol focused: the new "magazine 12, reload 1.0 s" line fits. Look at empty pips over a bright sky.

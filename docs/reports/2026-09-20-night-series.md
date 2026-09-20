@@ -1,6 +1,6 @@
 # 2026-09-20 night series (night1 to night10), unattended
 
-Next: D7, O5
+Next: D8, O6
 
 ## Decisions (D)
 
@@ -10,6 +10,7 @@ Next: D7, O5
 - D4: night2 merged without a second reviewer pass on fix round 1 (an axis swap confirmed by pictures, one `static_assert`, two nits, four scripts); suite and art critic were rerun.
 - D5: night3 got no art critic: the scene viewer cannot show a window-mode switch; everything visible is PLAYTEST §CU.
 - D6: night3 merged after round 2 on the orchestrator's reading of the one-hunk diff (it is the reviewer's own option (b), `running = false; continue;`), without a third reviewer pass.
+- D7: night4 merged on two clean verdicts without the critic's optional second batch (bright-sky pips, loadout panel); those are PLAYTEST 555.
 
 ## Open points (O)
 
@@ -17,6 +18,7 @@ Next: D7, O5
 - O2: night1's fired push cap never binds with today's yield table; PLAYTEST 543 decides whether the push is right.
 - O3: night3's window-mode change saves the whole graphics domain, unsaved menu edits included, and a menu edit of `window_mode` applies and saves at once; ISSUES "Night3-fullscreen leftovers" (a), (b).
 - O4: night2 added the disallowed edge `render:overcharge_visual -> world`; allow it or reroute it (ISSUES, Refactor).
+- O5: night4: a reloading weapon row and a partly spent one now look alike; decide whether the reloading state gets its own look (ISSUES "Night4 leftovers" (a)). A magazine weapon in the arm slot shows no rounds at all (b).
 
 ## Plans
 
@@ -61,6 +63,21 @@ MERGED `89facca`, 183/183 tests on main.
 - PLAYTEST: touched: §CU steps 549-552
 - KEYS: touched: "Cycle window mode" row
 - MAP: touched: `window_mode_apply` and `config/window_mode.hpp` in the app line
+- Plan file: deleted (was untracked)
+- Worktree and branch: removed
+- Journals: unchanged: none written
+
+### night4-weapon-pips-pistol-magazine
+
+Weapon rows draw their rounds as pips and the pistol is a 12-round magazine sidearm with a 100 ms cooldown and a 1 s reload. No fix round: reviewer and art critic both mergeable as is; the critic's one design question is O5.
+
+MERGED `481ba4f`, 184/184 tests on main.
+
+- STATUS: touched: "Weapon-row pips, pistol magazine"
+- ISSUES: touched: "Night4 leftovers" under Config & front end; closes none
+- PLAYTEST: touched: §CV steps 553-555
+- KEYS: unchanged: `bind_reload` existed and now also serves the pistol
+- MAP: touched: `render/weapon_pips.hpp`
 - Plan file: deleted (was untracked)
 - Worktree and branch: removed
 - Journals: unchanged: none written
