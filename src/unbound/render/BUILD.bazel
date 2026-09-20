@@ -312,6 +312,7 @@ cc_library(
     visibility = ["//visibility:public"],
     hdrs = ["entity_visual_tuning.hpp"],
     deps = [
+        ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
         "@imgui",
@@ -474,6 +475,35 @@ cc_test(
         ":entity_renderer",
         ":suit_render",
         ":visuals",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Pure overcharge-blink gate (PLAN-overcharge-visuals): isOvercharged(state) plus the shield-regen
+# blink's OPPOSITE half-period, so a suit that is both regenerating shield and overcharged
+# alternates blue/yellow instead of the two colours ever lighting the same frame. physics:types
+# plus :visuals (the shared blink-period constant) only, so both renderer backends and the HUD can
+# depend on it without pulling in the 3D mesh/GPU leaves suit_render carries.
+cc_library(
+    name = "overcharge_visual",
+    visibility = ["//visibility:public"],
+    srcs = ["overcharge_visual.cpp"],
+    hdrs = ["overcharge_visual.hpp"],
+    deps = [
+        ":visuals",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "overcharge_visual_test",
+    srcs = ["overcharge_visual_test.cc"],
+    deps = [
+        ":overcharge_visual",
+        ":visuals",
+        "//src/unbound/core",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -725,6 +755,7 @@ cc_library(
         ":hud_row_geometry",
         ":keycaps",
         ":minimap_layout",
+        ":overcharge_visual",
         ":shield_regen",
         ":view_tuning",
         ":visuals",
@@ -773,6 +804,7 @@ cc_library(
         ":map_view",
         ":melee_trail",
         ":minimap_layout",
+        ":overcharge_visual",
         ":shield_regen",
         ":spawn_zone_mesh",
         ":suit_render",

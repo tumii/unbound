@@ -29,12 +29,12 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 
 /// \brief The numeric reading a `bar` element draws inside its own bar (bottom-right, in front of
 ///   the fill) for `stat`: "<armor>/<max>" (health), "<shield>/<max>" (shield), "<energy>/<max>"
-///   suffixed " OC" while `snap.overcharge_remaining_ns > 0` (PLAN-shock-payload-flag-drop's shock
-///   hit, e.g. "750/1000 OC") (energy, the two counts always integers, the suit's maxima), the
-///   bare integer of the player's speed expressed in `unit` (speedInUnit, rounded half away from
-///   zero, NO unit suffix), or empty (arm -- its bar is a plain reload/charge gauge with no
-///   discrete number to show, so only its `hudBarStatName` caption draws). `unit` is ignored for
-///   every stat but speed. Pure.
+///   (energy, the two counts always integers, the suit's maxima, unaffected by overcharge --
+///   PLAN-overcharge-visuals: the yellow `drawOverchargePulse` overlay is the energy bar's own
+///   overcharge cue, replacing the former " OC" text suffix), the bare integer of the player's
+///   speed expressed in `unit` (speedInUnit, rounded half away from zero, NO unit suffix), or
+///   empty (arm -- its bar is a plain reload/charge gauge with no discrete number to show, so only
+///   its `hudBarStatName` caption draws). `unit` is ignored for every stat but speed. Pure.
 [[nodiscard]] std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit unit);
 
 /// \brief The caption a `bar` element draws directly BELOW its own bar: `speedUnitCaption(unit)`
