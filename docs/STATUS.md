@@ -935,6 +935,14 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Fired grenades are kinetic** (PLAN-night1-launcher-kinetic, merged
+  2026-09-20 `ca30532`; design in the plan's git history; PLAYTEST §CS).
+  Thumper and grenade launcher S/M/L spawn `GrenadePayload::k_kinetic` at half
+  `damage_percent` and half cooldown (DPS kept). The forced flag drop is now
+  exclusive to a THROWN grenade (`weapon == k_arm_throw`); a fired round's
+  blast push comes from `physics/grenade.hpp` `kineticImpulsePercent`, capped
+  by `k_fired_kinetic_push_cap_vs_disc` (0.666). With today's yield table the
+  cap does not bind: fired and thrown both resolve to 200 %.
 - **Shock payload and forced flag drops** (landed 2026-09-19 `fe4f8da`,
   PLAN-shock-payload-flag-drop; design in git history of
   `docs/plans/PLAN-shock-payload-flag-drop.md`; PLAYTEST §CC).

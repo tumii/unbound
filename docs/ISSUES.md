@@ -133,6 +133,16 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Weapons / gunplay
 
+- **Night1-launcher-kinetic leftovers** (2026-09-20, review). (a) The fired
+  push cap `k_fired_kinetic_push_cap_vs_disc` never binds with today's
+  disc/grenade peak ratio of 5 (raw 333 %, clamped to 200 %), so fired and
+  thrown kinetic blasts push equally; it bites only if the ratio drops below
+  about 3. Playtest §CS 543 decides whether that is enough. (b) AC3's "more
+  than the old explosive blast" lower bound has no test. (c) The blast-push
+  smoke test's 1500 mm offset leans on today's radii for margin. (d) The
+  weapon/payload to `Explosion::impulse_percent` mapping is documented across
+  three headers; `explosion.hpp` now points at `kineticImpulsePercent`.
+
 - **Melee and grenade as equip *or* direct-use** (user 2026-09-03, design).
   "Both melee and grenade slots shall be usable as equipment slots (press that
   slot button, weapon is on hand, fire triggers attack) or direct-use (press
