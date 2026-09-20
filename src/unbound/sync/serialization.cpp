@@ -447,6 +447,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
+    putI16(b, p.melee_swing_pitch);
     putU16(b, p.view_yaw);
     putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
@@ -507,6 +508,7 @@ PlayerState getPlayer(Reader& r) {
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();
+    p.melee_swing_pitch = checkedViewPitch(r);
     p.view_yaw = r.u16();
     p.view_pitch = checkedViewPitch(r);
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);

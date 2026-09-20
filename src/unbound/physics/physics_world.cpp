@@ -1430,6 +1430,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     NanosecondI64 const new_melee_cooldown =
         melee_commits ? melee_spec.cooldown : decayed_melee_cooldown;
     std::uint16_t const new_melee_swing_yaw = melee_commits ? input.view_yaw : prev.melee_swing_yaw;
+    std::int16_t const new_melee_swing_pitch =
+        melee_commits ? input.view_pitch : prev.melee_swing_pitch;
     bool const melee_locks_other_weapons = new_melee_swing > 0 * ns;
 
     // Passive reload: every slot's cooldown decays this tick -- the equipped one at full speed,
@@ -1691,6 +1693,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.melee_swing_remaining_ns = new_melee_swing;
     out.melee_cooldown_remaining = new_melee_cooldown;
     out.melee_swing_yaw = new_melee_swing_yaw;
+    out.melee_swing_pitch = new_melee_swing_pitch;
     out.melee_requested_this_tick = melee_commits;
     out.view_yaw = input.view_yaw;
     out.view_pitch = input.view_pitch;
