@@ -399,6 +399,31 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     EXPECT_EQ(ego.overcharge_remaining_ns, k_overcharge_ns);
 }
 
+// PLAN-hurt-ring: recordDamageDirection may only be called after an applyDamage that returned
+// > 0 (its own \pre) -- a zero-energy target's shock hit removes 0 hitpoints (applyDamage's own
+// no-op-below-a-positive-request rule), so despite landing well off-centre (a real bearing, not
+// the zero-offset guard) neither last_damage nor last_damage_yaw is touched, even though the same
+// hit still raises overcharge_remaining_ns.
+TEST(ApplyExplosionForceTest,
+     ZeroEnergyShockBlastLeavesLastDamageAndYawUntouchedButStillOvercharges) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.payload = GrenadePayload::k_shock;
+
+    PlayerState ego;
+    ego.energy = 0;
+    ego.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // off-centre, a real bearing
+    ego.last_damage_yaw = yawToQuantum(1.23);
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
+
+    EXPECT_FALSE(ego.last_damage.has_value());
+    EXPECT_EQ(ego.last_damage_yaw, yawToQuantum(1.23));
+    EXPECT_EQ(ego.overcharge_remaining_ns, k_overcharge_ns);
+}
+
 // The overcharge assignment is a max-with-current, never a downgrade: an agent already overcharged
 // past the documented window keeps its own (higher) remaining time.
 TEST(ApplyExplosionForceTest, ShockBlastNeverLowersAnAlreadyHigherOvercharge) {
