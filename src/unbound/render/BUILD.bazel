@@ -801,6 +801,7 @@ cc_library(
         ":shield_regen",
         ":view_tuning",
         ":visuals",
+        ":weapon_pips",
         "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/physics:types",
