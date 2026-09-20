@@ -270,6 +270,10 @@ struct GameConfig {
     // How large a window between two jet-key presses still counts as a
     // double-tap (triggering a dash), milliseconds.
     int dash_double_tap_ms = 300;
+    // Whether a dash double-tap fires while the ego carries the flag -- a dash overcharges its
+    // carrier, which drops the flag (PLAN-overcharge-state), so off (the default) suppresses the
+    // dash entirely while holding a flag rather than surprise-dropping it.
+    bool dash_while_carrying = false;
     // Opens/closes the in-game settings menu (app/config_menu.hpp). While
     // open, gameplay input and mouselook capture are suppressed.
     Binding bind_open_menu{"Escape", ""};

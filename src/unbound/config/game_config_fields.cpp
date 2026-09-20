@@ -317,6 +317,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          EnumField{&GameConfig::attach_mode, {"hold", "toggle"}}},
         {"dash_double_tap_ms", ConfigSection::k_input,
          IntField{&GameConfig::dash_double_tap_ms, 0, 5000}},
+        {"dash_while_carrying", ConfigSection::k_input,
+         BoolField{&GameConfig::dash_while_carrying}},
         {"bind_open_menu", ConfigSection::k_input, BindingField{&GameConfig::bind_open_menu}},
         {"bind_respawn", ConfigSection::k_input, BindingField{&GameConfig::bind_respawn}},
         {"bind_map", ConfigSection::k_input, BindingField{&GameConfig::bind_map}},
