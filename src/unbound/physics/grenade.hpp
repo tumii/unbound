@@ -32,7 +32,7 @@ enum class GrenadeChassis : std::uint8_t {
 ///   `physics/events.hpp`'s `FlagDropKind`); `k_shock` (PLAN-shock-payload-flag-drop) replaces the
 ///   ordinary damage figure with an energy-proportional hit that also suspends the target's energy
 ///   regeneration for a short window ("overcharge" -- see `physics/shock.hpp`'s
-///   `shockHitpoints`/`k_shock_overcharge_ns`), leaves `damage_percent` unscaled, and its direct
+///   `shockHitpoints`/`k_overcharge_ns`), leaves `damage_percent` unscaled, and its direct
 ///   hit drops a carried flag in place rather than conc'ing it away.
 enum class GrenadePayload : std::uint8_t {
     k_explosive,

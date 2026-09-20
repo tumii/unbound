@@ -2,16 +2,19 @@
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // The client predicts locally and reconciles against server snapshots. Two
@@ -255,6 +258,75 @@ TEST(GameClientTest, LeanSnapshotKeepsDeployablesFullSnapshotReplacesThem) {
     empty_authoritative.deployables.clear();
     client.applySnapshot(empty_authoritative, /*full=*/true);
     EXPECT_TRUE(client.state().deployables.empty()) << "full apply should adopt server truth";
+}
+
+// PLAN-overcharge-state smoke test: the plan's own headline scenario, end to end through the
+// same GameServer/GameClient entry points the app uses -- a dash while carrying overcharges the
+// carrier, which drops the flag that same tick, and the client's own local prediction agrees with
+// the server's authoritative result. (The KeyMapper's dash_while_carrying gate that decides
+// whether dash_pressed ever reaches this point is exercised separately, input/keymap_test.cc's
+// KeyMapperDashWhileCarryingTest -- this test picks up one layer below it, at the shared
+// stepWorld entry point GameClient::predict/GameServer::tick both call.)
+TEST(GameClientTest,
+     DashWhileCarryingDropsTheFlagAndTheClientPredictsTheSameOverchargeAsTheServer) {
+    GameMap map = makeFlatMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+
+    GameServer server(map, Slice{}, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_ctf;
+    rules.team_count = 2;
+    server.setModeRules(rules);
+
+    std::uint64_t const carrier = server.addAgent(makeAgent(0.0, 0.0));  // on team 1's own stand
+    ASSERT_TRUE(server.assignTeam(carrier, 2));  // an enemy of team 1's flag
+
+    server.tick();  // grabs team 1's flag
+    std::optional<std::size_t> const held_index = flagIndexHeldBy(server.state().flags, carrier);
+    ASSERT_TRUE(held_index.has_value()) << "test setup: the carrier must actually grab a flag";
+    ASSERT_EQ(server.state().agents[0].arm_item, ArmItem::k_flag);
+
+    // Lifted off the ground first: a drop landing exactly at ground level would settle to
+    // k_dropped within this same tick (advanceFlags' own "landing sticks" rule), which would
+    // muddy this test's own "flying" check with a second, unrelated flag rule.
+    PlayerState airborne = server.state().agents[0];
+    airborne.position.z = 5000 * mm;
+    server.resetAgent(carrier, airborne);
+
+    GameClient client(map, carrier, server.state(), 64);
+
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+
+    // Input channel over the wire, exactly like the reconciliation tests above.
+    PlayerInputState const stamped = client.predict(dash_input);
+    server.setInput(carrier, deserializePlayerInput(serializePlayerInput(stamped)));
+    server.tick();
+
+    ASSERT_EQ(server.state().flags.size(), 2u);
+    FlagState const& server_flag = server.state().flags[*held_index];
+    EXPECT_EQ(server_flag.phase, FlagPhase::k_flying)
+        << "the dash's own overcharge must drop the carried flag this same tick";
+    EXPECT_EQ(server_flag.holder, 0u);
+    bool dropped = false;
+    for (FlagEvent const& event : server.events().flags) {
+        if (event.kind == FlagEventKind::k_dropped && event.agent == carrier) dropped = true;
+    }
+    EXPECT_TRUE(dropped);
+
+    ASSERT_EQ(server.state().agents.size(), 1u);
+    EXPECT_EQ(server.state().agents[0].overcharge_remaining_ns, k_overcharge_ns);
+
+    ASSERT_EQ(client.state().agents.size(), 1u);
+    ASSERT_EQ(client.state().flags.size(), 2u);
+    EXPECT_EQ(client.state().agents[0].overcharge_remaining_ns,
+              server.state().agents[0].overcharge_remaining_ns)
+        << "the client must independently predict the same overcharge as the server";
+    EXPECT_EQ(client.state().flags[*held_index].phase, FlagPhase::k_flying)
+        << "the client must independently predict the same flag drop as the server";
 }
 
 }  // namespace

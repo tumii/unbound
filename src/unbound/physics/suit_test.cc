@@ -38,7 +38,6 @@ TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     EXPECT_QUANTITY_EQ(8000.0 * mm / s, suit.skiMinSpeed());
     EXPECT_QUANTITY_EQ(4500.0 * mm / s, suit.jumpImpulse());
     EXPECT_QUANTITY_EQ(3000.0 * mm / s, suit.jumpDirectionalBoost());
-    EXPECT_QUANTITY_EQ(4500.0 * mm / s, suit.dashImpulse());
     EXPECT_EQ(suit.dashEnergyCost(), 300);
     EXPECT_EQ(suit.energyMax(), 1000);
     EXPECT_EQ(suit.energyDrainPerSecond(), 1000);
@@ -107,6 +106,15 @@ TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
     PerSecondF64 const heavy = HeavySuit{}.groundFrictionCoeff();
     EXPECT_QUANTITY_NEAR(light, medium, 0.1 / s);
     EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
+}
+
+// PLAN-overcharge-state Test contract: "dashImpulse: equals thrustAccel() * 1 s for the three
+// suits (relation only)" -- never a literal speed, which would just restate today's tuning
+// instead of the documented formula.
+TEST(SuitTest, DashImpulseEqualsOneSecondOfThrustAccelForEverySuit) {
+    EXPECT_QUANTITY_EQ(LightSuit::thrustAccel() * (1.0 * s), LightSuit::dashImpulse());
+    EXPECT_QUANTITY_EQ(MediumSuit::thrustAccel() * (1.0 * s), MediumSuit::dashImpulse());
+    EXPECT_QUANTITY_EQ(HeavySuit::thrustAccel() * (1.0 * s), HeavySuit::dashImpulse());
 }
 
 // --- name(): the one piece of per-suit data with no formula behind it.

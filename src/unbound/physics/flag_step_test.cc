@@ -14,10 +14,12 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -605,6 +607,64 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
         resolveFlagTouches(&next, nullptr);
         EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
     }
+}
+
+// --- resolveFlagTouches: PLAN-overcharge-state's own gate -- "only agents with armor > 0,
+// spawn_hold_remaining_ns == 0 AND !isOvercharged(agent) act". ---
+
+// An otherwise-eligible enemy that is overcharged neither grabs an enemy home flag...
+TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotGrabAnEnemyHomeFlag) {
+    WorldState next;
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm_item = ArmItem::k_grenade;
+    enemy.overcharge_remaining_ns = k_overcharge_ns;
+    next.agents = {enemy};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_home);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// ...nor returns its own dropped flag by touch.
+TEST(ResolveFlagTouchesTest, OverchargedAgentDoesNotReturnItsOwnDroppedFlag) {
+    WorldState next;
+    PlayerState agent = agentAt(7, 0.0, 0.0, 0.0);
+    agent.team_id = 1;
+    agent.arm_item = ArmItem::k_grenade;
+    agent.overcharge_remaining_ns = k_overcharge_ns;
+    next.agents = {agent};
+    FlagState flag = homeFlag(1, 9000.0, 9000.0, 0.0);  // stand far away
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(0.0, 0.0, 0.0);  // dropped where the agent stands
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    resolveFlagTouches(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// The same touch, once overcharge_remaining_ns reads exactly 0 (the tick after expiry), grabs
+// normally -- isOvercharged's own boundary, restated at resolveFlagTouches' own call site.
+TEST(ResolveFlagTouchesTest, TheSameTouchGrabsOnceOverchargeHasExpired) {
+    WorldState next;
+    PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
+    enemy.team_id = 2;
+    enemy.arm_item = ArmItem::k_grenade;
+    enemy.overcharge_remaining_ns = 0 * ns;  // just expired
+    next.agents = {enemy};
+    next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    resolveFlagTouches(&next, nullptr);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 1u);
 }
 
 // (i) capture: a carrier of the enemy (team-2) flag standing on team-1's own HOME stand
@@ -1896,6 +1956,165 @@ TEST(ApplyForcedFlagDropsTest, NullEventsOutIsAccepted) {
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
 }
 
+// --- dropFlagsOfOverchargedCarriers (PLAN-overcharge-state) ---
+
+// An overcharged carrier lets its flag go at its own position, with its own velocity (let go, not
+// pushed -- unlike a k_conc forced drop's extra speed), a fresh return timer, and a k_dropped
+// event.
+TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnVelocity) {
+    WorldState next;
+    next.flag_return_ns = 20'000'000'000 * ns;
+    PlayerState carrier = agentAt(5, 1000.0, 2000.0, 300.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.grenades_ready = 1;
+    carrier.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.velocity = Vec3<ExactSpeed>{4000 * (mm / s), -1000 * (mm / s), 500 * (mm / s)};
+    next.agents = {carrier};
+
+    FlagState flag = homeFlag(2, 9000.0, 9000.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    dropFlagsOfOverchargedCarriers(&next, &events);
+
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_EQ(next.flags[0].holder, 0u);
+    EXPECT_EQ(toMillimeters(next.flags[0].position.x), toMillimeters(carrier.position.x));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.y), toMillimeters(carrier.position.y));
+    EXPECT_EQ(toMillimeters(next.flags[0].position.z), toMillimeters(carrier.position.z));
+    EXPECT_QUANTITY_EQ(carrier.velocity.x, next.flags[0].velocity.x);
+    EXPECT_QUANTITY_EQ(carrier.velocity.y, next.flags[0].velocity.y);
+    EXPECT_QUANTITY_EQ(carrier.velocity.z, next.flags[0].velocity.z);
+    EXPECT_EQ(next.flags[0].return_remaining_ns, next.flag_return_ns);
+
+    ASSERT_EQ(next.agents.size(), 1u);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_dropped);
+    EXPECT_EQ(events.flags[0].agent, 5u);
+    EXPECT_EQ(events.flags[0].flag_team, 2);
+}
+
+// A carrier that is NOT overcharged is a complete no-op.
+TEST(DropFlagsOfOverchargedCarriersTest, NotOverchargedCarrierIsUntouched) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    dropFlagsOfOverchargedCarriers(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// A dead (armor <= 0) overcharged carrier is left untouched here -- advanceFlags' own
+// drop-on-death path handles it.
+TEST(DropFlagsOfOverchargedCarriersTest, DeadOverchargedCarrierIsLeftToAdvanceFlags) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.armor = 0;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    dropFlagsOfOverchargedCarriers(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried) << "left for advanceFlags' own death drop";
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// A spawn-held overcharged carrier is exempt entirely, arm included (the same invulnerability
+// every other flag rule grants a materialising body).
+TEST(DropFlagsOfOverchargedCarriersTest, SpawnHeldOverchargedCarrierIsExemptEntirely) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.overcharge_remaining_ns = k_overcharge_ns;
+    carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    WorldStepEvents events;
+    dropFlagsOfOverchargedCarriers(&next, &events);
+
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag) << "arm untouched too -- fully exempt";
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// An overcharged agent with arm_item == k_flag but no actual carried flag (inconsistent state)
+// only has its arm released -- no event.
+TEST(DropFlagsOfOverchargedCarriersTest, OverchargedFlagArmWithNoActualFlagOnlyReleasesTheArm) {
+    WorldState next;
+    PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
+    agent.arm_item = ArmItem::k_flag;
+    agent.stowed_arm_item = ArmItem::k_grenade;
+    agent.overcharge_remaining_ns = k_overcharge_ns;
+    next.agents = {agent};
+    next.flags = {};  // inconsistent: nothing actually held
+
+    WorldStepEvents events;
+    dropFlagsOfOverchargedCarriers(&next, &events);
+
+    EXPECT_TRUE(next.flags.empty());
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// An overcharged agent not holding the flag arm at all is untouched.
+TEST(DropFlagsOfOverchargedCarriersTest, OverchargedAgentNotHoldingTheFlagArmIsUntouched) {
+    WorldState next;
+    PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
+    agent.arm_item = ArmItem::k_grenade;
+    agent.overcharge_remaining_ns = k_overcharge_ns;
+    next.agents = {agent};
+
+    WorldStepEvents events;
+    dropFlagsOfOverchargedCarriers(&next, &events);
+
+    EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_TRUE(events.flags.empty());
+}
+
+// events_out == nullptr is accepted.
+TEST(DropFlagsOfOverchargedCarriersTest, NullEventsOutIsAccepted) {
+    WorldState next;
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.overcharge_remaining_ns = k_overcharge_ns;
+    next.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    next.flags = {flag};
+
+    EXPECT_NO_THROW(dropFlagsOfOverchargedCarriers(&next, nullptr));
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying);
+}
+
 // --- stepWorld integration ---
 
 // A carried flag thrown through the ordinary throw key: no projectile is spawned, no FireEvent
@@ -1939,6 +2158,142 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagSpawnsNoProjectileOrFireE
         if (flagIndexHeldBy(world.flags, world.agents[0].agent_id) == std::nullopt) left = true;
     }
     EXPECT_TRUE(left) << "the flag never left the carrier within 200 ticks of releasing the throw";
+}
+
+// PLAN-overcharge-state fix round 1: the one-tick race world_state.hpp's stepWorld doc and
+// physics_world.hpp's step() doc both call out -- a throw already committed (charge reached
+// spin-up, the pouch already spent, the cooldown already started) on an earlier, not-yet-
+// overcharged tick is still mid-swing when overcharge lands before the swing's own end: the
+// release itself is suppressed (step()'s own throw_requested_this_tick forced false, so
+// stepWorld's throw loop never calls launchFlag), and dropFlagsOfOverchargedCarriers -- reading
+// the POST-step state later in that SAME stepWorld tick -- picks the still-carried flag up
+// instead: dropped at the carrier's own velocity (never flagThrowSpeed()-boosted), a k_dropped
+// event, never a k_thrown one.
+TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDroppedNotThrown) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    PlayerState carrier = agentAt(1, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    carrier.grenades_ready = 1;
+    world.agents = {carrier};
+    FlagState carried = homeFlag(2, 0.0, 0.0, 0.0);
+    carried.phase = FlagPhase::k_carried;
+    carried.holder = 1;
+    world.flags = {carried};
+
+    WorldInput input;
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = pointAt(3000.0, 0.0, 500.0);
+    input.agent_inputs = {held};
+    for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);  // past spin-up
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    input.agent_inputs = {released};
+    world = stepWorld(world, input, map);  // the commit tick: cooldown starts, pouch spent
+    ASSERT_EQ(world.agents[0].arm_item, ArmItem::k_flag) << "test setup: still mid-swing";
+    std::uint8_t const ready_after_commit = world.agents[0].grenades_ready;
+    ASSERT_LT(ready_after_commit, 1) << "test setup: the commit must already have spent the pouch";
+
+    // Run the swing to exactly one tick short of its own natural end -- still mid-swing,
+    // never overcharged, so none of these ticks would have released anyway.
+    std::int64_t const swing_ticks =
+        (toNanos(k_arm_throw_swing_ns) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    for (std::int64_t t = 1; t < swing_ticks; ++t) {
+        world = stepWorld(world, input, map);
+        ASSERT_EQ(world.agents[0].arm_item, ArmItem::k_flag) << "tick " << t;
+    }
+
+    // Lifted off the ground with a known velocity right before the swing's own end -- a flag
+    // landing at ground level this same tick would immediately stick (advanceFlags' own "landing
+    // sticks" rule, zeroing velocity), hiding the very velocity this test checks. Overcharged the
+    // same way an ordinary mid-swing shock hit would (this test is about the race with the
+    // throw, not about how overcharge itself is raised).
+    world.agents[0].position.z = 5000 * mm;
+    world.agents[0].prev_position = world.agents[0].position;
+    world.agents[0].velocity = Vec3<ExactSpeed>{2000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    world.agents[0].overcharge_remaining_ns = k_overcharge_ns;
+
+    WorldStepEvents events;
+    world = stepWorld(world, input, map, nullptr, &events);  // the swing's own end -- suppressed
+
+    // dropFlagsOfOverchargedCarriers' own doc ("velocity = the agent's own velocity") is proven
+    // exactly, with no further physics applied, by DropFlagsOfOverchargedCarriersTest.
+    // OverchargedCarrierLosesTheFlagAtItsOwnVelocity above (a direct call, nothing else runs
+    // after it). Through the full stepWorld pipeline, advanceFlags -- called right after
+    // dropFlagsOfOverchargedCarriers, same tick -- unconditionally advances the now-`k_flying`
+    // flag by one more tick of its own gravity/drag (its own doc: every `k_flying` flag advances,
+    // including one that became flying this same tick), so the OBSERVABLE velocity here is the
+    // carrier's own plus that one extra tick -- never the carrier's velocity plus flagThrowSpeed().
+    // The magnitude bound below is what's actually checkable from outside without duplicating
+    // advanceFlags' own drag formula.
+    ASSERT_EQ(world.flags.size(), 1u);
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying)
+        << "dropped by dropFlagsOfOverchargedCarriers, not left carried";
+    EXPECT_EQ(world.flags[0].holder, 0u);
+    EXPECT_LT(magnitude(Vec3<Speed>{world.flags[0].velocity}), flagThrowSpeed())
+        << "must be the carrier's own gentle drift (plus one tick of gravity/drag), never a "
+           "flagThrowSpeed()-boosted throw";
+
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_EQ(world.agents[0].arm_item, ArmItem::k_grenade) << "the arm is released either way";
+    EXPECT_EQ(world.agents[0].grenades_ready, ready_after_commit)
+        << "the pouch cost already paid at commit is never refunded";
+
+    bool dropped_event = false;
+    bool thrown_event = false;
+    for (FlagEvent const& event : events.flags) {
+        if (event.kind == FlagEventKind::k_dropped && event.agent == 1u) dropped_event = true;
+        if (event.kind == FlagEventKind::k_thrown) thrown_event = true;
+    }
+    EXPECT_TRUE(dropped_event) << "the overcharge drop must fire its own k_dropped event";
+    EXPECT_FALSE(thrown_event) << "the suppressed release must never fire a k_thrown event";
+}
+
+// world_state.hpp's own doc: dropFlagsOfOverchargedCarriers reads `next`'s POST-step()
+// overcharge_remaining_ns, not `prev`'s -- so a dash that raises overcharge THIS tick already
+// drops the flag by the end of this SAME tick, one tick sooner than step()'s own prev-based arm
+// gates (contrast physics_world_test.cc's StepArmOverchargeGateTest.ArmActionOnTheSameTickADash
+// TriggersIsNotYetGated, where an arm press on that very same dash tick still goes through
+// unblocked -- the flag rule and the arm gate are deliberately not on the same clock).
+TEST(StepWorldFlagIntegrationTest, ADashDropsTheCarriedFlagTheVerySameTickItOverchargesTheCarrier) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    PlayerState carrier = agentAt(1, 0.0, 0.0, 0.0);  // grounded: the dash needs it
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    world.agents = {carrier};
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 1;
+    world.flags = {flag};
+
+    ASSERT_FALSE(isOvercharged(world.agents[0])) << "test setup: not overcharged yet";
+
+    PlayerInputState dash_input;
+    dash_input.jet_held = true;
+    dash_input.dash_pressed = true;
+    dash_input.move_right = true;
+    WorldInput input;
+    input.agent_inputs = {dash_input};
+
+    WorldStepEvents events;
+    world = stepWorld(world, input, map, nullptr, &events);
+
+    ASSERT_EQ(world.agents.size(), 1u);
+    EXPECT_TRUE(isOvercharged(world.agents[0])) << "test setup: the dash must overcharge this tick";
+    ASSERT_EQ(world.flags.size(), 1u);
+    EXPECT_NE(world.flags[0].phase, FlagPhase::k_carried)
+        << "the flag rule reads this tick's own post-step overcharge, not prev's -- it cannot "
+           "still be waiting for next tick's gate";
+    EXPECT_EQ(world.flags[0].holder, 0u);
+    bool dropped = false;
+    for (FlagEvent const& event : events.flags) {
+        if (event.kind == FlagEventKind::k_dropped && event.agent == 1u) dropped = true;
+    }
+    EXPECT_TRUE(dropped);
 }
 
 // A world whose flags start empty is unaffected: the flag pass is a no-op, matching the
@@ -2103,27 +2458,19 @@ TEST(StepWorldFlagIntegrationTest,
     ASSERT_EQ(next.flags.size(), 1u);
 }
 
-// Coder follow-up finding (PLAN-flag-physics-2): does a shock-payload forced in-place drop
-// survive the tick against a carrier that stands still? Neither applyForcedFlagDrops nor
-// resolveFlagTouches documents any exemption for this case -- applyForcedFlagDrops' own contract
-// is unconditional on any valid target (it only ever checks the target is live, spawn_hold-free,
-// arm_item == k_flag and the CURRENT holder), and resolveFlagTouches' GRAB rule is "an agent with
-// armCanHandleFlag(arm_item) touching a k_home or k_dropped flag of another team carries it" --
-// with no "unless this is the flag a forced drop released THIS tick" clause the way applyFlagHits
-// has for its own co-located blast. So nothing in either contract promises the drop survives, and
-// this test finds -- through the same stepWorld entry point the app uses, with the carrier
-// genuinely settled and standing still rather than a synthetic first-tick position -- that it
-// does not: applyForcedFlagDrops' own FlagEvent still fires this tick (the contract itself
-// holds), but PLAN-flag-physics-2's own "landing sticks immediately" rule (advanceFlags) plants
-// the k_in_place-dropped flag (zero velocity, at the carrier's own already-grounded position) as
-// k_dropped in this SAME tick, and resolveFlagTouches (which runs after advanceFlags this same
-// tick, per stepWorld's own doc) then grabs it right back -- the carrier's arm was already
-// restored to a grab-capable item by the drop, and it never moved. This is exactly ISSUES
-// "Shock-payload leftovers" (d) ("re-grab lockout"), which this plan's own Scope explicitly lists
-// as future work, not a defect of this plan's own new rules -- pinned here as the current,
-// contract-consistent (if awkward) behaviour.
+// PLAN-overcharge-state fix, inverting a PLAN-flag-physics-2 finding: a shock-payload forced
+// in-place drop used to be re-grabbed by its own (standing-still) carrier before the tick ended --
+// applyForcedFlagDrops' FlagEvent fired, PLAN-flag-physics-2's "landing sticks immediately" rule
+// planted the flag as k_dropped that same tick, and resolveFlagTouches' GRAB rule (no exemption
+// for "the flag a forced drop released THIS tick") grabbed it right back, since the carrier's arm
+// was already restored to a grab-capable item and it never moved (ISSUES "Shock-payload
+// leftovers" (d)). This plan closes that gap as a side effect of its own required rule, not a
+// dedicated re-grab lockout: the same shock hit that forces the drop also raises the carrier's own
+// `overcharge_remaining_ns` (physics/projectile.hpp's direct-hit rule, unchanged by this plan), and
+// resolveFlagTouches now skips every overcharged agent entirely -- so the carrier can no longer
+// grab (or return) anything until the 1s window ends, this dropped flag included.
 TEST(StepWorldFlagIntegrationTest,
-     ForcedInPlaceDropOnAStandingStillCarrierIsReGrabbedBeforeTheTickEnds) {
+     ForcedInPlaceDropOnAStandingStillCarrierIsNotReGrabbedWhileOvercharged) {
     GameMap const map = flatFloor();
     WorldState world;
     world.flag_return_ns = 20'000'000'000 * ns;
@@ -2181,11 +2528,10 @@ TEST(StepWorldFlagIntegrationTest,
     ASSERT_TRUE(dropped_agent_5) << "the forced-drop contract itself still fires this tick";
 
     ASSERT_EQ(world.flags.size(), 1u);
-    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_carried)
-        << "known, tracked gap (ISSUES \"Shock-payload leftovers\" (d), out of this plan's own "
-           "scope): a forced in-place drop does not survive the tick against a carrier that never "
-           "moved";
-    EXPECT_EQ(world.flags[0].holder, 5u);
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped)
+        << "PLAN-overcharge-state: the drop now survives the tick -- the carrier is overcharged "
+           "by the same hit, so resolveFlagTouches' grab never runs for it";
+    EXPECT_EQ(world.flags[0].holder, 0u);
 }
 
 // PLAN-shock-payload-flag-drop round 2: the mirror image of the zero-energy case above -- a

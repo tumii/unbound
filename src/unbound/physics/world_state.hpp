@@ -114,13 +114,21 @@ struct WorldStepTiming {
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
 ///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
 ///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
-///   carried flag's own throw is spawned from the throw loop (before `armPlaces`); a kinetic/shock
-///   grenade's landing direct hit on a flag carrier forces the flag out right after the
-///   projectile/agent collision pass (physics/flag_step.hpp's `applyForcedFlagDrops`, PLAN-shock-
-///   payload-flag-drop), before the same tick's `resolveProjectileFlagHits`; every flag then
+///   carried flag's own throw is spawned from the throw loop (before `armPlaces`) -- suppressed by
+///   `step()` itself (`throw_requested_this_tick`) for an agent already overcharged this tick, so
+///   an overcharge that lands mid-swing never lets a throw beat the drop below to the flag; a
+///   kinetic/shock grenade's landing direct hit on a flag carrier forces the flag out right after
+///   the projectile/agent collision pass (physics/flag_step.hpp's `applyForcedFlagDrops`, PLAN-
+///   shock-payload-flag-drop), before the same tick's `resolveProjectileFlagHits`. PLAN-overcharge-
+///   state's `dropFlagsOfOverchargedCarriers` runs immediately before `advanceFlags`, after
+///   `applyForcedFlagDrops` above -- it reads `next`'s own post-`step()` `overcharge_remaining_ns`
+///   (not `prev`'s), so a dash or a shock hit that lands THIS tick already drops the flag by the
+///   end of THIS tick, one tick sooner than `step()`'s own prev-based arm gates. Every flag then
 ///   advances (physics/flag_step.hpp's `advanceFlags`) and resolves this tick's touches
-///   (`resolveFlagTouches`) after the deployable prune and before the death-attribution block below
-///   -- an empty `prev.flags` reproduces byte-identical results to before flags existed.
+///   (`resolveFlagTouches`, which likewise skips any agent `isOvercharged` this same post-step
+///   tick -- neither grab nor return nor capture) after the deployable prune and before the
+///   death-attribution block below -- an empty `prev.flags` reproduces byte-identical results to
+///   before flags existed.
 ///   `timing_out` (optional) receives the per-phase costs; pass nullptr on the hot deterministic
 ///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death +
 ///   deployable-damage/-destroyed events for attribution stats -- a deterministic side-channel
