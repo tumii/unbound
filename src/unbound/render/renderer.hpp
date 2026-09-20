@@ -184,7 +184,10 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   (`PlayerState::skiing`). `aim_dir` feeds the held weapon box's pose (see
 ///   `weaponAimDirFromWorldPoint`/`physics/weapon_pose.hpp`'s `aimDirFromViewAngles`) and the arm
 ///   (`drawArm`); the melee-swing trail (`drawMeleeSwing`) does not use it, since `meleeBladePose`
-///   is a function of `state` alone.
+///   is a function of `state` alone. Also draws a second, independent border in
+///   `render::k_overcharge_color` while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp)
+///   -- regardless of the shield border above (a suit with 0 shield still shows it); the two
+///   borders' blink gates are complementary half-periods, so they never draw on the same tick.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
