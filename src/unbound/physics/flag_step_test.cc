@@ -2638,6 +2638,56 @@ TEST(StepWorldFlagIntegrationTest,
     }
 }
 
+// PLAN-night1-launcher-kinetic: FlagDropKind's own doc -- "a fired kinetic round never sets this"
+// -- restricts the forced conc drop to a THROWN (weapon == k_arm_throw) kinetic grenade. A round
+// fired from a weapon (the thumper, here) that carries the same k_kinetic payload must never force
+// the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all, and
+// the flag stays exactly k_carried by the same holder.
+TEST(StepWorldFlagIntegrationTest,
+     FiredKineticDirectHitOnACarrierNeverForcesTheFlagDropThroughStepWorld) {
+    GameMap const map = flatFloor();
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+
+    WorldState prev;
+    prev.flag_return_ns = 20'000'000'000 * ns;
+
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    prev.agents = {carrier};
+
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    prev.flags = {flag};
+
+    ProjectileState round;
+    round.kind = ProjectileKind::k_grenade;
+    round.chassis = GrenadeChassis::k_impact;
+    round.payload = GrenadePayload::k_kinetic;
+    // FIRED, not thrown -- the whole point of this test.
+    round.weapon = WeaponType::k_thumper;
+    round.owner = 9;
+    round.spawn_timestamp = tickFromNanos(0);
+    round.position =
+        pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0, 0.0,
+                toMillimetersF64(suit.heightMm()) / 2.0);
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    prev.projectiles = {round};
+
+    WorldInput const input;
+    WorldStepEvents events;
+    WorldState const next = stepWorld(prev, input, map, nullptr, &events);
+
+    EXPECT_TRUE(events.flags.empty())
+        << "a fired kinetic round must never force a flag drop, unlike its thrown counterpart";
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 5u);
+}
+
 // PLAN-flag-physics / PLAN-flag-physics-2 smoke test: the whole plan end to end, through the
 // same entry point (stepWorld) the app uses -- grab, throw, land (sticking immediately, no
 // slide), get chaingunned while resting (no movement), get unearthed by an exploding round, land

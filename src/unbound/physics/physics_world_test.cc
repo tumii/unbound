@@ -1630,6 +1630,40 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     }
 }
 
+// PLAN-night1-launcher-kinetic: the thumper's own cooldown was halved in the table (damage_percent
+// halved alongside it, DPS kept) -- refire must still be gated by weaponSpec(k_thumper).
+// fire_cooldown through the real fire path, never a hardcoded tick count, same idiom as the
+// mortar's own cadence test above.
+TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_thumper;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+
+    NanosecondI64 const cooldown = weaponSpec(WeaponType::k_thumper).fire_cooldown;
+    ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
+        << "test setup: the cooldown must be an exact multiple of the tick for a clean cadence";
+    int const cooldown_ticks = static_cast<int>(toNanos(cooldown) / k_physics_tick_ns);
+
+    std::vector<int> fire_ticks;
+    int const total_ticks = 2 * cooldown_ticks + 5;
+    for (int t = 1; t <= total_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) fire_ticks.push_back(t);
+    }
+
+    ASSERT_GE(fire_ticks.size(), 2u) << "not enough fires in the window to check the cadence";
+    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], cooldown_ticks) << "fire " << i;
+    }
+}
+
 // Passive reload: the equipped slot recovers at full rate, every other
 // occupied slot at half rate, "regardless of whether that slot is even
 // occupied" per PlayerState::slot_cooldown_remaining's own comment -- here
@@ -6103,6 +6137,72 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndRoughlyDoublesKnockbac
         << "test setup: the explosive fixture must have knocked the target back";
     EXPECT_NEAR(kinetic.velocity_after_mm_s, explosive.velocity_after_mm_s * 2.0,
                 explosive.velocity_after_mm_s * 0.25);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-night1-launcher-kinetic Test contract (d): a FIRED kinetic round's blast push is capped at
+// kineticImpulsePercent's own fraction of a disc blast's -- checked through two full stepWorld()
+// runs at the same blast location and the same target distance, never a constant.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Drops `kind` straight down (zero horizontal velocity throughout, so gravity/drag differences
+// between kinds never move the detonation point sideways) from well above a flat floor onto
+// (0, 0, ~0) -- the SAME blast location for every call. A stationary light suit sits at
+// `target_x_mm` the whole time, clear of the round's own vertical fall path (LightSuit's own
+// 300mm radius, well under this test's 1500mm offset), so only the blast's SPLASH push is
+// measured, never a direct hit. `chassis` is k_impact so an exploding kind never bounces away
+// first. Returns the target's own speed once the round has fully despawned.
+double blastSpeedAtFixedDistance(GameMap const& map, ProjectileKind kind, WeaponType weapon,
+                                 GrenadePayload payload, Millimeters target_x_mm) {
+    WorldState world;
+    PlayerState target;
+    target.agent_id = 1;
+    target.suit_type = SuitType::k_light;
+    target.position = Vec3Point<ExactLength>{target_x_mm * mm, 0 * mm, 0 * mm};
+    target.prev_position = target.position;
+    world.agents = {target};
+
+    ProjectileState round;
+    round.kind = kind;
+    round.chassis = GrenadeChassis::k_impact;
+    round.payload = payload;
+    round.weapon = weapon;
+    round.owner = 99;  // not the target, never in world.agents
+    round.spawn_timestamp = world.tick;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+    world.projectiles = {round};
+
+    WorldInput const input;
+    for (int t = 0; t < 400 && !world.projectiles.empty(); ++t) {
+        world = stepWorld(world, input, map);
+    }
+
+    return speedMag(Vec3<Speed>{world.agents[0].velocity});
+}
+
+}  // namespace
+
+TEST(SmokeTest,
+     FiredKineticGrenadeBlastPushIsAtMostTheDocumentedFractionOfADiscBlastAtTheSameDistance) {
+    GameMap const map = makeFlatTestMap();
+    constexpr Millimeters k_target_x_mm = 1500;
+
+    double const grenade_speed =
+        blastSpeedAtFixedDistance(map, ProjectileKind::k_grenade, WeaponType::k_thumper,
+                                  GrenadePayload::k_kinetic, k_target_x_mm);
+    double const disc_speed =
+        blastSpeedAtFixedDistance(map, ProjectileKind::k_disc, WeaponType::k_disc_launcher_s,
+                                  GrenadePayload::k_explosive, k_target_x_mm);
+
+    ASSERT_GT(disc_speed, 0.0) << "test setup: the disc blast must have pushed the target";
+    EXPECT_GT(grenade_speed, 0.0) << "test setup: the fired kinetic round must still push some";
+    EXPECT_LE(grenade_speed, disc_speed * k_fired_kinetic_push_cap_vs_disc)
+        << "a fired kinetic round's push must never exceed the documented fraction of a disc "
+           "blast's own push at the same distance from the same blast location";
 }
 
 // ---------------------------------------------------------------------------
