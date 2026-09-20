@@ -631,7 +631,7 @@ TEST(MessagesTest, MatchEventRoundTripsAndRejectsMalformedPayloads) {
 
 // PLAN-ctf-hud: MatchEventKind grew three flag kinds (5/6/7) -- all three round-trip, and decode
 // still rejects anything past the current top of the range.
-TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindEight) {
+TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindThirteen) {
     MatchEventData const taken{MatchEventKind::k_flag_taken, 5, 11, 0, 2};
     EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(taken)).kind, MatchEventKind::k_flag_taken);
 
