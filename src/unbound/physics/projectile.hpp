@@ -202,7 +202,12 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     // suggests. resolveBodyCollision conserves momentum correctly; the
     // fix belongs in this number, not the formula -- restitution can't
     // reduce the effect (it scales the impulse up, not down).
-    static constexpr KilogramF64 k_mass = 0.25 * kg;
+    // PLAN-chaingun-mass-mortar-unique (developer 2026-09-19): dropped from 0.25kg to 0.15kg --
+    // even lighter, so a stream nudges a colliding body (another projectile, a flying flag) 40%
+    // less; every weapon_table.hpp row firing this kind has its own flat_hit_damage raised by the
+    // exact kinetic hitpoints this loses at muzzle speed, so per-shot damage and dps are
+    // unchanged.
+    static constexpr KilogramF64 k_mass = 0.15 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 60.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
                                                                      // impact-despawn is primary
@@ -606,8 +611,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   GrenadePayload), whose direct-hit damage is instead `shockHitpoints(agent.energy, 1.0)`
 ///   (physics/shock.hpp, a direct/centre hit) and which, on landing (damageLands), also raises the
 ///   target's `overcharge_remaining_ns` to `k_overcharge_ns` (never lowers it), even when
-///   the computed hitpoints round to 0. Agents are mutated in place (velocity knockback +
-///   armor/shield damage via applyDamage). A landing hit's `flag_drop` (see `FlagDropKind`'s own
+///   the computed hitpoints round to 0. Agents are mutated in place: armor/shield damage (via
+///   applyDamage) on every kind, but velocity knockback only for `k_test_ball` (the one bouncing
+///   kind, via `resolveBodyCollision` -- see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing)
+///   -- every other kind despawns on contact and imparts none, however light its own mass. A
+///   landing hit's `flag_drop` (see `FlagDropKind`'s own
 ///   doc) is `k_conc`/`k_in_place` when the round is a `k_grenade` whose `payload` is
 ///   `k_kinetic`/`k_shock` respectively, the target is not the round's own owner (no self-drop),
 ///   and the target is not currently spawn-held (`spawn_hold_remaining_ns > 0`, materialising and
