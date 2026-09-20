@@ -964,6 +964,17 @@ history of `docs/plans/PLAN-keymapping.md`)
   colour untouched); 2D: a second border in `drawPlayer`; HUD: the arm row
   greys out for the whole second and a yellow pulse blinks over the energy bar
   and the arm row (`drawOverchargePulse`); the " OC" text suffix is gone.
+  Hurt ring since PLAN-hurt-ring (merged 2026-09-20 `2f7ce04`, PLAYTEST §CQ;
+  snapshot format 33): `PlayerState::last_damage_yaw` (16-bit world yaw,
+  written only by `recordDamageDirection` after a hit that removed hitpoints:
+  direct hit = where the round flew in from, explosion = blast centre, melee =
+  the attacker) rides the wire; `render/hurt_ring.hpp` (pure: `hurtRingAlpha`
+  = peak x (1 - t)^2 over 400 ms, `hurtRingRadii` h/6..h/4,
+  `hurtRingRadialFactor`, `hurtArcScreenAngle`, `hurtArcWeight`,
+  `hurtRingUsesOverchargeColor`) drives one vertex-coloured mesh drawn by
+  `drawHurtRing` inside the crosshair element: red like the hit marker, yellow
+  while overcharged, a 60 degree brighter arc toward the source; the 2D slice
+  view draws the plain ring. Scenes `hurt_ring_a..d`.
   Further: `k_shock_impulse_percent` 50. `Explosion::payload`,
   `ExplosionEvent::impulse_percent`, wire format 29. Forced drops:
   `DamageEvent::flag_drop` (`FlagDropKind`) is set only by a landing direct
