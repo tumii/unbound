@@ -2233,12 +2233,12 @@ TEST(StepTest, OverchargeSuppressesEnergyRegenUntilItDecaysToZeroThenRegenResume
     PlayerState a;
     a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     a.energy = 100;  // a small pool, so regen (once it resumes) is visible
-    a.overcharge_remaining_ns = k_shock_overcharge_ns;
+    a.overcharge_remaining_ns = k_overcharge_ns;
     PlayerInputState const in;  // nothing held: no jet/ski/attach, so this is the pure regen path
 
     bool regenerated_while_overcharged = false;
     NanosecondI64 previous_overcharge = a.overcharge_remaining_ns;
-    for (int t = 0; t < 400; ++t) {  // 4s: comfortably past the 2s window
+    for (int t = 0; t < 400; ++t) {  // 4s: comfortably past the 1s window
         std::int32_t const energy_before = a.energy;
         a = step(a, in, map, LightSuit{});
         if (previous_overcharge > 0 * ns && a.energy != energy_before) {
@@ -2267,7 +2267,7 @@ TEST(StepTest, OverchargeNeverBlocksJetDrain) {
 
     PlayerState overcharged;
     overcharged.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    overcharged.overcharge_remaining_ns = k_shock_overcharge_ns;
+    overcharged.overcharge_remaining_ns = k_overcharge_ns;
     for (int t = 0; t < 30; ++t) overcharged = step(overcharged, in, map, LightSuit{});
 
     EXPECT_LT(overcharged.energy, 1000) << "test setup: jetting must actually drain energy";
@@ -5740,7 +5740,7 @@ TEST(StepWorldDeployablesTest, ShockMineBlastOverchargesTheNearbyAgentItDamages)
     ASSERT_EQ(next.agents.size(), 1u);
     EXPECT_LT(next.agents[0].shield + next.agents[0].armor, nearby.shield + nearby.armor)
         << "the nearby agent must take splash damage from the mine's blast";
-    EXPECT_EQ(next.agents[0].overcharge_remaining_ns, k_shock_overcharge_ns)
+    EXPECT_EQ(next.agents[0].overcharge_remaining_ns, k_overcharge_ns)
         << "a shock mine's blast must overcharge whoever it reaches -- an explosive/kinetic mine "
            "never does this";
 }

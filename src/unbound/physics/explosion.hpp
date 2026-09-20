@@ -70,7 +70,7 @@ struct Explosion {
 ///   fraction)` (physics/shock.hpp) instead of `peak_damage * fraction * damage_percent / 100`,
 ///   where `fraction` is the same linear falloff fraction (1 within half the radius, tapering to 0
 ///   at the radius) the ordinary damage path already computes; `agent.overcharge_remaining_ns` is
-///   raised to `k_shock_overcharge_ns` (never lowered) for every agent the blast REACHES (`fraction
+///   raised to `k_overcharge_ns` (never lowered) for every agent the blast REACHES (`fraction
 ///   > 0`) that `damageLands` -- even when the computed hitpoints round to 0 (an empty-energy
 ///   target is still overcharged). Deployables are unaffected by `k_shock` (no energy pool to key
 ///   off): their splash damage always uses the ordinary `peak_damage`/`damage_percent` falloff.

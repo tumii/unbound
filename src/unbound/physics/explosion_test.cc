@@ -378,7 +378,7 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
 
     EXPECT_EQ(ego.armor, LightSuit::armorMax()) << "no energy, no hitpoints removed";
-    EXPECT_EQ(ego.overcharge_remaining_ns, k_shock_overcharge_ns);
+    EXPECT_EQ(ego.overcharge_remaining_ns, k_overcharge_ns);
 }
 
 // The overcharge assignment is a max-with-current, never a downgrade: an agent already overcharged
@@ -393,7 +393,7 @@ TEST(ApplyExplosionForceTest, ShockBlastNeverLowersAnAlreadyHigherOvercharge) {
     PlayerState ego;
     ego.energy = 1000;
     ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    NanosecondI64 const higher = 2 * k_shock_overcharge_ns;
+    NanosecondI64 const higher = 2 * k_overcharge_ns;
     ego.overcharge_remaining_ns = higher;
     std::vector<ProjectileState> projectiles;
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
