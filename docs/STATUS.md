@@ -536,6 +536,17 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   emitted by `GameServer` in every mode with a stand; `matchEvents()` doc
   fixed), `ScoreEntryData`/`PlayerStats`/`ScoreRow` gain `captures`/`returns`
   (credited to the capturer / non-timed returner), scoreboard has 8 columns.
+  Since PLAN-event-feed-polish (merged 2026-09-20 `19380b2`, PLAYTEST §CN;
+  snapshot format 32): `k_flag_dropped` = 12 (detail 0 dropped incl. forced
+  drops, 1 thrown), flag announcements run before the roam early return in
+  `GameServer::advanceMatchPhase`, so they reach the feed in roam too;
+  `ui/event_log.hpp` `TextSegment` carries a `SegmentTint` (kill lines tint the
+  weapon word by projectile, every flag line says "flag" in the flag's team
+  colour, no your/enemy wording; resolved in `ui/session_derivations`, an agent
+  colour wins over a tint); the default `eventlog` rect is `offset=-16,88
+  size=520,360` under the score bar, its plate drawn only behind the lines
+  shown; `addTextWithHalo`'s outline is always opaque (feed and announce
+  lines keep their letterform while the fill fades).
   `ui/flag_highlight.hpp` `flagHighlights` → `drawFlagMarker3d` (box corners
   + CAPTURE/RETURN over off-stand flags; own home stand gets CAPTURE while
   carrying; 3D only). Keycaps: `k_free` is a 5×2 grid in three groups
