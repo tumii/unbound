@@ -12,11 +12,6 @@
 // are unit-testable without a GPU; render/hud.cpp does the actual ImGui draw on top of these.
 namespace unbound::render {
 
-/// Concentric strokes drawn between the ring's inner and outer radius; more bands read as a
-/// softer edge without a shader (see hurtRingAlpha/hurtArcWeight for how each band's own alpha is
-/// derived by the draw code, one call per band).
-inline constexpr int k_hurt_ring_bands = 6;
-
 /// The ring's alpha multiplier outside the direction arc (and, via hurtArcWeight, at its feathered
 /// edge) -- keeps the plain ring visible without competing with the bright arc.
 inline constexpr double k_hurt_ring_base_alpha_scale = 0.35;
@@ -30,7 +25,9 @@ inline constexpr double k_hurt_arc_feather_rad = std::numbers::pi / 12.0;
 
 /// How long a damage tick's ring stays lit, counting down from `k_hurt_ring_peak_alpha` to 0 --
 /// shorter than the attacker-side hit marker's 500 ms (hud_overlay_tuning.hpp's
-/// k_hitmarker_duration_ns) so sustained fire pulses rather than plateauing solid.
+/// k_hitmarker_duration_ns). See `hurtRingAlpha`'s own `\detail` for why the ring reaching 0
+/// within this span is not by itself enough to make sustained fire pulse rather than plateau --
+/// the fade's SHAPE (quadratic, not linear) is what actually does that.
 inline constexpr NanosecondI64 k_hurt_ring_duration_ns = 400'000'000 * ns;
 
 /// The ring's alpha the instant a damage tick lands (age 0), before hurtArcWeight's own
@@ -46,17 +43,26 @@ inline constexpr float k_hurt_ring_outer_fraction = 1.0f / 4.0f;
 
 /// \brief The hurt ring's overall alpha for `state` at its own `timestamp`: 0 when `last_damage`
 ///   is unset, when `armor <= 0`, or when `timestamp - *last_damage >= k_hurt_ring_duration_ns`;
-///   otherwise `k_hurt_ring_peak_alpha * (1 - age / k_hurt_ring_duration_ns)` (peak at age 0). A
-///   `last_damage` later than `timestamp` counts as age 0.
+///   otherwise `k_hurt_ring_peak_alpha * (1 - t)^2`, `t = age / k_hurt_ring_duration_ns` (peak at
+///   age/t 0, strictly decreasing, 0 at t == 1). A `last_damage` later than `timestamp` counts as
+///   age 0.
+/// \detail The quadratic (not linear) ease-out is deliberate: sustained fire re-touches
+///   `last_damage` every hit, and a linear fade sat above 90% of peak for the whole span between
+///   two hits 100 ms apart (t == 0.25 gives 0.75 of peak) -- a near-solid ring for the whole time
+///   a player is under sustained fire, contradicting this constant's own "pulses rather than
+///   plateauing" intent. The quadratic drops faster early (t == 0.25 gives (0.75)^2 == 0.5625 of
+///   peak) and levels out approaching 0, so successive hits visibly pulse instead of holding a
+///   near-constant glow.
 [[nodiscard]] inline float hurtRingAlpha(unbound::PlayerState const& state) {
     if (!state.last_damage.has_value()) return 0.0f;
     if (state.armor <= 0) return 0.0f;
     NanosecondI64 age = state.timestamp - *state.last_damage;
     if (age < 0 * ns) age = 0 * ns;
     if (age >= k_hurt_ring_duration_ns) return 0.0f;
-    double const fraction =
+    double const t =
         static_cast<double>(toNanos(age)) / static_cast<double>(toNanos(k_hurt_ring_duration_ns));
-    return static_cast<float>(k_hurt_ring_peak_alpha * (1.0 - fraction));
+    double const ease_out = (1.0 - t) * (1.0 - t);
+    return static_cast<float>(k_hurt_ring_peak_alpha * ease_out);
 }
 
 /// \brief Inner and outer radius in px for a viewport `height_px` tall: `height_px / 6` and
@@ -69,6 +75,18 @@ struct HurtRingRadii {
 [[nodiscard]] constexpr HurtRingRadii hurtRingRadii(float height_px) {
     return HurtRingRadii{height_px * k_hurt_ring_inner_fraction,
                          height_px * k_hurt_ring_outer_fraction};
+}
+
+/// \brief The ring's radial alpha shape at `t`, the fraction of the way from the inner radius (0)
+///   to the outer radius (1): `sin(pi * t)`. 0 at `t == 0` and `t == 1` (so the ring itself has no
+///   hard edge at either `hurtRingRadii` boundary -- nothing draws at or inside the inner radius,
+///   nothing at or beyond the outer one), peaking at 1 at `t == 0.5`, symmetric about that
+///   midpoint (`hurtRingRadialFactor(t) == hurtRingRadialFactor(1 - t)`).
+/// \detail The draw code (hud.cpp) samples this continuously (a vertex-coloured mesh, not discrete
+///   concentric rings) so the ring's own radial edge reads as a soft gradient rather than a set of
+///   countable bands.
+[[nodiscard]] inline float hurtRingRadialFactor(float t) {
+    return static_cast<float>(std::sin(std::numbers::pi * static_cast<double>(t)));
 }
 
 namespace detail {

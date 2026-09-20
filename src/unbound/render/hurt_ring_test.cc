@@ -72,6 +72,37 @@ TEST(HurtRingAlphaTest, LastDamageLaterThanTimestampCountsAsAgeZero) {
     EXPECT_FLOAT_EQ(hurtRingAlpha(state), k_hurt_ring_peak_alpha);
 }
 
+// The ease-out is quadratic, not linear (hurtRingAlpha's own \detail): at a quarter of the
+// duration it must have dropped below what a LINEAR fade would give (0.75 of peak) -- this is
+// what keeps sustained fire (repeated hits well under the duration apart) visibly pulsing instead
+// of sitting near-solid.
+TEST(HurtRingAlphaTest, DropsFasterThanALinearFadeEarlyOn) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(1'000'000'000);
+    state.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
+    EXPECT_LT(hurtRingAlpha(state), 0.75f * k_hurt_ring_peak_alpha);
+}
+
+// --- hurtRingRadialFactor ---
+
+TEST(HurtRingRadialFactorTest, ZeroAtTheInnerRadius) {
+    EXPECT_NEAR(hurtRingRadialFactor(0.0f), 0.0f, 1e-6f);
+}
+
+TEST(HurtRingRadialFactorTest, ZeroAtTheOuterRadius) {
+    EXPECT_NEAR(hurtRingRadialFactor(1.0f), 0.0f, 1e-6f);
+}
+
+TEST(HurtRingRadialFactorTest, PeaksAtTheMidpoint) {
+    EXPECT_FLOAT_EQ(hurtRingRadialFactor(0.5f), 1.0f);
+    EXPECT_GT(hurtRingRadialFactor(0.5f), hurtRingRadialFactor(0.25f));
+    EXPECT_GT(hurtRingRadialFactor(0.5f), hurtRingRadialFactor(0.75f));
+}
+
+TEST(HurtRingRadialFactorTest, SymmetricAboutTheMidpoint) {
+    EXPECT_FLOAT_EQ(hurtRingRadialFactor(0.3f), hurtRingRadialFactor(0.7f));
+}
+
 // --- hurtRingRadii ---
 
 TEST(HurtRingRadiiTest, InnerLessThanOuterBothPositive) {
