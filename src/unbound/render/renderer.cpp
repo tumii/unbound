@@ -943,6 +943,19 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
         std::array<StructurePrimitive, 1> const one_solid{solid};
         drawStructureSlices(renderer, camera, one_solid, slice, fill_color, outline_color);
 
+        // PLAN-night2-color-redesign: the payload core, an inset at k_mine_core_radius_scale of
+        // the mine's own footprint, drawn ON TOP of the body -- reads even while the body itself
+        // is mid-flash/blink (fill_color above), since the core's own colour never changes with
+        // arm/alert state.
+        if (d.kind == DeployableKind::k_mine) {
+            StructurePrimitive core_solid = solid;
+            core_solid.half_x_mm *= k_mine_core_radius_scale;
+            core_solid.half_y_mm *= k_mine_core_radius_scale;
+            SDL_FColor const core_color = mineCoreColor(d.payload);
+            std::array<StructurePrimitive, 1> const one_core_solid{core_solid};
+            drawStructureSlices(renderer, camera, one_core_solid, slice, core_color, core_color);
+        }
+
         double const top_z =
             solid.center_z_mm + solid.half_z_mm + k_deployable_bar_height_above_top_mm;
         double const center_s = (span->first + span->second) * 0.5;
@@ -1446,7 +1459,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
         [](TrailEntry const& e) {
             return projectileHeadRenderRadiusMm(e.kind).numerical_value_in(mm);
         },
-        [](TrailEntry const& e) { return colorForProjectileKind(e.kind); },
+        [](TrailEntry const& e) { return colorForProjectile(e.kind, e.payload); },
         [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); },
         [](TrailEntry const& e) { return trailHeadAlphaForProjectile(e.kind); });
 }
@@ -1537,7 +1550,7 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         drawSweptCapsule(renderer, camera, prev_s,
                          static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
                          static_cast<double>(p.position.z.numerical_value_in(mm)), radius_mm,
-                         colorForProjectileKind(p.kind));
+                         colorForProjectile(p.kind, p.payload));
     }
 }
 
@@ -1553,7 +1566,7 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
             static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
         double const radius_mm =
             explosion.radius_mm.numerical_value_in(mm) * static_cast<double>(age_fraction);
-        SDL_FColor color = colorForProjectileKind(explosion.source_projectile_kind);
+        SDL_FColor color = colorForProjectile(explosion.source_projectile_kind, explosion.payload);
         color.a = 1.0f - age_fraction;
 
         double const s =

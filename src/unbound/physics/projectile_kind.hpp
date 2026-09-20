@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -45,6 +46,9 @@ enum class ProjectileKind {
 inline constexpr std::size_t k_projectile_kind_count = 9;
 static_assert(k_projectile_kind_count == k_projectile_hue_count,
               "world/projectile_palette.hpp's palette must cover every ProjectileKind");
+static_assert(static_cast<std::uint8_t>(ProjectileKind::k_grenade) == k_grenade_kind_byte,
+              "world/projectile_palette.hpp's k_grenade_kind_byte must equal "
+              "ProjectileKind::k_grenade's own raw value");
 
 /// \brief `k`'s lowercase snake_case token (`k_chaingun_round` -> "chaingun_round", `k_rail_slug`
 ///   -> "rail_slug"), one-to-one with the enumerator name; what a crosshair file's `kind:<token>`
