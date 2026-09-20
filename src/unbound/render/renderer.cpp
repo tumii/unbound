@@ -157,7 +157,7 @@ void drawScreenCircleOutline(SDL_Renderer* renderer, SDL_FPoint center, float ra
     SDL_RenderLines(renderer, points.data(), static_cast<int>(points.size()));
 }
 
-// A filled triangle in screen space -- render::overviewSuitGlyph's light-suit glyph.
+// A filled triangle in screen space -- the flag pennant fill (drawFlagBirdsEye).
 void drawScreenFilledTriangle(SDL_Renderer* renderer, SDL_FPoint a, SDL_FPoint b, SDL_FPoint c,
                               SDL_FColor const& color) {
     SDL_Vertex const vertices[3] = {
@@ -204,9 +204,8 @@ void drawOverviewSuitGlyphSdl(SDL_Renderer* renderer, SDL_FPoint center,
     auto const to_screen = [&](render::OverviewScreenPoint const& p) {
         return SDL_FPoint{center.x + p.x, center.y + p.y};
     };
-    if (glyph.has_triangle) {
-        drawScreenFilledTriangle(renderer, to_screen(glyph.triangle[0]),
-                                 to_screen(glyph.triangle[1]), to_screen(glyph.triangle[2]), white);
+    if (glyph.has_dot) {
+        drawScreenFilledCircle(renderer, center, glyph.dot_radius_px, white);
     }
     for (int i = 0; i < glyph.segment_count; ++i) {
         render::OverviewGlyphSegment const& segment = glyph.segments[i];
@@ -312,7 +311,8 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
         render::OverviewScreenPoint const c =
             render::overviewToScreen(view, agent.x_mm, agent.y_mm);
         SDL_FPoint const center{c.x, c.y};
-        float const radius_px = render::overviewSuitRadiusPx(agent.suit, scale);
+        float const radius_px =
+            render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
         render::OverviewSuitGlyph const glyph =
             render::overviewSuitGlyph(agent.suit, radius_px, scale);
         float const disc_radius_px = glyph.disc_radius_px;
