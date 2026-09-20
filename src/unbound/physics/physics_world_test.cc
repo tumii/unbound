@@ -6354,6 +6354,84 @@ TEST(StepArmOverchargeGateTest, AChargeAlreadyInProgressIsCancelledTheTickOverch
     EXPECT_FALSE(state.throw_requested_this_tick);
 }
 
+// isOvercharged's own doc, case (b): a charge already COMMITTED (and released) on an earlier,
+// not-yet-overcharged tick, now mid-swing, has its own release suppressed too if overcharge lands
+// before the swing's own end -- distinct from (a) above (a charge still building/waiting, which
+// is cancelled outright): here the pouch cost was already paid at the commit and is never
+// refunded, and the cooldown keeps counting down on its own schedule regardless.
+TEST(
+    StepArmOverchargeGateTest,
+    ACommittedThrowsReleaseIsSuppressedByOverchargeThePouchNeverRefundedTheCooldownRunsOnSchedule) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    PlayerInputState input = armInput();
+    input.throw_held = true;
+
+    std::int64_t const hold_ticks = armSpinupTicks() + 30;
+    for (std::int64_t t = 0; t < hold_ticks; ++t) state = step(state, input, map, LightSuit{});
+
+    input.throw_held = false;  // the commit tick: cooldown starts, the pouch is spent here
+    state = step(state, input, map, LightSuit{});
+    ASSERT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+        << "test setup: must actually have committed";
+    std::uint8_t const ready_after_commit = state.grenades_ready;
+
+    // Run the swing to exactly one tick short of its own natural end -- still mid-swing, never
+    // overcharged, so none of these ticks would have released anyway (contrast the non-
+    // overcharged twin, StepArmIntegrationTest.HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
+    // above, where the identical sequence DOES release on this exact tick).
+    std::int64_t const swing_ticks = armSwingTicksAfterCommit();
+    for (std::int64_t t = 1; t < swing_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        EXPECT_FALSE(state.throw_requested_this_tick) << "tick " << t;
+    }
+
+    // Overcharged right before the swing's own end -- e.g. a shock hit landed mid-swing.
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    state = step(state, input, map, LightSuit{});  // the swing's own end -- would have released
+
+    EXPECT_FALSE(state.throw_requested_this_tick)
+        << "overcharge must suppress the release itself, not just a fresh commit";
+    EXPECT_EQ(state.grenades_ready, ready_after_commit)
+        << "the pouch cost already paid at commit is never refunded";
+    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown -
+                                                swing_ticks * k_physics_tick_ns * ns)
+        << "the cooldown keeps decaying on schedule despite the missed release";
+}
+
+// The arm is usable again only once BOTH the cooldown and the overcharge have cleared -- with
+// the cooldown already satisfied from the start, overcharge alone is what keeps a held press
+// from committing, right up to (and including) its own last overcharged tick.
+TEST(StepArmOverchargeGateTest, ArmIsUsableAgainOnlyOnceBothCooldownAndOverchargeHaveCleared) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenades_ready = 1;
+    state.arm_cooldown_remaining = 0 * ns;  // cooldown already clear from the start
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    PlayerInputState in = armInput();
+    in.throw_held = true;
+
+    std::int64_t const ticks_to_expiry = toNanos(k_overcharge_ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_to_expiry - 1; ++t) {
+        state = step(state, in, map, LightSuit{});
+        ASSERT_EQ(state.arm_charge_ns, 0 * ns) << "tick " << t;
+    }
+    ASSERT_GT(state.overcharge_remaining_ns, 0 * ns)
+        << "test setup: still overcharged one tick out";
+
+    state = step(state, in, map, LightSuit{});  // the last overcharged tick (prev still positive)
+    EXPECT_EQ(state.overcharge_remaining_ns, 0 * ns);
+    EXPECT_EQ(state.arm_charge_ns, 0 * ns)
+        << "cooldown was never the blocker here (already 0) -- overcharge (read from prev) was";
+
+    state = step(state, in, map, LightSuit{});  // prev now reads not-overcharged
+    EXPECT_GT(state.arm_charge_ns, 0 * ns)
+        << "the held press commits the instant overcharge also clears";
+}
+
 // Test contract (c): the gate reads `prev`, so a tick that ITSELF triggers a dash (and so sets
 // `out.overcharge_remaining_ns`) is not yet gated -- its own arm press still commits.
 TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated) {
