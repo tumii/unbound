@@ -49,8 +49,22 @@ namespace unbound {
 /// \brief Tracer/explosion color per projectile body. Ground truth: projectile colors come from
 ///   world/projectile_palette.hpp's `projectileHue`, never re-hardcoded here or anywhere else
 ///   (the browser watch view's JS colour table is generated from the same leaf).
+/// \detail A `k_grenade` body/trail/explosion should use `colorForProjectile` (below) instead,
+///   which carries the payload -- this overload still exists for every non-grenade call site
+///   (weaponColor, the beam trail, the overview symbols) that has no payload to pass.
 inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
     ProjectileHue const hue = projectileHue(static_cast<std::uint8_t>(kind));
+    return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
+}
+
+/// \brief A projectile/explosion body's colour, payload-aware: `world/projectile_palette.hpp`'s
+///   `projectileDisplayHue` converted to `SDL_FColor` -- the one entry point both renderer
+///   backends use to draw a `k_grenade` round's body, trail and explosion flash in its payload's
+///   colour (PLAN-night2-color-redesign) instead of a fixed per-kind hue. `payload` is ignored for
+///   every other kind.
+inline constexpr SDL_FColor colorForProjectile(ProjectileKind kind, GrenadePayload payload) {
+    ProjectileHue const hue =
+        projectileDisplayHue(static_cast<std::uint8_t>(kind), static_cast<std::uint8_t>(payload));
     return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
 }
 
@@ -389,6 +403,25 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
 
 inline constexpr SDL_FColor k_mine_color{0.36f, 0.22f, 0.10f, 1.0f};       // dark brown
 inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
+
+// PLAN-night2-color-redesign: the payload core -- the body above stays dark brown/red regardless
+// of payload (the arm flash and alert blink read on any mine, "landed decision"), but a small
+// inset/cap in the payload's own colour lets a player tell an explosive, kinetic or shock mine
+// apart before it goes off. `k_mine_core_radius_scale` is shared by both backends' own geometry
+// (2D's inset rectangle, 3D's cap quad); `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat
+// quad's own half-height, engineering choice: thin enough to read as a marking, not a second
+// disc) -- until night6's own hover-mine model replaces this placeholder cap.
+inline constexpr double k_mine_core_radius_scale = 0.5;
+inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
+
+/// \brief A `k_mine` deployable's payload core colour: `world/projectile_palette.hpp`'s
+///   `payloadHue(payload)` converted to `SDL_FColor` -- explosive red, kinetic orange or
+///   `k_shock_hue` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
+///   (never instead of) `mineDisplayColor`'s body colour.
+[[nodiscard]] constexpr SDL_FColor mineCoreColor(GrenadePayload payload) {
+    ProjectileHue const hue = payloadHue(static_cast<std::uint8_t>(payload));
+    return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
+}
 /// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,
 ///   "blink red once".
 inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
@@ -642,6 +675,12 @@ struct TrailEntry {
     std::int64_t timestamp_ns = 0;
     Vec3i position;
     ProjectileKind kind = ProjectileKind::k_test_ball;
+    /// The source projectile's own payload (physics/grenade.hpp's GrenadePayload) at the tick this
+    /// entry was recorded -- meaningful only when `kind` is the grenade kind (PLAN-night2-color-
+    /// redesign), so `colorForProjectile(kind, payload)` colours a grenade's trail by its payload
+    /// the same way its live body/explosion are. Left at its default (`k_explosive`) for every
+    /// other kind, where it is ignored.
+    GrenadePayload payload = GrenadePayload::k_explosive;
 };
 
 }  // namespace unbound
