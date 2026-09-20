@@ -19,6 +19,7 @@
 #include "src/unbound/physics/volume.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -412,20 +413,29 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
         if (!attacker.melee_requested_this_tick) continue;
         MeleeSpec const& spec =
             meleeSpec(attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
-        double const heading = yawFromQuantum(attacker.melee_swing_yaw);
-        Vec3<double> const swing_dir{std::cos(heading), std::sin(heading), 0.0};
+        double const swing_yaw = yawFromQuantum(attacker.melee_swing_yaw);
+        double const swing_pitch = pitchFromQuantum(attacker.melee_swing_pitch);
+        Vec3<double> const swing_forward = aimDirFromYawPitch(swing_yaw, swing_pitch);
+        Vec3<double> const swing_normal = meleeSwingNormal(swing_yaw, swing_pitch);
         std::uint64_t const attacker_id = attacker.agent_id;
         std::uint8_t const attacker_team = attacker.team_id;
 
         for (std::size_t t = 0; t < count; ++t) {
             if (t == a) continue;
             Vec3<Length> const delta = centers[t] - centers[a];
-            Length const horizontal = magnitude(Vec3<Length>{delta.x, delta.y, 0.0 * mm});
-            if (horizontal > spec.range_mm + volumes[t].radiusMm()) continue;
-            Length const abs_dz = delta.z < 0.0 * mm ? -delta.z : delta.z;
-            if (abs_dz > (volumes[a].heightMm() + volumes[t].heightMm()) * 0.5) continue;
-            Vec3<double> const dir_2d = normalized(Vec3<Length>{delta.x, delta.y, 0.0 * mm});
-            if (dot(dir_2d, swing_dir) < spec.half_angle_cos) continue;
+            if (magnitude(delta) > spec.range_mm + volumes[t].radiusMm()) continue;
+
+            Length const normal_offset = dot(swing_normal, delta);
+            Vec3<Length> const in_plane = delta - swing_normal * normal_offset;
+            Length const in_plane_mag = magnitude(in_plane);
+            if (in_plane_mag >= 1.0 * mm &&
+                dot(swing_forward, in_plane) < spec.half_angle_cos * in_plane_mag) {
+                continue;
+            }
+
+            Length const abs_normal_offset =
+                normal_offset < 0.0 * mm ? -normal_offset : normal_offset;
+            if (abs_normal_offset > volumes[t].heightMm() * 0.5 + volumes[a].radiusMm()) continue;
 
             PlayerState& target = (*agents)[t];
             if (!damageLands(attacker_id, attacker_team, target, friendly_fire)) continue;
@@ -440,11 +450,11 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
                                                            -delta.y.numerical_value_in(mm), 0.0});
             }
             Vec3<Speed> const target_velocity{target.velocity};
-            target.velocity = toExactSpeedVec(target_velocity + swing_dir * spec.knockback);
+            target.velocity = toExactSpeedVec(target_velocity + swing_forward * spec.knockback);
             if (damage_out != nullptr && removed > 0) {
                 damage_out->push_back(
                     DamageEvent{attacker_id, target.agent_id, removed, target.position,
-                                toExactSpeedVec(swing_dir * spec.knockback), 0.0 * kg,
+                                toExactSpeedVec(swing_forward * spec.knockback), 0.0 * kg,
                                 DamageSource::k_melee, ProjectileKind::k_test_ball});
             }
         }
