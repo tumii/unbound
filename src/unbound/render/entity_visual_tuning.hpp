@@ -33,15 +33,21 @@ constexpr SDL_FColor k_shield_shell_color{unbound::k_shield_border_color.r,
                                           unbound::k_shield_border_color.b, 0.3f};
 constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled about capsule center
 
-// Overcharge indicator (PLAN-overcharge-visuals): the 2D border's exact yellow
-// (render::k_overcharge_color) at the shield shell's own translucency -- a second, independent
-// translucent capsule shell drawn alongside k_shield_shell_color while render::overchargeBlinkOn
-// says so (their blink gates are complementary half-periods, so the two shells never both draw on
-// the same tick).
+// Overcharge indicator (PLAN-overcharge-visuals, fix round 1): render::k_overcharge_color's own
+// rgb (the single colour source, shared with the HUD overlay), at a NEAR-OPAQUE alpha of its own
+// -- deliberately NOT k_shield_shell_color's 0.3 (fix round 1: at that alpha, blended over a
+// coloured body with the shield's own always-on blue shell often underneath, the result read as a
+// muddy olive/brown that erased the team hue and lost the yellow entirely). Submitted through
+// EntityRenderer::addOutlineCapsule (front-face-culled), which geometrically confines ANY alpha to
+// the thin silhouette ring outside the body's own opaque surface -- so this can be near-opaque
+// without ever hiding the team colour underneath: only that ring is painted, one flat saturated
+// yellow, while the shield's own whole-face tint (drawn earlier in the ordinary translucent pass,
+// via addTranslucentCapsule) still shows everywhere else exactly as before.
+constexpr float k_overcharge_outline_alpha = 0.85f;
 constexpr SDL_FColor k_overcharge_shell_color{static_cast<float>(k_overcharge_color[0]) / 255.0f,
                                               static_cast<float>(k_overcharge_color[1]) / 255.0f,
                                               static_cast<float>(k_overcharge_color[2]) / 255.0f,
-                                              k_shield_shell_color.a};
+                                              k_overcharge_outline_alpha};
 
 // Skiing "effect color" glow (mirrors renderer.cpp's drawBottomCapGlow): an
 // OPAQUE sphere, slightly inflated past the capsule radius, centered on the
