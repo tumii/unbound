@@ -86,10 +86,11 @@ TEST(ConfigMenuSaveAsNameTest, TypedTextWins) {
 TEST(ConfigMenuSaveAsNameTest, BothEmptyStaysEmpty) { EXPECT_EQ(resolveSaveAsName("", ""), ""); }
 
 // master_volume_percent must apply live despite living in the otherwise
-// restart-only `graphics` domain (the other graphics fields -- window size,
-// render backend, view mode -- still need a relaunch). It is an INT slider in
-// whole percent: a [0,1] float made the menu's drag widget snap between silent
-// and full.
+// restart-only `graphics` domain (most other graphics fields -- window size,
+// render backend, view mode -- still need a relaunch; window_mode and the
+// fov_* fields are the domain's other live exceptions, see below). It is an
+// INT slider in whole percent: a [0,1] float made the menu's drag widget snap
+// between silent and full.
 TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "master_volume_percent") continue;
@@ -113,12 +114,15 @@ TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     EXPECT_EQ(found, 5);
 }
 
-// PLAN-add-fov: the five fov_* fields are the other live exception in the otherwise restart-only
+// PLAN-add-fov: the five fov_* fields are another live exception in the otherwise restart-only
 // `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
+// PLAN-night3-fullscreen: window_mode is the domain's other live exception (re-applied to the
+// live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
         if (field.key == "master_volume_percent") continue;
+        if (field.key == "window_mode") continue;
         if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }
