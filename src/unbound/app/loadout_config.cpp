@@ -195,10 +195,15 @@ void installLoadoutChoices() {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_suit", suit_choices);
     }
     // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
-    // category IS melee, no "none" entry (the melee slot may never sit empty).
+    // category IS melee, EXCLUDING `k_arm_throw`/`k_none` (both also carry the neutral
+    // `SlotCategory::k_melee` filler value on their own row, without being real melee-slot
+    // occupants -- see their own rows' comments in weapon_table.hpp), no "none" entry (the melee
+    // slot may never sit empty).
     std::vector<std::string_view> melee_choices;
     for (WeaponSpec const& row : k_weapon_table) {
-        if (row.slot == SlotCategory::k_melee) melee_choices.push_back(weaponConfigToken(row.type));
+        if (row.slot != SlotCategory::k_melee) continue;
+        if (row.type == WeaponType::k_arm_throw || row.type == WeaponType::k_none) continue;
+        melee_choices.push_back(weaponConfigToken(row.type));
     }
     for (int i = 1; i <= 9; ++i) {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_melee", melee_choices);
