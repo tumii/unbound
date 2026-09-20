@@ -1221,8 +1221,8 @@ function renderDomainForm(domain) {
 // `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
-let loadoutTables = { suits: [], weapons: [], arm_items: [], chassis: [], payloads: [],
-                      warning: '' };
+let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
+                      payloads: [], warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
 // column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
 let loadoutFocusSlot = {};
@@ -1237,6 +1237,13 @@ function loadoutSuitInfo(token) {
 
 function loadoutWeaponInfo(token) {
   return loadoutTables.weapons.find(w => w.token === token);
+}
+
+// PLAN-night8-shock-lance: the melee slot's own table (blade/shock lance), a separate list from
+// loadoutTables.weapons (the four numbered positions' own list, which excludes every melee-
+// category token).
+function loadoutMeleeInfo(token) {
+  return loadoutTables.melee_weapons.find(m => m.token === token) || loadoutTables.melee_weapons[0];
 }
 
 function loadoutArmItemInfo(token) {
@@ -1394,7 +1401,7 @@ function appendLoadoutBlock(right, lines) {
 }
 
 function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armWeaponToken,
-                                  chassisToken, payloadToken, focusSlot) {
+                                  chassisToken, payloadToken, focusSlot, meleeToken) {
   right.innerHTML = '';
 
   const suitLines = [
@@ -1410,8 +1417,19 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
   const capacityLines = loadoutClassCounts(suit, currentTokens).map(
       count => count.category + ' ' + count.used + '/' + count.capacity);
 
+  // PLAN-night8-shock-lance: focusSlot === 'melee' shows the melee slot's own stat lines --
+  // mirrors physics/loadout_stats.hpp's meleeStatLines (name, "Energy cost <n>", "Hit: <pct> %
+  // of target energy, overcharge <s> s") -- empty for the default blade (shock === false).
   const weaponLines = [];
-  if (focusSlot && focusSlot <= suit.slots) {
+  if (focusSlot === 'melee') {
+    const melee = loadoutMeleeInfo(meleeToken);
+    if (melee && melee.shock) {
+      weaponLines.push(melee.name);
+      weaponLines.push('Energy cost ' + melee.energy_cost);
+      weaponLines.push('Hit: ' + melee.shock_damage_percent + ' % of target energy, overcharge ' +
+                       melee.overcharge_s + ' s');
+    }
+  } else if (focusSlot && focusSlot <= suit.slots) {
     const token = currentTokens[focusSlot - 1];
     const weapon = token !== 'none' ? loadoutWeaponInfo(token) : null;
     if (weapon) {
@@ -1449,6 +1467,7 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
 function renderLoadoutCard(i) {
   const nameKey = 'loadout_' + i + '_name';
   const suitKey = 'loadout_' + i + '_suit';
+  const meleeKey = 'loadout_' + i + '_melee';
   const armItemKey = 'loadout_' + i + '_arm_item';
   const armWeaponKey = 'loadout_' + i + '_arm_weapon';
   const chassisKey = 'loadout_' + i + '_grenade_chassis';
@@ -1477,6 +1496,12 @@ function renderLoadoutCard(i) {
   loadoutSelectRow(left, 'suit', suitKey,
                    loadoutTables.suits.map(s => ({ value: s.token, label: s.name })),
                    renderLoadoutsTab);
+
+  // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
+  // always present, on every suit) -- no 'none' option, the melee slot may never sit empty.
+  loadoutSelectRow(left, 'melee', meleeKey,
+                   loadoutTables.melee_weapons.map(m => ({ value: m.token, label: m.name })),
+                   () => { loadoutFocusSlot[i] = 'melee'; renderLoadoutsTab(); });
 
   for (let s = 0; s < suit.slots; s++) {
     const key = slotKeys[s];
@@ -1508,7 +1533,7 @@ function renderLoadoutCard(i) {
 
   renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
                            values[chassisKey] || 'bouncy', values[payloadKey] || 'explosive',
-                           loadoutFocusSlot[i]);
+                           loadoutFocusSlot[i], values[meleeKey] || 'melee');
   return card;
 }
 
