@@ -6063,6 +6063,10 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, GrenadePayload paylo
     grenade.kind = ProjectileKind::k_grenade;
     grenade.chassis = GrenadeChassis::k_sticky;
     grenade.payload = payload;
+    // A sticky chassis is thrown-only (grenadeSpecForFiredWeapon never returns it) -- weapon ==
+    // k_arm_throw keeps this fixture's kinetic case at the full (thrown) 200 impulse_percent,
+    // PLAN-night1-launcher-kinetic's flag-drop/impulse gate.
+    grenade.weapon = WeaponType::k_arm_throw;
     grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
     grenade.spawn_timestamp = world.tick;

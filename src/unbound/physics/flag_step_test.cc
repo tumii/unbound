@@ -2477,6 +2477,8 @@ TEST(StepWorldFlagIntegrationTest,
     round.kind = ProjectileKind::k_grenade;
     round.chassis = GrenadeChassis::k_impact;
     round.payload = GrenadePayload::k_shock;
+    // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
+    round.weapon = WeaponType::k_arm_throw;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =
@@ -2548,6 +2550,8 @@ TEST(StepWorldFlagIntegrationTest,
     round.kind = ProjectileKind::k_grenade;
     round.chassis = GrenadeChassis::k_impact;
     round.payload = GrenadePayload::k_shock;
+    // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
+    round.weapon = WeaponType::k_arm_throw;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
     round.position = Vec3Point<ExactLength>{
@@ -2605,6 +2609,10 @@ TEST(StepWorldFlagIntegrationTest,
         round.kind = ProjectileKind::k_grenade;
         round.chassis = GrenadeChassis::k_impact;
         round.payload = payload;
+        // A thrown (arm) kinetic/shock grenade -- the spawn-held exemption applies regardless of
+        // weapon, but this keeps the fixture consistent with the file's other kinetic/shock
+        // direct-hit cases (PLAN-night1-launcher-kinetic).
+        round.weapon = WeaponType::k_arm_throw;
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
         round.position =

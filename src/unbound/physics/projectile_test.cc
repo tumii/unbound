@@ -923,6 +923,8 @@ namespace {
 // A k_grenade round (k_impact chassis, so no bounce-window/proximity gating can muddy the direct-
 // hit sweep) overlapping the target's capsule surface, ready to resolve a direct hit -- mirrors the
 // chaingun-round-overlapping-a-suit setup used throughout this file, just with a grenade instead.
+// weapon is k_arm_throw (a THROWN grenade, PLAN-night1-launcher-kinetic's flag-drop gate) since
+// every test using this fixture exercises the arm's own kinetic/shock throw, never a fired round.
 ProjectileState grenadeOverlappingSuit(GrenadePayload payload, std::uint64_t owner) {
     LightSuit const suit;
     GrenadeProjectile const grenade;
@@ -930,6 +932,7 @@ ProjectileState grenadeOverlappingSuit(GrenadePayload payload, std::uint64_t own
     round.kind = ProjectileKind::k_grenade;
     round.chassis = GrenadeChassis::k_impact;
     round.payload = payload;
+    round.weapon = WeaponType::k_arm_throw;
     round.owner = owner;
     round.spawn_timestamp = tickFromNanos(0);
     round.position = Vec3Point<ExactLength>{
@@ -3223,9 +3226,10 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
 }
 
 // spawnFiredProjectile's own doc comment: for a k_grenade-kind row, the thumper spawns
-// k_impact/k_explosive specifically -- unlike every other k_grenade-kind row (a grenade launcher),
-// which spawns k_bouncy/k_explosive.
-TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactExplosiveChassisAndPayload) {
+// k_impact/k_kinetic specifically -- unlike every other k_grenade-kind row (a grenade launcher),
+// which spawns k_bouncy/k_kinetic (PLAN-night1-launcher-kinetic: every fired grenade round is
+// kinetic now).
+TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -3239,12 +3243,12 @@ TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactExplosiveChassisAndPayload) {
     EXPECT_EQ(fired.kind, ProjectileKind::k_grenade);
     EXPECT_EQ(fired.weapon, WeaponType::k_thumper);
     EXPECT_EQ(fired.chassis, GrenadeChassis::k_impact);
-    EXPECT_EQ(fired.payload, GrenadePayload::k_explosive);
+    EXPECT_EQ(fired.payload, GrenadePayload::k_kinetic);
 }
 
-// Every OTHER k_grenade-kind row (a grenade launcher, S/M/L alike) spawns k_bouncy/k_explosive --
+// Every OTHER k_grenade-kind row (a grenade launcher, S/M/L alike) spawns k_bouncy/k_kinetic --
 // never configurable from the loadout screen, unlike the arm's own grenade.
-TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyExplosiveChassisAndPayload) {
+TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassisAndPayload) {
     LightSuit const suit;
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
@@ -3261,7 +3265,7 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyExplosiveChas
         EXPECT_EQ(fired.kind, ProjectileKind::k_grenade) << weaponSpec(w).name;
         EXPECT_EQ(fired.weapon, w) << weaponSpec(w).name;
         EXPECT_EQ(fired.chassis, GrenadeChassis::k_bouncy) << weaponSpec(w).name;
-        EXPECT_EQ(fired.payload, GrenadePayload::k_explosive) << weaponSpec(w).name;
+        EXPECT_EQ(fired.payload, GrenadePayload::k_kinetic) << weaponSpec(w).name;
     }
 }
 

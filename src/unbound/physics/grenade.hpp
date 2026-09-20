@@ -26,14 +26,18 @@ enum class GrenadeChassis : std::uint8_t {
 };
 
 /// \brief The three grenade payloads, per the CSV's grenade payload rows: `k_explosive` is pure
-///   damage at the chassis/weapon's own numbers; `k_kinetic` halves the damage and doubles the
-///   impulse (knockback), and its direct hit "concs" a carried flag away (see
-///   `ProjectileState::payload`'s own comment, `Explosion::impulse_percent` and
-///   `physics/events.hpp`'s `FlagDropKind`); `k_shock` (PLAN-shock-payload-flag-drop) replaces the
-///   ordinary damage figure with an energy-proportional hit that also suspends the target's energy
-///   regeneration for a short window ("overcharge" -- see `physics/shock.hpp`'s
-///   `shockHitpoints`/`k_overcharge_ns`), leaves `damage_percent` unscaled, and its direct
-///   hit drops a carried flag in place rather than conc'ing it away.
+///   damage at the chassis/weapon's own numbers; `k_kinetic` halves the damage and boosts the
+///   impulse (knockback) -- a THROWN kinetic grenade (the arm's own throw) doubles it and its
+///   direct hit "concs" a carried flag away, while a FIRED kinetic round (the thumper, any
+///   grenade launcher, PLAN-night1-launcher-kinetic) instead caps the push at
+///   `kineticImpulsePercent`'s own fraction of a disc blast and never forces a flag drop (see
+///   `ProjectileState::payload`'s own comment, `Explosion::impulse_percent`,
+///   `kineticImpulsePercent` and `physics/events.hpp`'s `FlagDropKind`); `k_shock`
+///   (PLAN-shock-payload-flag-drop) replaces the ordinary damage figure with an energy-proportional
+///   hit that also suspends the target's energy regeneration for a short window ("overcharge" --
+///   see `physics/shock.hpp`'s `shockHitpoints`/`k_overcharge_ns`), leaves `damage_percent`
+///   unscaled, and its direct hit (thrown only -- no fired weapon spawns a shock round today) drops
+///   a carried flag in place rather than conc'ing it away.
 enum class GrenadePayload : std::uint8_t {
     k_explosive,
     k_kinetic,
