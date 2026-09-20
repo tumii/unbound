@@ -537,7 +537,8 @@ class Renderer3d final : public Renderer {
                 }
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind});
+                trail.push_back(
+                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind, p.payload});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -650,9 +651,9 @@ class Renderer3d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           p.kind});
+                           p.kind, p.payload});
         }
-        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind});
+        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind, p.payload});
     }
 
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
@@ -927,12 +928,28 @@ class Renderer3d final : public Renderer {
                         m_entity->addOrientedBox(center, half_extents, forward, right, up,
                                                  deployableColor(hitpoint_fraction));
                         break;
-                    case DeployableKind::k_mine:
-                        m_entity->addOrientedCylinder(center, Vec3{0.0, 0.0, 1.0},
-                                                      toMillimetersF64(k_mine_radius_mm),
-                                                      toMillimetersF64(k_mine_half_thickness_mm),
+                    case DeployableKind::k_mine: {
+                        double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
+                        double const mine_half_thickness_mm =
+                            toMillimetersF64(k_mine_half_thickness_mm);
+                        m_entity->addOrientedCylinder(center, Vec3{0.0, 0.0, 1.0}, mine_radius_mm,
+                                                      mine_half_thickness_mm,
                                                       mineDisplayColor(deployable, s.snapshot_ns));
+                        // PLAN-night2-color-redesign: the payload core, a flat cap quad at
+                        // k_mine_core_radius_scale of the mine's own radius sitting on top of the
+                        // body -- until night6's own hover-mine model replaces this placeholder.
+                        double const core_half_extent_mm =
+                            mine_radius_mm * k_mine_core_radius_scale;
+                        Vec3 const core_center{
+                            center.x, center.y,
+                            center.z + mine_half_thickness_mm + k_mine_core_cap_half_thickness_mm};
+                        m_entity->addOrientedBox(core_center,
+                                                 Vec3{core_half_extent_mm, core_half_extent_mm,
+                                                      k_mine_core_cap_half_thickness_mm},
+                                                 forward, right, up,
+                                                 mineCoreColor(deployable.payload));
                         break;
+                    }
                     case DeployableKind::k_protector_turret: {
                         Vec3 const tower_center{center.x, center.y,
                                                 center.z - k_protector_tower_half_height_mm};
@@ -1274,7 +1291,7 @@ class Renderer3d final : public Renderer {
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
-            SDL_FColor const color = colorForProjectileKind(p.kind);
+            SDL_FColor const color = colorForProjectile(p.kind, p.payload);
             Vec3 const head =
                 ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
 
@@ -1315,8 +1332,9 @@ class Renderer3d final : public Renderer {
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
             ProjectileKind const kind = entries.back().kind;
+            GrenadePayload const payload = entries.back().payload;
             double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
-            SDL_FColor const color = colorForProjectileKind(kind);
+            SDL_FColor const color = colorForProjectile(kind, payload);
 
             std::vector<ui::TracerPathPoint> path;
             path.reserve(entries.size());
@@ -1343,7 +1361,8 @@ class Renderer3d final : public Renderer {
             if (age_ns < 0 || age_ns >= k_explosion_visual_lifetime_ns) continue;
             float const age_fraction =
                 static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
-            SDL_FColor color = colorForProjectileKind(explosion.source_projectile_kind);
+            SDL_FColor color =
+                colorForProjectile(explosion.source_projectile_kind, explosion.payload);
             color.a = 1.0f - age_fraction;
             m_entity->addTranslucentSphere(
                 toRenderVec3(explosion.position),
