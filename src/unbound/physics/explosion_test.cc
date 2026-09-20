@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -174,6 +176,48 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 200);
     EXPECT_EQ(ego.armor, LightSuit::armorMax());
     EXPECT_EQ(ego.last_damage, explosion.spawn_timestamp);
+}
+
+// PLAN-hurt-ring: a landing blast records last_damage_yaw toward the blast centre -- here the
+// blast sits west (-x) of the victim.
+TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentre) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_mortar;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // east of the blast
+    std::vector<ProjectileState> projectiles;
+
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 200.0, ego, projectiles);
+
+    ASSERT_TRUE(ego.last_damage.has_value());
+    int const diff =
+        static_cast<int>(ego.last_damage_yaw) - static_cast<int>(yawToQuantum(std::numbers::pi));
+    EXPECT_LE(std::abs(diff), 1);
+}
+
+// PLAN-hurt-ring: a blast landing exactly at the victim's own position (a self-splash at the
+// feet) has zero horizontal offset -- last_damage is still set, but last_damage_yaw is left at
+// its previous value rather than snapping to an arbitrary bearing.
+TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_mortar;
+    explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
+
+    PlayerState ego;
+    ego.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exactly under the blast
+    ego.last_damage_yaw = yawToQuantum(1.23);
+    std::vector<ProjectileState> projectiles;
+
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 200.0, ego, projectiles);
+
+    ASSERT_TRUE(ego.last_damage.has_value());
+    EXPECT_EQ(ego.last_damage_yaw, yawToQuantum(1.23));
 }
 
 // Explosion::damage_percent scales peak_damage (per its own doc comment)
@@ -352,6 +396,31 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
 
     EXPECT_EQ(ego.armor, LightSuit::armorMax()) << "no energy, no hitpoints removed";
+    EXPECT_EQ(ego.overcharge_remaining_ns, k_overcharge_ns);
+}
+
+// PLAN-hurt-ring: recordDamageDirection may only be called after an applyDamage that returned
+// > 0 (its own \pre) -- a zero-energy target's shock hit removes 0 hitpoints (applyDamage's own
+// no-op-below-a-positive-request rule), so despite landing well off-centre (a real bearing, not
+// the zero-offset guard) neither last_damage nor last_damage_yaw is touched, even though the same
+// hit still raises overcharge_remaining_ns.
+TEST(ApplyExplosionForceTest,
+     ZeroEnergyShockBlastLeavesLastDamageAndYawUntouchedButStillOvercharges) {
+    Explosion explosion;
+    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    explosion.radius_mm = 4000.0 * mm;
+    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.payload = GrenadePayload::k_shock;
+
+    PlayerState ego;
+    ego.energy = 0;
+    ego.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};  // off-centre, a real bearing
+    ego.last_damage_yaw = yawToQuantum(1.23);
+    std::vector<ProjectileState> projectiles;
+    applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 100.0, ego, projectiles);
+
+    EXPECT_FALSE(ego.last_damage.has_value());
+    EXPECT_EQ(ego.last_damage_yaw, yawToQuantum(1.23));
     EXPECT_EQ(ego.overcharge_remaining_ns, k_overcharge_ns);
 }
 

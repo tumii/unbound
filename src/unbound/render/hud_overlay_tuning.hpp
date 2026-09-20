@@ -3,6 +3,7 @@
 
 #include <imgui.h>
 
+#include <array>
 #include <cstdint>
 
 #include "src/unbound/core/units.hpp"
@@ -24,6 +25,23 @@ constexpr float k_hitmarker_gap_px = 4.0f;
 constexpr float k_hitmarker_thickness_px = 2.0f;
 constexpr ImU32 k_hitmarker_color = IM_COL32(235, 60, 40, 235);
 constexpr std::int64_t k_hitmarker_duration_ns = 500'000'000;  // 500 ms
+
+// The hurt ring's plain-damage colour (render/hurt_ring.hpp): the hit marker's own red, derived
+// from k_hitmarker_color's own RGB (never restated as a separate literal) as an RGB triple
+// (matching render::k_overcharge_color's own shape, the ring's OTHER colour) so the draw code
+// (hud.cpp) picks between the two uniformly -- alpha is supplied per vertex there instead.
+constexpr std::array<std::uint8_t, 3> k_hurt_ring_color{
+    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_R_SHIFT) & 0xFF),
+    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_G_SHIFT) & 0xFF),
+    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_B_SHIFT) & 0xFF)};
+// The hurt ring's mesh resolution (hud.cpp's drawHurtRing): radial rows sample
+// render::hurtRingRadialFactor's continuous sine shape between the inner and outer radius, angular
+// segments sample render::hurtArcWeight's own bearing/feather shape all the way round the circle
+// -- both are pure rendering-quality knobs, no pure function depends on either, chosen generous
+// enough that the mesh's own linear interpolation between samples reads as a smooth gradient
+// rather than countable steps.
+constexpr int k_hurt_ring_radial_rows = 16;
+constexpr int k_hurt_ring_angular_segments = 96;
 
 // 3D nameplate + health bar overlay. The anchor comes from worldToScreen's
 // perspective camera, so the bar width scales with distance instead of tracking
