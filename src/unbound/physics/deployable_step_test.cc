@@ -343,7 +343,8 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
 
     EXPECT_EQ(d.id, 42u);
     EXPECT_EQ(d.owner, placer.agent_id);
-    EXPECT_EQ(d.team_id, placer.team_id);
+    // PLAN-night5-mines-neutral: a mine is team-less regardless of the placer's own team.
+    EXPECT_EQ(d.team_id, 0);
     EXPECT_EQ(d.kind, DeployableKind::k_mine);
     EXPECT_EQ(d.hitpoints, k_mine_hitpoints);
     EXPECT_EQ(d.hitpoints_max, k_mine_hitpoints);
@@ -369,7 +370,7 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.shield_max, k_protector_shield);
 }
 
-TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
+TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     ProjectileState p;
     p.kind = ProjectileKind::k_grenade;
     p.chassis = GrenadeChassis::k_mine;
@@ -382,7 +383,8 @@ TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
     DeployableState const d = mineFromProjectile(p, 11);
     EXPECT_EQ(d.id, 11u);
     EXPECT_EQ(d.owner, 3u);
-    EXPECT_EQ(d.team_id, 1);
+    // PLAN-night5-mines-neutral: a mine is team-less regardless of the projectile's owner_team.
+    EXPECT_EQ(d.team_id, 0);
     EXPECT_EQ(d.kind, DeployableKind::k_mine);
     EXPECT_EQ(toMillimeters(d.center.x), 500);
     EXPECT_EQ(toMillimeters(d.center.y), -200);
