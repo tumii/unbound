@@ -126,6 +126,30 @@ struct GrenadeSpec {
     return GrenadePayload::k_explosive;
 }
 
+/// \brief PLAN-night1-launcher-kinetic (developer 2026-09-20): the cap, as a fraction of a disc
+///   blast's own peak impulse, that a FIRED (not thrown) kinetic grenade round's push may reach --
+///   "knockback shall be maximally 66.6% of light disc". See `kineticImpulsePercent`.
+inline constexpr double k_fired_kinetic_push_cap_vs_disc = 0.666;
+
+/// \brief The blast push, as `Explosion::impulse_percent`, of a kinetic grenade round.
+/// \detail Thrown (`thrown == true`): always 200 (CSV "double knockback") -- the arm's own throw,
+///   unaffected by this cap. Fired from a weapon (`thrown == false`): the smaller of 200 and
+///   `floor(100 * k_fired_kinetic_push_cap_vs_disc * disc_peak / grenade_peak)`, so a fired round's
+///   push never exceeds `k_fired_kinetic_push_cap_vs_disc` of a disc blast's own peak impulse at
+///   the same distance. `disc_peak`/`grenade_peak` are `yieldPropertiesForProjectile(k_disc /
+///   k_grenade).explosion_peak_impulse`, both read in the same momentum unit by the caller. The
+///   result is always in `[0, 200]`; truncation towards zero is exact floor since the ratio is
+///   never negative (see `\pre`).
+/// \pre `grenade_peak > 0`; `disc_peak >= 0` (both expressed in the same momentum unit) --
+///   `grenade_peak == 0` is undefined (division by zero).
+[[nodiscard]] constexpr std::uint8_t kineticImpulsePercent(bool thrown, double disc_peak,
+                                                           double grenade_peak) {
+    if (thrown) return 200;
+    double const raw_percent = 100.0 * k_fired_kinetic_push_cap_vs_disc * disc_peak / grenade_peak;
+    double const capped_percent = raw_percent < 200.0 ? raw_percent : 200.0;
+    return static_cast<std::uint8_t>(capped_percent);
+}
+
 /// \brief The motion regime of a projectile: `k_free` is ordinary flight (gravity/drag/bounce);
 ///   `k_stuck` is a sticky grenade after it has stuck to a surface (no motion, no gravity, counting
 ///   down `ProjectileState::armed_remaining_ns` to detonation); `k_hover` is a mine the tick it
