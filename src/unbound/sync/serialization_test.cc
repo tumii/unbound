@@ -1145,8 +1145,8 @@ TEST(SerializationTest, NextDeployableIdBelowOneThrows) {
 }
 
 // The Test contract's own fixture: a mine (armed, nearest 1234, PLAN-mine-behaviour's own
-// arm-timer/alert fields) and a protector (aim, cooldown, rounds_fired 7, burst_remaining 2)
-// round-trip every one of their per-kind fields.
+// arm-timer/alert fields, PLAN-night6-hover-mine-model's own mine_hovers) and a protector (aim,
+// cooldown, rounds_fired 7, burst_remaining 2) round-trip every one of their per-kind fields.
 TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
 
@@ -1159,6 +1159,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     mine.mine_arm_remaining_ns = 0 * ns;
     mine.mine_armed_at = tickFromNanos(2'500'000'000);
     mine.mine_alert = true;
+    mine.mine_hovers = true;
 
     DeployableState protector = makeDeployableBeta();
     protector.kind = DeployableKind::k_protector_turret;
@@ -1184,6 +1185,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     EXPECT_EQ(r_mine.mine_arm_remaining_ns, 0 * ns);
     EXPECT_EQ(r_mine.mine_armed_at, tickFromNanos(2'500'000'000));
     EXPECT_TRUE(r_mine.mine_alert);
+    EXPECT_TRUE(r_mine.mine_hovers);
 
     DeployableState const& r_protector = restored.deployables[1];
     EXPECT_EQ(r_protector.kind, DeployableKind::k_protector_turret);
@@ -1281,6 +1283,40 @@ TEST(SerializationTest, DeployableMineAlertByteRejectsAnythingOtherThanZeroOrOne
     EXPECT_EQ(alert_true[diff_index], std::byte{1});
 
     std::vector<std::byte> garbage = alert_true;
+    garbage[diff_index] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
+}
+
+// Wire v34 (k_snapshot_format_version's own doc comment): "mine_hovers ... range-checked 0/1 like
+// mine_alert". Same technique as DeployableMineAlertByteRejectsAnythingOtherThanZeroOrOne above:
+// locate mine_hovers's own byte by diffing two otherwise-identical encodings that differ in
+// nothing but that one field, then forge a value neither 0 nor 1 there.
+TEST(SerializationTest, DeployableMineHoversByteRejectsAnythingOtherThanZeroOrOne) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    d.kind = DeployableKind::k_mine;
+    d.mine_hovers = false;
+    world.deployables = {d};
+    std::vector<std::byte> const hovers_false = serializeWorldState(world);
+
+    d.mine_hovers = true;
+    world.deployables = {d};
+    std::vector<std::byte> const hovers_true = serializeWorldState(world);
+
+    ASSERT_EQ(hovers_false.size(), hovers_true.size());
+    std::size_t diff_index = hovers_false.size();
+    int diff_count = 0;
+    for (std::size_t i = 0; i < hovers_false.size(); ++i) {
+        if (hovers_false[i] != hovers_true[i]) {
+            diff_index = i;
+            ++diff_count;
+        }
+    }
+    ASSERT_EQ(diff_count, 1) << "mine_hovers must land in exactly one fixed-width wire byte";
+    EXPECT_EQ(hovers_false[diff_index], std::byte{0});
+    EXPECT_EQ(hovers_true[diff_index], std::byte{1});
+
+    std::vector<std::byte> garbage = hovers_true;
     garbage[diff_index] = std::byte{2};
     EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
 }
