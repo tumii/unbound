@@ -997,7 +997,12 @@ history of `docs/plans/PLAN-keymapping.md`)
   kg·mm/s, peak 1200, launch speed 100 m/s; chaingun barrel draw radius 30 mm.
   Fix-forward kept every number: chaingun envelopes regrown (S 115, M 155,
   L 325×160), mortar cooldown 1.8 → 2.1 s so the 1200-damage row stays on its
-  rating (571 vs 562.5 dps), `MortarShell`'s authored constants in
+  rating (571 vs 562.5 dps; SUPERSEDED by PLAN-chaingun-mass-mortar-unique,
+  merged 2026-09-20 `20f028b`, PLAYTEST §CR: the mortar is a unique, unrated
+  row again at 1.8 s, ~667 dps, `ratingApplies(k_mortar)` false; the chaingun
+  round weighs 0.15 kg instead of 0.25 and every row firing it got +2 hp flat
+  damage, so nominal shot damage and dps are unchanged while its push on a
+  flying flag drops to ~1.2 m/s per round), `MortarShell`'s authored constants in
   `projectile.hpp` synced with the `projectile_properties.hpp` table (the
   entity class is the authored source, the table its documented copy — a
   hand-tune must touch both; see ISSUES "Two sources for projectile numbers").

@@ -604,3 +604,12 @@ Settings: `./play --host` with a second client, first person, 1080p.
 536. **Shock.** Get shock-grenaded: the ring is yellow for that second; ordinary hits afterwards are red again.
 537. **Bright ground.** Take a hit while looking down at sunlit sand or snow: say whether the salmon flash is enough ((b)).
 538. **Third person and 2D.** Third person: the same behaviour, centred on the crosshair. 2D slice view: a plain ring without an arc.
+
+## CR. Lighter chaingun round, unrated mortar (PLAN-chaingun-mass-mortar-unique, merged 2026-09-20 `20f028b`; tables and the fire path unit tested, the loadout screen reads dps 667 / rate 0.56/s at 720p and 1080p, two shells 1.8 s apart seen in the viewer; time-to-kill and feel need a human)
+
+Settings: `./play --host` with a second client for 539-540, local for 541-542.
+
+539. **Chaingun.** Chaingun M on a standing light suit at 20 m: time-to-kill unchanged from before.
+540. **Flag nudge.** Chaingun a flag in mid-air after a throw: a slight nudge only, smaller than before.
+541. **Mortar.** Heavy with mortar: fires every 1.8 s; the loadout screen shows its dps (about 667) without a rating target or deviation. Wrong: a "+18 %" warning. Over-corrected: the mortar row missing from the screen. While there, look at your shield after firing it in a small room (ISSUES "Chaingun-mass-mortar-unique leftovers" (d)).
+542. **Shotgun and turret.** Damage per volley unchanged.
