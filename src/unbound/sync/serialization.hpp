@@ -61,8 +61,10 @@ namespace unbound {
 ///   `last_damage` in `putPlayer`/`getPlayer`). Bumped to 34 (PLAN-night6-hover-mine-model) for
 ///   `DeployableState::mine_hovers` (landing right after `mine_alert` in
 ///   `putDeployable`/`getDeployable`; range-checked 0/1 like `mine_alert`) -- a render-only hint,
-///   never read by `stepMine` or any other sim rule.
-inline constexpr std::uint8_t k_snapshot_format_version = 34;
+///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
+///   `PlayerState::melee_swing_pitch` (`i16`, landing right after `melee_swing_yaw` in
+///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
+inline constexpr std::uint8_t k_snapshot_format_version = 35;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
