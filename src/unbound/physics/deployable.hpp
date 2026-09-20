@@ -130,8 +130,12 @@ inline constexpr std::uint64_t k_deployable_projectile_id_flag = 1ull << 63;
 ///   circle) about world +z. `hitpoints` never regenerates; `shield` regenerates toward
 ///   `shield_max` on the agents' own gate/rate (physics/deployable_step.hpp). `shield_max == 0`
 ///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows
-///   world/game_mode.hpp (0 = no team). `owner` is the agent that placed it, 0 for a world-owned
-///   one. `id` is server-minted (GameServer::addDeployable) or minted from
+///   world/game_mode.hpp (0 = no team) for `k_protector_turret` and `k_box`, taking the placer's
+///   team; a `k_mine` is always team 0 regardless of the placer's own team (PLAN-night5-mines-
+///   neutral: a mine is team-less, so `physics_world.hpp`'s `damageLands` lets any team's shot
+///   damage it and any agent's contact arm/detonate it, see `stepMine`). `owner` is the agent that
+///   placed it, 0 for a world-owned one. `id` is server-minted (GameServer::addDeployable) or
+///   minted from
 ///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
 ///   below `last_damage` are meaningful only for the kind named in their own comment; every other
 ///   kind leaves them at their default.
