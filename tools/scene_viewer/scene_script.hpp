@@ -231,7 +231,7 @@ struct SceneScript {
     /// (k_bad, "guy" again team-1-coloured). And `HudStateInput::event_log` with four scripted
     /// lines at alphas 1.0/0.75/0.5/0.25 (PLAN-scoreboard-event-log fix round 1), one per
     /// ui/event_log.hpp text shape: "guy killed bot_medium with disc" (k_neutral, "guy" team 1 /
-    /// "bot_medium" team 2, each its own coloured segment), "bot_medium k.o.'d out" (k_bad), "guy
+    /// "bot_medium" team 2, each its own coloured segment), "bot_medium k-ed out" (k_bad), "guy
     /// grabbed the enemy flag with 143 km/h" (k_good), "bot_light joined blue" (k_neutral,
     /// "bot_light" team 2) -- so `--hud default --match` shows player-coloured names in both
     /// feeds at once.

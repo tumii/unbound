@@ -423,7 +423,7 @@ int main(int argc, char** argv) {
     // alpha, one per ui/event_log.hpp text shape -- a kill naming the weapon (killer "guy" team 1,
     // victim "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
     // world::projectileHue, the same colour projectile trails/explosions use), a self/environment
-    // death ("k.o.'d out"), a flag grab with speed (the "flag" word its own segment tinted by
+    // death ("k-ed out"), a flag grab with speed (the "flag" word its own segment tinted by
     // world::teamColor(2), never "your"/"enemy"), a throw (the new k_flag_dropped kind, PLAN-
     // event-feed-polish), a team join, a capture naming team 1's own flag inside a bad-tone line,
     // and a return naming team 4's flag inside a good-tone line (PLAN-event-feed-polish fix round
@@ -453,7 +453,7 @@ int main(int argc, char** argv) {
             unbound::AnnouncementTone::k_neutral,
             1.0f});
         scripted_event_log.push_back(unbound::HudAnnouncement{
-            {victim, {" k.o.'d out"}}, unbound::AnnouncementTone::k_bad, 0.85f});
+            {victim, {" k-ed out"}}, unbound::AnnouncementTone::k_bad, 0.85f});
         scripted_event_log.push_back(unbound::HudAnnouncement{
             {grabber, {" grabbed the "}, enemy_flag_word, {" with 143 km/h"}},
             unbound::AnnouncementTone::k_good,

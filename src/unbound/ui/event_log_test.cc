@@ -102,7 +102,7 @@ TEST(EventLogLineForTest, SuicideOrEnvironmentDeathReadsKoedOutRegardlessOfWeapo
     std::optional<EventLogLine> const own_team =
         eventLogLineFor(suicide, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
     ASSERT_TRUE(own_team.has_value());
-    EXPECT_EQ(concatText(*own_team), "vic k.o.'d out");
+    EXPECT_EQ(concatText(*own_team), "vic k-ed out");
     EXPECT_EQ(own_team->tone, AnnouncementTone::k_bad);
     ASSERT_FALSE(own_team->segments.empty());
     EXPECT_EQ(own_team->segments[0].agent, 5u);
@@ -112,13 +112,13 @@ TEST(EventLogLineForTest, SuicideOrEnvironmentDeathReadsKoedOutRegardlessOfWeapo
     ASSERT_TRUE(other_team.has_value());
     EXPECT_EQ(other_team->tone, AnnouncementTone::k_neutral);
 
-    // An environment death that is NOT a self-kill (other != subject) still reads k.o.'d out.
+    // An environment death that is NOT a self-kill (other != subject) still reads k-ed out.
     MatchEventData const env =
         makeEvent(MatchEventKind::k_kill, 5, 9, 1, k_kill_detail_environment);
     std::optional<EventLogLine> const env_line =
         eventLogLineFor(env, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
     ASSERT_TRUE(env_line.has_value());
-    EXPECT_EQ(concatText(*env_line), "vic k.o.'d out");
+    EXPECT_EQ(concatText(*env_line), "vic k-ed out");
 }
 
 // A melee kill's weapon segment carries no tint (only a raw ProjectileKind byte below
@@ -309,7 +309,7 @@ TEST(EventLogLineForTest, EveryProjectileKindTintsTheKillWeaponUntintedAtAndPast
         ASSERT_TRUE(line.has_value()) << "detail " << static_cast<int>(detail);
         if (detail == k_kill_detail_environment) {
             // The k.o.'d-out branch never builds a weapon segment at all.
-            EXPECT_EQ(concatText(*line), "victim k.o.'d out");
+            EXPECT_EQ(concatText(*line), "victim k-ed out");
             continue;
         }
         TextSegment const& weapon = line->segments.back();
