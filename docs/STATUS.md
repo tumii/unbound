@@ -935,6 +935,16 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Hover-mine model** (PLAN-night6-hover-mine-model, merged 2026-09-20
+  `8e1c290`; design in the plan's git history; PLAYTEST §CX; scenes
+  `tools/scene_viewer/scenes/hover_mine_{a,b,c,d}_*.sh`). A hover mine, thrown
+  or settled, draws two spinning discs of the settled mine's radius: a
+  horizontal one in `k_mine_color` carrying the arm flash and alert blink, a
+  vertical one in the payload hue. Angles come from `render/hover_mine_pose.hpp`
+  `hoverMinePose(t_ns, id)` (two periods, phase from the id). 2D keeps the disc
+  slice plus a pulsing vertical spin line. `DeployableState::mine_hovers` is a
+  render hint the sim never reads; snapshot format 34. Ground mines keep
+  night2's flat disc and payload plate.
 - **Mines are neutral** (PLAN-night5-mines-neutral, merged 2026-09-20
   `b040e1a`; PLAYTEST §CW). `placedDeployable` and `mineFromProjectile` stamp a
   `k_mine` with `team_id = 0`, so any agent's shot or blast destroys it with
