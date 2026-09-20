@@ -16,7 +16,18 @@ cc_library(
         "game_config_fields.hpp",
     ],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/world:game_mode"],
+    deps = [
+        ":window_mode",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
+# The window display-mode enum + token parsing (PLAN-night3-fullscreen): pure, no deps, so it is
+# a leaf both `config` (the schema token) and `app` (applying it to a live SDL_Window*) can share.
+cc_library(
+    name = "window_mode",
+    hdrs = ["window_mode.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 cc_test(
