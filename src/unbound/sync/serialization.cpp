@@ -584,6 +584,7 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putI64(b, toNanos(d.mine_arm_remaining_ns));
     putTick(b, d.mine_armed_at);
     putBool(b, d.mine_alert);
+    putBool(b, d.mine_hovers);
     putU16(b, d.aim_yaw);
     putI16(b, d.aim_pitch);
     putI32(b, d.aim_yaw_rate);
@@ -633,6 +634,9 @@ DeployableState getDeployable(Reader& r) {
     std::uint8_t const mine_alert_raw = r.u8();
     if (mine_alert_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_alert");
     d.mine_alert = mine_alert_raw != 0;
+    std::uint8_t const mine_hovers_raw = r.u8();
+    if (mine_hovers_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_hovers");
+    d.mine_hovers = mine_hovers_raw != 0;
     d.aim_yaw = r.u16();
     d.aim_pitch = r.i16();
     if (d.aim_pitch < -k_pitch_quarter_turn_units || d.aim_pitch > k_pitch_quarter_turn_units) {

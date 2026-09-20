@@ -223,8 +223,15 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 
 /// \brief Draws each projectile as a filled circle, colored and sized per its own kind (see
 ///   colorForProjectileKind/physicsPropertiesForProjectile).
+/// \detail A `k_grenade` whose chassis hovers (`ChassisProperties::hovers`, physics/projectile.hpp
+///   -- today only `GrenadeChassis::k_mine`) is the one exception (PLAN-night6-hover-mine-model):
+///   its body draws in `k_mine_color` (render/visuals.hpp) rather than `colorForProjectile`'s
+///   payload hue, matching the settled hover mine deployable it becomes, plus a payload-hued spin
+///   cue through its centre (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by
+///   `render::hoverMinePose(now_ns, p.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's own
+///   raw nanoseconds (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     std::vector<ProjectileState> const& projectiles);
+                     std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);
 
 /// \brief Draws each explosion as an expanding, fading filled circle (colored by its
 ///   `source_projectile_kind`) over a short visual lifetime -- purely cosmetic; the one-shot force

@@ -62,6 +62,7 @@ render:backend_2d -> render:map_view
 # PLAN-visual-fidelity-weapons-arm: the 2D arm reuses the 3D addArm's own darken constant
 # (k_arm_darken_scale) instead of duplicating the literal.
 render:backend_2d -> render:entity_visual_tuning
+render:backend_2d -> render:hover_mine_pose
 render:backend_2d -> render:hud
 render:backend_2d -> render:hud_common
 render:backend_2d -> render:melee_trail
@@ -91,6 +92,7 @@ render:backend_3d -> render:entity_visual_tuning
 render:backend_3d -> render:fov
 render:backend_3d -> render:gpu_context
 render:backend_3d -> render:heightfield_pick
+render:backend_3d -> render:hover_mine_pose
 render:backend_3d -> render:hud
 render:backend_3d -> render:hud_common
 render:backend_3d -> render:hud_overlay_tuning
@@ -128,6 +130,7 @@ render:common -> render:bounds_grid_mesh
 render:common -> render:bounds_grid_tuning
 render:common -> render:disc_pose
 render:common -> render:entity_visual_tuning
+render:common -> render:hover_mine_pose
 render:common -> render:hud
 render:common -> render:hud_common
 render:common -> render:hud_overlay_tuning

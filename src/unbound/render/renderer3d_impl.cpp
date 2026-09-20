@@ -16,6 +16,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag_pose.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -29,6 +30,7 @@
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/gpu_context.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
+#include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
@@ -137,6 +139,34 @@ constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
 
 // unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
 Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
+
+/// \brief PLAN-night6-hover-mine-model: rotates the unit vector `v` about the unit `axis` by
+///   `angle_rad` (Rodrigues' rotation formula).
+/// \detail Builds the hover mine's own two disc axes from hoverMinePose's angles
+///   (`hoverMineDiscAxes`, right below). Pure.
+/// \pre `v`/`axis` are unit length; `axis` is not required to be perpendicular to `v`.
+unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
+                                          unbound::Vec3<double> const& axis, double angle_rad) {
+    double const cos_a = std::cos(angle_rad);
+    double const sin_a = std::sin(angle_rad);
+    return v * cos_a + cross(axis, v) * sin_a + axis * (dot(axis, v) * (1.0 - cos_a));
+}
+
+/// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
+struct HoverMineDiscAxes {
+    unbound::Vec3<double> horizontal;
+    unbound::Vec3<double> vertical;
+};
+
+/// \brief `pose`'s two disc axes: `horizontal` is world +z rotated `pose.horizontal_pitch_rad`
+///   about world +y; `vertical` is world +x rotated `pose.vertical_yaw_rad` about world +z. Pure.
+HoverMineDiscAxes hoverMineDiscAxes(render::HoverMinePose const& pose) {
+    unbound::Vec3<double> const world_x{1.0, 0.0, 0.0};
+    unbound::Vec3<double> const world_y{0.0, 1.0, 0.0};
+    unbound::Vec3<double> const world_z{0.0, 0.0, 1.0};
+    return {rotateAboutUnitAxis(world_z, world_y, pose.horizontal_pitch_rad),
+            rotateAboutUnitAxis(world_x, world_z, pose.vertical_yaw_rad)};
+}
 
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
 // drawn agents -- the only two places a flag's holder can be found in a FrameScene.
@@ -932,12 +962,32 @@ class Renderer3d final : public Renderer {
                         double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
                         double const mine_half_thickness_mm =
                             toMillimetersF64(k_mine_half_thickness_mm);
+                        if (deployable.mine_hovers) {
+                            // PLAN-night6-hover-mine-model: the settled hover mine keeps the same
+                            // two-spinning-disc figure a thrown k_mine-chassis grenade shows in
+                            // flight (see drawProjectiles' own is_hover_mine branch below) -- the
+                            // horizontal disc still carries mineDisplayColor's arm flash/alert
+                            // blink, the vertical disc carries the payload hue as the "core"
+                            // (night2), replacing the flat cap plate a ground mine still draws.
+                            render::HoverMinePose const pose =
+                                render::hoverMinePose(s.snapshot_ns, deployable.id);
+                            HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
+                            m_entity->addOrientedCylinder(
+                                center, toVec3(axes.horizontal), mine_radius_mm,
+                                mine_half_thickness_mm * 0.5,
+                                mineDisplayColor(deployable, s.snapshot_ns));
+                            m_entity->addOrientedCylinder(
+                                center, toVec3(axes.vertical), mine_radius_mm,
+                                mine_half_thickness_mm * 0.5, mineCoreColor(deployable.payload));
+                            break;
+                        }
                         m_entity->addOrientedCylinder(center, Vec3{0.0, 0.0, 1.0}, mine_radius_mm,
                                                       mine_half_thickness_mm,
                                                       mineDisplayColor(deployable, s.snapshot_ns));
                         // PLAN-night2-color-redesign: the payload core, a flat cap quad at
                         // k_mine_core_radius_scale of the mine's own radius sitting on top of the
-                        // body -- until night6's own hover-mine model replaces this placeholder.
+                        // body -- a ground mine only (PLAN-night6-hover-mine-model's own two-disc
+                        // model above replaces this for a settled hover mine).
                         // addOrientedBox maps half_extents.x along `right`, .y along `up`, .z
                         // along `forward` (entity_renderer.cpp's orientedBoxMatrices) -- the thin
                         // dimension must be .y (up, the mine's own up normal, never rotates with
@@ -1295,6 +1345,8 @@ class Renderer3d final : public Renderer {
                 continue;
             }
             bool const is_disc = isDiscLikeProjectile(p.kind);
+            bool const is_hover_mine =
+                p.kind == ProjectileKind::k_grenade && chassisProperties(p.chassis).hovers;
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
@@ -1323,6 +1375,22 @@ class Renderer3d final : public Renderer {
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
                 m_entity->addOrientedCylinder(head, axis, bolt.radius_mm, bolt.half_length_mm,
                                               color);
+            } else if (is_hover_mine) {
+                // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade draws the SAME
+                // two-disc figure (same k_mine_radius_mm/half_thickness the settled deployable
+                // uses, not the grenade's own head radius above -- so nothing jumps in size the
+                // instant it settles) at the same body/core colours (k_mine_color, no blink state
+                // in flight; mineCoreColor for the payload). The tracer streak above is unaffected
+                // ("Its trail stays as is").
+                render::HoverMinePose const pose = render::hoverMinePose(sim_now_ns, p.id);
+                HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
+                double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
+                double const mine_half_thickness_mm = toMillimetersF64(k_mine_half_thickness_mm);
+                m_entity->addOrientedCylinder(head, toVec3(axes.horizontal), mine_radius_mm,
+                                              mine_half_thickness_mm * 0.5, k_mine_color);
+                m_entity->addOrientedCylinder(head, toVec3(axes.vertical), mine_radius_mm,
+                                              mine_half_thickness_mm * 0.5,
+                                              mineCoreColor(p.payload));
             } else {
                 m_entity->addSphere(head, radius_mm, color);
             }

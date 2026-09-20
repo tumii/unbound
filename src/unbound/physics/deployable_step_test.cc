@@ -355,6 +355,9 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     // PLAN-mine-behaviour: a placed mine starts unarmed with a fresh arm-delay countdown.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
     EXPECT_FALSE(d.mine_armed);
+    // PLAN-night6-hover-mine-model: "placedDeployable always leaves it at its default false" -- a
+    // placed mine is always a ground mine, never the two-disc hover figure.
+    EXPECT_FALSE(d.mine_hovers);
 }
 
 TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
@@ -395,6 +398,10 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     // same as a placed ground mine.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
     EXPECT_FALSE(d.mine_armed);
+    // PLAN-night6-hover-mine-model: "mine_hovers = chassisProperties(projectile.chassis).hovers" --
+    // derived from the chassis table rather than hardcoded, so this tracks the table instead of
+    // pinning today's k_mine row value directly.
+    EXPECT_EQ(d.mine_hovers, chassisProperties(GrenadeChassis::k_mine).hovers);
 }
 
 // PLAN-night5-mines-neutral test contract: "kind mine -> team 0 for a team-1 and a team-0
@@ -866,6 +873,47 @@ TEST(StepMineTest, ArmedNeverDetonatesWhileAnAgentKeepsClosingAndSetsAlertOnceIn
     }
     EXPECT_TRUE(alerted_at_some_point);
     EXPECT_TRUE(mine.mine_alert) << "well inside the capture radius by the end of the approach";
+}
+
+// DeployableState::mine_hovers's own \detail (physics/deployable.hpp, PLAN-night6-hover-mine-
+// model): "A pure render hint: stepMine and every other sim rule ignore it." Two otherwise-
+// identical armed mines, one a settled hover mine and one a placed ground mine, in contact with
+// the same agent must arm/alert/detonate identically.
+TEST(StepMineTest, MineHoversNeverChangesArmingAlertOrDetonationBehaviour) {
+    DeployableState ground_mine = makeArmedMine(0.0);
+    ground_mine.mine_hovers = false;
+    DeployableState hover_mine = makeArmedMine(0.0);
+    hover_mine.mine_hovers = true;
+
+    std::vector<PlayerState> const contact_agents = {makeAgentAt(0.0)};  // standing right on it
+    MineTick const ground_contact_tick =
+        stepMine(ground_mine, contact_agents, tickFromNanos(0), k_mine_test_dt);
+    MineTick const hover_contact_tick =
+        stepMine(hover_mine, contact_agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_EQ(ground_contact_tick.detonate, hover_contact_tick.detonate);
+    EXPECT_TRUE(ground_contact_tick.detonate) << "sanity: this scenario must actually detonate";
+
+    std::vector<PlayerState> const alert_agents = {makeAgentAt(3000.0)};  // inside capture, no
+                                                                          // contact
+    MineTick const ground_alert_tick =
+        stepMine(ground_mine, alert_agents, tickFromNanos(0), k_mine_test_dt);
+    MineTick const hover_alert_tick =
+        stepMine(hover_mine, alert_agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_EQ(ground_alert_tick.detonate, hover_alert_tick.detonate);
+    EXPECT_EQ(ground_alert_tick.next.mine_alert, hover_alert_tick.next.mine_alert);
+    EXPECT_EQ(ground_alert_tick.next.mine_nearest_mm, hover_alert_tick.next.mine_nearest_mm);
+
+    DeployableState unarmed_ground = makeMine(0.0);
+    unarmed_ground.mine_hovers = false;
+    DeployableState unarmed_hover = makeMine(0.0);
+    unarmed_hover.mine_hovers = true;
+    MineTick const ground_arm_tick =
+        stepMine(unarmed_ground, contact_agents, tickFromNanos(0), k_mine_test_dt);
+    MineTick const hover_arm_tick =
+        stepMine(unarmed_hover, contact_agents, tickFromNanos(0), k_mine_test_dt);
+    EXPECT_EQ(ground_arm_tick.next.mine_armed, hover_arm_tick.next.mine_armed);
+    EXPECT_EQ(ground_arm_tick.next.mine_arm_remaining_ns,
+              hover_arm_tick.next.mine_arm_remaining_ns);
 }
 
 // --- hostileToDeployable ---

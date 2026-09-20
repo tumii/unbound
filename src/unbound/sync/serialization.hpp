@@ -58,8 +58,11 @@ namespace unbound {
 ///   (PLAN-event-feed-polish): `MatchEventKind` grew `k_flag_dropped` (12), read by
 ///   `net/messages.cpp`'s `decodeMatchEvent` range check -- no wire field moved or grew. Bumped to
 ///   33 (PLAN-hurt-ring) for `PlayerState::last_damage_yaw` (`u16`, landing right after
-///   `last_damage` in `putPlayer`/`getPlayer`).
-inline constexpr std::uint8_t k_snapshot_format_version = 33;
+///   `last_damage` in `putPlayer`/`getPlayer`). Bumped to 34 (PLAN-night6-hover-mine-model) for
+///   `DeployableState::mine_hovers` (landing right after `mine_alert` in
+///   `putDeployable`/`getDeployable`; range-checked 0/1 like `mine_alert`) -- a render-only hint,
+///   never read by `stepMine` or any other sim rule.
+inline constexpr std::uint8_t k_snapshot_format_version = 34;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

@@ -176,6 +176,15 @@ struct DeployableState {
     /// Whether an agent (ANY agent) is currently inside the mine's capture radius -- k_mine only,
     /// meaningful only while `mine_armed`; see `stepMine`.
     bool mine_alert = false;
+    /// Whether this mine settled from a flying, hovering chassis (`ChassisProperties::hovers`,
+    /// physics/projectile.hpp) rather than being placed directly as a ground mine -- k_mine only,
+    /// false for every other kind. A pure render hint: `stepMine` and every other sim rule ignore
+    /// it (PLAN-night6-hover-mine-model). `mineFromProjectile` sets it from the settling
+    /// projectile's own `chassisProperties(chassis).hovers`; `placedDeployable` always leaves it at
+    /// its default `false`. Selects, in both renderers, the two-spinning-disc figure
+    /// (`render/hover_mine_pose.hpp`'s `hoverMinePose`) instead of the single flat disc a ground
+    /// mine keeps.
+    bool mine_hovers = false;
     /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret only.
     std::uint16_t aim_yaw = 0;
     /// The turret's barrel pitch, quantized, clamped to `+/- k_pitch_quarter_turn_units` --
