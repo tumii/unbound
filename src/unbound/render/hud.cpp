@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
@@ -26,7 +27,9 @@
 #include "src/unbound/render/compass_layout.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
+#include "src/unbound/render/hurt_ring.hpp"
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
@@ -327,6 +330,67 @@ void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 
         ImVec2(origin.x + size.x + k_overcharge_pulse_outset_px,
                origin.y + size.y + k_overcharge_pulse_outset_px),
         outline_color, 0.0f, 0, k_overcharge_pulse_thickness_px);
+}
+
+/// \brief Draws the peripheral hurt ring (render/hurt_ring.hpp) centred on `center`, sized off
+///   `viewport_h`; a no-op while `render::hurtRingAlpha(snap)` is 0 (no recent damage, no armor
+///   left, or the flash has expired).
+/// \detail `render::k_hurt_ring_bands` concentric rings between `render::hurtRingRadii
+///   (viewport_h)`'s inner and outer radius, each shaped radially by `sin(pi * (band + 0.5) /
+///   bands)` for a soft edge without a shader. With `view_yaw_rad` present, every band is split
+///   into `render::k_hurt_ring_segments_per_band` arcs, each weighted by `render::hurtArcWeight`
+///   against the bearing `render::hurtArcScreenAngle` derives from
+///   `yawFromQuantum(snap.last_damage_yaw)` and `*view_yaw_rad` -- the arc toward the damage
+///   source reads bright, the rest at `render::k_hurt_ring_base_alpha_scale`. Without a view yaw
+///   (the 2D slice view, where a screen-space bearing has no meaning) every band draws as one
+///   plain, uniformly bright circle instead. Colour is `render::k_overcharge_color` while
+///   `render::hurtRingUsesOverchargeColor(snap)`, else `render::k_hurt_ring_color`. The screen-
+///   angle -> ImGui-angle conversion is `screen_angle - pi/2` (ours is clockwise from screen-up;
+///   ImGui's `PathArcTo` is clockwise-on-screen from screen-right, since ImGui's y axis points
+///   down).
+void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center, float viewport_h,
+                  std::optional<double> view_yaw_rad) {
+    float const ring_alpha = render::hurtRingAlpha(snap);
+    if (ring_alpha <= 0.0f) return;
+    render::HurtRingRadii const radii = render::hurtRingRadii(viewport_h);
+    std::array<std::uint8_t, 3> const rgb = render::hurtRingUsesOverchargeColor(snap)
+                                                ? render::k_overcharge_color
+                                                : render::k_hurt_ring_color;
+    double const arc_center_rad =
+        view_yaw_rad.has_value()
+            ? render::hurtArcScreenAngle(yawFromQuantum(snap.last_damage_yaw), *view_yaw_rad)
+            : 0.0;
+    float const band_thickness_px =
+        (radii.outer_px - radii.inner_px) / static_cast<float>(render::k_hurt_ring_bands);
+    for (int band = 0; band < render::k_hurt_ring_bands; ++band) {
+        float const band_radius_px =
+            radii.inner_px + band_thickness_px * (static_cast<float>(band) + 0.5f);
+        double const band_radial_factor = std::sin(
+            std::numbers::pi * (static_cast<double>(band) + 0.5) / render::k_hurt_ring_bands);
+        auto const color_at = [&](float weight) {
+            float const alpha01 = std::clamp(
+                static_cast<float>(ring_alpha * band_radial_factor) * weight, 0.0f, 1.0f);
+            return IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f));
+        };
+        if (!view_yaw_rad.has_value()) {
+            draw_list->AddCircle(center, band_radius_px, color_at(1.0f), 0, band_thickness_px);
+            continue;
+        }
+        for (int seg = 0; seg < render::k_hurt_ring_segments_per_band; ++seg) {
+            double const frac0 = static_cast<double>(seg) /
+                                 static_cast<double>(render::k_hurt_ring_segments_per_band);
+            double const frac1 = static_cast<double>(seg + 1) /
+                                 static_cast<double>(render::k_hurt_ring_segments_per_band);
+            double const screen_angle0 = -std::numbers::pi + frac0 * 2.0 * std::numbers::pi;
+            double const screen_angle1 = -std::numbers::pi + frac1 * 2.0 * std::numbers::pi;
+            double const mid_angle = (screen_angle0 + screen_angle1) * 0.5;
+            float const weight = render::hurtArcWeight(mid_angle, arc_center_rad);
+            draw_list->PathArcTo(center, band_radius_px,
+                                 static_cast<float>(screen_angle0 - std::numbers::pi / 2.0),
+                                 static_cast<float>(screen_angle1 - std::numbers::pi / 2.0));
+            draw_list->PathStroke(color_at(weight), band_thickness_px);
+        }
+    }
 }
 
 void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
@@ -777,12 +841,18 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
     draw_list->AddCircle(center, e.radius_px, colorU32(e.color), 0, e.border_px);
 }
 
-/// \brief Draws the resolved group of `hud_state.crosshair` at `rect`'s anchor point.
+/// \brief Draws the resolved group of `hud_state.crosshair` at `rect`'s anchor point, plus the
+///   hurt ring (PLAN-hurt-ring) centred on that same point.
 /// \detail A no-op with a null set. Resolves the weapon (`currentWeapon(hud_state.snapshot)` when
 ///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
 ///   enabled element of the matching group, in file order, through the same text/line/circle
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `rect`'s own anchor
 ///   point (viewport centre re-based onto `rect.x`/`rect.y`) rather than the viewport itself.
+///   `drawHurtRing` is called with `hud_state.has_player_state`'s own snapshot (this element only
+///   ever draws while `aim_hud` holds, which already implies a real body -- never a spectator
+///   following one, per `HudState::aim_hud`'s own doc), viewport_h for sizing, and `std::nullopt`
+///   for the view yaw while `hud_state.slice_view` (the 2D side view has no meaningful yaw-
+///   relative bearing) instead of `hud_state.compass_yaw_rad`.
 void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect, float viewport_w,
                           float viewport_h) {
     if (hud_state.crosshair == nullptr) return;
@@ -791,6 +861,13 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
                                                  : std::nullopt;
     std::string const group = render::resolveCrosshairGroup(*hud_state.crosshair, weapon);
     if (group.empty()) return;
+    if (hud_state.has_player_state) {
+        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+        std::optional<double> const view_yaw_rad =
+            hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
+        drawHurtRing(draw_list, hud_state.snapshot, ImVec2(rect.x, rect.y), viewport_h,
+                     view_yaw_rad);
+    }
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;
         render::HudElement shifted = c;
