@@ -308,14 +308,46 @@ TEST(OverviewSuitGlyphTest, LightIsADotWithNoSegmentsAtRadiusPxUngrown) {
     EXPECT_FALSE(glyph.disc_grown);
 }
 
-TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAtTheTinyEndOfTheShippedRange) {
-    // Below the shared k_overview_glyph_min_px floor: unlike medium/heavy, light never grows its
-    // disc past radius_px -- the dot itself just shrinks with it.
+TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAboveItsOwnFloor) {
+    // Above the light suit's own min-dot-radius floor (see the next test): the untouched formula,
+    // unaffected by the floor -- this radius_px (10) is already comfortably above the ~6.67 px
+    // crossover so this is really the same case as the *Ungrown* test above, just pinned at a
+    // second radius_px to show the formula holds generally, not only at exactly 10.
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 8.0f, 1.0f);
+    EXPECT_TRUE(glyph.has_dot);
+    EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 8.0f * 0.5f);
+    EXPECT_FLOAT_EQ(glyph.disc_radius_px, 8.0f);
+    EXPECT_FALSE(glyph.disc_grown);
+}
+
+// Art round 2 BLOCKER (PLAN-minimap-symbols, orchestrator override of the plan's original "light
+// is never grown" Design): below k_overview_light_dot_min_px's own crossover radius (~6.67 px --
+// k_overview_light_dot_min_px / (k_overview_glyph_extent / 2)), a light dot sized by the naive
+// `k_overview_glyph_extent * radius_px / 2` formula alone would render under 2 px radius, too
+// small to fill solid -- the disc (and so the dot inside it) grows to hold a dot of exactly
+// k_overview_light_dot_min_px instead, the same "grow the disc rather than shrink the glyph"
+// pattern medium/heavy already use for their own legibility floors.
+
+TEST(OverviewSuitGlyphTest, LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 2.625f, 0.75f);
     EXPECT_TRUE(glyph.has_dot);
-    EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 2.625f * 0.5f);
-    EXPECT_FLOAT_EQ(glyph.disc_radius_px, 2.625f);
+    EXPECT_TRUE(glyph.disc_grown);
+    EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_light_dot_min_px);
+    float const expected_disc_r = k_overview_light_dot_min_px / (k_overview_glyph_extent * 0.5f);
+    EXPECT_FLOAT_EQ(glyph.disc_radius_px, expected_disc_r);
+    EXPECT_GT(glyph.disc_radius_px, 2.625f);
+}
+
+TEST(OverviewSuitGlyphTest, LightAtExactlyItsOwnCrossoverIsNotGrown) {
+    // The boundary itself: radius_px already gives exactly k_overview_light_dot_min_px, so the
+    // disc must NOT grow past it (disc_grown uses a strict `>`, matching medium/heavy's own
+    // convention) -- this is the continuity point either side of which the two tests above and
+    // below sit, so appearance does not jump crossing it.
+    float const crossover_r = k_overview_light_dot_min_px / (k_overview_glyph_extent * 0.5f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, crossover_r, 1.0f);
     EXPECT_FALSE(glyph.disc_grown);
+    EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_light_dot_min_px);
+    EXPECT_FLOAT_EQ(glyph.disc_radius_px, crossover_r);
 }
 
 TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAtALargeRadius) {
@@ -357,8 +389,8 @@ TEST(OverviewSuitGlyphTest, ScaleDoublesThicknessesNotExtents) {
 
 // Art round 1 BLOCKER B3/S1: at a radius/scale below the shipped minimap's own floor, medium/heavy
 // bars must still clear their documented screen-space minimums, growing the disc rather than
-// shrinking below them. Light is a dot -- legible at any size -- and is exempt (see the
-// LightDotScalesWithRadiusPxAtTheTinyEndOfTheShippedRange test above).
+// shrinking below them. Light has its own floor to the same effect -- see the
+// LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum test above.
 
 TEST(OverviewSuitGlyphTest, HeavyAtTheSmallestShippedSizeKeepsBothBarsAtLeastTwoPxThickAndApart) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 4.125f, 0.75f);
@@ -390,6 +422,17 @@ TEST(OverviewGlyphRingPxTest, GrownDiscClampsTheRingToTheMinimum) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 4.125f, 0.75f);
     ASSERT_TRUE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 0.75f),
+                    k_overview_glyph_min_ring_px);
+}
+
+// Art round 2 BLOCKER: the light suit's own grown-disc case (its dot floored, see
+// OverviewSuitGlyphTest.LightBelowItsOwnFloorGrowsTheDiscToKeepTheDotAtLeastTheMinimum) must thin
+// its ring exactly the same way medium/heavy already do, so the ring drawn at the shipped 180 px
+// minimap's readable-em floor does not overdraw the now-larger dot.
+TEST(OverviewGlyphRingPxTest, LightGrownDiscClampsTheRingToTheMinimum) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 3.25f, 1.0f);
+    ASSERT_TRUE(glyph.disc_grown);
+    EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 1.0f),
                     k_overview_glyph_min_ring_px);
 }
 

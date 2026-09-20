@@ -43,6 +43,18 @@ inline constexpr float k_overview_glyph_min_px = 8.5f;
 inline constexpr float k_overview_glyph_min_bar_thickness_px = 2.0f;
 inline constexpr float k_overview_glyph_min_bar_gap_px = 2.0f;
 inline constexpr float k_overview_glyph_min_ring_px = 1.0f;
+// Art round 2 BLOCKER (PLAN-minimap-symbols): a dot drawn below ~2 px radius renders as a faint,
+// broken patch rather than a solid mark (ImGui's circle fill has too few pixels to anti-alias
+// cleanly), and at the shipped floor (`overviewAgentRadiusPx`'s readable-em floor, ~3.25 px at a
+// 13 px HUD font) the naive `k_overview_glyph_extent * radius_px / 2` dot lands under 1 px --
+// this is the light suit's own screen-space minimum, orchestrator-overridden from the plan's
+// original "never grown" Design (a dot IS legible at small sizes in the abstract, but not below
+// this) once art review showed it reading as a hollow ring instead of a mark. The disc grows (see
+// overviewSuitGlyph's light branch) only enough to hold a dot of exactly this radius, so a
+// radius_px already large enough for a solid dot on its own (~6.67 px, see the light branch's own
+// derivation) is left untouched -- the true-scale zoomed-in glyph this floor does not need to
+// touch stays exactly as it already reads.
+inline constexpr float k_overview_light_dot_min_px = 2.0f;
 
 /// \brief The world -> element-pixel mapping of one minimap draw: the element rect, the scale and
 ///   the world point shown at the rect's centre.
@@ -136,23 +148,27 @@ struct OverviewSuitGlyph {
     bool disc_grown = false;
 };
 
-/// \brief The glyph for `suit` inside a disc of `radius_px`, line thicknesses scaled by `scale`.
-///   Medium/heavy are grown to the documented screen-space minimum when `radius_px` is too small
-///   to hold them; light (a dot) is legible at any size and is never grown.
-/// \detail Light: `has_dot`, `dot_radius_px = k_overview_glyph_extent * radius_px / 2`, no
-///   segments, `disc_radius_px == radius_px`, `disc_grown == false` for every `radius_px > 0` (no
-///   `k_overview_glyph_min_px` floor applies). Medium/heavy: `r = max(radius_px,
-///   k_overview_glyph_min_px)`; `e = k_overview_glyph_extent * r`. Medium: one segment (0,
-///   -e)..(0, +e), thickness `max(k_overview_glyph_line_px * scale,
-///   k_overview_glyph_min_bar_thickness_px)`, `disc_radius_px = r`. Heavy: `thickness =
-///   max(k_overview_heavy_bar_px * scale, k_overview_glyph_min_bar_thickness_px)`; `o =
-///   max(k_overview_heavy_bar_offset * r, (thickness + k_overview_glyph_min_bar_gap_px) / 2)` --
-///   the offset itself grows, at any radius/scale, until the two bars' own edge-to-edge gap `2o -
-///   thickness` is at least `k_overview_glyph_min_bar_gap_px`; two segments (-e, -o)..(+e, -o) and
-///   (-e, +o)..(+e, +o) at that thickness, `disc_radius_px = max(r, o + thickness / 2)` (so a
-///   gap-driven offset that pushes the bars past `r` grows the disc to match, never clipping
-///   them). All offsets are relative to the disc centre. `disc_grown = disc_radius_px >
-///   radius_px` for every branch (always false for light). Pure.
+/// \brief The glyph for `suit` inside a disc of `radius_px`, line thicknesses scaled by `scale`,
+///   each suit grown to its own documented screen-space minimum when `radius_px` is too small to
+///   hold it solid/legible.
+/// \detail Light: `dot_r = max(radius_px, k_overview_light_dot_min_px / (k_overview_glyph_extent /
+///   2))` (the disc radius a dot of exactly `k_overview_light_dot_min_px` needs at this glyph's
+///   fixed dot-to-disc ratio); `has_dot`, `dot_radius_px = k_overview_glyph_extent * dot_r / 2`
+///   (so `dot_radius_px == k_overview_light_dot_min_px` whenever `radius_px` was too small, and
+///   the untouched `k_overview_glyph_extent * radius_px / 2` otherwise), no segments,
+///   `disc_radius_px = dot_r`. Medium/heavy: `r = max(radius_px, k_overview_glyph_min_px)`; `e =
+///   k_overview_glyph_extent * r`. Medium: one segment (0, -e)..(0, +e), thickness
+///   `max(k_overview_glyph_line_px * scale, k_overview_glyph_min_bar_thickness_px)`,
+///   `disc_radius_px = r`. Heavy: `thickness = max(k_overview_heavy_bar_px * scale,
+///   k_overview_glyph_min_bar_thickness_px)`; `o = max(k_overview_heavy_bar_offset * r, (thickness
+///   + k_overview_glyph_min_bar_gap_px) / 2)` -- the offset itself grows, at any radius/scale,
+///   until the two bars' own edge-to-edge gap `2o - thickness` is at least
+///   `k_overview_glyph_min_bar_gap_px`; two segments (-e, -o)..(+e, -o) and (-e, +o)..(+e, +o) at
+///   that thickness, `disc_radius_px = max(r, o + thickness / 2)` (so a gap-driven offset that
+///   pushes the bars past `r` grows the disc to match, never clipping them). All offsets are
+///   relative to the disc centre. `disc_grown = disc_radius_px > radius_px` for every branch (so
+///   `overviewGlyphRingPx` thins the ring for light exactly when its dot needed the floor, the
+///   same as it already does for medium/heavy). Pure.
 /// \pre radius_px > 0 && scale > 0; `suit` is one of the three SuitType values.
 [[nodiscard]] OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale);
 
