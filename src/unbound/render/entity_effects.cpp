@@ -200,8 +200,13 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
     std::optional<double> const progress = unbound::meleeSwingProgress(state);
     if (!progress.has_value()) return;
 
+    unbound::WeaponType const melee_weapon =
+        state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
+    SDL_FColor const trail_color = melee_weapon == unbound::WeaponType::k_shock_lance
+                                       ? unbound::meleeBladeColor(melee_weapon)
+                                       : effect_color;
     for (MeleeTrailSlab const& slab : buildMeleeTrail(state)) {
-        SDL_FColor color = effect_color;
+        SDL_FColor color = trail_color;
         color.a = slab.alpha;
         entity_renderer.addTranslucentOrientedBox(
             toRenderVec3(slab.pose.center), toRenderVec3(slab.pose.half_extents),

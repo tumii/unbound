@@ -1160,7 +1160,7 @@ class Renderer3d final : public Renderer {
                 double const remote_yaw = yawFromQuantum(agent.state.view_yaw);
                 render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
+                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, meleeBladeColor);
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArm(*m_entity, agent.state, remote_aim, color, effect);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
@@ -1216,7 +1216,7 @@ class Renderer3d final : public Renderer {
                     s.view_mode == ViewMode::k_side
                         ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
-                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
+                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, meleeBladeColor);
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
