@@ -349,13 +349,28 @@ struct PlayerState {
     return s.grapple_target != GrappleTargetKind::k_none || s.grapple_remaining_ns > 0 * ns;
 }
 
-/// \brief Whether `state` is overcharged: `overcharge_remaining_ns > 0`. While true at the start
-///   of a tick (`step()`/`stepWorld` read `prev`, never `out`, so a tick is wholly overcharged or
-///   not) the agent regenerates no energy and its arm is inert for that tick: no grenade/mine/
-///   deployable throw or charge (a charge in progress is cancelled), no grapple cast (an attached
-///   cord is cut), no arm-slot weapon fire, no flag throw, grab or return; a carried flag is
-///   dropped the instant its carrier becomes overcharged (physics/flag_step.hpp's
-///   `dropFlagsOfOverchargedCarriers`). Pure.
+/// \brief Whether `state` is overcharged: `overcharge_remaining_ns > 0`. `step()`'s own arm gates
+///   (physics_world.hpp) read `isOvercharged(prev)` -- the state at the START of a tick, so a tick
+///   is wholly overcharged or not from `step()`'s point of view, and an agent that becomes
+///   overcharged mid-tick (a dash, or a shock hit landed this same tick) only has its arm gated
+///   from the NEXT tick on -- and while true the agent regenerates no energy and its arm is inert
+///   for that tick: no grapple cast (an attached cord is cut unconditionally), no arm-slot weapon
+///   fire (refused like an empty-cooldown press, cooldown untouched, no `FireEvent`), and no
+///   grenade/mine/deployable/flag throw, split into the two ways a throw is denied: (a) a charge
+///   NOT yet committed, or committed but still charging/waiting on release, is cancelled outright
+///   (fed a charge of 0 into `stepArm`, never resumed once overcharge ends -- a genuinely fresh
+///   charge must be committed); (b) a charge already committed and released on an EARLIER,
+///   not-yet-overcharged tick, now mid-swing and due to spawn its projectile/deployable/flag-throw
+///   on THIS overcharged tick, has that release itself suppressed too (`throw_requested_this_tick`
+///   forced false) -- the pouch/mine-slot cost was already paid at that earlier commit and is
+///   never refunded, and the cooldown still counts down to 0 on its own schedule regardless, but
+///   no projectile/deployable/flag ever spawns for the missed release. Flag grab/return/capture
+///   (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of a carried flag
+///   (`dropFlagsOfOverchargedCarriers`) are NOT gated through `step()`/`prev` at all: they run
+///   later in `stepWorld`, after every agent's own `step()`, and read `isOvercharged` against that
+///   POST-step (`next`) state instead -- so a carrier is dropped, and can neither grab nor return,
+///   starting the very tick it becomes overcharged, one tick sooner than `step()`'s own prev-based
+///   gates. Pure.
 [[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
     return state.overcharge_remaining_ns > 0 * ns;
 }
