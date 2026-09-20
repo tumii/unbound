@@ -540,11 +540,11 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
     // detected and resolved using each one's own (different) radius --
     // using either one's radius for both would still detect *some*
     // overlap here, so the real check is in the next assertion: the
-    // masses used must be each weapon's own (chaingun 0.25kg, ball
+    // masses used must be each weapon's own (chaingun 0.15kg, ball
     // 5.0kg), not a single shared value, which the momentum split below
     // confirms.
     EXPECT_GE(projectiles[1].velocity.x - projectiles[0].velocity.x, -1.0 * mm / s);
-    // Lighter chaingun round (0.25kg) should come away with a larger
+    // Lighter chaingun round (0.15kg) should come away with a larger
     // *signed* velocity change than the heavier ball (5.0kg) from the
     // same impulse -- only true if each element's own mass was actually
     // used. (Combined restitution here is min(0.0, 0.9) = 0.0, a fully
@@ -770,7 +770,7 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
 
     EXPECT_TRUE(rounds[0].should_despawn);
     EXPECT_EQ(ego.velocity.x, 0 * mm / s);  // no knockback from the impact itself
-    // Direct-hit damage = the round's own mass, floored at 1 (0.25kg
+    // Direct-hit damage = the round's own mass, floored at 1 (0.15kg
     // rounds to 0, which the floor bumps to 1 hitpoint), applied to
     // shield even though this kind never explodes.
     EXPECT_EQ(ego.shield, k_shield_max_hitpoints - 1);
@@ -1501,7 +1501,7 @@ TEST(TestBallTest, MatchesChosenConstants) {
 
 TEST(ChaingunRoundTest, MatchesChosenConstants) {
     EXPECT_EQ(ChaingunRound::projectileKind(), ProjectileKind::k_chaingun_round);
-    EXPECT_EQ(ChaingunRound::mass(), 0.25 * kg);
+    EXPECT_EQ(ChaingunRound::mass(), 0.15 * kg);  // PLAN-chaingun-mass-mortar-unique
     EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0 * mm);
     EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
     EXPECT_EQ(ChaingunRound::restitution(), 0.0);  // ProjectileEntity's default, not overridden

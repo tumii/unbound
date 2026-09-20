@@ -57,7 +57,8 @@ namespace detail {
 inline constexpr std::array<ProjectilePhysicsProperties, k_projectile_kind_count>
     k_projectile_physics_properties{{
         {150.0 * mm, 5.0 * kg, 0.9, 2e-7 / mm, true},     // k_test_ball
-        {60.0 * mm, 0.25 * kg, 0.0, 5e-8 / mm, true},     // k_chaingun_round
+        {60.0 * mm, 0.15 * kg, 0.0, 5e-8 / mm, true},     // k_chaingun_round -- PLAN-chaingun-
+                                                          // mass-mortar-unique, 0.25kg -> 0.15kg
         {160.0 * mm, 6.0 * kg, 0.0, 1e-8 / mm, false},    // k_disc
         {70.0 * mm, 1.2 * kg, 0.5, 1e-6 / mm, true},      // k_grenade
         {150.0 * mm, 10.0 * kg, 0.2, 4.5e-6 / mm, true},  // k_mortar

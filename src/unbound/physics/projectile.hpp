@@ -202,7 +202,12 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     // suggests. resolveBodyCollision conserves momentum correctly; the
     // fix belongs in this number, not the formula -- restitution can't
     // reduce the effect (it scales the impulse up, not down).
-    static constexpr KilogramF64 k_mass = 0.25 * kg;
+    // PLAN-chaingun-mass-mortar-unique (developer 2026-09-19): dropped from 0.25kg to 0.15kg --
+    // even lighter, so a stream nudges a colliding body (another projectile, a flying flag) 40%
+    // less; every weapon_table.hpp row firing this kind has its own flat_hit_damage raised by the
+    // exact kinetic hitpoints this loses at muzzle speed, so per-shot damage and dps are
+    // unchanged.
+    static constexpr KilogramF64 k_mass = 0.15 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 60.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
                                                                      // impact-despawn is primary

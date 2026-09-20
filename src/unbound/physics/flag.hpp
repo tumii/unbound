@@ -110,9 +110,10 @@ inline constexpr double k_flag_explosion_impulse_scale = 0.1;
 /// \brief Fraction of a direct hit's own inelastic-collision share a `k_flying` flag actually
 ///   receives -- PLAN-flag-physics-2, developer decision 2026-09-19 ("flag should not have any
 ///   bounce... easy to shoot it very far away with chain gun even"): same factor as
-///   `k_flag_explosion_impulse_scale`, so a 0.25 kg chaingun round on a flying flag nets roughly
-///   2 m/s instead of the un-scaled ~19.5 m/s. A `k_dropped` (planted) flag ignores direct hits
-///   entirely -- see `applyFlagHits`.
+///   `k_flag_explosion_impulse_scale`, so a chaingun round on a flying flag nets roughly 1.2 m/s
+///   instead of the un-scaled ~12.3 m/s (PLAN-chaingun-mass-mortar-unique: k_chaingun_round is now
+///   0.15 kg, was 0.25 kg / roughly 2 m/s scaled, ~20.3 m/s un-scaled). A `k_dropped` (planted)
+///   flag ignores direct hits entirely -- see `applyFlagHits`.
 inline constexpr double k_flag_direct_hit_scale = 0.1;
 /// \brief Minimum magnitude an `ExplosionEvent`'s own contribution (see `applyFlagHits`) must
 ///   reach to unearth a planted (`k_dropped`) flag -- PLAN-flag-physics-2, developer decision
