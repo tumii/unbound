@@ -1552,6 +1552,57 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
     EXPECT_EQ(fire_count, 1) << "a single click must not turn into repeat fire while held";
 }
 
+// PLAN-night4-weapon-pips-pistol-magazine Test contract: "pistol refires exactly at its table
+// cooldown" -- a press one tick before slot_cooldown_remaining reaches 0 must not fire, but the
+// very next tick (cooldown at exactly 0) does. Read entirely from weaponSpec(k_pistol), never the
+// 100ms literal.
+TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    state.weapons[slot] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.magazine_rounds[slot] = weaponSpec(WeaponType::k_pistol).magazine;
+
+    NanosecondI64 const cooldown = weaponSpec(WeaponType::k_pistol).fire_cooldown;
+    ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
+        << "test setup: the cooldown must be an exact multiple of the tick for a clean boundary";
+
+    PlayerInputState pressed;
+    pressed.desired_slot = state.current_slot;
+    pressed.fire_held = true;
+    pressed.fire_pressed = true;
+    PlayerInputState idle = pressed;
+    idle.fire_pressed = false;
+
+    state = step(state, pressed, map, LightSuit{});
+    ASSERT_TRUE(state.fire_requested_this_tick) << "test setup: the first shot must fire";
+    ASSERT_EQ(state.slot_cooldown_remaining[slot], cooldown);
+
+    // Each step decays the remaining cooldown by one tick BEFORE deciding whether this same tick
+    // may fire (proven by the chaingun cadence tests above, e.g. ChainGunSFiresEverySevenTicks-
+    // MatchingItsOwnCooldown: a 66.667ms cooldown -- 6.667 ticks -- still refires on the 7th tick,
+    // not the 8th), so the tick that still refuses to fire is the one whose PRE-decay remaining is
+    // two ticks, decaying to one tick's worth (still > 0); the tick whose pre-decay remaining is
+    // exactly one tick decays to exactly 0 and fires.
+    NanosecondI64 const two_ticks = 2 * k_physics_tick_ns * ns;
+    while (state.slot_cooldown_remaining[slot] > two_ticks) {
+        state = step(state, idle, map, LightSuit{});
+    }
+    ASSERT_EQ(state.slot_cooldown_remaining[slot], two_ticks)
+        << "test setup: exactly two ticks short of the cooldown clearing";
+
+    PlayerState const one_tick_early = step(state, pressed, map, LightSuit{});
+    EXPECT_FALSE(one_tick_early.fire_requested_this_tick)
+        << "must not refire while a whole tick's worth of cooldown still remains after decay";
+    ASSERT_EQ(one_tick_early.slot_cooldown_remaining[slot], k_physics_tick_ns * ns);
+
+    PlayerState const on_time = step(one_tick_early, pressed, map, LightSuit{});
+    EXPECT_TRUE(on_time.fire_requested_this_tick)
+        << "must refire on the exact tick its own cooldown decays to zero";
+}
+
 // Automatic weapons fire every tick their own cooldown allows: chaingun M's
 // 50ms cooldown recovers in exactly 5 ticks at the equipped (full-rate)
 // decay, chaingun S's 66.7ms in exactly 7 (ceil of 6.67) -- both read
@@ -1921,6 +1972,84 @@ TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWit
               spec.magazine);
     EXPECT_EQ(state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               0 * ns);
+}
+
+// PLAN-night4-weapon-pips-pistol-magazine: the pistol inherits the same generic off-hand
+// auto-reload every magazine weapon gets (stepMagazine's own doc) -- a part-spent pistol in a
+// non-equipped slot refills at half the equipped rate with no press at all, mirroring
+// OffHandPartialMagazineReachesFullAtHalfRateWithNoPress above but through the pistol itself
+// rather than the impaler.
+TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfRateWithNoPress) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_pistol);
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // pistol off-hand
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = spec.magazine - 1;
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+
+    std::int64_t const off_hand_reload_ticks = 2 * toNanos(spec.magazine_reload) / 10'000'000 + 5;
+    for (std::int64_t t = 0; t < off_hand_reload_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+    }
+    EXPECT_EQ(state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+              spec.magazine);
+    EXPECT_EQ(state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+              0 * ns);
+}
+
+// PLAN-night4-weapon-pips-pistol-magazine Test contract: "the 13th trigger pull inside the reload
+// window fires nothing; after magazine_reload it fires again" -- empties a full pistol magazine
+// one semi-auto press per cooldown, confirms the next press (mid-reload) fires nothing, then
+// confirms a press once the reload has fully elapsed fires again. Every count/duration is read
+// from weaponSpec(k_pistol), never the 12/100ms/1s literals.
+TEST(StepMagazineIntegrationTest,
+     PistolEmptiesItsMagazineThenAPressDuringReloadFiresNothingButAfterReloadItFiresAgain) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_pistol);
+    ASSERT_GT(spec.magazine, 1) << "test setup: needs a real magazine to empty";
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    state.weapons[slot] = WeaponType::k_pistol;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.magazine_rounds[slot] = spec.magazine;  // fresh, as if just spawned/reloaded
+
+    PlayerInputState pressed;
+    pressed.desired_slot = state.current_slot;
+    pressed.fire_held = true;
+    pressed.fire_pressed = true;
+    PlayerInputState idle = pressed;
+    idle.fire_pressed = false;
+
+    for (std::uint8_t shot = 0; shot < spec.magazine; ++shot) {
+        state = step(state, pressed, map, LightSuit{});
+        ASSERT_TRUE(state.fire_requested_this_tick) << "shot " << static_cast<int>(shot);
+        while (state.slot_cooldown_remaining[slot] > 0 * ns) {
+            state = step(state, idle, map, LightSuit{});
+        }
+    }
+    ASSERT_EQ(state.magazine_rounds[slot], 0) << "test setup: the magazine must be fully spent";
+    ASSERT_GT(state.magazine_reload_remaining[slot], 0 * ns)
+        << "test setup: the reload must already be running by the time the fire cooldown clears";
+
+    PlayerState const during_reload = step(state, pressed, map, LightSuit{});
+    EXPECT_FALSE(during_reload.fire_requested_this_tick)
+        << "the 13th trigger pull inside the reload window must fire nothing";
+
+    state = during_reload;
+    while (state.magazine_reload_remaining[slot] > 0 * ns) {
+        state = step(state, idle, map, LightSuit{});
+    }
+    ASSERT_EQ(state.magazine_rounds[slot], spec.magazine)
+        << "test setup: the reload must have refilled the magazine";
+    PlayerState const after_reload = step(state, pressed, map, LightSuit{});
+    EXPECT_TRUE(after_reload.fire_requested_this_tick)
+        << "a press once the reload has fully elapsed must fire again";
 }
 
 // Manual reload: pressing R while equipped with rounds short of a full magazine starts a reload
