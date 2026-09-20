@@ -1,0 +1,181 @@
+#include "src/unbound/render/hurt_ring.hpp"
+
+#include <gtest/gtest.h>
+
+#include <numbers>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/shock.hpp"
+#include "src/unbound/physics/state.hpp"
+
+namespace unbound::render {
+namespace {
+
+// --- hurtRingAlpha ---
+
+TEST(HurtRingAlphaTest, UnsetLastDamageIsZero) {
+    PlayerState state;
+    state.last_damage = std::nullopt;
+    EXPECT_EQ(hurtRingAlpha(state), 0.0f);
+}
+
+TEST(HurtRingAlphaTest, AgeZeroIsPeak) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(1'000'000'000);
+    state.last_damage = state.timestamp;
+    EXPECT_FLOAT_EQ(hurtRingAlpha(state), k_hurt_ring_peak_alpha);
+}
+
+TEST(HurtRingAlphaTest, MidAgeStrictlyDecreasesOverTwoSamples) {
+    PlayerState early;
+    early.timestamp = tickFromNanos(1'000'000'000);
+    early.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 4);
+
+    PlayerState late = early;
+    late.timestamp = tickFromNanos(1'000'000'000);
+    late.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) / 2);
+
+    float const early_alpha = hurtRingAlpha(early);
+    float const late_alpha = hurtRingAlpha(late);
+    EXPECT_GT(early_alpha, 0.0f);
+    EXPECT_LT(early_alpha, k_hurt_ring_peak_alpha);
+    EXPECT_GT(late_alpha, 0.0f);
+    EXPECT_LT(late_alpha, early_alpha);
+}
+
+TEST(HurtRingAlphaTest, ExactlyDurationIsZero) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(1'000'000'000);
+    state.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns));
+    EXPECT_EQ(hurtRingAlpha(state), 0.0f);
+}
+
+TEST(HurtRingAlphaTest, BeyondDurationIsZero) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(1'000'000'000);
+    state.last_damage = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) * 2);
+    EXPECT_EQ(hurtRingAlpha(state), 0.0f);
+}
+
+TEST(HurtRingAlphaTest, DeadAgentIsZero) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(1'000'000'000);
+    state.last_damage = state.timestamp;
+    state.armor = 0;
+    EXPECT_EQ(hurtRingAlpha(state), 0.0f);
+}
+
+TEST(HurtRingAlphaTest, LastDamageLaterThanTimestampCountsAsAgeZero) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(1'000'000'000);
+    state.last_damage = tickFromNanos(1'000'000'000 + 50'000'000);
+    EXPECT_FLOAT_EQ(hurtRingAlpha(state), k_hurt_ring_peak_alpha);
+}
+
+// --- hurtRingRadii ---
+
+TEST(HurtRingRadiiTest, InnerLessThanOuterBothPositive) {
+    HurtRingRadii const radii = hurtRingRadii(720.0f);
+    EXPECT_GT(radii.inner_px, 0.0f);
+    EXPECT_LT(radii.inner_px, radii.outer_px);
+}
+
+TEST(HurtRingRadiiTest, InnerIsExactlyHeightOverSix) {
+    HurtRingRadii const radii = hurtRingRadii(720.0f);
+    EXPECT_FLOAT_EQ(radii.inner_px, 720.0f / 6.0f);
+}
+
+TEST(HurtRingRadiiTest, LinearInHeight) {
+    HurtRingRadii const at_720 = hurtRingRadii(720.0f);
+    HurtRingRadii const at_1440 = hurtRingRadii(1440.0f);
+    EXPECT_FLOAT_EQ(at_1440.inner_px, at_720.inner_px * 2.0f);
+    EXPECT_FLOAT_EQ(at_1440.outer_px, at_720.outer_px * 2.0f);
+}
+
+// --- hurtArcScreenAngle ---
+
+TEST(HurtArcScreenAngleTest, SourceAheadOfViewIsZero) {
+    EXPECT_NEAR(hurtArcScreenAngle(0.0, 0.0), 0.0, 1e-9);
+}
+
+TEST(HurtArcScreenAngleTest, SourceToTheLeftIsNegative) {
+    double const angle = hurtArcScreenAngle(std::numbers::pi / 2.0, 0.0);
+    EXPECT_LT(angle, 0.0);
+    EXPECT_NEAR(angle, -std::numbers::pi / 2.0, 1e-9);
+}
+
+TEST(HurtArcScreenAngleTest, SourceToTheRightIsPositive) {
+    double const angle = hurtArcScreenAngle(-std::numbers::pi / 2.0, 0.0);
+    EXPECT_GT(angle, 0.0);
+    EXPECT_NEAR(angle, std::numbers::pi / 2.0, 1e-9);
+}
+
+TEST(HurtArcScreenAngleTest, SourceBehindIsPi) {
+    EXPECT_NEAR(hurtArcScreenAngle(std::numbers::pi, 0.0), std::numbers::pi, 1e-9);
+}
+
+TEST(HurtArcScreenAngleTest, YawsNearPositiveAndNegativePiAreContinuous) {
+    double const angle = hurtArcScreenAngle(std::numbers::pi - 0.01, -(std::numbers::pi - 0.01));
+    EXPECT_GE(angle, -std::numbers::pi);
+    EXPECT_LE(angle, std::numbers::pi);
+}
+
+TEST(HurtArcScreenAngleTest, ResultAlwaysInRange) {
+    for (double damage_yaw = -10.0; damage_yaw <= 10.0; damage_yaw += 0.37) {
+        for (double view_yaw = -10.0; view_yaw <= 10.0; view_yaw += 0.53) {
+            double const angle = hurtArcScreenAngle(damage_yaw, view_yaw);
+            EXPECT_GT(angle, -std::numbers::pi);
+            EXPECT_LE(angle, std::numbers::pi);
+        }
+    }
+}
+
+// --- hurtArcWeight ---
+
+TEST(HurtArcWeightTest, AtCentreIsFullWeight) { EXPECT_FLOAT_EQ(hurtArcWeight(0.5, 0.5), 1.0f); }
+
+TEST(HurtArcWeightTest, ExactlyAtHalfWidthIsFullWeight) {
+    EXPECT_FLOAT_EQ(hurtArcWeight(k_hurt_arc_half_width_rad, 0.0), 1.0f);
+}
+
+TEST(HurtArcWeightTest, MidFeatherIsStrictlyBetween) {
+    double const mid = k_hurt_arc_half_width_rad + k_hurt_arc_feather_rad / 2.0;
+    float const weight = hurtArcWeight(mid, 0.0);
+    EXPECT_GT(weight, static_cast<float>(k_hurt_ring_base_alpha_scale));
+    EXPECT_LT(weight, 1.0f);
+}
+
+TEST(HurtArcWeightTest, BeyondFeatherIsBaseScale) {
+    double const beyond = k_hurt_arc_half_width_rad + k_hurt_arc_feather_rad + 0.1;
+    EXPECT_FLOAT_EQ(hurtArcWeight(beyond, 0.0), static_cast<float>(k_hurt_ring_base_alpha_scale));
+}
+
+TEST(HurtArcWeightTest, WrapsAcrossPlusMinusPi) {
+    // Centre near +pi, sample just past -pi -- the true angular gap is small even though the raw
+    // difference is not.
+    double const arc_center = std::numbers::pi - 0.01;
+    double const sample = -std::numbers::pi + 0.01;
+    EXPECT_FLOAT_EQ(hurtArcWeight(sample, arc_center), 1.0f);
+}
+
+TEST(HurtArcWeightTest, SymmetricLeftAndRightOfCentre) {
+    double const offset = k_hurt_arc_half_width_rad + k_hurt_arc_feather_rad / 2.0;
+    EXPECT_FLOAT_EQ(hurtArcWeight(offset, 0.0), hurtArcWeight(-offset, 0.0));
+}
+
+// --- hurtRingUsesOverchargeColor ---
+
+TEST(HurtRingUsesOverchargeColorTest, TrueWhileOvercharged) {
+    PlayerState state;
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    EXPECT_TRUE(hurtRingUsesOverchargeColor(state));
+}
+
+TEST(HurtRingUsesOverchargeColorTest, FalseOtherwise) {
+    PlayerState state;
+    state.overcharge_remaining_ns = 0 * ns;
+    EXPECT_FALSE(hurtRingUsesOverchargeColor(state));
+}
+
+}  // namespace
+}  // namespace unbound::render
