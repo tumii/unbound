@@ -653,3 +653,11 @@ Settings: `./play --host`, TDM, friendly fire off, two per team.
 
 556. **Teammate clears a mine.** Place a mine in your own doorway, a teammate shoots it: it goes off. Wrong: it survives, or the scoreboard credits the teammate for a resulting enemy kill (the owner gets it).
 557. **Blast on teammates.** Stand next to a teammate's mine when an enemy trips it: you take damage although friendly fire is off. That is the plan's no-friend-or-foe rule; say whether it feels right.
+
+## CX. Hover-mine model (PLAN-night6-hover-mine-model, merged 2026-09-20 `8e1c290`; pose, `mine_hovers` and the wire byte unit tested; viewer: the same two-disc figure in flight and settled for all three payloads at 3 to 9 m, clean disc crossing, the arm flash on kinetic and shock, two mines out of phase, a ground mine unchanged beside it; the 2D view, 15 m and 40 m, near-coplanar poses and the settle instant have no picture)
+
+Settings: local, a long corridor map.
+
+558. **Same object throughout.** Throw a hover mine across a corridor at 15 m and at 40 m: it reads as the same object in flight and settled, the spin visible but calm. Wrong: strobing at distance, the blink lost in the motion, a visible pop in rotation when it settles (ISSUES "Night6 leftovers" (b)).
+559. **Armed explosive mine.** Arm an explosive hover mine and step into its alert range: say whether you can still see the flash and the blink, the payload red and the alert red are the same (ISSUES "Night6 leftovers" (a)). Compare with a kinetic one.
+560. **2D view.** A flying and a settled hover mine in the 2D slice view: same body size, a vertical line pulsing through the centre.

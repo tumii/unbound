@@ -563,6 +563,22 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
+- **Night6 leftovers** (2026-09-20, art critic and review; pictures under
+  `/tmp/unbound_sv/night6` and `night6b`). (a) On an EXPLOSIVE hover mine the
+  arm-flash and alert red equals the payload red: the armed mine is a
+  featureless red ball (`hover_mine_c_alert/4650.png` of the first batch). The
+  critic's most urgent item; needs a design answer (other value, or the cue
+  elsewhere than the whole horizontal face). (b) The disc angles pop at the
+  settle instant: the flying round uses `projectile.id`, the settled mine
+  `deployable.id`. (c) Both periods share a 0.4 s divisor, so every mine runs
+  the same shape sequence, only time-shifted. (d) The disc axes come within
+  about 15 degrees of parallel every 1.1 to 1.9 s; unphotographed. (e) No shot
+  beyond 9 m; edge-on the figure is a thin cross. (f) Taste: at range it reads
+  as a payload-coloured ball like a thrown grenade; from above the brown body
+  disc vanishes on dark ground. (g) New test code carries inline comments.
+  Pre-existing: a yellow grid line drawn over the suit and floor ignoring depth
+  in the viewer's front camera (`e_kinetic_front_1080`).
+
 - **Night2-color-redesign leftovers** (2026-09-20, art critic and review;
   pictures under `/tmp/unbound_sv/night2` and `night2b`). (a) Overcharge
   recolours the arm-row pips cyan, so the payload is unreadable while
