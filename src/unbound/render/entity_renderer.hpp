@@ -10,10 +10,12 @@
 
 // Entity draw pass for the 3D render path.
 //
-// Owns two graphics pipelines sharing the entity shaders -- OPAQUE (depth
-// test + write, no blend: players/bots, projectiles) and TRANSLUCENT (depth
-// test ON, write OFF, standard alpha blend: explosions, trails) -- plus one
-// vertex/index buffer pair holding the shared meshes, uploaded once at
+// Owns four graphics pipelines sharing the entity shaders -- OPAQUE (depth
+// test + write, no blend: players/bots, projectiles), TRANSLUCENT (depth
+// test ON, write OFF, standard alpha blend: explosions, trails), GHOST_SHELL
+// (translucent blend, cull NONE: the spawn countdown shell) and OUTLINE
+// (translucent blend, cull FRONT: PLAN-overcharge-visuals' addOutlineCapsule)
+// -- plus one vertex/index buffer pair holding the shared meshes, uploaded once at
 // construction: one canonical capsule per suit type (sized from the suit
 // table by the caller; per-suit meshes rather than one unit capsule scaled
 // per draw, because capsules with different radius/height ratios do NOT
@@ -32,18 +34,22 @@
 // each, no GPU work); render(cmd, pass) records everything into the caller's
 // render pass, all OPAQUE draws first, then the TRANSLUCENT draws sorted
 // back-to-front by view depth (dot(camera_forward, center - camera_pos)) so
-// alpha blending composes correctly, then the GHOST_SHELL draws (own small
-// list, same depth sort). The opaque and translucent pipelines cull back
-// faces (front face CCW -- primitives.hpp guarantees outward-CCW winding, and
-// camera3d's no-y-flip projection preserves it on screen); the ghost-shell
-// pipeline shares the translucent blend state but culls NOTHING, because the
-// spawn countdown's translucent shell (render/view_tuning.hpp's
+// alpha blending composes correctly, then the OUTLINE draws (own list, same
+// depth sort), then the GHOST_SHELL draws (own small list, same depth sort,
+// always last -- see addGhostShell). The opaque and translucent pipelines
+// cull back faces (front face CCW -- primitives.hpp guarantees outward-CCW
+// winding, and camera3d's no-y-flip projection preserves it on screen); the
+// ghost-shell pipeline shares the translucent blend state but culls NOTHING,
+// because the spawn countdown's translucent shell (render/view_tuning.hpp's
 // k_spawn_ghost_shell_margin_scale) can enclose the camera itself -- a
 // closed, outward-wound solid rasterizes to nothing under back-face culling
 // once the eye is inside it, since every triangle then presents its back
 // face. Drawing both winding directions always shows the one hit surface
 // from inside, and both hemispheres from outside (a slightly denser look
-// there -- see addGhostShell).
+// there -- see addGhostShell). The outline pipeline instead culls FRONT
+// faces -- see addOutlineCapsule's own doc for why that confines an enlarged
+// shell's colour to the thin silhouette ring instead of tinting the whole
+// face.
 //
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
@@ -67,7 +73,7 @@ class EntityRenderer {
     ///   mapping (main.cpp constructs the array in SuitType order).
     static constexpr int k_suit_mesh_count = 3;
 
-    /// \brief Uploads the shared meshes to GPU buffers and creates the two graphics pipelines
+    /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines
     ///   matching `color_format` (the swapchain format) and `depth_format` (the GpuContext depth
     ///   texture format). The shaders are the embedded entity.vert/.frag SPIR-V.
     /// \pre `device` must outlive this renderer.
@@ -106,6 +112,24 @@ class EntityRenderer {
     ///   around the opaque body. `suit_index` out of range is ignored.
     void addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
                                SDL_FColor const& color);
+
+    /// \brief Submits an OUTLINE-only capsule shell (PLAN-overcharge-visuals fix round 1): same
+    ///   feet anchor/per-suit mesh/`inflate_scale` convention as `addTranslucentCapsule`, but
+    ///   through a front-face-culled pipeline instead of the ordinary back-face-culled translucent
+    ///   one.
+    /// \detail For a convex closed capsule, the enlarged mesh's back (far-side) faces project
+    ///   behind the base capsule's own OPAQUE surface everywhere except the thin silhouette
+    ///   annulus where the enlarged mesh's screen-space footprint extends past the base capsule's
+    ///   -- so the ordinary depth test against the already-recorded opaque draw (`addCapsule`)
+    ///   discards every fragment but that annulus, whatever `color.a`: the base capsule's own
+    ///   visible face is never painted over, so a near-opaque `color` still reads as one flat,
+    ///   saturated rim colour with the body's own colour untouched underneath, rather than
+    ///   `addTranslucentCapsule`'s whole-face tint. Recorded in its own draw list, AFTER the
+    ///   ordinary translucent pass (so it composites on top of e.g. the shield shell within that
+    ///   same ring) but before the ghost-shell pass (which must stay last, see the header's own
+    ///   doc). `suit_index` out of range is ignored.
+    void addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm, double inflate_scale,
+                           SDL_FColor const& color);
 
     /// \brief Submits an OPAQUE sphere of `radius_mm` centered at `center_mm` (projectiles). Color
     ///   alpha is ignored (opaque pipeline). `radius_mm <= 0` is ignored.
@@ -259,6 +283,7 @@ class EntityRenderer {
     SDL_GPUGraphicsPipeline* m_opaque_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_translucent_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_ghost_shell_pipeline = nullptr;  // translucent, cull NONE
+    SDL_GPUGraphicsPipeline* m_outline_pipeline = nullptr;      // translucent, cull FRONT
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
 
@@ -279,6 +304,7 @@ class EntityRenderer {
     std::vector<PendingDraw> m_opaque;
     std::vector<PendingDraw> m_translucent;
     std::vector<PendingDraw> m_ghost_shell;
+    std::vector<PendingDraw> m_outline;
 };
 
 }  // namespace unbound::render3d

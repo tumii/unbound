@@ -117,9 +117,8 @@ std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit 
             std::snprintf(text, sizeof(text), "%d/%d", snap.shield, k_shield_max_hitpoints);
             return text;
         case HudBarStat::k_energy:
-            std::snprintf(text, sizeof(text), "%d/%d%s", snap.energy,
-                          energyMaxForSuitType(snap.suit_type),
-                          snap.overcharge_remaining_ns > 0 * ns ? " OC" : "");
+            std::snprintf(text, sizeof(text), "%d/%d", snap.energy,
+                          energyMaxForSuitType(snap.suit_type));
             return text;
         case HudBarStat::k_speed:
             std::snprintf(text, sizeof(text), "%d",

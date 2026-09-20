@@ -22,6 +22,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
+#include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
@@ -1349,6 +1350,22 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
         double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
         drawCapsule(renderer, camera, s, base_z - border_mm, radius_mm + border_mm,
                     height_mm + 2.0 * border_mm, k_shield_border_color);
+    }
+
+    // Yellow overcharge border: a separate outline pass, drawn regardless of the shield border
+    // above (a suit with 0 shield still shows it) -- overchargeBlinkOn's own opposite-half-period
+    // gate (render/overcharge_visual.hpp) means the two borders' BLINKING never coincides, but a
+    // SOLID (non-blinking, shield > 0 and not regenerating) shield border is unconditional and can
+    // still draw on the same tick as this one.
+    if (render::overchargeBlinkOn(state)) {
+        double const overcharge_border_mm = k_capsule_border_px / camera.pixels_per_mm;
+        SDL_FColor const overcharge_border_color{
+            static_cast<float>(render::k_overcharge_color[0]) / 255.0f,
+            static_cast<float>(render::k_overcharge_color[1]) / 255.0f,
+            static_cast<float>(render::k_overcharge_color[2]) / 255.0f, 1.0f};
+        drawCapsule(renderer, camera, s, base_z - overcharge_border_mm,
+                    radius_mm + overcharge_border_mm, height_mm + 2.0 * overcharge_border_mm,
+                    overcharge_border_color);
     }
 
     drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);

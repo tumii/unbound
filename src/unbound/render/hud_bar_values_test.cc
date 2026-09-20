@@ -255,15 +255,16 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
               "500/" + std::to_string(HeavySuit::energyMax()));
 }
 
-// PLAN-shock-payload-flag-drop: the energy reading gains a " OC" suffix while overcharged, and
-// only then.
-TEST(HudBarValueTextTest, EnergySuffixesOCWhileOvercharged) {
+// PLAN-overcharge-visuals: overcharge no longer adds an " OC" text suffix (the yellow
+// drawOverchargePulse overlay on the bar itself is the cue now) -- the reading is identical
+// overcharged or not.
+TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
     state.energy = 500;
     state.overcharge_remaining_ns = 1'000'000 * ns;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "500/" + std::to_string(HeavySuit::energyMax()) + " OC");
+              "500/" + std::to_string(HeavySuit::energyMax()));
 }
 
 TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
@@ -273,6 +274,31 @@ TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
     ASSERT_EQ(state.overcharge_remaining_ns, 0 * ns);
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "500/" + std::to_string(HeavySuit::energyMax()));
+}
+
+// None of hudBarValueText's per-stat formulas (health/shield/speed/arm) name overcharge as an
+// input at all -- only energy's own \detail even mentions it (to say the reading is unaffected).
+// Setting overcharge_remaining_ns must leave every other stat's text exactly as it was.
+TEST(HudBarValueTextTest, EveryStatOtherThanEnergyTextIsUnaffectedByOvercharge) {
+    PlayerState state;
+    state.suit_type = SuitType::k_medium;
+    state.armor = 250;
+    state.shield = 300;
+    state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::string const health_before =
+        hudBarValueText(HudBarStat::k_health, state, SpeedUnit::k_kmh);
+    std::string const shield_before =
+        hudBarValueText(HudBarStat::k_shield, state, SpeedUnit::k_kmh);
+    std::string const speed_before = hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_kmh);
+    std::string const arm_before = hudBarValueText(HudBarStat::k_arm, state, SpeedUnit::k_kmh);
+
+    state.overcharge_remaining_ns = 1'000'000 * ns;
+
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_health, state, SpeedUnit::k_kmh), health_before);
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_shield, state, SpeedUnit::k_kmh), shield_before);
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_kmh), speed_before);
+    EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, state, SpeedUnit::k_kmh), arm_before);
 }
 
 // 50 m/s = 180 km/h, rounded to a bare integer with NO unit suffix -- the unit suffix is now
