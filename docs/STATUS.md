@@ -935,6 +935,18 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Payload colour language** (PLAN-night2-color-redesign, merged 2026-09-20
+  `924850c`; design in the plan's git history; PLAYTEST §CT; scenes
+  `tools/scene_viewer/scenes/color_{a,b,c,d}_*.sh`). One hue per grenade
+  payload in `world/projectile_palette.hpp` (`payloadHue`: explosive red,
+  kinetic orange, shock cyan = `k_shock_hue`; draw sites go through
+  `projectileDisplayHue` / `render/visuals.hpp` `colorForProjectile`): grenade
+  body, trail and blast in both backends, a flat payload plate on a mine's top
+  face (`mineCoreColor`), and the grenade arm-row pips. The rail is bright
+  yellow-green, lighter than the mortar's green. `k_overcharge_color` derives
+  from `k_shock_hue` (cyan, was yellow). Minimap shot and blast dots stay flat
+  orange (no payload in `OverviewShot`/`OverviewBlast`). No sim, wire or config
+  change.
 - **Fired grenades are kinetic** (PLAN-night1-launcher-kinetic, merged
   2026-09-20 `ca30532`; design in the plan's git history; PLAYTEST §CS).
   Thumper and grenade launcher S/M/L spawn `GrenadePayload::k_kinetic` at half
