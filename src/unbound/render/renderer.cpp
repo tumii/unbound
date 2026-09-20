@@ -20,6 +20,7 @@
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
+#include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
@@ -915,6 +916,36 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 // World-space height (mm) the deployable's own hitpoint bar floats above its box top.
 constexpr double k_deployable_bar_height_above_top_mm = 300.0;
 
+// PLAN-night6-hover-mine-model: the half-length (mm) of the 2D side view's own "spin cue" for the
+// vertical disc -- rather than draw a second ellipse, a single line through the mine/grenade's own
+// centre pulses as the disc's own face normal (world +x rotated `vertical_yaw_rad` about world +z,
+// the SAME direction the 3D renderer's own vertical disc axis uses, renderer3d_impl.cpp's
+// hoverMineDiscAxes) sweeps toward/away from the slice's own viewing direction (`slice_direction`,
+// a unit 2D world direction; z ignored): `radius_mm * dot((cos(vertical_yaw_rad),
+// sin(vertical_yaw_rad), 0), slice_direction)`. May be negative (the disc's own face currently
+// points along -slice_direction rather than +slice_direction) -- the caller takes std::abs for an
+// actual on-screen half-length. Pure.
+double hoverMineSpinLineHalfLengthMm(double radius_mm, double vertical_yaw_rad,
+                                     Vec3d const& slice_direction) {
+    Vec3d const face_normal{std::cos(vertical_yaw_rad), std::sin(vertical_yaw_rad), 0.0};
+    return radius_mm * dot(face_normal, slice_direction);
+}
+
+// Draws hoverMineSpinLineHalfLengthMm's own cue: a single line of `color` through world
+// (center_s, center_z_mm), perpendicular to the ground -- purely vertical on screen, matching how
+// the existing disc slice/footprint already reads as flat and horizontal -- spanning
+// `center_z_mm +- hoverMineSpinLineHalfLengthMm(radius_mm, vertical_yaw_rad, slice.direction)`.
+void drawHoverMineSpinLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                           double center_s, double center_z_mm, double radius_mm,
+                           double vertical_yaw_rad, SDL_FColor const& color) {
+    double const half_len_mm =
+        std::abs(hoverMineSpinLineHalfLengthMm(radius_mm, vertical_yaw_rad, slice.direction));
+    SDL_FPoint const top = worldToScreen(camera, center_s, center_z_mm + half_len_mm);
+    SDL_FPoint const bottom = worldToScreen(camera, center_s, center_z_mm - half_len_mm);
+    SDL_SetRenderDrawColorFloat(renderer, color.r, color.g, color.b, color.a);
+    SDL_RenderLine(renderer, bottom.x, bottom.y, top.x, top.y);
+}
+
 void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                           std::vector<DeployableState> const& deployables, Slice const& slice,
                           TickPoint now) {
@@ -943,11 +974,20 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
         std::array<StructurePrimitive, 1> const one_solid{solid};
         drawStructureSlices(renderer, camera, one_solid, slice, fill_color, outline_color);
 
-        // PLAN-night2-color-redesign: the payload core, an inset at k_mine_core_radius_scale of
-        // the mine's own footprint, drawn ON TOP of the body -- reads even while the body itself
-        // is mid-flash/blink (fill_color above), since the core's own colour never changes with
-        // arm/alert state.
-        if (d.kind == DeployableKind::k_mine) {
+        double const center_s = (span->first + span->second) * 0.5;
+
+        // PLAN-night2-color-redesign: the payload core marking, drawn ON TOP of the body -- reads
+        // even while the body itself is mid-flash/blink (fill_color above), since the core's own
+        // colour never changes with arm/alert state. A ground mine keeps the original inset plate
+        // at k_mine_core_radius_scale of its own footprint; a settled hover mine (mine_hovers,
+        // PLAN-night6-hover-mine-model) shows the vertical disc's own spin cue instead (see
+        // hoverMineSpinLineHalfLengthMm's own doc), matching the two-disc figure it shows while
+        // still flying (drawProjectiles' own is_hover_mine branch, below).
+        if (d.kind == DeployableKind::k_mine && d.mine_hovers) {
+            render::HoverMinePose const pose = render::hoverMinePose(toNanos(now), d.id);
+            drawHoverMineSpinLine(renderer, camera, slice, center_s, solid.center_z_mm,
+                                  solid.half_x_mm, pose.vertical_yaw_rad, mineCoreColor(d.payload));
+        } else if (d.kind == DeployableKind::k_mine) {
             StructurePrimitive core_solid = solid;
             core_solid.half_x_mm *= k_mine_core_radius_scale;
             core_solid.half_y_mm *= k_mine_core_radius_scale;
@@ -958,7 +998,6 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 
         double const top_z =
             solid.center_z_mm + solid.half_z_mm + k_deployable_bar_height_above_top_mm;
-        double const center_s = (span->first + span->second) * 0.5;
         SDL_FPoint const anchor = worldToScreen(camera, center_s, top_z);
         float const bar_w = static_cast<float>((span->second - span->first) * camera.pixels_per_mm);
         float const inner_top = anchor.y - k_status_bar_border_px - k_status_bar_height_px;
@@ -1532,7 +1571,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 }
 
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     std::vector<ProjectileState> const& projectiles) {
+                     std::vector<ProjectileState> const& projectiles, std::int64_t now_ns) {
     for (ProjectileState const& p : projectiles) {
         // A capsule spanning this tick's actual swept path (prev ->
         // current), not just a circle at the current position -- a fast
@@ -1547,10 +1586,24 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const radius_mm = isDiscLikeProjectile(p.kind)
                                      ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                                      : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
+        // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade reads as the SAME object
+        // it becomes once it settles -- k_mine_color body (not colorForProjectile's payload hue)
+        // plus the vertical disc's own spin cue, drawn at k_mine_radius_mm rather than this kind's
+        // own head radius so nothing jumps in size the instant it settles.
+        bool const is_hover_mine =
+            p.kind == ProjectileKind::k_grenade && chassisProperties(p.chassis).hovers;
+        SDL_FColor const body_color =
+            is_hover_mine ? k_mine_color : colorForProjectile(p.kind, p.payload);
+        double const position_z_mm = static_cast<double>(p.position.z.numerical_value_in(mm));
         drawSweptCapsule(renderer, camera, prev_s,
                          static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
-                         static_cast<double>(p.position.z.numerical_value_in(mm)), radius_mm,
-                         colorForProjectile(p.kind, p.payload));
+                         position_z_mm, radius_mm, body_color);
+        if (is_hover_mine) {
+            render::HoverMinePose const pose = render::hoverMinePose(now_ns, p.id);
+            drawHoverMineSpinLine(renderer, camera, slice, s, position_z_mm,
+                                  toMillimetersF64(k_mine_radius_mm), pose.vertical_yaw_rad,
+                                  mineCoreColor(p.payload));
+        }
     }
 }
 
