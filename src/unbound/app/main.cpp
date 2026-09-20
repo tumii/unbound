@@ -49,10 +49,12 @@
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_input.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
+#include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/core/interp.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
@@ -341,8 +343,11 @@ int main(int argc, char** argv) {
     // second ConfigServer on its own OS-picked port, so it never contends with this process).
     std::string self_path = unbound::platform::executablePath();
     if (self_path.empty()) self_path = argv[0];
-    int const window_width = config.window_width;
-    int const window_height = config.window_height;
+    // Mutable: window_mode (below) resizes the live window at startup and on every F11/Alt+Enter/
+    // menu-edit switch, so every width/height consumer downstream must follow the current
+    // drawable size, not the launch config value.
+    int window_width = config.window_width;
+    int window_height = config.window_height;
     std::chrono::duration<double> const min_frame_duration{1.0 / config.max_render_fps};
     // Resolve the config's scancode names into live bindings (movement is
     // sampled per frame; weapon selects/toggles are key-down edges in the
@@ -546,6 +551,29 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+
+    // Apply the configured window_mode BEFORE the first renderer is built, so
+    // create2dRenderer/create3dRenderer see the real drawable size from the first frame -- never a
+    // plain window_width x window_height window later resized. An unrecognized token falls back
+    // to k_borderless, the schema's own "unknown value -> default" contract; applyWindowMode's own
+    // fallback (an SDL failure lands in k_windowed) is folded back into config.window_mode so the
+    // active graphics config never claims a mode that isn't what's actually on screen.
+    {
+        unbound::WindowMode const requested_mode = unbound::windowModeFromToken(config.window_mode)
+                                                       .value_or(unbound::WindowMode::k_borderless);
+        unbound::WindowMode applied_mode = requested_mode;
+        unbound::app::WindowPixelSize const size = unbound::app::applyWindowMode(
+            window, requested_mode, config.window_width, config.window_height, &applied_mode);
+        if (size.width > 0 && size.height > 0) {
+            window_width = size.width;
+            window_height = size.height;
+        }
+        config.window_mode = std::string(unbound::windowModeToken(applied_mode));
+    }
+    // Mutable: tracks the window_mode token last APPLIED to the live window, so the render loop's
+    // top-of-frame block (below) can detect an F11/Alt+Enter press or a config-menu edit the same
+    // way it detects an identity/master-volume edit -- by diffing against the live `config` field.
+    std::string local_window_mode_token = config.window_mode;
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -1225,6 +1253,13 @@ int main(int argc, char** argv) {
     // mid-frame): a request to swap the render backend on the live window. The
     // swap reads the current render3d to know the direction.
     bool pending_backend_swap = false;
+    // Set by an SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED event whose size differs from
+    // window_width/window_height (e.g. the compositor settled on a different size than
+    // requested), consumed at the TOP of the next frame alongside pending_backend_swap. F11/
+    // Alt+Enter and a config-menu edit need no flag of their own: they write straight into
+    // config.window_mode, and the same top-of-frame block re-applies whenever that token no
+    // longer matches local_window_mode_token below.
+    bool pending_window_mode_apply = false;
     // view_mode = third/first at launch, validated at the same gates as the
     // live toggles. A joining client may not know the session's clamp yet (the
     // announcement arrives shortly after connecting); it stays in side view and
@@ -1299,6 +1334,79 @@ int main(int argc, char** argv) {
                 fly_active = false;
                 leave_mouselook();
             }
+        }
+
+        // Window-mode change: F11/Alt+Enter (below) and a config-menu edit both write straight
+        // into config.window_mode, so a diff against local_window_mode_token catches either one
+        // here, alongside pending_window_mode_apply (an out-of-band SDL_EVENT_WINDOW_PIXEL_SIZE_
+        // CHANGED resync). Runs HERE for the same reason the backend swap above does: destroying
+        // and rebuilding the renderer must never happen mid-frame.
+        if (pending_window_mode_apply || config.window_mode != local_window_mode_token) {
+            pending_window_mode_apply = false;
+            unbound::WindowMode const requested_mode =
+                unbound::windowModeFromToken(config.window_mode)
+                    .value_or(unbound::WindowMode::k_borderless);
+            unbound::WindowMode applied_mode = requested_mode;
+            unbound::app::WindowPixelSize const size = unbound::app::applyWindowMode(
+                window, requested_mode, config.window_width, config.window_height, &applied_mode);
+            if (size.width > 0 && size.height > 0) {
+                window_width = size.width;
+                window_height = size.height;
+            }
+            config.window_mode = std::string(unbound::windowModeToken(applied_mode));
+            local_window_mode_token = config.window_mode;
+            renderer.reset();
+            try {
+                renderer = make_renderer(render3d);
+            } catch (std::exception const& e) {
+                // The plan's own contract: "any SDL failure: log, fall back to windowed, never
+                // abort" -- applies here too (a renderer init failure after the window itself
+                // already changed shape is exactly the case that contract exists for). Put the
+                // WINDOW back to a known-good windowed state first (updating the ints/config from
+                // what it actually applied, same as every other applyWindowMode call site), then
+                // retry inside its OWN guard so a second failure still can't escape the frame loop
+                // as an uncaught exception.
+                std::printf(
+                    "[window] renderer re-init failed after a window-mode switch: %s -- falling "
+                    "back to windowed\n",
+                    e.what());
+                unbound::WindowMode fallback_applied_mode = unbound::WindowMode::k_windowed;
+                unbound::app::WindowPixelSize const fallback_size = unbound::app::applyWindowMode(
+                    window, unbound::WindowMode::k_windowed, config.window_width,
+                    config.window_height, &fallback_applied_mode);
+                if (fallback_size.width > 0 && fallback_size.height > 0) {
+                    window_width = fallback_size.width;
+                    window_height = fallback_size.height;
+                }
+                config.window_mode = std::string(unbound::windowModeToken(fallback_applied_mode));
+                local_window_mode_token = config.window_mode;
+                try {
+                    renderer = make_renderer(render3d);
+                } catch (std::exception const& e2) {
+                    // Every later use of `renderer` this frame and every frame after
+                    // (supportsMouselook, aimWorldPosition, beginFrame, drawFrame, ...) is
+                    // unguarded, so a null renderer here can't be left standing: quit cleanly
+                    // instead. `continue` skips straight to the loop condition -- nothing between
+                    // here and there touches `renderer` -- so `running = false` takes effect with
+                    // no null dereference, and the post-loop cleanup below already tolerates a
+                    // null renderer (renderer.reset() on an already-null unique_ptr is a no-op).
+                    std::printf(
+                        "[window] windowed fallback renderer re-init also failed: %s -- closing\n",
+                        e2.what());
+                    running = false;
+                    continue;
+                }
+            }
+            apply_mouse_mode();
+            std::map<unbound::ConfigSection, std::string> const active_graphics =
+                unbound::readActiveSelection(config_dir);
+            auto const graphics_it = active_graphics.find(unbound::ConfigSection::k_graphics);
+            std::string const graphics_name =
+                graphics_it != active_graphics.end() ? graphics_it->second : "default";
+            unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
+                                           graphics_name, config);
+            std::printf("[window] mode = %s (%dx%d)\n", config.window_mode.c_str(), window_width,
+                        window_height);
         }
 
         // Latest server-announced session info (networked client): the view
@@ -1538,6 +1646,28 @@ int main(int argc, char** argv) {
                 matchesBinding(event.key.scancode, screenshot_keys)) {
                 renderer->requestScreenshot();
             }
+            // F11 and Alt+Enter cycle the window mode (borderless -> fullscreen -> windowed ->
+            // borderless, config/window_mode.hpp's nextWindowMode) -- a shell-level key like F5/F8
+            // above, not a rebindable Binding, and never gated on app_mode/menu state (works in
+            // menus and in play, in 2D and 3D). Not repeated: !event.key.repeat, so a held Enter
+            // (bind_up_jump's default secondary) never re-fires it. Writing straight into
+            // config.window_mode leaves the actual apply to the top-of-frame block above -- Alt's
+            // own held state (bind_fov_hold_out) is read elsewhere from raw keyboard state and is
+            // untouched by this key-down branch.
+            if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                (event.key.scancode == SDL_SCANCODE_F11 ||
+                 (event.key.scancode == SDL_SCANCODE_RETURN &&
+                  (event.key.mod & SDL_KMOD_ALT) != 0))) {
+                unbound::WindowMode const current_mode =
+                    unbound::windowModeFromToken(config.window_mode)
+                        .value_or(unbound::WindowMode::k_borderless);
+                config.window_mode =
+                    std::string(unbound::windowModeToken(unbound::nextWindowMode(current_mode)));
+            }
+            if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED &&
+                (event.window.data1 != window_width || event.window.data2 != window_height)) {
+                pending_window_mode_apply = true;
+            }
             // bind_respawn (default K): DIE AND RE-PICK while alive -- it kills
             // whatever body it finds -- server-authoritatively, through the
             // same death path any weapon takes (SuicideRequest) -- and opens
@@ -1731,10 +1861,12 @@ int main(int argc, char** argv) {
             // Meaningless mid-drag (have_live_pick) -- the mouse-up is what commits that pick --
             // but Enter is not gated on it: a stray press mid-drag would need an extra check for
             // no behavioral difference, since releasing the (still-down) mouse button immediately
-            // after fires the drag's own confirm anyway.
+            // after fires the drag's own confirm anyway. Gated on no SDL_KMOD_ALT: Alt+Enter is
+            // the window-mode key above, not a spawn confirm -- without this, the two would fire
+            // together on the map/spawn screen.
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                event.key.scancode == SDL_SCANCODE_RETURN &&
+                event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT) == 0 &&
                 app_mode == unbound::AppMode::k_birds_eye_select_spawn && remembered_spawn) {
                 confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }
