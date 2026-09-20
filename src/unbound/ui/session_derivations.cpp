@@ -6,6 +6,7 @@
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
+#include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 
 namespace unbound::ui {
@@ -55,6 +56,14 @@ std::uint8_t teamOfAgent(std::uint64_t agent_id, std::vector<PlayerScore> const&
     return fallback;
 }
 
+// [0, 1] linear RGB -> a clamped 0-255 SegmentColor -- shared by segmentColorFor's bot branch and
+// tintColorFor below, both converting a world:: palette's own float hue.
+SegmentColor toSegmentColor(float r, float g, float b) {
+    return SegmentColor{static_cast<std::uint8_t>(std::clamp(r, 0.0f, 1.0f) * 255.0f),
+                        static_cast<std::uint8_t>(std::clamp(g, 0.0f, 1.0f) * 255.0f),
+                        static_cast<std::uint8_t>(std::clamp(b, 0.0f, 1.0f) * 255.0f)};
+}
+
 // A feed name segment's colour: the roster's own colour, a live bot's own team colour, else white
 // -- never the line's tone colour, matching main.cpp's PLAN-scoreboard-event-log rule.
 std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
@@ -68,11 +77,29 @@ std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
     for (PlayerState const& b : others) {
         if (b.agent_id != agent_id) continue;
         TeamHue const hue = teamHue(b.team_id).value_or(TeamHue{1.0f, 1.0f, 1.0f});
-        return SegmentColor{static_cast<std::uint8_t>(std::clamp(hue.r, 0.0f, 1.0f) * 255.0f),
-                            static_cast<std::uint8_t>(std::clamp(hue.g, 0.0f, 1.0f) * 255.0f),
-                            static_cast<std::uint8_t>(std::clamp(hue.b, 0.0f, 1.0f) * 255.0f)};
+        return toSegmentColor(hue.r, hue.g, hue.b);
     }
     return SegmentColor{255, 255, 255};
+}
+
+// ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_projectile` ->
+// world::projectileHue(tint_value) (the raw ProjectileKind byte); `k_team` -> world::teamHue
+// (white for a tint_value teamHue does not know, e.g. 0 or the spectator sentinel); `k_none` ->
+// nullopt (the line's own tone colour).
+std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_value) {
+    switch (tint) {
+        case SegmentTint::k_projectile: {
+            ProjectileHue const hue = projectileHue(tint_value);
+            return toSegmentColor(hue.r, hue.g, hue.b);
+        }
+        case SegmentTint::k_team: {
+            TeamHue const hue = teamHue(tint_value).value_or(TeamHue{1.0f, 1.0f, 1.0f});
+            return toSegmentColor(hue.r, hue.g, hue.b);
+        }
+        case SegmentTint::k_none:
+            return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segments,
@@ -82,8 +109,8 @@ std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segmen
     out.reserve(segments.size());
     for (TextSegment const& segment : segments) {
         out.push_back(HudTextSegment{
-            segment.text,
-            segment.agent != 0 ? segmentColorFor(segment.agent, roster, others) : std::nullopt});
+            segment.text, segment.agent != 0 ? segmentColorFor(segment.agent, roster, others)
+                                             : tintColorFor(segment.tint, segment.tint_value)});
     }
     return out;
 }
