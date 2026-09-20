@@ -556,3 +556,11 @@ Settings: `./play`, ctf.
 513. **Light.** Ski the same downhill line with and without the flag: with the flag the speed bar tops out visibly lower and jetting uphill is more sluggish. Wrong: no difference. Over-corrected: a light carrier cannot reach about 35 m/s on a route that gives 50 m/s without it.
 514. **Heavy.** Barely noticeable.
 515. **Jet-off.** Light carrier, jump-jet straight off the ground and hover: no hitch or sag in the first instant compared with no flag (the first version taxed gravity there; fixed before merge).
+
+## CM. Minimap symbols (PLAN-minimap-symbols, merged 2026-09-20 `e11b49c`; viewer: non-ego light as a solid dot at the default zoom and on map-select over pale and dark ground, the true-scale ladder at range=8, medium and heavy unchanged; the 2D bird's-eye view has no picture)
+
+Settings: `./play`, 1080p, default HUD.
+
+516. **Default zoom.** Light suit: your symbol is a small dark disc with a solid white dot in a ring, a little smaller than a medium's. Medium: one bar; heavy: two bars. Say whether your own symbol's heading tick swallowing the dot bothers you (ISSUES "Minimap-symbols leftovers" (a)).
+517. **Zoomed.** Set the minimap element's `range=50` in the HUD config: symbols grow to the suits' real footprint, heavy clearly fatter than light. Wrong: the same size as at whole-map view. Over-corrected: symbols covering the flag stand at whole-map view.
+518. **2D view.** F1 to the 2D bird's-eye view with bots of all three suits: dot, bar, two bars, no triangle anywhere.

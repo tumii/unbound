@@ -551,8 +551,13 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   (landed 2026-09-13 `a0c677c`, PLAN-minimap-again; design in git history of
   `docs/plans/PLAN-minimap-again.md`; PLAYTEST §BK). Every overview drawer (HUD
   minimap, 2D bird's-eye, 3D map-select, browser watch canvas) shows suit
-  glyphs (light triangle, medium bar, heavy double bar; `render/minimap_layout`
-  `overviewSuitGlyph` with screen-space minimum sizes so they read at 180 px),
+  glyphs (light dot since PLAN-minimap-symbols, merged 2026-09-20 `e11b49c`,
+  PLAYTEST §CM; medium bar, heavy double bar; `render/minimap_layout`
+  `overviewSuitGlyph` with screen-space minimum sizes so they read at 180 px:
+  8.5 px discs for medium/heavy, a 2 px solid dot in a 6.67 px disc for light;
+  the disc radius comes from `overviewAgentRadiusPx` = max(quarter-em floor,
+  `suitRadiusMm` x `pixels_per_mm`), so a zoomed minimap shows true capsule
+  size; the 3D map-select camera stays at the floor),
   structure footprints (`world/structure_footprint`, `overview/overview_structures`,
   rim-darkened by 0.6) and flag pennants (stand = team contour, flag = filled;
   `OverviewFlag` on the overview wire). The map-select camera draws no terrain
