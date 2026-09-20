@@ -1,6 +1,6 @@
 # 2026-09-20 night series (night1 to night10), unattended
 
-Next: D8, O6
+Next: D9, O7
 
 ## Decisions (D)
 
@@ -11,6 +11,7 @@ Next: D8, O6
 - D5: night3 got no art critic: the scene viewer cannot show a window-mode switch; everything visible is PLAYTEST §CU.
 - D6: night3 merged after round 2 on the orchestrator's reading of the one-hunk diff (it is the reviewer's own option (b), `running = false; continue;`), without a third reviewer pass.
 - D7: night4 merged on two clean verdicts without the critic's optional second batch (bright-sky pips, loadout panel); those are PLAYTEST 555.
+- D8: night5 got no art critic: reviewer confirmed no renderer, minimap or HUD path reads a mine's `team_id`; nothing visible changed.
 
 ## Open points (O)
 
@@ -19,6 +20,7 @@ Next: D8, O6
 - O3: night3's window-mode change saves the whole graphics domain, unsaved menu edits included, and a menu edit of `window_mode` applies and saves at once; ISSUES "Night3-fullscreen leftovers" (a), (b).
 - O4: night2 added the disallowed edge `render:overcharge_visual -> world`; allow it or reroute it (ISSUES, Refactor).
 - O5: night4: a reloading weapon row and a partly spent one now look alike; decide whether the reloading state gets its own look (ISSUES "Night4 leftovers" (a)). A magazine weapon in the arm slot shows no rounds at all (b).
+- O6: night5: a mine's own blast now hurts the placer's teammates with friendly fire off (by plan, reviewer confirmed); PLAYTEST 557 asks whether that is wanted.
 
 ## Plans
 
@@ -78,6 +80,21 @@ MERGED `481ba4f`, 184/184 tests on main.
 - PLAYTEST: touched: §CV steps 553-555
 - KEYS: unchanged: `bind_reload` existed and now also serves the pistol
 - MAP: touched: `render/weapon_pips.hpp`
+- Plan file: deleted (was untracked)
+- Worktree and branch: removed
+- Journals: unchanged: none written
+
+### night5-mines-neutral
+
+Mines are always team 0, so anyone can shoot them away with friendly fire off, while the owner keeps kill credit and the cap. One header-only round (a stale `stepMine` sentence, the mine blast's source owner and team documented) that does not count against the budget.
+
+MERGED `b040e1a`, 184/184 tests on main.
+
+- STATUS: touched: "Mines are neutral"
+- ISSUES: touched: "Night5-mines-neutral leftovers" under Weapons / gunplay; closes none
+- PLAYTEST: touched: §CW steps 556-557
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added, moved or deleted
 - Plan file: deleted (was untracked)
 - Worktree and branch: removed
 - Journals: unchanged: none written

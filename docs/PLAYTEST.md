@@ -646,3 +646,10 @@ Settings: local; 553 with a second client or a bot.
 553. **Pistol duel at 20 m.** The burst feels snappy, the 1 s reload is a real window. Wrong: reload barely noticeable, or the pistol useless. Note that switching away from a part-spent pistol refills it off-hand.
 554. **Reading the pips.** Shotgun pips read as "two shells, both gone"; the impaler name no longer jitters as rounds change. Say whether a reloading row (pips sweeping) is told apart from a partly spent one (ISSUES "Night4 leftovers" (a)), and whether counting 12 pips beats reading "9/12".
 555. **HUD editor and loadout.** Move the weapons element in the HUD editor at 720p: no overlap with 12 pips. Loadout screen with the pistol focused: the new "magazine 12, reload 1.0 s" line fits. Look at empty pips over a bright sky.
+
+## CW. Neutral mines (PLAN-night5-mines-neutral, merged 2026-09-20 `b040e1a`; constructors unit tested, teammate shot and blast, turret immunity and owner credit tested through stepWorld with friendly fire off; nothing visible changed, never seen in play)
+
+Settings: `./play --host`, TDM, friendly fire off, two per team.
+
+556. **Teammate clears a mine.** Place a mine in your own doorway, a teammate shoots it: it goes off. Wrong: it survives, or the scoreboard credits the teammate for a resulting enemy kill (the owner gets it).
+557. **Blast on teammates.** Stand next to a teammate's mine when an enemy trips it: you take damage although friendly fire is off. That is the plan's no-friend-or-foe rule; say whether it feels right.
