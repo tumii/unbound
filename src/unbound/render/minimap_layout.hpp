@@ -19,6 +19,9 @@ inline constexpr float k_overview_reference_px = 180.0f;
 inline constexpr float k_overview_symbol_scale_min = 0.75f;
 inline constexpr float k_overview_symbol_scale_max = 2.5f;
 inline constexpr std::array<float, 3> k_overview_suit_radius_px{3.5f, 4.5f, 5.5f};
+// Typographic rule of thumb: a font's x-height (a lowercase letter's readable extent) is roughly
+// half its nominal size -- the readable-floor half of overviewAgentRadiusPx's max().
+inline constexpr float k_overview_em_per_font = 0.5f;
 inline constexpr float k_overview_team_ring_px = 1.5f;
 inline constexpr float k_overview_viewer_ring_px = 1.0f;
 inline constexpr float k_overview_heading_tick_factor = 2.5f;
@@ -83,6 +86,17 @@ struct OverviewScreenPoint {
 /// \brief `k_overview_suit_radius_px[suit] * symbol_scale`.
 /// \pre `suit` is one of the three SuitType values.
 [[nodiscard]] float overviewSuitRadiusPx(SuitType suit, float symbol_scale);
+
+/// \brief Screen radius of an agent's minimap disc: the capsule's real radius at the view's scale
+///   (`suitRadiusMm(suit) * view.pixels_per_mm`), but never below half a readable lowercase letter
+///   (`k_overview_em_per_font * font_size_px / 2`).
+/// \detail The two terms are combined with `max`, so whichever is larger wins: at whole-map/large
+///   `range` views the true-scale term is tiny and the readable floor wins; as `range` shrinks (or
+///   the element grows) the true-scale term overtakes it and the disc reads at the capsule's actual
+///   footprint. `view.pixels_per_mm == 0` degenerates to the floor alone.
+/// \pre `font_size_px > 0`; `view.pixels_per_mm >= 0`; `suit` is one of the three SuitType values.
+[[nodiscard]] float overviewAgentRadiusPx(SuitType suit, OverviewView const& view,
+                                          float font_size_px);
 
 /// \brief The minimap heading tick direction for one agent, as a unit (x, y) in WORLD space -- the
 ///   caller must carry it through the same world -> screen mapping `overviewToScreen` uses (y

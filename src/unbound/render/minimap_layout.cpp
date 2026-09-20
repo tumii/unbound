@@ -45,6 +45,13 @@ float overviewSuitRadiusPx(SuitType suit, float symbol_scale) {
     return k_overview_suit_radius_px[static_cast<std::size_t>(suit)] * symbol_scale;
 }
 
+float overviewAgentRadiusPx(SuitType suit, OverviewView const& view, float font_size_px) {
+    float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
+    float const true_scale_px =
+        static_cast<float>(toMillimetersF64(suitRadiusMm(suit)) * view.pixels_per_mm);
+    return std::max(floor_px, true_scale_px);
+}
+
 std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
                                                   std::optional<double> viewer_heading_yaw) {
     if (viewer_heading_yaw.has_value()) {

@@ -140,6 +140,66 @@ TEST(OverviewSuitRadiusPxTest, IsLinearInScaleForEverySuit) {
     }
 }
 
+// -- overviewAgentRadiusPx ---------------------------------------------------------
+
+namespace {
+OverviewView makeViewAtScale(double pixels_per_mm) {
+    OverviewView view;
+    view.pixels_per_mm = pixels_per_mm;
+    return view;
+}
+}  // namespace
+
+TEST(OverviewAgentRadiusPxTest, WholeMapScaleIsTinySoTheReadableFloorWins) {
+    // pixels_per_mm == 0 is the degenerate whole-map-with-no-extent case: the true-scale term is
+    // exactly zero for every suit, so the result is exactly the floor.
+    OverviewView const view = makeViewAtScale(0.0);
+    float const font_size_px = 20.0f;
+    float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
+TEST(OverviewAgentRadiusPxTest, ZoomedInScaleGivesTheCapsulesTrueScreenRadius) {
+    // At 0.05 px/mm every suit's true-scale term clears the 20 px font's 5 px floor, so the result
+    // is exactly suitRadiusMm(suit) * pixels_per_mm.
+    OverviewView const view = makeViewAtScale(0.05);
+    float const font_size_px = 20.0f;
+    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_light, view, font_size_px),
+                    static_cast<float>(300.0 * 0.05));
+    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_medium, view, font_size_px),
+                    static_cast<float>(500.0 * 0.05));
+    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_heavy, view, font_size_px),
+                    static_cast<float>(700.0 * 0.05));
+}
+
+TEST(OverviewAgentRadiusPxTest, OrdersLightBelowMediumBelowHeavyWhenZoomedIn) {
+    OverviewView const view = makeViewAtScale(0.05);
+    float const light = overviewAgentRadiusPx(SuitType::k_light, view, 20.0f);
+    float const medium = overviewAgentRadiusPx(SuitType::k_medium, view, 20.0f);
+    float const heavy = overviewAgentRadiusPx(SuitType::k_heavy, view, 20.0f);
+    EXPECT_LT(light, medium);
+    EXPECT_LT(medium, heavy);
+}
+
+TEST(OverviewAgentRadiusPxTest, AtTheBoundaryTrueScaleEqualsTheFloorTheResultIsThatSharedValue) {
+    // font_size_px = 12 -> floor = 3 px; pixels_per_mm chosen so medium's true-scale term (500 mm)
+    // lands on exactly 3 px too.
+    float const font_size_px = 12.0f;
+    float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
+    OverviewView const view = makeViewAtScale(floor_px / 500.0);
+    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_medium, view, font_size_px), floor_px);
+}
+
+TEST(OverviewAgentRadiusPxTest, FloorScalesLinearlyWithFontSize) {
+    OverviewView const view = makeViewAtScale(0.0);  // true-scale term is zero, isolating the floor
+    float const at_ten = overviewAgentRadiusPx(SuitType::k_light, view, 10.0f);
+    float const at_twenty = overviewAgentRadiusPx(SuitType::k_light, view, 20.0f);
+    EXPECT_FLOAT_EQ(at_twenty, at_ten * 2.0f);
+}
+
 // -- minimapHeadingDirection --------------------------------------------------------
 
 namespace {
