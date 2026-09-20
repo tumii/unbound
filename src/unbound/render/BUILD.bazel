@@ -208,6 +208,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "weapon_pips_test",
+    srcs = ["weapon_pips_test.cc"],
+    deps = [
+        ":weapon_pips",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Build-time renderer backend selection. `both` (default) links the 2D and 3D
 # backends so the runtime X/Z hot-swap works; `2d`/`3d` are slim single-backend
 # builds (the shell compiles the swap out when only one is linked).
