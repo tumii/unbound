@@ -213,21 +213,13 @@ void addTextAt(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
     draw_list->AddText(ImGui::GetFont(), font_px, pos, color, text);
 }
 
-// A 1px dark shadow drawn one pixel down-right of `text` before `text` itself, so a light number
-// stays readable over a bright fill (e.g. a near-full bar's own cyan/green) the same way the
-// weapon key caps stay readable over the sky behind them (a dark shape behind the light glyphs).
-void addTextWithShadow(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
-                       float font_px) {
-    addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), IM_COL32(0, 0, 0, 200), text, font_px);
-    addTextAt(draw_list, pos, color, text, font_px);
-}
-
 // A fuller 1 px dark halo (both diagonal offsets, not just one), ALWAYS fully opaque regardless of
 // `color`'s own alpha -- needed wherever a HUD text glyph can sit directly over bright sky (or a
 // mid-tone structure face) through a translucent panel or none at all (the score element's
-// digits/clock/carrier name, the compass bar's tick labels, the announce/eventlog feed lines): a
-// single fixed-alpha shadow (addTextWithShadow above) is not dark enough at low contrast to read
-// against a bright/mid-tone background. PLAN-event-feed-polish fix round 2: the feed lines used to
+// digits/clock/carrier name, the compass bar's tick labels, the announce/eventlog feed lines, a
+// status bar's inside value reading over its own fill -- PLAN-overcharge-visuals fix round 1
+// switched that one from a single fixed-alpha corner shadow, which measured too faint over the
+// overcharge pulse's light yellow fill). PLAN-event-feed-polish fix round 2: the feed lines used to
 // scale the halo down WITH their own age-faded alpha, which collapsed the outline exactly when a
 // fading line needed it most (its own new "threw the flag" line, alpha 0.4/0.2 over a mid-tone
 // structure face, measured under 1.2:1 contrast) -- `color`'s own alpha still fades, only the halo
@@ -375,6 +367,10 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     // rect, anchored to its bottom-right (south-east) corner -- just the numeric reading now (e.g.
     // "80/100"), since the stat's name draws above per the block at the top of this function; empty
     // for `k_arm` (no discrete number to show), which then draws no inside label at all.
+    // PLAN-overcharge-visuals fix round 1: addTextWithHalo (both diagonals, always fully opaque),
+    // not addTextWithShadow's single fixed-alpha corner -- the energy reading sits over the
+    // overcharge pulse's light, near-opaque yellow fill during the blink, where a 1px shadow alone
+    // measured as the HUD's lowest-contrast number at 720p.
     if (e.label) {
         std::string const value = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
         if (!value.empty()) {
@@ -383,8 +379,8 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
             ImVec2 const value_pos(
                 rect.x + rect.w - value_size.x - render::k_hud_row_value_inset_px,
                 rect.y + rect.h - value_size.y - render::k_hud_row_value_inset_px);
-            addTextWithShadow(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
-                              render::k_hud_row_value_font_px);
+            addTextWithHalo(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
+                            render::k_hud_row_value_font_px);
         }
     }
     // The speed bar's unit caption, drawn directly BELOW the bar, LEFT-aligned at rect.x in the
@@ -566,9 +562,18 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
     // `overcharge_overlay` argument), since the arm is inert regardless of what it currently holds.
+    // \detail PLAN-overcharge-visuals fix round 1: while `isOvercharged(snap)` (the WHOLE
+    // overcharge duration, not just the blinking indicator's own ON windows -- steady, so "the arm
+    // is dead" reads for the full second), every pip/bar that would otherwise draw in the item's
+    // own colour draws in the same dim grey a crossed-out (already-placed) mine pip uses instead --
+    // the blinking yellow `drawOverchargePulse` overlay then reads as a clear, high-contrast accent
+    // against a deliberately desaturated row, rather than competing with an already-saturated
+    // orange/yellow item colour for the same hue.
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         WeaponType const arm_weapon = snap.weapons[arm_index];
+        bool const arm_dead = isOvercharged(snap);
+        constexpr ImU32 k_arm_dead_color = IM_COL32(90, 90, 90, 255);
         if (snap.arm_item == ArmItem::k_weapon && arm_weapon != WeaponType::k_railgun) {
             bool const is_active = arm_index == snap.current_slot;
             std::int64_t const cooldown = toNanos(weaponSpec(arm_weapon).fire_cooldown);
@@ -577,7 +582,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                              : 1.0f;
             draw_row(row_index, weaponName(arm_weapon), is_active, reload_fraction,
-                     imColorForWeapon(arm_weapon), hud_state.weapon_keys.arm,
+                     arm_dead ? k_arm_dead_color : imColorForWeapon(arm_weapon),
+                     hud_state.weapon_keys.arm,
                      /*overcharge_overlay=*/true);
             return;
         }
@@ -619,10 +625,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 ImVec2 const pip_origin(pip_x, bar_origin.y);
                 ImVec2 const pip_end(pip_x + pip_w, bar_end.y);
                 bool const crossed_out = p >= pip_count - crossed_count;
-                draw_list->AddRectFilled(pip_origin,
-                                         ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
-                                         crossed_out ? IM_COL32(90, 90, 90, 255)
-                                                     : imColorForWeapon(WeaponType::k_arm_throw));
+                draw_list->AddRectFilled(
+                    pip_origin, ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
+                    crossed_out || arm_dead ? k_arm_dead_color
+                                            : imColorForWeapon(WeaponType::k_arm_throw));
                 if (e.box) draw_list->AddRect(pip_origin, pip_end, IM_COL32(200, 200, 200, 255));
                 if (crossed_out) {
                     draw_list->AddLine(pip_origin, pip_end, IM_COL32(220, 60, 60, 255), 2.0f);
