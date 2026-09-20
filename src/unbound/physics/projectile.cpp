@@ -775,6 +775,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     std::max(agent.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
+            if (removed > 0) {
+                // Where the round flew in FROM, not where it struck the capsule -- the opposite
+                // of its own flight direction.
+                recordDamageDirection(
+                    agent, Vec3<double>{-velocities[i].x.numerical_value_in(mm / s),
+                                        -velocities[i].y.numerical_value_in(mm / s), 0.0});
+            }
             // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
             // (invulnerable, materialising), forces a carried flag out of their arm -- k_conc for
             // a kinetic payload, k_in_place for shock; see FlagDropKind's own doc and

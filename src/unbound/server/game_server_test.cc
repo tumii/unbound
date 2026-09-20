@@ -1205,6 +1205,30 @@ TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
     EXPECT_EQ(server.stats().at(id).kills, 0);
 }
 
+// PLAN-hurt-ring: killAgent's own doc says it "drains this agent's armor" directly -- bypassing
+// applyDamage/applyArmorDamage entirely, unlike every real hit. PlayerState::last_damage_yaw's own
+// field doc names recordDamageDirection (called only right after an applyDamage/applyArmorDamage
+// that actually removed hitpoints) as its one writer, so a suicide must leave both last_damage and
+// last_damage_yaw untouched even though it zeroes the agent's armor outright -- checked before the
+// next tick() prunes the body, per killAgent's own "NEXT tick's stepWorld kills it" doc.
+TEST(GameServerTest, SuicideDrainsArmorWithoutTouchingLastDamageOrItsYaw) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+
+    ASSERT_TRUE(server.killAgent(id));
+    ASSERT_TRUE(hasAgent(server.state(), id)) << "pruned only on the next tick";
+
+    bool checked = false;
+    for (PlayerState const& agent : server.state().agents) {
+        if (agent.agent_id != id) continue;
+        checked = true;
+        EXPECT_LE(agent.armor, 0);
+        EXPECT_FALSE(agent.last_damage.has_value());
+        EXPECT_EQ(agent.last_damage_yaw, 0);
+    }
+    EXPECT_TRUE(checked);
+}
+
 // PLAN-scoreboard-event-log: the same suicide's k_kill match event names itself as both subject
 // and other, with the environment detail sentinel -- a self-kill reads "k-ed out", never naming
 // a weapon.

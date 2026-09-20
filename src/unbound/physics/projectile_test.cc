@@ -7,6 +7,7 @@
 #include <numbers>
 #include <type_traits>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -805,6 +806,36 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
     EXPECT_EQ(damage[0].target_agent, 2u);
     EXPECT_GT(damage[0].amount, 0);
     EXPECT_EQ(damage[0].amount, k_shield_max_hitpoints - agents[0].shield);  // matches health lost
+}
+
+// PLAN-hurt-ring: a direct hit records last_damage_yaw toward where the round flew in FROM (the
+// opposite of its own flight direction), not toward the impact point on the capsule. Here the
+// round flies from +x toward -x, so the recorded bearing is +x (yaw 0).
+TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTheRoundFlewInFrom) {
+    LightSuit const suit;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].owner = 7;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    std::vector<PlayerState> agents(1);
+    agents[0].agent_id = 2;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
+
+    ASSERT_TRUE(agents[0].last_damage.has_value());
+    int const diff =
+        static_cast<int>(agents[0].last_damage_yaw) - static_cast<int>(yawToQuantum(0.0));
+    EXPECT_LE(std::abs(diff), 1);
 }
 
 // events.hpp's DamageEvent::position/velocity (extended 2026-09-13 for

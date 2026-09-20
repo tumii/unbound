@@ -79,6 +79,13 @@ struct PlayerState {
     // Timestamp of the last tick any damage (shield or armor) was taken,
     // or nullopt if never -- gates shield regen.
     std::optional<TickPoint> last_damage;
+    // World yaw (core/angle.hpp convention: 0 = +x, increasing toward +y) of the horizontal
+    // direction from this agent toward the source of the last damage it took -- meaningful only
+    // while `last_damage` is set. Written by physics_world.hpp's recordDamageDirection, called
+    // right after whichever applyDamage/applyArmorDamage call actually removed hitpoints; a source
+    // whose horizontal offset is below 1 mm (directly overhead/underfoot) leaves this at its
+    // previous value instead of snapping to an arbitrary bearing. Authoritative, rides the wire.
+    std::uint16_t last_damage_yaw = 0;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
     // is templated on the suit, but this state object alone flows on to
