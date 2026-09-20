@@ -293,8 +293,9 @@ struct PlayerState {
     /// Time left in the current melee swing, 0 = no swing out -- see physics_world.hpp's
     /// melee commit rule in step(): decays by dt each tick, reset to meleeSpec(...).swing on a
     /// fresh commit. While positive, both the fire rule and the arm's launch are locked (step())
-    /// and both renderers draw the melee wedge from this and melee_swing_yaw alone, so a joined
-    /// client sees a remote swing without any event. Authoritative, rides the wire.
+    /// and both renderers draw the melee wedge from this and melee_swing_yaw/melee_swing_pitch
+    /// alone, so a joined client sees a remote swing without any event. Authoritative, rides the
+    /// wire.
     NanosecondI64 melee_swing_remaining_ns = 0 * ns;
     /// The melee slot's own reload, independent of slot_cooldown_remaining -- decays by dt each
     /// tick, reset to meleeSpec(...).cooldown on a fresh commit. Authoritative, rides the wire.
@@ -303,6 +304,13 @@ struct PlayerState {
     /// wedge's facing, so every client draws the identical arc regardless of the ego's current
     /// look direction. Authoritative, rides the wire.
     std::uint16_t melee_swing_yaw = 0;
+    /// The input's view_pitch at the tick the current (or most recent) swing was committed, same
+    /// quantum convention as PlayerInputState::view_pitch (core/angle.hpp's pitchFromQuantum,
+    /// CLAMPED to +/-pi/2) -- alongside melee_swing_yaw, tilts the swing plane
+    /// (physics/weapon_pose.hpp's meleeSwingDirection/meleeSwingNormal) the same way for
+    /// resolveMeleeHits and every renderer's meleeBladePose, so a joined client sees the identical
+    /// tilted wedge. Authoritative, rides the wire.
+    std::int16_t melee_swing_pitch = 0;
     /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
     /// exactly when this tick's step() committed a new melee swing, read once by stepWorld's
     /// resolveMeleeHits to resolve this attacker's arc. Never rides the wire.

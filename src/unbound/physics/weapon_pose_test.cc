@@ -702,6 +702,87 @@ TEST(SlotSwitchProgressTest, ZeroAtFullTicksOneAtZeroTicks) {
     EXPECT_DOUBLE_EQ(slotSwitchProgress(state), 1.0);
 }
 
+// --- PLAN-night7-melee-pitch: meleeSwingDirection / meleeSwingNormal ---
+
+TEST(MeleeSwingDirectionTest, IsUnitLengthOverAGridOfYawPitchAndSweep) {
+    for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
+        for (int pitch_step = -2; pitch_step <= 2; ++pitch_step) {
+            for (int sweep_step = -2; sweep_step <= 2; ++sweep_step) {
+                double const yaw = yaw_step * std::numbers::pi_v<double> / 4.0;
+                double const pitch = pitch_step * std::numbers::pi_v<double> / 4.0;
+                double const sweep = sweep_step * std::numbers::pi_v<double> / 6.0;
+                Vec3<double> const dir = meleeSwingDirection(yaw, pitch, sweep);
+                EXPECT_NEAR(magnitude(dir), 1.0, 1e-9)
+                    << "yaw=" << yaw << " pitch=" << pitch << " sweep=" << sweep;
+            }
+        }
+    }
+}
+
+TEST(MeleeSwingDirectionTest, AtPitchZeroMatchesTheOldHorizontalFanFormula) {
+    double const yaw = 0.7;
+    double const sweep = -0.3;
+    Vec3<double> const dir = meleeSwingDirection(yaw, 0.0, sweep);
+    EXPECT_NEAR(dir.x, std::cos(yaw + sweep), 1e-9);
+    EXPECT_NEAR(dir.y, std::sin(yaw + sweep), 1e-9);
+    EXPECT_NEAR(dir.z, 0.0, 1e-9);
+}
+
+TEST(MeleeSwingDirectionTest, AtSweepZeroEqualsAimDirFromYawPitch) {
+    double const yaw = -1.1;
+    double const pitch = 0.5;
+    Vec3<double> const dir = meleeSwingDirection(yaw, pitch, 0.0);
+    Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch);
+    EXPECT_NEAR(dir.x, aim.x, 1e-9);
+    EXPECT_NEAR(dir.y, aim.y, 1e-9);
+    EXPECT_NEAR(dir.z, aim.z, 1e-9);
+}
+
+TEST(MeleeSwingDirectionTest, StaysFiniteAndUnitAtStraightUpAndDownPitch) {
+    double const half_pi = std::numbers::pi_v<double> / 2.0;
+    for (double pitch : {half_pi, -half_pi}) {
+        for (double sweep : {-0.5, 0.0, 0.5}) {
+            Vec3<double> const dir = meleeSwingDirection(0.3, pitch, sweep);
+            EXPECT_TRUE(std::isfinite(dir.x));
+            EXPECT_TRUE(std::isfinite(dir.y));
+            EXPECT_TRUE(std::isfinite(dir.z));
+            EXPECT_NEAR(magnitude(dir), 1.0, 1e-9) << "pitch=" << pitch << " sweep=" << sweep;
+        }
+    }
+}
+
+TEST(MeleeSwingNormalTest, IsUnitLengthOverAGridOfYawAndPitch) {
+    for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
+        for (int pitch_step = -2; pitch_step <= 2; ++pitch_step) {
+            double const yaw = yaw_step * std::numbers::pi_v<double> / 4.0;
+            double const pitch = pitch_step * std::numbers::pi_v<double> / 4.0;
+            Vec3<double> const n = meleeSwingNormal(yaw, pitch);
+            EXPECT_NEAR(magnitude(n), 1.0, 1e-9) << "yaw=" << yaw << " pitch=" << pitch;
+        }
+    }
+}
+
+TEST(MeleeSwingNormalTest, AtPitchZeroIsWorldUp) {
+    Vec3<double> const n = meleeSwingNormal(0.9, 0.0);
+    EXPECT_NEAR(n.x, 0.0, 1e-9);
+    EXPECT_NEAR(n.y, 0.0, 1e-9);
+    EXPECT_NEAR(n.z, 1.0, 1e-9);
+}
+
+// meleeSwingNormal's own \brief: unit length "since the two operands are always orthonormal" --
+// checked here as what that orthonormality actually buys resolveMeleeHits' arc test: every point
+// meleeSwingDirection can produce (any sweep, since it is a combination of the same f/l pair) is
+// exactly in-plane, i.e. orthogonal to the normal.
+TEST(MeleeSwingNormalTest, IsOrthogonalToTheSwingDirectionForEverySweep) {
+    double const yaw = 0.4;
+    double const pitch = 0.8;
+    Vec3<double> const n = meleeSwingNormal(yaw, pitch);
+    for (double sweep : {-1.0, -0.4, 0.0, 0.4, 1.0}) {
+        Vec3<double> const dir = meleeSwingDirection(yaw, pitch, sweep);
+        EXPECT_NEAR(dot(dir, n), 0.0, 1e-9) << "sweep=" << sweep;
+    }
+}
+
 // --- meleeSwingProgress / meleeBladePose ---
 
 TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughTheFade) {
@@ -746,6 +827,55 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) 
     EXPECT_QUANTITY_NEAR(spec.range_mm * 0.5, magnitude(at_start.center - pivot), k_tol);
     EXPECT_QUANTITY_NEAR(eyeHeightMm(SuitType::k_light) - k_melee_pivot_below_eye_mm, pivot.z,
                          k_tol);
+}
+
+// meleeBladePose's own \detail: "at swing_pitch == 0 this reduces exactly to the old horizontal
+// fan (up world up, right = (sin yaw, -cos yaw, 0))" -- pinned here as its own regression, on top
+// of the pre-existing forward-sweep test above (which already runs at the default melee_swing_yaw
+// == 0 and never sets melee_swing_pitch, i.e. also pitch 0).
+TEST(MeleeBladePoseTest, AtPitchZeroUpIsWorldUpAndRightMatchesTheOldFormula) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.melee_swing_yaw = yawToQuantum(0.6);
+    // melee_swing_pitch left at its default (0).
+
+    WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
+
+    EXPECT_NEAR(pose.up.x, 0.0, 1e-9);
+    EXPECT_NEAR(pose.up.y, 0.0, 1e-9);
+    EXPECT_NEAR(pose.up.z, 1.0, 1e-9);
+
+    double const yaw = yawFromQuantum(state.melee_swing_yaw);
+    EXPECT_NEAR(pose.right.x, std::sin(yaw), 1e-9);
+    EXPECT_NEAR(pose.right.y, -std::cos(yaw), 1e-9);
+    EXPECT_NEAR(pose.right.z, 0.0, 1e-9);
+}
+
+// meleeBladePose's own \detail: "up = meleeSwingNormal(swing_yaw, swing_pitch)" and "forward =
+// meleeSwingDirection(...)" -- checked directly against those two functions for a genuinely
+// tilted (nonzero-pitch) latched swing, not vacuously equal to the pitch-0 case above.
+TEST(MeleeBladePoseTest, TiltsWithTheLatchedPitchAndUpMatchesMeleeSwingNormal) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.melee_swing_yaw = yawToQuantum(0.2);
+    state.melee_swing_pitch = pitchToQuantum(1.0);  // ~57 degrees up
+
+    double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
+
+    WeaponBoxPose const pose = meleeBladePose(state, 0.5);  // sweep 0, the arc's centre
+
+    Vec3<double> const expected_up = meleeSwingNormal(swing_yaw, swing_pitch);
+    EXPECT_NEAR(pose.up.x, expected_up.x, 1e-9);
+    EXPECT_NEAR(pose.up.y, expected_up.y, 1e-9);
+    EXPECT_NEAR(pose.up.z, expected_up.z, 1e-9);
+    // Not vacuous: the tilt actually moved `up` off world-up.
+    EXPECT_GT(std::abs(pose.up.z - 1.0), 1e-3);
+
+    Vec3<double> const expected_forward = meleeSwingDirection(swing_yaw, swing_pitch, 0.0);
+    EXPECT_NEAR(pose.forward.x, expected_forward.x, 1e-9);
+    EXPECT_NEAR(pose.forward.y, expected_forward.y, 1e-9);
+    EXPECT_NEAR(pose.forward.z, expected_forward.z, 1e-9);
 }
 
 // --- weaponBoxPoses ---

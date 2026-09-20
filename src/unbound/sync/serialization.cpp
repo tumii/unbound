@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/arm_item.hpp"
@@ -239,13 +241,15 @@ GrappleMissKind checkedGrappleMissKind(Reader& r) {
     return static_cast<GrappleMissKind>(raw);
 }
 
-// PlayerState::view_pitch mirrors PlayerInputState::view_pitch's own CLAMPED convention
-// (core/angle.hpp) -- a forged/corrupt value outside the clamp bound is rejected here, same
-// spirit as the checked* enum readers above.
-std::int16_t checkedViewPitch(Reader& r) {
+// Shared by PlayerState::view_pitch and PlayerState::melee_swing_pitch, both of which mirror
+// PlayerInputState::view_pitch's own CLAMPED convention (core/angle.hpp) -- a forged/corrupt value
+// outside the clamp bound is rejected here, same spirit as the checked* enum readers above.
+// `field_name` names the offending field in the thrown message so a decode failure points at the
+// field that actually failed rather than always blaming view_pitch.
+std::int16_t checkedViewPitch(Reader& r, std::string_view field_name) {
     std::int16_t const raw = r.i16();
     if (raw < -k_pitch_quarter_turn_units || raw > k_pitch_quarter_turn_units) {
-        throw std::runtime_error("deserialize: view_pitch out of range");
+        throw std::runtime_error("deserialize: " + std::string(field_name) + " out of range");
     }
     return raw;
 }
@@ -447,6 +451,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.melee_swing_remaining_ns);
     putNanos(b, p.melee_cooldown_remaining);
     putU16(b, p.melee_swing_yaw);
+    putI16(b, p.melee_swing_pitch);
     putU16(b, p.view_yaw);
     putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
@@ -507,8 +512,9 @@ PlayerState getPlayer(Reader& r) {
     p.melee_swing_remaining_ns = getNanos(r);
     p.melee_cooldown_remaining = getNanos(r);
     p.melee_swing_yaw = r.u16();
+    p.melee_swing_pitch = checkedViewPitch(r, "melee_swing_pitch");
     p.view_yaw = r.u16();
-    p.view_pitch = checkedViewPitch(r);
+    p.view_pitch = checkedViewPitch(r, "view_pitch");
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     p.stowed_arm_item = checkedArmItem(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
