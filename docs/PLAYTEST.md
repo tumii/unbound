@@ -593,3 +593,14 @@ Settings: `./play`; 530 needs a second client.
 530. **Enemy at range.** Shock-grenade the other player: from 30 m the yellow blink is unmistakable and distinct from the blue shield blink. Say whether one 150 ms window is enough to notice in a fight (the ring is 1-2 px at that range, ISSUES "Overcharge-visuals leftovers" (d)).
 531. **Ring at the feet.** Look at an overcharged suit from a few metres, standing on the ground and in front of a wall: say how much the missing bottom arc, where pale blue shows instead of yellow, bothers you ((a)).
 532. **2D view.** F1, dash: a yellow border blinks around the suit, alternating with a regenerating shield's blue.
+
+## CQ. Hurt ring (PLAN-hurt-ring, merged 2026-09-20 `2f7ce04`; viewer: a smooth halo between h/6 and h/4 of the crosshair, the bright arc measured at the right bearing from all four sides, under pitch and after turning toward the shooter, yellow after a shock, gone after 400 ms; sustained fire, bright ground and the 2D view need a human)
+
+Settings: `./play --host` with a second client, first person, 1080p.
+
+533. **Direction.** The second client chainguns you from your left: a soft red halo well outside the crosshair with a clearly brighter arc on the left; turn toward the shooter and the arc slides to the top. Wrong: a uniform ring, or mirrored (arc on the right). Over-corrected: you cannot see flanking enemies through the arc (then lower `k_hurt_ring_peak_alpha`).
+534. **Sustained fire.** Stand in a long chaingun burst: expect a steady red glow rather than a pulse; decide whether that is acceptable or the 400 ms window must shrink (ISSUES "Hurt-ring leftovers" (a)).
+535. **Disc jump.** One short flash, arc at the bottom, or wherever it last was if the blast is dead centre under you.
+536. **Shock.** Get shock-grenaded: the ring is yellow for that second; ordinary hits afterwards are red again.
+537. **Bright ground.** Take a hit while looking down at sunlit sand or snow: say whether the salmon flash is enough ((b)).
+538. **Third person and 2D.** Third person: the same behaviour, centred on the crosshair. 2D slice view: a plain ring without an arc.
