@@ -111,7 +111,7 @@ namespace detail {
 ///   `SegmentTint::k_team` with `tint_value = event.winner_team` -- never "your"/"enemy"/a colour
 ///   word):
 ///   - k_kill, subject_agent == other_agent (a suicide) OR detail == k_kill_detail_environment:
-///     "[subject] k.o.'d out"; tone k_bad if subject_team == viewer_team (numbered), else neutral.
+///     "[subject] k-ed out"; tone k_bad if subject_team == viewer_team (numbered), else neutral.
 ///   - k_kill, otherwise: segments [other][" killed "][subject][" with "][weapon], concatenating to
 ///     "[other] killed [subject] with {killWeaponName(detail)}"; the weapon segment is tinted
 ///     `k_projectile` with `tint_value = event.detail` when `event.detail <
@@ -155,7 +155,7 @@ namespace detail {
                                                   : AnnouncementTone::k_neutral;
                 return EventLogLine{
                     {TextSegment{std::string(actors.subject_name), event.subject_agent},
-                     TextSegment{" k.o.'d out"}},
+                     TextSegment{" k-ed out"}},
                     tone};
             }
             bool const killer_is_viewer =

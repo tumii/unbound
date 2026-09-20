@@ -1206,7 +1206,7 @@ TEST(GameServerTest, SuicideDiesThroughTheOrdinaryDeathPath) {
 }
 
 // PLAN-scoreboard-event-log: the same suicide's k_kill match event names itself as both subject
-// and other, with the environment detail sentinel -- a self-kill reads "k.o.'d out", never naming
+// and other, with the environment detail sentinel -- a self-kill reads "k-ed out", never naming
 // a weapon.
 TEST(GameServerTest, SuicideKillEventNamesItselfWithEnvironmentDetail) {
     GameServer server(makeFlatMap(), Slice{}, 64);
