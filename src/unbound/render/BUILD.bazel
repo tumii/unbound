@@ -413,6 +413,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "hover_mine_pose_test",
+    srcs = ["hover_mine_pose_test.cc"],
+    deps = [
+        ":hover_mine_pose",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The fading trail of slabs a melee swing leaves behind (PLAN-weapon-models-2): pure, a function
 # of PlayerState alone, so both render backends draw the identical trail from the identical
 # state. The public header (melee_trail.hpp) declares no SDL type; the tuning constants it reads
