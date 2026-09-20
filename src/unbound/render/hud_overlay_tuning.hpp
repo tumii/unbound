@@ -25,6 +25,10 @@ constexpr float k_hitmarker_thickness_px = 2.0f;
 constexpr ImU32 k_hitmarker_color = IM_COL32(235, 60, 40, 235);
 constexpr std::int64_t k_hitmarker_duration_ns = 500'000'000;  // 500 ms
 
+// The hurt ring's plain-damage colour (render/hurt_ring.hpp), the hit marker's own red -- alpha is
+// supplied per band by the draw code (hud.cpp), never this constant's own 235.
+constexpr ImU32 k_hurt_ring_color = k_hitmarker_color;
+
 // 3D nameplate + health bar overlay. The anchor comes from worldToScreen's
 // perspective camera, so the bar width scales with distance instead of tracking
 // the capsule's true screen-space radius.

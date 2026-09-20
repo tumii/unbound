@@ -450,6 +450,31 @@ cc_test(
     ],
 )
 
+# The hurt ring's pure geometry/timing/colour-choice leaf (PLAN-hurt-ring): physics:types + core
+# only, no ImGui, so the numbers behind the peripheral damage-direction cue are unit-testable
+# without a GPU. render/hud.cpp draws on top of these.
+cc_library(
+    name = "hurt_ring",
+    visibility = ["//visibility:public"],
+    hdrs = ["hurt_ring.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "hurt_ring_test",
+    srcs = ["hurt_ring_test.cc"],
+    deps = [
+        ":hurt_ring",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
 cc_library(
     name = "suit_render",
