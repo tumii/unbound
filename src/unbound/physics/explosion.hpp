@@ -27,11 +27,17 @@ struct Explosion {
     // applying the falloff. 100 = unscaled.
     std::uint8_t damage_percent = 100;
     // The exploding grenade's own payload knockback scale (physics/grenade.hpp's GrenadePayload):
-    // 100 for k_explosive (unscaled) or every non-grenade kind, 200 for a k_kinetic grenade ("half
-    // damage, double knockback"), physics/shock.hpp's k_shock_impulse_percent (50) for a k_shock
-    // grenade ("drop without extra impulse") -- applyExplosionForce scales its peak_impulse
-    // argument by this BEFORE the falloff (damage_percent above is a separate, independent scale,
-    // never touched by this one).
+    // 100 for k_explosive (unscaled) or every non-grenade kind, physics/shock.hpp's
+    // k_shock_impulse_percent (50) for a k_shock grenade ("drop without extra impulse") --
+    // applyExplosionForce scales its peak_impulse argument by this BEFORE the falloff
+    // (damage_percent above is a separate, independent scale, never touched by this one). A
+    // k_kinetic grenade's own value is NOT a flat 200: physics/grenade.hpp's
+    // kineticImpulsePercent(thrown, disc_peak, grenade_peak) is the one authoritative mapping from
+    // a ProjectileState's own weapon/payload to this field -- 200 for a THROWN kinetic grenade
+    // (the arm's own throw, weapon == WeaponType::k_arm_throw, CSV "double knockback"), capped at
+    // k_fired_kinetic_push_cap_vs_disc of a disc blast's own peak impulse for a FIRED kinetic round
+    // (the thumper, any grenade launcher, PLAN-night1-launcher-kinetic) -- set at the despawning
+    // projectile's own explosion build site (world_step.cpp), never computed here.
     std::uint8_t impulse_percent = 100;
     // The exploding grenade's own payload (physics/grenade.hpp's GrenadePayload), k_explosive for
     // every non-grenade kind: k_shock switches applyExplosionForce's damage rule from
@@ -48,8 +54,9 @@ struct Explosion {
 ///   ResolveBodyCollision's formula. `peak_impulse`/`peak_damage` are parameters, not looked up
 ///   internally from source_projectile_kind, keeping this a pure, independently-testable physics
 ///   function -- the caller passes in yieldPropertiesForProjectile()'s values. `peak_impulse` is
-///   first scaled by `explosion.impulse_percent / 100` (100 = unscaled, 200 for a kinetic
-///   grenade), THEN the falloff below is applied. `peak_damage` is separately scaled by
+///   first scaled by `explosion.impulse_percent / 100` (100 = unscaled; see `Explosion::
+///   impulse_percent`'s own comment for the kinetic-payload rule -- NOT a flat 200), THEN the
+///   falloff below is applied. `peak_damage` is separately scaled by
 ///   `explosion.damage_percent / 100` before its own falloff (impulse/knockback is NOT scaled by
 ///   it, nor is damage scaled by impulse_percent) -- see ProjectileState::damage_percent's own
 ///   comment for why. Damage uses a *different* falloff shape than the impulse: full peak_damage
@@ -57,7 +64,12 @@ struct Explosion {
 ///   explosionDamageAtDistance (explosion.cpp). Damage goes through applyDamage
 ///   (physics_world.hpp), feeding the same shield-then-armor/regen-gate bookkeeping a direct hit
 ///   does. `agents` is every dynamic capsule on the field -- impulse+damage is applied to each,
-///   using its own suit mass (dispatched at runtime from suit_type). Each projectile's mass is
+///   using its own suit mass (dispatched at runtime from suit_type). For every agent, BOTH the
+///   impulse falloff (`explosionVelocityDelta`) and the damage falloff
+///   (`explosionDamageFalloffFraction`/`explosionDamageAtDistance`) measure distance from
+///   `explosion.position` to `PlayerState::position` directly -- the capsule's own base/feet
+///   point, NOT its volumetric center or nearest-surface point (unlike the deployable pass below,
+///   which uses the nearest point of the deployable's own solid). Each projectile's mass is
 ///   looked up via physicsPropertiesForProjectile. Only velocities (and each agent's
 ///   shield/armor) change, never positions. Applied exactly once, on the tick the explosion is
 ///   created -- not a sustained field; no chained detonations. `source_owner` is the stable agent

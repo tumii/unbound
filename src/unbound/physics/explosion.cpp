@@ -114,8 +114,9 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
                          std::vector<DamageEvent>* damage_out, bool friendly_fire,
                          std::vector<DeployableState>* deployables,
                          std::vector<DeployableDamageEvent>* deployable_damage_out) {
-    // impulse_percent (100 = unscaled, 200 for a kinetic grenade) scales the impulse BEFORE the
-    // falloff -- damage_percent (below) is a separate, independent scale on peak_damage only.
+    // impulse_percent (100 = unscaled; see Explosion::impulse_percent's own comment for the
+    // kinetic-payload rule) scales the impulse BEFORE the falloff -- damage_percent (below) is a
+    // separate, independent scale on peak_damage only.
     MomentumF64 const scaled_peak_impulse = peak_impulse * (explosion.impulse_percent / 100.0);
     // Every agent (ego + bots) catches the falloff impulse + damage, scaled
     // by its own suit mass -- so a blast near a bot knocks it back and hurts
