@@ -59,12 +59,15 @@ std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
 OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale) {
     OverviewSuitGlyph glyph;
     switch (suit) {
-        case SuitType::k_light:
+        case SuitType::k_light: {
+            float const min_dot_r = k_overview_light_dot_min_px / (k_overview_glyph_extent * 0.5f);
+            float const dot_r = std::max(radius_px, min_dot_r);
             glyph.has_dot = true;
-            glyph.dot_radius_px = k_overview_glyph_extent * radius_px * 0.5f;
+            glyph.dot_radius_px = k_overview_glyph_extent * dot_r * 0.5f;
             glyph.segment_count = 0;
-            glyph.disc_radius_px = radius_px;
+            glyph.disc_radius_px = dot_r;
             break;
+        }
         case SuitType::k_medium: {
             float const r = std::max(radius_px, k_overview_glyph_min_px);
             float const e = k_overview_glyph_extent * r;
