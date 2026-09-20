@@ -178,6 +178,39 @@ TEST(GameConfigTest, ViewModeParsesAndDefaults) {
     EXPECT_EQ(warnings.size(), 1u);
 }
 
+// PLAN-night3-fullscreen: window_mode defaults to borderless (a fresh install fills the screen
+// instead of dropping a small captured-mouse window onto a large desktop) and parses all three
+// documented tokens.
+TEST(GameConfigTest, WindowModeParsesAllThreeValuesAndDefaultsToBorderless) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(parseGameConfig("", &warnings).window_mode, "borderless");
+    EXPECT_EQ(parseGameConfig("window_mode = borderless\n", &warnings).window_mode, "borderless");
+    EXPECT_EQ(parseGameConfig("window_mode = fullscreen\n", &warnings).window_mode, "fullscreen");
+    EXPECT_EQ(parseGameConfig("window_mode = windowed\n", &warnings).window_mode, "windowed");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, WindowModeUnknownTokenWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("window_mode = maximized\n", &warnings);
+    EXPECT_EQ(config.window_mode, "borderless");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("window_mode"), std::string::npos);
+}
+
+TEST(GameConfigTest, WindowModeRoundTripsThroughTheGraphicsDomainForEachValue) {
+    for (std::string const token : {"borderless", "fullscreen", "windowed"}) {
+        GameConfig custom;
+        custom.window_mode = token;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
+        EXPECT_EQ(result.config.window_mode, token) << token;
+    }
+}
+
 TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "Z");

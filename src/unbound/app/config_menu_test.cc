@@ -114,6 +114,19 @@ TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     EXPECT_EQ(found, 5);
 }
 
+// PLAN-night3-fullscreen: window_mode is live despite living in the otherwise restart-only
+// `graphics` domain -- re-applied to the live SDL_Window* the moment it changes and written
+// back to the active graphics config (app/window_mode_apply.hpp, fieldAppliesLive's own \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "window_mode") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "window_mode missing from the descriptor table";
+}
+
 // PLAN-add-fov: the five fov_* fields are another live exception in the otherwise restart-only
 // `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
 // PLAN-night3-fullscreen: window_mode is the domain's other live exception (re-applied to the
