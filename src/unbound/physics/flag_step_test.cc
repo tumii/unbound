@@ -2103,27 +2103,19 @@ TEST(StepWorldFlagIntegrationTest,
     ASSERT_EQ(next.flags.size(), 1u);
 }
 
-// Coder follow-up finding (PLAN-flag-physics-2): does a shock-payload forced in-place drop
-// survive the tick against a carrier that stands still? Neither applyForcedFlagDrops nor
-// resolveFlagTouches documents any exemption for this case -- applyForcedFlagDrops' own contract
-// is unconditional on any valid target (it only ever checks the target is live, spawn_hold-free,
-// arm_item == k_flag and the CURRENT holder), and resolveFlagTouches' GRAB rule is "an agent with
-// armCanHandleFlag(arm_item) touching a k_home or k_dropped flag of another team carries it" --
-// with no "unless this is the flag a forced drop released THIS tick" clause the way applyFlagHits
-// has for its own co-located blast. So nothing in either contract promises the drop survives, and
-// this test finds -- through the same stepWorld entry point the app uses, with the carrier
-// genuinely settled and standing still rather than a synthetic first-tick position -- that it
-// does not: applyForcedFlagDrops' own FlagEvent still fires this tick (the contract itself
-// holds), but PLAN-flag-physics-2's own "landing sticks immediately" rule (advanceFlags) plants
-// the k_in_place-dropped flag (zero velocity, at the carrier's own already-grounded position) as
-// k_dropped in this SAME tick, and resolveFlagTouches (which runs after advanceFlags this same
-// tick, per stepWorld's own doc) then grabs it right back -- the carrier's arm was already
-// restored to a grab-capable item by the drop, and it never moved. This is exactly ISSUES
-// "Shock-payload leftovers" (d) ("re-grab lockout"), which this plan's own Scope explicitly lists
-// as future work, not a defect of this plan's own new rules -- pinned here as the current,
-// contract-consistent (if awkward) behaviour.
+// PLAN-overcharge-state fix, inverting a PLAN-flag-physics-2 finding: a shock-payload forced
+// in-place drop used to be re-grabbed by its own (standing-still) carrier before the tick ended --
+// applyForcedFlagDrops' FlagEvent fired, PLAN-flag-physics-2's "landing sticks immediately" rule
+// planted the flag as k_dropped that same tick, and resolveFlagTouches' GRAB rule (no exemption
+// for "the flag a forced drop released THIS tick") grabbed it right back, since the carrier's arm
+// was already restored to a grab-capable item and it never moved (ISSUES "Shock-payload
+// leftovers" (d)). This plan closes that gap as a side effect of its own required rule, not a
+// dedicated re-grab lockout: the same shock hit that forces the drop also raises the carrier's own
+// `overcharge_remaining_ns` (physics/projectile.hpp's direct-hit rule, unchanged by this plan), and
+// resolveFlagTouches now skips every overcharged agent entirely -- so the carrier can no longer
+// grab (or return) anything until the 1s window ends, this dropped flag included.
 TEST(StepWorldFlagIntegrationTest,
-     ForcedInPlaceDropOnAStandingStillCarrierIsReGrabbedBeforeTheTickEnds) {
+     ForcedInPlaceDropOnAStandingStillCarrierIsNotReGrabbedWhileOvercharged) {
     GameMap const map = flatFloor();
     WorldState world;
     world.flag_return_ns = 20'000'000'000 * ns;
@@ -2181,11 +2173,10 @@ TEST(StepWorldFlagIntegrationTest,
     ASSERT_TRUE(dropped_agent_5) << "the forced-drop contract itself still fires this tick";
 
     ASSERT_EQ(world.flags.size(), 1u);
-    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_carried)
-        << "known, tracked gap (ISSUES \"Shock-payload leftovers\" (d), out of this plan's own "
-           "scope): a forced in-place drop does not survive the tick against a carrier that never "
-           "moved";
-    EXPECT_EQ(world.flags[0].holder, 5u);
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped)
+        << "PLAN-overcharge-state: the drop now survives the tick -- the carrier is overcharged "
+           "by the same hit, so resolveFlagTouches' grab never runs for it";
+    EXPECT_EQ(world.flags[0].holder, 0u);
 }
 
 // PLAN-shock-payload-flag-drop round 2: the mirror image of the zero-energy case above -- a

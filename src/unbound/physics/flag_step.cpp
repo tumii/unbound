@@ -203,6 +203,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
     for (PlayerState& agent : next->agents) {
         if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (isOvercharged(agent)) continue;
         bool acted = false;
 
         if (agent.arm_item == ArmItem::k_flag) {
@@ -516,6 +517,33 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
         if (unearthed) vz = std::max(vz, unearth_lift_mm_s);
         flag.velocity = toExactSpeedVecMm(vx, vy, vz);
         if (unearthed) flag.phase = FlagPhase::k_flying;
+    }
+}
+
+void dropFlagsOfOverchargedCarriers(WorldState* next, WorldStepEvents* events_out) {
+    for (PlayerState& agent : next->agents) {
+        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.arm_item != ArmItem::k_flag) continue;
+        if (!isOvercharged(agent)) continue;
+
+        std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, agent.agent_id);
+        if (!index.has_value()) {
+            releaseFlagArm(agent);
+            continue;
+        }
+        FlagState& flag = next->flags[*index];
+        std::uint64_t const carrier_id = agent.agent_id;
+        std::uint8_t const flag_team = flag.team_id;
+        flag.position = agent.position;
+        flag.phase = FlagPhase::k_flying;
+        flag.holder = 0;
+        flag.velocity = agent.velocity;
+        flag.return_remaining_ns = next->flag_return_ns;
+        releaseFlagArm(agent);
+        if (events_out != nullptr) {
+            events_out->flags.push_back(
+                FlagEvent{FlagEventKind::k_dropped, carrier_id, flag_team, 0});
+        }
     }
 }
 

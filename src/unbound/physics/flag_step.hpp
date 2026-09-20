@@ -38,8 +38,11 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
                   WorldStepEvents* events_out);
 
 /// \brief Resolves this tick's flag touches, agents then flags in vector order, at most one action
-///   per agent per tick, first match wins; only agents with `armor > 0` and
-///   `spawn_hold_remaining_ns == 0` act: (1) CAPTURE -- an agent with `arm_item == k_flag` touching
+///   per agent per tick, first match wins; only agents with `armor > 0`,
+///   `spawn_hold_remaining_ns == 0` AND `!isOvercharged(agent)` (PLAN-overcharge-state: an
+///   overcharged agent's arm is inert, so it can neither grab nor return -- and it never has a
+///   flag to capture with, since `dropFlagsOfOverchargedCarriers` already took it away the tick
+///   it became overcharged) act: (1) CAPTURE -- an agent with `arm_item == k_flag` touching
 ///   (`flagTouches`) the first flag of ITS OWN team while that flag is `k_home` returns the flag it
 ///   carries and releases the arm (`k_captured`); an agent on team 0 has no own flag and never
 ///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching a `k_home` or
@@ -169,5 +172,30 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
 ///   reason about.
 void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& damage_events,
                           WorldStepEvents* events_out);
+
+/// \brief Every living (`armor > 0`), NOT currently spawn-held (`spawn_hold_remaining_ns == 0`)
+///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (PLAN-overcharge-state:
+///   overcharge, whether from a dash or a shock blast, drops a carried flag the very tick it
+///   starts) lets its flag go: the arm is released (as a throw does, `releaseFlagArm`), and, when
+///   it is the CURRENT holder of a `k_carried` flag, that flag becomes `k_flying` at its carried
+///   position (== the agent's own position) with velocity = the agent's own velocity (let go, not
+///   pushed -- unlike `applyForcedFlagDrops`'s `k_conc`, no extra speed is added),
+///   `return_remaining_ns = next->flag_return_ns`, `holder = 0`, and a `FlagEvent{k_dropped,
+///   agent.agent_id, flag_team, 0}` is appended to `events_out`. A spawn-held agent is skipped
+///   entirely, arm included -- the same invulnerability every other flag rule
+///   (`applyForcedFlagDrops`, `resolveFlagTouches`) already grants a materialising body, needed
+///   here because a direct shock hit still raises `overcharge_remaining_ns` on a spawn-held target
+///   (`resolveProjectileCollisions`'s own `damageLands`-only gate) even though its OWN flag_drop is
+///   suppressed. An overcharged agent with `arm_item == k_flag` but holding no flag (inconsistent
+///   state) only has its arm released -- no event. An overcharged agent NOT holding
+///   `arm_item == k_flag` is untouched. A dead (`armor <= 0`) agent is left to `advanceFlags`' own
+///   drop-on-death path.
+/// \pre None. `events_out` may be null. Pure over its inputs. Called by stepWorld immediately
+///   before `advanceFlags`, after `applyForcedFlagDrops` -- so a shock hit's own forced drop (a
+///   direct hit, `k_in_place`) and this overcharge drop can never both fire for the same carrier
+///   on the same tick (the direct hit already took the flag and cleared `arm_item` before this
+///   runs), and a splash-only overcharge (no direct hit, `applyForcedFlagDrops` never named this
+///   carrier) is caught here instead.
+void dropFlagsOfOverchargedCarriers(WorldState* next, WorldStepEvents* events_out);
 
 }  // namespace unbound
