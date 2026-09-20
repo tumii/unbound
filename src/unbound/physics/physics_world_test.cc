@@ -16,6 +16,7 @@
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -5360,6 +5361,236 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
 }
 
 // ---------------------------------------------------------------------------
+// PLAN-night7-melee-pitch: resolveMeleeHits against a swing latched at a nonzero pitch -- the 3D
+// reach, tilted-plane arc and thickness tests physics_world.hpp's own \detail names. Every target
+// below stays the default Light suit (same as meleeTargetAt), so the capsule-centre offset added
+// to both attacker and target position cancels in the displacement `v` the Doxygen defines -- the
+// geometry below can be built straight off the raw positions/meleeSwingDirection/
+// aimDirFromYawPitch/meleeSwingNormal the same way the contract itself does. Distances are always
+// a fraction of the live spec.range_mm rather than a literal millimetre figure, so a melee-table
+// retune (explicitly out of scope, "Must not test: melee table numbers") never forces a rewrite
+// here.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+PlayerState meleeAttackerWithPitchAt(std::uint64_t id, double x_mm, double y_mm, double z_mm,
+                                     double yaw_rad, double pitch_rad) {
+    PlayerState state;
+    state.agent_id = id;
+    state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
+                                            static_cast<Millimeters>(y_mm) * mm,
+                                            static_cast<Millimeters>(z_mm) * mm};
+    state.melee_requested_this_tick = true;
+    state.melee_swing_yaw = yawToQuantum(yaw_rad);
+    state.melee_swing_pitch = pitchToQuantum(pitch_rad);
+    return state;
+}
+
+Vec3Point<ExactLength> pointFromOrigin(Vec3<double> const& direction, double distance_mm) {
+    return Vec3Point<ExactLength>{static_cast<Millimeters>(direction.x * distance_mm) * mm,
+                                  static_cast<Millimeters>(direction.y * distance_mm) * mm,
+                                  static_cast<Millimeters>(direction.z * distance_mm) * mm};
+}
+
+}  // namespace
+
+// Acceptance criteria: "Looking up 60 degrees: a target hovering ... ahead is hit" -- placed
+// exactly on the latched aim ray, well within reach, so only the arc/thickness tests (not reach)
+// could gate it.
+TEST(ResolveMeleeHitsTest, PitchedUpSwingHitsATargetAlongTheLatchedAimDirection) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const pitch = std::numbers::pi / 3.0;  // 60 degrees up
+    PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
+    Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.75;
+
+    std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500);
+}
+
+// Acceptance criteria: "... a target level at 2m ahead is not [hit]" -- a level target far enough
+// out that the tilted plane's thickness test (not the arc, see the arc check below) is what must
+// fail it.
+TEST(ResolveMeleeHitsTest, PitchedUpSwingMissesALevelTargetAtTheSameHorizontalHeading) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const pitch = std::numbers::pi / 3.0;  // 60 degrees up
+    PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.8;
+
+    std::vector<PlayerState> agents = {
+        attacker,
+        meleeTargetAt(
+            2, Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm})};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, 500);
+}
+
+// Acceptance criteria: "Looking level: the hovering target is not hit" -- the SAME point the
+// up-look test above lands a hit on, now attacked from a level (pitch 0) swing.
+TEST(ResolveMeleeHitsTest, LevelSwingMissesTheTargetThatAnUpLookWouldHaveHit) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const pitch = std::numbers::pi / 3.0;
+    Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.75;
+    Vec3Point<ExactLength> const hovering_target = pointFromOrigin(f, distance_mm);
+
+    PlayerState const level_attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, 0.0);
+    std::vector<PlayerState> agents = {level_attacker, meleeTargetAt(2, hovering_target)};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, 500);
+}
+
+// Mirrors the up-look case with a downward pitch (Design: "a downward-pitched swing knocks the
+// target down as well as back").
+TEST(ResolveMeleeHitsTest, PitchedDownSwingHitsATargetAlongTheLatchedAimDirection) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const pitch = -std::numbers::pi / 3.0;  // 60 degrees down
+    PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
+    Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.75;
+
+    std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500);
+}
+
+// A target directly overhead (pure +z offset, no horizontal component at all) is hit only by a
+// swing pitched to match (straight up); a level swing at the identical target position misses --
+// the same "matching pitch" property the up/level pair above tests along a forward-leaning ray,
+// now tested at the vertical extreme the plan's meleeSwingDirection contract calls out
+// separately ("pitch +/-pi/2 stays finite and unit").
+TEST(ResolveMeleeHitsTest, TargetDirectlyOverheadIsHitOnlyByAStraightUpPitchedSwing) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.9;
+    Vec3Point<ExactLength> const overhead{0 * mm, 0 * mm,
+                                          static_cast<Millimeters>(distance_mm) * mm};
+
+    PlayerState const attacker_up =
+        meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, std::numbers::pi / 2.0);
+    std::vector<PlayerState> up_agents = {attacker_up, meleeTargetAt(2, overhead)};
+    std::vector<DamageEvent> up_dmg;
+    resolveMeleeHits(&up_agents, tickFromNanos(0), &up_dmg, false);
+    EXPECT_LT(up_agents[1].armor, 500) << "straight-up pitch must hit a target directly overhead";
+
+    PlayerState const attacker_level = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, 0.0);
+    std::vector<PlayerState> level_agents = {attacker_level, meleeTargetAt(2, overhead)};
+    std::vector<DamageEvent> level_dmg;
+    resolveMeleeHits(&level_agents, tickFromNanos(0), &level_dmg, false);
+    EXPECT_EQ(level_agents[1].armor, 500)
+        << "a level swing must not hit a target directly overhead";
+}
+
+// Reach is a full 3D distance now, not merely horizontal (physics_world.hpp's own \detail): a
+// target placed exactly along the latched (heavily pitched) aim direction, just inside vs. just
+// outside range + its own radius, is hit/missed purely on the 3D distance -- a horizontal-only
+// reach test would (wrongly) still land the "just outside" case here, since its horizontal
+// component alone is far short of range.
+TEST(ResolveMeleeHitsTest, ReachIsAFull3DDistanceAlongTheTiltedAimDirection) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const pitch = std::numbers::pi / 3.0;
+    PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
+    Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
+    double const boundary_mm =
+        spec.range_mm.numerical_value_in(mm) + LightSuit::radiusMm().numerical_value_in(mm);
+
+    std::vector<PlayerState> agents = {attacker,
+                                       meleeTargetAt(2, pointFromOrigin(f, boundary_mm - 1.0)),
+                                       meleeTargetAt(3, pointFromOrigin(f, boundary_mm + 1.0))};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500) << "just inside range + radius (3D) must be hit";
+    EXPECT_EQ(agents[2].armor, 500) << "just outside range + radius (3D) must not be hit";
+}
+
+// The arc boundary holds in the tilted plane exactly as it does horizontally: a point built from
+// meleeSwingDirection itself (the swing frame's own parametrization) at the half-angle +/- a
+// margin lands exactly in-plane (v.n == 0), isolating the arc test from thickness.
+TEST(ResolveMeleeHitsTest, ArcBoundaryHoldsInTheTiltedSwingPlane) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const half_angle_rad = std::acos(spec.half_angle_cos);
+    double const offset_rad = 10.0 * std::numbers::pi / 180.0;
+    ASSERT_GT(half_angle_rad, offset_rad)
+        << "the table's half-angle is too narrow for this test's fixed 10-degree margin";
+    double const yaw = 0.3;
+    double const pitch = 0.7;
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.5;
+    PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, yaw, pitch);
+
+    std::vector<PlayerState> agents = {
+        attacker,
+        meleeTargetAt(2,
+                      pointFromOrigin(meleeSwingDirection(yaw, pitch, half_angle_rad - offset_rad),
+                                      distance_mm)),
+        meleeTargetAt(3,
+                      pointFromOrigin(meleeSwingDirection(yaw, pitch, half_angle_rad + offset_rad),
+                                      distance_mm))};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500)
+        << "just inside the half-angle, in the tilted plane, must be hit";
+    EXPECT_EQ(agents[2].armor, 500)
+        << "just outside the half-angle, in the tilted plane, must not be hit";
+}
+
+// Thickness boundary (physics_world.hpp: "t's capsule half height + a's capsule radius"), tested
+// directly along the swing normal -- the exact case the contract calls out separately ("v_p
+// shorter than 1mm counts as inside the arc"), since a point on the normal has an in-plane
+// projection of (near) zero.
+TEST(ResolveMeleeHitsTest, ThicknessBoundaryHoldsAlongTheSwingNormalAndCountsAsInsideTheArc) {
+    double const yaw = 0.0;
+    double const pitch = std::numbers::pi / 4.0;
+    PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, yaw, pitch);
+    Vec3<double> const n = meleeSwingNormal(yaw, pitch);
+    double const threshold_mm =
+        (LightSuit::heightMm() * 0.5 + LightSuit::radiusMm()).numerical_value_in(mm);
+
+    std::vector<PlayerState> agents = {attacker,
+                                       meleeTargetAt(2, pointFromOrigin(n, threshold_mm - 5.0)),
+                                       meleeTargetAt(3, pointFromOrigin(n, threshold_mm + 5.0))};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_LT(agents[1].armor, 500) << "just inside the thickness band must be hit";
+    EXPECT_EQ(agents[2].armor, 500) << "just outside the thickness band must not be hit";
+}
+
+// Knockback (Design: "spec.knockback along f (3D) instead of the horizontal heading"): the
+// target's velocity after a landed hit is spec.knockback scaled along the FULL 3D latched aim
+// direction, not just its horizontal component -- including a vertical component with the same
+// sign as the pitch.
+TEST(ResolveMeleeHitsTest, KnockbackFollowsTheLatched3DSwingDirection) {
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    double const yaw = 0.2;
+    double const pitch = std::numbers::pi / 4.0;
+    PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, yaw, pitch);
+    Vec3<double> const f = aimDirFromYawPitch(yaw, pitch);
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.6;
+
+    std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    ASSERT_LT(agents[1].armor, 500) << "test setup: the swing must actually land";
+    EXPECT_QUANTITY_NEAR(spec.knockback * f.x, agents[1].velocity.x, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(spec.knockback * f.y, agents[1].velocity.y, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(spec.knockback * f.z, agents[1].velocity.z, 1.0 * mm / s);
+    EXPECT_GT(agents[1].velocity.z, 0.0 * mm / s)
+        << "an upward-pitched swing must knock upward too";
+}
+
+// ---------------------------------------------------------------------------
 // PLAN-melee-slot: step()'s melee commit/lock rule -- E ("always ready") or
 // fire_pressed while the melee slot is equipped both commit a swing; while a
 // swing is out, the hand weapon's fire and the arm's launch are both locked.
@@ -5532,6 +5763,58 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     state = step(state, input, map, LightSuit{});
     EXPECT_TRUE(state.throw_requested_this_tick)
         << "the deferred launch must fire on the throw's own swing end";
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-night7-melee-pitch: PlayerState::melee_swing_pitch -- captured from input.view_pitch at
+// commit (state.hpp's own field doc: "the tick the current (or most recent) swing was committed"),
+// then latched until the NEXT commit, exactly like melee_swing_yaw's existing latch.
+// ---------------------------------------------------------------------------
+
+TEST(StepMeleeTest, MeleePressedCapturesTheCurrentViewPitchAtCommit) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+    input.view_pitch = 8192;  // an arbitrary in-range pitch
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_TRUE(next.melee_requested_this_tick);
+    EXPECT_EQ(next.melee_swing_pitch, 8192);
+}
+
+TEST(StepMeleeTest,
+     MeleeSwingPitchStaysLatchedThroughTheSwingAndCooldownAndRelatchesOnTheNextCommit) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+    input.view_pitch = 5000;
+    state = step(state, input, map, LightSuit{});
+    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns);
+    EXPECT_EQ(state.melee_swing_pitch, 5000);
+
+    // The look direction changes while the swing is still out, and stays changed through the
+    // reload cooldown -- no new commit happens until the loop below presses again.
+    input.melee_pressed = false;
+    input.view_pitch = -5000;
+    for (int guard = 0; guard < 200 && state.melee_cooldown_remaining > 0 * ns; ++guard) {
+        state = step(state, input, map, LightSuit{});
+        EXPECT_EQ(state.melee_swing_pitch, 5000)
+            << "the latched pitch must not follow view_pitch until the next commit";
+    }
+    ASSERT_EQ(state.melee_cooldown_remaining, 0 * ns)
+        << "the cooldown never finished within the loop bound";
+
+    // A fresh commit re-latches to the CURRENT view_pitch.
+    input.melee_pressed = true;
+    state = step(state, input, map, LightSuit{});
+    EXPECT_EQ(state.melee_swing_pitch, -5000);
 }
 
 // ---------------------------------------------------------------------------
