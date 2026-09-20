@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -829,6 +830,31 @@ TEST(SerializationTest, PlayerOverchargeRemainingNsRoundTrips) {
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(toNanos(restored.agents[0].overcharge_remaining_ns), 1'750'000'000);
+}
+
+// PLAN-hurt-ring: PlayerState::last_damage_yaw rides right after last_damage.
+TEST(SerializationTest, PlayerLastDamageYawRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].last_damage_yaw, world.agents[0].last_damage_yaw);
+}
+
+// last_damage_yaw is meaningful only while last_damage is set, but it still rides the wire
+// verbatim (0, its default) when last_damage is absent -- makeAgentBeta's own fixture.
+TEST(SerializationTest, PlayerLastDamageYawIsZeroWhenLastDamageIsUnset) {
+    WorldState const world = makeVariedWorld();
+    ASSERT_GE(world.agents.size(), 2u);
+    ASSERT_FALSE(world.agents[1].last_damage.has_value());
+    EXPECT_EQ(world.agents[1].last_damage_yaw, 0);
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_GE(restored.agents.size(), 2u);
+    EXPECT_FALSE(restored.agents[1].last_damage.has_value());
+    EXPECT_EQ(restored.agents[1].last_damage_yaw, 0);
 }
 
 TEST(SerializationTest, ExplosionPayloadRoundTripsShock) {

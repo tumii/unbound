@@ -406,6 +406,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putI32(b, p.armor);
     putI32(b, p.shield);
     putOptTick(b, p.last_damage);
+    putU16(b, p.last_damage_yaw);
     putU8(b, static_cast<std::uint8_t>(p.suit_type));
     putU8(b, p.team_id);
     putBool(b, p.grounded);
@@ -465,6 +466,7 @@ PlayerState getPlayer(Reader& r) {
     p.armor = r.i32();
     p.shield = r.i32();
     p.last_damage = getOptTick(r);
+    p.last_damage_yaw = r.u16();
     p.suit_type = checkedSuit(r);
     p.team_id = checkedTeam(r);
     p.grounded = r.boolean();
