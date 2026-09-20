@@ -56,9 +56,8 @@ TEST(OverchargeVisualTest, NeverCoincidesWithTheShieldBlinkPhaseAcross100Consecu
     state.overcharge_remaining_ns = 1'000'000'000 * ns;
     state.shield = 1;
     state.last_damage = std::nullopt;
-    constexpr std::int64_t k_tick_ns = 10'000'000;
     for (int tick = 0; tick < 100; ++tick) {
-        state.timestamp = tickFromNanos(tick * k_tick_ns);
+        state.timestamp = tickFromNanos(tick * k_physics_tick_ns);
         bool const shield_phase_on =
             (toNanos(state.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
         EXPECT_FALSE(overchargeBlinkOn(state) && shield_phase_on) << "tick=" << tick;
