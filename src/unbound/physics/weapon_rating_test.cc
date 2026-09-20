@@ -143,6 +143,14 @@ TEST(WeaponRatingTest, DiscLauncherSMatchesTheBaselineDpsWithinOneHitpointPerSec
     EXPECT_NEAR(nominalDps(WeaponType::k_disc_launcher_s), k_baseline_dps, 1.0);
 }
 
+// PLAN-chaingun-mass-mortar-unique: the compensation (flat_hit_damage raised per row to offset the
+// lighter k_chaingun_round) must not disturb the intended small/medium/large dps ordering -- a
+// relation on nominalDps itself, never the retuned flat_hit_damage/target literals.
+TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
+    EXPECT_LT(nominalDps(WeaponType::k_chaingun_s), nominalDps(WeaponType::k_chaingun_m));
+    EXPECT_LT(nominalDps(WeaponType::k_chaingun_m), nominalDps(WeaponType::k_chaingun_l));
+}
+
 // The rating test itself (acceptance criterion): every rated row's nominalDps sits within
 // k_rating_tolerance of the rule's own targetDps for its slot/profile. Only the relation is
 // checked -- never a rated row's own retuned flat_hit_damage/cooldown literal.
