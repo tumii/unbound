@@ -1499,6 +1499,10 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    // PLAN-night4-weapon-pips-pistol-magazine: the pistol now gates fire on its own magazine --
+    // seed it full, mirroring how a real spawn stamps it (GameServer::setAgentWeapons).
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weaponSpec(WeaponType::k_pistol).magazine;
 
     PlayerInputState pressed_input;
     pressed_input.fire_held = true;
@@ -1529,6 +1533,9 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weaponSpec(WeaponType::k_pistol).magazine;
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -1701,11 +1708,13 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
 // ---------------------------------------------------------------------------
 // PLAN-impaler: stepMagazine, the magazine rule as a pure per-slot tick, unit-testable without a
 // world. Uses the impaler M's own catalogue row (magazine 4, 150ms burst interval, 2000ms reload)
-// for every case with a magazine, and the pistol's own (magazine 0) row for the no-magazine case.
+// for every case with a magazine, and the chaingun S's own (magazine 0) row for the no-magazine
+// case (PLAN-night4-weapon-pips-pistol-magazine: the pistol gained a magazine of its own, so it no
+// longer serves as the no-magazine exemplar here).
 // ---------------------------------------------------------------------------
 
 TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_pistol);
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
     ASSERT_EQ(spec.magazine, 0);
     MagazineTick const t =
         stepMagazine(spec, /*rounds=*/0, /*reload_remaining=*/0 * ns,
@@ -5290,6 +5299,9 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weaponSpec(WeaponType::k_pistol).magazine;
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -5314,6 +5326,9 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weaponSpec(WeaponType::k_pistol).magazine;
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;

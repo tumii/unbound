@@ -125,10 +125,13 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
     EXPECT_LT(nominalDps(WeaponType::k_impaler_m), plain_formula);
 }
 
+// PLAN-night4-weapon-pips-pistol-magazine: the pistol joins the exempt set (a magazine sidearm
+// tuned by the developer, not the size x profile band).
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
-    std::array<WeaponType, 6> const exempt = {
+    std::array<WeaponType, 7> const exempt = {
         WeaponType::k_melee,  WeaponType::k_ball_launcher, WeaponType::k_railgun,
-        WeaponType::k_mortar, WeaponType::k_arm_throw,     WeaponType::k_none,
+        WeaponType::k_mortar, WeaponType::k_arm_throw,     WeaponType::k_pistol,
+        WeaponType::k_none,
     };
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const t = static_cast<WeaponType>(i);
