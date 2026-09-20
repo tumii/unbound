@@ -284,6 +284,90 @@ TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNulloptWithNoSubject) 
     EXPECT_FALSE(eventLogLineFor(no_subject, 0, 0, actors, render::SpeedUnit::k_kmh).has_value());
 }
 
+// Every real ProjectileKind byte tints the kill weapon segment k_projectile with that exact byte
+// (not just k_disc, as KillNamesTheWeaponAndTonesByViewerRelation above already checks); every
+// byte at or past k_projectile_kind_count (k_kill_detail_melee, k_kill_detail_environment, and the
+// boundary value k_projectile_kind_count itself) leaves it untinted.
+TEST(EventLogLineForTest, EveryProjectileKindTintsTheKillWeaponUntintedAtAndPastTheKindCount) {
+    EventActors const actors{"victim", "killer", 2, 1, ""};
+
+    for (std::uint8_t detail = 0; detail < k_projectile_kind_count; ++detail) {
+        MatchEventData const event = makeEvent(MatchEventKind::k_kill, 9, 4, 1, detail);
+        std::optional<EventLogLine> const line =
+            eventLogLineFor(event, 4, 1, actors, render::SpeedUnit::k_kmh);
+        ASSERT_TRUE(line.has_value()) << "detail " << static_cast<int>(detail);
+        TextSegment const& weapon = line->segments.back();
+        EXPECT_EQ(weapon.tint, SegmentTint::k_projectile) << "detail " << static_cast<int>(detail);
+        EXPECT_EQ(weapon.tint_value, detail) << "detail " << static_cast<int>(detail);
+    }
+
+    for (std::uint8_t const detail : {k_kill_detail_melee, k_kill_detail_environment,
+                                      static_cast<std::uint8_t>(k_projectile_kind_count)}) {
+        MatchEventData const event = makeEvent(MatchEventKind::k_kill, 9, 4, 1, detail);
+        std::optional<EventLogLine> const line =
+            eventLogLineFor(event, 4, 1, actors, render::SpeedUnit::k_kmh);
+        ASSERT_TRUE(line.has_value()) << "detail " << static_cast<int>(detail);
+        if (detail == k_kill_detail_environment) {
+            // The k.o.'d-out branch never builds a weapon segment at all.
+            EXPECT_EQ(concatText(*line), "victim k.o.'d out");
+            continue;
+        }
+        TextSegment const& weapon = line->segments.back();
+        EXPECT_EQ(weapon.tint, SegmentTint::k_none) << "detail " << static_cast<int>(detail);
+    }
+}
+
+// Every flag kind's one "flag" segment tints k_team with the flag's own team the same way for
+// every viewer class -- a numbered viewer on the flag's own team, a numbered viewer on another
+// team, and a spectator (k_spectator_team, distinct from the teamless/0 cases the tests above
+// already cover) alike -- only the line's tone differs, per detail::flagTone's own table.
+TEST(EventLogLineForTest, EveryFlagKindTintsTheFlagTheSameForEveryViewerClassIncludingASpectator) {
+    EventActors const actors{"agent", "", 0, 0, ""};
+    constexpr std::uint8_t k_flag_team = 2;
+    constexpr std::uint8_t k_enemy_team = 1;
+    struct Case {
+        MatchEventKind kind;
+        AnnouncementTone own_tone;
+        AnnouncementTone enemy_tone;
+    };
+    Case const cases[] = {
+        {MatchEventKind::k_flag_taken, AnnouncementTone::k_bad, AnnouncementTone::k_good},
+        {MatchEventKind::k_flag_returned, AnnouncementTone::k_good, AnnouncementTone::k_bad},
+        {MatchEventKind::k_flag_captured, AnnouncementTone::k_bad, AnnouncementTone::k_good},
+        {MatchEventKind::k_flag_dropped, AnnouncementTone::k_good, AnnouncementTone::k_bad},
+    };
+    for (Case const& c : cases) {
+        MatchEventData const event =
+            makeEvent(c.kind, /*subject=*/3, /*other=*/0, k_flag_team, /*detail=*/0,
+                      /*value=*/1000);
+        for (std::uint8_t const viewer_team : {k_flag_team, k_enemy_team, k_spectator_team}) {
+            std::optional<EventLogLine> const line =
+                eventLogLineFor(event, 0, viewer_team, actors, render::SpeedUnit::k_kmh);
+            ASSERT_TRUE(line.has_value())
+                << "kind " << static_cast<int>(c.kind) << " viewer " << int{viewer_team};
+            TextSegment const* flag_segment = nullptr;
+            for (TextSegment const& segment : line->segments) {
+                if (segment.text == "flag") flag_segment = &segment;
+            }
+            ASSERT_NE(flag_segment, nullptr)
+                << "kind " << static_cast<int>(c.kind) << " viewer " << int{viewer_team};
+            EXPECT_EQ(flag_segment->tint, SegmentTint::k_team);
+            EXPECT_EQ(flag_segment->tint_value, k_flag_team);
+
+            AnnouncementTone expected_tone;
+            if (viewer_team == k_flag_team) {
+                expected_tone = c.own_tone;
+            } else if (viewer_team == k_spectator_team) {
+                expected_tone = AnnouncementTone::k_neutral;
+            } else {
+                expected_tone = c.enemy_tone;
+            }
+            EXPECT_EQ(line->tone, expected_tone)
+                << "kind " << static_cast<int>(c.kind) << " viewer " << int{viewer_team};
+        }
+    }
+}
+
 // -- k_player_joined / k_player_left / k_team_joined -------------------------------------------
 
 TEST(EventLogLineForTest, PlayerJoinedLeftAndTeamJoinedTexts) {
