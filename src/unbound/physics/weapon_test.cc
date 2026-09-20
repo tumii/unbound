@@ -74,9 +74,12 @@ TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
     EXPECT_EQ(none.damage_percent, 0);
 }
 
-TEST(WeaponTableTest, EveryRowButNoneAndMeleeHasAtLeastOnePellet) {
+TEST(WeaponTableTest, EveryRowButNoneAndTheTwoMeleeSlotWeaponsHasAtLeastOnePellet) {
     for (WeaponSpec const& spec : k_weapon_table) {
-        if (spec.type == WeaponType::k_none || spec.type == WeaponType::k_melee) continue;
+        if (spec.type == WeaponType::k_none || spec.type == WeaponType::k_melee ||
+            spec.type == WeaponType::k_shock_lance) {
+            continue;
+        }
         EXPECT_GE(spec.pellets, 1) << spec.name;
     }
 }
