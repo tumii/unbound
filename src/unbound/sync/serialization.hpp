@@ -61,8 +61,10 @@ namespace unbound {
 ///   `last_damage` in `putPlayer`/`getPlayer`). Bumped to 34 (PLAN-night6-hover-mine-model) for
 ///   `DeployableState::mine_hovers` (landing right after `mine_alert` in
 ///   `putDeployable`/`getDeployable`; range-checked 0/1 like `mine_alert`) -- a render-only hint,
-///   never read by `stepMine` or any other sim rule.
-inline constexpr std::uint8_t k_snapshot_format_version = 34;
+///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
+///   `PlayerState::melee_swing_pitch` (`i16`, landing right after `melee_swing_yaw` in
+///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
+inline constexpr std::uint8_t k_snapshot_format_version = 35;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -122,8 +124,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// count, a negative decoded `PlayerState::spawn_hold_remaining_ns`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
-/// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` outside
-/// `[-k_pitch_quarter_turn_units, +k_pitch_quarter_turn_units]`, a decoded
+/// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` or
+/// `PlayerState::melee_swing_pitch` outside `[-k_pitch_quarter_turn_units,
+/// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, a
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a

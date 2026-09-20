@@ -604,6 +604,44 @@ TEST(SerializationTest, MeleeFieldsRoundTrip) {
     EXPECT_EQ(restored.agents[0].melee_swing_yaw, 65535);
 }
 
+// ---------------------------------------------------------------------------
+// PLAN-night7-melee-pitch: PlayerState::melee_swing_pitch, wire format v35 -- k_snapshot_format_
+// version's own doc comment: "range-checked like view_pitch via the same checkedViewPitch".
+// ---------------------------------------------------------------------------
+
+TEST(SerializationTest, MeleeSwingPitchRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].melee_swing_pitch = -1000;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].melee_swing_pitch, -1000);
+}
+
+TEST(SerializationTest, MeleeSwingPitchOutOfRangeThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].melee_swing_pitch =
+        static_cast<std::int16_t>(k_pitch_quarter_turn_units + 1);  // 16385
+
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, MeleeSwingPitchAtTheQuarterTurnBoundsSurvives) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].melee_swing_pitch = k_pitch_quarter_turn_units;
+    WorldState const positive = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(positive.agents.empty());
+    EXPECT_EQ(positive.agents[0].melee_swing_pitch, k_pitch_quarter_turn_units);
+
+    world.agents[0].melee_swing_pitch = static_cast<std::int16_t>(-k_pitch_quarter_turn_units);
+    WorldState const negative = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(negative.agents.empty());
+    EXPECT_EQ(negative.agents[0].melee_swing_pitch, -k_pitch_quarter_turn_units);
+}
+
 TEST(SerializationTest, PlayerInputMeleePressedRoundTrips) {
     PlayerInputState pressed;
     pressed.melee_pressed = true;

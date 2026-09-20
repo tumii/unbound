@@ -47,7 +47,18 @@ namespace unbound {
 ///   would re-fire at full thrust the instant one regen tick nudged the pool back above 0,
 ///   delivering full thrust at a partial duty cycle indefinitely instead of the intended one
 ///   tank's worth of burn (PLAN-tutorial-map fix rounds 1-2; the ISSUES.md entry this replaces
-///   describes the original bug in full). Shield regen (shieldRegenRateHpPerSecond) gates on
+///   describes the original bug in full). Melee commits on `input.melee_pressed` OR
+///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
+///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
+///   (`prev.melee_cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 -- a
+///   press while still on cooldown from an earlier commit is silently ignored, not queued. A
+///   commit resets `melee_swing_remaining_ns`/`melee_cooldown_remaining` to
+///   `meleeSpec(...).swing`/`.cooldown` and LATCHES `melee_swing_yaw`/`melee_swing_pitch` from
+///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
+///   `prev`'s own values forward unchanged, so the swing (and the tilted plane `resolveMeleeHits`
+///   tests it against, PLAN-night7-melee-pitch) holds at whatever facing/pitch was looked at the
+///   instant it was committed until the next commit, however far the ego's live view moves in
+///   between. Shield regen (shieldRegenRateHpPerSecond) gates on
 ///   `prev.last_damage`: a never-damaged agent below max shield has its regen gate open since
 ///   tick 0 and regenerates from tick 0, exactly like a never-damaged DeployableState
 ///   (stepDeployableShield, deployable_step.hpp) -- it is not treated as "damaged exactly
@@ -337,28 +348,39 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   collides with itself.
 void resolveAgentCollisions(std::vector<PlayerState>* agents);
 
-/// \brief Resolves this tick's melee swings against every other agent.
-/// \pre `agents` non-null; every attacker's `melee_swing_yaw` was already set by this tick's
-///   step().
+/// \brief Resolves this tick's melee swings against every other agent, in the 3D plane the swing
+///   was latched into (PLAN-night7-melee-pitch).
+/// \pre `agents` non-null; every attacker's `melee_swing_yaw`/`melee_swing_pitch` were already set
+///   by this tick's step().
 /// \detail For each agent `a` in `*agents` (vector order) with `melee_requested_this_tick`, reads
-///   `meleeSpec` of the weapon in `a`'s own melee inventory slot and, for every OTHER agent `t` in
-///   `*agents` (vector order, `t != a`), tests: the horizontal distance between their capsule
-///   centres is at most `spec.range_mm + t`'s capsule radius; the vertical distance between those
-///   centres is at most half of `a`'s capsule height plus half of `t`'s; the horizontal direction
-///   from `a` to `t`, dotted against the unit heading `a.melee_swing_yaw` decodes to, is at least
-///   `spec.half_angle_cos`; and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. The
-///   heading decode is `core/angle.hpp`'s `yawFromQuantum` (radians) fed into `(cos, sin, 0)` --
-///   the same convention `step()`'s own free-heading `forward_dir` uses -- so `melee_swing_yaw ==
-///   0` faces world `+x`, and increasing yaw sweeps `+x` toward `+y` (counter-clockwise looking
-///   down the `+z` axis). Every `t` that passes all four AND still has `armor > 0` at the moment
+///   `meleeSpec` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
+///   yawFromQuantum(a.melee_swing_yaw)` and `pitch = pitchFromQuantum(a.melee_swing_pitch)`
+///   (`core/angle.hpp`), and builds the swing frame `physics/weapon_pose.hpp` also draws from:
+///   `f = aimDirFromYawPitch(yaw, pitch)` (the latched aim direction) and `n =
+///   meleeSwingNormal(yaw, pitch)` (the swing plane's unit normal). For every OTHER agent `t` in
+///   `*agents` (vector order, `t != a`), with `v` the displacement from `a`'s capsule centre to
+///   `t`'s, tests in order:
+///   1. Reach: `|v| <= spec.range_mm + t`'s capsule radius (a full 3D distance, not merely
+///      horizontal).
+///   2. Arc: with `v_p = v - dot(n, v) * n` (`v` projected into the swing plane), `v_p` shorter
+///      than 1 mm counts as inside the arc (directly along the swing's own normal, where the
+///      in-plane direction is meaningless); otherwise `dot(f, v_p) >= spec.half_angle_cos *
+///      |v_p|`.
+///   3. Thickness: `|dot(n, v)| <= t`'s capsule half height + `a`'s capsule radius, where a
+///      capsule's "half height" is `collisionVolumeForSuitType(suit_type).heightMm() / 2` -- the
+///      blade is a plane sweep, `t`'s capsule a tall cylinder, so this is the only test the tilt
+///      changes vs. the old always-horizontal fan's vertical band.
+///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. At `pitch == 0`, `f`
+///   and `n` reduce to the old horizontal-fan heading and world up, so every pitch-0 case behaves
+///   exactly as before. Every `t` that passes all four AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
 ///   `applyArmorDamage(t, spec.armor_damage, now)` and a velocity impulse of `spec.knockback`
-///   along that same heading. Whenever that removes armor (`removed > 0`), `recordDamageDirection`
-///   (this header) is also called on `t` with the horizontal vector from `t`'s own capsule centre
-///   toward `a`'s -- the attacker's position, not the swing's heading -- so the target's ring/HUD
-///   bearing points at whoever is swinging. A `DamageEvent{a.agent_id, t.agent_id, removed}` is
-///   appended to
-///   `*damage_out` only when `removed > 0` (skipped entirely when `damage_out` is null), mirroring
+///   along `f` (3D, so a downward-pitched swing knocks the target down as well as back). Whenever
+///   that removes armor (`removed > 0`), `recordDamageDirection` (this header) is also called on
+///   `t` with the horizontal vector from `t`'s own capsule centre toward `a`'s -- the attacker's
+///   position, not the swing's heading -- so the target's ring/HUD bearing points at whoever is
+///   swinging. A `DamageEvent{a.agent_id, t.agent_id, removed}` is appended to `*damage_out` only
+///   when `removed > 0` (skipped entirely when `damage_out` is null), mirroring
 ///   `resolveProjectileCollisions`'s own gate -- an already-dead target gets neither the knockback,
 ///   the event, nor the `last_damage` touch, so a second attacker finishing off a target another
 ///   attacker already zeroed this tick never steals the kill's attribution. An agent is never
