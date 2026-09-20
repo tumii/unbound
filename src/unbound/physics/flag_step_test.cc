@@ -1314,6 +1314,47 @@ TEST(ApplyFlagHitsTest, TwoDirectHitsInOneTickAccumulate) {
                 2.0 * 100'000.0 * share * k_flag_direct_hit_scale, 2.0);
 }
 
+// PLAN-chaingun-mass-mortar-unique test contract: "the lighter round's smaller push on a flying
+// flag as a ratio of impactor masses" -- two real ProjectileKind masses (read from
+// physicsPropertiesForProjectile, never a literal), same hit velocity, must scale the flag's own
+// delta-v by applyFlagHits' own documented ratio m / (m + k_flag_mass_kg), not just "less mass,
+// less push" in general.
+TEST(ApplyFlagHitsTest, DirectHitPushScalesWithImpactorMassAcrossRealProjectileKinds) {
+    KilogramF64 const chaingun_mass =
+        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).mass;
+    KilogramF64 const bolt_mass = physicsPropertiesForProjectile(ProjectileKind::k_bolt).mass;
+    ASSERT_LT(chaingun_mass, bolt_mass) << "test setup: needs two distinctly different masses";
+    // Large enough that the fixed-point (whole-mm/s) rounding of the resulting delta-v is a small
+    // fraction of its own magnitude, small enough (well under k_flag_hit_max_delta_mm_s, 20 m/s)
+    // that neither contribution is clamped.
+    Vec3<ExactSpeed> const hit_velocity{1'000'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+
+    auto const flag_delta_v_x = [&](KilogramF64 impactor_mass) {
+        WorldState next;
+        FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+        flag.phase = FlagPhase::k_flying;
+        next.flags = {flag};
+        std::vector<DamageEvent> const damage_events = {
+            damageEventAt(flag.position, hit_velocity, impactor_mass)};
+        applyFlagHits(&next, damage_events, {});
+        return next.flags[0].velocity.x.numerical_value_in(mm / s);
+    };
+
+    double const chaingun_dv = flag_delta_v_x(chaingun_mass);
+    double const bolt_dv = flag_delta_v_x(bolt_mass);
+    ASSERT_GT(bolt_dv, 0.0);
+
+    double const chaingun_kg = chaingun_mass.numerical_value_in(kg);
+    double const bolt_kg = bolt_mass.numerical_value_in(kg);
+    double const flag_kg = k_flag_mass_kg.numerical_value_in(kg);
+    double const expected_ratio =
+        (chaingun_kg / (chaingun_kg + flag_kg)) / (bolt_kg / (bolt_kg + flag_kg));
+    EXPECT_NEAR(chaingun_dv / bolt_dv, expected_ratio, 1e-3)
+        << "chaingun_dv=" << chaingun_dv << " bolt_dv=" << bolt_dv;
+    // The lighter chaingun round pushes strictly less than the heavier bolt.
+    EXPECT_LT(chaingun_dv, bolt_dv);
+}
+
 // An explosion below a dropped flag's own centre of mass lifts it straight up (dir(com - centre)
 // is exactly +z when the blast is directly below the base).
 TEST(ApplyFlagHitsTest, ExplosionBelowTheComLiftsADroppedFlagStraightUp) {
