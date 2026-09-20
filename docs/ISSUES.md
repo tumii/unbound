@@ -382,6 +382,24 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Config & front end
 
+- **Night4 leftovers** (2026-09-20, art critic and review; pictures under
+  `/tmp/unbound_sv/night4`). (a) A reloading row and a partly spent row look
+  alike (`b_pistol_empty_1280x720/800.png` against `1600.png`); the old name
+  suffix plus bar carried both. Developer's call: a distinct tone or frame
+  while reloading. (b) `draw_arm_row`'s `ArmItem::k_weapon` branch in
+  `render/hud.cpp` shows no round count at all for a magazine weapon in the arm
+  slot (pre-existing since PLAN-impaler, now reachable with the pistol).
+  (c) Pips stretch to the row width, so the shotgun's two read as two bars;
+  12 pips are counted where a numeral is read (taste). (d) `drawPipRow` lacks
+  `\brief`; `weaponRowPipFills` takes `InventorySlot` while the older row
+  helpers take `uint8_t`. (e) The "magazine over the cap" branch has no test.
+  (f) `physics_world.hpp` `step()` does not state that cooldown decays before
+  the fire check; the cadence tests infer it. Pre-existing, seen in the same
+  shots: the impaler L burst is a tangle of slabs drifting up-left; the HUD
+  does not scale with resolution; 1 px between the pistol pips and the next
+  row's highlight on the six-row heavy panel; the kill-feed backdrop is offset
+  from its text.
+
 - **Night3-fullscreen leftovers** (2026-09-20, review). (a) A window-mode
   change saves the WHOLE graphics domain (`main.cpp` top-of-frame block,
   `saveConfigDomain`), so unsaved graphics edits from an open settings menu are
