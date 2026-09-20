@@ -2275,6 +2275,99 @@ TEST(StepTest, OverchargeNeverBlocksJetDrain) {
         << "jet drain must be identical regardless of overcharge";
 }
 
+// isOvercharged (state.hpp): "overcharge_remaining_ns > 0" -- the Test contract's own named
+// values (0, 1ns, k_overcharge_ns).
+TEST(IsOverchargedTest, ZeroIsNotOvercharged) {
+    PlayerState state;
+    state.overcharge_remaining_ns = 0 * ns;
+    EXPECT_FALSE(isOvercharged(state));
+}
+
+TEST(IsOverchargedTest, OneNanosecondIsOvercharged) {
+    PlayerState state;
+    state.overcharge_remaining_ns = 1 * ns;
+    EXPECT_TRUE(isOvercharged(state));
+}
+
+TEST(IsOverchargedTest, TheFullOverchargeDurationIsOvercharged) {
+    PlayerState state;
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    EXPECT_TRUE(isOvercharged(state));
+}
+
+// The decay is affine (dt per tick): a timer starting at exactly k_overcharge_ns reads positive
+// through the tick before its own duration/tick-length boundary and reads exactly 0 on that
+// boundary tick, never earlier -- derived from the two constants, not a pinned "100".
+TEST(StepTest, OverchargeReachesExactlyZeroOnTheTickItsOwnDurationDivides) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    PlayerInputState const in;  // nothing held
+
+    std::int64_t const ticks_to_expiry = toNanos(k_overcharge_ns) / k_physics_tick_ns;
+    ASSERT_GT(ticks_to_expiry, 0);
+    for (std::int64_t t = 0; t < ticks_to_expiry - 1; ++t)
+        state = step(state, in, map, LightSuit{});
+    EXPECT_GT(state.overcharge_remaining_ns, 0 * ns) << "one tick short of its own expiry";
+
+    state = step(state, in, map, LightSuit{});
+    EXPECT_EQ(state.overcharge_remaining_ns, 0 * ns) << "the exact expiry tick";
+}
+
+// Design: "a triggered dash sets the dasher's overcharge to 1 s" -- the dash tick's own output.
+TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ASSERT_EQ(state.overcharge_remaining_ns, 0 * ns);
+
+    PlayerInputState input;
+    input.jet_held = true;
+    input.dash_pressed = true;
+    input.move_right = true;
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_GT(next.velocity.x, LightSuit::dashImpulse() * 0.9) << "test setup: the dash must fire";
+    EXPECT_EQ(next.overcharge_remaining_ns, k_overcharge_ns);
+}
+
+// Test contract (d): a dash refused for lack of energy neither moves the agent nor overcharges it.
+TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.energy = LightSuit::dashEnergyCost() - 1;  // just short of the cost
+
+    PlayerInputState input;
+    input.jet_held = true;
+    input.dash_pressed = true;
+    input.move_right = true;
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_LT(next.velocity.x, LightSuit::dashImpulse() * 0.5)
+        << "an underfunded dash must not deliver its impulse";
+    EXPECT_EQ(next.overcharge_remaining_ns, 0 * ns);
+}
+
+// Test contract (e): dashing while already overcharged restarts the full duration, however little
+// was left.
+TEST(StepTest, DashingWhileAlreadyOverchargedRestartsTheFullDuration) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.overcharge_remaining_ns = 1 * ns;  // about to expire
+
+    PlayerInputState input;
+    input.jet_held = true;
+    input.dash_pressed = true;
+    input.move_right = true;
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.overcharge_remaining_ns, k_overcharge_ns)
+        << "a fresh dash must restart the full second even a tick from expiry";
+}
+
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
 // at 0), and it's what gates shield regen via last_damage. ---
 
@@ -6189,6 +6282,180 @@ TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
     EXPECT_EQ(next.grapple_target, prev.grapple_target);
     EXPECT_EQ(next.grapple_target_id, prev.grapple_target_id);
     EXPECT_EQ(next.grapple_rest_length_mm, prev.grapple_rest_length_mm);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-overcharge-state: step()'s own arm gate -- isOvercharged(prev) (read at the START of the
+// tick) makes the arm inert for the whole tick: no charge commit/progress, no throw/grapple
+// request, an attached grapple is cut, an arm-slot weapon fire is refused without touching its
+// cooldown (state.hpp's isOvercharged doc). Weapon slots 1-4/melee are unaffected (untested here --
+// nothing in this gate reads current_slot for those).
+// ---------------------------------------------------------------------------
+
+// Test contract (b): "grenade throw, mine, ... flag throw" all commit through the same
+// arm_charge_ns/throw_requested_this_tick mechanism regardless of WHAT arm_item names (mine vs.
+// grenade is a GrenadeChassis choice step() never inspects) -- so every throwable ArmItem is one
+// data point of the identical step()-level rule.
+TEST(StepArmOverchargeGateTest,
+     HeldChargeNeverAdvancesOrRequestsAThrowWhileOverchargedForEveryThrowableArmItem) {
+    GameMap const map = makeFlatTestMap();
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_flag}) {
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        state.arm_item = item;
+        state.grenades_ready = 1;
+        state.overcharge_remaining_ns = k_overcharge_ns;
+        PlayerInputState in = armInput();
+        in.throw_held = true;
+
+        for (int t = 0; t < 50; ++t) {
+            state = step(state, in, map, LightSuit{});
+            EXPECT_EQ(state.arm_charge_ns, 0 * ns)
+                << "item " << static_cast<int>(item) << " tick " << t;
+            EXPECT_FALSE(state.throw_requested_this_tick)
+                << "item " << static_cast<int>(item) << " tick " << t;
+        }
+    }
+}
+
+// The non-overcharged twin: the identical held press commits a charge right away.
+TEST(StepArmOverchargeGateTest, TheSameHeldPressCommitsAChargeWithoutOvercharge) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenades_ready = 1;
+    PlayerInputState in = armInput();
+    in.throw_held = true;
+
+    state = step(state, in, map, LightSuit{});
+    EXPECT_GT(state.arm_charge_ns, 0 * ns) << "test setup: an ordinary held press must commit";
+}
+
+// Design: "any charge in progress resets exactly as a cancelled charge does today" -- a charge
+// already building when overcharge lands (e.g. a shock hit between ticks) is wiped outright, not
+// merely frozen.
+TEST(StepArmOverchargeGateTest, AChargeAlreadyInProgressIsCancelledTheTickOverchargeBegins) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenades_ready = 1;
+    PlayerInputState in = armInput();
+    in.throw_held = true;
+
+    state = step(state, in, map, LightSuit{});
+    ASSERT_GT(state.arm_charge_ns, 0 * ns) << "test setup: a charge must actually be building";
+
+    state.overcharge_remaining_ns = k_overcharge_ns;  // e.g. a shock hit landed between ticks
+    state = step(state, in, map, LightSuit{});
+
+    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "an in-progress charge must be cancelled outright";
+    EXPECT_FALSE(state.throw_requested_this_tick);
+}
+
+// Test contract (c): the gate reads `prev`, so a tick that ITSELF triggers a dash (and so sets
+// `out.overcharge_remaining_ns`) is not yet gated -- its own arm press still commits.
+TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenades_ready = 1;
+    PlayerInputState in = armInput();
+    in.throw_held = true;
+    in.jet_held = true;
+    in.dash_pressed = true;
+    in.move_right = true;
+
+    PlayerState const next = step(state, in, map, LightSuit{});
+
+    ASSERT_EQ(next.overcharge_remaining_ns, k_overcharge_ns)
+        << "test setup: the dash must overcharge this same tick";
+    EXPECT_GT(next.arm_charge_ns, 0 * ns)
+        << "the gate reads prev (not yet overcharged), so this tick's own press still commits";
+}
+
+// Test contract (c): blocked on the last overcharged tick (prev still positive at its start),
+// allowed the very next tick (prev now reads zero).
+TEST(StepArmOverchargeGateTest, ArmIsBlockedOnTheLastOverchargedTickAndAllowedTheTickAfter) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.arm_item = ArmItem::k_grenade;
+    state.grenades_ready = 1;
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    PlayerInputState in = armInput();
+    in.throw_held = true;
+
+    std::int64_t const ticks_to_expiry = toNanos(k_overcharge_ns) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < ticks_to_expiry - 1; ++t)
+        state = step(state, in, map, LightSuit{});
+    ASSERT_GT(state.overcharge_remaining_ns, 0 * ns)
+        << "test setup: still overcharged one tick out";
+
+    state = step(state, in, map, LightSuit{});  // the last overcharged tick (prev still positive)
+    EXPECT_EQ(state.overcharge_remaining_ns, 0 * ns) << "test setup: this tick's own decay hits 0";
+    EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "the gate read prev, which was still overcharged";
+
+    state = step(state, in, map, LightSuit{});  // prev now reads not-overcharged
+    EXPECT_GT(state.arm_charge_ns, 0 * ns) << "the arm must be free again once prev reads zero";
+}
+
+// Grapple cast: a tap (hold one tick, release the next) never requests a cast while overcharged.
+TEST(StepArmOverchargeGateTest, GrappleCastNeverRequestedWhileOvercharged) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeGrapplerAtOrigin();
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    PlayerInputState held = armInput();
+    held.throw_held = true;
+    PlayerInputState released = held;
+    released.throw_held = false;
+
+    state = step(state, held, map, LightSuit{});
+    state = step(state, released, map, LightSuit{});  // an ordinary tap would cast here
+
+    EXPECT_FALSE(state.grapple_requested_this_tick);
+    EXPECT_EQ(state.grenades_ready, 3) << "no shot spent on a refused cast";
+}
+
+// The non-overcharged twin is ArmGrappleTest.ReleaseAfterOneHeldTickLaunchesConsumesThePouchAnd
+// SetsTheGrappleCooldown above -- the identical hold-then-release DOES cast.
+
+// Design: "an attached grapple is released" -- overcharge alone cuts an attached cord, with no
+// throw_held press needed at all (unlike the ordinary cut rule, StepGrappleCutTest above).
+TEST(StepArmOverchargeGateTest, AttachedGrappleIsCutTheTickItsOwnerIsOvercharged) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState prev = makeAttachedGrapplerAtOrigin();
+    prev.overcharge_remaining_ns = k_overcharge_ns;
+
+    PlayerInputState const input;  // throw_held is false: not the ordinary cut path
+    PlayerState const next = step(prev, input, map, LightSuit{});
+
+    EXPECT_EQ(next.grapple_target, GrappleTargetKind::k_none);
+    EXPECT_EQ(next.grapple_remaining_ns, 0 * ns);
+}
+
+// Arm-slot (railgun) fire: refused like an empty-cooldown press -- no FireEvent-triggering flag,
+// no shot spent, and the cooldown itself untouched (contrast ArmWeaponSlotTest.FiringWithThree
+// ShotsReadyConsumesOneAndSetsTheRailgunsOwnCooldown, the non-overcharged twin).
+TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouchingItsCooldown) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = makeRailgunnerAtOrigin();
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.overcharge_remaining_ns = k_overcharge_ns;
+    ASSERT_EQ(state.grenades_ready, 3);
+
+    PlayerInputState input = railgunAimInput();
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+    state = step(state, input, map, LightSuit{});
+
+    EXPECT_FALSE(state.fire_requested_this_tick);
+    EXPECT_EQ(state.grenades_ready, 3) << "no shot consumed";
+    EXPECT_EQ(state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_arm)], 0 * ns)
+        << "refused like an empty-cooldown press: the cooldown itself is untouched";
 }
 
 // ---------------------------------------------------------------------------
