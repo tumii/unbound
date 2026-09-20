@@ -65,5 +65,63 @@ TEST(OverchargeVisualTest, NeverCoincidesWithTheShieldBlinkPhaseAcross100Consecu
     }
 }
 
+// The last tick still counted as overcharged (overcharge_remaining_ns still positive, however
+// briefly) still blinks on an odd half-period; the very next tick, once it has decayed to exactly
+// 0 (isOvercharged now false), the indicator turns off immediately -- no one-tick lag either way.
+TEST(OverchargeVisualTest, LastOverchargedTickBlinksOddWindowFirstTickAfterExpiryDoesNot) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd half-period
+
+    state.overcharge_remaining_ns = 1 * ns;  // still overcharged, however briefly
+    EXPECT_TRUE(overchargeBlinkOn(state));
+
+    state.overcharge_remaining_ns = 0 * ns;  // decayed to exactly 0: isOvercharged now false
+    EXPECT_FALSE(overchargeBlinkOn(state));
+}
+
+// One nanosecond before an odd-half-period boundary is still inside the preceding EVEN
+// half-period -- the indicator must not fire one tick early.
+TEST(OverchargeVisualTest, OneNanosecondBeforeAnOddBoundaryIsStillOff) {
+    PlayerState state;
+    state.overcharge_remaining_ns = 1'000'000 * ns;
+    state.timestamp = tickFromNanos(k_shield_blink_half_period_ns - 1);  // n=0, even
+    EXPECT_FALSE(overchargeBlinkOn(state));
+}
+
+// Far into simulated time (billions of half-periods, still well inside int64 nanoseconds' range,
+// ~9.2e18): the odd/even parity rule keeps holding exactly, with no overflow-induced drift.
+TEST(OverchargeVisualTest, ParityHoldsAtALargeTimestampWithNoOverflowOrDrift) {
+    PlayerState state;
+    state.overcharge_remaining_ns = 1'000'000 * ns;
+    // Odd; the resulting timestamp is ~4.5e17 ns (~14 years of sim time), far below int64's range.
+    constexpr std::int64_t k_large_odd_multiplier = 3'000'000'001;
+
+    state.timestamp = tickFromNanos(k_large_odd_multiplier * k_shield_blink_half_period_ns);
+    EXPECT_TRUE(overchargeBlinkOn(state));
+
+    state.timestamp = tickFromNanos((k_large_odd_multiplier + 1) * k_shield_blink_half_period_ns);
+    EXPECT_FALSE(overchargeBlinkOn(state));
+}
+
+// overchargeBlinkOn's own \detail states an "iff" over isOvercharged(state) and state.timestamp
+// alone -- every other field of PlayerState (shield, armor, energy, suit, last_damage, grapple,
+// ...) must be irrelevant to the result, including the shield fields the shield-regen blink itself
+// reads.
+TEST(OverchargeVisualTest, ResultDependsOnlyOnOverchargeAndTimestampNotOnAnyOtherField) {
+    PlayerState baseline;
+    baseline.overcharge_remaining_ns = 1'000'000 * ns;
+    baseline.timestamp = tickFromNanos(k_shield_blink_half_period_ns);  // odd -> on
+    ASSERT_TRUE(overchargeBlinkOn(baseline));
+
+    PlayerState varied = baseline;
+    varied.shield = 0;
+    varied.armor = 0;
+    varied.energy = -500;
+    varied.last_damage = baseline.timestamp;
+    varied.suit_type = SuitType::k_heavy;
+    varied.grapple_target = GrappleTargetKind::k_agent;
+    EXPECT_TRUE(overchargeBlinkOn(varied));
+}
+
 }  // namespace
 }  // namespace unbound::render
