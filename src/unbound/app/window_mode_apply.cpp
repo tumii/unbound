@@ -6,11 +6,18 @@ namespace unbound::app {
 
 namespace {
 
+/// \brief Clears any explicit fullscreen display mode on `window` and enters fullscreen.
+/// \detail SDL3 treats a null fullscreen mode as desktop-size borderless fullscreen. Returns
+///   false on any SDL failure (`SDL_GetError()` carries the reason); never throws.
 bool enterBorderless(SDL_Window* window) {
     if (!SDL_SetWindowFullscreenMode(window, nullptr)) return false;
     return SDL_SetWindowFullscreen(window, true);
 }
 
+/// \brief Sets `window`'s fullscreen display mode to its current display's own desktop mode,
+///   then enters fullscreen -- exclusive fullscreen at the display's native resolution.
+/// \detail Returns false if the desktop mode can't be queried or either SDL call fails
+///   (`SDL_GetError()` carries the reason); never throws.
 bool enterFullscreen(SDL_Window* window) {
     SDL_DisplayID const display = SDL_GetDisplayForWindow(window);
     SDL_DisplayMode const* const desktop_mode = SDL_GetDesktopDisplayMode(display);
@@ -19,6 +26,9 @@ bool enterFullscreen(SDL_Window* window) {
     return SDL_SetWindowFullscreen(window, true);
 }
 
+/// \brief Leaves fullscreen and resizes `window` to `windowed_width` x `windowed_height`,
+///   centred on its current display.
+/// \detail Returns false on any SDL failure (`SDL_GetError()` carries the reason); never throws.
 bool enterWindowed(SDL_Window* window, int windowed_width, int windowed_height) {
     if (!SDL_SetWindowFullscreen(window, false)) return false;
     if (!SDL_SetWindowSize(window, windowed_width, windowed_height)) return false;
