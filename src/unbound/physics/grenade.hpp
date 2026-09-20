@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <string_view>
 
+#include "src/unbound/world/projectile_palette.hpp"
+
 namespace unbound {
 
 /// \brief The five grenade chassis behaviors, per "csvs/unbound - numbers - weapons.csv"'s grenade
@@ -50,6 +52,8 @@ inline constexpr std::size_t k_grenade_chassis_count = 5;
 /// \brief Number of `GrenadePayload` values -- the wire-decode range check (sync/serialization)
 ///   rejects any raw byte at/past this.
 inline constexpr std::size_t k_grenade_payload_count = 3;
+static_assert(k_grenade_payload_count == k_payload_hue_count,
+              "world/projectile_palette.hpp's payload palette must cover every GrenadePayload");
 
 /// \brief One modular grenade: a chassis (impact behaviour) plus a payload (damage/impulse
 ///   profile), freely combinable per the CSV ("grenades have some different payloads and some
