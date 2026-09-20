@@ -225,6 +225,18 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# PLAN-night2-color-redesign's own Test contract: payloadHue/projectileDisplayHue's classes plus
+# the rail-vs-mortar relative-luminance relation -- :projectile_palette only (an SDL-free leaf).
+cc_test(
+    name = "projectile_palette_test",
+    srcs = ["projectile_palette_test.cc"],
+    deps = [
+        ":projectile_palette",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "chat_test",
     srcs = ["chat_test.cc"],

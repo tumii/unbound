@@ -11,6 +11,15 @@
 namespace unbound::render {
 namespace {
 
+// k_overcharge_color's own doc (PLAN-night2-color-redesign): "derived from world/
+// projectile_palette.hpp's k_shock_hue -- one literal for 'shock/overcharge' everywhere, never a
+// second one here." Asserts the documented derivation formula itself, not a pinned byte triple.
+TEST(OverchargeColorTest, DerivedFromTheSharedShockHueRatherThanASecondLiteral) {
+    EXPECT_EQ(k_overcharge_color[0], static_cast<std::uint8_t>(k_shock_hue.r * 255.0f + 0.5f));
+    EXPECT_EQ(k_overcharge_color[1], static_cast<std::uint8_t>(k_shock_hue.g * 255.0f + 0.5f));
+    EXPECT_EQ(k_overcharge_color[2], static_cast<std::uint8_t>(k_shock_hue.b * 255.0f + 0.5f));
+}
+
 TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
     PlayerState state;
     state.overcharge_remaining_ns = 0 * ns;

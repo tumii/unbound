@@ -70,6 +70,15 @@ ImU32 imColorForWeapon(WeaponType weapon_type) {
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
 }
 
+// ImU32 conversion of `render/visuals.hpp`'s `mineCoreColor` (PLAN-night2-color-redesign): the
+// arm row's own grenade pips take the payload's hue instead of the flat orange every arm item
+// used to share.
+ImU32 imColorForGrenadePayload(GrenadePayload payload) {
+    SDL_FColor const c = mineCoreColor(payload);
+    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
+                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
+}
+
 }  // namespace
 
 std::array<float, 5> grenadePipFills(PlayerState const& state) {
@@ -645,6 +654,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // finding "do not regenerate mines that are placed but cross out those fields") -- always 0
     // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
     // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
+    // \detail PLAN-night2-color-redesign: a live (non-crossed-out, non-dead) pip fills in
+    // `imColorForGrenadePayload(snap.grenade.payload)` while `snap.arm_item == ArmItem::k_grenade`
+    // (explosive red, kinetic orange, shock cyan), the same payload palette the world draws a
+    // thrown grenade/mine in -- every other pip row (protector, grapple, the railgun pouch) keeps
+    // the flat `imColorForWeapon(WeaponType::k_arm_throw)` it always used, since none of those
+    // carry a payload.
     // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(snap)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
@@ -653,9 +668,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // overcharge duration, not just the blinking indicator's own ON windows -- steady, so "the arm
     // is dead" reads for the full second), every pip/bar that would otherwise draw in the item's
     // own colour draws in the same dim grey a crossed-out (already-placed) mine pip uses instead --
-    // the blinking yellow `drawOverchargePulse` overlay then reads as a clear, high-contrast accent
-    // against a deliberately desaturated row, rather than competing with an already-saturated
-    // orange/yellow item colour for the same hue.
+    // the blinking cyan (PLAN-night2-color-redesign, was yellow) `drawOverchargePulse` overlay then
+    // reads as a clear, high-contrast accent against a deliberately desaturated row, rather than
+    // competing with an already-saturated item colour for the same hue.
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         WeaponType const arm_weapon = snap.weapons[arm_index];
@@ -712,10 +727,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 ImVec2 const pip_origin(pip_x, bar_origin.y);
                 ImVec2 const pip_end(pip_x + pip_w, bar_end.y);
                 bool const crossed_out = p >= pip_count - crossed_count;
+                ImU32 const pip_item_color = snap.arm_item == ArmItem::k_grenade
+                                                 ? imColorForGrenadePayload(snap.grenade.payload)
+                                                 : imColorForWeapon(WeaponType::k_arm_throw);
                 draw_list->AddRectFilled(
                     pip_origin, ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
-                    crossed_out || arm_dead ? k_arm_dead_color
-                                            : imColorForWeapon(WeaponType::k_arm_throw));
+                    crossed_out || arm_dead ? k_arm_dead_color : pip_item_color);
                 if (e.box) draw_list->AddRect(pip_origin, pip_end, IM_COL32(200, 200, 200, 255));
                 if (crossed_out) {
                     draw_list->AddLine(pip_origin, pip_end, IM_COL32(220, 60, 60, 255), 2.0f);
