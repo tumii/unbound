@@ -195,6 +195,31 @@ cc_test(
     ],
 )
 
+# PLAN-night4-weapon-pips-pistol-magazine: a magazine/shotgun weapon row's pip fill fractions, pure
+# over PlayerState, no ImGui/SDL -- weaponRowPipFillsTest is added by the tester per the plan's test
+# contract.
+cc_library(
+    name = "weapon_pips",
+    srcs = ["weapon_pips.cpp"],
+    hdrs = ["weapon_pips.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "weapon_pips_test",
+    srcs = ["weapon_pips_test.cc"],
+    deps = [
+        ":weapon_pips",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Build-time renderer backend selection. `both` (default) links the 2D and 3D
 # backends so the runtime X/Z hot-swap works; `2d`/`3d` are slim single-backend
 # builds (the shell compiles the swap out when only one is linked).
@@ -788,6 +813,7 @@ cc_library(
         ":shield_regen",
         ":view_tuning",
         ":visuals",
+        ":weapon_pips",
         "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/physics:types",

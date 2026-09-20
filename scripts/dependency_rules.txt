@@ -178,11 +178,16 @@ render:hud -> render:minimap_layout
 render:hud -> render:shield_regen
 render:hud -> render:view_tuning
 render:hud -> render:visuals
+render:hud -> render:weapon_pips
 render:hud -> world
 
 render:hud_bar_values -> physics
 render:hud_bar_values -> render:hud_layout
 render:hud_bar_values -> render:speed_unit
+
+# PLAN-night4-weapon-pips-pistol-magazine: a pure leaf over PlayerState/WeaponSpec, no ImGui,
+# mirroring render:hud_bar_values' own edge.
+render:weapon_pips -> physics
 
 # PLAN-hud-crosshair-file: the crosshair selector grammar names WeaponType/ProjectileKind token
 # helpers (weaponFamilyToken, projectileKindToken, ...) straight from the physics data leaves.
