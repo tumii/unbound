@@ -228,6 +228,32 @@ TEST(GameConfigTest, BindReloadDefaultsToRAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
+// PLAN-overcharge-state: dash_while_carrying, default false, parses 0/1 and round-trips through
+// the input domain.
+TEST(GameConfigTest, DashWhileCarryingDefaultsToFalseAndParsesTrueAndFalse) {
+    std::vector<std::string> warnings;
+    EXPECT_FALSE(parseGameConfig("", &warnings).dash_while_carrying);
+    EXPECT_TRUE(warnings.empty());
+
+    GameConfig const on = parseGameConfig("dash_while_carrying = true\n", &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_TRUE(on.dash_while_carrying);
+
+    GameConfig const off = parseGameConfig("dash_while_carrying = false\n", &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_FALSE(off.dash_while_carrying);
+}
+
+TEST(GameConfigTest, DashWhileCarryingSerializesAndRoundTripsThroughTheInputDomain) {
+    GameConfig custom;
+    custom.dash_while_carrying = true;
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_input, custom);
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_input, text);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_TRUE(result.config.dash_while_carrying);
+}
+
 TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Provisional default V (the user picks the final side-switch bind).
