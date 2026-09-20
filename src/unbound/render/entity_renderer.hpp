@@ -73,7 +73,7 @@ class EntityRenderer {
     ///   mapping (main.cpp constructs the array in SuitType order).
     static constexpr int k_suit_mesh_count = 3;
 
-    /// \brief Uploads the shared meshes to GPU buffers and creates the two graphics pipelines
+    /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines
     ///   matching `color_format` (the swapchain format) and `depth_format` (the GpuContext depth
     ///   texture format). The shaders are the embedded entity.vert/.frag SPIR-V.
     /// \pre `device` must outlive this renderer.
