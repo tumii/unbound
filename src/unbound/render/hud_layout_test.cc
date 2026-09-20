@@ -968,6 +968,36 @@ TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
     }
 }
 
+// PLAN-event-feed-polish: the eventlog rect sits directly under the score bar's own bottom edge
+// (with a small, resolution-independent gap) and ends above the speed bar's own top at 1920x1080
+// -- the plan's own placement rule (offset_y=88, height=360, both fixed pixel offsets so the rect
+// itself does not move with the viewport).
+TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x1080) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    HudElement const* score = nullptr;
+    HudElement const* speed = nullptr;
+    HudElement const* eventlog = nullptr;
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_score) score = &e;
+        if (e.type == HudElementType::k_bar && e.stat == HudBarStat::k_speed) speed = &e;
+        if (e.type == HudElementType::k_eventlog) eventlog = &e;
+    }
+    ASSERT_NE(score, nullptr);
+    ASSERT_NE(speed, nullptr);
+    ASSERT_NE(eventlog, nullptr);
+
+    HudRect const score_rect = resolveHudRect(*score, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    HudRect const speed_rect = resolveHudRect(*speed, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    HudRect const eventlog_rect = resolveHudRect(*eventlog, 1920.0f, 1080.0f, 0.0f, 0.0f);
+
+    EXPECT_FLOAT_EQ(eventlog_rect.y, 88.0f);
+    EXPECT_FLOAT_EQ(eventlog_rect.y + eventlog_rect.h, 448.0f);
+    EXPECT_GT(eventlog_rect.y, score_rect.y + score_rect.h)
+        << "eventlog's top must clear the score bar's own bottom edge";
+    EXPECT_LT(eventlog_rect.y + eventlog_rect.h, speed_rect.y)
+        << "eventlog's bottom must clear the speed bar's own top edge";
+}
+
 // -- isCrosshairSelector (PLAN-hud-crosshair-file) ---------------------------------
 
 TEST(IsCrosshairSelectorTest, TrueForDefaultAndValidKindFamilyWeaponSelectors) {
