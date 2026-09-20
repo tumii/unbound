@@ -648,33 +648,10 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
         kill.detail = detail;
         m_match_events.push_back(kill);
     }
-    if (m_rules.kind == ModeKind::k_roam) {
-        m_world.phase = MatchPhase::k_live;
-        return;
-    }
-    // Kill-scoring modes bank every non-suicide kill into the KILLER's team;
-    // a teamless mode (team_count == 0, e.g. arena) lands them all in bucket 0,
-    // the shared FFA tally. A spectator can never be a killer, so its sentinel
-    // team never indexes the table.
-    if (m_rules.scoring == ScoringKind::k_kills) {
-        for (DeathEvent const& e : events.deaths) {
-            if (e.killer == e.victim) continue;
-            std::uint8_t const team = teamOf(e.killer);
-            if (team < m_team_scores.size()) m_team_scores[team] += 1;
-        }
-    }
-    // Capture-scoring modes (ctf, roughball) bank each k_captured flag event into the CAPTURER's
-    // own team (physics/flag_step.hpp's resolveFlagTouches already stamped it); a capture under
-    // any other scoring kind (e.g. a flag stand present in tdm, PLAYTEST step 369) never scores.
-    if (m_rules.scoring == ScoringKind::k_captures) {
-        for (FlagEvent const& e : events.flags) {
-            if (e.kind != FlagEventKind::k_captured) continue;
-            if (e.agent_team < m_team_scores.size()) m_team_scores[e.agent_team] += 1;
-        }
-    }
-    // Flag announcements ride the match-event feed in EVERY mode (a flag stand
-    // present in tdm still announces), independent of whether this mode scores
-    // captures at all -- that gate stays on the team-score bump above.
+    // Flag announcements ride the match-event feed in EVERY mode (a flag stand present in tdm
+    // still announces, and so does one in roam free play) -- like the combat log above, and for
+    // the same reason, this runs before the roam early-return rather than after it; the gate on
+    // whether a capture actually SCORES stays below, on m_rules.scoring alone.
     for (FlagEvent const& e : events.flags) {
         MatchEventKind kind;
         std::uint8_t detail = 0;
@@ -715,6 +692,31 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             }
         }
         m_match_events.push_back(event);
+    }
+    if (m_rules.kind == ModeKind::k_roam) {
+        m_world.phase = MatchPhase::k_live;
+        return;
+    }
+    // Kill-scoring modes bank every non-suicide kill into the KILLER's team;
+    // a teamless mode (team_count == 0, e.g. arena) lands them all in bucket 0,
+    // the shared FFA tally. A spectator can never be a killer, so its sentinel
+    // team never indexes the table.
+    if (m_rules.scoring == ScoringKind::k_kills) {
+        for (DeathEvent const& e : events.deaths) {
+            if (e.killer == e.victim) continue;
+            std::uint8_t const team = teamOf(e.killer);
+            if (team < m_team_scores.size()) m_team_scores[team] += 1;
+        }
+    }
+    // Capture-scoring modes (ctf, roughball) bank each k_captured flag event into the CAPTURER's
+    // own team (physics/flag_step.hpp's resolveFlagTouches already stamped it); a capture under
+    // any other scoring kind (e.g. a flag stand present in tdm, PLAYTEST step 369, or roam) never
+    // scores.
+    if (m_rules.scoring == ScoringKind::k_captures) {
+        for (FlagEvent const& e : events.flags) {
+            if (e.kind != FlagEventKind::k_captured) continue;
+            if (e.agent_team < m_team_scores.size()) m_team_scores[e.agent_team] += 1;
+        }
     }
     // Round-based elimination: an entrant that dies inside a live round is out
     // of it. Warmup is free play (a death there costs nothing), and only ladder
