@@ -109,6 +109,15 @@ TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
     EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
 }
 
+// PLAN-overcharge-state Test contract: "dashImpulse: equals thrustAccel() * 1 s for the three
+// suits (relation only)" -- never a literal speed, which would just restate today's tuning
+// instead of the documented formula.
+TEST(SuitTest, DashImpulseEqualsOneSecondOfThrustAccelForEverySuit) {
+    EXPECT_QUANTITY_EQ(LightSuit::thrustAccel() * (1.0 * s), LightSuit::dashImpulse());
+    EXPECT_QUANTITY_EQ(MediumSuit::thrustAccel() * (1.0 * s), MediumSuit::dashImpulse());
+    EXPECT_QUANTITY_EQ(HeavySuit::thrustAccel() * (1.0 * s), HeavySuit::dashImpulse());
+}
+
 // --- name(): the one piece of per-suit data with no formula behind it.
 // Runtime-SuitType call sites (main.cpp/renderer.cpp) bridge to this and
 // the other static accessors with their own small local switch instead of
