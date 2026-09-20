@@ -1383,11 +1383,18 @@ int main(int argc, char** argv) {
                 try {
                     renderer = make_renderer(render3d);
                 } catch (std::exception const& e2) {
+                    // Every later use of `renderer` this frame and every frame after
+                    // (supportsMouselook, aimWorldPosition, beginFrame, drawFrame, ...) is
+                    // unguarded, so a null renderer here can't be left standing: quit cleanly
+                    // instead. `continue` skips straight to the loop condition -- nothing between
+                    // here and there touches `renderer` -- so `running = false` takes effect with
+                    // no null dereference, and the post-loop cleanup below already tolerates a
+                    // null renderer (renderer.reset() on an already-null unique_ptr is a no-op).
                     std::printf(
-                        "[window] windowed fallback renderer re-init also failed: %s -- giving "
-                        "up this switch\n",
+                        "[window] windowed fallback renderer re-init also failed: %s -- closing\n",
                         e2.what());
-                    renderer = nullptr;
+                    running = false;
+                    continue;
                 }
             }
             apply_mouse_mode();
