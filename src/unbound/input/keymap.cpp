@@ -90,6 +90,9 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
         }
         m_last_jet_rise = now;
     }
+    if (out.dash_pressed && !settings.dash_while_carrying && ego.arm_item == ArmItem::k_flag) {
+        out.dash_pressed = false;
+    }
 
     out.fire_held = at(InputAction::k_fire);
     out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);

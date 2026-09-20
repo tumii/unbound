@@ -431,6 +431,7 @@ int main(int argc, char** argv) {
                                                                      : unbound::AttachMode::k_hold;
         keymap_settings.dash_double_tap_window =
             static_cast<std::int64_t>(config.dash_double_tap_ms) * 1'000'000 * unbound::ns;
+        keymap_settings.dash_while_carrying = config.dash_while_carrying;
     };
     apply_bindings();
     unbound::KeyMapper key_mapper;

@@ -74,6 +74,10 @@ struct KeymapSettings {
     bool attach_with_direction = false;
     AttachMode attach_mode = AttachMode::k_hold;
     NanosecondI64 dash_double_tap_window = 300'000'000 * ns;
+    /// Whether a dash is issued while the ego carries the flag (a dash overcharges the carrier and
+    /// so drops it, PLAN-overcharge-state) -- false (the default) suppresses `dash_pressed`
+    /// entirely while `ego.arm_item == ArmItem::k_flag`.
+    bool dash_while_carrying = false;
 };
 
 /// \brief What the mapper knows about the ego this frame (from the last published view; a frame
@@ -112,7 +116,13 @@ struct MouseLookAngles {
 ///   `thrust_z` is `+1` for up-only, `-1` for down-only, `0` for neither or both. `jump_pressed`,
 ///   `fire_pressed` and `dash_pressed` are rising edges of the expanded jump/fire/jet signals; a
 ///   dash fires when the jet signal rises again within `dash_double_tap_window` of its previous
-///   rise. Attach engages by `k_attach`, by `k_ski`/`k_ski_down` when `attach_with_ski`, or by a
+///   rise -- EXCEPT (PLAN-overcharge-state) when `!settings.dash_while_carrying &&
+///   ego.arm_item == ArmItem::k_flag`, where a would-be dash never sets `dash_pressed` at all (a
+///   dash overcharges its carrier, which drops the flag): the double-tap is simply consumed, not
+///   deferred -- `m_last_jet_rise` still advances to `now` exactly as it would otherwise, so the
+///   ordinary double-tap window rule (a later press outside the window behaves as a fresh first
+///   tap) is unaffected once the flag is no longer held. Attach engages by `k_attach`, by
+///   `k_ski`/`k_ski_down` when `attach_with_ski`, or by a
 ///   movement direction (rotated by `view`'s yaw) into `ego.facing_face_normal` when
 ///   `attach_with_direction`; `attach_mode` selects between reporting that engage level directly
 ///   (`k_hold`) or toggling on its rising edge and clearing itself the frame the ego stops being
