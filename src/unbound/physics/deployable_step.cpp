@@ -237,7 +237,7 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
     DeployableState d;
     d.id = id;
     d.owner = placer.agent_id;
-    d.team_id = placer.team_id;
+    d.team_id = kind == DeployableKind::k_mine ? 0 : placer.team_id;
     d.center = center;
     d.half_extents = deployableHalfExtents(kind);
     d.yaw = input.view_yaw;
@@ -278,7 +278,7 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     DeployableState d;
     d.id = id;
     d.owner = projectile.owner;
-    d.team_id = projectile.owner_team;
+    d.team_id = 0;
     d.center = projectile.position;
     d.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     d.yaw = 0;

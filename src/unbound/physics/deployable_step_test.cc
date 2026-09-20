@@ -343,7 +343,8 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
 
     EXPECT_EQ(d.id, 42u);
     EXPECT_EQ(d.owner, placer.agent_id);
-    EXPECT_EQ(d.team_id, placer.team_id);
+    // PLAN-night5-mines-neutral: a mine is team-less regardless of the placer's own team.
+    EXPECT_EQ(d.team_id, 0);
     EXPECT_EQ(d.kind, DeployableKind::k_mine);
     EXPECT_EQ(d.hitpoints, k_mine_hitpoints);
     EXPECT_EQ(d.hitpoints_max, k_mine_hitpoints);
@@ -369,7 +370,7 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.shield_max, k_protector_shield);
 }
 
-TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
+TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     ProjectileState p;
     p.kind = ProjectileKind::k_grenade;
     p.chassis = GrenadeChassis::k_mine;
@@ -382,7 +383,8 @@ TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
     DeployableState const d = mineFromProjectile(p, 11);
     EXPECT_EQ(d.id, 11u);
     EXPECT_EQ(d.owner, 3u);
-    EXPECT_EQ(d.team_id, 1);
+    // PLAN-night5-mines-neutral: a mine is team-less regardless of the projectile's owner_team.
+    EXPECT_EQ(d.team_id, 0);
     EXPECT_EQ(d.kind, DeployableKind::k_mine);
     EXPECT_EQ(toMillimeters(d.center.x), 500);
     EXPECT_EQ(toMillimeters(d.center.y), -200);
@@ -393,6 +395,34 @@ TEST(MineFromProjectileTest, CopiesPositionOwnerTeamPayloadAndDamagePercent) {
     // same as a placed ground mine.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
     EXPECT_FALSE(d.mine_armed);
+}
+
+// PLAN-night5-mines-neutral test contract: "kind mine -> team 0 for a team-1 and a team-0
+// placer". MineFieldsMatchTheDocumentedContract above already covers a team-2 placer; this closes
+// the other boundary the test contract names -- a placer with no team of their own (FFA).
+TEST(PlacedDeployableTest, MineIsTeamlessEvenForATeamZeroPlacer) {
+    PlayerState placer = makePlacer(0.0, 0.0, 0.0);
+    placer.team_id = 0;
+    PlayerInputState const input;
+    Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
+    DeployableState const d = placedDeployable(DeployableKind::k_mine, placer, input, center, 42);
+    EXPECT_EQ(d.team_id, 0);
+}
+
+// PLAN-night5-mines-neutral test contract: "kind turret/box -> placer's team" -- the OTHER half
+// of placedDeployable's own ternary (\detail: "team_id is the placer's team for every kind EXCEPT
+// k_mine"), not yet pinned at this level. `placedDeployable`'s own \pre forbids k_box (it is never
+// player-placed through this function), so only k_protector_turret is exercised here.
+TEST(PlacedDeployableTest, ProtectorKeepsThePlacersOwnTeamForATeamZeroAndATeamTwoPlacer) {
+    PlayerInputState const input;
+    Vec3Point<ExactLength> const center{0 * mm, 0 * mm, 0 * mm};
+    for (std::uint8_t const placer_team : {std::uint8_t{0}, std::uint8_t{2}}) {
+        PlayerState placer = makePlacer(0.0, 0.0, 0.0);
+        placer.team_id = placer_team;
+        DeployableState const turret =
+            placedDeployable(DeployableKind::k_protector_turret, placer, input, center, 1);
+        EXPECT_EQ(turret.team_id, placer_team) << "placer_team=" << static_cast<int>(placer_team);
+    }
 }
 
 // --- mineSurfaceDistanceMm ---
