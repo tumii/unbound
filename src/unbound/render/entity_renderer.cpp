@@ -343,11 +343,15 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     m_opaque_pipeline = make_pipeline(/*translucent=*/false, SDL_GPU_CULLMODE_BACK);
     m_translucent_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_BACK);
     m_ghost_shell_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_NONE);
+    // Front-face cull (PLAN-overcharge-visuals fix round 1): see addOutlineCapsule's own doc --
+    // only its back faces ever rasterize outside the base opaque mesh's own depth, concentrating
+    // an enlarged shell's colour at the silhouette ring instead of tinting the whole face.
+    m_outline_pipeline = make_pipeline(/*translucent=*/true, SDL_GPU_CULLMODE_FRONT);
     // Shaders are baked into the pipelines; release the standalone handles.
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
     if (m_opaque_pipeline == nullptr || m_translucent_pipeline == nullptr ||
-        m_ghost_shell_pipeline == nullptr) {
+        m_ghost_shell_pipeline == nullptr || m_outline_pipeline == nullptr) {
         fail("SDL_CreateGPUGraphicsPipeline failed");
     }
 }
@@ -361,6 +365,9 @@ EntityRenderer::~EntityRenderer() {
     if (m_ghost_shell_pipeline != nullptr) {
         SDL_ReleaseGPUGraphicsPipeline(m_device, m_ghost_shell_pipeline);
     }
+    if (m_outline_pipeline != nullptr) {
+        SDL_ReleaseGPUGraphicsPipeline(m_device, m_outline_pipeline);
+    }
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
@@ -373,6 +380,7 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_opaque.clear();
     m_translucent.clear();
     m_ghost_shell.clear();
+    m_outline.clear();
 }
 
 void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh,
@@ -420,6 +428,18 @@ void EntityRenderer::addTranslucentCapsule(int suit_index, Vec3 const& feet_pos_
     center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
     Mat4 const model = translation(center) * uniformScale(inflate_scale);
     addDraw(&m_translucent, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
+            color);
+}
+
+void EntityRenderer::addOutlineCapsule(int suit_index, Vec3 const& feet_pos_mm,
+                                       double inflate_scale, SDL_FColor const& color) {
+    if (suit_index < 0 || suit_index >= k_suit_mesh_count) return;
+    // Identical placement math to addTranslucentCapsule -- only the target list (and therefore the
+    // front-face-culled pipeline render() binds for it) differs.
+    Vec3 center = feet_pos_mm;
+    center.z += m_capsule_half_height_mm[static_cast<std::size_t>(suit_index)];
+    Mat4 const model = translation(center) * uniformScale(inflate_scale);
+    addDraw(&m_outline, m_capsule_meshes[static_cast<std::size_t>(suit_index)], model, model,
             color);
 }
 
@@ -528,7 +548,9 @@ void EntityRenderer::addTranslucentOrientedCylinder(Vec3 const& center_mm, Vec3 
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-    if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty()) return;
+    if (m_opaque.empty() && m_translucent.empty() && m_ghost_shell.empty() && m_outline.empty()) {
+        return;
+    }
 
     SDL_GPUBufferBinding vbind = {};
     vbind.buffer = m_vertex_buffer;
@@ -572,6 +594,17 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
                          });
         SDL_BindGPUGraphicsPipeline(pass, m_translucent_pipeline);
         record(m_translucent);
+    }
+    if (!m_outline.empty()) {
+        // Own pipeline (cull FRONT, see addOutlineCapsule's doc): recorded after the ordinary
+        // translucent pass so a near-opaque rim colour composites on top of e.g. the shield shell
+        // within that same ring, but before the ghost-shell pass below (which must stay last).
+        std::stable_sort(m_outline.begin(), m_outline.end(),
+                         [](PendingDraw const& a, PendingDraw const& b) {
+                             return a.view_depth_mm > b.view_depth_mm;
+                         });
+        SDL_BindGPUGraphicsPipeline(pass, m_outline_pipeline);
+        record(m_outline);
     }
     if (!m_ghost_shell.empty()) {
         // Own pipeline (cull NONE, see header comment): drawn last so an

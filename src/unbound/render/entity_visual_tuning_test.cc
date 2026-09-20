@@ -51,15 +51,17 @@ TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStre
     }
 }
 
-// k_overcharge_shell_color's own comment names its rgb as "the 2D border's exact yellow
-// (render::k_overcharge_color)" and its alpha as "the shield shell's own translucency" -- so
-// k_overcharge_color is its single rgb source and k_shield_shell_color.a its single alpha source,
-// asserted as relations rather than pinning either colour's own component literals.
-TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromTheShieldShell) {
+// k_overcharge_shell_color's own comment (PLAN-overcharge-visuals fix round 1) names its rgb as
+// render::k_overcharge_color's own (the single colour source, shared with the HUD overlay) and its
+// alpha as the dedicated k_overcharge_outline_alpha -- deliberately NOT k_shield_shell_color's own
+// alpha any more (fix round 1: at that alpha, EntityRenderer::addTranslucentCapsule's whole-face
+// blend read as a muddy olive/brown over a coloured body). Asserted as relations, not either
+// colour's own component literals.
+TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromItsOwnOutlineConstant) {
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.r, static_cast<float>(k_overcharge_color[0]) / 255.0f);
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.g, static_cast<float>(k_overcharge_color[1]) / 255.0f);
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.b, static_cast<float>(k_overcharge_color[2]) / 255.0f);
-    EXPECT_FLOAT_EQ(k_overcharge_shell_color.a, k_shield_shell_color.a);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.a, k_overcharge_outline_alpha);
 }
 
 }  // namespace

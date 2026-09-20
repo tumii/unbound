@@ -1076,10 +1076,10 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_color);
                 }
                 if (render::overchargeBlinkOn(agent.state)) {
-                    m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
-                                                    toRenderVec3(agent.state.position),
-                                                    render::k_shield_shell_inflate_scale,
-                                                    render::k_overcharge_shell_color);
+                    m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
+                                                toRenderVec3(agent.state.position),
+                                                render::k_shield_shell_inflate_scale,
+                                                render::k_overcharge_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, agent.state, effect);
                 unbound::Vec3<double> const remote_aim = aimDirFromViewAngles(agent.state);
@@ -1109,9 +1109,9 @@ class Renderer3d final : public Renderer {
                                                     render::k_shield_shell_color);
                 }
                 if (render::overchargeBlinkOn(s.ego)) {
-                    m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
-                                                    render::k_shield_shell_inflate_scale,
-                                                    render::k_overcharge_shell_color);
+                    m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
+                                                render::k_shield_shell_inflate_scale,
+                                                render::k_overcharge_shell_color);
                 }
                 render::addSkiingGlow(*m_entity, s.ego, player_effect_color);
                 // Side view: see weaponAimDirFromWorldPoint3d's own doc (PLAYTEST 294) for why

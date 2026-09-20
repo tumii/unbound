@@ -1354,7 +1354,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
 
     // Yellow overcharge border: a separate outline pass, drawn regardless of the shield border
     // above (a suit with 0 shield still shows it) -- overchargeBlinkOn's own opposite-half-period
-    // gate (render/overcharge_visual.hpp) means the two never draw on the same tick.
+    // gate (render/overcharge_visual.hpp) means the two borders' BLINKING never coincides, but a
+    // SOLID (non-blinking, shield > 0 and not regenerating) shield border is unconditional and can
+    // still draw on the same tick as this one.
     if (render::overchargeBlinkOn(state)) {
         double const overcharge_border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor const overcharge_border_color{
