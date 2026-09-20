@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
 # PLAN-night4-weapon-pips-pistol-magazine, art-critic scene: the weapons HUD row reading as pips on
-# every row that has a discrete round count. A medium suit carries pistol (weapon_1), shotgun
-# (weapon_2) and impaler M (weapon_3) together (capacityHolds allows two sidearms plus one medium
-# on a medium suit). 0-350ms: three separate pistol presses (150ms apart, over its 100ms cooldown)
-# spend 3 of its 12 rounds, leaving it mid-magazine (9/12) once the slot is left alone. 650ms: one
-# shotgun shot, then the slot goes off-hand and decays at half rate -- still mid-cooldown at the
-# 1800ms snapshot. 800-1300ms: held fire empties the impaler M's 4-round magazine (150ms burst
-# interval), so its 2000ms reload is already running, about a quarter done, at the snapshot. Wrong:
-# any row still showing a "<rounds>/<capacity>" name suffix, a pip row that isn't left-to-right
-# monotone, or the shotgun/impaler rows reading as fully spent/fully ready instead of mid-state. Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# every row that has a discrete round count. A medium suit carries impaler M (weapon_3), shotgun
+# (weapon_2) and pistol (weapon_1) together (capacityHolds allows two sidearms plus one medium on a
+# medium suit). Order matters: an off-hand magazine slot short of a full magazine auto-starts a
+# reload with no press at all (physics/physics_world.hpp's stepMagazine, PLAN-impaler's own rule),
+# so the pistol is fired LAST and never switched away from again -- otherwise it would start
+# quietly reloading itself back to full instead of sitting still at a spent count. 0-550ms: impaler
+# M equipped, held fire empties its 4-round magazine (150ms burst interval), so its 2000ms reload is
+# already running before the slot is ever left off-hand. 700-720ms: switch to the shotgun, one shot.
+# 900-1250ms: switch to the pistol, three separate presses (150ms apart, over its 100ms cooldown)
+# spend 3 of its 12 rounds, then the slot stays equipped and current through the 1800ms snapshot --
+# static at 9/12, not reloading. By the snapshot: shotgun mid-cooldown (fired once, now recovering
+# off-hand at half rate), impaler M's reload a third or so done (also decaying off-hand since
+# 700ms). Wrong: any row still showing a "<rounds>/<capacity>" name suffix, a pip row that isn't
+# left-to-right monotone, the pistol row itself reloading, or the shotgun/impaler rows reading as
+# fully spent/fully ready instead of mid-state. Run `bazel build //tools/scene_viewer` first; this
+# only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -21,5 +27,5 @@ bazel-bin/tools/scene_viewer/scene_viewer \
     --weapons melee,pistol,shotgun,impaler_m \
     --camera first \
     --size 1280x720 \
-    --do "switch:1@0,fire@50,fire@200,fire@350,switch:2@600,fire@650,switch:3@750,fire_hold:500@800" \
+    --do "switch:3@0,fire_hold:500@50,switch:2@700,fire@720,switch:1@900,fire@950,fire@1100,fire@1250" \
     --at 1800
