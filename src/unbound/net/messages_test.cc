@@ -646,7 +646,7 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsKindEight) {
     EXPECT_EQ(got.winner_team, 2);
 
     std::vector<std::byte> bad_kind = captured_datagram;
-    bad_kind[1] = static_cast<std::byte>(12);  // past k_team_joined (11), the current top
+    bad_kind[1] = static_cast<std::byte>(13);  // past k_flag_dropped (12), the current top
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
@@ -705,7 +705,28 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
     EXPECT_EQ(team_got.value, -99);
 
     std::vector<std::byte> bad_kind = encodeMatchEvent(team_joined);
-    bad_kind[1] = static_cast<std::byte>(12);  // past k_team_joined (11), the current top
+    bad_kind[1] = static_cast<std::byte>(13);  // past k_flag_dropped (12), the current top
+    EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
+}
+
+// PLAN-event-feed-polish: MatchEventKind grew k_flag_dropped (12) -- it round-trips with a
+// non-zero detail (0 dropped / 1 thrown) and decode still rejects anything past the new top.
+TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsKindThirteen) {
+    MatchEventData const dropped{MatchEventKind::k_flag_dropped, 5, 11, 0, 2, /*detail=*/0};
+    MatchEventData const dropped_got = decodeMatchEvent(encodeMatchEvent(dropped));
+    EXPECT_EQ(dropped_got.kind, MatchEventKind::k_flag_dropped);
+    EXPECT_EQ(dropped_got.subject_agent, 11u);
+    EXPECT_EQ(dropped_got.winner_team, 2);
+    EXPECT_EQ(dropped_got.detail, 0);
+
+    MatchEventData const thrown{MatchEventKind::k_flag_dropped, 5, 11, 0, 2, /*detail=*/1};
+    std::vector<std::byte> const thrown_datagram = encodeMatchEvent(thrown);
+    MatchEventData const thrown_got = decodeMatchEvent(thrown_datagram);
+    EXPECT_EQ(thrown_got.kind, MatchEventKind::k_flag_dropped);
+    EXPECT_EQ(thrown_got.detail, 1);
+
+    std::vector<std::byte> bad_kind = thrown_datagram;
+    bad_kind[1] = static_cast<std::byte>(13);  // past k_flag_dropped (12), the current top
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
