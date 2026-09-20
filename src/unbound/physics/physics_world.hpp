@@ -282,6 +282,14 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 ///   armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
+/// \brief Records where the damage that just landed on `state` came from: `last_damage_yaw`
+///   becomes the world yaw (core/angle.hpp convention: 0 = +x, increasing toward +y) of
+///   `toward_origin_mm`'s horizontal (x/y) direction. A vector whose horizontal length is below
+///   1 mm (a blast directly overhead/underfoot, or a self-hit at the feet) leaves
+///   `last_damage_yaw` at its previous value; z is otherwise ignored.
+/// \pre Call only after an `applyDamage`/`applyArmorDamage` on `state` that returned > 0.
+void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm);
+
 /// \brief The friendly-fire rule, consulted by every damage site so a predicting client and the
 ///   server agree on whether a shot hurts.
 /// \detail Damage between two agents on the same NUMBERED team is suppressed unless the session

@@ -9,6 +9,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/melee_table.hpp"
@@ -2432,6 +2433,71 @@ TEST(ApplyDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
     EXPECT_EQ(state.shield, 200);
     EXPECT_EQ(state.armor, 500);
     EXPECT_FALSE(state.last_damage.has_value());
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-hurt-ring: recordDamageDirection -- last_damage_yaw becomes the world yaw of
+// toward_origin_mm's horizontal part, core/angle.hpp convention (0 = +x, increasing toward +y).
+// Diagonal comparisons tolerate one quantum, since yawToQuantum(pi/4) and atan2(1, 1) can round
+// to adjacent quanta.
+// ---------------------------------------------------------------------------
+
+namespace {
+void expectYawWithinOneQuantum(std::uint16_t actual, double expected_radians) {
+    std::uint16_t const expected = yawToQuantum(expected_radians);
+    int const diff = static_cast<int>(actual) - static_cast<int>(expected);
+    EXPECT_LE(std::abs(diff), 1) << "actual=" << actual << " expected=" << expected;
+}
+}  // namespace
+
+TEST(RecordDamageDirectionTest, PlusXGivesYawZero) {
+    PlayerState state;
+    recordDamageDirection(state, Vec3<double>{1000.0, 0.0, 0.0});
+    expectYawWithinOneQuantum(state.last_damage_yaw, 0.0);
+}
+
+TEST(RecordDamageDirectionTest, PlusYGivesYawQuarterTurn) {
+    PlayerState state;
+    recordDamageDirection(state, Vec3<double>{0.0, 1000.0, 0.0});
+    expectYawWithinOneQuantum(state.last_damage_yaw, std::numbers::pi / 2.0);
+}
+
+TEST(RecordDamageDirectionTest, MinusXGivesYawHalfTurn) {
+    PlayerState state;
+    recordDamageDirection(state, Vec3<double>{-1000.0, 0.0, 0.0});
+    expectYawWithinOneQuantum(state.last_damage_yaw, std::numbers::pi);
+}
+
+TEST(RecordDamageDirectionTest, MinusYGivesYawNegativeQuarterTurn) {
+    PlayerState state;
+    recordDamageDirection(state, Vec3<double>{0.0, -1000.0, 0.0});
+    expectYawWithinOneQuantum(state.last_damage_yaw, -std::numbers::pi / 2.0);
+}
+
+TEST(RecordDamageDirectionTest, DiagonalMatchesAtan2) {
+    PlayerState state;
+    recordDamageDirection(state, Vec3<double>{1000.0, 1000.0, 0.0});
+    expectYawWithinOneQuantum(state.last_damage_yaw, std::numbers::pi / 4.0);
+}
+
+TEST(RecordDamageDirectionTest, ZOnlyVectorLeavesYawUnchanged) {
+    PlayerState state;
+    state.last_damage_yaw = yawToQuantum(1.23);
+    recordDamageDirection(state, Vec3<double>{0.0, 0.0, 5000.0});
+    EXPECT_EQ(state.last_damage_yaw, yawToQuantum(1.23));
+}
+
+TEST(RecordDamageDirectionTest, ZeroVectorLeavesYawUnchanged) {
+    PlayerState state;
+    state.last_damage_yaw = yawToQuantum(1.23);
+    recordDamageDirection(state, Vec3<double>{0.0, 0.0, 0.0});
+    EXPECT_EQ(state.last_damage_yaw, yawToQuantum(1.23));
+}
+
+TEST(RecordDamageDirectionTest, ZComponentIgnoredWhenHorizontalIsSignificant) {
+    PlayerState state;
+    recordDamageDirection(state, Vec3<double>{1000.0, 0.0, 999999.0});
+    expectYawWithinOneQuantum(state.last_damage_yaw, 0.0);
 }
 
 // --- damageLands (3-arg, deployable target): team-only, no self-exemption ---
@@ -4870,6 +4936,26 @@ PlayerState meleeTargetAt(std::uint64_t id, Vec3Point<ExactLength> position) {
 }
 
 }  // namespace
+
+// PLAN-hurt-ring: a landed melee hit records the target's last_damage_yaw toward the attacker --
+// here the attacker stands north (+y) of the target, swinging south (-y) to reach it, so the
+// recorded bearing points +y.
+TEST(ResolveMeleeHitsTest, LandedHitRecordsTargetsLastDamageYawTowardTheAttacker) {
+    PlayerState attacker;
+    attacker.agent_id = 1;
+    attacker.position = Vec3Point<ExactLength>{0 * mm, 2000 * mm, 0 * mm};
+    attacker.melee_requested_this_tick = true;
+    attacker.melee_swing_yaw = yawToQuantum(-std::numbers::pi / 2.0);
+    std::vector<PlayerState> agents = {
+        attacker, meleeTargetAt(2, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(500'000'000), &dmg, false);
+
+    ASSERT_LT(agents[1].armor, 500);
+    ASSERT_TRUE(agents[1].last_damage.has_value());
+    expectYawWithinOneQuantum(agents[1].last_damage_yaw, std::numbers::pi / 2.0);
+}
 
 TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDamageEvent) {
     MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);

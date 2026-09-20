@@ -332,6 +332,13 @@ std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint
     return armor_before - state.armor;
 }
 
+void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm) {
+    double const horizontal_mm = std::sqrt(toward_origin_mm.x * toward_origin_mm.x +
+                                           toward_origin_mm.y * toward_origin_mm.y);
+    if (horizontal_mm < 1.0) return;
+    state.last_damage_yaw = yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
+}
+
 void resolveAgentCollisions(std::vector<PlayerState>* agents) {
     std::size_t const n = agents->size();
     for (std::size_t i = 0; i < n; ++i) {
@@ -428,6 +435,10 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
             // attribution pointed at whichever attacker actually finished the target off.
             if (target.armor <= 0) continue;
             std::int32_t const removed = applyArmorDamage(target, spec.armor_damage, now);
+            if (removed > 0) {
+                recordDamageDirection(target, Vec3<double>{-delta.x.numerical_value_in(mm),
+                                                           -delta.y.numerical_value_in(mm), 0.0});
+            }
             Vec3<Speed> const target_velocity{target.velocity};
             target.velocity = toExactSpeedVec(target_velocity + swing_dir * spec.knockback);
             if (damage_out != nullptr && removed > 0) {
@@ -1614,6 +1625,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.shield = new_shield;
     out.last_damage = prev.last_damage;  // only applyDamage()/applyArmorDamage() ever move this
                                          // forward
+    out.last_damage_yaw = prev.last_damage_yaw;  // only recordDamageDirection() ever moves this
     out.suit_type = Suit::suitType();
     out.team_id = prev.team_id;  // server-owned; the physics never changes it
     out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
