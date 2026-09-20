@@ -4,18 +4,25 @@
 #include <cstdint>
 
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/world/projectile_palette.hpp"
 
 // The overcharge indicator (PLAN-overcharge-visuals): a suit hit by a shock payload or that just
-// dashed (physics/state.hpp's isOvercharged) blinks yellow, reusing the shield-regen blink's own
-// clock (render/visuals.hpp's k_shield_blink_half_period_ns) but the OPPOSITE half-period, so a
-// suit that is both regenerating shield and overcharged alternates blue/yellow instead of the two
+// dashed (physics/state.hpp's isOvercharged) blinks cyan (PLAN-night2-color-redesign: shock/
+// overcharge always reads as k_shock_hue), reusing the shield-regen blink's own clock
+// (render/visuals.hpp's k_shield_blink_half_period_ns) but the OPPOSITE half-period, so a
+// suit that is both regenerating shield and overcharged alternates blue/cyan instead of the two
 // indicators ever lighting the same frame. physics:types plus :visuals (for the shared blink-
 // period constant) only, so both renderer backends and the HUD can depend on it without pulling in
 // the 3D mesh/GPU leaves suit_render carries.
 namespace unbound::render {
 
-/// \brief The overcharge indicator colour (suit blink and HUD overlay), RGB 0-255.
-inline constexpr std::array<std::uint8_t, 3> k_overcharge_color{255, 210, 40};
+/// \brief The overcharge indicator colour (suit blink and HUD overlay), RGB 0-255 -- derived from
+///   `world/projectile_palette.hpp`'s `k_shock_hue` (PLAN-night2-color-redesign: one literal for
+///   "shock/overcharge" everywhere, never a second one here).
+inline constexpr std::array<std::uint8_t, 3> k_overcharge_color{
+    static_cast<std::uint8_t>(k_shock_hue.r * 255.0f + 0.5f),
+    static_cast<std::uint8_t>(k_shock_hue.g * 255.0f + 0.5f),
+    static_cast<std::uint8_t>(k_shock_hue.b * 255.0f + 0.5f)};
 
 /// \brief Whether the overcharge indicator is lit for `state` right now.
 /// \detail True iff `isOvercharged(state)` (physics/state.hpp) and `state.timestamp` falls in an
