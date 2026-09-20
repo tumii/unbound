@@ -33,11 +33,21 @@ constexpr std::array<InventorySlot, 4> k_weapon_slots = {
 std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot) {
     std::vector<WeaponType> options = {WeaponType::k_none};
     for (WeaponSpec const& table_row : k_weapon_table) {
-        if (table_row.type == WeaponType::k_melee || table_row.type == WeaponType::k_arm_throw ||
+        if (table_row.slot == SlotCategory::k_melee || table_row.type == WeaponType::k_arm_throw ||
             table_row.type == WeaponType::k_none) {
             continue;
         }
         if (weaponFitsLoadout(row, slot, table_row.type)) options.push_back(table_row.type);
+    }
+    return options;
+}
+
+std::vector<WeaponType> meleeOptionsForLoadout(Loadout const& row) {
+    std::vector<WeaponType> options;
+    for (WeaponSpec const& table_row : k_weapon_table) {
+        if (weaponFitsLoadout(row, InventorySlot::k_melee, table_row.type)) {
+            options.push_back(table_row.type);
+        }
     }
     return options;
 }
@@ -59,20 +69,18 @@ constexpr float k_left_column_fraction = 0.55f;
 // (ImGui's combo box has no public "size to content" helper).
 constexpr float k_weapon_combo_chrome_px = 40.0f;
 
-// The width every weapon-slot combo (a numbered position or the arm's own weapon slot) uses:
-// the longest `weaponSpec(...).name` in `k_weapon_table` (melee/arm_throw/none excluded -- never
-// a combo option) plus k_weapon_combo_chrome_px, so no option's label -- including a size suffix
-// like "Shuriken Launcher L" or "Grenade Launcher M" -- is ever clipped. Computed once (the font
-// never changes size mid-session) on first call, which only ever happens inside a live ImGui
-// frame (drawWeaponCombo is only reachable from drawLoadoutScreen).
+// The width every weapon-slot combo (a numbered position, the arm's own weapon slot, or the melee
+// slot -- PLAN-night8-shock-lance) uses: the longest `weaponSpec(...).name` in `k_weapon_table`
+// (arm_throw/none excluded -- never a combo option anywhere) plus k_weapon_combo_chrome_px, so no
+// option's label -- including a size suffix like "Shuriken Launcher L" or "Grenade Launcher M",
+// or the melee slot's own "Shock Lance" -- is ever clipped. Computed once (the font never changes
+// size mid-session) on first call, which only ever happens inside a live ImGui frame
+// (drawWeaponCombo/drawMeleeCombo are only reachable from drawLoadoutScreen).
 float weaponComboWidthPx() {
     static float const k_width = [] {
         float longest = 0.0f;
         for (WeaponSpec const& row : k_weapon_table) {
-            if (row.type == WeaponType::k_melee || row.type == WeaponType::k_arm_throw ||
-                row.type == WeaponType::k_none) {
-                continue;
-            }
+            if (row.type == WeaponType::k_arm_throw || row.type == WeaponType::k_none) continue;
             longest = std::max(longest, ImGui::CalcTextSize(std::string(row.name).c_str()).x);
         }
         return longest + k_weapon_combo_chrome_px;
@@ -123,6 +131,30 @@ bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slo
     std::string const current_label = weaponOptionLabel(*weapon);
     ImGui::SetNextItemWidth(weaponComboWidthPx());
     if (ImGui::BeginCombo("##w", current_label.c_str())) {
+        for (WeaponType const option : options) {
+            bool const selected = option == *weapon;
+            std::string const label = weaponOptionLabel(option);
+            if (ImGui::Selectable(label.c_str(), selected)) {
+                *weapon = option;
+                changed = true;
+            }
+            if (selected) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+// PLAN-night8-shock-lance: the melee slot's own combo -- meleeOptionsForLoadout's short list
+// (today: the blade, the shock lance), no k_none entry (the melee slot may never sit empty).
+bool drawMeleeCombo(Loadout const& row, WeaponType* weapon) {
+    bool changed = false;
+    ImGui::PushID("melee");
+    std::vector<WeaponType> const options = meleeOptionsForLoadout(row);
+    std::string const current_label = weaponOptionLabel(*weapon);
+    ImGui::SetNextItemWidth(weaponComboWidthPx());
+    if (ImGui::BeginCombo("##melee", current_label.c_str())) {
         for (WeaponType const option : options) {
             bool const selected = option == *weapon;
             std::string const label = weaponOptionLabel(option);
@@ -262,6 +294,17 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
         row.loadout = sanitizeLoadout(row.loadout);
         screen->dirty = true;
         screen->focused_slot.reset();
+    }
+
+    // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
+    // always present, on every suit).
+    ImGui::TextUnformatted("Melee:");
+    ImGui::SameLine();
+    if (drawMeleeCombo(row.loadout,
+                       &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)])) {
+        row.loadout = sanitizeLoadout(row.loadout);
+        screen->dirty = true;
+        noteLoadoutEdit(screen, i, InventorySlot::k_melee);
     }
 
     int slot_number = 0;

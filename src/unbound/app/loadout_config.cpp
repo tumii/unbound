@@ -18,6 +18,7 @@ namespace {
 struct LoadoutFieldRefs {
     std::string GameConfig::* name;
     std::string GameConfig::* suit;
+    std::string GameConfig::* melee;
     std::string GameConfig::* weapon_1;
     std::string GameConfig::* weapon_2;
     std::string GameConfig::* weapon_3;
@@ -35,6 +36,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 1:
             return {&GameConfig::loadout_1_name,
                     &GameConfig::loadout_1_suit,
+                    &GameConfig::loadout_1_melee,
                     &GameConfig::loadout_1_weapon_1,
                     &GameConfig::loadout_1_weapon_2,
                     &GameConfig::loadout_1_weapon_3,
@@ -46,6 +48,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 2:
             return {&GameConfig::loadout_2_name,
                     &GameConfig::loadout_2_suit,
+                    &GameConfig::loadout_2_melee,
                     &GameConfig::loadout_2_weapon_1,
                     &GameConfig::loadout_2_weapon_2,
                     &GameConfig::loadout_2_weapon_3,
@@ -57,6 +60,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 3:
             return {&GameConfig::loadout_3_name,
                     &GameConfig::loadout_3_suit,
+                    &GameConfig::loadout_3_melee,
                     &GameConfig::loadout_3_weapon_1,
                     &GameConfig::loadout_3_weapon_2,
                     &GameConfig::loadout_3_weapon_3,
@@ -68,6 +72,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 4:
             return {&GameConfig::loadout_4_name,
                     &GameConfig::loadout_4_suit,
+                    &GameConfig::loadout_4_melee,
                     &GameConfig::loadout_4_weapon_1,
                     &GameConfig::loadout_4_weapon_2,
                     &GameConfig::loadout_4_weapon_3,
@@ -79,6 +84,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 5:
             return {&GameConfig::loadout_5_name,
                     &GameConfig::loadout_5_suit,
+                    &GameConfig::loadout_5_melee,
                     &GameConfig::loadout_5_weapon_1,
                     &GameConfig::loadout_5_weapon_2,
                     &GameConfig::loadout_5_weapon_3,
@@ -90,6 +96,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 6:
             return {&GameConfig::loadout_6_name,
                     &GameConfig::loadout_6_suit,
+                    &GameConfig::loadout_6_melee,
                     &GameConfig::loadout_6_weapon_1,
                     &GameConfig::loadout_6_weapon_2,
                     &GameConfig::loadout_6_weapon_3,
@@ -101,6 +108,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 7:
             return {&GameConfig::loadout_7_name,
                     &GameConfig::loadout_7_suit,
+                    &GameConfig::loadout_7_melee,
                     &GameConfig::loadout_7_weapon_1,
                     &GameConfig::loadout_7_weapon_2,
                     &GameConfig::loadout_7_weapon_3,
@@ -112,6 +120,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 8:
             return {&GameConfig::loadout_8_name,
                     &GameConfig::loadout_8_suit,
+                    &GameConfig::loadout_8_melee,
                     &GameConfig::loadout_8_weapon_1,
                     &GameConfig::loadout_8_weapon_2,
                     &GameConfig::loadout_8_weapon_3,
@@ -123,6 +132,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         case 9:
             return {&GameConfig::loadout_9_name,
                     &GameConfig::loadout_9_suit,
+                    &GameConfig::loadout_9_melee,
                     &GameConfig::loadout_9_weapon_1,
                     &GameConfig::loadout_9_weapon_2,
                     &GameConfig::loadout_9_weapon_3,
@@ -134,6 +144,7 @@ constexpr LoadoutFieldRefs loadoutFieldRefs(int i) {
         default:
             return {&GameConfig::loadout_1_name,
                     &GameConfig::loadout_1_suit,
+                    &GameConfig::loadout_1_melee,
                     &GameConfig::loadout_1_weapon_1,
                     &GameConfig::loadout_1_weapon_2,
                     &GameConfig::loadout_1_weapon_3,
@@ -165,11 +176,11 @@ SuitType suitFromConfigName(std::string_view name) {
 
 std::string weaponConfigName(WeaponType weapon) { return std::string(weaponConfigToken(weapon)); }
 
-// The four config-facing weapon positions (melee is not a field) paired with the config key
-// suffix installLoadoutChoices writes into, in the order Loadout::weapons indexes them.
+// The four config-facing numbered weapon positions paired with the config key suffix
+// installLoadoutChoices writes into, in the order Loadout::weapons indexes them.
 // PLAN-loadout-free-slots: a position carries no size of its own, so every position offers the
-// SAME choice list (every table row) -- filtering by what actually fits happens in the loadout
-// screen (weaponFitsLoadout) and nowhere in this schema.
+// SAME choice list (every non-melee table row) -- filtering by what actually fits happens in the
+// loadout screen (weaponFitsLoadout) and nowhere in this schema.
 constexpr std::array<InventorySlot, 4> k_weapon_slots = {
     InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
     InventorySlot::k_weapon_4};
@@ -183,9 +194,18 @@ void installLoadoutChoices() {
     for (int i = 1; i <= 9; ++i) {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_suit", suit_choices);
     }
+    // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
+    // category IS melee, no "none" entry (the melee slot may never sit empty).
+    std::vector<std::string_view> melee_choices;
+    for (WeaponSpec const& row : k_weapon_table) {
+        if (row.slot == SlotCategory::k_melee) melee_choices.push_back(weaponConfigToken(row.type));
+    }
+    for (int i = 1; i <= 9; ++i) {
+        setEnumFieldChoices("loadout_" + std::to_string(i) + "_melee", melee_choices);
+    }
     std::vector<std::string_view> position_choices = {"none"};
     for (WeaponSpec const& row : k_weapon_table) {
-        if (row.type == WeaponType::k_melee || row.type == WeaponType::k_arm_throw ||
+        if (row.slot == SlotCategory::k_melee || row.type == WeaponType::k_arm_throw ||
             row.type == WeaponType::k_none) {
             continue;
         }
@@ -202,7 +222,7 @@ void installLoadoutChoices() {
     // slots, which only touches the four numbered positions above.
     std::vector<std::string_view> arm_weapon_choices = {"none"};
     for (WeaponSpec const& row : k_weapon_table) {
-        if (row.type == WeaponType::k_melee || row.type == WeaponType::k_arm_throw ||
+        if (row.slot == SlotCategory::k_melee || row.type == WeaponType::k_arm_throw ||
             row.type == WeaponType::k_none) {
             continue;
         }
@@ -220,7 +240,8 @@ Loadout loadoutFromConfig(GameConfig const& config, int i) {
     LoadoutFieldRefs const refs = loadoutFieldRefs(i);
     Loadout loadout;
     loadout.suit = suitFromConfigName(config.*refs.suit);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weaponFromConfigToken(config.*refs.melee);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         weaponFromConfigToken(config.*refs.weapon_1);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
@@ -241,6 +262,8 @@ void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout c
     LoadoutFieldRefs const refs = loadoutFieldRefs(i);
     config.*refs.name = std::string(name);
     config.*refs.suit = std::string(suitConfigName(loadout.suit));
+    config.*refs.melee =
+        weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
     config.*refs.weapon_1 =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)]);
     config.*refs.weapon_2 =
