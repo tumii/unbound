@@ -122,15 +122,20 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage. Rated
     // sidearm/sustained (PLAN-weapons-rating-baseline): target 371 hp/s = 750 * 75% * 66%.
     // flat_hit_damage 88, damage_percent 60, 150ms cooldown -> (~5 kinetic + 88) * 0.6 / 0.15
-    // ~= 372 hp/s.
+    // ~= 372 hp/s. PLAN-chaingun-mass-mortar-unique: k_chaingun_round dropped from 0.25kg to
+    // 0.15kg, losing k_damage_per_joule * 0.5 * 0.10kg * (833.33 m/s)^2 ~= 2.00 hp of kinetic
+    // damage per hit at muzzle speed -- flat_hit_damage raised by that same 2.00 (88 -> 90) so
+    // nominalShotDamage/nominalDps are unchanged.
     {WeaponType::k_pistol, "Pistol", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
-     150'000'000 * ns, 833'333.33, false, 60, 1, 88.0, false, DamageProfile::k_sustained},
+     150'000'000 * ns, 833'333.33, false, 60, 1, 90.0, false, DamageProfile::k_sustained},
     // shotgun: CSV "slow, low (high burst), fixed spread pattern" -- 6 pellets/shot, slow reload.
     // Rated sidearm/alpha (PLAN-weapons-rating-baseline): target 281 hp/s = 750 * 75% * 50%.
     // flat_hit_damage 79 (per pellet), damage_percent 50, 6 pellets, 900ms cooldown ->
-    // 6 * (~5 + 79) * 0.5 / 0.9 ~= 280 hp/s.
+    // 6 * (~5 + 79) * 0.5 / 0.9 ~= 280 hp/s. PLAN-chaingun-mass-mortar-unique: same +2.00
+    // flat_hit_damage compensation as the pistol/chainguns (79 -> 81), same k_chaingun_round mass
+    // drop, same muzzle speed.
     {WeaponType::k_shotgun, "Shotgun", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
-     900'000'000 * ns, 833'333.33, false, 50, 6, 79.0, false, DamageProfile::k_alpha},
+     900'000'000 * ns, 833'333.33, false, 50, 6, 81.0, false, DamageProfile::k_alpha},
     // thumper: a full-damage impact grenade with a sidearm-class reload. Rated sidearm/explosive
     // (PLAN-weapons-rating-baseline): target 562 hp/s = 750 * 75% * 100%. damage_percent 150,
     // 800ms cooldown (CSV "slow" kept relative to the 400ms launchers below) -> 300 * 1.5 / 0.8
@@ -147,15 +152,17 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // size step. Rated small/medium/large, sustained (PLAN-weapons-rating-baseline): targets
     // 495/619/743 hp/s = 750 * 100/125/150% * 66%. flat_hit_damage 28/26/24.7 at 66.667/50/40ms
     // cooldowns -> (~5 + 28)/(~5 + 26)/(~5 + 24.7) * 15/20/25 rounds per second ~= 495/620/742
-    // hp/s.
+    // hp/s. PLAN-chaingun-mass-mortar-unique: same +2.00 flat_hit_damage compensation as the
+    // pistol/shotgun (30.0/28.0/26.7) for the same k_chaingun_round mass drop (0.25kg -> 0.15kg)
+    // at the same 833.33 m/s muzzle speed -- nominalShotDamage/nominalDps unchanged.
     {WeaponType::k_chaingun_s, "Chaingun S", SlotCategory::k_small,
-     ProjectileKind::k_chaingun_round, 66'666'667 * ns, 833'333.33, true, 100, 1, 28.0, false,
+     ProjectileKind::k_chaingun_round, 66'666'667 * ns, 833'333.33, true, 100, 1, 30.0, false,
      DamageProfile::k_sustained},
     {WeaponType::k_chaingun_m, "Chaingun M", SlotCategory::k_medium,
-     ProjectileKind::k_chaingun_round, 50'000'000 * ns, 833'333.33, true, 100, 1, 26.0, false,
+     ProjectileKind::k_chaingun_round, 50'000'000 * ns, 833'333.33, true, 100, 1, 28.0, false,
      DamageProfile::k_sustained},
     {WeaponType::k_chaingun_l, "Chaingun L", SlotCategory::k_large,
-     ProjectileKind::k_chaingun_round, 40'000'000 * ns, 833'333.33, true, 100, 1, 24.7, false,
+     ProjectileKind::k_chaingun_round, 40'000'000 * ns, 833'333.33, true, 100, 1, 26.7, false,
      DamageProfile::k_sustained},
     // disc launcher s/m/l: CSV "medium+/high-/high" dps at equal rate of fire -- same cooldown,
     // strictly increasing damage per size step. Rated small/medium/large, explosive
@@ -240,14 +247,16 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     {WeaponType::k_grenade_launcher_l, "Grenade Launcher L", SlotCategory::k_large,
      ProjectileKind::k_grenade, 400'000'000 * ns, 69'444.44, false, 150, 1, 0.0, false,
      DamageProfile::k_explosive},
-    // mortar: heavy/large only. Rated large/alpha (PLAN-weapons-rating-baseline): target 562.5
-    // hp/s = 750 * 150% * 50%. The developer's hand-tuning pass raised the blast's own
-    // explosion_peak_damage to 1200 (MortarShell::explosionPeakDamage, projectile.hpp) without
-    // retuning this cooldown, which would have left nominalDps at 1200 / 1.8 ~= 666.7 hp/s, +18.5%
-    // outside k_rating_tolerance -- restored by the cooldown alone: 2.1s cooldown -> 1200 / 2.1 ~=
-    // 571.4 hp/s, +1.6%.
+    // mortar: heavy/large only, PLAN-chaingun-mass-mortar-unique -- a unique weapon like the
+    // railgun, exempt from the size x profile rating rule (ratingApplies(k_mortar) == false) and
+    // free to sit on the developer's own hand-tuned numbers instead of the rated band. The
+    // developer's tuning pass (commit c30b9b6) set the blast's own explosion_peak_damage to 1200
+    // (MortarShell::explosionPeakDamage, projectile.hpp); this cooldown is the developer's own
+    // 1.8s (2026-09-19), giving 1200 / 1.8 ~= 666.7 hp/s -- no rating target or deviation is
+    // computed or shown for this row (loadout_stats.hpp still reads nominalDps for its dps
+    // readout, same as the railgun).
     {WeaponType::k_mortar, "Mortar", SlotCategory::k_large, ProjectileKind::k_mortar,
-     2'100'000'000 * ns, 100'000.0, false, 100, 1, 0.0, false, DamageProfile::k_alpha},
+     1'800'000'000 * ns, 100'000.0, false, 100, 1, 0.0, false, DamageProfile::k_alpha},
     // railgun (PLAN-arm-alternatives): arm-slot-exclusive (arm_only) -- cooldown 1.5s (draft
     // "1.5s with active reload"), speed 5000 m/s (draft "ultra fast": 50m/tick, nigh-hitscan).
     // flat_hit_damage 180: decision 1, 0.5 * 0.1kg * (5000 m/s)^2 * k_damage_per_joule ~= 72
