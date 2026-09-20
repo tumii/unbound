@@ -340,6 +340,80 @@ TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAge
     EXPECT_EQ(name_segment->color->b, 7);
 }
 
+// Every real ProjectileKind byte resolves to that exact palette entry, not just k_disc (the case
+// AKillLinesWeaponSegmentResolvesToTheProjectilePaletteColour above already covers).
+TEST(EventLogFromTest, EveryProjectileKindWeaponSegmentResolvesToItsOwnPaletteColour) {
+    for (std::uint8_t kind = 0; kind < k_projectile_kind_count; ++kind) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_kill;
+        event.subject_agent = 1;
+        event.other_agent = 2;
+        event.detail = kind;
+        std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
+
+        std::vector<HudAnnouncement> const log =
+            eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+        ASSERT_EQ(log.size(), 1u) << "kind " << static_cast<int>(kind);
+        HudTextSegment const& weapon = log[0].segments.back();
+        ASSERT_TRUE(weapon.color.has_value()) << "kind " << static_cast<int>(kind);
+        ProjectileHue const expected = projectileHue(kind);
+        EXPECT_EQ(weapon.color->r, static_cast<std::uint8_t>(expected.r * 255.0f))
+            << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(weapon.color->g, static_cast<std::uint8_t>(expected.g * 255.0f))
+            << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(weapon.color->b, static_cast<std::uint8_t>(expected.b * 255.0f))
+            << "kind " << static_cast<int>(kind);
+    }
+}
+
+// Every numbered team [1, k_max_teams] resolves the "flag" segment to that team's own palette
+// colour (not just team 2, the case AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAgent
+// WinsOverTint above already covers); a team world::teamHue does not know (0, "no team") resolves
+// to white instead, per this header's own doc.
+TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndAnUnknownTeamIsWhite) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        MatchEventData event;
+        event.kind = MatchEventKind::k_flag_taken;
+        event.winner_team = team;
+        std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
+
+        std::vector<HudAnnouncement> const log =
+            eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+        ASSERT_EQ(log.size(), 1u) << "team " << static_cast<int>(team);
+        HudTextSegment const* flag_segment = nullptr;
+        for (HudTextSegment const& segment : log[0].segments) {
+            if (segment.text == "flag") flag_segment = &segment;
+        }
+        ASSERT_NE(flag_segment, nullptr) << "team " << static_cast<int>(team);
+        ASSERT_TRUE(flag_segment->color.has_value()) << "team " << static_cast<int>(team);
+        TeamHue const expected = teamHue(team).value();
+        EXPECT_EQ(flag_segment->color->r, static_cast<std::uint8_t>(expected.r * 255.0f))
+            << "team " << static_cast<int>(team);
+        EXPECT_EQ(flag_segment->color->g, static_cast<std::uint8_t>(expected.g * 255.0f))
+            << "team " << static_cast<int>(team);
+        EXPECT_EQ(flag_segment->color->b, static_cast<std::uint8_t>(expected.b * 255.0f))
+            << "team " << static_cast<int>(team);
+    }
+
+    MatchEventData unknown_team_event;
+    unknown_team_event.kind = MatchEventKind::k_flag_taken;
+    unknown_team_event.winner_team = 0;  // teamHue(0) is nullopt: "a tint_value teamHue does not
+                                         // know" -- see this header's own eventLogFrom doc
+    std::vector<MatchEventTag> const unknown_events = {MatchEventTag{unknown_team_event, 0}};
+    std::vector<HudAnnouncement> const unknown_log =
+        eventLogFrom(unknown_events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+    ASSERT_EQ(unknown_log.size(), 1u);
+    HudTextSegment const* flag_segment = nullptr;
+    for (HudTextSegment const& segment : unknown_log[0].segments) {
+        if (segment.text == "flag") flag_segment = &segment;
+    }
+    ASSERT_NE(flag_segment, nullptr);
+    ASSERT_TRUE(flag_segment->color.has_value());
+    EXPECT_EQ(flag_segment->color->r, 255);
+    EXPECT_EQ(flag_segment->color->g, 255);
+    EXPECT_EQ(flag_segment->color->b, 255);
+}
+
 // A melee kill's untinted weapon segment draws in the line's own tone colour: nullopt.
 TEST(EventLogFromTest, AnUntintedSegmentResolvesToNulloptNotAColour) {
     MatchEventData event;
