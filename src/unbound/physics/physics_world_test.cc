@@ -1595,6 +1595,41 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
     }
 }
 
+// PLAN-chaingun-mass-mortar-unique: the mortar is a unique, unrated weapon on the developer's own
+// cooldown (weaponSpec's own automatic == false, semi-auto like the pistol) -- refire must be
+// gated by weaponSpec(k_mortar).fire_cooldown through the real fire path exactly like every other
+// weapon's slot_cooldown_remaining, never a hardcoded tick count or "1.8s" literal: fires again on
+// the tick the cooldown recovers, not one tick earlier.
+TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_mortar;
+    state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+
+    PlayerInputState input;
+    input.desired_slot = state.current_slot;
+    input.fire_held = true;
+    input.fire_pressed = true;
+
+    NanosecondI64 const cooldown = weaponSpec(WeaponType::k_mortar).fire_cooldown;
+    ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
+        << "test setup: the cooldown must be an exact multiple of the tick for a clean cadence";
+    int const cooldown_ticks = static_cast<int>(toNanos(cooldown) / k_physics_tick_ns);
+
+    std::vector<int> fire_ticks;
+    int const total_ticks = 2 * cooldown_ticks + 5;
+    for (int t = 1; t <= total_ticks; ++t) {
+        state = step(state, input, map, LightSuit{});
+        if (state.fire_requested_this_tick) fire_ticks.push_back(t);
+    }
+
+    ASSERT_GE(fire_ticks.size(), 2u) << "not enough fires in the window to check the cadence";
+    for (std::size_t i = 1; i < fire_ticks.size(); ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], cooldown_ticks) << "fire " << i;
+    }
+}
+
 // Passive reload: the equipped slot recovers at full rate, every other
 // occupied slot at half rate, "regardless of whether that slot is even
 // occupied" per PlayerState::slot_cooldown_remaining's own comment -- here

@@ -126,9 +126,9 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
 }
 
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
-    std::array<WeaponType, 5> const exempt = {
-        WeaponType::k_melee,     WeaponType::k_ball_launcher, WeaponType::k_railgun,
-        WeaponType::k_arm_throw, WeaponType::k_none,
+    std::array<WeaponType, 6> const exempt = {
+        WeaponType::k_melee,  WeaponType::k_ball_launcher, WeaponType::k_railgun,
+        WeaponType::k_mortar, WeaponType::k_arm_throw,     WeaponType::k_none,
     };
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const t = static_cast<WeaponType>(i);
@@ -141,6 +141,14 @@ TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndT
 // Acceptance criterion: the disc launcher S IS the 100% reference.
 TEST(WeaponRatingTest, DiscLauncherSMatchesTheBaselineDpsWithinOneHitpointPerSecond) {
     EXPECT_NEAR(nominalDps(WeaponType::k_disc_launcher_s), k_baseline_dps, 1.0);
+}
+
+// PLAN-chaingun-mass-mortar-unique: the compensation (flat_hit_damage raised per row to offset the
+// lighter k_chaingun_round) must not disturb the intended small/medium/large dps ordering -- a
+// relation on nominalDps itself, never the retuned flat_hit_damage/target literals.
+TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
+    EXPECT_LT(nominalDps(WeaponType::k_chaingun_s), nominalDps(WeaponType::k_chaingun_m));
+    EXPECT_LT(nominalDps(WeaponType::k_chaingun_m), nominalDps(WeaponType::k_chaingun_l));
 }
 
 // The rating test itself (acceptance criterion): every rated row's nominalDps sits within
