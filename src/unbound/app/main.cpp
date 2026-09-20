@@ -1359,11 +1359,36 @@ int main(int argc, char** argv) {
             try {
                 renderer = make_renderer(render3d);
             } catch (std::exception const& e) {
+                // The plan's own contract: "any SDL failure: log, fall back to windowed, never
+                // abort" -- applies here too (a renderer init failure after the window itself
+                // already changed shape is exactly the case that contract exists for). Put the
+                // WINDOW back to a known-good windowed state first (updating the ints/config from
+                // what it actually applied, same as every other applyWindowMode call site), then
+                // retry inside its OWN guard so a second failure still can't escape the frame loop
+                // as an uncaught exception.
                 std::printf(
-                    "[window] renderer re-init failed after a window-mode switch: %s -- "
-                    "reverting\n",
+                    "[window] renderer re-init failed after a window-mode switch: %s -- falling "
+                    "back to windowed\n",
                     e.what());
-                renderer = make_renderer(render3d);
+                unbound::WindowMode fallback_applied_mode = unbound::WindowMode::k_windowed;
+                unbound::app::WindowPixelSize const fallback_size = unbound::app::applyWindowMode(
+                    window, unbound::WindowMode::k_windowed, config.window_width,
+                    config.window_height, &fallback_applied_mode);
+                if (fallback_size.width > 0 && fallback_size.height > 0) {
+                    window_width = fallback_size.width;
+                    window_height = fallback_size.height;
+                }
+                config.window_mode = std::string(unbound::windowModeToken(fallback_applied_mode));
+                local_window_mode_token = config.window_mode;
+                try {
+                    renderer = make_renderer(render3d);
+                } catch (std::exception const& e2) {
+                    std::printf(
+                        "[window] windowed fallback renderer re-init also failed: %s -- giving "
+                        "up this switch\n",
+                        e2.what());
+                    renderer = nullptr;
+                }
             }
             apply_mouse_mode();
             std::map<unbound::ConfigSection, std::string> const active_graphics =
@@ -1829,10 +1854,12 @@ int main(int argc, char** argv) {
             // Meaningless mid-drag (have_live_pick) -- the mouse-up is what commits that pick --
             // but Enter is not gated on it: a stray press mid-drag would need an extra check for
             // no behavioral difference, since releasing the (still-down) mouse button immediately
-            // after fires the drag's own confirm anyway.
+            // after fires the drag's own confirm anyway. Gated on no SDL_KMOD_ALT: Alt+Enter is
+            // the window-mode key above, not a spawn confirm -- without this, the two would fire
+            // together on the map/spawn screen.
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                event.key.scancode == SDL_SCANCODE_RETURN &&
+                event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT) == 0 &&
                 app_mode == unbound::AppMode::k_birds_eye_select_spawn && remembered_spawn) {
                 confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
             }

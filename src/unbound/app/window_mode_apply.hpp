@@ -30,7 +30,8 @@ struct WindowPixelSize {
 ///   `k_windowed`; otherwise it receives \p mode. Never throws.
 /// \pre window != nullptr; windowed_width > 0 && windowed_height > 0. Render thread only (the
 ///   thread that owns `window` and its SDL_Renderer/SDL_GPU device).
-WindowPixelSize applyWindowMode(SDL_Window* window, WindowMode mode, int windowed_width,
-                                int windowed_height, WindowMode* applied);
+[[nodiscard]] WindowPixelSize applyWindowMode(SDL_Window* window, WindowMode mode,
+                                              int windowed_width, int windowed_height,
+                                              WindowMode* applied);
 
 }  // namespace unbound::app
