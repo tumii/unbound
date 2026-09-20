@@ -52,8 +52,9 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 [[nodiscard]] std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot);
 
 /// \brief The melee slot's own combo options (PLAN-night8-shock-lance): every `k_weapon_table`
-///   row whose own catalogue category is melee, in table order (today: `k_melee`, `k_shock_lance`)
-///   -- no `k_none` entry, the melee slot may never sit empty.
+///   row that `weaponFitsLoadout(row, InventorySlot::k_melee, ...)` accepts, EXCLUDING `k_none`
+///   (that rule's own "k_none always fits" clause would otherwise list it too, but the melee slot
+///   may never sit empty) -- in table order, today `k_melee` then `k_shock_lance`.
 [[nodiscard]] std::vector<WeaponType> meleeOptionsForLoadout(Loadout const& row);
 
 /// \brief Records that row `row`'s own weapon-slot combo for `slot` just changed: makes `row` the

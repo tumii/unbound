@@ -665,10 +665,11 @@ TEST(ConfigServerTest, PageCarriesTheCrosshairPanelMarkers) {
 
 // -- /loadout_tables (PLAN-loadout-screen-v2) --------------------------------------------------
 
-// The endpoint's own comment: every real weapon's config token except melee/arm_throw/none, the
-// three suits, the four loadout-eligible arm items (flag is never a valid loadout choice), and
-// every grenade chassis/payload token -- all as plain substring checks, per the plan's own Test
-// contract ("JSON contains the tokens listed above (substring checks)").
+// The endpoint's own comment: every real weapon's config token except arm_throw/none (a melee-
+// category token -- "melee", "shock_lance" -- lives in its own "melee_weapons" list instead,
+// PLAN-night8-shock-lance), the three suits, the four loadout-eligible arm items (flag is never a
+// valid loadout choice), and every grenade chassis/payload token -- all as plain substring checks,
+// per the plan's own Test contract ("JSON contains the tokens listed above (substring checks)").
 TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_tokens");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -680,15 +681,11 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
 
         for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
             WeaponType const w = static_cast<WeaponType>(i);
-            if (w == WeaponType::k_melee || w == WeaponType::k_arm_throw ||
-                w == WeaponType::k_none) {
-                continue;
-            }
+            if (w == WeaponType::k_arm_throw || w == WeaponType::k_none) continue;
             std::string const token = "\"" + std::string(weaponConfigToken(w)) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing weapon token: " << token;
         }
-        EXPECT_EQ(response->find("\"melee\""), std::string::npos) << *response;
         EXPECT_EQ(response->find("\"arm_throw\""), std::string::npos) << *response;
 
         for (char const* suit_token : {"light", "medium", "heavy"}) {

@@ -24,6 +24,8 @@
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
+#include "src/unbound/physics/melee_table.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -1992,9 +1994,10 @@ std::string_view suitConfigToken(SuitType suit) {
 }
 
 // GET /loadout_tables: PLAN-loadout-screen-v2 -- the browser panel's own copy of the suit/weapon/
-// arm-item/grenade tables the in-game loadout screen reads, built entirely from
-// physics/loadout_stats.hpp's loadoutStats/weaponStats, physics/loadout.hpp's suitCapacity and
-// physics/flag.hpp's armCanHandleFlag -- no number typed here.
+// melee/arm-item/grenade tables the in-game loadout screen reads, built entirely from
+// physics/loadout_stats.hpp's loadoutStats/weaponStats, physics/loadout.hpp's suitCapacity,
+// physics/melee_table.hpp's meleeSpec (PLAN-night8-shock-lance) and physics/flag.hpp's
+// armCanHandleFlag -- no number typed here.
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
@@ -2020,7 +2023,11 @@ std::string loadoutTablesJson() {
     bool first_weapon = true;
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const type = static_cast<WeaponType>(i);
-        if (type == WeaponType::k_melee || type == WeaponType::k_arm_throw ||
+        // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
+        // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
+        // category the same way it already excluded `k_melee`, plus `k_arm_throw`/`k_none`. The
+        // melee-category rows get their own "melee_weapons" list below instead.
+        if (weaponSpec(type).slot == SlotCategory::k_melee || type == WeaponType::k_arm_throw ||
             type == WeaponType::k_none) {
             continue;
         }
@@ -2037,6 +2044,28 @@ std::string loadoutTablesJson() {
             << ",\"magazine\":" << static_cast<int>(w.magazine)
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
+    }
+    // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
+    // category is melee, EXCLUDING `k_arm_throw`/`k_none` (both also carry the neutral
+    // `SlotCategory::k_melee` filler value on their own row, without being real melee-slot
+    // occupants -- see their own rows' comments in weapon_table.hpp; today the remaining set is
+    // exactly the blade and the shock lance), token/name plus the shock branch's own numbers
+    // (energy_cost/shock_damage_percent/overcharge_s), 0 for the blade's own `shock == false` row.
+    out << "],\"melee_weapons\":[";
+    bool first_melee = true;
+    for (WeaponSpec const& row : k_weapon_table) {
+        if (row.slot != SlotCategory::k_melee) continue;
+        if (row.type == WeaponType::k_arm_throw || row.type == WeaponType::k_none) continue;
+        if (!first_melee) out << ",";
+        first_melee = false;
+        MeleeSpec const& spec = meleeSpec(row.type);
+        double const overcharge_s = static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9;
+        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(row.type)))
+            << ",\"name\":" << jsonString(std::string(row.name))
+            << ",\"shock\":" << (spec.shock ? "true" : "false")
+            << ",\"energy_cost\":" << spec.energy_cost
+            << ",\"shock_damage_percent\":" << (spec.shock ? k_shock_damage_percent_of_energy : 0)
+            << ",\"overcharge_s\":" << (spec.shock ? overcharge_s : 0.0) << "}";
     }
     out << "],\"arm_items\":[";
     bool first_arm_item = true;
