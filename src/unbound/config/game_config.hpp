@@ -48,6 +48,15 @@ struct GameConfig {
     // (non-networked) play -- otherwise the app ignores it with a printed
     // reason.
     std::string view_mode = "side";
+    // The window's display mode (config/window_mode.hpp's WindowMode, by token): "borderless"
+    // (desktop-size, no title bar -- fills the screen with an instant alt-tab), "fullscreen"
+    // (exclusive fullscreen at the display's own desktop resolution) or "windowed" (a plain,
+    // non-resizable window_width x window_height window, centred). Defaults to "borderless" so a
+    // first launch fills the screen instead of dropping a small window with a captured mouse onto
+    // a large desktop. Unlike the rest of `graphics`, this one DOES apply live and is written back
+    // to the active graphics config the moment it changes: F11 / Alt+Enter cycle it in place
+    // (app/main.cpp), and editing this field in the settings menu applies immediately too.
+    std::string window_mode = "borderless";
 
     // -- Field of view (3D view only; horizontal degrees at the window's real aspect) --
     // fov_deg is the rest value; hold-zoom keys pull the view to fov_min_deg / fov_max_deg,

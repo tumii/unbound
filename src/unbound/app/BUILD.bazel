@@ -781,6 +781,20 @@ cc_test(
     ],
 )
 
+# Applies a WindowMode (config/window_mode.hpp) to a live SDL_Window*
+# (PLAN-night3-fullscreen). The one SDL-dependent, shell-only piece of the
+# feature -- config stays SDL-free.
+cc_library(
+    name = "window_mode_apply",
+    srcs = ["window_mode_apply.cpp"],
+    hdrs = ["window_mode_apply.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config:window_mode",
+        "//third_party/sdl3",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, event loop, and the
 # per-frame FrameScene it hands to the abstract render:api Renderer. It names
 # ONLY the interface (render:api) + the select()ed concrete backend(s) -- never
@@ -817,6 +831,7 @@ cc_binary(
         ":tutorial_channels",
         ":tutorial_input",
         ":tutorial_shell",
+        ":window_mode_apply",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_player",
         "//src/unbound/config",

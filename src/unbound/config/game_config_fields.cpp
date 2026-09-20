@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
 namespace unbound {
@@ -217,6 +218,11 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          EnumField{&GameConfig::render_mode, {"2d", "3d"}}},
         {"view_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::view_mode, {"side", "third", "first"}}},
+        {"window_mode", ConfigSection::k_graphics,
+         EnumField{
+             &GameConfig::window_mode,
+             {windowModeToken(WindowMode::k_borderless), windowModeToken(WindowMode::k_fullscreen),
+              windowModeToken(WindowMode::k_windowed)}}},
         {"fov_min_deg", ConfigSection::k_graphics, IntField{&GameConfig::fov_min_deg, 20, 120}},
         {"fov_deg", ConfigSection::k_graphics, IntField{&GameConfig::fov_deg, 20, 120}},
         {"fov_max_deg", ConfigSection::k_graphics, IntField{&GameConfig::fov_max_deg, 20, 120}},
