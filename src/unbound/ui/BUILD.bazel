@@ -297,6 +297,7 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
+        "//src/unbound/world:projectile_palette",
         "//src/unbound/world:team_palette",
     ],
 )
@@ -321,6 +322,8 @@ cc_test(
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
+        "//src/unbound/world:projectile_palette",
+        "//src/unbound/world:team_palette",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

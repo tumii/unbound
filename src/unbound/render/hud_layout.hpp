@@ -310,9 +310,14 @@ struct CrosshairSet {
 ///   `minimap` top-left; a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
 ///   weapons box; the central `score` bar (team scores + match clock, PLAN-ctf-hud); the bottom
 ///   `compass` navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`);
-///   and `eventlog` top-right (PLAN-scoreboard-event-log), the same width/height as `chat`'s
-///   mirror on the left but offset down clear of the `announce` band above it -- every one
-///   carrying a `name=`; lines 19..64 empty. Parses with zero errors.
+///   and `eventlog` top-right (PLAN-event-feed-polish), fixed-pixel `offset=-16,88 size=520,360`
+///   -- at 1920x1080 that sits directly under the `score` bar's own bottom edge (a small,
+///   resolution-independent clearance) and ends above the vertical `speed` bar's own top edge; at
+///   1280x720 the same fixed offsets place this reserved rect over the (shorter, vertically-
+///   centred) speed bar, though `render/hud.cpp`'s `drawEventLogElement` only ever plates the
+///   lines actually shown (PLAN-event-feed-polish fix round 2), so in practice the visible plate
+///   reaches only as far down as however many lines are on screen, rarely the full reserved
+///   height -- every one carrying a `name=`; lines 19..64 empty. Parses with zero errors.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 }  // namespace unbound::render

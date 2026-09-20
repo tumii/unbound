@@ -648,6 +648,51 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
         kill.detail = detail;
         m_match_events.push_back(kill);
     }
+    // Flag announcements ride the match-event feed in EVERY mode (a flag stand present in tdm
+    // still announces, and so does one in roam free play) -- like the combat log above, and for
+    // the same reason, this runs before the roam early-return rather than after it; the gate on
+    // whether a capture actually SCORES stays below, on m_rules.scoring alone.
+    for (FlagEvent const& e : events.flags) {
+        MatchEventKind kind;
+        std::uint8_t detail = 0;
+        switch (e.kind) {
+            case FlagEventKind::k_grabbed:
+                kind = MatchEventKind::k_flag_taken;
+                break;
+            case FlagEventKind::k_returned:
+                kind = MatchEventKind::k_flag_returned;
+                break;
+            case FlagEventKind::k_captured:
+                kind = MatchEventKind::k_flag_captured;
+                break;
+            case FlagEventKind::k_dropped:
+            case FlagEventKind::k_thrown:
+                // A timed return names no agent (e.agent == 0 there); a drop/throw always names
+                // the carrier it left, but the guard mirrors that convention rather than assuming
+                // it.
+                if (e.agent == 0) continue;
+                kind = MatchEventKind::k_flag_dropped;
+                detail = e.kind == FlagEventKind::k_thrown ? 1 : 0;
+                break;
+            default:
+                continue;
+        }
+        MatchEventData event{kind, m_round_index, e.agent, 0, e.flag_team, detail};
+        if (kind == MatchEventKind::k_flag_taken) {
+            // value = the grabber's speed at the event tick, mm/s -- 0 if it can't be found
+            // (should not happen: the grabber has a body the same tick it grabs).
+            for (PlayerState const& agent : m_world.agents) {
+                if (agent.agent_id != e.agent) continue;
+                std::int64_t const vx = agent.velocity.x.numerical_value_in(mm / s);
+                std::int64_t const vy = agent.velocity.y.numerical_value_in(mm / s);
+                std::int64_t const vz = agent.velocity.z.numerical_value_in(mm / s);
+                event.value = static_cast<std::int32_t>(
+                    std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
+                break;
+            }
+        }
+        m_match_events.push_back(event);
+    }
     if (m_rules.kind == ModeKind::k_roam) {
         m_world.phase = MatchPhase::k_live;
         return;
@@ -665,47 +710,13 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
     }
     // Capture-scoring modes (ctf, roughball) bank each k_captured flag event into the CAPTURER's
     // own team (physics/flag_step.hpp's resolveFlagTouches already stamped it); a capture under
-    // any other scoring kind (e.g. a flag stand present in tdm, PLAYTEST step 369) never scores.
+    // any other scoring kind (e.g. a flag stand present in tdm, PLAYTEST step 369, or roam) never
+    // scores.
     if (m_rules.scoring == ScoringKind::k_captures) {
         for (FlagEvent const& e : events.flags) {
             if (e.kind != FlagEventKind::k_captured) continue;
             if (e.agent_team < m_team_scores.size()) m_team_scores[e.agent_team] += 1;
         }
-    }
-    // Flag announcements ride the match-event feed in EVERY mode (a flag stand
-    // present in tdm still announces), independent of whether this mode scores
-    // captures at all -- that gate stays on the team-score bump above.
-    for (FlagEvent const& e : events.flags) {
-        MatchEventKind kind;
-        switch (e.kind) {
-            case FlagEventKind::k_grabbed:
-                kind = MatchEventKind::k_flag_taken;
-                break;
-            case FlagEventKind::k_returned:
-                kind = MatchEventKind::k_flag_returned;
-                break;
-            case FlagEventKind::k_captured:
-                kind = MatchEventKind::k_flag_captured;
-                break;
-            default:
-                // k_dropped / k_thrown produce no announcement.
-                continue;
-        }
-        MatchEventData event{kind, m_round_index, e.agent, 0, e.flag_team};
-        if (kind == MatchEventKind::k_flag_taken) {
-            // value = the grabber's speed at the event tick, mm/s -- 0 if it can't be found
-            // (should not happen: the grabber has a body the same tick it grabs).
-            for (PlayerState const& agent : m_world.agents) {
-                if (agent.agent_id != e.agent) continue;
-                std::int64_t const vx = agent.velocity.x.numerical_value_in(mm / s);
-                std::int64_t const vy = agent.velocity.y.numerical_value_in(mm / s);
-                std::int64_t const vz = agent.velocity.z.numerical_value_in(mm / s);
-                event.value = static_cast<std::int32_t>(
-                    std::llround(std::sqrt(static_cast<double>(vx * vx + vy * vy + vz * vz))));
-                break;
-            }
-        }
-        m_match_events.push_back(event);
     }
     // Round-based elimination: an entrant that dies inside a live round is out
     // of it. Warmup is free play (a death there costs nothing), and only ladder

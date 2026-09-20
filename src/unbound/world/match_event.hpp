@@ -23,6 +23,7 @@ enum class MatchEventKind : std::uint8_t {
     k_player_joined = 9,
     k_player_left = 10,
     k_team_joined = 11,
+    k_flag_dropped = 12,
 };
 
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was a melee swing -- above
@@ -58,6 +59,8 @@ inline constexpr std::uint8_t k_kill_detail_environment = 251;
 ///   k_player_left  subject = the departing agent
 ///   k_team_joined  subject = the agent, winner_team = the team it joined (k_spectator_team for
 ///                  spectating)
+///   k_flag_dropped subject = the agent the flag left (death, forced drop or throw),
+///                  winner_team = the flag's own team, detail = 0 dropped / 1 thrown
 struct MatchEventData {
     MatchEventKind kind = MatchEventKind::k_round_start;
     std::uint32_t round_index = 0;

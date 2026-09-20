@@ -968,6 +968,57 @@ TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
     }
 }
 
+// PLAN-event-feed-polish: at 1920x1080 the eventlog rect sits directly under the score bar's own
+// bottom edge and ends above the speed bar's own top -- disjoint from both, per the plan's own
+// acceptance criterion. The exact pixel offsets are a retunable placement choice, not part of the
+// contract (the plan's own test contract: "Do not test: the pixel numbers beyond disjointness"),
+// so only the relations are pinned here.
+TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x1080) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    HudElement const* score = nullptr;
+    HudElement const* speed = nullptr;
+    HudElement const* eventlog = nullptr;
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_score) score = &e;
+        if (e.type == HudElementType::k_bar && e.stat == HudBarStat::k_speed) speed = &e;
+        if (e.type == HudElementType::k_eventlog) eventlog = &e;
+    }
+    ASSERT_NE(score, nullptr);
+    ASSERT_NE(speed, nullptr);
+    ASSERT_NE(eventlog, nullptr);
+
+    HudRect const score_rect = resolveHudRect(*score, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    HudRect const speed_rect = resolveHudRect(*speed, 1920.0f, 1080.0f, 0.0f, 0.0f);
+    HudRect const eventlog_rect = resolveHudRect(*eventlog, 1920.0f, 1080.0f, 0.0f, 0.0f);
+
+    EXPECT_GT(eventlog_rect.y, score_rect.y + score_rect.h)
+        << "eventlog's top must clear the score bar's own bottom edge";
+    EXPECT_LT(eventlog_rect.y + eventlog_rect.h, speed_rect.y)
+        << "eventlog's bottom must clear the speed bar's own top edge";
+}
+
+// The score-bar clearance holds at 1280x720 too: both the score bar and the eventlog are anchored
+// from the top with fixed pixel offsets, so their relative order cannot change with viewport size
+// (unlike the speed-bar clearance above, which the plan's own draft explicitly accepts losing at
+// smaller resolutions -- "at 720p the speed bar top is 288, so they overlap by default").
+TEST(DefaultHudLinesTest, EventlogClearsTheScoreBarAt1280x720TooWhileTheSpeedBarMayOverlap) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    HudElement const* score = nullptr;
+    HudElement const* eventlog = nullptr;
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_score) score = &e;
+        if (e.type == HudElementType::k_eventlog) eventlog = &e;
+    }
+    ASSERT_NE(score, nullptr);
+    ASSERT_NE(eventlog, nullptr);
+
+    HudRect const score_rect = resolveHudRect(*score, 1280.0f, 720.0f, 0.0f, 0.0f);
+    HudRect const eventlog_rect = resolveHudRect(*eventlog, 1280.0f, 720.0f, 0.0f, 0.0f);
+
+    EXPECT_GT(eventlog_rect.y, score_rect.y + score_rect.h)
+        << "eventlog's top must clear the score bar's own bottom edge, even at 1280x720";
+}
+
 // -- isCrosshairSelector (PLAN-hud-crosshair-file) ---------------------------------
 
 TEST(IsCrosshairSelectorTest, TrueForDefaultAndValidKindFamilyWeaponSelectors) {
