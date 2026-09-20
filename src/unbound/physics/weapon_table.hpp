@@ -51,6 +51,12 @@ enum class WeaponType : std::uint8_t {
     /// PLAN-arm-alternatives: the arm-slot-exclusive railgun (`arm_only` below) -- a near-hitscan
     /// slug fired from `InventorySlot::k_arm`, never from any other slot.
     k_railgun,
+    /// PLAN-night8-shock-lance: the melee slot's second weapon -- trades the blade's raw armor
+    /// damage for an energy-proportional hit that also overcharges the target
+    /// (`physics/melee_table.hpp`'s `MeleeSpec::shock`/`energy_cost`, `resolveMeleeHits`'s shock
+    /// branch). Inserted directly before `k_arm_throw` (least shifting of existing enumerator
+    /// values).
+    k_shock_lance,
     k_arm_throw,
     /// An empty inventory slot: never fired, never a table row a weapon-select rule may switch
     /// to. Last in the enum so it rides the wire as the sentinel past every real weapon.
@@ -59,7 +65,7 @@ enum class WeaponType : std::uint8_t {
 
 /// \brief Number of `WeaponType` values, `k_none` included (a `Loadout` slot rides it on the
 ///   wire) -- the range check every wire decoder of a `WeaponType` byte rejects at or past.
-inline constexpr std::size_t k_weapon_type_count = 27;
+inline constexpr std::size_t k_weapon_type_count = 28;
 
 /// \brief How a weapon delivers its damage, for the physics/weapon_rating.hpp rating rule:
 ///   `k_explosive` (splash-driven, the disc/grenade family), `k_direct_impact` (no splash, all
@@ -282,6 +288,11 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // pouch-limited arm weapon, ISSUES-tracked one-shot tier).
     {WeaponType::k_railgun, "Railgun", SlotCategory::k_small, ProjectileKind::k_rail_slug,
      1'500'000'000 * ns, 5'000'000.0, false, 100, 1, 180.0, true, DamageProfile::k_direct_impact},
+    // shock lance (PLAN-night8-shock-lance): a second melee-slot occupant, neutral row like the
+    // blade's own (pellets 0 -- resolveMeleeHits/melee_table.hpp own its actual reach/damage/
+    // timing, not this row). ratingApplies excludes it (weapon_rating.hpp), like the blade.
+    {WeaponType::k_shock_lance, "Shock Lance", SlotCategory::k_melee, ProjectileKind::k_test_ball,
+     0 * ns, 0.0, false, 100, 0},
     // arm_throw: files under the melee slot category since every suit already satisfies k_melee
     // (the arm needs no slot of its own). fire_cooldown 300ms (PLAN-weapons-balance, draft: "throw
     // 3 grenades in rapid succession" -- spin-up k_arm_spinup_ns still applies per throw).
@@ -362,6 +373,8 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
             return "mortar";
         case WeaponType::k_railgun:
             return "railgun";
+        case WeaponType::k_shock_lance:
+            return "shock_lance";
         case WeaponType::k_arm_throw:
             return "arm_throw";
         case WeaponType::k_none:
@@ -428,6 +441,8 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
             return "mortar";
         case WeaponType::k_railgun:
             return "railgun";
+        case WeaponType::k_shock_lance:
+            return "shock_lance";
         case WeaponType::k_arm_throw:
             return "arm";
         case WeaponType::k_none:

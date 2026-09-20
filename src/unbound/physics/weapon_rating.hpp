@@ -104,8 +104,9 @@ inline constexpr double k_rating_tolerance = 0.15;
 
 /// \brief Whether the rating rule holds `t`'s `nominalDps` to `targetDps(weaponSpec(t).slot,
 ///   weaponSpec(t).profile)` within `k_rating_tolerance`. False for `k_melee` (no projectile),
-///   `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a pouch-limited arm
-///   weapon, its own one-shot tier), `k_mortar` (PLAN-chaingun-mass-mortar-unique: a heavy-only
+///   `k_shock_lance` (PLAN-night8-shock-lance: the melee slot's second occupant, no projectile
+///   either), `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a pouch-limited
+///   arm weapon, its own one-shot tier), `k_mortar` (PLAN-chaingun-mass-mortar-unique: a heavy-only
 ///   unique weapon, hand-tuned by the developer, its own tier -- like the railgun), `k_arm_throw`
 ///   (the arm's own hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a
 ///   magazine sidearm tuned by the developer 2026-09-20, per-shot damage pinned to its
@@ -115,6 +116,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 [[nodiscard]] constexpr bool ratingApplies(WeaponType t) {
     switch (t) {
         case WeaponType::k_melee:
+        case WeaponType::k_shock_lance:
         case WeaponType::k_ball_launcher:
         case WeaponType::k_railgun:
         case WeaponType::k_mortar:

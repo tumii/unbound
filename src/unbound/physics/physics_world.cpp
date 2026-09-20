@@ -444,7 +444,18 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
             // attribution pointed at whichever attacker actually finished the target off.
             if (target.armor <= 0) continue;
-            std::int32_t const removed = applyArmorDamage(target, spec.armor_damage, now);
+            // PLAN-night8-shock-lance: a `spec.shock` hit replaces the flat `armor_damage` with an
+            // energy-proportional one (physics/shock.hpp's `shockHitpoints`, fraction 1.0 -- a
+            // direct hit) and overcharges the target for at least `k_overcharge_ns`, EVEN WHEN that
+            // damage is 0 (a zero-energy target still gets grounded) -- same rule the shock grenade
+            // payload follows. Never lowers an overcharge already longer than `k_overcharge_ns`.
+            std::int32_t const damage =
+                spec.shock ? shockHitpoints(target.energy, 1.0) : spec.armor_damage;
+            if (spec.shock) {
+                target.overcharge_remaining_ns =
+                    std::max(target.overcharge_remaining_ns, k_overcharge_ns);
+            }
+            std::int32_t const removed = applyArmorDamage(target, damage, now);
             if (removed > 0) {
                 recordDamageDirection(target, Vec3<double>{-delta.x.numerical_value_in(mm),
                                                            -delta.y.numerical_value_in(mm), 0.0});
@@ -1420,10 +1431,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
 
     // Melee: E ("always ready"), or fire_pressed with the melee slot equipped, commits a fixed
     // swing independent of current_slot/slot_cooldown_remaining -- resolveMeleeHits
-    // (world_step.cpp) resolves its arc against the other agents on the tick it commits. No energy
-    // cost (the `prev.energy >= 0` clause documents that melee never checks energy, not a real
-    // gate). While the swing is out (including the commit tick) it locks the hand weapon's fire
-    // rule and the arm's launch below.
+    // (world_step.cpp) resolves its arc against the other agents on the tick it commits. The blade
+    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.energy >= melee_spec.energy_cost`
+    // is trivially true); the shock lance (PLAN-night8-shock-lance) does -- a press with less
+    // energy currently banked than `energy_cost` is ignored outright (no swing, no cooldown), same
+    // as an arm press during cooldown. While the swing is out (including the commit tick) it locks
+    // the hand weapon's fire rule and the arm's launch below.
     MeleeSpec const& melee_spec =
         meleeSpec(prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
     NanosecondI64 const decayed_melee_cooldown =
@@ -1434,8 +1447,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         input.melee_pressed ||
         (input.fire_pressed &&
          new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
-    bool const melee_commits =
-        melee_wants_to_swing && decayed_melee_cooldown <= 0 * ns && prev.energy >= 0;
+    bool const melee_commits = melee_wants_to_swing && decayed_melee_cooldown <= 0 * ns &&
+                               prev.energy >= melee_spec.energy_cost;
     NanosecondI64 const new_melee_swing = melee_commits ? melee_spec.swing : decayed_melee_swing;
     NanosecondI64 const new_melee_cooldown =
         melee_commits ? melee_spec.cooldown : decayed_melee_cooldown;
@@ -1443,6 +1456,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     std::int16_t const new_melee_swing_pitch =
         melee_commits ? input.view_pitch : prev.melee_swing_pitch;
     bool const melee_locks_other_weapons = new_melee_swing > 0 * ns;
+    // PLAN-night8-shock-lance: the wielder pays `energy_cost` once per committed swing, hit or
+    // miss (0 for the blade, a no-op) -- applied on top of this same tick's regen/drain, clamped
+    // back into range the same way every other energy change on this tick already is.
+    if (melee_commits && melee_spec.energy_cost > 0) {
+        new_energy = std::clamp(new_energy - melee_spec.energy_cost, 0, suit.energyMax());
+    }
 
     // Passive reload: every slot's cooldown decays this tick -- the equipped one at full speed,
     // every other at half speed -- regardless of whether anything fires. Tick-driven (dt_seconds,
