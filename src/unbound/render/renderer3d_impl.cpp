@@ -938,16 +938,23 @@ class Renderer3d final : public Renderer {
                         // PLAN-night2-color-redesign: the payload core, a flat cap quad at
                         // k_mine_core_radius_scale of the mine's own radius sitting on top of the
                         // body -- until night6's own hover-mine model replaces this placeholder.
+                        // addOrientedBox maps half_extents.x along `right`, .y along `up`, .z
+                        // along `forward` (entity_renderer.cpp's orientedBoxMatrices) -- the thin
+                        // dimension must be .y (up, the mine's own up normal, never rotates with
+                        // yaw) with BOTH .x/.z (right/forward, the two horizontal axes) at the
+                        // full core radius, so the plate lies flat on the mine's top face and
+                        // reads the same width from every yaw instead of standing upright as a
+                        // yaw-rotating sliver (art-critic fix round 1).
                         double const core_half_extent_mm =
                             mine_radius_mm * k_mine_core_radius_scale;
                         Vec3 const core_center{
                             center.x, center.y,
                             center.z + mine_half_thickness_mm + k_mine_core_cap_half_thickness_mm};
-                        m_entity->addOrientedBox(core_center,
-                                                 Vec3{core_half_extent_mm, core_half_extent_mm,
-                                                      k_mine_core_cap_half_thickness_mm},
-                                                 forward, right, up,
-                                                 mineCoreColor(deployable.payload));
+                        m_entity->addOrientedBox(
+                            core_center,
+                            Vec3{core_half_extent_mm, k_mine_core_cap_half_thickness_mm,
+                                 core_half_extent_mm},
+                            forward, right, up, mineCoreColor(deployable.payload));
                         break;
                     }
                     case DeployableKind::k_protector_turret: {

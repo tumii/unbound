@@ -48,7 +48,7 @@ inline constexpr std::uint8_t k_grenade_kind_byte = 3;
             return ProjectileHue{1.0f, 0.9f, 0.2f};  // chaingun_round, yellow tracer
         case 2:
             return ProjectileHue{0.2f, 0.4f, 1.0f};  // disc, blue
-        case 3:
+        case k_grenade_kind_byte:
             return ProjectileHue{1.0f, 0.55f, 0.1f};  // grenade placeholder, orange (see doc above)
         case 4:
             return ProjectileHue{0.25f, 0.8f, 0.35f};  // mortar, green
