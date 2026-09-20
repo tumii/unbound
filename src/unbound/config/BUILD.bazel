@@ -31,6 +31,16 @@ cc_library(
 )
 
 cc_test(
+    name = "window_mode_test",
+    srcs = ["window_mode_test.cc"],
+    deps = [
+        ":window_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "game_config_test",
     srcs = ["game_config_test.cc"],
     deps = [
