@@ -413,23 +413,27 @@ struct GameConfig {
     // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only, see docs/MAP.md) -- and mapped
-    // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). The melee slot
-    // is not a field: it is always the melee weapon until melee variants exist. Suit choices are
-    // "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (PLAN-loadout-free-
-    // slots -- a position carries no size of its own; what a suit may carry is a per-suit
+    // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). Suit choices
+    // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (PLAN-loadout-
+    // free-slots -- a position carries no size of its own; what a suit may carry is a per-suit
     // capacity count, physics/loadout.hpp's `capacityHolds`), each offering the SAME choice list:
     // "none" plus every weapon's lowercase snake_case config token (physics/weapon_table.hpp's
     // weaponConfigToken, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
     // form label shows), filled at startup by app/loadout_config.hpp's installLoadoutChoices
     // (this struct's own defaults below are spelled out independently of that fill, matching
     // physics/loadout.hpp's
-    // defaultLoadout for 1-3, the light loadout for 4-9). PRE-PLAN-loadout-free-slots key
-    // spellings `loadout_N_sidearm/small/medium/large` are read-only aliases of
-    // `loadout_N_weapon_1/2/3/4` respectively (game_config_fields.hpp's
-    // canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an existing personal
-    // .loadouts.cfg keeps its own picks; a save always writes the new keys only, and a file
-    // naming both resolves to the new key's value. grenade_chassis/grenade_payload are the
-    // arm's modular grenade (physics/grenade.hpp's GrenadeSpec) and arm_item is what the arm
+    // defaultLoadout for 1-3, the light loadout for 4-9). `melee` (PLAN-night8-shock-lance) is
+    // the melee slot's own token, "melee" (the default blade) or "shock_lance" -- the choice list
+    // ("melee" plus every OTHER weapon whose own catalogue category is melee, filled by
+    // installLoadoutChoices the same way as the four hand slots) grows automatically with any
+    // future melee-category weapon; an unrecognized/missing token reads as "none" through
+    // `weaponFromConfigToken`, which `sanitizeLoadout` then repairs back to the blade (the melee
+    // slot may never sit empty). PRE-PLAN-loadout-free-slots key spellings `loadout_N_sidearm/
+    // small/medium/large` are read-only aliases of `loadout_N_weapon_1/2/3/4` respectively
+    // (game_config_fields.hpp's canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an
+    // existing personal .loadouts.cfg keeps its own picks; a save always writes the new keys only,
+    // and a file naming both resolves to the new key's value. grenade_chassis/grenade_payload are
+    // the arm's modular grenade (physics/grenade.hpp's GrenadeSpec) and arm_item is what the arm
     // currently holds (physics/arm_item.hpp's ArmItem): unlike the suit/weapon-slot fields, their
     // choices are the fixed literal tokens "impact|bouncy|sticky|mine|ground_mine",
     // "explosive|kinetic|shock" and "grenade|protector|weapon|grapple" (config stays physics-free
@@ -442,6 +446,7 @@ struct GameConfig {
     // with an empty arm slot to the railgun).
     std::string loadout_1_name = "Light";
     std::string loadout_1_suit = "light";
+    std::string loadout_1_melee = "melee";
     std::string loadout_1_weapon_1 = "pistol";
     std::string loadout_1_weapon_2 = "disc_launcher_s";
     std::string loadout_1_weapon_3 = "none";
@@ -452,6 +457,7 @@ struct GameConfig {
     std::string loadout_1_arm_weapon = "none";
     std::string loadout_2_name = "Medium";
     std::string loadout_2_suit = "medium";
+    std::string loadout_2_melee = "melee";
     std::string loadout_2_weapon_1 = "pistol";
     std::string loadout_2_weapon_2 = "chaingun_s";
     std::string loadout_2_weapon_3 = "disc_launcher_m";
@@ -462,6 +468,7 @@ struct GameConfig {
     std::string loadout_2_arm_weapon = "none";
     std::string loadout_3_name = "Heavy";
     std::string loadout_3_suit = "heavy";
+    std::string loadout_3_melee = "melee";
     std::string loadout_3_weapon_1 = "shotgun";
     std::string loadout_3_weapon_2 = "chaingun_s";
     std::string loadout_3_weapon_3 = "disc_launcher_m";
@@ -472,6 +479,7 @@ struct GameConfig {
     std::string loadout_3_arm_weapon = "none";
     std::string loadout_4_name = "Loadout 4";
     std::string loadout_4_suit = "light";
+    std::string loadout_4_melee = "melee";
     std::string loadout_4_weapon_1 = "pistol";
     std::string loadout_4_weapon_2 = "disc_launcher_s";
     std::string loadout_4_weapon_3 = "none";
@@ -482,6 +490,7 @@ struct GameConfig {
     std::string loadout_4_arm_weapon = "none";
     std::string loadout_5_name = "Loadout 5";
     std::string loadout_5_suit = "light";
+    std::string loadout_5_melee = "melee";
     std::string loadout_5_weapon_1 = "pistol";
     std::string loadout_5_weapon_2 = "disc_launcher_s";
     std::string loadout_5_weapon_3 = "none";
@@ -492,6 +501,7 @@ struct GameConfig {
     std::string loadout_5_arm_weapon = "none";
     std::string loadout_6_name = "Loadout 6";
     std::string loadout_6_suit = "light";
+    std::string loadout_6_melee = "melee";
     std::string loadout_6_weapon_1 = "pistol";
     std::string loadout_6_weapon_2 = "disc_launcher_s";
     std::string loadout_6_weapon_3 = "none";
@@ -502,6 +512,7 @@ struct GameConfig {
     std::string loadout_6_arm_weapon = "none";
     std::string loadout_7_name = "Loadout 7";
     std::string loadout_7_suit = "light";
+    std::string loadout_7_melee = "melee";
     std::string loadout_7_weapon_1 = "pistol";
     std::string loadout_7_weapon_2 = "disc_launcher_s";
     std::string loadout_7_weapon_3 = "none";
@@ -512,6 +523,7 @@ struct GameConfig {
     std::string loadout_7_arm_weapon = "none";
     std::string loadout_8_name = "Loadout 8";
     std::string loadout_8_suit = "light";
+    std::string loadout_8_melee = "melee";
     std::string loadout_8_weapon_1 = "pistol";
     std::string loadout_8_weapon_2 = "disc_launcher_s";
     std::string loadout_8_weapon_3 = "none";
@@ -522,6 +534,7 @@ struct GameConfig {
     std::string loadout_8_arm_weapon = "none";
     std::string loadout_9_name = "Loadout 9";
     std::string loadout_9_suit = "light";
+    std::string loadout_9_melee = "melee";
     std::string loadout_9_weapon_1 = "pistol";
     std::string loadout_9_weapon_2 = "disc_launcher_s";
     std::string loadout_9_weapon_3 = "none";

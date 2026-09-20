@@ -17,19 +17,19 @@ namespace unbound {
 
 namespace {
 
-// Ten keys per loadout ("loadout_<i>_name/suit/weapon_1/weapon_2/weapon_3/weapon_4/
+// Eleven keys per loadout ("loadout_<i>_name/suit/melee/weapon_1/weapon_2/weapon_3/weapon_4/
 // grenade_chassis/grenade_payload/arm_item/arm_weapon", PLAN-loadout-free-slots renamed the four
-// numbered-position keys from sidearm/small/medium/large), `i` in 1-9: STATIC storage so the
-// `string_view` keys in loadoutFieldDescriptors' FieldDescriptors below stay valid for the
-// program's lifetime (fieldDescriptors()'s table is itself a function-static, so its rows must
-// outlive any one call).
+// numbered-position keys from sidearm/small/medium/large; PLAN-night8-shock-lance added `melee`),
+// `i` in 1-9: STATIC storage so the `string_view` keys in loadoutFieldDescriptors' FieldDescriptors
+// below stay valid for the program's lifetime (fieldDescriptors()'s table is itself a
+// function-static, so its rows must outlive any one call).
 std::vector<std::string> const& loadoutFieldKeys() {
     static std::vector<std::string> const k_keys = [] {
         std::vector<std::string> keys;
         for (int i = 1; i <= 9; ++i) {
             std::string const n = std::to_string(i);
             for (char const* suffix :
-                 {"_name", "_suit", "_weapon_1", "_weapon_2", "_weapon_3", "_weapon_4",
+                 {"_name", "_suit", "_melee", "_weapon_1", "_weapon_2", "_weapon_3", "_weapon_4",
                   "_grenade_chassis", "_grenade_payload", "_arm_item", "_arm_weapon"}) {
                 keys.push_back("loadout_" + n + suffix);
             }
@@ -39,20 +39,22 @@ std::vector<std::string> const& loadoutFieldKeys() {
     return k_keys;
 }
 
-// One row per `i` (1-9) x {name, suit, weapon_1, weapon_2, weapon_3, weapon_4, grenade_chassis,
-// grenade_payload, arm_item, arm_weapon}: 90 fields. Suit/weapon-position/arm_weapon fields are
-// `EnumField`s with EMPTY choices -- filled at runtime by `setEnumFieldChoices` (see
-// game_config_fields.hpp), never here, so this file stays free of a `physics` dependency.
-// grenade_chassis/grenade_payload/arm_item are the exception: their legal values are a fixed,
-// physics-independent literal vocabulary (physics/grenade.hpp's GrenadeChassis/GrenadePayload
-// tokens and physics/arm_item.hpp's ArmItem tokens, spelled out here as plain strings), so their
-// `EnumField`s carry real choices straight away, with no runtime fill needed.
+// One row per `i` (1-9) x {name, suit, melee, weapon_1, weapon_2, weapon_3, weapon_4,
+// grenade_chassis, grenade_payload, arm_item, arm_weapon}: 99 fields. Suit/melee/weapon-position/
+// arm_weapon fields are `EnumField`s with EMPTY choices -- filled at runtime by
+// `setEnumFieldChoices` (see game_config_fields.hpp), never here, so this file stays free of a
+// `physics` dependency. grenade_chassis/grenade_payload/arm_item are the exception: their legal
+// values are a fixed, physics-independent literal vocabulary (physics/grenade.hpp's
+// GrenadeChassis/GrenadePayload tokens and physics/arm_item.hpp's ArmItem tokens, spelled out here
+// as plain strings), so their `EnumField`s carry real choices straight away, with no runtime fill
+// needed.
 std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     std::vector<FieldDescriptor> fields;
     std::vector<std::string> const& keys = loadoutFieldKeys();
     struct Row {
         std::string GameConfig::* name;
         std::string GameConfig::* suit;
+        std::string GameConfig::* melee;
         std::string GameConfig::* weapon_1;
         std::string GameConfig::* weapon_2;
         std::string GameConfig::* weapon_3;
@@ -63,51 +65,51 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
         std::string GameConfig::* arm_weapon;
     };
     std::array<Row, 9> const rows = {{
-        {&GameConfig::loadout_1_name, &GameConfig::loadout_1_suit, &GameConfig::loadout_1_weapon_1,
-         &GameConfig::loadout_1_weapon_2, &GameConfig::loadout_1_weapon_3,
-         &GameConfig::loadout_1_weapon_4, &GameConfig::loadout_1_grenade_chassis,
-         &GameConfig::loadout_1_grenade_payload, &GameConfig::loadout_1_arm_item,
-         &GameConfig::loadout_1_arm_weapon},
-        {&GameConfig::loadout_2_name, &GameConfig::loadout_2_suit, &GameConfig::loadout_2_weapon_1,
-         &GameConfig::loadout_2_weapon_2, &GameConfig::loadout_2_weapon_3,
-         &GameConfig::loadout_2_weapon_4, &GameConfig::loadout_2_grenade_chassis,
-         &GameConfig::loadout_2_grenade_payload, &GameConfig::loadout_2_arm_item,
-         &GameConfig::loadout_2_arm_weapon},
-        {&GameConfig::loadout_3_name, &GameConfig::loadout_3_suit, &GameConfig::loadout_3_weapon_1,
-         &GameConfig::loadout_3_weapon_2, &GameConfig::loadout_3_weapon_3,
-         &GameConfig::loadout_3_weapon_4, &GameConfig::loadout_3_grenade_chassis,
-         &GameConfig::loadout_3_grenade_payload, &GameConfig::loadout_3_arm_item,
-         &GameConfig::loadout_3_arm_weapon},
-        {&GameConfig::loadout_4_name, &GameConfig::loadout_4_suit, &GameConfig::loadout_4_weapon_1,
-         &GameConfig::loadout_4_weapon_2, &GameConfig::loadout_4_weapon_3,
-         &GameConfig::loadout_4_weapon_4, &GameConfig::loadout_4_grenade_chassis,
-         &GameConfig::loadout_4_grenade_payload, &GameConfig::loadout_4_arm_item,
-         &GameConfig::loadout_4_arm_weapon},
-        {&GameConfig::loadout_5_name, &GameConfig::loadout_5_suit, &GameConfig::loadout_5_weapon_1,
-         &GameConfig::loadout_5_weapon_2, &GameConfig::loadout_5_weapon_3,
-         &GameConfig::loadout_5_weapon_4, &GameConfig::loadout_5_grenade_chassis,
-         &GameConfig::loadout_5_grenade_payload, &GameConfig::loadout_5_arm_item,
-         &GameConfig::loadout_5_arm_weapon},
-        {&GameConfig::loadout_6_name, &GameConfig::loadout_6_suit, &GameConfig::loadout_6_weapon_1,
-         &GameConfig::loadout_6_weapon_2, &GameConfig::loadout_6_weapon_3,
-         &GameConfig::loadout_6_weapon_4, &GameConfig::loadout_6_grenade_chassis,
-         &GameConfig::loadout_6_grenade_payload, &GameConfig::loadout_6_arm_item,
-         &GameConfig::loadout_6_arm_weapon},
-        {&GameConfig::loadout_7_name, &GameConfig::loadout_7_suit, &GameConfig::loadout_7_weapon_1,
-         &GameConfig::loadout_7_weapon_2, &GameConfig::loadout_7_weapon_3,
-         &GameConfig::loadout_7_weapon_4, &GameConfig::loadout_7_grenade_chassis,
-         &GameConfig::loadout_7_grenade_payload, &GameConfig::loadout_7_arm_item,
-         &GameConfig::loadout_7_arm_weapon},
-        {&GameConfig::loadout_8_name, &GameConfig::loadout_8_suit, &GameConfig::loadout_8_weapon_1,
-         &GameConfig::loadout_8_weapon_2, &GameConfig::loadout_8_weapon_3,
-         &GameConfig::loadout_8_weapon_4, &GameConfig::loadout_8_grenade_chassis,
-         &GameConfig::loadout_8_grenade_payload, &GameConfig::loadout_8_arm_item,
-         &GameConfig::loadout_8_arm_weapon},
-        {&GameConfig::loadout_9_name, &GameConfig::loadout_9_suit, &GameConfig::loadout_9_weapon_1,
-         &GameConfig::loadout_9_weapon_2, &GameConfig::loadout_9_weapon_3,
-         &GameConfig::loadout_9_weapon_4, &GameConfig::loadout_9_grenade_chassis,
-         &GameConfig::loadout_9_grenade_payload, &GameConfig::loadout_9_arm_item,
-         &GameConfig::loadout_9_arm_weapon},
+        {&GameConfig::loadout_1_name, &GameConfig::loadout_1_suit, &GameConfig::loadout_1_melee,
+         &GameConfig::loadout_1_weapon_1, &GameConfig::loadout_1_weapon_2,
+         &GameConfig::loadout_1_weapon_3, &GameConfig::loadout_1_weapon_4,
+         &GameConfig::loadout_1_grenade_chassis, &GameConfig::loadout_1_grenade_payload,
+         &GameConfig::loadout_1_arm_item, &GameConfig::loadout_1_arm_weapon},
+        {&GameConfig::loadout_2_name, &GameConfig::loadout_2_suit, &GameConfig::loadout_2_melee,
+         &GameConfig::loadout_2_weapon_1, &GameConfig::loadout_2_weapon_2,
+         &GameConfig::loadout_2_weapon_3, &GameConfig::loadout_2_weapon_4,
+         &GameConfig::loadout_2_grenade_chassis, &GameConfig::loadout_2_grenade_payload,
+         &GameConfig::loadout_2_arm_item, &GameConfig::loadout_2_arm_weapon},
+        {&GameConfig::loadout_3_name, &GameConfig::loadout_3_suit, &GameConfig::loadout_3_melee,
+         &GameConfig::loadout_3_weapon_1, &GameConfig::loadout_3_weapon_2,
+         &GameConfig::loadout_3_weapon_3, &GameConfig::loadout_3_weapon_4,
+         &GameConfig::loadout_3_grenade_chassis, &GameConfig::loadout_3_grenade_payload,
+         &GameConfig::loadout_3_arm_item, &GameConfig::loadout_3_arm_weapon},
+        {&GameConfig::loadout_4_name, &GameConfig::loadout_4_suit, &GameConfig::loadout_4_melee,
+         &GameConfig::loadout_4_weapon_1, &GameConfig::loadout_4_weapon_2,
+         &GameConfig::loadout_4_weapon_3, &GameConfig::loadout_4_weapon_4,
+         &GameConfig::loadout_4_grenade_chassis, &GameConfig::loadout_4_grenade_payload,
+         &GameConfig::loadout_4_arm_item, &GameConfig::loadout_4_arm_weapon},
+        {&GameConfig::loadout_5_name, &GameConfig::loadout_5_suit, &GameConfig::loadout_5_melee,
+         &GameConfig::loadout_5_weapon_1, &GameConfig::loadout_5_weapon_2,
+         &GameConfig::loadout_5_weapon_3, &GameConfig::loadout_5_weapon_4,
+         &GameConfig::loadout_5_grenade_chassis, &GameConfig::loadout_5_grenade_payload,
+         &GameConfig::loadout_5_arm_item, &GameConfig::loadout_5_arm_weapon},
+        {&GameConfig::loadout_6_name, &GameConfig::loadout_6_suit, &GameConfig::loadout_6_melee,
+         &GameConfig::loadout_6_weapon_1, &GameConfig::loadout_6_weapon_2,
+         &GameConfig::loadout_6_weapon_3, &GameConfig::loadout_6_weapon_4,
+         &GameConfig::loadout_6_grenade_chassis, &GameConfig::loadout_6_grenade_payload,
+         &GameConfig::loadout_6_arm_item, &GameConfig::loadout_6_arm_weapon},
+        {&GameConfig::loadout_7_name, &GameConfig::loadout_7_suit, &GameConfig::loadout_7_melee,
+         &GameConfig::loadout_7_weapon_1, &GameConfig::loadout_7_weapon_2,
+         &GameConfig::loadout_7_weapon_3, &GameConfig::loadout_7_weapon_4,
+         &GameConfig::loadout_7_grenade_chassis, &GameConfig::loadout_7_grenade_payload,
+         &GameConfig::loadout_7_arm_item, &GameConfig::loadout_7_arm_weapon},
+        {&GameConfig::loadout_8_name, &GameConfig::loadout_8_suit, &GameConfig::loadout_8_melee,
+         &GameConfig::loadout_8_weapon_1, &GameConfig::loadout_8_weapon_2,
+         &GameConfig::loadout_8_weapon_3, &GameConfig::loadout_8_weapon_4,
+         &GameConfig::loadout_8_grenade_chassis, &GameConfig::loadout_8_grenade_payload,
+         &GameConfig::loadout_8_arm_item, &GameConfig::loadout_8_arm_weapon},
+        {&GameConfig::loadout_9_name, &GameConfig::loadout_9_suit, &GameConfig::loadout_9_melee,
+         &GameConfig::loadout_9_weapon_1, &GameConfig::loadout_9_weapon_2,
+         &GameConfig::loadout_9_weapon_3, &GameConfig::loadout_9_weapon_4,
+         &GameConfig::loadout_9_grenade_chassis, &GameConfig::loadout_9_grenade_payload,
+         &GameConfig::loadout_9_arm_item, &GameConfig::loadout_9_arm_weapon},
     }};
     std::vector<std::string_view> const chassis_choices = {"impact", "bouncy", "sticky", "mine",
                                                            "ground_mine"};
@@ -116,27 +118,31 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
                                                             "grapple"};
     for (std::size_t i = 0; i < rows.size(); ++i) {
         Row const& row = rows[i];
-        fields.push_back({keys[i * 10 + 0], ConfigSection::k_loadouts, StringField{row.name}});
-        fields.push_back({keys[i * 10 + 1], ConfigSection::k_loadouts, EnumField{row.suit, {}}});
+        fields.push_back({keys[i * 11 + 0], ConfigSection::k_loadouts, StringField{row.name}});
+        fields.push_back({keys[i * 11 + 1], ConfigSection::k_loadouts, EnumField{row.suit, {}}});
+        // melee (PLAN-night8-shock-lance): EMPTY choices, filled at runtime by
+        // installLoadoutChoices, same as the four hand-slot/arm_weapon EnumFields below -- it
+        // names a WeaponType (physics/weapon_table.hpp) whose own catalogue category is melee.
+        fields.push_back({keys[i * 11 + 2], ConfigSection::k_loadouts, EnumField{row.melee, {}}});
         fields.push_back(
-            {keys[i * 10 + 2], ConfigSection::k_loadouts, EnumField{row.weapon_1, {}}});
+            {keys[i * 11 + 3], ConfigSection::k_loadouts, EnumField{row.weapon_1, {}}});
         fields.push_back(
-            {keys[i * 10 + 3], ConfigSection::k_loadouts, EnumField{row.weapon_2, {}}});
+            {keys[i * 11 + 4], ConfigSection::k_loadouts, EnumField{row.weapon_2, {}}});
         fields.push_back(
-            {keys[i * 10 + 4], ConfigSection::k_loadouts, EnumField{row.weapon_3, {}}});
+            {keys[i * 11 + 5], ConfigSection::k_loadouts, EnumField{row.weapon_3, {}}});
         fields.push_back(
-            {keys[i * 10 + 5], ConfigSection::k_loadouts, EnumField{row.weapon_4, {}}});
-        fields.push_back({keys[i * 10 + 6], ConfigSection::k_loadouts,
+            {keys[i * 11 + 6], ConfigSection::k_loadouts, EnumField{row.weapon_4, {}}});
+        fields.push_back({keys[i * 11 + 7], ConfigSection::k_loadouts,
                           EnumField{row.grenade_chassis, chassis_choices}});
-        fields.push_back({keys[i * 10 + 7], ConfigSection::k_loadouts,
+        fields.push_back({keys[i * 11 + 8], ConfigSection::k_loadouts,
                           EnumField{row.grenade_payload, payload_choices}});
-        fields.push_back({keys[i * 10 + 8], ConfigSection::k_loadouts,
+        fields.push_back({keys[i * 11 + 9], ConfigSection::k_loadouts,
                           EnumField{row.arm_item, arm_item_choices}});
         // arm_weapon (PLAN-arm-alternatives): EMPTY choices, filled at runtime by
         // installLoadoutChoices like the four hand-slot EnumFields above -- it names a
         // WeaponType (physics/weapon_table.hpp), unlike arm_item's own fixed literal vocabulary.
         fields.push_back(
-            {keys[i * 10 + 9], ConfigSection::k_loadouts, EnumField{row.arm_weapon, {}}});
+            {keys[i * 11 + 10], ConfigSection::k_loadouts, EnumField{row.arm_weapon, {}}});
     }
     return fields;
 }
