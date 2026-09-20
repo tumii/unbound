@@ -629,3 +629,12 @@ Settings: local for 545 and 547-548, `./play --host` with a second client for 54
 546. **Shock hit.** Get hit by a shock grenade: grenade, trail, blast, suit rim and HUD pulse are all cyan, nothing yellow remains. While overcharged the arm-row pips turn cyan whatever the payload (ISSUES "Night2-color-redesign leftovers" (a)); say whether that bothers you.
 547. **Mine cores.** Place an explosive, a kinetic and a shock mine: a red, orange and cyan plate on top, the red alert blink still unmistakable at 9 m (§CD distance) on the red-core mine. Over-corrected: the core so loud that the blink is lost.
 548. **2D slice view.** Thrown grenades of each payload and the three mines in the 2D view: same three colours, the mine core an inset stripe. The viewer cannot show this.
+
+## CU. Window mode (PLAN-night3-fullscreen, merged 2026-09-20 `89facca`; tokens, cycle, config round trip and the live flag unit tested; the window switch itself needs a display and has never been run, no picture)
+
+Settings: fresh `UNBOUND_CONFIG_DIR`, `./play`; Linux (Wayland and X11 if available) and Windows.
+
+549. **Start.** Borderless, no title bar, fills the screen, alt-tab instant. Wrong: a 1280x720 window, or a black screen.
+550. **F11 once.** Exclusive fullscreen; a mode-switch flicker is acceptable, the image is not stretched. **F11 again:** a centred window of the configured size. **Third:** borderless again. Alt+Enter does the same; on the spawn screen it must not confirm the spawn.
+551. **After each switch.** Fire at a target under the crosshair (aim not offset), open the N and Esc menus (not clipped), Tab scoreboard centred, mouse stays captured in play. Wrong: HUD anchored to the old size, mouse escaping the window.
+552. **Persistence.** Quit and restart: the last mode comes back. Change `window_mode` in the settings menu: it applies at once and is saved without pressing Save (ISSUES "Night3-fullscreen leftovers" (a)); say whether you want that.

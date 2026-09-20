@@ -382,6 +382,16 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Config & front end
 
+- **Night3-fullscreen leftovers** (2026-09-20, review). (a) A window-mode
+  change saves the WHOLE graphics domain (`main.cpp` top-of-frame block,
+  `saveConfigDomain`), so unsaved graphics edits from an open settings menu are
+  written too; the plan only described saving `window_mode`. Developer's call.
+  (b) A settings-menu edit of `window_mode` applies live and auto-saves, same
+  path as F11; dropping it from `fieldAppliesLive` restores "restart to apply".
+  (c) Alt+Enter with chat open still submits the chat line (ImGui
+  `EnterReturnsTrue`, pre-existing). (d) The round-2 fix left an explanatory
+  inline comment in `main.cpp`'s inner catch; GUIDELINES wants none.
+
 - **Config/front-end mini findings** (developer 2026-09-07): (a) `fov_min_deg`/`fov_deg`/`fov_max_deg` hard limits are 20..120 (`config/game_config_fields.cpp` L184–186) — widen to 10..180, and the out-of-range report must name the hard limits, not only say the value was wrong (applies to every `IntField`/`FloatField` range message). (b) Input web editor: some true/false flags render as free text — they are booleans and belong in a dropdown (`serve/config_server.cpp` field kinds). (c) CLOSED 2026-09-19 `81b3dc1` (PLAN-loadout-screen-v2) — was: Loadout web editor: hide the weapon slots the selected armour does not have (light: no medium/large). (d) CLOSED 2026-09-19 `9fd9a93` (PLAN-loadout-free-slots: positions 1–4, `capacityHolds`, live filtering via `weaponFitsLoadout`; the arm item's chassis/payload dropdowns are PLAN-loadout-screen-v2's) — was: Rename the slots from s/m/l to slot 1/2/3 and make placement a free choice under the capacity rule (at most one medium on a medium suit, wherever it sits); the weapon dropdowns should enforce it live — a medium in slot 1 leaves slots 2/3 offering only small; likewise the arm item: chassis/payload dropdowns only when it is a grenade. Note: (d) touches `physics/loadout.hpp`'s slot model (`InventorySlot` category per slot) and waits until PLAN-arm-alternatives (which adds the arm as a sixth slot) has merged; (a)–(c) are independent and can go now. Backlog candidate for a plan of its own once (d) is in scope.
 
 - **Key mapper leftovers** (PLAN-keymapping, merged 2026-09-02). (a) The
@@ -473,6 +483,13 @@ follow-ups below remain.
   loadout_1 ...") for the developer to drop or replay.
 
 ## Refactor / architecture
+
+- **Disallowed edge `render:overcharge_visual -> world`** (2026-09-20, found in
+  the night3 review, introduced by night2 `9d7b2dc`). `overcharge_visual.hpp`
+  includes `world/projectile_palette.hpp` for `k_shock_hue`;
+  `scripts/dependency-graph.sh --check` now reports 11 disallowed edges (10
+  before, all `render:*`). Either allow the edge in the script and MAP or pass
+  the hue in through `render:visuals`.
 
 - **Overcharge-state leftovers** (PLAN-overcharge-state, merged 2026-09-20 `d9a206f`). DEVELOPER DECISION: (a) a throw already committed (in its ~60 ms swing) when overcharge starts is suppressed and its grenade / mine / turret slot is NOT refunded, the cooldown runs out on schedule (`physics_world.cpp` arm block, documented in `isOvercharged`); the plan is silent, the reviewer calls it defensible but punitive for rare arm items -- refund or keep. Other: (b) the throw-swing animation still plays while nothing leaves the hand (render reads the cooldown; for PLAN-overcharge-visuals or later); (c) no header says what happens when two overcharge sources land on the same tick; (d) the deleted `GroundShotKnockbackClearlyExceedsDashImpulse`: a light's dash (19.5 m/s) now matches a disc jump (~20 m/s at half radius) -- movement balance to feel in play; (e) `replay_test` `WallRideWorldReSimulatesIdentically` starts 3.4 m off-centre so the stronger dash still reaches the wall; (f) no bot dashes, so no bot carrier drops a flag this way; a remote client or future bot that dashes while carrying just drops the flag (input-side rule only, by design); (g) `dash_while_carrying` parses `true`/`false`, the plan said 0/1 (consistent with the other bool fields); (h) no picture was taken: the only visible change is the existing " OC" suffix appearing after a dash.
 - **Flag-carrier-load leftovers** (PLAN-flag-carrier-load, merged 2026-09-20 `31628ca`): (a) reviewer: `physics_world.cpp` `step()` decides whether gravity is in the tick's dv by re-deriving the jetting dispatch's branch choice (`jet_cancels_gravity = jetting && (face_support_active || (!walk_direction_engaged && dir_z == 0.0))`), ~200 lines below the dispatch; a fifth jetting branch must update both -- better: the dispatch records `gravity_in_accel` where it decides; covered today by `FlagCarrierGravityGatingTest` (5 mm/s tolerance against an 8.9 mm/s error); (b) the tangential gravity that remains while resting on a slope is shared with the flag (documented simplification in the block comment); (c) tester: `step()`'s Doxygen names "a face attachment" as a no-gravity state, but no header says which input produces it without `jet_hold`; only the `jet_hold` case is tested (same predicate); (d) the ctf smoke test crosses the map by running, so it mostly exercises the drag term; (e) no HUD readout of the load (plan's Out list).
@@ -959,6 +976,10 @@ follow-ups below remain.
   "pipe corner" primitives connecting pipes of different orientations.
 
 ## Hygiene
+
+- **`//src/unbound/physics:collision_performance_test` is a wall-clock flake**
+  (2026-09-20, night3 coder): 11.35 ms against its 10 ms tick budget once under
+  `--cache_test_results=no` on a loaded machine, green on rerun.
 
 - **`core/vec3.hpp` `normalized()`/`magnitude()` truncate for integer-rep quantities** (2026-09-08): component-wise division on an integer `mp_units::quantity` (e.g. `ExactSpeed`) is integer division, so `normalized()` of a real velocity collapses to `{0,0,0}`. The two railgun callers convert to doubles first; every other caller today uses a double-rep type. Add a `static_assert`/deleted overload rejecting integer reps, or a specialisation that promotes.
 - **The default scene-viewer floor is 16 m across**: any projectile fired far enough hits its wall; `--box 40000` scenes cannot show a hit. The railgun scenes should use `--map` (e.g. `rolling_hills_1600x1600`) or the viewer should grow its default floor.

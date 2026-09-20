@@ -935,6 +935,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Window mode** (PLAN-night3-fullscreen, merged 2026-09-20 `89facca`; design
+  in the plan's git history; PLAYTEST §CU; KEYS "Cycle window mode"). Graphics
+  key `window_mode` = `borderless` (default) / `fullscreen` / `windowed`
+  (`config/window_mode.hpp`: tokens and `nextWindowMode`); `app/window_mode_apply.hpp`
+  `applyWindowMode` switches the SDL window and falls back to windowed on any
+  SDL failure. F11 and Alt+Enter cycle it anywhere; key, settings-menu edit and
+  an out-of-band pixel-size change share one top-of-frame block in `main.cpp`
+  that re-creates the renderer and saves the active graphics domain. A renderer
+  that fails twice closes the game cleanly. Never run on a display by an agent.
 - **Payload colour language** (PLAN-night2-color-redesign, merged 2026-09-20
   `924850c`; design in the plan's git history; PLAYTEST §CT; scenes
   `tools/scene_viewer/scenes/color_{a,b,c,d}_*.sh`). One hue per grenade

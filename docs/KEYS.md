@@ -103,6 +103,7 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Spectate | F8 | map/spawn screen **or while watching** |
 | Confirm spawn at the remembered point | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release) | LMB | map/spawn screen; a plain click faces the map centre |
+| Cycle window mode (borderless, fullscreen, windowed) | F11 / Alt+Enter (either Alt) | anywhere, menus and play, 2D and 3D; not rebindable; saved as graphics `window_mode` (PLAN-night3-fullscreen); ignored while chat is open |
 | Fly camera (debug) | F5 | in-game only (`app_mode == k_playing`) |
 | Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`); starts hidden since `00aca87`; since tutorial pass 2 it also toggles the 2D backend's force arrows |
 | Spectator: follow ↔ free-fly | F6 | spectating, in-game only |

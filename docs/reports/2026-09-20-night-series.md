@@ -1,6 +1,6 @@
 # 2026-09-20 night series (night1 to night10), unattended
 
-Next: D5, O3
+Next: D7, O5
 
 ## Decisions (D)
 
@@ -8,11 +8,15 @@ Next: D5, O3
 - D2: `main` carries uncommitted developer edits (`configs/default.hud.cfg`, backlog, two plans). The run merges anyway as long as git reports no overlap with those files; an overlap stops that plan's merge and becomes an open point.
 - D3: night2's plan gave the scene scripts to the tester, whose write guard excludes `tools/`. The coder committed them in fix round 1; later coders are briefed to write scene scripts themselves.
 - D4: night2 merged without a second reviewer pass on fix round 1 (an axis swap confirmed by pictures, one `static_assert`, two nits, four scripts); suite and art critic were rerun.
+- D5: night3 got no art critic: the scene viewer cannot show a window-mode switch; everything visible is PLAYTEST §CU.
+- D6: night3 merged after round 2 on the orchestrator's reading of the one-hunk diff (it is the reviewer's own option (b), `running = false; continue;`), without a third reviewer pass.
 
 ## Open points (O)
 
 - O1: night2 colour decisions from the art critic, ISSUES "Night2-color-redesign leftovers" (a) to (e): overcharge hides the pip payload colour, cyan collides with the core faction emissive and the shield blue, explosive red is the dimmest hue, rail and mortar differ by brightness only, minimap dots stay orange. (b) wants an answer before night8.
 - O2: night1's fired push cap never binds with today's yield table; PLAYTEST 543 decides whether the push is right.
+- O3: night3's window-mode change saves the whole graphics domain, unsaved menu edits included, and a menu edit of `window_mode` applies and saves at once; ISSUES "Night3-fullscreen leftovers" (a), (b).
+- O4: night2 added the disallowed edge `render:overcharge_visual -> world`; allow it or reroute it (ISSUES, Refactor).
 
 ## Plans
 
@@ -42,6 +46,21 @@ MERGED `924850c`, 182/182 tests on main.
 - PLAYTEST: touched: §CT steps 545-548
 - KEYS: unchanged: no binding
 - MAP: touched: `overcharge_visual` dependency note; no header added, moved or deleted
+- Plan file: deleted (was untracked)
+- Worktree and branch: removed
+- Journals: unchanged: none written
+
+### night3-fullscreen
+
+The game starts borderless, F11 and Alt+Enter cycle borderless, fullscreen and windowed live, and the mode is saved to the active graphics config. Two fix rounds, both on the renderer fallback after a failed switch (first an unguarded identical retry, then a null renderer left in the frame); it now falls back to windowed and closes cleanly on a second failure. Nothing of the switch itself has run on a display.
+
+MERGED `89facca`, 183/183 tests on main.
+
+- STATUS: touched: "Window mode"
+- ISSUES: touched: "Night3-fullscreen leftovers" (Config), disallowed render edge (Refactor), collision_performance_test flake (Hygiene); closes none
+- PLAYTEST: touched: §CU steps 549-552
+- KEYS: touched: "Cycle window mode" row
+- MAP: touched: `window_mode_apply` and `config/window_mode.hpp` in the app line
 - Plan file: deleted (was untracked)
 - Worktree and branch: removed
 - Journals: unchanged: none written
