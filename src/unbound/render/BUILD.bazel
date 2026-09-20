@@ -312,6 +312,7 @@ cc_library(
     visibility = ["//visibility:public"],
     hdrs = ["entity_visual_tuning.hpp"],
     deps = [
+        ":overcharge_visual",
         ":visuals",
         "//third_party/sdl3",
         "@imgui",
@@ -803,6 +804,7 @@ cc_library(
         ":map_view",
         ":melee_trail",
         ":minimap_layout",
+        ":overcharge_visual",
         ":shield_regen",
         ":spawn_zone_mesh",
         ":suit_render",
