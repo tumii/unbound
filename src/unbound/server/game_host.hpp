@@ -161,8 +161,9 @@ class GameHost {
     WorldStepEvents const& events() const { return m_server.events(); }
 
     /// \brief The match announcements from the most recent tick() (round transitions, promotions,
-    ///   eliminations, kills, team picks, PLUS this host's own k_player_joined/k_player_left for
-    ///   a joiner that connected/disconnected this tick) -- the local ego's source, mirroring
+    ///   eliminations, kills, flag grabs/returns/captures/drops (k_flag_dropped for a death, a
+    ///   forced drop, or a throw), team picks, PLUS this host's own k_player_joined/k_player_left
+    ///   for a joiner that connected/disconnected this tick) -- the local ego's source, mirroring
     ///   events(). Every joiner gets the same set over its own reliable stream as k_match_event.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
