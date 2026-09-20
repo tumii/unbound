@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -146,15 +147,17 @@ TEST(OverviewAgentRadiusPxTest, WholeMapScaleIsTinySoTheReadableFloorWins) {
 
 TEST(OverviewAgentRadiusPxTest, ZoomedInScaleGivesTheCapsulesTrueScreenRadius) {
     // At 0.05 px/mm every suit's true-scale term clears the 20 px font's 5 px floor, so the result
-    // is exactly suitRadiusMm(suit) * pixels_per_mm.
-    OverviewView const view = makeViewAtScale(0.05);
+    // is exactly suitRadiusMm(suit) * pixels_per_mm -- read from suit.hpp's own table (the "one
+    // source of truth" for a suit's radius) rather than a duplicated mm literal per suit.
+    double const pixels_per_mm = 0.05;
+    OverviewView const view = makeViewAtScale(pixels_per_mm);
     float const font_size_px = 20.0f;
-    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_light, view, font_size_px),
-                    static_cast<float>(300.0 * 0.05));
-    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_medium, view, font_size_px),
-                    static_cast<float>(500.0 * 0.05));
-    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_heavy, view, font_size_px),
-                    static_cast<float>(700.0 * 0.05));
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        float const expected =
+            static_cast<float>(toMillimetersF64(suitRadiusMm(suit)) * pixels_per_mm);
+        EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), expected)
+            << "suit " << static_cast<int>(suit);
+    }
 }
 
 TEST(OverviewAgentRadiusPxTest, OrdersLightBelowMediumBelowHeavyWhenZoomedIn) {
@@ -166,13 +169,35 @@ TEST(OverviewAgentRadiusPxTest, OrdersLightBelowMediumBelowHeavyWhenZoomedIn) {
     EXPECT_LT(medium, heavy);
 }
 
-TEST(OverviewAgentRadiusPxTest, AtTheBoundaryTrueScaleEqualsTheFloorTheResultIsThatSharedValue) {
-    // font_size_px = 12 -> floor = 3 px; pixels_per_mm chosen so medium's true-scale term (500 mm)
-    // lands on exactly 3 px too.
+TEST(OverviewAgentRadiusPxTest,
+     AtTheBoundaryTrueScaleEqualsTheFloorTheResultIsThatSharedValueForEverySuit) {
+    // font_size_px = 12 -> floor = 3 px; for each suit, pixels_per_mm is chosen so that suit's own
+    // true-scale term lands on exactly the floor too -- the crossover the max() straddles.
     float const font_size_px = 12.0f;
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
-    OverviewView const view = makeViewAtScale(floor_px / 500.0);
-    EXPECT_FLOAT_EQ(overviewAgentRadiusPx(SuitType::k_medium, view, font_size_px), floor_px);
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        double const suit_radius_mm = toMillimetersF64(suitRadiusMm(suit));
+        OverviewView const view = makeViewAtScale(floor_px / suit_radius_mm);
+        EXPECT_FLOAT_EQ(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
+            << "suit " << static_cast<int>(suit);
+    }
+}
+
+TEST(OverviewAgentRadiusPxTest, JustPastTheBoundaryTrueScaleOvertakesTheFloor) {
+    // One tick past each suit's own crossover scale, the true-scale term is the (slightly) larger
+    // one, so max() picks it over the floor -- the "as range shrinks... the disc reads at the
+    // capsule's actual footprint" half of the documented behaviour, checked at the boundary rather
+    // than deep in the zoomed-in class already covered by
+    // ZoomedInScaleGivesTheCapsulesTrueScreenRadius.
+    float const font_size_px = 12.0f;
+    float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        double const suit_radius_mm = toMillimetersF64(suitRadiusMm(suit));
+        double const crossover_pixels_per_mm = floor_px / suit_radius_mm;
+        OverviewView const view = makeViewAtScale(crossover_pixels_per_mm * 1.1);
+        EXPECT_GT(overviewAgentRadiusPx(suit, view, font_size_px), floor_px)
+            << "suit " << static_cast<int>(suit);
+    }
 }
 
 TEST(OverviewAgentRadiusPxTest, FloorScalesLinearlyWithFontSize) {
