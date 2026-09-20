@@ -105,14 +105,16 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief Whether the rating rule holds `t`'s `nominalDps` to `targetDps(weaponSpec(t).slot,
 ///   weaponSpec(t).profile)` within `k_rating_tolerance`. False for `k_melee` (no projectile),
 ///   `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a pouch-limited arm
-///   weapon, its own one-shot tier), `k_arm_throw` (the arm's own hand-tuned throw), and `k_none`
-///   (an empty slot). True for every other row.
+///   weapon, its own one-shot tier), `k_mortar` (PLAN-chaingun-mass-mortar-unique: a heavy-only
+///   unique weapon, hand-tuned by the developer, its own tier -- like the railgun), `k_arm_throw`
+///   (the arm's own hand-tuned throw), and `k_none` (an empty slot). True for every other row.
 /// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
 [[nodiscard]] constexpr bool ratingApplies(WeaponType t) {
     switch (t) {
         case WeaponType::k_melee:
         case WeaponType::k_ball_launcher:
         case WeaponType::k_railgun:
+        case WeaponType::k_mortar:
         case WeaponType::k_arm_throw:
         case WeaponType::k_none:
             return false;
@@ -137,7 +139,6 @@ inline constexpr double k_rating_tolerance = 0.15;
         case WeaponType::k_grenade_launcher_s:
         case WeaponType::k_grenade_launcher_m:
         case WeaponType::k_grenade_launcher_l:
-        case WeaponType::k_mortar:
             return true;
     }
     return true;
