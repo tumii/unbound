@@ -110,6 +110,7 @@ cc_test(
     deps = [
         ":hud_layout",
         ":minimap_layout",
+        "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/physics:types",
         "@googletest//:gtest",

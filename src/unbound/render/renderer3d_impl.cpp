@@ -758,15 +758,19 @@ class Renderer3d final : public Renderer {
 
     // The 3D map-select counterpart of render/hud.cpp's drawMinimapElement agent/shot/blast loop:
     // the SAME shared ImGui symbol drawers (render::drawOverviewAgentSymbol/ShotSymbol/
-    // BlastSymbol) and the SAME fixed screen-pixel sizing (render::overviewSuitRadiusPx/
-    // k_overview_* against a symbol scale from render::overviewSymbolScale), so agents/shots/
-    // blasts read identically to the HUD minimap and the 2D bird's-eye -- just placed by
-    // perspective-projecting each symbol's world point (at terrain height, groundLift) through the
-    // map-select camera instead of the flat affine math those two use, since this camera is a real
-    // 3D view. A blast's ring stays at the fixed floor radius rather than growing with
-    // Explosion::radius_mm the way the flat views do: this camera has no single mm -> px ratio to
-    // convert through, and at the scale a whole map is viewed from, a real blast radius is well
-    // under that floor almost always anyway.
+    // BlastSymbol) and the SAME fixed screen-pixel sizing for shots/blasts/flags (k_overview_* px
+    // against a symbol scale from render::overviewSymbolScale), so those symbols read identically
+    // to the HUD minimap and the 2D bird's-eye -- just placed by perspective-projecting each
+    // symbol's world point (at terrain height, groundLift) through the map-select camera instead
+    // of the flat affine math those two use, since this camera is a real 3D view. A blast's ring
+    // stays at the fixed floor radius rather than growing with Explosion::radius_mm the way the
+    // flat views do: this camera has no single mm -> px ratio to convert through, and at the scale
+    // a whole map is viewed from, a real blast radius is well under that floor almost always
+    // anyway. Agent discs read at `render::overviewAgentRadiusPx`'s readable floor only (this
+    // camera's perspective gives no single mm -> px ratio either, so the true-occupancy term
+    // there -- `view.pixels_per_mm` left at its default 0 -- never contributes): they no longer
+    // read at the flat views' fixed 3.5/4.5/5.5 px-at-scale-1 table, which PLAN-minimap-symbols
+    // deleted.
     void drawOverviewSymbols3d(HudState const& hud_state, Camera3D const& cam) {
         if (hud_state.overview == nullptr) return;
         OverviewFrame const& frame = *hud_state.overview;
@@ -824,7 +828,8 @@ class Renderer3d final : public Renderer {
         auto const draw_agent = [&](OverviewAgent const& agent) {
             std::optional<ImVec2> const p = project(agent.x_mm, agent.y_mm);
             if (!p) return;
-            float const radius_px = render::overviewSuitRadiusPx(agent.suit, scale);
+            float const radius_px =
+                render::overviewAgentRadiusPx(agent.suit, scale_view, ImGui::GetFontSize());
             float heading_dx = 0.0f;
             float heading_dy = 0.0f;
             if (agent.is_viewer && (agent.heading_milli_x != 0 || agent.heading_milli_y != 0)) {
