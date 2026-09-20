@@ -319,9 +319,11 @@ TEST(LoadoutStatsTest, WeaponStatsForASplashWeaponReadsTheExplosionRadiusInMetre
     EXPECT_DOUBLE_EQ(stats.splash_radius_m, 4.5);
 }
 
-// A bullet weapon (no splash, no magazine) reads both as zero.
+// A bullet weapon (no splash, no magazine) reads both as zero. PLAN-night4-weapon-pips-pistol-
+// magazine: the pistol gained a magazine, so k_chaingun_s (still a plain cooldown bullet weapon)
+// is the exemplar here instead.
 TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
-    WeaponStats const stats = weaponStats(WeaponType::k_pistol);
+    WeaponStats const stats = weaponStats(WeaponType::k_chaingun_s);
     EXPECT_DOUBLE_EQ(stats.splash_radius_m, 0.0);
     EXPECT_EQ(stats.magazine, 0);
     EXPECT_DOUBLE_EQ(stats.magazine_reload_s, 0.0);

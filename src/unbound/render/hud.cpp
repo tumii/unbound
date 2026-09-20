@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,6 +38,7 @@
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/render/weapon_pips.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
 
@@ -77,6 +79,44 @@ ImU32 imColorForGrenadePayload(GrenadePayload payload) {
     SDL_FColor const c = mineCoreColor(payload);
     return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
+}
+
+// PLAN-night4-weapon-pips-pistol-magazine: the pip rectangle loop the arm row's own grenade/mine
+// pouch pip drawer used before this plan, generalized so an ordinary weapon row (a magazine
+// weapon, or the shotgun's fixed two-shell chamber, render/weapon_pips.hpp's weaponRowPipFills)
+// draws the same shape. `fills.size()` pips fill `[bar_origin, bar_end]` left to right (k_pip_gap
+// apart), each pip's own fraction from `fills`, colour from `color_for(pip index)`, outlined when
+// `draw_box`; `after_pip(pip index, pip_origin, pip_end)` runs once per pip after its fill/box
+// draw -- the arm row's own crossed-out (already-placed) mine overlay, a no-op for every other
+// caller.
+template <typename ColorForPip, typename AfterPip>
+void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
+                std::span<float const> fills, ColorForPip&& color_for, bool draw_box,
+                AfterPip&& after_pip) {
+    auto const pip_count = static_cast<std::uint8_t>(fills.size());
+    if (pip_count == 0) return;
+    constexpr float k_pip_gap = 3.0f;
+    float const bar_w = bar_end.x - bar_origin.x;
+    float const pip_w =
+        (bar_w - k_pip_gap * static_cast<float>(pip_count - 1)) / static_cast<float>(pip_count);
+    for (std::uint8_t p = 0; p < pip_count; ++p) {
+        float const pip_x = bar_origin.x + static_cast<float>(p) * (pip_w + k_pip_gap);
+        ImVec2 const pip_origin(pip_x, bar_origin.y);
+        ImVec2 const pip_end(pip_x + pip_w, bar_end.y);
+        draw_list->AddRectFilled(pip_origin, ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
+                                 color_for(p));
+        if (draw_box) draw_list->AddRect(pip_origin, pip_end, IM_COL32(200, 200, 200, 255));
+        after_pip(p, pip_origin, pip_end);
+    }
+}
+
+// Plain-color convenience overload: an ordinary weapon row shares one colour across its whole pip
+// row, with no per-pip override and no after-pip decoration.
+void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
+                std::span<float const> fills, ImU32 color, bool draw_box) {
+    drawPipRow(
+        draw_list, bar_origin, bar_end, fills, [color](std::uint8_t) { return color; }, draw_box,
+        [](std::uint8_t, ImVec2, ImVec2) {});
 }
 
 }  // namespace
@@ -600,7 +640,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // column, never prefixed into `name`.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label,
-                              bool overcharge_overlay = false) {
+                              bool overcharge_overlay = false,
+                              std::span<float const> pip_fills = {}) {
         // Anchored to the box's BOTTOM edge, counting up: row_count - 1 (the last row, the arm)
         // sits flush with the bottom regardless of how many rows precede it, so extra rows extend
         // upward past `rect.y` rather than being squeezed into `rect.h`.
@@ -622,9 +663,16 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImVec2 const bar_origin(bar_x, row_top + name_size.y + render::k_hud_row_caption_gap_px);
         ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
-        draw_list->AddRectFilled(
-            bar_origin, ImVec2(bar_origin.x + bar_w * fill_fraction, bar_end.y), bar_color);
-        if (e.box) draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
+        // PLAN-night4-weapon-pips-pistol-magazine: a non-empty pip_fills (a magazine weapon, or
+        // the shotgun's fixed two-shell chamber, render/weapon_pips.hpp's weaponRowPipFills)
+        // replaces the single reload bar with one pip per round instead.
+        if (pip_fills.empty()) {
+            draw_list->AddRectFilled(
+                bar_origin, ImVec2(bar_origin.x + bar_w * fill_fraction, bar_end.y), bar_color);
+            if (e.box) draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
+        } else {
+            drawPipRow(draw_list, bar_origin, bar_end, pip_fills, bar_color, e.box);
+        }
         // PLAN-overcharge-visuals: only the arm row passes `overcharge_overlay = true` (an
         // ordinary weapon row is never gated by overcharge).
         if (overcharge_overlay) {
@@ -718,29 +766,24 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm_item);
         std::array<float, 5> const fills = grenadePipFills(snap);
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
-        constexpr float k_pip_gap = 3.0f;
+        ImU32 const pip_item_color = snap.arm_item == ArmItem::k_grenade
+                                         ? imColorForGrenadePayload(snap.grenade.payload)
+                                         : imColorForWeapon(WeaponType::k_arm_throw);
         if (pip_count > 0) {
-            float const pip_w = (bar_w - k_pip_gap * static_cast<float>(pip_count - 1)) /
-                                static_cast<float>(pip_count);
-            for (std::uint8_t p = 0; p < pip_count; ++p) {
-                float const pip_x = bar_origin.x + static_cast<float>(p) * (pip_w + k_pip_gap);
-                ImVec2 const pip_origin(pip_x, bar_origin.y);
-                ImVec2 const pip_end(pip_x + pip_w, bar_end.y);
-                bool const crossed_out = p >= pip_count - crossed_count;
-                ImU32 const pip_item_color = snap.arm_item == ArmItem::k_grenade
-                                                 ? imColorForGrenadePayload(snap.grenade.payload)
-                                                 : imColorForWeapon(WeaponType::k_arm_throw);
-                draw_list->AddRectFilled(
-                    pip_origin, ImVec2(pip_origin.x + pip_w * fills[p], pip_end.y),
-                    crossed_out || arm_dead ? k_arm_dead_color : pip_item_color);
-                if (e.box) draw_list->AddRect(pip_origin, pip_end, IM_COL32(200, 200, 200, 255));
-                if (crossed_out) {
+            drawPipRow(
+                draw_list, bar_origin, bar_end, std::span<float const>(fills.data(), pip_count),
+                [&](std::uint8_t p) {
+                    bool const crossed_out = p >= pip_count - crossed_count;
+                    return crossed_out || arm_dead ? k_arm_dead_color : pip_item_color;
+                },
+                e.box,
+                [&](std::uint8_t p, ImVec2 pip_origin, ImVec2 pip_end) {
+                    if (p < pip_count - crossed_count) return;
                     draw_list->AddLine(pip_origin, pip_end, IM_COL32(220, 60, 60, 255), 2.0f);
                     draw_list->AddLine(ImVec2(pip_origin.x, pip_end.y),
                                        ImVec2(pip_end.x, pip_origin.y), IM_COL32(220, 60, 60, 255),
                                        2.0f);
-                }
-            }
+                });
         }
         if (snap.arm_item == ArmItem::k_weapon) {
             std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_railgun).fire_cooldown);
@@ -801,10 +844,15 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         } else if (++weapon_slot_rank <= hud_state.weapon_keys.slot.size()) {
             key_label = hud_state.weapon_keys.slot[weapon_slot_rank - 1];
         }
+        std::vector<float> const pip_fills =
+            render::weaponRowPipFills(snap, static_cast<InventorySlot>(slot));
         std::string row_name(weaponName(weapon_type));
-        std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
-        if (!magazine_text.empty()) row_name += " " + magazine_text;
-        draw_row(i, row_name, is_active, reload_fraction, imColorForWeapon(weapon_type), key_label);
+        if (pip_fills.empty()) {
+            std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
+            if (!magazine_text.empty()) row_name += " " + magazine_text;
+        }
+        draw_row(i, row_name, is_active, reload_fraction, imColorForWeapon(weapon_type), key_label,
+                 /*overcharge_overlay=*/false, pip_fills);
     }
     if (hud_state.hide_arm_slot) return;
     draw_arm_row(occupied_count);

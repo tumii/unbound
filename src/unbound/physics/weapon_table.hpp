@@ -119,15 +119,23 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // launch_speed/automatic are unused leftovers of this row's shape, kept at neutral values.
     {WeaponType::k_melee, "Melee", SlotCategory::k_melee, ProjectileKind::k_test_ball, 0 * ns, 0.0,
      false, 100, 0},
-    // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage. Rated
-    // sidearm/sustained (PLAN-weapons-rating-baseline): target 371 hp/s = 750 * 75% * 66%.
-    // flat_hit_damage 88, damage_percent 60, 150ms cooldown -> (~5 kinetic + 88) * 0.6 / 0.15
-    // ~= 372 hp/s. PLAN-chaingun-mass-mortar-unique: k_chaingun_round dropped from 0.25kg to
-    // 0.15kg, losing k_damage_per_joule * 0.5 * 0.10kg * (833.33 m/s)^2 ~= 2.00 hp of kinetic
-    // damage per hit at muzzle speed -- flat_hit_damage raised by that same 2.00 (88 -> 90) so
-    // nominalShotDamage/nominalDps are unchanged.
+    // pistol: CSV "fast, low" -- semi-auto, moderate rate, below-average damage. flat_hit_damage
+    // 90, damage_percent 60 unchanged by PLAN-night4-weapon-pips-pistol-magazine (developer
+    // 2026-09-20: "keep per shot damage... but the dps might not be fully nerved if the max fire
+    // rate is increased"). No longer rated (weapon_rating.hpp's ratingApplies now excludes it,
+    // like the railgun/mortar): a 12-round magazine with a 1s reload replaces the former
+    // unlimited-ammo semi-auto, and the cooldown drops 150ms -> 100ms (an engineering choice --
+    // 10 shots/s tops out above sustained human clicking, so a fire-repeat script gains nothing).
+    // PLAN-chaingun-mass-mortar-unique: k_chaingun_round dropped from 0.25kg to 0.15kg, losing
+    // k_damage_per_joule * 0.5 * 0.10kg * (833.33 m/s)^2 ~= 2.00 hp of kinetic damage per hit at
+    // muzzle speed -- flat_hit_damage raised by that same 2.00 (88 -> 90) so nominalShotDamage is
+    // unchanged. Arithmetic (for the record, not a test value): one shot ~= (~3 kinetic + 90) *
+    // 0.6 ~= 56 hp; a full 12-round magazine cycle = 11 * 0.1s + 1s reload = 2.1s -> ~= 319 hp/s
+    // against the former (rated) 371 hp/s target (~86%); the in-magazine burst alone runs
+    // ~= 558 hp/s, capped by the 100ms cooldown itself.
     {WeaponType::k_pistol, "Pistol", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
-     150'000'000 * ns, 833'333.33, false, 60, 1, 90.0, false, DamageProfile::k_sustained},
+     100'000'000 * ns, 833'333.33, false, 60, 1, 90.0, false, DamageProfile::k_sustained, 12,
+     1'000'000'000 * ns},
     // shotgun: CSV "slow, low (high burst), fixed spread pattern" -- 6 pellets/shot, slow reload.
     // Rated sidearm/alpha (PLAN-weapons-rating-baseline): target 281 hp/s = 750 * 75% * 50%.
     // flat_hit_damage 79 (per pellet), damage_percent 50, 6 pellets, 900ms cooldown ->

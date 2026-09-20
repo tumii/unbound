@@ -179,12 +179,13 @@ TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
     }
 }
 
-// hasMagazine (physics/weapon_table.hpp): true for exactly the six impaler rows, false for every
-// other row (including k_none and every pre-existing weapon).
-TEST(HasMagazineTest, TrueOnlyForTheSixImpalerRows) {
-    std::array<WeaponType, 6> const magazine_weapons = {
-        WeaponType::k_impaler_s,    WeaponType::k_impaler_m,    WeaponType::k_impaler_l,
-        WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l};
+// hasMagazine (physics/weapon_table.hpp): true for exactly the six impaler rows plus the pistol
+// (PLAN-night4-weapon-pips-pistol-magazine), false for every other row (including k_none).
+TEST(HasMagazineTest, TrueOnlyForTheSixImpalerRowsAndThePistol) {
+    std::array<WeaponType, 7> const magazine_weapons = {
+        WeaponType::k_pistol,      WeaponType::k_impaler_s,    WeaponType::k_impaler_m,
+        WeaponType::k_impaler_l,   WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m,
+        WeaponType::k_impaler_ex_l};
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const t = static_cast<WeaponType>(i);
         bool const expect_magazine = std::find(magazine_weapons.begin(), magazine_weapons.end(),

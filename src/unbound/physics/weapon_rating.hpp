@@ -107,7 +107,10 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a pouch-limited arm
 ///   weapon, its own one-shot tier), `k_mortar` (PLAN-chaingun-mass-mortar-unique: a heavy-only
 ///   unique weapon, hand-tuned by the developer, its own tier -- like the railgun), `k_arm_throw`
-///   (the arm's own hand-tuned throw), and `k_none` (an empty slot). True for every other row.
+///   (the arm's own hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a
+///   magazine sidearm tuned by the developer 2026-09-20, per-shot damage pinned to its
+///   projectile's other users rather than the size x profile band), and `k_none` (an empty slot).
+///   True for every other row.
 /// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
 [[nodiscard]] constexpr bool ratingApplies(WeaponType t) {
     switch (t) {
@@ -116,9 +119,9 @@ inline constexpr double k_rating_tolerance = 0.15;
         case WeaponType::k_railgun:
         case WeaponType::k_mortar:
         case WeaponType::k_arm_throw:
+        case WeaponType::k_pistol:
         case WeaponType::k_none:
             return false;
-        case WeaponType::k_pistol:
         case WeaponType::k_shotgun:
         case WeaponType::k_thumper:
         case WeaponType::k_chaingun_s:
