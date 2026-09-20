@@ -620,3 +620,12 @@ Settings: local for 543, `./play --host` CTF with a second client for 544.
 
 543. **Thumper and launcher feel.** Rate of fire doubled, damage per round halved; a hit pushes clearly but never launches a light further than a disc does. Wrong: push weaker than before. Over-corrected: mid-air juggling locks a player.
 544. **No flag drop from fired rounds.** A launcher or thumper hit on a carrier does not drop the flag; a thrown kinetic grenade still does.
+
+## CT. Payload colour language (PLAN-night2-color-redesign, merged 2026-09-20 `924850c`; viewer: red, orange and cyan grenades with trails and blasts in one frame at 720p and 1080p, the launcher round orange, a flat payload plate on three mines from the side and from above, the red arm flash over it, arm-row pips per payload, a cyan overcharge rim from two cameras; the 2D slice view, a thumper round, a hover mine, minimap mine dots and the rail slug next to a mortar shell in one frame have no picture)
+
+Settings: local for 545 and 547-548, `./play --host` with a second client for 546.
+
+545. **Rail against mortar.** Fire the rail next to a mortar shell on a dusk-sky map: told apart at a glance, the rail the brighter, yellower green. Wrong: both read as one green, or the rail still cyan.
+546. **Shock hit.** Get hit by a shock grenade: grenade, trail, blast, suit rim and HUD pulse are all cyan, nothing yellow remains. While overcharged the arm-row pips turn cyan whatever the payload (ISSUES "Night2-color-redesign leftovers" (a)); say whether that bothers you.
+547. **Mine cores.** Place an explosive, a kinetic and a shock mine: a red, orange and cyan plate on top, the red alert blink still unmistakable at 9 m (§CD distance) on the red-core mine. Over-corrected: the core so loud that the blink is lost.
+548. **2D slice view.** Thrown grenades of each payload and the three mines in the 2D view: same three colours, the mine core an inset stripe. The viewer cannot show this.
