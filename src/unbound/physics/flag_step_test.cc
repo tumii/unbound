@@ -2681,6 +2681,13 @@ TEST(StepWorldFlagIntegrationTest,
     WorldStepEvents events;
     WorldState const next = stepWorld(prev, input, map, nullptr, &events);
 
+    bool hit_carrier = false;
+    for (DamageEvent const& event : events.damage) {
+        if (event.target_agent == 5u) hit_carrier = true;
+    }
+    EXPECT_TRUE(hit_carrier) << "test setup: the round must actually land on the carrier, so an "
+                                "empty events.flags below cannot pass on a miss";
+
     EXPECT_TRUE(events.flags.empty())
         << "a fired kinetic round must never force a flag drop, unlike its thrown counterpart";
     ASSERT_EQ(next.flags.size(), 1u);
