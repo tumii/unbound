@@ -3,11 +3,14 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -996,6 +999,69 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
     for (int t = 0; t < ticks; ++t) {
         b = stepWorld(b, inputs[t], map);
         ASSERT_EQ(armSignature(b), trajectory_a[t]) << "arm-field replay diverged at tick " << t;
+    }
+}
+
+// PLAN-night7-melee-pitch: melee swings latched at a varying (yaw, pitch) replay bit-for-bit --
+// the new swing-plane trig (meleeSwingDirection/meleeSwingNormal, the tilted arc/thickness tests
+// and the 3D knockback) is exactly the kind of new floating-point surface this file exists to
+// guard. The target sits exactly on tick 0's own aim ray (melee_pressed is already true and the
+// cooldown starts at 0, so the very first tick commits and lands), guaranteeing at least one hit
+// without depending on any LATER tick's own pitch value.
+TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
+    GameMap const map = makeFlatMap();
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+
+    auto const first_pitch = static_cast<std::int16_t>(((0 * 137) % 12000) - 6000);
+    Vec3<double> const first_aim = aimDirFromYawPitch(0.0, pitchFromQuantum(first_pitch));
+    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.6;
+
+    WorldState initial;
+    initial.slice = Slice{};
+    PlayerState const attacker = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
+    PlayerState const target = makeAgent(1, first_aim.x * distance_mm, first_aim.y * distance_mm,
+                                         5000.0 + first_aim.z * distance_mm, SuitType::k_light);
+    initial.agents = {attacker, target};
+
+    int const ticks = 300;
+    std::vector<WorldInput> inputs;
+    inputs.reserve(ticks);
+    for (int t = 0; t < ticks; ++t) {
+        PlayerInputState attacker_in;
+        attacker_in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        attacker_in.melee_pressed = (t % 90) < 3;  // presses well past the reload each cycle
+        attacker_in.view_pitch =
+            static_cast<std::int16_t>(((t * 137) % 12000) - 6000);  // sweeps a varied pitch
+        WorldInput wi;
+        wi.agent_inputs = {attacker_in, PlayerInputState{}};
+        inputs.push_back(std::move(wi));
+    }
+
+    auto const melee_signature = [](WorldState const& w) {
+        std::vector<std::int64_t> sig = signature(w);
+        for (PlayerState const& a : w.agents) {
+            sig.push_back(static_cast<std::int64_t>(a.melee_swing_yaw));
+            sig.push_back(static_cast<std::int64_t>(a.melee_swing_pitch));
+            sig.push_back(toNanos(a.melee_swing_remaining_ns));
+        }
+        return sig;
+    };
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    trajectory_a.reserve(ticks);
+    WorldState a = initial;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[t], map);
+        trajectory_a.push_back(melee_signature(a));
+    }
+    ASSERT_GT(a.agents.size(), 1u);
+    EXPECT_LT(a.agents[1].armor, 500) << "test setup: the first swing (t=0) never actually landed";
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[t], map);
+        ASSERT_EQ(melee_signature(b), trajectory_a[t])
+            << "pitched-melee replay diverged at tick " << t;
     }
 }
 
