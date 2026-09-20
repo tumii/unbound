@@ -120,6 +120,21 @@ TEST(HurtArcScreenAngleTest, YawsNearPositiveAndNegativePiAreContinuous) {
     EXPECT_LE(angle, std::numbers::pi);
 }
 
+// Every other hurtArcScreenAngle case above holds view_yaw at 0, which can't distinguish "the
+// arc follows the damage's WORLD bearing" from "the arc follows the bearing RELATIVE to where the
+// viewer is looking". Here the source sits at world yaw 0 (+x) while the viewer looks toward
+// world +y (view_yaw = pi/2, a quarter turn CCW from +x) -- per the doc's own convention (yaw
+// grows CCW seen from above, so a source to the viewer's LEFT has positive relative yaw and must
+// draw on the left; screen angle is positive on the right), a source at world +x is now behind-
+// right of that view, so it must read on the RIGHT (positive), not where it would sit for an
+// unturned (view_yaw 0) viewer.
+TEST(HurtArcScreenAngleTest, TurningTheViewMovesAWorldFixedSourceAcrossTheScreen) {
+    double const angle = hurtArcScreenAngle(/*damage_yaw_rad=*/0.0, /*view_yaw_rad=*/
+                                            std::numbers::pi / 2.0);
+    EXPECT_GT(angle, 0.0);
+    EXPECT_NEAR(angle, std::numbers::pi / 2.0, 1e-9);
+}
+
 TEST(HurtArcScreenAngleTest, ResultAlwaysInRange) {
     for (double damage_yaw = -10.0; damage_yaw <= 10.0; damage_yaw += 0.37) {
         for (double view_yaw = -10.0; view_yaw <= 10.0; view_yaw += 0.53) {

@@ -2,10 +2,12 @@
 
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/shock.hpp"
@@ -92,6 +94,37 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     // Reconciliation actually corrected the mispredicted bot (and whatever the
     // ego's shots did to it), so the state changed from the raw prediction.
     EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
+}
+
+// PLAN-hurt-ring: PlayerState::last_damage_yaw is authoritative and "rides the wire" (state.hpp's
+// own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts the entire
+// world" -- so a remote agent's damage bearing set by the server must survive the client's
+// reconcile exactly like every other authoritative field, not just the ones worldSignature happens
+// to dig into. Forges the bearing directly (rather than staging a real hit) since the property
+// under test is the snapshot plumbing, not the damage math (covered elsewhere).
+TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0));               // ego, id 0
+    initial.agents.push_back(makeAgent(6000.0, 5000.0, /*id=*/1));  // remote agent
+
+    GameClient client(map, /*local_agent_id=*/0, initial, 512);
+    for (int t = 1; t <= 5; ++t) (void)client.predict(egoInput(t));
+
+    // The snapshot's own tick equals the client's current tick, so applySnapshot's replay-forward
+    // step has nothing left to replay -- the client's post-apply state is the forged world as-is.
+    WorldState authoritative = client.state();
+    ASSERT_EQ(authoritative.agents.size(), 2u);
+    ASSERT_EQ(authoritative.agents[1].agent_id, 1u);
+    authoritative.agents[1].last_damage = authoritative.tick;
+    authoritative.agents[1].last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
+
+    client.applySnapshot(authoritative);
+
+    ASSERT_EQ(client.state().agents.size(), 2u);
+    ASSERT_EQ(client.state().agents[1].agent_id, 1u);
+    EXPECT_TRUE(client.state().agents[1].last_damage.has_value());
+    EXPECT_EQ(client.state().agents[1].last_damage_yaw, yawToQuantum(std::numbers::pi / 3.0));
 }
 
 // The sticky constraint override: WorldState::constraint is deliberately not
