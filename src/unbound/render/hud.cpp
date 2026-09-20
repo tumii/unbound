@@ -332,22 +332,36 @@ void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 
         outline_color, 0.0f, 0, k_overcharge_pulse_thickness_px);
 }
 
+/// \brief Where screen angle `screen_angle_rad` (render/hurt_ring.hpp convention: clockwise from
+///   screen-up) sits at radius `radius_px` around `center`.
+/// \detail ImGui's own angle convention is clockwise-on-screen from screen-right (ImGui's y axis
+///   points down), a quarter turn off ours, hence the `- pi/2`.
+ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) {
+    double const imgui_theta = screen_angle_rad - std::numbers::pi / 2.0;
+    return ImVec2(center.x + radius_px * static_cast<float>(std::cos(imgui_theta)),
+                  center.y + radius_px * static_cast<float>(std::sin(imgui_theta)));
+}
+
 /// \brief Draws the peripheral hurt ring (render/hurt_ring.hpp) centred on `center`, sized off
 ///   `viewport_h`; a no-op while `render::hurtRingAlpha(snap)` is 0 (no recent damage, no armor
 ///   left, or the flash has expired).
 /// \detail `render::k_hurt_ring_bands` concentric rings between `render::hurtRingRadii
 ///   (viewport_h)`'s inner and outer radius, each shaped radially by `sin(pi * (band + 0.5) /
-///   bands)` for a soft edge without a shader. With `view_yaw_rad` present, every band is split
-///   into `render::k_hurt_ring_segments_per_band` arcs, each weighted by `render::hurtArcWeight`
-///   against the bearing `render::hurtArcScreenAngle` derives from
-///   `yawFromQuantum(snap.last_damage_yaw)` and `*view_yaw_rad` -- the arc toward the damage
-///   source reads bright, the rest at `render::k_hurt_ring_base_alpha_scale`. Without a view yaw
-///   (the 2D slice view, where a screen-space bearing has no meaning) every band draws as one
-///   plain, uniformly bright circle instead. Colour is `render::k_overcharge_color` while
-///   `render::hurtRingUsesOverchargeColor(snap)`, else `render::k_hurt_ring_color`. The screen-
-///   angle -> ImGui-angle conversion is `screen_angle - pi/2` (ours is clockwise from screen-up;
-///   ImGui's `PathArcTo` is clockwise-on-screen from screen-right, since ImGui's y axis points
-///   down).
+///   bands)` for a soft edge without a shader. Every band is first drawn once, in full, as a
+///   single `AddCircle` (ImGui auto-tessellates this to a smooth curve, no seams) at
+///   `render::k_hurt_ring_base_alpha_scale` of the band's own alpha -- the plain ring a 2D slice
+///   view (`view_yaw_rad` absent, no meaningful screen-space bearing) stops at, drawn instead at
+///   full alpha since there is no arc to contrast it against. With `view_yaw_rad` present, the
+///   bright arc toward the bearing `render::hurtArcScreenAngle` derives from
+///   `yawFromQuantum(snap.last_damage_yaw)` and `*view_yaw_rad` is layered on top as ONE continuous
+///   vertex-coloured triangle strip (`render::k_hurt_ring_arc_segments` steps, `ImDrawList::
+///   PrimReserve`/`PrimVtx`) spanning `render::hurtArcWeight`'s whole non-base span (`2 *
+///   (k_hurt_arc_half_width_rad + k_hurt_arc_feather_rad)`, centred on the bearing); each vertex's
+///   own alpha is the EXCESS of `hurtArcWeight` over `k_hurt_ring_base_alpha_scale` (zero at the
+///   strip's own two ends, by construction, so it fades into the plain ring underneath with no
+///   visible seam, rather than double-stacking the same alpha there), giving a smooth per-pixel
+///   gradient with no facets or joints. Colour is `render::k_overcharge_color` while
+///   `render::hurtRingUsesOverchargeColor(snap)`, else `render::k_hurt_ring_color`.
 void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center, float viewport_h,
                   std::optional<double> view_yaw_rad) {
     float const ring_alpha = render::hurtRingAlpha(snap);
@@ -362,33 +376,56 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center,
             : 0.0;
     float const band_thickness_px =
         (radii.outer_px - radii.inner_px) / static_cast<float>(render::k_hurt_ring_bands);
+    ImVec2 const white_uv = ImGui::GetFontTexUvWhitePixel();
+    double const half_span = render::k_hurt_arc_half_width_rad + render::k_hurt_arc_feather_rad;
     for (int band = 0; band < render::k_hurt_ring_bands; ++band) {
         float const band_radius_px =
             radii.inner_px + band_thickness_px * (static_cast<float>(band) + 0.5f);
         double const band_radial_factor = std::sin(
             std::numbers::pi * (static_cast<double>(band) + 0.5) / render::k_hurt_ring_bands);
-        auto const color_at = [&](float weight) {
-            float const alpha01 = std::clamp(
-                static_cast<float>(ring_alpha * band_radial_factor) * weight, 0.0f, 1.0f);
-            return IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f));
+        auto const color_for_alpha01 = [&](float alpha01) {
+            return IM_COL32(rgb[0], rgb[1], rgb[2],
+                            static_cast<int>(std::clamp(alpha01, 0.0f, 1.0f) * 255.0f));
         };
-        if (!view_yaw_rad.has_value()) {
-            draw_list->AddCircle(center, band_radius_px, color_at(1.0f), 0, band_thickness_px);
-            continue;
-        }
-        for (int seg = 0; seg < render::k_hurt_ring_segments_per_band; ++seg) {
-            double const frac0 = static_cast<double>(seg) /
-                                 static_cast<double>(render::k_hurt_ring_segments_per_band);
-            double const frac1 = static_cast<double>(seg + 1) /
-                                 static_cast<double>(render::k_hurt_ring_segments_per_band);
-            double const screen_angle0 = -std::numbers::pi + frac0 * 2.0 * std::numbers::pi;
-            double const screen_angle1 = -std::numbers::pi + frac1 * 2.0 * std::numbers::pi;
-            double const mid_angle = (screen_angle0 + screen_angle1) * 0.5;
-            float const weight = render::hurtArcWeight(mid_angle, arc_center_rad);
-            draw_list->PathArcTo(center, band_radius_px,
-                                 static_cast<float>(screen_angle0 - std::numbers::pi / 2.0),
-                                 static_cast<float>(screen_angle1 - std::numbers::pi / 2.0));
-            draw_list->PathStroke(color_at(weight), band_thickness_px);
+        float const uniform_weight = view_yaw_rad.has_value()
+                                         ? static_cast<float>(render::k_hurt_ring_base_alpha_scale)
+                                         : 1.0f;
+        draw_list->AddCircle(
+            center, band_radius_px,
+            color_for_alpha01(static_cast<float>(ring_alpha * band_radial_factor) * uniform_weight),
+            0, band_thickness_px);
+        if (!view_yaw_rad.has_value()) continue;
+
+        float const inner_r = band_radius_px - band_thickness_px * 0.5f;
+        float const outer_r = band_radius_px + band_thickness_px * 0.5f;
+        auto const excess_color_at = [&](double screen_angle) {
+            float const weight = render::hurtArcWeight(screen_angle, arc_center_rad);
+            float const excess =
+                std::max(0.0f, weight - static_cast<float>(render::k_hurt_ring_base_alpha_scale));
+            return color_for_alpha01(static_cast<float>(ring_alpha * band_radial_factor) * excess);
+        };
+        int const segments = render::k_hurt_ring_arc_segments;
+        draw_list->PrimReserve(segments * 6, segments * 6);
+        double prev_angle = arc_center_rad - half_span;
+        ImVec2 prev_inner = hurtRingPointAt(center, inner_r, prev_angle);
+        ImVec2 prev_outer = hurtRingPointAt(center, outer_r, prev_angle);
+        ImU32 prev_color = excess_color_at(prev_angle);
+        for (int seg = 0; seg < segments; ++seg) {
+            double const t = static_cast<double>(seg + 1) / static_cast<double>(segments);
+            double const this_angle = (arc_center_rad - half_span) + t * (2.0 * half_span);
+            ImVec2 const inner = hurtRingPointAt(center, inner_r, this_angle);
+            ImVec2 const outer = hurtRingPointAt(center, outer_r, this_angle);
+            ImU32 const color = excess_color_at(this_angle);
+            draw_list->PrimVtx(prev_inner, white_uv, prev_color);
+            draw_list->PrimVtx(prev_outer, white_uv, prev_color);
+            draw_list->PrimVtx(outer, white_uv, color);
+            draw_list->PrimVtx(prev_inner, white_uv, prev_color);
+            draw_list->PrimVtx(outer, white_uv, color);
+            draw_list->PrimVtx(inner, white_uv, color);
+            prev_angle = this_angle;
+            prev_inner = inner;
+            prev_outer = outer;
+            prev_color = color;
         }
     }
 }

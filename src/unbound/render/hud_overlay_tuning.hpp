@@ -26,14 +26,18 @@ constexpr float k_hitmarker_thickness_px = 2.0f;
 constexpr ImU32 k_hitmarker_color = IM_COL32(235, 60, 40, 235);
 constexpr std::int64_t k_hitmarker_duration_ns = 500'000'000;  // 500 ms
 
-// The hurt ring's plain-damage colour (render/hurt_ring.hpp): the hit marker's own red, as an RGB
-// triple (matching render::k_overcharge_color's own shape, the ring's OTHER colour) so the draw
-// code (hud.cpp) picks between the two uniformly -- alpha is supplied per band there instead.
-constexpr std::array<std::uint8_t, 3> k_hurt_ring_color{235, 60, 40};
-// Angular subdivisions per band the draw code (hud.cpp) splits the ring into so hurtArcWeight's
-// feathered edge reads as a gradient rather than a hard facet; purely a rendering-quality knob, no
-// pure function depends on it.
-constexpr int k_hurt_ring_segments_per_band = 64;
+// The hurt ring's plain-damage colour (render/hurt_ring.hpp): the hit marker's own red, derived
+// from k_hitmarker_color's own RGB (never restated as a separate literal) as an RGB triple
+// (matching render::k_overcharge_color's own shape, the ring's OTHER colour) so the draw code
+// (hud.cpp) picks between the two uniformly -- alpha is supplied per band there instead.
+constexpr std::array<std::uint8_t, 3> k_hurt_ring_color{
+    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_R_SHIFT) & 0xFF),
+    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_G_SHIFT) & 0xFF),
+    static_cast<std::uint8_t>((k_hitmarker_color >> IM_COL32_B_SHIFT) & 0xFF)};
+// Angular subdivisions the draw code (hud.cpp) walks the bright arc's own span in, as one
+// continuous vertex-coloured strip -- enough for the curve to read smooth at any on-screen ring
+// radius this HUD ever draws at. Purely a rendering-quality knob, no pure function depends on it.
+constexpr int k_hurt_ring_arc_segments = 48;
 
 // 3D nameplate + health bar overlay. The anchor comes from worldToScreen's
 // perspective camera, so the bar width scales with distance instead of tracking
