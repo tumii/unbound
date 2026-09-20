@@ -594,7 +594,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // every tick in every mode (a map with no flag stands leaves next.flags empty and every call a
     // no-op), before the death-attribution block below so a carrier that died this tick already
     // has its flag dropped (with its arm restored) by the time that death is attributed and its
-    // body pruned.
+    // body pruned. dropFlagsOfOverchargedCarriers (PLAN-overcharge-state) runs right before
+    // advanceFlags, after applyForcedFlagDrops above: a dash's own overcharge, or a splash-only
+    // shock hit that applyForcedFlagDrops never named (no direct hit), drops the carrier's flag
+    // this same tick too, so advanceFlags immediately steps its flight physics rather than a tick
+    // late.
+    dropFlagsOfOverchargedCarriers(&next, events_out);
     advanceFlags(&next, map, dt, events_out);
     applyFlagHits(&next, local_damage, local_explosions);
     resolveFlagTouches(&next, events_out);

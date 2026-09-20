@@ -930,7 +930,7 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].amount, shockHitpoints(1000, 1.0));
     EXPECT_EQ(LightSuit::armorMax() - agents[0].armor, shockHitpoints(1000, 1.0));
-    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_shock_overcharge_ns);
+    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_overcharge_ns);
 }
 
 // Even a target with no energy at all -- 0 computed hitpoints -- still gets a DamageEvent: the
@@ -956,7 +956,7 @@ TEST(ResolveProjectileCollisionsTest,
     EXPECT_EQ(damage[0].amount, 0);
     EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_in_place);
     EXPECT_EQ(agents[0].armor, LightSuit::armorMax());
-    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_shock_overcharge_ns);
+    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_overcharge_ns);
 }
 
 // A kinetic or shock direct hit on a spawn-held carrier (materialising, invulnerable) emits

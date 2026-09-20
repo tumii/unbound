@@ -274,6 +274,84 @@ TEST(KeyMapperDashTest, ANarrowerCustomWindowRejectsA200MsGap) {
 }
 
 // --------------------------------------------------------------------------
+// PLAN-overcharge-state: dash_while_carrying -- with the setting off (default) and
+// ego.arm_item == k_flag, a would-be dash never sets dash_pressed at all; the double-tap is
+// consumed, not deferred.
+// --------------------------------------------------------------------------
+
+TEST(KeyMapperDashWhileCarryingTest, DefaultSettingSuppressesADashWhileCarryingTheFlag) {
+    KeyMapper mapper;
+    KeymapSettings const settings;  // dash_while_carrying defaults to false
+    EgoContext ego = defaultEgo();
+    ego.arm_item = ArmItem::k_flag;
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    mapAt(mapper, pressed, ego, settings, 0);
+    mapAt(mapper, ActionLevels{}, ego, settings, 50);
+    PlayerInputState const second = mapAt(mapper, pressed, ego, settings, 200);
+
+    EXPECT_FALSE(second.dash_pressed);
+}
+
+TEST(KeyMapperDashWhileCarryingTest, SettingOnAllowsTheDashWhileCarryingTheFlag) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.dash_while_carrying = true;
+    EgoContext ego = defaultEgo();
+    ego.arm_item = ArmItem::k_flag;
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    mapAt(mapper, pressed, ego, settings, 0);
+    mapAt(mapper, ActionLevels{}, ego, settings, 50);
+    PlayerInputState const second = mapAt(mapper, pressed, ego, settings, 200);
+
+    EXPECT_TRUE(second.dash_pressed);
+}
+
+TEST(KeyMapperDashWhileCarryingTest, DefaultSettingNeverSuppressesADashWhileNotCarryingTheFlag) {
+    KeyMapper mapper;
+    KeymapSettings const settings;  // default, off
+    EgoContext ego = defaultEgo();
+    ego.arm_item = ArmItem::k_grenade;  // not carrying
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    mapAt(mapper, pressed, ego, settings, 0);
+    mapAt(mapper, ActionLevels{}, ego, settings, 50);
+    PlayerInputState const second = mapAt(mapper, pressed, ego, settings, 200);
+
+    EXPECT_TRUE(second.dash_pressed);
+}
+
+// The header's own \detail: "m_last_jet_rise still advances to now exactly as it would
+// otherwise" -- a suppressed press still counts as a rise for the NEXT press's own window check,
+// so dropping the flag right after a suppressed press still lets a soon-after press dash (rather
+// than reading as a stale/fresh first tap against some earlier baseline).
+TEST(KeyMapperDashWhileCarryingTest,
+     ASuppressedPressStillAdvancesTheRiseTimeForTheNextPressOnceTheFlagIsDropped) {
+    KeyMapper mapper;
+    KeymapSettings const settings;  // off
+    EgoContext ego = defaultEgo();
+    ego.arm_item = ArmItem::k_flag;
+    ActionLevels const pressed = with({InputAction::k_jet});
+
+    PlayerInputState const first = mapAt(mapper, pressed, ego, settings, 0);
+    mapAt(mapper, ActionLevels{}, ego, settings, 50);
+    // Within the 300ms window of the first press -- would dash, but the flag suppresses it.
+    PlayerInputState const second = mapAt(mapper, pressed, ego, settings, 250);
+    mapAt(mapper, ActionLevels{}, ego, settings, 300);
+
+    ego.arm_item = ArmItem::k_grenade;  // the flag is no longer held
+    // 150ms after the suppressed press's own rise (250) -- within ITS window, but more than
+    // 300ms after the very first press (0), so only a correctly-advanced rise time dashes here.
+    PlayerInputState const third = mapAt(mapper, pressed, ego, settings, 400);
+
+    EXPECT_FALSE(first.dash_pressed);
+    EXPECT_FALSE(second.dash_pressed) << "suppressed while carrying with the setting off";
+    EXPECT_TRUE(third.dash_pressed)
+        << "the suppressed press's own rise time must still count toward the next window";
+}
+
+// --------------------------------------------------------------------------
 // Attach engage: by key, by ski (attach_with_ski), or by a movement
 // direction into a facing face normal (attach_with_direction).
 // --------------------------------------------------------------------------

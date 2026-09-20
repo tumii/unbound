@@ -321,14 +321,16 @@ struct PlayerState {
     /// Authoritative, rides the wire.
     ArmItem stowed_arm_item = ArmItem::k_grenade;
 
-    /// Time energy regeneration stays suspended after a landing shock hit
-    /// (physics/shock.hpp's `k_shock_overcharge_ns`), 0 = not overcharged --
-    /// decays by dt each tick in step(), which skips ONLY the not-jetting regen
-    /// line while this is positive (jet/edge-hold drain are unaffected). Raised
-    /// to the max of itself and `k_shock_overcharge_ns` by a landing shock hit,
-    /// whether a direct hit (`resolveProjectileCollisions`) or a splash
-    /// (`applyExplosionForce`) -- see `physics/grenade.hpp`'s
-    /// `GrenadePayload::k_shock`. Authoritative, rides the wire.
+    /// Time this agent stays overcharged (physics/shock.hpp's `k_overcharge_ns`), 0 = not
+    /// overcharged -- decays by dt each tick in step(), which skips ONLY the not-jetting regen
+    /// line while this is positive (jet/edge-hold drain are unaffected) and, while positive at the
+    /// START of a tick (see `isOvercharged`), makes the arm inert for that whole tick. Raised to
+    /// `k_overcharge_ns` by: a landing shock hit, whether a direct hit
+    /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
+    /// `physics/grenade.hpp`'s `GrenadePayload::k_shock` -- taking the max of itself and
+    /// `k_overcharge_ns` (never lowered by a hit); or the agent's OWN dash (`step()`, PLAN-
+    /// overcharge-state), which sets it to exactly `k_overcharge_ns` (restarting the second even if
+    /// already overcharged). Authoritative, rides the wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
 
     PlayerDebugInfo debug;
@@ -345,6 +347,32 @@ struct PlayerState {
 ///   > 0`). The cord runs from the arm's hand to `s.grapple_anchor` in both cases. Pure.
 [[nodiscard]] inline bool grappleCordVisible(PlayerState const& s) {
     return s.grapple_target != GrappleTargetKind::k_none || s.grapple_remaining_ns > 0 * ns;
+}
+
+/// \brief Whether `state` is overcharged: `overcharge_remaining_ns > 0`. `step()`'s own arm gates
+///   (physics_world.hpp) read `isOvercharged(prev)` -- the state at the START of a tick, so a tick
+///   is wholly overcharged or not from `step()`'s point of view, and an agent that becomes
+///   overcharged mid-tick (a dash, or a shock hit landed this same tick) only has its arm gated
+///   from the NEXT tick on -- and while true the agent regenerates no energy and its arm is inert
+///   for that tick: no grapple cast (an attached cord is cut unconditionally), no arm-slot weapon
+///   fire (refused like an empty-cooldown press, cooldown untouched, no `FireEvent`), and no
+///   grenade/mine/deployable/flag throw, split into the two ways a throw is denied: (a) a charge
+///   NOT yet committed, or committed but still charging/waiting on release, is cancelled outright
+///   (fed a charge of 0 into `stepArm`, never resumed once overcharge ends -- a genuinely fresh
+///   charge must be committed); (b) a charge already committed and released on an EARLIER,
+///   not-yet-overcharged tick, now mid-swing and due to spawn its projectile/deployable/flag-throw
+///   on THIS overcharged tick, has that release itself suppressed too (`throw_requested_this_tick`
+///   forced false) -- the pouch/mine-slot cost was already paid at that earlier commit and is
+///   never refunded, and the cooldown still counts down to 0 on its own schedule regardless, but
+///   no projectile/deployable/flag ever spawns for the missed release. Flag grab/return/capture
+///   (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of a carried flag
+///   (`dropFlagsOfOverchargedCarriers`) are NOT gated through `step()`/`prev` at all: they run
+///   later in `stepWorld`, after every agent's own `step()`, and read `isOvercharged` against that
+///   POST-step (`next`) state instead -- so a carrier is dropped, and can neither grab nor return,
+///   starting the very tick it becomes overcharged, one tick sooner than `step()`'s own prev-based
+///   gates. Pure.
+[[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
+    return state.overcharge_remaining_ns > 0 * ns;
 }
 
 /// \brief One agent's sampled input for one tick -- what KeyMapper produces and stepWorld() reads
