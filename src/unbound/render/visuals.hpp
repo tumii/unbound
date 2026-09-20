@@ -624,6 +624,7 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
         case MatchEventKind::k_player_joined:
         case MatchEventKind::k_player_left:
         case MatchEventKind::k_team_joined:
+        case MatchEventKind::k_flag_dropped:
             // Feed lines (ui/event_log.hpp), not centre banners.
             break;
     }
