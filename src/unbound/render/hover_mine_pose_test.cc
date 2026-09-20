@@ -16,13 +16,13 @@ namespace {
 
 constexpr double k_two_pi = 2.0 * std::numbers::pi;
 
-std::vector<std::int64_t> const k_k_sample_times_ns = {
+std::vector<std::int64_t> const k_sample_times_ns = {
     0, 1, 500'000'000, 1'234'567'890, 7'999'999'999, 30'000'000'000};
-std::vector<std::uint64_t> const k_k_sample_ids = {0, 1, 2, 42, 1ull << 40};
+std::vector<std::uint64_t> const k_sample_ids = {0, 1, 2, 42, 1ull << 40};
 
 TEST(HoverMinePoseTest, BothAnglesAlwaysLandInZeroToTwoPi) {
-    for (std::int64_t const t_ns : k_k_sample_times_ns) {
-        for (std::uint64_t const id : k_k_sample_ids) {
+    for (std::int64_t const t_ns : k_sample_times_ns) {
+        for (std::uint64_t const id : k_sample_ids) {
             HoverMinePose const pose = hoverMinePose(t_ns, id);
             EXPECT_GE(pose.horizontal_pitch_rad, 0.0) << "t_ns=" << t_ns << " id=" << id;
             EXPECT_LT(pose.horizontal_pitch_rad, k_two_pi) << "t_ns=" << t_ns << " id=" << id;
@@ -37,7 +37,7 @@ TEST(HoverMinePoseTest, BothAnglesAlwaysLandInZeroToTwoPi) {
 // the horizontal disc's own period, k_hover_mine_pitch_period_ns (never asserted by value).
 TEST(HoverMinePoseTest, HorizontalPitchRepeatsAfterItsOwnPeriod) {
     std::uint64_t const id = 7;
-    for (std::int64_t const t_ns : k_k_sample_times_ns) {
+    for (std::int64_t const t_ns : k_sample_times_ns) {
         HoverMinePose const pose = hoverMinePose(t_ns, id);
         HoverMinePose const one_period_later =
             hoverMinePose(t_ns + k_hover_mine_pitch_period_ns, id);
@@ -50,7 +50,7 @@ TEST(HoverMinePoseTest, HorizontalPitchRepeatsAfterItsOwnPeriod) {
 // k_hover_mine_yaw_period_ns.
 TEST(HoverMinePoseTest, VerticalYawRepeatsAfterItsOwnPeriod) {
     std::uint64_t const id = 7;
-    for (std::int64_t const t_ns : k_k_sample_times_ns) {
+    for (std::int64_t const t_ns : k_sample_times_ns) {
         HoverMinePose const pose = hoverMinePose(t_ns, id);
         HoverMinePose const one_period_later = hoverMinePose(t_ns + k_hover_mine_yaw_period_ns, id);
         EXPECT_NEAR(pose.vertical_yaw_rad, one_period_later.vertical_yaw_rad, 1e-9)
