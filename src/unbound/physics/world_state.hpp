@@ -110,7 +110,11 @@ struct WorldStepTiming {
 ///   (a structure/deployable impact deals direct-hit damage to the deployable it hit), resolves
 ///   projectile/agent and agent/agent collisions, spawns+applies explosions (splash damage reaches
 ///   deployables too, no impulse), advances every deployable's shield regen, and prunes despawned
-///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`).
+///   projectiles / dead agents / faded explosions / destroyed deployables (`hitpoints <= 0`). Every
+///   landing hit on an agent (direct projectile, splash, or melee) also records that agent's
+///   `PlayerState::last_damage_yaw` toward the hit's own origin -- see
+///   `resolveProjectileCollisions`/ `applyExplosionForce`/`resolveMeleeHits`'s own doc comments for
+///   which origin each uses.
 /// \detail Pure with respect to state: the same (prev, input, map-via-prev.slice) always yields the
 ///   same result, so a recorded WorldInput stream re-simulates identically (see replay_test). An
 ///   empty `prev.deployables` reproduces byte-identical results to before deployables existed. A
