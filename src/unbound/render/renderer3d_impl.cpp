@@ -140,9 +140,11 @@ constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
 // unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
 Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 
-// PLAN-night6-hover-mine-model: rotates the unit vector `v` about the unit `axis` by `angle_rad`
-// (Rodrigues' rotation formula) -- builds the hover mine's own two disc axes from hoverMinePose's
-// angles (hoverMineDiscAxes, right below).
+/// \brief PLAN-night6-hover-mine-model: rotates the unit vector `v` about the unit `axis` by
+///   `angle_rad` (Rodrigues' rotation formula).
+/// \detail Builds the hover mine's own two disc axes from hoverMinePose's angles
+///   (`hoverMineDiscAxes`, right below). Pure.
+/// \pre `v`/`axis` are unit length; `axis` is not required to be perpendicular to `v`.
 unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
                                           unbound::Vec3<double> const& axis, double angle_rad) {
     double const cos_a = std::cos(angle_rad);
@@ -150,14 +152,14 @@ unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
     return v * cos_a + cross(axis, v) * sin_a + axis * (dot(axis, v) * (1.0 - cos_a));
 }
 
-// The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design) for a given
-// hoverMinePose: the horizontal disc's axis is world +z rotated `pose.horizontal_pitch_rad` about
-// world +y; the vertical disc's axis is world +x rotated `pose.vertical_yaw_rad` about world +z.
+/// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
 struct HoverMineDiscAxes {
     unbound::Vec3<double> horizontal;
     unbound::Vec3<double> vertical;
 };
 
+/// \brief `pose`'s two disc axes: `horizontal` is world +z rotated `pose.horizontal_pitch_rad`
+///   about world +y; `vertical` is world +x rotated `pose.vertical_yaw_rad` about world +z. Pure.
 HoverMineDiscAxes hoverMineDiscAxes(render::HoverMinePose const& pose) {
     unbound::Vec3<double> const world_x{1.0, 0.0, 0.0};
     unbound::Vec3<double> const world_y{0.0, 1.0, 0.0};

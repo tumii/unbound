@@ -62,6 +62,12 @@ inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
 ///   backends use to draw a `k_grenade` round's body, trail and explosion flash in its payload's
 ///   colour (PLAN-night2-color-redesign) instead of a fixed per-kind hue. `payload` is ignored for
 ///   every other kind.
+/// \detail One exception (PLAN-night6-hover-mine-model): a `k_grenade` whose chassis hovers
+///   (`ChassisProperties::hovers`, physics/projectile.hpp -- today only `GrenadeChassis::k_mine`)
+///   does NOT draw its BODY with this function -- both renderers give it `k_mine_color` instead
+///   (below), matching the settled hover mine deployable it becomes; this function's own payload
+///   hue still colours that same round's TRAIL (unaffected) and its two-disc figure's vertical
+///   "core" disc (via `mineCoreColor`, not this function).
 inline constexpr SDL_FColor colorForProjectile(ProjectileKind kind, GrenadePayload payload) {
     ProjectileHue const hue =
         projectileDisplayHue(static_cast<std::uint8_t>(kind), static_cast<std::uint8_t>(payload));

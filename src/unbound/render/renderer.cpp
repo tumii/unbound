@@ -916,25 +916,26 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 // World-space height (mm) the deployable's own hitpoint bar floats above its box top.
 constexpr double k_deployable_bar_height_above_top_mm = 300.0;
 
-// PLAN-night6-hover-mine-model: the half-length (mm) of the 2D side view's own "spin cue" for the
-// vertical disc -- rather than draw a second ellipse, a single line through the mine/grenade's own
-// centre pulses as the disc's own face normal (world +x rotated `vertical_yaw_rad` about world +z,
-// the SAME direction the 3D renderer's own vertical disc axis uses, renderer3d_impl.cpp's
-// hoverMineDiscAxes) sweeps toward/away from the slice's own viewing direction (`slice_direction`,
-// a unit 2D world direction; z ignored): `radius_mm * dot((cos(vertical_yaw_rad),
-// sin(vertical_yaw_rad), 0), slice_direction)`. May be negative (the disc's own face currently
-// points along -slice_direction rather than +slice_direction) -- the caller takes std::abs for an
-// actual on-screen half-length. Pure.
+/// \brief PLAN-night6-hover-mine-model: the half-length (mm) of the 2D side view's own "spin cue"
+///   for the vertical disc.
+/// \detail Rather than draw a second ellipse, a single line through the mine/grenade's own centre
+///   pulses as the disc's own face normal (world +x rotated `vertical_yaw_rad` about world +z, the
+///   SAME direction the 3D renderer's own vertical disc axis uses, renderer3d_impl.cpp's
+///   `hoverMineDiscAxes`) sweeps toward/away from the slice's own viewing direction
+///   (`slice_direction`, a unit 2D world direction; z ignored): `radius_mm *
+///   dot((cos(vertical_yaw_rad), sin(vertical_yaw_rad), 0), slice_direction)`. May be negative
+///   (the disc's own face currently points along -slice_direction rather than +slice_direction) --
+///   the caller takes std::abs for an actual on-screen half-length. Pure.
 double hoverMineSpinLineHalfLengthMm(double radius_mm, double vertical_yaw_rad,
                                      Vec3d const& slice_direction) {
     Vec3d const face_normal{std::cos(vertical_yaw_rad), std::sin(vertical_yaw_rad), 0.0};
     return radius_mm * dot(face_normal, slice_direction);
 }
 
-// Draws hoverMineSpinLineHalfLengthMm's own cue: a single line of `color` through world
-// (center_s, center_z_mm), perpendicular to the ground -- purely vertical on screen, matching how
-// the existing disc slice/footprint already reads as flat and horizontal -- spanning
-// `center_z_mm +- hoverMineSpinLineHalfLengthMm(radius_mm, vertical_yaw_rad, slice.direction)`.
+/// \brief Draws `hoverMineSpinLineHalfLengthMm`'s own cue: a single line of `color` through world
+///   `(center_s, center_z_mm)`, perpendicular to the ground -- purely vertical on screen, matching
+///   how the existing disc slice/footprint already reads as flat and horizontal -- spanning
+///   `center_z_mm +- hoverMineSpinLineHalfLengthMm(radius_mm, vertical_yaw_rad, slice.direction)`.
 void drawHoverMineSpinLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                            double center_s, double center_z_mm, double radius_mm,
                            double vertical_yaw_rad, SDL_FColor const& color) {
@@ -1583,15 +1584,16 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         double const s =
             sliceCoordinate(slice, static_cast<double>(p.position.x.numerical_value_in(mm)),
                             static_cast<double>(p.position.y.numerical_value_in(mm)));
-        double const radius_mm = isDiscLikeProjectile(p.kind)
-                                     ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
-                                     : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
         // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade reads as the SAME object
         // it becomes once it settles -- k_mine_color body (not colorForProjectile's payload hue)
         // plus the vertical disc's own spin cue, drawn at k_mine_radius_mm rather than this kind's
         // own head radius so nothing jumps in size the instant it settles.
         bool const is_hover_mine =
             p.kind == ProjectileKind::k_grenade && chassisProperties(p.chassis).hovers;
+        double const radius_mm = is_hover_mine ? toMillimetersF64(k_mine_radius_mm)
+                                 : isDiscLikeProjectile(p.kind)
+                                     ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                                     : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
         SDL_FColor const body_color =
             is_hover_mine ? k_mine_color : colorForProjectile(p.kind, p.payload);
         double const position_z_mm = static_cast<double>(p.position.z.numerical_value_in(mm));
@@ -1600,9 +1602,8 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                          position_z_mm, radius_mm, body_color);
         if (is_hover_mine) {
             render::HoverMinePose const pose = render::hoverMinePose(now_ns, p.id);
-            drawHoverMineSpinLine(renderer, camera, slice, s, position_z_mm,
-                                  toMillimetersF64(k_mine_radius_mm), pose.vertical_yaw_rad,
-                                  mineCoreColor(p.payload));
+            drawHoverMineSpinLine(renderer, camera, slice, s, position_z_mm, radius_mm,
+                                  pose.vertical_yaw_rad, mineCoreColor(p.payload));
         }
     }
 }
