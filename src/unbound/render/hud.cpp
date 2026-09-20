@@ -879,7 +879,7 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                       std::optional<double> viewer_heading_yaw) {
     render::OverviewScreenPoint const center =
         render::overviewToScreen(view, agent.x_mm, agent.y_mm);
-    float const radius = render::overviewSuitRadiusPx(agent.suit, scale);
+    float const radius = render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
     float heading_dx = 0.0f;
     float heading_dy = 0.0f;
     if (agent.is_viewer) {
@@ -1382,11 +1382,8 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
     int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
     draw_list->AddCircleFilled(center, disc_radius_px, IM_COL32(grey, grey, grey, 255));
     ImU32 const glyph_color = IM_COL32(255, 255, 255, 255);
-    if (glyph.has_triangle) {
-        draw_list->AddTriangleFilled(
-            ImVec2(center.x + glyph.triangle[0].x, center.y + glyph.triangle[0].y),
-            ImVec2(center.x + glyph.triangle[1].x, center.y + glyph.triangle[1].y),
-            ImVec2(center.x + glyph.triangle[2].x, center.y + glyph.triangle[2].y), glyph_color);
+    if (glyph.has_dot) {
+        draw_list->AddCircleFilled(center, glyph.dot_radius_px, glyph_color);
     }
     for (int i = 0; i < glyph.segment_count; ++i) {
         render::OverviewGlyphSegment const& segment = glyph.segments[i];

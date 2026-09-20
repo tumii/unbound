@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 
 namespace unbound::render {
 
@@ -41,8 +40,11 @@ float overviewSymbolScale(OverviewView const& view) {
                       k_overview_symbol_scale_max);
 }
 
-float overviewSuitRadiusPx(SuitType suit, float symbol_scale) {
-    return k_overview_suit_radius_px[static_cast<std::size_t>(suit)] * symbol_scale;
+float overviewAgentRadiusPx(SuitType suit, OverviewView const& view, float font_size_px) {
+    float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
+    float const true_scale_px =
+        static_cast<float>(toMillimetersF64(suitRadiusMm(suit)) * view.pixels_per_mm);
+    return std::max(floor_px, true_scale_px);
 }
 
 std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
@@ -56,20 +58,19 @@ std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
 
 OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale) {
     OverviewSuitGlyph glyph;
-    float const r = std::max(radius_px, k_overview_glyph_min_px);
-    float const e = k_overview_glyph_extent * r;
     switch (suit) {
-        case SuitType::k_light:
-            glyph.has_triangle = true;
-            glyph.triangle = {
-                OverviewScreenPoint{0.0f, -e},
-                OverviewScreenPoint{0.866f * e, 0.5f * e},
-                OverviewScreenPoint{-0.866f * e, 0.5f * e},
-            };
+        case SuitType::k_light: {
+            float const min_dot_r = k_overview_light_dot_min_px / (k_overview_glyph_extent * 0.5f);
+            float const dot_r = std::max(radius_px, min_dot_r);
+            glyph.has_dot = true;
+            glyph.dot_radius_px = k_overview_glyph_extent * dot_r * 0.5f;
             glyph.segment_count = 0;
-            glyph.disc_radius_px = r;
+            glyph.disc_radius_px = dot_r;
             break;
+        }
         case SuitType::k_medium: {
+            float const r = std::max(radius_px, k_overview_glyph_min_px);
+            float const e = k_overview_glyph_extent * r;
             float const thickness =
                 std::max(k_overview_glyph_line_px * scale, k_overview_glyph_min_bar_thickness_px);
             glyph.segment_count = 1;
@@ -82,6 +83,8 @@ OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale)
             break;
         }
         case SuitType::k_heavy: {
+            float const r = std::max(radius_px, k_overview_glyph_min_px);
+            float const e = k_overview_glyph_extent * r;
             float const thickness =
                 std::max(k_overview_heavy_bar_px * scale, k_overview_glyph_min_bar_thickness_px);
             float const o = std::max(k_overview_heavy_bar_offset * r,
