@@ -422,6 +422,7 @@ inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
     ProjectileHue const hue = payloadHue(static_cast<std::uint8_t>(payload));
     return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
 }
+
 /// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,
 ///   "blink red once".
 inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
