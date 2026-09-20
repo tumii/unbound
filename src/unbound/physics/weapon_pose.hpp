@@ -94,6 +94,13 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
     return {world_up, side_right, -horizontal, horizontal};
 }
 
+/// \brief The wielder's horizontal left at yaw \p yaw_rad: perpendicular to both the horizontal
+///   heading `(cos yaw, sin yaw, 0)` and world up, unit length, independent of pitch -- the melee
+///   swing plane's in-plane "sideways" axis (PLAN-night7-melee-pitch).
+[[nodiscard]] inline Vec3<double> meleeSwingLeft(double yaw_rad) {
+    return {-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
+}
+
 }  // namespace detail
 
 /// \brief The unit aim direction of `(yaw, pitch)` radians: `(cos p cos y, cos p sin y, sin p)` --
@@ -107,6 +114,30 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   -- a remote agent's authoritative aim for every presentation pose.
 [[nodiscard]] inline Vec3<double> aimDirFromViewAngles(PlayerState const& state) {
     return aimDirFromYawPitch(yawFromQuantum(state.view_yaw), pitchFromQuantum(state.view_pitch));
+}
+
+/// \brief Unit direction of the melee swing at sweep angle \p sweep_rad (0 = centre of the arc,
+///   positive = toward the wielder's left), for a swing latched at (\p yaw_rad, \p pitch_rad).
+/// \detail The swing plane contains the latched aim direction `f = aimDirFromYawPitch(yaw_rad,
+///   pitch_rad)` and the wielder's horizontal left vector `l = detail::meleeSwingLeft(yaw_rad)`;
+///   the result is `cos(sweep_rad) * f + sin(sweep_rad) * l`. With `pitch_rad == 0` this is
+///   exactly the old horizontal fan: `(cos(yaw_rad + sweep_rad), sin(yaw_rad + sweep_rad), 0)`.
+///   `f` and `l` are always orthonormal (their dot product is 0 for every yaw/pitch pair), so the
+///   result is unit length for every input, including `pitch_rad == +/-pi/2`.
+[[nodiscard]] inline Vec3<double> meleeSwingDirection(double yaw_rad, double pitch_rad,
+                                                      double sweep_rad) {
+    Vec3<double> const forward = aimDirFromYawPitch(yaw_rad, pitch_rad);
+    Vec3<double> const left = detail::meleeSwingLeft(yaw_rad);
+    return forward * std::cos(sweep_rad) + left * std::sin(sweep_rad);
+}
+
+/// \brief The melee swing plane's unit normal for a swing latched at (\p yaw_rad, \p pitch_rad):
+///   `aimDirFromYawPitch(yaw_rad, pitch_rad) x detail::meleeSwingLeft(yaw_rad)`, already unit
+///   length since the two operands are always orthonormal (see `meleeSwingDirection`). Read by
+///   `resolveMeleeHits`' thickness test and `meleeBladePose`'s `up`, so sim and every renderer
+///   tilt the same wedge together.
+[[nodiscard]] inline Vec3<double> meleeSwingNormal(double yaw_rad, double pitch_rad) {
+    return cross(aimDirFromYawPitch(yaw_rad, pitch_rad), detail::meleeSwingLeft(yaw_rad));
 }
 
 /// \brief The suit's eye point: `feet + (0, 0, eyeHeightMm(state.suit_type))`.
@@ -489,24 +520,28 @@ struct WeaponPartPoses {
     return std::clamp(progress, 0.0, 1.0);
 }
 
-/// \brief The blade slab at swing `progress` in [0, 1]: horizontal, yaw
-///   `melee_swing_yaw + half_angle - 2 * half_angle * progress` (left end at 0, right end at 1),
-///   pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning the pivot to
-///   `meleeSpec(...).range_mm` (`half_extents.z = range / 2`), blade half width/height from
-///   `weaponBoxHalfExtents(k_melee)`. `up` is world up, `right = (sin yaw, -cos yaw, 0)`.
+/// \brief The blade slab at swing `progress` in [0, 1]: tilted to the swing plane latched at
+///   (`state.melee_swing_yaw`, `state.melee_swing_pitch`) -- `forward =
+///   meleeSwingDirection(swing_yaw, swing_pitch, half_angle - 2 * half_angle * progress)` (left
+///   end at 0, right end at 1), pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning
+///   the pivot to `meleeSpec(...).range_mm` (`half_extents.z = range / 2`), blade half
+///   width/height from `weaponBoxHalfExtents(k_melee)`. `up = meleeSwingNormal(swing_yaw,
+///   swing_pitch)`, `right = forward x up` -- at `swing_pitch == 0` this reduces exactly to the
+///   old horizontal fan (`up` world up, `right = (sin yaw, -cos yaw, 0)`).
 /// \pre `progress` in [0, 1].
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     MeleeSpec const& spec =
         meleeSpec(state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
     double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
-    double const a = swing_yaw + half_angle - 2.0 * half_angle * progress;
+    double const sweep = half_angle - 2.0 * half_angle * progress;
 
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    Vec3<double> const forward{std::cos(a), std::sin(a), 0.0};
-    Vec3<double> const right{std::sin(a), -std::cos(a), 0.0};
-    Vec3<double> const up{0.0, 0.0, 1.0};
+    Vec3<double> const forward = meleeSwingDirection(swing_yaw, swing_pitch, sweep);
+    Vec3<double> const up = meleeSwingNormal(swing_yaw, swing_pitch);
+    Vec3<double> const right = cross(forward, up);
 
     Vec3<Length> const silhouette = weaponBoxHalfExtents(WeaponType::k_melee);
     Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range_mm * 0.5};

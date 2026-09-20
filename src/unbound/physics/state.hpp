@@ -303,6 +303,13 @@ struct PlayerState {
     /// wedge's facing, so every client draws the identical arc regardless of the ego's current
     /// look direction. Authoritative, rides the wire.
     std::uint16_t melee_swing_yaw = 0;
+    /// The input's view_pitch at the tick the current (or most recent) swing was committed, same
+    /// quantum convention as PlayerInputState::view_pitch (core/angle.hpp's pitchFromQuantum,
+    /// CLAMPED to +/-pi/2) -- alongside melee_swing_yaw, tilts the swing plane
+    /// (physics/weapon_pose.hpp's meleeSwingDirection/meleeSwingNormal) the same way for
+    /// resolveMeleeHits and every renderer's meleeBladePose, so a joined client sees the identical
+    /// tilted wedge. Authoritative, rides the wire.
+    std::int16_t melee_swing_pitch = 0;
     /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
     /// exactly when this tick's step() committed a new melee swing, read once by stepWorld's
     /// resolveMeleeHits to resolve this attacker's arc. Never rides the wire.
