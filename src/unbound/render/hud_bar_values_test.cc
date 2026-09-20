@@ -469,18 +469,20 @@ TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
 
+// PLAN-night4-weapon-pips-pistol-magazine: the pistol gained a magazine, so k_chaingun_s (still a
+// plain cooldown weapon) is the non-magazine exemplar here instead.
 TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = WeaponType::k_pistol;
-    state.slot_cooldown_remaining[slot] = weaponSpec(WeaponType::k_pistol).fire_cooldown / 4;
+    state.weapons[slot] = WeaponType::k_chaingun_s;
+    state.slot_cooldown_remaining[slot] = weaponSpec(WeaponType::k_chaingun_s).fire_cooldown / 4;
     EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = WeaponType::k_pistol;
+    state.weapons[slot] = WeaponType::k_chaingun_s;
     state.slot_cooldown_remaining[slot] = 0 * ns;
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
@@ -494,10 +496,12 @@ TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
               "2/" + std::to_string(weaponSpec(WeaponType::k_impaler_m).magazine));
 }
 
+// PLAN-night4-weapon-pips-pistol-magazine: the pistol gained a magazine, so k_chaingun_s (still a
+// plain cooldown weapon) is the non-magazine exemplar here instead.
 TEST(WeaponRowMagazineTextTest, NonMagazineWeaponIsEmpty) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.weapons[slot] = WeaponType::k_pistol;
+    state.weapons[slot] = WeaponType::k_chaingun_s;
     EXPECT_EQ(weaponRowMagazineText(state, slot), "");
 }
 
