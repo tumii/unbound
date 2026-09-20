@@ -677,6 +677,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
     // captures at all -- that gate stays on the team-score bump above.
     for (FlagEvent const& e : events.flags) {
         MatchEventKind kind;
+        std::uint8_t detail = 0;
         switch (e.kind) {
             case FlagEventKind::k_grabbed:
                 kind = MatchEventKind::k_flag_taken;
@@ -687,11 +688,19 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
             case FlagEventKind::k_captured:
                 kind = MatchEventKind::k_flag_captured;
                 break;
+            case FlagEventKind::k_dropped:
+            case FlagEventKind::k_thrown:
+                // A timed return names no agent (e.agent == 0 there); a drop/throw always names
+                // the carrier it left, but the guard mirrors that convention rather than assuming
+                // it.
+                if (e.agent == 0) continue;
+                kind = MatchEventKind::k_flag_dropped;
+                detail = e.kind == FlagEventKind::k_thrown ? 1 : 0;
+                break;
             default:
-                // k_dropped / k_thrown produce no announcement.
                 continue;
         }
-        MatchEventData event{kind, m_round_index, e.agent, 0, e.flag_team};
+        MatchEventData event{kind, m_round_index, e.agent, 0, e.flag_team, detail};
         if (kind == MatchEventKind::k_flag_taken) {
             // value = the grabber's speed at the event tick, mm/s -- 0 if it can't be found
             // (should not happen: the grabber has a body the same tick it grabs).
