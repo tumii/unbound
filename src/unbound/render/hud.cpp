@@ -221,14 +221,19 @@ void addTextWithShadow(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char cons
     addTextAt(draw_list, pos, color, text, font_px);
 }
 
-// A fuller 1 px dark halo (both diagonal offsets, not just one) at the SAME alpha as `color`'s own
-// -- what the `announce` element's feed lines already draw with, needed wherever a HUD text
-// glyph can sit directly over bright sky through a translucent panel (the score element's digits/
-// clock/carrier name, the compass bar's tick labels): a single fixed-alpha shadow
-// (addTextWithShadow above) is not dark enough at low contrast to read against a bright background.
+// A fuller 1 px dark halo (both diagonal offsets, not just one), ALWAYS fully opaque regardless of
+// `color`'s own alpha -- needed wherever a HUD text glyph can sit directly over bright sky (or a
+// mid-tone structure face) through a translucent panel or none at all (the score element's
+// digits/clock/carrier name, the compass bar's tick labels, the announce/eventlog feed lines): a
+// single fixed-alpha shadow (addTextWithShadow above) is not dark enough at low contrast to read
+// against a bright/mid-tone background. PLAN-event-feed-polish fix round 2: the feed lines used to
+// scale the halo down WITH their own age-faded alpha, which collapsed the outline exactly when a
+// fading line needed it most (its own new "threw the flag" line, alpha 0.4/0.2 over a mid-tone
+// structure face, measured under 1.2:1 contrast) -- `color`'s own alpha still fades, only the halo
+// no longer does.
 void addTextWithHalo(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
-                     float font_px, float alpha = 1.0f) {
-    ImU32 const halo = IM_COL32(0, 0, 0, static_cast<int>(alpha * 255.0f));
+                     float font_px) {
+    ImU32 const halo = IM_COL32(0, 0, 0, 255);
     addTextAt(draw_list, ImVec2(pos.x - 1.0f, pos.y - 1.0f), halo, text, font_px);
     addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), halo, text, font_px);
     addTextAt(draw_list, pos, color, text, font_px);
@@ -1246,14 +1251,19 @@ float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) 
 }
 
 /// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
-///   (segmentColorU32), returning the cursor x past the last one.
+///   (segmentColorU32) at `alpha`, haloed by `addTextWithHalo` -- whose own outline is always
+///   fully opaque regardless of `alpha`, the same convention every other haloed HUD text here uses
+///   (drawScoreElement/compass labels never scale their halo down either). A feed line that has
+///   faded most of the way out still needs its dark outline at full strength to stay legible over
+///   a mid-tone background (a lit structure face, a bright sky); scaling the halo down WITH the
+///   glyph used to collapse both together, and a low-alpha line vanished into anything but a dark
+///   background. Returns the cursor x past the last segment.
 float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const& segments, float x,
                        float y, float font_px, SDL_FColor const& tone_color, float alpha) {
     float cursor_x = x;
     for (HudTextSegment const& segment : segments) {
         ImU32 const color = segmentColorU32(segment, tone_color, alpha);
-        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px,
-                        alpha);
+        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px);
         cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
     }
     return cursor_x;
@@ -1277,26 +1287,34 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   mirror of drawAnnounceElement's centred layout, but right- rather than centre-aligned since
 ///   this box sits flush against the screen's own right edge, not its middle.
 /// \detail Backed by the same translucent plate `chat` draws (`k_hud_panel_bg_alpha`, unless
-///   `bg=` overrides it) so a line does not get lost against the 3D scene's own grid lines behind
-///   it, and clipped to the box (PushClipRect) so a line longer than the box -- an oversized
-///   name, say -- never spills out over whatever sits to the box's own left rather than running
-///   off past it; a clipped line reads as its own right-hand (newest-content) end, effectively
-///   ellipsised at the left without literal ellipsis glyphs. Draws nothing at all -- not even the
-///   backing plate/border -- while `hud_state.event_log` is empty (PLAN-weapon-presentation fix
-///   round 2: the plate used to draw regardless, a 520x240 translucent rectangle darkening
-///   whatever sits behind it -- the 3D scene and any other HUD element in that corner -- with no
-///   text to justify it).
+///   `bg=` overrides it), but only behind the lines actually shown -- `rect` (the layout's own
+///   520x360 bound, `render/hud_layout.hpp`'s `defaultHudLines`) is `resolveHudRect`'s placement
+///   and clip extent, never the plate's own height: at most `ui::k_event_log_max_visible` (8)
+///   lines ever draw, each `e.font_px + 6` px tall, so the plate would otherwise sit up to 184 px
+///   taller than its own content -- a hard-edged dark box over open world geometry with nothing in
+///   it to justify it (PLAN-event-feed-polish fix round 2). The plate stays anchored at `rect`'s
+///   own top-right corner (unchanged) and grows down only as far as the drawn lines reach, capped
+///   at `rect.h`. Clipped to the full `rect` (PushClipRect) so a line longer than the box -- an
+///   oversized name, say -- never spills out over whatever sits to the box's own left rather than
+///   running off past it; a clipped line reads as its own right-hand (newest-content) end,
+///   effectively ellipsised at the left without literal ellipsis glyphs. Draws nothing at all --
+///   not even the backing plate/border -- while `hud_state.event_log` is empty (PLAN-weapon-
+///   presentation fix round 2: the plate used to draw regardless, a 520x240 translucent rectangle
+///   darkening whatever sits behind it -- the 3D scene and any other HUD element in that corner --
+///   with no text to justify it).
 void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    float const content_h =
+        std::min(rect.h, static_cast<float>(hud_state.event_log.size()) * (e.font_px + 6.0f));
     ImVec2 const box_min(rect.x, rect.y);
-    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + content_h);
     ImU32 const plate_color =
         e.bg.a != 0 ? colorU32(e.bg)
                     : IM_COL32(0, 0, 0, static_cast<int>(k_hud_panel_bg_alpha * 255.0f + 0.5f));
     draw_list->AddRectFilled(box_min, box_max, plate_color);
-    draw_list->PushClipRect(box_min, box_max, true);
+    draw_list->PushClipRect(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h), true);
     float y = rect.y;
     for (HudAnnouncement const& line : hud_state.event_log) {
         SDL_FColor const tone_color = toneColor(line.tone);
