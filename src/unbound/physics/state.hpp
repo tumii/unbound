@@ -293,8 +293,9 @@ struct PlayerState {
     /// Time left in the current melee swing, 0 = no swing out -- see physics_world.hpp's
     /// melee commit rule in step(): decays by dt each tick, reset to meleeSpec(...).swing on a
     /// fresh commit. While positive, both the fire rule and the arm's launch are locked (step())
-    /// and both renderers draw the melee wedge from this and melee_swing_yaw alone, so a joined
-    /// client sees a remote swing without any event. Authoritative, rides the wire.
+    /// and both renderers draw the melee wedge from this and melee_swing_yaw/melee_swing_pitch
+    /// alone, so a joined client sees a remote swing without any event. Authoritative, rides the
+    /// wire.
     NanosecondI64 melee_swing_remaining_ns = 0 * ns;
     /// The melee slot's own reload, independent of slot_cooldown_remaining -- decays by dt each
     /// tick, reset to meleeSpec(...).cooldown on a fresh commit. Authoritative, rides the wire.
