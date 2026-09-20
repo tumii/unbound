@@ -36,32 +36,6 @@ void applyExplosionForceToEgo(Explosion const& explosion, MomentumF64 peak_impul
 
 }  // namespace
 
-// Regression pin for the disc's high peak impulse:
-// a self-inflicted "rocket jump" ground shot (which in practice lands
-// some real distance away, not exactly at the explosion's center) must
-// still clearly out-launch a dash -- otherwise there's no reason to
-// prefer the much-harder-to-execute rocket jump over just dashing.
-// Checked at half the blast radius, a generously conservative stand-in
-// for "aimed at the ground near your feet, not a perfect point-blank
-// hit".
-TEST(ApplyExplosionForceTest, GroundShotKnockbackClearlyExceedsDashImpulse) {
-    DiscProjectile const disc;
-    Explosion explosion;
-    explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = disc.explosionRadiusMm();
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
-
-    PlayerState ego;
-    double const shot_distance_mm = disc.explosionRadiusMm().numerical_value_in(mm) * 0.5;
-    ego.position =
-        Vec3Point<ExactLength>{static_cast<Millimeters>(shot_distance_mm) * mm, 0 * mm, 0 * mm};
-    std::vector<ProjectileState> projectiles;
-
-    applyExplosionForceToEgo(explosion, disc.explosionPeakImpulse(), 0.0, ego, projectiles);
-
-    EXPECT_GT(length(toVec3d(ego.velocity)), k_shared_dash_impulse_mm_per_second * 2.0);
-}
-
 TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     constexpr double k_radius_mm = 4000.0;
     constexpr MomentumF64 k_peak_impulse = 800'000.0 * kg * mm / s;

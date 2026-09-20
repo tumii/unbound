@@ -13,6 +13,7 @@
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/movement.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume.hpp"
@@ -679,6 +680,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
                                 (dir_x != 0.0 || dir_f != 0.0 || dir_z != 0.0) &&
                                 prev.energy >= suit.dashEnergyCost();
 
+    // Overcharge gate (PLAN-overcharge-state): read once, from `prev`, so this whole tick is
+    // wholly overcharged or not (see PlayerState::isOvercharged). Used below to freeze regen,
+    // deaden the arm, and refuse arm-slot weapon fire.
+    bool const overcharged = isOvercharged(prev);
+
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
     // While actually resting on the ground (not jetting -- thrust is
     // doing its own thing there, even if technically within ground
@@ -1299,10 +1305,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             new_energy -= drained;
         }
     } else {
-        // A landing shock hit suspends regen for k_shock_overcharge_ns (PlayerState::
-        // overcharge_remaining_ns, decayed below) -- edge-hold/grip-brake drain on the other hand
-        // are unaffected, since they are a cost, not the regen this gate suspends.
-        if (prev.overcharge_remaining_ns <= 0 * ns) {
+        // Overcharge (a landing shock hit, or the agent's own dash) suspends regen for
+        // k_overcharge_ns (PlayerState::overcharge_remaining_ns, decayed below) -- edge-hold/
+        // grip-brake drain on the other hand are unaffected, since they are a cost, not the regen
+        // this gate suspends.
+        if (!isOvercharged(prev)) {
             new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
         }
         // Edge-hold and grip-brake drain both compete with regen (shared pool
@@ -1453,13 +1460,18 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // (`new_grenades_ready` isn't computed until the refill block below runs). PLAN-impaler: a
     // magazine weapon additionally needs `magazine_ticks[new_current_slot].can_fire` (rounds > 0
     // and no reload running, computed above from `prev`'s own values) -- `{0, 0, true}` for every
-    // non-magazine row leaves this a no-op for them.
+    // non-magazine row leaves this a no-op for them. PLAN-overcharge-state: while overcharged the
+    // arm-slot weapon (the railgun, InventorySlot::k_arm) never fires -- refused like an
+    // empty-cooldown press, so `new_cooldowns[k_arm]` is left untouched below, exactly as any
+    // other refused press already leaves it.
     WeaponType const new_current_weapon = prev.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = weaponSpec(new_current_weapon).automatic;
     bool const railgun_has_ammo =
         new_current_weapon != WeaponType::k_railgun || prev.grenades_ready > 0;
-    bool const fire_requested = !melee_locks_other_weapons &&
+    bool const arm_slot_overcharge_blocked =
+        overcharged && new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
+    bool const fire_requested = !melee_locks_other_weapons && !arm_slot_overcharge_blocked &&
                                 (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
                                 new_cooldowns[new_current_slot] <= 0 * ns && railgun_has_ammo &&
                                 magazine_ticks[new_current_slot].can_fire;
@@ -1534,13 +1546,23 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // (`arm_held` forced false) so the same held press can never also commit a fresh cast; the
     // tether fields/arm charge/cooldown are reset in `out` below, and `grenades_ready` is left
     // untouched (no launch happens on a cut tick, so the ordinary decrement below never fires).
-    bool const grapple_cut = prev.arm_item == ArmItem::k_grapple &&
-                             prev.grapple_target != GrappleTargetKind::k_none && input.throw_held;
-    bool const arm_held = !grapple_cut && input.throw_held && armUsesThrowKey(prev.arm_item);
+    // PLAN-overcharge-state: while overcharged the arm is inert -- an attached cord is cut exactly
+    // like an explicit throw_held cut (`grapple_attached` alone is enough, no press needed), and
+    // `arm_held` is forced false so no fresh commit ever starts. Any charge already in progress is
+    // cancelled outright (not merely paused): `arm_charge_input` feeds stepArm a charge of 0 while
+    // overcharged, so with `held` also false it can neither keep counting nor spuriously launch on
+    // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
+    // the old one.
+    bool const grapple_attached =
+        prev.arm_item == ArmItem::k_grapple && prev.grapple_target != GrappleTargetKind::k_none;
+    bool const grapple_cut = grapple_attached && (input.throw_held || overcharged);
+    bool const arm_held =
+        !grapple_cut && !overcharged && input.throw_held && armUsesThrowKey(prev.arm_item);
     NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm_item);
-    ArmTick const arm_tick = stepArm(prev.arm_charge_ns, prev.arm_cooldown_remaining, arm_held,
-                                     melee_locks_other_weapons, prev.grenades_ready,
-                                     armSpinupNs(prev.arm_item), arm_reload_ns, tick_dt);
+    NanosecondI64 const arm_charge_input = overcharged ? fromNanos(0) : prev.arm_charge_ns;
+    ArmTick const arm_tick =
+        stepArm(arm_charge_input, prev.arm_cooldown_remaining, arm_held, melee_locks_other_weapons,
+                prev.grenades_ready, armSpinupNs(prev.arm_item), arm_reload_ns, tick_dt);
     if (arm_tick.launch && new_grenades_ready > 0) --new_grenades_ready;
     bool const arm_launches_grapple = arm_tick.launch && prev.arm_item == ArmItem::k_grapple;
     // The thrown object itself spawns not on the COMMIT tick (arm_tick.launch, which still gates
@@ -1611,10 +1633,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.stowed_arm_item = prev.stowed_arm_item;
     out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
     // Decays to 0 every tick regardless of jetting/regen -- a shock hit
-    // (resolveProjectileCollisions/ applyExplosionForce) is the only thing that ever raises it back
-    // up.
+    // (resolveProjectileCollisions/ applyExplosionForce) is one thing that ever raises it back up;
+    // a dash this same tick is the other, unconditionally restarting the second (PLAN-overcharge-
+    // state) even if the agent was already overcharged, so it wins over the decay above.
     out.overcharge_remaining_ns =
-        std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
+        dash_triggered ? k_overcharge_ns
+                       : std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
     out.throw_requested_this_tick = arm_releases_this_tick;

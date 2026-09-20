@@ -38,7 +38,7 @@ TEST(LightSuitTest, MatchesOriginalEgoConstantsExactly) {
     EXPECT_QUANTITY_EQ(8000.0 * mm / s, suit.skiMinSpeed());
     EXPECT_QUANTITY_EQ(4500.0 * mm / s, suit.jumpImpulse());
     EXPECT_QUANTITY_EQ(3000.0 * mm / s, suit.jumpDirectionalBoost());
-    EXPECT_QUANTITY_EQ(4500.0 * mm / s, suit.dashImpulse());
+    EXPECT_QUANTITY_EQ(suit.thrustAccel() * (1.0 * s), suit.dashImpulse());
     EXPECT_EQ(suit.dashEnergyCost(), 300);
     EXPECT_EQ(suit.energyMax(), 1000);
     EXPECT_EQ(suit.energyDrainPerSecond(), 1000);

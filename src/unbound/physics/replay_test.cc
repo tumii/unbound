@@ -860,6 +860,13 @@ TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
         agent.prev_position = agent.position;
         agent.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 12'000 * (mm / s)};
     }
+    // PLAN-overcharge-state: the script's own dashes are now far stronger (dashImpulse() ==
+    // thrustAccel() * 1s rather than the old suit-independent ~4.5 m/s), which changes the ego's
+    // whole radial trajectory inside the shaft -- starting it already partway out toward the
+    // 4000mm-radius wall (rather than dead-centre) keeps this test's own "it must actually touch a
+    // wall" premise true regardless of exactly how the new dash reshapes the ballistic drift.
+    initial.agents[0].position.x = initial.agents[0].position.x + exactLengthFromMm(3400);
+    initial.agents[0].prev_position = initial.agents[0].position;
     initial.projectiles.clear();
     int const ticks = 300;
     std::vector<WorldInput> const inputs = makeUnclampedInputScript(ticks, initial.agents.size());

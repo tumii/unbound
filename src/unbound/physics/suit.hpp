@@ -53,8 +53,6 @@ inline constexpr double k_shared_ski_steer_accel_mm_per_second2 = 6400.0;
 inline constexpr double k_shared_jump_impulse_mm_per_second = 4500.0;
 /// \brief Shared jump directional boost added along the held movement axis, every suit.
 inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
-/// \brief Shared dash impulse, every suit.
-inline constexpr double k_shared_dash_impulse_mm_per_second = 4500.0;
 /// \brief Shared energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
 
@@ -104,7 +102,11 @@ class SuitEntity : public PhysicsEntity<Derived> {
     static constexpr Speed jumpDirectionalBoost() {
         return k_shared_jump_directional_boost_mm_per_second * mm / s;
     }
-    static constexpr Speed dashImpulse() { return k_shared_dash_impulse_mm_per_second * mm / s; }
+    /// \brief The dash's instant velocity change: what one second of this suit's own full jet
+    ///   thrust would add, `thrustAccel() * 1 s` -- PLAN-overcharge-state ("dashing ... impulse
+    ///   shall be as much as 1s of jetting would have achieved, but instant"), replacing the old
+    ///   suit-independent constant of the same shape.
+    static constexpr Speed dashImpulse() { return thrustAccel() * (1.0 * s); }
     static constexpr std::int32_t energyDrainPerSecond() {
         return k_shared_energy_drain_per_second;
     }
