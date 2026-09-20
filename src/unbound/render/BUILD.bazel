@@ -754,6 +754,7 @@ cc_library(
         ":hud_row_geometry",
         ":keycaps",
         ":minimap_layout",
+        ":overcharge_visual",
         ":shield_regen",
         ":view_tuning",
         ":visuals",

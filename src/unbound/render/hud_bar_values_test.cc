@@ -255,15 +255,16 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
               "500/" + std::to_string(HeavySuit::energyMax()));
 }
 
-// PLAN-shock-payload-flag-drop: the energy reading gains a " OC" suffix while overcharged, and
-// only then.
-TEST(HudBarValueTextTest, EnergySuffixesOCWhileOvercharged) {
+// PLAN-overcharge-visuals: overcharge no longer adds an " OC" text suffix (the yellow
+// drawOverchargePulse overlay on the bar itself is the cue now) -- the reading is identical
+// overcharged or not.
+TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
     state.energy = 500;
     state.overcharge_remaining_ns = 1'000'000 * ns;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
-              "500/" + std::to_string(HeavySuit::energyMax()) + " OC");
+              "500/" + std::to_string(HeavySuit::energyMax()));
 }
 
 TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
