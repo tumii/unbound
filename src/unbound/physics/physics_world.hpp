@@ -353,7 +353,11 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents);
 ///   down the `+z` axis). Every `t` that passes all four AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
 ///   `applyArmorDamage(t, spec.armor_damage, now)` and a velocity impulse of `spec.knockback`
-///   along that same heading; a `DamageEvent{a.agent_id, t.agent_id, removed}` is appended to
+///   along that same heading. Whenever that removes armor (`removed > 0`), `recordDamageDirection`
+///   (this header) is also called on `t` with the horizontal vector from `t`'s own capsule centre
+///   toward `a`'s -- the attacker's position, not the swing's heading -- so the target's ring/HUD
+///   bearing points at whoever is swinging. A `DamageEvent{a.agent_id, t.agent_id, removed}` is
+///   appended to
 ///   `*damage_out` only when `removed > 0` (skipped entirely when `damage_out` is null), mirroring
 ///   `resolveProjectileCollisions`'s own gate -- an already-dead target gets neither the knockback,
 ///   the event, nor the `last_damage` touch, so a second attacker finishing off a target another

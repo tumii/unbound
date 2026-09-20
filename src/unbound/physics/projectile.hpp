@@ -620,7 +620,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   hit on a carrier drops the flag in place" carries no energy floor). `friendly_fire` is the
 ///   session rule (WorldState::friendly_fire): with it off, a round still despawns/bounces on a
 ///   teammate but deals no damage AND drops no flag (the whole block, including `flag_drop`, is
-///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id.
+///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id. A landing
+///   hit (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with
+///   the round's OWN velocity negated -- where it flew in from, not where it struck the capsule,
+///   so a ricochet still points back at the wall it bounced off, not at the agent's own capsule
+///   surface.
 /// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
 ///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own

@@ -65,7 +65,12 @@ struct Explosion {
 ///   per agent the splash actually hurts. `friendly_fire` is the session rule
 ///   (WorldState::friendly_fire): with it off, a teammate takes the blast's IMPULSE but none of its
 ///   damage (see damageLands) -- so a boost from a teammate's blast still works while the damage
-///   does not.
+///   does not. Whenever an agent's own `applyDamage` call actually removes hitpoints (`removed >
+///   0`), `recordDamageDirection` (physics_world.hpp) is also called on it with the horizontal
+///   vector from the agent's own position toward `explosion.position` (the blast centre) -- so a
+///   zero-energy shock hit that overcharges but removes nothing leaves the bearing untouched (see
+///   `recordDamageDirection`'s own near-zero-offset rule for the "directly overhead/underfoot"
+///   case).
 /// \detail `explosion.payload == k_shock`: per agent, damage is `shockHitpoints(agent.energy,
 ///   fraction)` (physics/shock.hpp) instead of `peak_damage * fraction * damage_percent / 100`,
 ///   where `fraction` is the same linear falloff fraction (1 within half the radius, tapering to 0
