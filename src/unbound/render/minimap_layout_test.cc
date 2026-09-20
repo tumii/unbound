@@ -13,7 +13,7 @@
 
 // The pure fit/projection/symbol-size math behind the `minimap` HUD element: fitOverviewView's
 // whole-map-vs-range modes, overviewToScreen's affine mapping, overviewSymbolScale's clamp and
-// overviewSuitRadiusPx's per-suit/per-scale scaling.
+// overviewAgentRadiusPx's readable-floor-vs-true-scale max().
 namespace unbound::render {
 namespace {
 
@@ -120,24 +120,6 @@ TEST(OverviewSymbolScaleTest, ReferenceSizeGivesScaleOneBelowAndAboveClampToTheD
     large.width = k_overview_reference_px * 5.0f;
     large.height = k_overview_reference_px * 5.0f;
     EXPECT_FLOAT_EQ(overviewSymbolScale(large), k_overview_symbol_scale_max);
-}
-
-// -- overviewSuitRadiusPx ---------------------------------------------------------
-
-TEST(OverviewSuitRadiusPxTest, OrdersLightBelowMediumBelowHeavyAtScaleOne) {
-    float const light = overviewSuitRadiusPx(SuitType::k_light, 1.0f);
-    float const medium = overviewSuitRadiusPx(SuitType::k_medium, 1.0f);
-    float const heavy = overviewSuitRadiusPx(SuitType::k_heavy, 1.0f);
-    EXPECT_LT(light, medium);
-    EXPECT_LT(medium, heavy);
-}
-
-TEST(OverviewSuitRadiusPxTest, IsLinearInScaleForEverySuit) {
-    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        float const at_one = overviewSuitRadiusPx(suit, 1.0f);
-        float const at_two = overviewSuitRadiusPx(suit, 2.0f);
-        EXPECT_FLOAT_EQ(at_two, at_one * 2.0f) << "suit " << static_cast<int>(suit);
-    }
 }
 
 // -- overviewAgentRadiusPx ---------------------------------------------------------
@@ -292,18 +274,36 @@ TEST(MinimapHeadingDirectionTest, LeftTurnSweepsCounterClockwiseOnceMappedToScre
 
 // -- overviewSuitGlyph -----------------------------------------------------------
 
-TEST(OverviewSuitGlyphTest, LightIsAnUprightTriangleWithNoSegments) {
+TEST(OverviewSuitGlyphTest, LightIsADotWithNoSegmentsAtRadiusPxUngrown) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 10.0f, 1.0f);
-    EXPECT_TRUE(glyph.has_triangle);
+    EXPECT_TRUE(glyph.has_dot);
     EXPECT_EQ(glyph.segment_count, 0);
-    EXPECT_LT(glyph.triangle[0].y, 0.0f);  // apex above centre (negative screen y)
-    EXPECT_FLOAT_EQ(glyph.triangle[1].y, glyph.triangle[2].y);
-    EXPECT_FLOAT_EQ(glyph.triangle[1].x, -glyph.triangle[2].x);  // symmetric in x
+    EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 10.0f * 0.5f);
+    EXPECT_FLOAT_EQ(glyph.disc_radius_px, 10.0f);
+    EXPECT_FALSE(glyph.disc_grown);
+}
+
+TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAtTheTinyEndOfTheShippedRange) {
+    // Below the shared k_overview_glyph_min_px floor: unlike medium/heavy, light never grows its
+    // disc past radius_px -- the dot itself just shrinks with it.
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 2.625f, 0.75f);
+    EXPECT_TRUE(glyph.has_dot);
+    EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 2.625f * 0.5f);
+    EXPECT_FLOAT_EQ(glyph.disc_radius_px, 2.625f);
+    EXPECT_FALSE(glyph.disc_grown);
+}
+
+TEST(OverviewSuitGlyphTest, LightDotScalesWithRadiusPxAtALargeRadius) {
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 50.0f, 1.0f);
+    EXPECT_TRUE(glyph.has_dot);
+    EXPECT_FLOAT_EQ(glyph.dot_radius_px, k_overview_glyph_extent * 50.0f * 0.5f);
+    EXPECT_FLOAT_EQ(glyph.disc_radius_px, 50.0f);
+    EXPECT_FALSE(glyph.disc_grown);
 }
 
 TEST(OverviewSuitGlyphTest, MediumIsOneVerticalSegmentAtScaledThickness) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_medium, 10.0f, 2.0f);
-    EXPECT_FALSE(glyph.has_triangle);
+    EXPECT_FALSE(glyph.has_dot);
     ASSERT_EQ(glyph.segment_count, 1);
     EXPECT_FLOAT_EQ(glyph.segments[0].from.x, 0.0f);
     EXPECT_FLOAT_EQ(glyph.segments[0].to.x, 0.0f);
@@ -313,7 +313,7 @@ TEST(OverviewSuitGlyphTest, MediumIsOneVerticalSegmentAtScaledThickness) {
 
 TEST(OverviewSuitGlyphTest, HeavyIsTwoHorizontalSegmentsAtScaledThickness) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 10.0f, 2.0f);
-    EXPECT_FALSE(glyph.has_triangle);
+    EXPECT_FALSE(glyph.has_dot);
     ASSERT_EQ(glyph.segment_count, 2);
     for (int i = 0; i < 2; ++i) {
         EXPECT_FLOAT_EQ(glyph.segments[i].from.y, glyph.segments[i].to.y);
@@ -330,17 +330,10 @@ TEST(OverviewSuitGlyphTest, ScaleDoublesThicknessesNotExtents) {
     EXPECT_FLOAT_EQ(at_two.segments[0].from.x, at_one.segments[0].from.x);
 }
 
-// Art round 1 BLOCKER B3/S1: at a radius/scale below the shipped minimap's own floor (the light
-// suit's own radius at the smallest symbol scale, 3.5 * 0.75 = 2.625 px), the glyph must still
-// clear its documented screen-space minimums, growing the disc rather than shrinking below them.
-
-TEST(OverviewSuitGlyphTest, LightAtTheSmallestShippedSizeGrowsThePlateToHoldASixPixelTriangle) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 2.625f, 0.75f);
-    EXPECT_TRUE(glyph.disc_grown);
-    EXPECT_GE(glyph.disc_radius_px, k_overview_glyph_min_px);
-    float const height = glyph.triangle[1].y - glyph.triangle[0].y;  // base y - apex y
-    EXPECT_GE(height, 6.0f);
-}
+// Art round 1 BLOCKER B3/S1: at a radius/scale below the shipped minimap's own floor, medium/heavy
+// bars must still clear their documented screen-space minimums, growing the disc rather than
+// shrinking below them. Light is a dot -- legible at any size -- and is exempt (see the
+// LightDotScalesWithRadiusPxAtTheTinyEndOfTheShippedRange test above).
 
 TEST(OverviewSuitGlyphTest, HeavyAtTheSmallestShippedSizeKeepsBothBarsAtLeastTwoPxThickAndApart) {
     OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 4.125f, 0.75f);
@@ -369,7 +362,7 @@ TEST(OverviewGlyphRingPxTest, UngrownDiscScalesTheRingNormally) {
 }
 
 TEST(OverviewGlyphRingPxTest, GrownDiscClampsTheRingToTheMinimum) {
-    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_light, 2.625f, 0.75f);
+    OverviewSuitGlyph const glyph = overviewSuitGlyph(SuitType::k_heavy, 4.125f, 0.75f);
     ASSERT_TRUE(glyph.disc_grown);
     EXPECT_FLOAT_EQ(overviewGlyphRingPx(glyph, k_overview_team_ring_px, 0.75f),
                     k_overview_glyph_min_ring_px);
