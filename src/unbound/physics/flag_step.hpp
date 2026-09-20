@@ -42,7 +42,12 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   `spawn_hold_remaining_ns == 0` AND `!isOvercharged(agent)` (PLAN-overcharge-state: an
 ///   overcharged agent's arm is inert, so it can neither grab nor return -- and it never has a
 ///   flag to capture with, since `dropFlagsOfOverchargedCarriers` already took it away the tick
-///   it became overcharged) act: (1) CAPTURE -- an agent with `arm_item == k_flag` touching
+///   it became overcharged) act -- `agent` here is `*next`'s own POST-`step()` state (this
+///   function runs after `stepWorld`'s agent loop, not before it), so an agent whose `step()` just
+///   raised `overcharge_remaining_ns` above 0 THIS tick (a dash, or a shock hit landed earlier
+///   this same tick) is already excluded here, one tick sooner than `step()`'s own arm gates
+///   (which read `prev` and so only bite from the NEXT tick): (1) CAPTURE -- an agent with
+///   `arm_item == k_flag` touching
 ///   (`flagTouches`) the first flag of ITS OWN team while that flag is `k_home` returns the flag it
 ///   carries and releases the arm (`k_captured`); an agent on team 0 has no own flag and never
 ///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching a `k_home` or

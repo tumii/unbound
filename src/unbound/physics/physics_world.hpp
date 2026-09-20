@@ -77,7 +77,24 @@ namespace unbound {
 ///   or `jet_hold`. The one state that keeps full, unshared gravity in `dv` despite `grounded`
 ///   reading true is jetting with a direction held and no face support (the first ticks of a
 ///   jet-off the ground): the full `dv` there still gets `g * k_physics_tick` subtracted before it
-///   reaches the correction.
+///   reaches the correction. PLAN-overcharge-state: every overcharge gate below reads
+///   `isOvercharged(prev)`, so a tick is wholly overcharged or not -- an agent overcharged at the
+///   START of this tick regenerates no energy this tick (the not-jetting regen line is skipped,
+///   jet/edge-hold drain unaffected) and its arm is inert for the whole tick: `arm_held` is forced
+///   false (no fresh charge commits), any charge already in progress is fed a charge of 0 into
+///   stepArm instead of `prev.arm_charge_ns` (cancelled outright, not paused -- it never resumes
+///   once overcharge ends, a genuinely fresh charge must be committed), an attached grapple is cut
+///   unconditionally (as `grapple_cut` already does for an explicit `throw_held` press), an
+///   arm-slot (`InventorySlot::k_arm`) weapon fire is refused like an empty-cooldown press
+///   (cooldown untouched, no `FireEvent`), and `throw_requested_this_tick` is forced false even on
+///   the one tick a PRE-overcharge commit would otherwise have released its throw (the pouch/
+///   mine-slot decrement already happened at that earlier commit tick and is never refunded; the
+///   cooldown keeps counting down on its own schedule regardless, so the reload still completes on
+///   time, but no projectile/deployable/flag-throw ever spawns for that missed release). A
+///   triggered dash (`dash_triggered`, from `input.dash_pressed` and a held direction) sets this
+///   tick's own `out.overcharge_remaining_ns` to `k_overcharge_ns` (shock.hpp) regardless of
+///   `prev`'s value -- even when `prev` was already overcharged, restarting the full second --
+///   winning over the ordinary per-tick decay.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});

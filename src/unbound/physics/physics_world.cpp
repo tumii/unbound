@@ -1577,11 +1577,23 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // finds that instant exactly once per throw, the same "did we cross this tick" idiom
     // `stepArm`'s own `launch` edge uses. Never true for the grapple (no throw-swing curve or
     // thrown projectile of its own -- see `arm_launches_grapple` above).
+    // PLAN-overcharge-state: a release this tick is ITSELF suppressed while overcharged, even
+    // though the charge that earned it committed (and paid its pouch slot) on some earlier,
+    // not-yet-overcharged tick -- isOvercharged's own doc lists "no grenade/mine/deployable
+    // throw" without exempting a throw already mid-swing, and for a flag specifically this is
+    // the only thing that stops launchFlag's throw-speed launch from beating
+    // dropFlagsOfOverchargedCarriers to it (both this tick, the throw loop before the drop pass
+    // in stepWorld's own order). The pouch/ammo decrement above already happened at COMMIT time
+    // and is never refunded (sunk cost, the same as a hand weapon's spent cooldown on a target
+    // that died first); `arm_cooldown_remaining` keeps counting down on its own schedule
+    // regardless, so the reload still completes on time and the arm is free for a genuinely new
+    // charge once cooldown reaches 0 AND overcharge has ended -- the missed release is simply
+    // never recovered, no projectile ever spawns for it.
     NanosecondI64 const arm_release_threshold_ns = arm_reload_ns - k_arm_throw_swing_ns;
     bool const arm_releases_this_tick = prev.arm_item != ArmItem::k_grapple &&
                                         prev.arm_cooldown_remaining > arm_release_threshold_ns &&
                                         arm_tick.cooldown <= arm_release_threshold_ns &&
-                                        arm_tick.cooldown > 0 * ns;
+                                        arm_tick.cooldown > 0 * ns && !overcharged;
 
     PlayerState out;
     out.timestamp = prev.timestamp + static_cast<std::int64_t>(dt_seconds * 1e9) * ns;
