@@ -584,3 +584,12 @@ Settings: `./play` roam for 524-525, ctf with a second client for 526-528.
 526. **Carrier.** Carry the flag and double-tap jet: nothing happens (default). Set `dash_while_carrying = true` in the input config: the dash happens and the flag falls away from you with your old speed. Run over an enemy flag within a second of dashing: no pickup.
 527. **Shock near the carrier.** The second client throws a shock grenade near the carrier, not a direct hit: the flag drops and the carrier cannot pick it back up for a second; the feed shows one "dropped" line and no instant "grabbed".
 528. **Tutorial.** The dash-wall phase is still completable (expected: easier).
+
+## CP. Overcharge visuals (PLAN-overcharge-visuals, merged 2026-09-20 `d567eee`; viewer: a constant yellow silhouette ring on blue and gold suits at 4 m, 8 m and 25 m at 720p and 1080p, team colour untouched, the HUD arm row greyed with a yellow pulse over it and over the energy bar; the 2D view and motion have no picture)
+
+Settings: `./play`; 530 needs a second client.
+
+529. **Own dash.** Dash in third person: the suit's outline flashes yellow for a second; the arm row turns grey for that second, and the energy bar and arm row pulse yellow in step. Wrong: no cue, or only text. Over-corrected: the overlay hides the bar's fill level.
+530. **Enemy at range.** Shock-grenade the other player: from 30 m the yellow blink is unmistakable and distinct from the blue shield blink. Say whether one 150 ms window is enough to notice in a fight (the ring is 1-2 px at that range, ISSUES "Overcharge-visuals leftovers" (d)).
+531. **Ring at the feet.** Look at an overcharged suit from a few metres, standing on the ground and in front of a wall: say how much the missing bottom arc, where pale blue shows instead of yellow, bothers you ((a)).
+532. **2D view.** F1, dash: a yellow border blinks around the suit, alternating with a regenerating shield's blue.
