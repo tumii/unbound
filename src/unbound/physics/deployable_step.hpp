@@ -128,8 +128,12 @@ namespace unbound {
 ///   5) Armed, otherwise: `next.mine_alert = ds <= capture radius` (`grenade blast radius *
 ///      k_mine_arm_fraction_percent / 100`), `next.mine_nearest_mm = next.mine_alert ? ds : 0`.
 ///      Never detonates. A mine with nothing ever nearby simply never detonates -- it has no
-///      lifetime of its own (2026-09-07 developer finding). Damage from a teammate still cannot
-///      destroy the mine (`applyDeployableDamage`/`damageLands`'s own rule, unchanged). Pure.
+///      lifetime of its own (2026-09-07 developer finding). Damage from ANY agent, teammate or
+///      not, can still destroy the mine through the ordinary damage path regardless of this
+///      function's own arming/contact state: `placedDeployable`/`mineFromProjectile` stamp every
+///      mine's `team_id = 0`, so `physics_world.hpp`'s `damageLands(source_team, 0, friendly_fire)`
+///      always lands (PLAN-night5-mines-neutral -- a mine is team-less, not just friend-or-foe-
+///      free on contact). Pure.
 struct MineTick {
     DeployableState next;
     bool detonate = false;

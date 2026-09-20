@@ -140,6 +140,15 @@ struct WorldStepTiming {
 ///   prediction / replay). Each agent's own per-tick `step()` (physics_world.hpp) applies the
 ///   carried flag's own mass/drag load to its carrier -- see that function's own doc for exactly
 ///   when.
+/// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
+///   detonation, or another mine's blast in this same chain-reaction sweep) explodes through
+///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.owner` (so the kill
+///   is credited to whoever placed/threw it, and their own self-hit is exempted the same way a
+///   live agent's self-splash is) and `source_team = mine.team_id`, which
+///   `placedDeployable`/`mineFromProjectile` always stamp `0` (PLAN-night5-mines-neutral, a mine
+///   is team-less) -- so the blast lands on every agent it reaches, including the placer's own
+///   teammates, regardless of `WorldState::friendly_fire` (see `applyExplosionForce`'s own doc for
+///   the `damageLands` rule this follows from).
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr);
 
