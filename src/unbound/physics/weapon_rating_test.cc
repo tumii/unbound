@@ -126,9 +126,9 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
 }
 
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
-    std::array<WeaponType, 5> const exempt = {
-        WeaponType::k_melee,     WeaponType::k_ball_launcher, WeaponType::k_railgun,
-        WeaponType::k_arm_throw, WeaponType::k_none,
+    std::array<WeaponType, 6> const exempt = {
+        WeaponType::k_melee,  WeaponType::k_ball_launcher, WeaponType::k_railgun,
+        WeaponType::k_mortar, WeaponType::k_arm_throw,     WeaponType::k_none,
     };
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const t = static_cast<WeaponType>(i);
