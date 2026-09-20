@@ -29,6 +29,7 @@
 #include "src/unbound/render/hud_row_geometry.hpp"
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
+#include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/view_tuning.hpp"
@@ -309,6 +310,33 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2
         k_regen_pulse_color, 0.0f, 0, k_regen_pulse_thickness_px);
 }
 
+/// \brief Draws a pulsing yellow overlay over `origin`/`size` while `snap` is overcharged, a no-op
+///   otherwise.
+/// \detail Gated by `render::overchargeBlinkOn` (overcharge_visual.hpp), the same gate the
+///   world-space overcharge border/shell (renderer.cpp's drawPlayer, suit_render.cpp) uses -- so
+///   the HUD overlay and the suit's own blink pulse in sync off the deterministic sim clock (not
+///   wall time). Unlike `drawShieldRegenPulse`'s outline-only pulse, this fills the whole
+///   `origin`/`size` rect in `render::k_overcharge_color` at alpha 90/255, plus the same 2px/220
+///   outline `drawShieldRegenPulse` uses, so the cue reads even where the bar underneath is nearly
+///   empty.
+void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
+                         ImVec2 size) {
+    if (!render::overchargeBlinkOn(snap)) return;
+    ImU32 const fill_color = IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
+                                      render::k_overcharge_color[2], 90);
+    ImU32 const outline_color =
+        IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
+                 render::k_overcharge_color[2], 220);
+    draw_list->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), fill_color);
+    constexpr float k_overcharge_pulse_outset_px = 2.0f;
+    constexpr float k_overcharge_pulse_thickness_px = 2.0f;
+    draw_list->AddRect(
+        ImVec2(origin.x - k_overcharge_pulse_outset_px, origin.y - k_overcharge_pulse_outset_px),
+        ImVec2(origin.x + size.x + k_overcharge_pulse_outset_px,
+               origin.y + size.y + k_overcharge_pulse_outset_px),
+        outline_color, 0.0f, 0, k_overcharge_pulse_thickness_px);
+}
+
 void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
                     render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
@@ -336,6 +364,12 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
                  e.horizontal, e.box);
     if (e.stat == render::HudBarStat::k_shield) {
         drawShieldRegenPulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
+    }
+    // PLAN-overcharge-visuals: the energy bar (why the pool is stuck) and a standalone
+    // `bar stat=arm` element if the layout has one (the arm row inside `weapons` gets its own
+    // overlay in drawWeaponsElement below).
+    if (e.stat == render::HudBarStat::k_energy || e.stat == render::HudBarStat::k_arm) {
+        drawOverchargePulse(draw_list, snap, ImVec2(rect.x, rect.y), ImVec2(rect.w, rect.h));
     }
     // Drawn after the fill (in front of it, so it is never painted over) and INSIDE the bar's own
     // rect, anchored to its bottom-right (south-east) corner -- just the numeric reading now (e.g.
@@ -473,7 +507,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // key cap (drawWeaponKeyCap) centred vertically across the whole row, in the reserved key
     // column, never prefixed into `name`.
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
-                              float fill_fraction, ImU32 bar_color, std::string_view key_label) {
+                              float fill_fraction, ImU32 bar_color, std::string_view key_label,
+                              bool overcharge_overlay = false) {
         // Anchored to the box's BOTTOM edge, counting up: row_count - 1 (the last row, the arm)
         // sits flush with the bottom regardless of how many rows precede it, so extra rows extend
         // upward past `rect.y` rather than being squeezed into `rect.h`.
@@ -498,6 +533,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         draw_list->AddRectFilled(
             bar_origin, ImVec2(bar_origin.x + bar_w * fill_fraction, bar_end.y), bar_color);
         if (e.box) draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
+        // PLAN-overcharge-visuals: only the arm row passes `overcharge_overlay = true` (an
+        // ordinary weapon row is never gated by overcharge).
+        if (overcharge_overlay) {
+            drawOverchargePulse(draw_list, snap, bar_origin,
+                                ImVec2(bar_w, bar_end.y - bar_origin.y));
+        }
         if (is_active) {
             draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
                                ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f), bar_color, 0.0f, 0,
@@ -521,6 +562,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // finding "do not regenerate mines that are placed but cross out those fields") -- always 0
     // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
     // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
+    // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(snap)`,
+    // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
+    // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
+    // `overcharge_overlay` argument), since the arm is inert regardless of what it currently holds.
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         WeaponType const arm_weapon = snap.weapons[arm_index];
@@ -532,7 +577,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                              : 1.0f;
             draw_row(row_index, weaponName(arm_weapon), is_active, reload_fraction,
-                     imColorForWeapon(arm_weapon), hud_state.weapon_keys.arm);
+                     imColorForWeapon(arm_weapon), hud_state.weapon_keys.arm,
+                     /*overcharge_overlay=*/true);
             return;
         }
 
@@ -624,6 +670,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                      ImVec2(bar_origin.x + bar_w * cook_fraction, bar_end.y),
                                      IM_COL32(255, 255, 255, 90));
         }
+        // PLAN-overcharge-visuals: covers the whole pip row (grenade/protector/grapple/railgun
+        // pouch), drawn last so it reads over the pips/cook overlay above.
+        drawOverchargePulse(draw_list, snap, bar_origin, ImVec2(bar_w, bar_end.y - bar_origin.y));
     };
 
     // `weapon_slot_rank` mirrors input/keymap.hpp's numbered-key handling: the r-th (1-based)
