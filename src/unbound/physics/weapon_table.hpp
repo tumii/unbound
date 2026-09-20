@@ -136,12 +136,15 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // drop, same muzzle speed.
     {WeaponType::k_shotgun, "Shotgun", SlotCategory::k_sidearm, ProjectileKind::k_chaingun_round,
      900'000'000 * ns, 833'333.33, false, 50, 6, 81.0, false, DamageProfile::k_alpha},
-    // thumper: a full-damage impact grenade with a sidearm-class reload. Rated sidearm/explosive
-    // (PLAN-weapons-rating-baseline): target 562 hp/s = 750 * 75% * 100%. damage_percent 150,
-    // 800ms cooldown (CSV "slow" kept relative to the 400ms launchers below) -> 300 * 1.5 / 0.8
-    // = 562 hp/s. Chassis (impact) is decided at spawn (projectile.cpp), not part of this table.
+    // thumper: an impact kinetic grenade with a sidearm-class reload. Rated sidearm/explosive
+    // (PLAN-weapons-rating-baseline): target 562.5 hp/s = 750 * 75% * 100%. PLAN-night1-launcher-
+    // kinetic: became a kinetic round (grenadeSpecForFiredWeapon, projectile.cpp) -- half damage,
+    // double rate of fire, DPS kept: damage_percent 150 -> 75 (halved), 800ms -> 400ms cooldown
+    // (halved) -> 300 * 0.75 / 0.4 = 562.5 hp/s, unchanged. Push is capped (see
+    // physics/grenade.hpp's kineticImpulsePercent), no forced flag drop (FlagDropKind,
+    // events.hpp). Chassis (impact) is decided at spawn (projectile.cpp), not part of this table.
     {WeaponType::k_thumper, "Thumper", SlotCategory::k_sidearm, ProjectileKind::k_grenade,
-     800'000'000 * ns, 69'444.44, false, 150, 1, 0.0, false, DamageProfile::k_explosive},
+     400'000'000 * ns, 69'444.44, false, 75, 1, 0.0, false, DamageProfile::k_explosive},
     // ball launcher: PLAN-tutorial-map's teaching sidearm -- a slow (30 m/s), visible, bouncy
     // k_test_ball round with a 1s cooldown so a shot's flight and impact stay easy to follow.
     // flat_hit_damage 20: a ball takes a visible bite out of a 500 shield without out-racing the
@@ -235,17 +238,23 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
      ProjectileKind::k_bolt_ex, 150'000'000 * ns, 104'166.67, true, 150, 1, 100.0, false,
      DamageProfile::k_explosive, 6, 2'500'000'000 * ns},
     // grenade launcher s/m/l: CSV "medium-/medium/medium+"; public summary "rapid reload". Rated
-    // small/medium/large, explosive (PLAN-weapons-rating-baseline): targets 750/937/1125 hp/s,
-    // the same as the disc launcher's own (both explosive-profile). 400ms cooldown,
-    // damage_percent 100/125/150 unchanged -> 300 * 1/1.25/1.5 / 0.4 = 750/937.5/1125 hp/s.
+    // small/medium/large, explosive (PLAN-weapons-rating-baseline): targets 750/937.5/1125 hp/s,
+    // the same as the disc launcher's own (both explosive-profile). PLAN-night1-launcher-kinetic:
+    // every launcher round became kinetic (grenadeSpecForFiredWeapon, projectile.cpp) -- half
+    // damage, double rate of fire, DPS kept: 400ms -> 200ms cooldown (halved) for all three sizes;
+    // damage_percent 100/125/150 -> 50/62/75 (M's 125 rounds down, per the Design's "odd
+    // percentages round down" rule) -> 300 * 0.5/0.62/0.75 / 0.2 = 750/930/1125 hp/s -- M sits
+    // 0.8% under its 937.5 target, well inside k_rating_tolerance (15%), so its cooldown is left
+    // at the exact 200ms half rather than adjusted. Push is capped (see physics/grenade.hpp's
+    // kineticImpulsePercent), no forced flag drop (FlagDropKind, events.hpp).
     {WeaponType::k_grenade_launcher_s, "Grenade Launcher S", SlotCategory::k_small,
-     ProjectileKind::k_grenade, 400'000'000 * ns, 69'444.44, false, 100, 1, 0.0, false,
+     ProjectileKind::k_grenade, 200'000'000 * ns, 69'444.44, false, 50, 1, 0.0, false,
      DamageProfile::k_explosive},
     {WeaponType::k_grenade_launcher_m, "Grenade Launcher M", SlotCategory::k_medium,
-     ProjectileKind::k_grenade, 400'000'000 * ns, 69'444.44, false, 125, 1, 0.0, false,
+     ProjectileKind::k_grenade, 200'000'000 * ns, 69'444.44, false, 62, 1, 0.0, false,
      DamageProfile::k_explosive},
     {WeaponType::k_grenade_launcher_l, "Grenade Launcher L", SlotCategory::k_large,
-     ProjectileKind::k_grenade, 400'000'000 * ns, 69'444.44, false, 150, 1, 0.0, false,
+     ProjectileKind::k_grenade, 200'000'000 * ns, 69'444.44, false, 75, 1, 0.0, false,
      DamageProfile::k_explosive},
     // mortar: heavy/large only, PLAN-chaingun-mass-mortar-unique -- a unique weapon like the
     // railgun, exempt from the size x profile rating rule (ratingApplies(k_mortar) == false) and

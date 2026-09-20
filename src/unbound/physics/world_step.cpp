@@ -473,11 +473,15 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.source_projectile_kind = p.kind;
         explosion.spawn_timestamp = next.tick;
         explosion.damage_percent = p.damage_percent;
-        // A kinetic grenade's payload doubles the blast's knockback (CSV "half damage, double
+        // A kinetic grenade's payload boosts the blast's knockback (CSV "half damage, double
         // knockback") -- damage_percent above already carries the halved value (set at spawn,
-        // spawnThrownProjectile), so only the impulse side needs the payload check here. A shock
-        // grenade's payload instead halves it (k_shock_impulse_percent, "drop without extra
-        // impulse"); explosion.payload carries the payload itself onward so
+        // spawnThrownProjectile/the table's own halved row, PLAN-night1-launcher-kinetic), so only
+        // the impulse side needs the payload check here. A thrown kinetic grenade (the arm's own
+        // throw, weapon == k_arm_throw) keeps the full 200; a FIRED kinetic round (the thumper, any
+        // grenade launcher) is instead capped at kineticImpulsePercent's own
+        // k_fired_kinetic_push_cap_vs_disc of a disc blast's peak impulse -- see that function's
+        // own doc. A shock grenade's payload instead halves it (k_shock_impulse_percent, "drop
+        // without extra impulse"); explosion.payload carries the payload itself onward so
         // applyExplosionForce's shock damage rule applies (k_explosive for every non-grenade
         // kind, unaffected).
         explosion.payload =
@@ -485,7 +489,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.impulse_percent = 100;
         if (p.kind == ProjectileKind::k_grenade) {
             if (p.payload == GrenadePayload::k_kinetic) {
-                explosion.impulse_percent = 200;
+                bool const thrown = p.weapon == WeaponType::k_arm_throw;
+                double const disc_peak_mm_s =
+                    yieldPropertiesForProjectile(ProjectileKind::k_disc)
+                        .explosion_peak_impulse.numerical_value_in(kg * mm / s);
+                double const grenade_peak_mm_s =
+                    yield_props.explosion_peak_impulse.numerical_value_in(kg * mm / s);
+                explosion.impulse_percent =
+                    kineticImpulsePercent(thrown, disc_peak_mm_s, grenade_peak_mm_s);
             } else if (p.payload == GrenadePayload::k_shock) {
                 explosion.impulse_percent = k_shock_impulse_percent;
             }

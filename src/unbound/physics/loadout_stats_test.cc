@@ -284,6 +284,19 @@ TEST(LoadoutStatsTest, WeaponStatsDpsForDiscLauncherLEqualsNominalDps) {
     EXPECT_DOUBLE_EQ(stats.dps, nominalDps(WeaponType::k_disc_launcher_l));
 }
 
+// PLAN-night1-launcher-kinetic acceptance criterion: the loadout screen's own dps readout for the
+// four rows that became kinetic (half damage, double rate of fire, DPS kept) still reads straight
+// off nominalDps, unaffected by the payload/impulse change -- same relation as the disc launcher L
+// case above, never a duplicated formula of its own (weaponStats' own \detail).
+TEST(LoadoutStatsTest, WeaponStatsDpsForTheFourKineticRowsEqualsNominalDps) {
+    for (WeaponType const t :
+         {WeaponType::k_thumper, WeaponType::k_grenade_launcher_s, WeaponType::k_grenade_launcher_m,
+          WeaponType::k_grenade_launcher_l}) {
+        WeaponStats const stats = weaponStats(t);
+        EXPECT_DOUBLE_EQ(stats.dps, nominalDps(t)) << weaponSpec(t).name;
+    }
+}
+
 // PLAN-impaler: a magazine weapon's own magazine/reload readout, read straight off weaponSpec.
 TEST(LoadoutStatsTest, WeaponStatsForAMagazineWeaponReadsMagazineAndReloadSeconds) {
     WeaponStats const stats = weaponStats(WeaponType::k_impaler_m);

@@ -2477,6 +2477,8 @@ TEST(StepWorldFlagIntegrationTest,
     round.kind = ProjectileKind::k_grenade;
     round.chassis = GrenadeChassis::k_impact;
     round.payload = GrenadePayload::k_shock;
+    // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
+    round.weapon = WeaponType::k_arm_throw;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =
@@ -2548,6 +2550,8 @@ TEST(StepWorldFlagIntegrationTest,
     round.kind = ProjectileKind::k_grenade;
     round.chassis = GrenadeChassis::k_impact;
     round.payload = GrenadePayload::k_shock;
+    // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
+    round.weapon = WeaponType::k_arm_throw;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
     round.position = Vec3Point<ExactLength>{
@@ -2605,6 +2609,10 @@ TEST(StepWorldFlagIntegrationTest,
         round.kind = ProjectileKind::k_grenade;
         round.chassis = GrenadeChassis::k_impact;
         round.payload = payload;
+        // A thrown (arm) kinetic/shock grenade -- the spawn-held exemption applies regardless of
+        // weapon, but this keeps the fixture consistent with the file's other kinetic/shock
+        // direct-hit cases (PLAN-night1-launcher-kinetic).
+        round.weapon = WeaponType::k_arm_throw;
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
         round.position =
@@ -2628,6 +2636,63 @@ TEST(StepWorldFlagIntegrationTest,
         EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag)
             << "payload " << static_cast<int>(payload) << " -- the arm is never released";
     }
+}
+
+// PLAN-night1-launcher-kinetic: FlagDropKind's own doc -- "a fired kinetic round never sets this"
+// -- restricts the forced conc drop to a THROWN (weapon == k_arm_throw) kinetic grenade. A round
+// fired from a weapon (the thumper, here) that carries the same k_kinetic payload must never force
+// the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all, and
+// the flag stays exactly k_carried by the same holder.
+TEST(StepWorldFlagIntegrationTest,
+     FiredKineticDirectHitOnACarrierNeverForcesTheFlagDropThroughStepWorld) {
+    GameMap const map = flatFloor();
+    LightSuit const suit;
+    GrenadeProjectile const grenade;
+
+    WorldState prev;
+    prev.flag_return_ns = 20'000'000'000 * ns;
+
+    PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
+    carrier.arm_item = ArmItem::k_flag;
+    carrier.stowed_arm_item = ArmItem::k_grenade;
+    prev.agents = {carrier};
+
+    FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 5;
+    prev.flags = {flag};
+
+    ProjectileState round;
+    round.kind = ProjectileKind::k_grenade;
+    round.chassis = GrenadeChassis::k_impact;
+    round.payload = GrenadePayload::k_kinetic;
+    // FIRED, not thrown -- the whole point of this test.
+    round.weapon = WeaponType::k_thumper;
+    round.owner = 9;
+    round.spawn_timestamp = tickFromNanos(0);
+    round.position =
+        pointAt(toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0, 0.0,
+                toMillimetersF64(suit.heightMm()) / 2.0);
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{-5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    prev.projectiles = {round};
+
+    WorldInput const input;
+    WorldStepEvents events;
+    WorldState const next = stepWorld(prev, input, map, nullptr, &events);
+
+    bool hit_carrier = false;
+    for (DamageEvent const& event : events.damage) {
+        if (event.target_agent == 5u) hit_carrier = true;
+    }
+    EXPECT_TRUE(hit_carrier) << "test setup: the round must actually land on the carrier, so an "
+                                "empty events.flags below cannot pass on a miss";
+
+    EXPECT_TRUE(events.flags.empty())
+        << "a fired kinetic round must never force a flag drop, unlike its thrown counterpart";
+    ASSERT_EQ(next.flags.size(), 1u);
+    EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
+    EXPECT_EQ(next.flags[0].holder, 5u);
 }
 
 // PLAN-flag-physics / PLAN-flag-physics-2 smoke test: the whole plan end to end, through the

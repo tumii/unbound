@@ -128,8 +128,12 @@ struct ProjectileState {
     // default for every other kind.
     GrenadeChassis chassis = GrenadeChassis::k_bouncy;
     // Meaningful only when kind == k_grenade -- which payload this grenade carries, set once at
-    // spawn. A k_kinetic payload halves damage_percent and doubles the spawned Explosion's
-    // impulse_percent (see spawnFiredProjectile/spawnThrownProjectile). Left at its default for
+    // spawn. A k_kinetic payload's damage_percent is already halved by the time it lands here --
+    // either the arm throw's own halving (spawnThrownProjectile) or the fired weapon's own
+    // catalogue row (weapon_table.hpp's k_thumper/k_grenade_launcher_s/m/l, already halved,
+    // PLAN-night1-launcher-kinetic) -- and the spawned Explosion's impulse_percent is set by
+    // world_step.cpp via kineticImpulsePercent (grenade.hpp): 200 when `weapon ==
+    // WeaponType::k_arm_throw` (thrown), capped lower otherwise (fired). Left at its default for
     // every other kind.
     GrenadePayload payload = GrenadePayload::k_explosive;
     // The projectile's current motion regime -- k_free for every kind but a sticky grenade that
@@ -710,10 +714,15 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   state's `weapon` to
 ///   `currentWeapon(state)` (what `resolveProjectileCollisions` later reads `flat_hit_damage`
 ///   off) and, for a `k_grenade`-kind row (the thumper and every grenade launcher),
-///   `chassis`/`payload`: `k_impact`/`k_explosive` for the thumper specifically,
-///   `k_bouncy`/`k_explosive` for every other `k_grenade`-kind row (a grenade launcher round) --
-///   neither is ever configurable from the loadout screen, unlike the arm's own grenade (see
-///   spawnThrownProjectile). Called by runPhysicsThread/stepWorld exactly when
+///   `chassis`/`payload`: `k_impact`/`k_kinetic` for the thumper specifically, `k_bouncy`/
+///   `k_kinetic` for every other `k_grenade`-kind row (a grenade launcher round) --
+///   PLAN-night1-launcher-kinetic: every fired grenade round is kinetic (the table's own row
+///   already carries the halved damage_percent/cooldown; the spawned Explosion's impulse and the
+///   forced-flag-drop rule both key off `weapon != WeaponType::k_arm_throw` to treat this as
+///   FIRED, not thrown -- see `kineticImpulsePercent`, grenade.hpp, and `FlagDropKind`,
+///   events.hpp) -- neither chassis nor payload is ever configurable from the loadout screen,
+///   unlike the arm's own grenade (see spawnThrownProjectile). Called by runPhysicsThread/stepWorld
+///   exactly when
 ///   PlayerState::fire_requested_this_tick is set by step(), once per
 ///   weaponSpec(currentWeapon(state)).pellets.
 /// \pre pellet_index < weaponSpec(currentWeapon(state)).pellets.
