@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -52,6 +53,70 @@ TEST(WeaponColorTest, BallLauncherHasItsOwnColourDistinctFromTheTestBallProjecti
 TEST(WeaponColorTest, ArmThrowEqualsTheGrenadeColor) {
     EXPECT_TRUE(sameColor(weaponColor(WeaponType::k_arm_throw),
                           colorForProjectileKind(ProjectileKind::k_grenade)));
+}
+
+// --- colorForProjectile / mineCoreColor (PLAN-night2-color-redesign): the payload-aware entry
+// points both renderer backends use for a k_grenade projectile's own body/trail/explosion and a
+// k_mine deployable's own payload core -- both documented as wrapping
+// world/projectile_palette.hpp's projectileDisplayHue/payloadHue converted to SDL_FColor, never
+// re-derived here. ---
+
+SDL_FColor hueToColor(ProjectileHue const& hue) { return SDL_FColor{hue.r, hue.g, hue.b, 1.0f}; }
+
+TEST(ColorForProjectileTest, MatchesProjectileDisplayHueConvertedToSDLFColor) {
+    for (auto const kind :
+         {ProjectileKind::k_test_ball, ProjectileKind::k_chaingun_round, ProjectileKind::k_disc,
+          ProjectileKind::k_grenade, ProjectileKind::k_mortar, ProjectileKind::k_rail_slug}) {
+        for (auto const payload :
+             {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+            SDL_FColor const expected = hueToColor(projectileDisplayHue(
+                static_cast<std::uint8_t>(kind), static_cast<std::uint8_t>(payload)));
+            EXPECT_TRUE(sameColor(colorForProjectile(kind, payload), expected))
+                << "kind " << static_cast<int>(kind) << " payload " << static_cast<int>(payload);
+        }
+    }
+}
+
+TEST(ColorForProjectileTest, GrenadeBodyColourDependsOnPayloadNotOnAFixedKindHue) {
+    SDL_FColor const explosive =
+        colorForProjectile(ProjectileKind::k_grenade, GrenadePayload::k_explosive);
+    SDL_FColor const kinetic =
+        colorForProjectile(ProjectileKind::k_grenade, GrenadePayload::k_kinetic);
+    SDL_FColor const shock = colorForProjectile(ProjectileKind::k_grenade, GrenadePayload::k_shock);
+    EXPECT_FALSE(sameColor(explosive, kinetic));
+    EXPECT_FALSE(sameColor(explosive, shock));
+    EXPECT_FALSE(sameColor(kinetic, shock));
+}
+
+// \detail: "payload is ignored for every other kind" -- a non-grenade kind's colour must not vary
+// with payload, and must still equal the payload-free colorForProjectileKind overload.
+TEST(ColorForProjectileTest, NonGrenadeKindIgnoresPayloadAndMatchesColorForProjectileKind) {
+    SDL_FColor const with_explosive =
+        colorForProjectile(ProjectileKind::k_mortar, GrenadePayload::k_explosive);
+    SDL_FColor const with_shock =
+        colorForProjectile(ProjectileKind::k_mortar, GrenadePayload::k_shock);
+    EXPECT_TRUE(sameColor(with_explosive, with_shock));
+    EXPECT_TRUE(sameColor(with_explosive, colorForProjectileKind(ProjectileKind::k_mortar)));
+}
+
+TEST(MineCoreColorTest, MatchesPayloadHueConvertedToSDLFColor) {
+    for (auto const payload :
+         {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+        SDL_FColor const expected = hueToColor(payloadHue(static_cast<std::uint8_t>(payload)));
+        EXPECT_TRUE(sameColor(mineCoreColor(payload), expected))
+            << "payload " << static_cast<int>(payload);
+    }
+}
+
+TEST(MineCoreColorTest, ShockPayloadEqualsTheSharedShockHue) {
+    EXPECT_TRUE(sameColor(mineCoreColor(GrenadePayload::k_shock), hueToColor(k_shock_hue)));
+}
+
+// TrailEntry's own \detail: "Left at its default (k_explosive) for every other kind, where it is
+// ignored" -- a default-constructed entry carries the same default a non-grenade kind relies on.
+TEST(TrailEntryTest, DefaultPayloadIsExplosive) {
+    TrailEntry const entry;
+    EXPECT_EQ(entry.payload, GrenadePayload::k_explosive);
 }
 
 // teamColor(t) is documented as teamHue(t) converted to SDL_FColor -- engaged for exactly the
