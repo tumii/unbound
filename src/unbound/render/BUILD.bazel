@@ -401,6 +401,18 @@ cc_test(
     ],
 )
 
+# The hover mine's two-disc pose (PLAN-night6-hover-mine-model): pure function of (snapshot time,
+# entity id) alone -- unlike disc_pose/bolt_pose above, it takes no physics::ProjectileState (no
+# `//src/unbound/physics` dependency at all), so both render backends derive whatever geometry
+# they each need (3D: two rotated cylinder axes; 2D: a single spin-cue line) from the same two
+# angles. Standard-library only -- exercised entirely by gtest.
+cc_library(
+    name = "hover_mine_pose",
+    srcs = ["hover_mine_pose.cpp"],
+    hdrs = ["hover_mine_pose.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The fading trail of slabs a melee swing leaves behind (PLAN-weapon-models-2): pure, a function
 # of PlayerState alone, so both render backends draw the identical trail from the identical
 # state. The public header (melee_trail.hpp) declares no SDL type; the tuning constants it reads
@@ -774,6 +786,7 @@ cc_library(
         ":bounds_grid_tuning",
         ":disc_pose",
         ":entity_visual_tuning",
+        ":hover_mine_pose",
         ":hud",
         ":hud_common",
         ":hud_overlay_tuning",
@@ -855,6 +868,7 @@ cc_library(
         ":api",
         ":bounds_grid_tuning",
         ":entity_visual_tuning",
+        ":hover_mine_pose",
         ":hud",
         ":hud_common",
         ":map_view",
@@ -935,6 +949,7 @@ cc_library(
         ":fov",
         ":gpu_context",
         ":heightfield_pick",
+        ":hover_mine_pose",
         ":hud",
         ":hud_common",
         ":hud_overlay_tuning",
