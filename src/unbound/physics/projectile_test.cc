@@ -15,6 +15,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/weapon_rating.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 
@@ -1946,6 +1947,55 @@ TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
     EXPECT_GE(
         projectileImpactDamage(shot, Vec3<Speed>{0.001 * (m / s), 0.0 * (m / s), 0.0 * (m / s)}),
         1);
+}
+
+// PLAN-chaingun-mass-mortar-unique: the kinetic term (k_damage_per_joule * 0.5 * mass * |v|^2)
+// strictly grows with impact speed, so a chaingun round dealt at half its own muzzle speed must
+// deal strictly less damage than at full muzzle speed -- never a hardcoded hitpoint value, just the
+// monotone relation projectileImpactDamage's own formula promises.
+TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
+    ProjectileState shot;
+    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.weapon = WeaponType::k_chaingun_s;
+    shot.damage_percent = weaponSpec(WeaponType::k_chaingun_s).damage_percent;
+    double const muzzle_speed_m_s =
+        weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second / 1000.0;
+
+    std::int32_t const at_muzzle = projectileImpactDamage(
+        shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
+    std::int32_t const at_half = projectileImpactDamage(
+        shot, Vec3<Speed>{0.5 * muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
+
+    EXPECT_GE(at_half, 1);
+    EXPECT_LT(at_half, at_muzzle);
+}
+
+// PLAN-chaingun-mass-mortar-unique test contract: projectileImpactDamage at a row's own muzzle
+// speed must equal nominalShotDamage(t) (rounded, floored at 1) for every row firing
+// k_chaingun_round -- the same formula, stated twice in the two headers' own Doxygen. Covers the
+// pistol/shotgun/chaingun s/m/l compensation together with the protector turret (which fires
+// through weaponSpec(k_chaingun_s), PLAN-deployables) and the shotgun's own pellets (same kind).
+TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEveryChaingunRoundRow) {
+    for (WeaponType const t :
+         {WeaponType::k_pistol, WeaponType::k_shotgun, WeaponType::k_chaingun_s,
+          WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        WeaponSpec const& spec = weaponSpec(t);
+        ASSERT_EQ(spec.kind, ProjectileKind::k_chaingun_round) << static_cast<int>(t);
+
+        ProjectileState shot;
+        shot.kind = spec.kind;
+        shot.weapon = t;
+        shot.damage_percent = spec.damage_percent;
+        double const muzzle_speed_m_s = spec.launch_speed_mm_per_second / 1000.0;
+        std::int32_t const predicted = projectileImpactDamage(
+            shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
+
+        // nominalShotDamage(t) already includes damage_percent's own scale (see its own doc
+        // comment), so the expected value is simply its rounded, floored-at-1 form.
+        std::int32_t const expected = std::max<std::int32_t>(
+            1, static_cast<std::int32_t>(std::llround(nominalShotDamage(t))));
+        EXPECT_EQ(predicted, expected) << static_cast<int>(t);
+    }
 }
 
 // --- spawnThrownProjectile (PLAN-weapon-models-2): same aim/velocity
