@@ -661,3 +661,11 @@ Settings: local, a long corridor map.
 558. **Same object throughout.** Throw a hover mine across a corridor at 15 m and at 40 m: it reads as the same object in flight and settled, the spin visible but calm. Wrong: strobing at distance, the blink lost in the motion, a visible pop in rotation when it settles (ISSUES "Night6 leftovers" (b)).
 559. **Armed explosive mine.** Arm an explosive hover mine and step into its alert range: say whether you can still see the flash and the blink, the payload red and the alert red are the same (ISSUES "Night6 leftovers" (a)). Compare with a kinetic one.
 560. **2D view.** A flying and a settled hover mine in the 2D slice view: same body size, a vertical line pulsing through the centre.
+
+## CY. Melee follows the view pitch (PLAN-night7-melee-pitch, merged 2026-09-20 `9fb7af2`; swing frame, the three hit gates, 3D knockback, the latch, the wire field and a 300-tick replay tested; viewer: blade and trail tilted at +45, -30, +80 and -80 on all three suits, level unchanged, the latch held through a view drop; no shot has a target in it, first person at +-80 and a pitch-0 top view are missing)
+
+Settings: `./play --host`, duel, light against light.
+
+561. **What you see is what hits.** Jet over the opponent and swing looking down: hits. Stand under a hovering opponent and swing level: misses. Wrong: level hits got harder than before (the vertical band at pitch 0 shrank from 1800 to 1200 mm for light on light, ISSUES "Night7 leftovers" (a)); try a level swing at someone on a ledge 1.5 m up. Over-corrected: near-vertical swings hit through floors (report only).
+562. **Knockback.** A downward hit on a grounded target: say whether most of the push vanishing into the floor feels right; an upward hit lifts the target.
+563. **Reading the swing.** Look at a steep downward swing from outside (invisible for its first half, then through the floor) and at your own steep swing in first person (almost nothing on screen).

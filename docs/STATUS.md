@@ -935,6 +935,17 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Melee follows the view pitch** (PLAN-night7-melee-pitch, merged 2026-09-20
+  `9fb7af2`; design in the plan's git history; PLAYTEST §CY; scenes
+  `tools/scene_viewer/scenes/melee_pitch_{a,b}.sh`). A swing latches
+  `PlayerState::melee_swing_pitch` next to the yaw at commit (rule now in
+  `step()`'s Doxygen). `physics/weapon_pose.hpp` `meleeSwingDirection` /
+  `meleeSwingNormal` span the tilted swing plane; `resolveMeleeHits` tests
+  3D reach, the arc in that plane and a thickness of target half height plus
+  attacker radius, and knocks back along the 3D direction; `meleeBladePose`
+  and the trail tilt with it. Pitch 0 draws as before, but the level hit
+  volume is not identical (3D reach, a thinner vertical band). Snapshot
+  format 35. Bots swing with whatever pitch they hold.
 - **Hover-mine model** (PLAN-night6-hover-mine-model, merged 2026-09-20
   `8e1c290`; design in the plan's git history; PLAYTEST §CX; scenes
   `tools/scene_viewer/scenes/hover_mine_{a,b,c,d}_*.sh`). A hover mine, thrown

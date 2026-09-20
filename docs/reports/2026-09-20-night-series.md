@@ -1,6 +1,6 @@
 # 2026-09-20 night series (night1 to night10), unattended
 
-Next: D10, O8
+Next: D11, O9
 
 ## Decisions (D)
 
@@ -13,6 +13,7 @@ Next: D10, O8
 - D7: night4 merged on two clean verdicts without the critic's optional second batch (bright-sky pips, loadout panel); those are PLAYTEST 555.
 - D8: night5 got no art critic: reviewer confirmed no renderer, minimap or HUD path reads a mine's `team_id`; nothing visible changed.
 - D9: night6 merged after round 1 without a second reviewer or critic pass: both had said mergeable before the round, the orchestrator re-shot the four committed scenes and looked at the two-mine frame itself.
+- D10: night8 (shock lance) was started although O1 (b), cyan against the core faction emissive, has no answer yet; the coder is told `k_shock_hue` is the one shock colour, so a later change stays a one-line edit.
 
 ## Open points (O)
 
@@ -23,6 +24,7 @@ Next: D10, O8
 - O5: night4: a reloading weapon row and a partly spent one now look alike; decide whether the reloading state gets its own look (ISSUES "Night4 leftovers" (a)). A magazine weapon in the arm slot shows no rounds at all (b).
 - O6: night5: a mine's own blast now hurts the placer's teammates with friendly fire off (by plan, reviewer confirmed); PLAYTEST 557 asks whether that is wanted.
 - O7: night6: an armed explosive hover mine is red on red, the flash and blink cannot be seen (ISSUES "Night6 leftovers" (a)); the critic would not let this sit long. Needs a design answer.
+- O8: night7: the level melee hit volume is smaller vertically than before (by the plan's formula), and steep downward swings are invisible half the time and pass through the floor; PLAYTEST 561-563.
 
 ## Plans
 
@@ -112,6 +114,21 @@ MERGED `8e1c290`, 185/185 tests on main.
 - PLAYTEST: touched: §CX steps 558-560
 - KEYS: unchanged: no binding
 - MAP: touched: `render/hover_mine_pose.hpp`
+- Plan file: deleted (was untracked)
+- Worktree and branch: removed
+- Journals: unchanged: none written
+
+### night7-melee-pitch
+
+A melee swing, its hit test and its knockback follow the view pitch latched at commit, with the pitch on the wire (format 35). One documentation-only round (throws list, two stale comments, the commit and latch rule in `step()`, the exception text) that does not count against the budget; reviewer and critic both mergeable.
+
+MERGED `9fb7af2`, 185/185 tests on main.
+
+- STATUS: touched: "Melee follows the view pitch"
+- ISSUES: touched: "Night7 leftovers" under Weapons / gunplay; closes none
+- PLAYTEST: touched: §CY steps 561-563
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added, moved or deleted
 - Plan file: deleted (was untracked)
 - Worktree and branch: removed
 - Journals: unchanged: none written
