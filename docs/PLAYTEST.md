@@ -574,3 +574,13 @@ Settings: `./play --host` ctf with a second client, 1080p, then 720p.
 521. **Flag lines.** Grab, throw, grab, get killed: "X grabbed the flag with N km/h", "X threw the flag", "X dropped the flag", with "flag" in the flag's team colour for both teams' viewers and a spectator. Decide whether a red team's "flag" inside a red line, which looks like plain text, needs another cue ((b)).
 522. **Shock on a standing carrier.** Expect "X dropped the flag" directly followed by "X grabbed the flag" ((d)).
 523. **Old lines.** Let five lines age over a bright and over a mid-tone background: every line stays readable until it disappears.
+
+## CO. Overcharge state and the new dash (PLAN-overcharge-state, merged 2026-09-20 `d9a206f`; unit, stepWorld and client-prediction tested, a headless trace shows the dash speed and the flat energy second; no picture, never felt in play)
+
+Settings: `./play` roam for 524-525, ctf with a second client for 526-528.
+
+524. **Dash.** Light suit, double-tap jet with a direction: a hard shove (about a full second of jet at once: 19.5 m/s light, 13 medium, 11 heavy); the energy bar reads "OC" and stays flat for a second, then refills. Wrong: the old 4.5 m/s nudge. Over-corrected: it reads as a teleport or chains to absurd speed (then tune thrust, not the dash).
+525. **Arm dead for a second.** Right after a dash press the grenade key, the grapple key, select and fire the arm railgun: nothing for one second, then normal. Dash while hooked: the cord lets go. Throw a grenade and dash within the swing (about 60 ms): nothing is thrown and the grenade is gone; decide whether it should be refunded (ISSUES "Overcharge-state leftovers" (a)).
+526. **Carrier.** Carry the flag and double-tap jet: nothing happens (default). Set `dash_while_carrying = true` in the input config: the dash happens and the flag falls away from you with your old speed. Run over an enemy flag within a second of dashing: no pickup.
+527. **Shock near the carrier.** The second client throws a shock grenade near the carrier, not a direct hit: the flag drops and the carrier cannot pick it back up for a second; the feed shows one "dropped" line and no instant "grabbed".
+528. **Tutorial.** The dash-wall phase is still completable (expected: easier).

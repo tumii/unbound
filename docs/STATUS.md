@@ -941,9 +941,21 @@ history of `docs/plans/PLAN-keymapping.md`)
   `GrenadePayload::k_shock` (count 3; loadout choice, mines and grenades):
   `physics/shock.hpp` `shockHitpoints(energy, fraction)` = 25 % of the
   target's current energy scaled by the falloff (a full-energy light takes
-  250), `k_shock_overcharge_ns` 2 s of `PlayerState::overcharge_remaining_ns`
-  that blocks energy regen (never jet drain; set even at 0 damage inside the
-  blast), `k_shock_impulse_percent` 50. `Explosion::payload`,
+  250), overcharge (`PlayerState::overcharge_remaining_ns`, set even at 0
+  damage inside the blast; never blocks jet drain). Since PLAN-overcharge-state
+  (merged 2026-09-20 `d9a206f`, PLAYTEST §CO) overcharge is ONE state of
+  `k_overcharge_ns` = 1 s (`physics/shock.hpp`; was 2 s and shock-only),
+  `isOvercharged(state)` in `physics/state.hpp`, started by a shock or by the
+  agent's own dash (restarts if already running). While it lasts: no energy
+  regen, no arm action (charge cancelled, a committed throw's release
+  suppressed with its consumable not refunded, arm-slot fire refused with the
+  cooldown untouched, an attached grapple cut; these gates read the tick-start
+  state), no flag grab/return/capture and a carried flag drops at the carrier's
+  velocity (`dropFlagsOfOverchargedCarriers`; the flag rules read the post-step
+  state, one tick earlier). `SuitEntity::dashImpulse()` = `thrustAccel()` x 1 s
+  (19.5 / 13 / 11.1 m/s, was 4.5). Input: `dash_while_carrying` (default false)
+  swallows the dash while the arm holds the flag; the sim has no such rule.
+  Further: `k_shock_impulse_percent` 50. `Explosion::payload`,
   `ExplosionEvent::impulse_percent`, wire format 29. Forced drops:
   `DamageEvent::flag_drop` (`FlagDropKind`) is set only by a landing direct
   hit of a `k_grenade` projectile with payload kinetic (`k_conc`: the flag
