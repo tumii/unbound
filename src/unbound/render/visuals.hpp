@@ -93,6 +93,19 @@ inline constexpr SDL_FColor colorForProjectile(ProjectileKind kind, GrenadePaylo
     return colorForProjectileKind(weaponSpec(type).kind);
 }
 
+/// \brief The melee slot's own occupant colour (PLAN-night8-shock-lance): `world/
+///   projectile_palette.hpp`'s `k_shock_hue` cyan for `k_shock_lance`, `weaponColor(type)`
+///   otherwise -- `weaponColor(k_melee)`'s white for the default blade, unchanged. Both the blade
+///   box's own draw call and the melee swing trail's slabs use this (not `weaponColor` directly)
+///   at the melee slot specifically, so the lance reads cyan in both places while every other
+///   slot's box keeps drawing through the shared `weaponColor` table.
+[[nodiscard]] inline constexpr SDL_FColor meleeBladeColor(WeaponType type) {
+    if (type == WeaponType::k_shock_lance) {
+        return SDL_FColor{k_shock_hue.r, k_shock_hue.g, k_shock_hue.b, 1.0f};
+    }
+    return weaponColor(type);
+}
+
 // --- Explosions ----------------------------------------------------------
 // Explosions expand linearly to their physics radius and fade 1 -> 0 over a
 // punchy, short visual lifetime -- purely cosmetic, distinct from (and much

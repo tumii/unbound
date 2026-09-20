@@ -22,6 +22,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -71,6 +72,22 @@ ImU32 imColorForWeapon(WeaponType weapon_type) {
     return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
 }
+
+// ImU32 conversion of `render/visuals.hpp`'s `meleeBladeColor` (PLAN-night8-shock-lance): the
+// melee row's own bar/active-outline colour -- cyan for the shock lance, `imColorForWeapon`'s
+// white for the blade, unchanged.
+ImU32 imColorForMeleeBlade(WeaponType weapon_type) {
+    SDL_FColor const c = meleeBladeColor(weapon_type);
+    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
+                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
+}
+
+// The weapon-row dim grey a bar/pip reads while its own item is unavailable -- PLAN-overcharge-
+// visuals introduced this for the arm row while `isOvercharged` (see draw_arm_row's own \detail);
+// PLAN-night8-shock-lance reuses the exact same colour for a shock-lance melee row while
+// `snap.energy` is below the swing's own `energy_cost` (the row is "unavailable" for the same
+// reason: the wielder cannot commit a swing right now).
+constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
 // ImU32 conversion of `render/visuals.hpp`'s `mineCoreColor` (PLAN-night2-color-redesign): the
 // arm row's own grenade pips take the payload's hue instead of the flat orange every arm item
@@ -723,7 +740,6 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         WeaponType const arm_weapon = snap.weapons[arm_index];
         bool const arm_dead = isOvercharged(snap);
-        constexpr ImU32 k_arm_dead_color = IM_COL32(90, 90, 90, 255);
         if (snap.arm_item == ArmItem::k_weapon && arm_weapon != WeaponType::k_railgun) {
             bool const is_active = arm_index == snap.current_slot;
             std::int64_t const cooldown = toNanos(weaponSpec(arm_weapon).fire_cooldown);
@@ -732,7 +748,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                              : 1.0f;
             draw_row(row_index, weaponName(arm_weapon), is_active, reload_fraction,
-                     arm_dead ? k_arm_dead_color : imColorForWeapon(arm_weapon),
+                     arm_dead ? k_item_unavailable_color : imColorForWeapon(arm_weapon),
                      hud_state.weapon_keys.arm,
                      /*overcharge_overlay=*/true);
             return;
@@ -774,7 +790,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 draw_list, bar_origin, bar_end, std::span<float const>(fills.data(), pip_count),
                 [&](std::uint8_t p) {
                     bool const crossed_out = p >= pip_count - crossed_count;
-                    return crossed_out || arm_dead ? k_arm_dead_color : pip_item_color;
+                    return crossed_out || arm_dead ? k_item_unavailable_color : pip_item_color;
                 },
                 e.box,
                 [&](std::uint8_t p, ImVec2 pip_origin, ImVec2 pip_end) {
@@ -851,7 +867,22 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
             if (!magazine_text.empty()) row_name += " " + magazine_text;
         }
-        draw_row(i, row_name, is_active, reload_fraction, imColorForWeapon(weapon_type), key_label,
+        // PLAN-night8-shock-lance: the melee row reads `imColorForMeleeBlade` (cyan for the shock
+        // lance, `imColorForWeapon`'s white for the blade, unchanged) instead of the plain
+        // `imColorForWeapon` every other row uses -- and, while that row's own weapon carries an
+        // `energy_cost` the current `snap.energy` cannot cover (a swing would be ignored outright,
+        // see step()'s own melee-commit gate), dims to the same `k_item_unavailable_color` the arm
+        // row's own overcharge dimming uses instead of its item colour.
+        ImU32 bar_color = slot == static_cast<std::uint8_t>(InventorySlot::k_melee)
+                              ? imColorForMeleeBlade(weapon_type)
+                              : imColorForWeapon(weapon_type);
+        if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
+            MeleeSpec const& melee_spec = meleeSpec(weapon_type);
+            if (melee_spec.energy_cost > 0 && snap.energy < melee_spec.energy_cost) {
+                bar_color = k_item_unavailable_color;
+            }
+        }
+        draw_row(i, row_name, is_active, reload_fraction, bar_color, key_label,
                  /*overcharge_overlay=*/false, pip_fills);
     }
     if (hud_state.hide_arm_slot) return;

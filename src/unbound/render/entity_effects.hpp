@@ -36,11 +36,14 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                   SDL_FColor effect_color);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
-///   translucent boxes in `effect_color` at each slab's own alpha. Draws nothing when no swing is
-///   in flight or fading (`meleeSwingProgress` is `nullopt`). The blade slab itself is not drawn
-///   here -- `addWeaponBoxes`' `weaponBoxPoses` already puts it at `meleeBladePose` for the melee
-///   slot while the swing is below progress 1, so drawing it again here would submit it twice;
-///   this keeps the swing's blade correct in every view (first person included, where only
+///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
+///   holds the shock lance (PLAN-night8-shock-lance), when the trail draws in
+///   `render/visuals.hpp`'s `meleeBladeColor` (cyan) instead: the blade's trail personalizes to
+///   the wielder, the lance's announces the payload. Draws nothing when no swing is in flight or
+///   fading (`meleeSwingProgress` is `nullopt`). The blade slab itself is not drawn here --
+///   `addWeaponBoxes`' `weaponBoxPoses` already puts it at `meleeBladePose` for the melee slot
+///   while the swing is below progress 1, so drawing it again here would submit it twice; this
+///   keeps the swing's blade correct in every view (first person included, where only
 ///   `addWeaponBoxes` runs) and for remote agents (who have no first-person special case). From
 ///   state alone, so a joined client draws a remote swing identically.
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
@@ -57,9 +60,12 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
 ///   own input-derived aim for itself; a remote agent's authoritative aim comes off the wire, see
 ///   `physics/weapon_pose.hpp`'s `aimDirFromViewAngles`). `color_for_weapon` resolves each part's
-///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` -- this file stays decoupled
-///   from the colour palette, same as `effect_color` above being a parameter rather than a lookup
-///   here). A slot holding `WeaponType::k_none` draws nothing.
+///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` or `meleeBladeColor` -- this
+///   file itself stays decoupled from the colour palette, same as `effect_color` above being a
+///   parameter rather than a lookup here; `meleeBladeColor` is the one every call site actually
+///   passes since PLAN-night8-shock-lance, so the melee slot's own box reads cyan for the shock
+///   lance -- it is identical to `weaponColor` for every other `WeaponType`, since only the melee
+///   slot can ever hold `k_shock_lance`). A slot holding `WeaponType::k_none` draws nothing.
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
