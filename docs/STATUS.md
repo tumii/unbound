@@ -955,6 +955,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   state, one tick earlier). `SuitEntity::dashImpulse()` = `thrustAccel()` x 1 s
   (19.5 / 13 / 11.1 m/s, was 4.5). Input: `dash_while_carrying` (default false)
   swallows the dash while the arm holds the flag; the sim has no such rule.
+  Seen since PLAN-overcharge-visuals (merged 2026-09-20 `d567eee`, PLAYTEST
+  §CP): `render/overcharge_visual.hpp` `k_overcharge_color` and
+  `overchargeBlinkOn(state)` (the odd half-periods of
+  `k_shield_blink_half_period_ns`, opposite to the shield-regen blink); 3D: a
+  yellow silhouette ring via `EntityRenderer::addOutlineCapsule` (a fourth,
+  front-face-culled pipeline, alpha `k_overcharge_outline_alpha`, body and team
+  colour untouched); 2D: a second border in `drawPlayer`; HUD: the arm row
+  greys out for the whole second and a yellow pulse blinks over the energy bar
+  and the arm row (`drawOverchargePulse`); the " OC" text suffix is gone.
   Further: `k_shock_impulse_percent` 50. `Explosion::payload`,
   `ExplosionEvent::impulse_percent`, wire format 29. Forced drops:
   `DamageEvent::flag_drop` (`FlagDropKind`) is set only by a landing direct
