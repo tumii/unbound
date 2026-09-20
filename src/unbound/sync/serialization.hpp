@@ -56,8 +56,10 @@ namespace unbound {
 ///   positions carry no size of their own any more, only a per-suit capacity count) -- readers on
 ///   the old semantics must not silently accept the new bytes. Bumped to 32
 ///   (PLAN-event-feed-polish): `MatchEventKind` grew `k_flag_dropped` (12), read by
-///   `net/messages.cpp`'s `decodeMatchEvent` range check -- no wire field moved or grew.
-inline constexpr std::uint8_t k_snapshot_format_version = 32;
+///   `net/messages.cpp`'s `decodeMatchEvent` range check -- no wire field moved or grew. Bumped to
+///   33 (PLAN-hurt-ring) for `PlayerState::last_damage_yaw` (`u16`, landing right after
+///   `last_damage` in `putPlayer`/`getPlayer`).
+inline constexpr std::uint8_t k_snapshot_format_version = 33;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
