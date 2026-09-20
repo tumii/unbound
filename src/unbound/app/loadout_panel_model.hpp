@@ -23,14 +23,17 @@ struct LoadoutPanelModel {
     /// "<category> <used>/<capacity>", e.g. "medium 0/1".
     std::vector<std::string> capacity_lines;
     /// Empty when `focused_slot` is unset or that slot's own `LoadoutStats::weapons` entry is
-    /// `nullopt` (an empty slot, or the melee slot). Otherwise, for the focused weapon: its name;
-    /// "dps <dps>"; "per hit <shot_damage>"; "rate <shots_per_second>/s"; "speed
-    /// <muzzle_speed_kph> km/h"; "splash <splash_radius_m> m" (omitted when `splash_radius_m ==
-    /// 0`); "magazine <magazine>, reload <magazine_reload_s> s" (omitted when `magazine == 0`).
-    /// Every number is rounded to an integer except `shots_per_second` (two decimal places --
-    /// one decimal rounds a slow-firing weapon's own rate coarsely enough that rate * per-hit
-    /// visibly disagrees with dps, e.g. the mortar's 0.4762/s showing as "0.5") and
-    /// `magazine_reload_s`/`splash_radius_m` (one decimal place).
+    /// `nullopt` (an empty slot). Otherwise, for the focused weapon: its name; "dps <dps>"; "per
+    /// hit <shot_damage>"; "rate <shots_per_second>/s"; "speed <muzzle_speed_kph> km/h"; "splash
+    /// <splash_radius_m> m" (omitted when `splash_radius_m == 0`); "magazine <magazine>, reload
+    /// <magazine_reload_s> s" (omitted when `magazine == 0`). Every number is rounded to an
+    /// integer except `shots_per_second` (two decimal places -- one decimal rounds a slow-firing
+    /// weapon's own rate coarsely enough that rate * per-hit visibly disagrees with dps, e.g. the
+    /// mortar's 0.4762/s showing as "0.5") and `magazine_reload_s`/`splash_radius_m` (one decimal
+    /// place). `focused_slot == InventorySlot::k_melee` (PLAN-night8-shock-lance) instead reads
+    /// `physics/loadout_stats.hpp`'s `meleeStatLines(row.loadout.weapons[k_melee])` verbatim --
+    /// empty for the default blade, else its own name plus the shock lance's "Energy cost"/"Hit:"
+    /// lines.
     std::vector<std::string> weapon_lines;
     /// One line: `LoadoutStats::arm_line` verbatim -- always starts with "Arm: " (already reads
     /// e.g. "Arm: 3 x Bouncy Explosive", "Arm: 5 shots (middle dot) Railgun", "Arm: Pistol",
@@ -43,8 +46,9 @@ struct LoadoutPanelModel {
 
 /// \brief Builds the model for `row` with the weapon in `focused_slot` highlighted.
 /// \detail `focused_slot == std::nullopt`, or a slot whose own `LoadoutStats::weapons` entry is
-///   `nullopt` (an empty slot or the melee slot), leaves `weapon_lines` empty; every other block
-///   is filled regardless of `focused_slot`. Pure.
+///   `nullopt` (an empty slot), leaves `weapon_lines` empty; `focused_slot == k_melee` instead
+///   fills `weapon_lines` from `meleeStatLines` (see that field's own doc). Every other block is
+///   filled regardless of `focused_slot`. Pure.
 [[nodiscard]] LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
                                                   std::optional<InventorySlot> focused_slot);
 
