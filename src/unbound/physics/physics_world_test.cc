@@ -6055,6 +6055,179 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
     EXPECT_TRUE(next.deployables.empty()) << "the mine must be pruned the same tick it explodes";
 }
 
+// PLAN-night5-mines-neutral test contract: "a teammate's ... shot ... destroys a mine" -- a mine
+// has no team of its own (DeployableState::team_id is always 0 for k_mine, regardless of its
+// placer's own team), so a direct hit from a fellow team member destroys it exactly like an
+// enemy's, even with friendly fire off.
+TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithFriendlyFireOff) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.friendly_fire = false;
+
+    DeployableState mine;
+    mine.id = 7;
+    mine.kind = DeployableKind::k_mine;
+    mine.owner = 1;
+    mine.team_id = 0;  // PLAN-night5-mines-neutral: the only value placedDeployable ever gives it
+    mine.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    world.deployables = {mine};
+
+    PlayerState teammate;
+    teammate.agent_id = 2;
+    teammate.team_id = 2;  // shares a team with the mine's own (absent) placer
+    teammate.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far, uninvolved
+    teammate.prev_position = teammate.position;
+    world.agents = {teammate};
+
+    ProjectileState round = makeChainguRoundInto(mine, /*owner=*/teammate.agent_id);
+    round.owner_team = teammate.team_id;
+    world.projectiles = {round};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    ASSERT_EQ(events.deployable_damage.size(), 1u);
+    EXPECT_EQ(events.deployable_damage.front().deployable_id, mine.id);
+    EXPECT_TRUE(next.deployables.empty())
+        << "a mine has no team to shield it from a teammate's own shot";
+}
+
+// Same rule through the splash-damage path instead of a direct hit: a bolt_ex exploding on ground
+// contact near the mine (never touching it directly -- see the x offset below, well within
+// k_bolt_ex's own 3000mm blast radius per projectile_properties.hpp) still destroys it via its
+// blast, fired by a fellow team member, with friendly fire off.
+TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyFireOff) {
+    GameMap const map = makeFlatTestMap();
+    ASSERT_TRUE(yieldPropertiesForProjectile(ProjectileKind::k_bolt_ex).has_explosion);
+    WorldState world;
+    world.friendly_fire = false;
+
+    DeployableState mine;
+    mine.id = 7;
+    mine.kind = DeployableKind::k_mine;
+    mine.owner = 1;
+    mine.team_id = 0;
+    // Off the bolt's own straight-down flight line (x=y=0), so any damage it takes is splash,
+    // never a direct hit from the bolt itself.
+    mine.center = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 50 * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    world.deployables = {mine};
+
+    PlayerState teammate;
+    teammate.agent_id = 2;
+    teammate.team_id = 2;
+    teammate.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    teammate.prev_position = teammate.position;
+    world.agents = {teammate};
+
+    ProjectileState blast;
+    blast.kind = ProjectileKind::k_bolt_ex;
+    blast.owner = teammate.agent_id;
+    blast.owner_team = teammate.team_id;
+    blast.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    blast.prev_position = blast.position;
+    blast.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+    world.projectiles = {blast};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    // Two explosions land this tick: the bolt_ex's own ground-contact blast, and the mine's own
+    // chain-reaction detonation once that blast drives it to 0 hitpoints (TwoMinesOneMeterApart-
+    // ChainReactInTheSameTick below pins the same chain-reaction-within-a-tick behaviour).
+    EXPECT_EQ(events.explosions.size(), 2u);
+    ASSERT_EQ(events.deployable_damage.size(), 1u);
+    EXPECT_EQ(events.deployable_damage.front().deployable_id, mine.id);
+    EXPECT_TRUE(next.deployables.empty())
+        << "a mine has no team to shield it from a teammate's own blast";
+}
+
+// Regression guard (test contract): PLAN-night5-mines-neutral only touches k_mine -- a
+// k_protector_turret keeps the placer's own team and its friendly-fire protection, identical
+// setup to the mine test above but for the deployable kind/team.
+TEST(StepWorldDeployablesTest,
+     SameTeamShotDoesNotDamageASameTeamProtectorTurretWithFriendlyFireOff) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.friendly_fire = false;
+
+    DeployableState turret;
+    turret.id = 9;
+    turret.kind = DeployableKind::k_protector_turret;
+    turret.owner = 1;
+    turret.team_id = 2;
+    turret.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    turret.half_extents = deployableHalfExtents(DeployableKind::k_protector_turret);
+    turret.hitpoints = k_protector_hitpoints;
+    turret.hitpoints_max = k_protector_hitpoints;
+    world.deployables = {turret};
+
+    PlayerState teammate;
+    teammate.agent_id = 2;
+    teammate.team_id = 2;  // same team as the turret
+    teammate.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    teammate.prev_position = teammate.position;
+    world.agents = {teammate};
+
+    ProjectileState round = makeChainguRoundInto(turret, /*owner=*/teammate.agent_id);
+    round.owner_team = teammate.team_id;
+    world.projectiles = {round};
+
+    WorldState const next = stepWorld(world, WorldInput{}, map);
+
+    ASSERT_EQ(next.deployables.size(), 1u);
+    EXPECT_EQ(next.deployables[0].hitpoints, turret.hitpoints)
+        << "a same-team shot with friendly fire off must not damage a team-owned turret";
+}
+
+// PLAN-night5-mines-neutral acceptance criterion: "a kill by a mine is still credited to its
+// owner" -- the mine's OWN detonation still attributes the damage it deals to its placer, not to
+// the outside shooter that destroyed the mine itself, and not to its own (now always 0) team_id.
+TEST(StepWorldDeployablesTest, MinesSplashDamageIsCreditedToTheMinesOwnerNotItsDestroyer) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+
+    DeployableState mine;
+    mine.id = 7;
+    mine.kind = DeployableKind::k_mine;
+    mine.owner = 5;  // the mine's own placer
+    mine.team_id = 0;
+    mine.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    world.deployables = {mine};
+    // An outside shooter (not the mine's own owner) lands the hit that zeroes it.
+    world.projectiles = {makeChainguRoundInto(mine, /*owner=*/42)};
+
+    // Off the round's own flight line, so any damage it takes can only be the mine's own splash.
+    PlayerState nearby;
+    nearby.agent_id = 1;
+    nearby.position = Vec3Point<ExactLength>{3000 * mm, 2000 * mm, 0 * mm};
+    nearby.prev_position = nearby.position;
+    world.agents = {nearby};
+
+    WorldStepEvents events;
+    WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
+    EXPECT_TRUE(next.deployables.empty());
+
+    bool found_credited_splash = false;
+    for (DamageEvent const& e : events.damage) {
+        if (e.target_agent == nearby.agent_id && e.source == DamageSource::k_explosion) {
+            EXPECT_EQ(e.source_owner, mine.owner)
+                << "the mine's own blast must credit its placer (5), not the round's own owner "
+                   "(42) that destroyed the mine, nor its team-less identity (0)";
+            found_credited_splash = true;
+        }
+    }
+    EXPECT_TRUE(found_credited_splash) << "test setup: the nearby agent must take a credited hit";
+}
+
 // \detail: "Chain reactions (a mine's blast zeroing another mine) resolve within the tick" -- one
 // mine already at 0 hitpoints (as if just hit) sits 1m from a second, still-alive mine well within
 // blast range; both must explode in the SAME stepWorld call, exactly once each.

@@ -103,6 +103,15 @@ struct Explosion {
 ///   letting a dead firer's splash damage its own teammates (ISSUES.md "A dead firer's splash
 ///   ignores friendly fire"). The caller passes it straight through; `agents` is consulted only for
 ///   each target's own `team_id`.
+/// \detail A detonating mine's own blast (`stepWorld`'s mine-chain pass, physics_world.hpp) is a
+///   second, non-projectile caller of this same function: it passes `source_owner = mine.owner`
+///   (the placer/thrower -- so the kill is credited to them the same way `source_agent ==
+///   target.agent_id` already exempts a self-hit) and `source_team = mine.team_id`, which
+///   `placedDeployable`/`mineFromProjectile` always stamp `0` (PLAN-night5-mines-neutral). Since
+///   `damageLands` treats `source_team == 0` as "always lands", a mine's blast reaches every agent
+///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
+///   splash, which still respects the session's friendly-fire rule via its non-zero
+///   `ProjectileState::owner_team`.
 /// \detail A deployable already at `hitpoints <= 0` (e.g. zeroed by an earlier explosion in the
 ///   same chain-reaction sweep) is skipped entirely by the deployable pass: no damage, no
 ///   DeployableDamageEvent -- a dead mine neither absorbs further blast nor emits a second event.

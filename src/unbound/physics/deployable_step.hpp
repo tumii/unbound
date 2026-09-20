@@ -57,7 +57,10 @@ namespace unbound {
 
 /// \brief The DeployableState a placement of `kind` by `placer` becomes, at `center` with `id`.
 /// \pre `kind != k_box`; `id != 0`.
-/// \detail owner/team from the placer; `yaw`/`aim_yaw` = `input.view_yaw`; mine: hitpoints 1, no
+/// \detail `owner` is always the placer; `team_id` is the placer's team for every kind EXCEPT
+///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, PLAN-night5-
+///   mines-neutral -- closes the friendly-fire loophole where a teammate could not clear a mine in
+///   your own base). `yaw`/`aim_yaw` = `input.view_yaw`; mine: hitpoints 1, no
 ///   shield, payload = placer.grenade.payload, damage_percent = weaponSpec(k_arm_throw).
 ///   damage_percent halved for k_kinetic, `mine_arm_remaining_ns = k_mine_arm_delay_ns`,
 ///   `mine_armed = false` (PLAN-mine-behaviour: a placed mine is inert for
@@ -71,9 +74,11 @@ namespace unbound {
                                                Vec3Point<ExactLength> center, std::uint64_t id);
 
 /// \brief The mine deployable a settling hover-mine projectile becomes: centre = its position
-///   (mid-air allowed), owner/team/payload/damage_percent copied, yaw 0, mine numbers as
-///   placedDeployable (no lifetime, see its own doc; `mine_arm_remaining_ns`/`mine_armed` seeded
-///   the same inert-for-`k_mine_arm_delay_ns` way).
+///   (mid-air allowed), owner/payload/damage_percent copied, `team_id = 0` regardless of the
+///   projectile's own `owner_team` (team-less, PLAN-night5-mines-neutral, same rule as
+///   `placedDeployable`'s `k_mine` case), yaw 0, mine numbers as placedDeployable (no lifetime,
+///   see its own doc; `mine_arm_remaining_ns`/`mine_armed` seeded the same inert-for-
+///   `k_mine_arm_delay_ns` way).
 /// \pre `projectile.kind == k_grenade && projectile.chassis == k_mine`; `id != 0`.
 [[nodiscard]] DeployableState mineFromProjectile(ProjectileState const& projectile,
                                                  std::uint64_t id);
@@ -123,8 +128,12 @@ namespace unbound {
 ///   5) Armed, otherwise: `next.mine_alert = ds <= capture radius` (`grenade blast radius *
 ///      k_mine_arm_fraction_percent / 100`), `next.mine_nearest_mm = next.mine_alert ? ds : 0`.
 ///      Never detonates. A mine with nothing ever nearby simply never detonates -- it has no
-///      lifetime of its own (2026-09-07 developer finding). Damage from a teammate still cannot
-///      destroy the mine (`applyDeployableDamage`/`damageLands`'s own rule, unchanged). Pure.
+///      lifetime of its own (2026-09-07 developer finding). Damage from ANY agent, teammate or
+///      not, can still destroy the mine through the ordinary damage path regardless of this
+///      function's own arming/contact state: `placedDeployable`/`mineFromProjectile` stamp every
+///      mine's `team_id = 0`, so `physics_world.hpp`'s `damageLands(source_team, 0, friendly_fire)`
+///      always lands (PLAN-night5-mines-neutral -- a mine is team-less, not just friend-or-foe-
+///      free on contact). Pure.
 struct MineTick {
     DeployableState next;
     bool detonate = false;
