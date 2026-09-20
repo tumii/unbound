@@ -564,3 +564,13 @@ Settings: `./play`, 1080p, default HUD.
 516. **Default zoom.** Light suit: your symbol is a small dark disc with a solid white dot in a ring, a little smaller than a medium's. Medium: one bar; heavy: two bars. Say whether your own symbol's heading tick swallowing the dot bothers you (ISSUES "Minimap-symbols leftovers" (a)).
 517. **Zoomed.** Set the minimap element's `range=50` in the HUD config: symbols grow to the suits' real footprint, heavy clearly fatter than light. Wrong: the same size as at whole-map view. Over-corrected: symbols covering the flag stand at whole-map view.
 518. **2D view.** F1 to the 2D bird's-eye view with bots of all three suits: dot, bar, two bars, no triangle anywhere.
+
+## CN. Event feed polish (PLAN-event-feed-polish, merged 2026-09-20 `19380b2`; viewer: the feed under the score bar and above the speed bar at 720p and 1080p, seven seeded lines legible over dark sky, a blue structure and bright terrain, the plate tight to the text; the production strings reach a joined client per a net test; never seen in play)
+
+Settings: `./play --host` ctf with a second client, 1080p, then 720p.
+
+519. **Placement.** The feed starts just under the score bar at the right edge and ends above the speed bar, at both resolutions; its dark plate is only as tall as the lines shown. Say whether the plate's bottom edge stepping as lines come and go bothers you.
+520. **Weapon words.** Kill with disc, chaingun, grenade, melee: the weapon word is blue / yellow / orange like the projectiles, melee in the line's tone colour. Decide whether a blue "disc" next to a blue victim name is acceptable (ISSUES "Event-feed-polish leftovers" (a)).
+521. **Flag lines.** Grab, throw, grab, get killed: "X grabbed the flag with N km/h", "X threw the flag", "X dropped the flag", with "flag" in the flag's team colour for both teams' viewers and a spectator. Decide whether a red team's "flag" inside a red line, which looks like plain text, needs another cue ((b)).
+522. **Shock on a standing carrier.** Expect "X dropped the flag" directly followed by "X grabbed the flag" ((d)).
+523. **Old lines.** Let five lines age over a bright and over a mid-tone background: every line stays readable until it disappears.
