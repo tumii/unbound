@@ -133,6 +133,22 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Weapons / gunplay
 
+- **Night7 leftovers** (2026-09-20, review and art critic; pictures under
+  `/tmp/unbound_sv/night7`). (a) By the plan's own formula the pitch-0 hit
+  volume changed: reach is 3D, thickness is target half height plus attacker
+  radius (light on light 1200 mm, was 1800); no test sits on the old edge.
+  (b) A downward hit pushes a grounded target into the floor, the horizontal
+  part of the knockback is small. (c) At -80 the blade is inside the suit for
+  the first half of the sweep, then leaves through the belly and the floor
+  (`c_light_down_side_720`); whether the ground occludes it is unshot.
+  (d) A steep up-swing overdraws the nameplate glyphs while the health bar
+  overdraws the blade (`c_heavy_up_side_720/200.png`): inconsistent overlay
+  order. (e) The trail is a fixed count of slabs; face-on it opens into a rake
+  (`d_light_up_top_1080/300.png`), and a tilted plane is face-on to ordinary
+  cameras. (f) First person draws no trail and at high pitch the blade barely
+  enters the frame. (g) `MeleeSwingEvent` carries yaw only. (h) The trail is
+  cyan whatever the team or payload language says (see Night2 leftovers (b)).
+
 - **Night5-mines-neutral leftovers** (2026-09-20, review). (a) Two new
   stepWorld tests pin behaviour no header promised before the header-only
   round (`explosions.size() == 2` on a teammate blast rests on the
