@@ -602,7 +602,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   EXCEPT a `k_grenade` round whose `payload` is `k_shock` (physics/grenade.hpp's
 ///   GrenadePayload), whose direct-hit damage is instead `shockHitpoints(agent.energy, 1.0)`
 ///   (physics/shock.hpp, a direct/centre hit) and which, on landing (damageLands), also raises the
-///   target's `overcharge_remaining_ns` to `k_shock_overcharge_ns` (never lowers it), even when
+///   target's `overcharge_remaining_ns` to `k_overcharge_ns` (never lowers it), even when
 ///   the computed hitpoints round to 0. Agents are mutated in place (velocity knockback +
 ///   armor/shield damage via applyDamage). A landing hit's `flag_drop` (see `FlagDropKind`'s own
 ///   doc) is `k_conc`/`k_in_place` when the round is a `k_grenade` whose `payload` is

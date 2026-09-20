@@ -772,7 +772,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
             if (is_shock_grenade) {
                 agent.overcharge_remaining_ns =
-                    std::max(agent.overcharge_remaining_ns, k_shock_overcharge_ns);
+                    std::max(agent.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
             // A direct grenade hit on someone OTHER than the shooter, not currently spawn-held
