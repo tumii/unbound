@@ -935,6 +935,14 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Mines are neutral** (PLAN-night5-mines-neutral, merged 2026-09-20
+  `b040e1a`; PLAYTEST §CW). `placedDeployable` and `mineFromProjectile` stamp a
+  `k_mine` with `team_id = 0`, so any agent's shot or blast destroys it with
+  friendly fire off (turrets and boxes keep the placer's team). `owner` is
+  unchanged: kill credit, the per-owner cap and the HUD pip crossout still
+  work. The mine's own blast carries `source_team = 0` and therefore lands on
+  the placer's teammates whatever `friendly_fire` says (documented at
+  `applyExplosionForce` and `stepWorld`). No wire change, nothing visible.
 - **Weapon-row pips, pistol magazine** (PLAN-night4-weapon-pips-pistol-magazine,
   merged 2026-09-20 `481ba4f`; design in the plan's git history; PLAYTEST §CV;
   scene `tools/scene_viewer/scenes/weapons_pips_a.sh`). Every weapon row with a

@@ -133,6 +133,13 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Weapons / gunplay
 
+- **Night5-mines-neutral leftovers** (2026-09-20, review). (a) Two new
+  stepWorld tests pin behaviour no header promised before the header-only
+  round (`explosions.size() == 2` on a teammate blast rests on the
+  chain-reaction sibling test). (b) New test code in `physics_world_test.cc`
+  carries inline comments, as the file already does. (c) A mine's blast
+  ignoring `friendly_fire` for the placer's teammates is by plan; PLAYTEST 557.
+
 - **Night1-launcher-kinetic leftovers** (2026-09-20, review). (a) The fired
   push cap `k_fired_kinetic_push_cap_vs_disc` never binds with today's
   disc/grenade peak ratio of 5 (raw 333 %, clamped to 200 %), so fired and
