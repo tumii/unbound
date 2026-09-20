@@ -613,3 +613,10 @@ Settings: `./play --host` with a second client for 539-540, local for 541-542.
 540. **Flag nudge.** Chaingun a flag in mid-air after a throw: a slight nudge only, smaller than before.
 541. **Mortar.** Heavy with mortar: fires every 1.8 s; the loadout screen shows its dps (about 667) without a rating target or deviation. Wrong: a "+18 %" warning. Over-corrected: the mortar row missing from the screen. While there, look at your shield after firing it in a small room (ISSUES "Chaingun-mass-mortar-unique leftovers" (d)).
 542. **Shotgun and turret.** Damage per volley unchanged.
+
+## CS. Fired grenades kinetic (PLAN-night1-launcher-kinetic, merged 2026-09-20 `ca30532`; tables, push cap and the thrown-only flag-drop gate unit and stepWorld tested; nothing visible changed, never felt in play)
+
+Settings: local for 543, `./play --host` CTF with a second client for 544.
+
+543. **Thumper and launcher feel.** Rate of fire doubled, damage per round halved; a hit pushes clearly but never launches a light further than a disc does. Wrong: push weaker than before. Over-corrected: mid-air juggling locks a player.
+544. **No flag drop from fired rounds.** A launcher or thumper hit on a carrier does not drop the flag; a thrown kinetic grenade still does.
