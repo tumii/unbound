@@ -234,7 +234,7 @@ class Renderer2d final : public Renderer {
             for (auto const& [id, entries] : m_projectile_trails) {
                 drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
             }
-            drawProjectiles(m_renderer, m_camera, s.slice, s.projectiles);
+            drawProjectiles(m_renderer, m_camera, s.slice, s.projectiles, s.snapshot_ns);
             drawExplosions(m_renderer, m_camera, s.slice, s.explosions, s.snapshot_ns);
         } else {
             Vec3d const* live_pick = s.have_live_pick ? &s.live_pick_point : nullptr;
