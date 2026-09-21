@@ -111,9 +111,10 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 /// \brief Draws every deployable's box cross-section (via drawStructureSlices) plus a
 ///   hitpoint(+shield) bar 300mm above its top, spanning its own slice-cut width.
 /// \detail Fill colour is `deployableColor(hitpoints / hitpoints_max)`. Outline is
-///   `k_shield_border_color` while a shield remains and isn't mid-blink-off (the same
-///   regenerating/blink rule `drawPlayer` uses for the agent capsule border, via the
-///   `render::shieldRegenerating` overload that takes the raw shield fields), else
+///   `k_shield_border_color` while a shield remains and isn't mid-blink-off (`render::
+///   shieldRegenerating`'s overload that takes the raw shield fields, gating the same
+///   solid/blink rule `render::shieldDrawBorder` names -- deployables keep this always-on-or-
+///   blinking shell unlike a suit's own shield, see `drawPlayer`), else
 ///   `k_structure_slice_outline`. The bar reuses drawCapsuleStatusBars' own frame/backing/fill
 ///   look (border, height, colors) with a shield overlay only when `shield_max > 0`. A deployable
 ///   whose footprint the slice line misses is skipped entirely (structure and bar alike), same as
@@ -184,11 +185,12 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   (`PlayerState::skiing`). `aim_dir` feeds the held weapon box's pose (see
 ///   `weaponAimDirFromWorldPoint`/`physics/weapon_pose.hpp`'s `aimDirFromViewAngles`) and the arm
 ///   (`drawArm`); the melee-swing trail (`drawMeleeSwing`) does not use it, since `meleeBladePose`
-///   is a function of `state` alone. Also draws a second, independent border in
-///   `render::k_overcharge_color` while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp)
-///   -- regardless of the shield border above (a suit with 0 shield still shows it); the two
-///   borders' BLINKING never coincides (complementary half-periods), but a SOLID (shield > 0, not
-///   regenerating) shield border is unconditional and can still draw on the same tick as this one.
+///   is a function of `state` alone. The shield border itself only appears while
+///   `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms
+///   after the shield last blocked damage, at that alpha; an undamaged or merely-regenerating
+///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
+///   while `render::overchargeBlinkOn(state)` (overcharge_visual.hpp) -- unconditionally,
+///   regardless of whether the shield border above is currently drawing.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 PlayerState const& state, Vec3<double> const& aim_dir,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
