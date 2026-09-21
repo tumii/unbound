@@ -1146,6 +1146,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_frag",
+        ":entity_shader_uniforms",
         ":entity_vert",
         ":spawn_zone_mesh",
         ":terrain_mesh",
