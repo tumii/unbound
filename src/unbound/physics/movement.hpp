@@ -111,9 +111,8 @@ Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
 // mint speed (PLAN-night10-ski-jump-exploit: this is what closes the
 // ski+direction+jump-spam exploit). ---
 
-/// \brief Jump impulse: perpendicular to the ground, plus -- if `horizontal_direction` is nonzero
-/// --
-///   a directional top-up along it.
+/// \brief Jump impulse: perpendicular to the ground, plus a directional top-up along
+///   `horizontal_direction` when it is nonzero.
 /// \detail The perpendicular part is unchanged. The directional part is
 ///   clamp(cap - dot(velocity, horizontal_direction), 0, boost) along `horizontal_direction`, where
 ///   `boost` is suit.jumpDirectionalBoost() and `cap` is suit.runTopSpeed(): a jump from rest or a
