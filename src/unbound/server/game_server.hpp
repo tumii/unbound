@@ -6,8 +6,10 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
@@ -72,7 +74,9 @@ class GameServer {
     ///   (re-recording the fresh state as its baseline, like a constructor), every
     ///   buffered/queued input, the pending slot-grant table, `lateInputsDropped()`, `stats()`,
     ///   the uid archive/map, `teamScores()`, the current round's eliminations, and the
-    ///   match-over flag/winner. KEEPS team assignments (`teamOf`), `recentChat()`, the match
+    ///   match-over flag/winner. Also drops `nameOf`/`isPresent` bookkeeping for every currently
+    ///   departed id (its name and stats row are gone for good); a PRESENT id's own name survives.
+    ///   KEEPS team assignments (`teamOf`), `recentChat()`, the match
     ///   queue/ladder, the next agent id counter, the active ModeRules and the auto-join parity
     ///   cursor. Finishes by
     ///   calling `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for
@@ -87,8 +91,23 @@ class GameServer {
     ///   setAgentUid) -- 0 (default) when none was announced yet.
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
     /// Removes `agent_id` from the world, archiving its stats row under its known uid (if any) --
-    ///   see setAgentUid.
+    ///   see setAgentUid. The row itself (`stats()`, `nameOf`, `teamOf`) stays; `isPresent`
+    ///   turns false. Removing an unknown id is a no-op.
     void removeAgent(std::uint64_t agent_id);
+
+    /// \brief Sets the display name the scoreboard shows for `agent_id`.
+    /// \detail An empty `name` is ignored. Unknown ids are accepted (the name waits for the id).
+    ///   Until called, an agent's name is `botDisplayName` of the suit it was added with.
+    void setAgentName(std::uint64_t agent_id, std::string name);
+
+    /// \brief The scoreboard name of `agent_id`: the last non-empty `setAgentName`, else the
+    ///   `botDisplayName` default from `addAgent`, else "" for an id this server never saw.
+    ///   Survives `removeAgent` until the row is folded away (see setAgentUid) or `resetWorld`.
+    [[nodiscard]] std::string nameOf(std::uint64_t agent_id) const;
+
+    /// \brief False exactly for an id that was removed by `removeAgent` and still has a stats row
+    ///   waiting; true for every added, not-removed id, dead or alive, and for an unknown id.
+    [[nodiscard]] bool isPresent(std::uint64_t agent_id) const;
 
     /// \brief Associates `agent_id` with a stable per-player uid (net/messages.hpp
     ///   PlayerInfoData::uid), for a uid learned AFTER addAgent (a k_player_info that arrives once
@@ -382,6 +401,13 @@ class GameServer {
     std::unordered_map<std::uint64_t, std::uint8_t> m_pending_slot_grant;
     std::int64_t m_late_inputs_dropped = 0;
     std::unordered_map<std::uint64_t, PlayerStats> m_stats;
+    // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
+    // suit) and overridden by setAgentName. Survives removeAgent (see nameOf); resetWorld drops
+    // a departed id's entry, keeps a present id's.
+    std::unordered_map<std::uint64_t, std::string> m_names;
+    // Ids removeAgent has taken the body of, whose m_stats/m_names/m_teams row is kept waiting
+    // for a possible reconnect (see setAgentUid) -- see isPresent.
+    std::unordered_set<std::uint64_t> m_departed;
     // agent_id -> uid, for every agent a nonzero uid was ever set on (see
     // setAgentUid) -- read back on removeAgent to archive that row.
     std::unordered_map<std::uint64_t, std::uint64_t> m_agent_uid;
