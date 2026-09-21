@@ -14,6 +14,11 @@ namespace {
 constexpr std::chrono::milliseconds k_discovery_timeout{2000};
 constexpr std::uint32_t k_lease_seconds = 3600;
 constexpr std::chrono::milliseconds k_stop_poll_period{200};
+// A floor under renewPeriodFor's own half-the-lease result: a gateway that grants a very short
+// lease (observed as low as 1s from some routers/test rigs) would otherwise halve to 0ms and spin
+// the renewal loop back to back. 30s is an engineering choice, not a spec value -- comfortably
+// above the stop-poll granularity, comfortably below any real router's own lease.
+constexpr std::chrono::milliseconds k_min_renew_period{30'000};
 
 /// \brief Sleeps up to \p period, or until \p stop_token is asked to stop, whichever first.
 void sleepUnlessStopped(std::stop_token const& stop_token, std::chrono::milliseconds period) {
@@ -26,11 +31,14 @@ void sleepUnlessStopped(std::stop_token const& stop_token, std::chrono::millisec
 }
 
 /// \brief Half of \p granted_lease_seconds, or half of the requested k_lease_seconds when the
-///   gateway granted a permanent (0) lease -- the renewal period for one request/renew cycle.
+///   gateway granted a permanent (0) lease, floored at k_min_renew_period -- the renewal period
+///   for one request/renew cycle.
 std::chrono::milliseconds renewPeriodFor(std::uint32_t granted_lease_seconds) {
     std::uint32_t const lease =
         granted_lease_seconds != 0 ? granted_lease_seconds : k_lease_seconds;
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::seconds(lease / 2));
+    return std::max(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::seconds(lease / 2)),
+        k_min_renew_period);
 }
 
 /// \brief The port-mapping thread body: request once (printing the one console line), then renew
