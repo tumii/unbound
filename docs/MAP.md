@@ -245,7 +245,7 @@ into the command fields of `PlayerInputState` (`jet_held`, `thrust_z`,
 `jump_pressed`, `ski_held`, `attach_held`, `dash_pressed`, `fire_pressed`,
 weapon selection); edges, the dash double-tap window and attach hold/toggle
 live here, never in `step()`. `app/frame_scene.hpp` (`:frame_scene`) builds the
-world-facing `FrameScene` for both main.cpp and `tools/scene_viewer`. `app/session_view.hpp` (inside `:session`: `SessionView`, the one struct the session threads publish per tick, and `SessionViewBuilder`; its data types live in `render/session_types.hpp`), `app/hud_state.hpp` (`hudStateInputFrom(view, ShellHudInputs)`), `app/tutorial_shell.hpp` (`TutorialShell`: the shell half of the tutorial as one-shot actions), `app/mine_sound_edges.hpp` (`MineSoundEdges`: arm/alert beep cues from successive deployable lists). `app/ego_context.hpp` (`:ego_context`, deps
+world-facing `FrameScene` for both main.cpp and `tools/scene_viewer`. `app/connect_progress.hpp` (`:connect_progress`, pure leaf, no deps: `ConnectProgress` and `connectHintLines`, the joining handshake's state and the text the connecting box shows; carried in `SessionView::connect`). `app/session_view.hpp` (inside `:session`: `SessionView`, the one struct the session threads publish per tick, and `SessionViewBuilder`; its data types live in `render/session_types.hpp`), `app/hud_state.hpp` (`hudStateInputFrom(view, ShellHudInputs)`), `app/tutorial_shell.hpp` (`TutorialShell`: the shell half of the tutorial as one-shot actions), `app/mine_sound_edges.hpp` (`MineSoundEdges`: arm/alert beep cues from successive deployable lists). `app/ego_context.hpp` (`:ego_context`, deps
 `:session`, `core`, `input:keymap`) builds the `EgoContext` from the local
 player view.
 

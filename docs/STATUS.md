@@ -2414,6 +2414,16 @@ history of `docs/plans/PLAN-keymapping.md`)
   also set `fire_held` and shot. The countdown is the subtle case: `app_mode`
   still reads `k_playing` there so the 3D spawn preview can own the frame, so
   the predicate takes it separately.
+- **Connect diagnostics** (PLAN-win1-net-connect-diagnostics, merged 2026-09-21
+  `c31d4ba`; PLAYTEST §DC). `--connect` with a non-IPv4 string exits 2 before
+  any window (`UdpChannel::isIpv4Literal`); the connecting box shows elapsed
+  seconds and from 5 s a four-line checklist (`app/connect_progress.hpp`,
+  carried in `SessionView::connect`); `--host` and `--serve` print their LAN
+  addresses (`platform::localIpv4Addresses`) and one line per new source
+  (`UdpChannel::setLogNewPeers`); `UdpChannel::receive` drains past
+  interrupted and connection-reset errors (`SocketError::k_connection_reset`,
+  `disableUdpConnectionReset`), the Windows `WSAECONNRESET` stall. Windows
+  arms uncompiled. No hostname, no timeout that gives up: by decision.
 - **Admission hardening at the transport.** `UdpChannel` answers a tokenless
   Hello with a SYN-cookie-style challenge instead of allocating a `Peer`, so a
   fire-and-forget or spoofed-source forged Hello can no longer consume a slot.
