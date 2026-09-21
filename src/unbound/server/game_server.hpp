@@ -94,13 +94,15 @@ class GameServer {
     ///   setAgentUid) -- 0 (default) when none was announced yet.
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
     /// \brief Removes `agent_id` from the world.
-    /// \detail With a uid that another PRESENT agent also carries: this agent's stats fold
-    ///   (`foldStats`) into that agent's row and this id vanishes from `stats()`, `nameOf` and
-    ///   `teamOf`'s own bookkeeping (`isPresent` still reads true for it, per its own "unknown id"
-    ///   rule); the survivor becomes the uid's owner. Otherwise the row, name and team stay,
-    ///   `isPresent(agent_id)` turns false, and a later `setAgentUid` with the same uid folds it.
-    ///   Without a uid the row stays as a departed row for the rest of the match. Removing an
-    ///   unknown id is a no-op.
+    /// \detail With a uid that one or more other PRESENT agents also carry: this agent's stats
+    ///   fold (`foldStats`) into the PRESENT claimant with the LOWEST agent id (deterministic on
+    ///   the rare case that more than one live twin shares the uid) and this id vanishes from
+    ///   `stats()`, `nameOf` and `teamOf`'s own bookkeeping (`isPresent` still reads true for it,
+    ///   per its own "unknown id" rule); the survivor becomes the uid's owner. A folded-away id's
+    ///   own uid association is dropped along with its row, so it can never resurface as a later
+    ///   fold's survivor. Otherwise the row, name and team stay, `isPresent(agent_id)` turns
+    ///   false, and a later `setAgentUid` with the same uid folds it. Without a uid the row stays
+    ///   as a departed row for the rest of the match. Removing an unknown id is a no-op.
     void removeAgent(std::uint64_t agent_id);
 
     /// \brief Sets the display name the scoreboard shows for `agent_id`.
@@ -120,8 +122,10 @@ class GameServer {
     /// \brief Associates `agent_id` with a stable per-player uid. uid == 0 is a no-op.
     /// \detail Let `old` be the agent that last owned this uid. `old` departed: its stats are
     ///   folded (`foldStats`) into `agent_id`'s row and `old` disappears from `stats()`, `nameOf`
-    ///   ("") and `isPresent` (true) -- one row per player. `old` still present: nothing moves now;
-    ///   when either of the two is later removed, its row folds into the other (see removeAgent).
+    ///   ("") and `isPresent` (true) -- one row per player, and `old`'s own uid association is
+    ///   dropped along with its row, so it can never resurface as a later fold's survivor. `old`
+    ///   still present: nothing moves now; when either of the two is later removed, its row folds
+    ///   into the other (see removeAgent).
     ///   No previous owner, or `old == agent_id`: only the association is recorded. Calling it
     ///   twice with the same arguments changes nothing the second time. UNAUTHENTICATED: whoever
     ///   announces a uid inherits that uid's departed row, and a second live claimant inherits the
@@ -416,10 +420,13 @@ class GameServer {
     // Ids removeAgent has taken the body of, whose m_stats/m_names/m_teams row is kept waiting
     // for a possible reconnect (see setAgentUid) -- see isPresent.
     std::unordered_set<std::uint64_t> m_departed;
-    // agent_id -> uid, for every agent a nonzero uid was ever set on (see setAgentUid) -- read
-    // back on removeAgent to find another present agent claiming the same uid, and never erased
-    // (a stale entry for a folded-away id is harmless bookkeeping debt, the same "never pruned"
-    // caveat stats() already carries).
+    // agent_id -> uid, for every agent whose row is still live (not yet folded away) and a
+    // nonzero uid was ever set on (see setAgentUid) -- read back on removeAgent to find another
+    // present agent claiming the same uid. ERASED whenever that agent's own row folds away
+    // (removeAgent's live-twin fold, setAgentUid's departed fold): a stale entry left behind here
+    // would let a dead id's own isPresent==true "unknown id" reading get mistaken for a live
+    // survivor by a LATER removeAgent's scan, resurrecting it as a phantom, nameless stats row
+    // (the exact bug this erasure prevents).
     std::unordered_map<std::uint64_t, std::uint64_t> m_agent_uid;
     // uid -> the agent id that last owned it (setAgentUid/removeAgent's own doc): the CURRENT
     // owner, present or departed -- not a history. A departed owner's row folds into whoever
