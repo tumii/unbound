@@ -10,7 +10,9 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -519,6 +521,46 @@ TEST(RemoteProjectileReconstructor, RailSlugRemovedExactlyAtTheLingerBoundary) {
     reconstructor.step(at_boundary, map, constraint, {});
     EXPECT_EQ(reconstructor.projectiles().size(), 0u)
         << "now_tick - finished_at == k_remote_beam_linger must remove it";
+}
+
+// PLAN-prenet-visual-fixes review round 1: ingest's own SPAWN-TICK CONVENTION doc names
+// render/visuals.hpp's beamMuzzleFromFlight as the reason it seeds a freshly ingested round one
+// tick before its own fire tick, and beamMuzzleFromFlight's own second \pre names this class as
+// the guarantor of that convention for a remote round. This test pins the two headers' mutual
+// promise directly: a reconstructed beam-kind round ingested at tick T with muzzle M, published
+// after step(T+n), feeds its own prev_position/velocity/age back through beamMuzzleFromFlight and
+// recovers M -- for n = 0 and several ticks later.
+TEST(RemoteProjectileReconstructor,
+     ReconstructedBeamRoundFeedsBeamMuzzleFromFlightBackToTheMuzzle) {
+    GameMap const map = makeFlatMap();
+    // Free heading, not the default CLAMPED constraint: stepProjectile's own doc warns that
+    // clamping would silently flatten this fixture's off-slice y position/velocity onto the
+    // x-slice via projectOntoSlice, which is not what this test is pinning.
+    MovementConstraint const constraint = freeHeading();
+    TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
+    NetGameEvent const fire =
+        makeFireEvent(fire_tick, k_remote_id, 400, ProjectileKind::k_rail_slug);
+    Vec3<Length> const muzzle{fire.position.x, fire.position.y, fire.position.z};
+    Length const tolerance = 1e-6 * mm;
+
+    for (int const n : {0, 1, 2, 5}) {
+        RemoteProjectileReconstructor reconstructor(k_local_id);
+        reconstructor.ingest({fire}, constraint);
+        TickPoint const now = tickFromNanos(toNanos(fire_tick) + n * k_physics_tick_ns);
+        reconstructor.step(now, map, constraint, {});
+
+        ASSERT_EQ(reconstructor.projectiles().size(), 1u) << "n " << n;
+        ProjectileState const& round = reconstructor.projectiles()[0];
+        Vec3<Length> const prev{round.prev_position.x, round.prev_position.y,
+                                round.prev_position.z};
+        std::int64_t const age_ns = toNanos(now) - toNanos(round.spawn_timestamp);
+
+        Vec3<Length> const recovered = beamMuzzleFromFlight(prev, round.velocity, age_ns);
+
+        EXPECT_QUANTITY_NEAR(muzzle.x, recovered.x, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(muzzle.y, recovered.y, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(muzzle.z, recovered.z, tolerance) << "n " << n;
+    }
 }
 
 }  // namespace
