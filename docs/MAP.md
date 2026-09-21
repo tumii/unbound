@@ -155,6 +155,9 @@ Round-trips the same text form as the config files; `/crosshairs*` and
 `render:hud_layout` (the one `serve → render` edge, a parser leaf; allowed in
 `scripts/dependency_rules.txt` since `a527e72`).
 
+### dist (top level, not under `src/`)
+Packaging only, no C++: `rules_pkg` `pkg_files`/`pkg_filegroup`/`pkg_zip`. `:data` (maps, default configs, README, the `unbound.portable` marker) builds everywhere and is checked by `:layout_test`; `:windows_bin` and `:unbound_windows_zip` are `target_compatible_with` Windows and take the DLL from `//third_party/sdl3:runtime_dll`. Depends on `app:main`, `//maps`, `//configs`; nothing depends on it.
+
 ### platform
 The OS seam: `socket.hpp` (+ `socket_types.hpp` data leaf), `process.hpp`,
 `paths.hpp` (`resolveRuntimePath`: exe dir, then cwd, then install prefix). One

@@ -701,3 +701,10 @@ Settings: Linux box on the home LAN; the router lets 192.168.178.7 open ports it
 
 577. **Host line.** `./play --serve`: within about 3 s one `[net] UPnP: ...` line with the public address; the router's port list shows udp/<port> to this machine; after closing a `./play --host` window the entry is gone (Ctrl-C on `--serve` leaves it until the lease ends, by plan). Wrong: start-up waits for the line, two lines, entry left after a window close.
 578. **Off and refused.** `upnp = 0` in the server config: no UPnP line at all, no router entry. With the router permission taken away again: one line that says to forward udp/<port> by hand, with `403` in it.
+
+## DE. Portable start and the zip (PLAN-win5-portable-zip, merged 2026-09-21 `cb4e59d`; the six mode flags, the four marker-and-flag classes, `--play` on the panel's local start and the data half of the zip's layout tested on Linux; the Windows zip has never been built, the static runtime never linked, `build.ps1 -Package` never parsed or run; all of that is PLAN-win6)
+
+Settings: Linux box, a scratch copy so the repo stays clean: `mkdir /tmp/ub && cp bazel-bin/src/unbound/app/main /tmp/ub/ && cp -r maps configs /tmp/ub/ && touch /tmp/ub/unbound.portable`.
+
+579. **Bare start is the panel.** `/tmp/ub/main` with no flags: the browser panel opens instead of a local game. Its local start button starts a game and does not open a second panel. Wrong: a game at once, or a panel loop.
+580. **Flags win.** `/tmp/ub/main --play` starts a local game; `--host`, `--connect <ip>` and `--tutorial` behave as without the marker. Delete `unbound.portable`: the bare start is a local game again, as `./play` is.
