@@ -363,6 +363,15 @@ cc_test(
     ],
 )
 
+# The joining client's own handshake progress and the connecting box's wording, split out so the
+# text is unit-testable without ImGui or a socket (PLAN-win1-net-connect-diagnostics).
+cc_library(
+    name = "connect_progress",
+    srcs = ["connect_progress.cpp"],
+    hdrs = ["connect_progress.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.
