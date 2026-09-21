@@ -26,6 +26,20 @@ cc_library(
     ],
 )
 
+# The host's own UPnP IGD port-forward client (PLAN-win3-upnp-port-mapping):
+# the only target that includes miniupnpc headers, so a gateway-library
+# upgrade or swap never touches anything above this one file.
+cc_library(
+    name = "port_mapping",
+    srcs = ["port_mapping.cpp"],
+    hdrs = ["port_mapping.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/platform:socket",
+        "//third_party/miniupnpc",
+    ],
+)
+
 cc_test(
     name = "loopback_link_test",
     srcs = ["loopback_link_test.cc"],

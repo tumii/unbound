@@ -1,0 +1,63 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <string>
+
+namespace unbound {
+
+/// \brief The outcome of asking a LAN's UPnP gateway to forward a UDP port.
+enum class PortMappingStatus {
+    k_mapped,      ///< the gateway accepted the mapping.
+    k_no_gateway,  ///< no UPnP IGD answered within the timeout (UPnP off, or not a home router).
+    k_refused,     ///< a gateway answered and rejected the mapping (conflict, policy).
+    k_double_nat,  ///< mapped, but the gateway's own WAN address is private/CGNAT (RFC 1918,
+                   ///< 100.64/10): the mapping was made but Internet joins still will not work.
+};
+
+/// \brief The result of requestUdpPortMapping.
+struct PortMappingResult {
+    PortMappingStatus status = PortMappingStatus::k_no_gateway;
+    std::string
+        external_address;  ///< dotted quad; empty unless status is k_mapped or k_double_nat.
+    std::uint16_t external_port = 0;
+    std::uint32_t lease_seconds = 0;  ///< 0 = permanent.
+    std::string detail;               ///< gateway error text or code, for the log; may be empty.
+};
+
+/// \brief Asks the LAN's UPnP gateway to forward UDP \p port to this machine, same external port.
+/// \detail Blocks up to \p discovery_timeout plus a few HTTP round trips on the LAN. Never throws;
+///   any miniupnpc failure (no gateway, a malformed reply, an allocation failure) surfaces as
+///   k_no_gateway or k_refused instead. A lease the gateway rejects with UPnP error 725
+///   ("OnlyPermanentLeasesSupported") is retried once with a 0 (permanent) lease; the retried
+///   result's lease_seconds is 0 on success. An existing identical mapping for this machine (same
+///   port/protocol/internal address) counts as k_mapped: AddPortMapping overwriting its own prior
+///   mapping is a router-side no-op, not an error. k_double_nat is decided by fetching the
+///   gateway's own external IP address after a successful mapping and running isPrivateIpv4 on it;
+///   external_address is left empty if that fetch itself fails, even though the mapping succeeded.
+/// \pre port != 0. Call off the sim and net threads (blocking network I/O).
+[[nodiscard]] PortMappingResult requestUdpPortMapping(std::uint16_t port,
+                                                      std::uint32_t lease_seconds,
+                                                      std::chrono::milliseconds discovery_timeout);
+
+/// \brief Removes the mapping requestUdpPortMapping made for UDP \p port.
+/// \detail Best effort: returns false when no gateway answered within \p discovery_timeout or the
+///   gateway refused the deletion (e.g. no such entry). Never throws.
+/// \pre port != 0. Call off the sim and net threads (blocking network I/O).
+bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discovery_timeout);
+
+/// \brief True for a dotted-quad IPv4 address in RFC 1918 (10/8, 172.16/12, 192.168/16),
+///   100.64.0.0/10 (RFC 6598 carrier-grade NAT), 169.254.0.0/16 (link-local) or 127.0.0.0/8
+///   (loopback); false for any other well-formed address and for malformed input (wrong number of
+///   parts, an out-of-range or non-numeric part, or trailing/leading garbage). Pure.
+[[nodiscard]] bool isPrivateIpv4(std::string const& dotted_quad);
+
+/// \brief The one-line message to show the host for \p result, about UDP \p port.
+/// \detail k_mapped: names result.external_address and result.external_port ("give this to your
+///   friends"). k_double_nat: says the router's own address is private/behind another NAT and that
+///   Internet joins will not work without forwarding on that outer router too. k_no_gateway and
+///   k_refused both say to forward UDP \p port by hand on the router; k_refused additionally
+///   appends result.detail when it is non-empty. Pure; never empty.
+[[nodiscard]] std::string describePortMapping(PortMappingResult const& result, std::uint16_t port);
+
+}  // namespace unbound
