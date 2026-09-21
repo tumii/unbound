@@ -84,6 +84,6 @@ int main(int argc, char** argv) {
     unbound::runDedicatedServer(
         &map, unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
         args.port, session_constraint, mode_rules, config.respawn_delay_s,
-        config.spawn_reservation_distance_m, config.bots, config.bot_team);
+        config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
     return 0;  // unreachable: runDedicatedServer runs until the process is killed
 }

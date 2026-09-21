@@ -92,3 +92,14 @@ http_archive(
     strip_prefix = "SDL3-3.4.14",
     url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-devel-3.4.14-VC.zip",
 )
+
+# miniupnpc: UPnP IGD port-forward client the host uses to open its own UDP
+# port on the home router (PLAN-win3-upnp-port-mapping). The upstream release
+# tarball, not the miniupnp monorepo -- a plain cc_library, no CMake.
+http_archive(
+    name = "miniupnpc",
+    build_file = "//third_party/miniupnpc:BUILD.miniupnpc.bazel",
+    sha256 = "d52a0afa614ad6c088cc9ddff1ae7d29c8c595ac5fdd321170a05f41e634bd1a",
+    strip_prefix = "miniupnpc-2.3.3",
+    url = "https://miniupnp.tuxfamily.org/files/miniupnpc-2.3.3.tar.gz",
+)

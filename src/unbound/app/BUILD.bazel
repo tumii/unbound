@@ -21,6 +21,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":connect_progress",
+        ":host_port_mapping",
         ":mine_sound_edges",
         ":tutorial_channels",
         "//src/unbound/audio:sound",
@@ -341,6 +342,29 @@ cc_test(
         ":mine_sound_edges",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The host's UPnP port-forward thread (PLAN-win3-upnp-port-mapping): owns the
+# request/renew/release lifetime over net:port_mapping, off the sim/net threads.
+cc_library(
+    name = "host_port_mapping",
+    srcs = ["host_port_mapping.cpp"],
+    hdrs = ["host_port_mapping.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/net:port_mapping"],
+)
+
+# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
+# is exercised end to end by session_test.cc's host/dedicated-server threads and PLAN-win6's
+# playtest, not repeated here.
+cc_test(
+    name = "host_port_mapping_test",
+    srcs = ["host_port_mapping_test.cc"],
+    deps = [
+        ":host_port_mapping",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
