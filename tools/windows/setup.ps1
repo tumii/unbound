@@ -11,14 +11,36 @@
     .\setup.ps1
     .\setup.ps1 -LlvmVersion 21.1.5   # pin a specific LLVM patch instead of
                                        # auto-detecting the newest 21.x
+    .\setup.ps1 -BazelRoot D:\b       # pin the Bazel output root instead of
+                                       # deriving it from the repo's drive
+    .\setup.ps1 -NoShortcutPrompt     # skip the desktop shortcut question,
+                                       # for unattended re-runs
 #>
 
 param(
     [string]$LlvmVersion = "",
-    [string]$RepoPath = "C:\unbound"
+    [string]$RepoPath = "",
+    [string]$BazelRoot = "",
+    [switch]$NoShortcutPrompt
 )
 
 $ErrorActionPreference = 'Stop'
+
+# --- Locate the repo --------------------------------------------------------
+# No -RepoPath: this script lives at <repo>\tools\windows\setup.ps1, so two
+# levels up from $PSScriptRoot is the checkout, wherever it was cloned.
+if ($RepoPath -eq "") {
+    $RepoPath = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+}
+if (-not (Test-Path (Join-Path $RepoPath "MODULE.bazel"))) {
+    Write-Host "No MODULE.bazel under '$RepoPath' -- pass -RepoPath pointing at the unbound checkout." -ForegroundColor Red
+    exit 1
+}
+# 40: engineering headroom under MAX_PATH once the short "\b" Bazel output
+# root (below) is joined to a deep bazel-out path; not a hard Windows limit.
+if ($RepoPath.Length -gt 40) {
+    Write-Host "Warning: the checkout path '$RepoPath' is $($RepoPath.Length) characters long. Long paths have broken Bazel builds on Windows before; a short path such as D:\unbound is safer." -ForegroundColor Yellow
+}
 
 function Section($title) {
     Write-Host ""
@@ -127,10 +149,30 @@ if (-not (Test-Path $userRc)) {
     New-Item -Path $userRc -ItemType File | Out-Null
 }
 $existing = Get-Content -Path $userRc -ErrorAction SilentlyContinue
+
+# Same drive as the repo, so the disk cache and bazel-out never cross a
+# drive letter; "\b" keeps the root short (see the MAX_PATH warning above).
+if ($BazelRoot -eq "") {
+    $BazelRoot = (Split-Path -Qualifier $RepoPath) + "\b"
+}
+$bazelRootFwd = $BazelRoot -replace '\\', '/'
+
+$outputUserRootLine = "startup --output_user_root=$bazelRootFwd"
+$existingOutputUserRoot = $existing | Where-Object { $_ -match '^startup --output_user_root=' } | Select-Object -First 1
+if ($existingOutputUserRoot) {
+    if ($existingOutputUserRoot -eq $outputUserRootLine) {
+        Write-Host "Already present in $userRc : $outputUserRootLine"
+    } else {
+        Write-Host "$userRc already has '$existingOutputUserRoot' -- leaving it (this run would have chosen '$outputUserRootLine'). Delete the line by hand to switch." -ForegroundColor Yellow
+    }
+} else {
+    Add-Content -Path $userRc -Value $outputUserRootLine
+    Write-Host "Added to $userRc : $outputUserRootLine"
+}
+
 $wanted = @(
-    "startup --output_user_root=C:/b",
     "startup --windows_enable_symlinks",
-    "build --disk_cache=C:/b/disk_cache"
+    "build --disk_cache=$bazelRootFwd/disk_cache"
 )
 foreach ($line in $wanted) {
     if ($existing -notcontains $line) {
@@ -138,6 +180,25 @@ foreach ($line in $wanted) {
         Write-Host "Added to $userRc : $line"
     } else {
         Write-Host "Already present in $userRc : $line"
+    }
+}
+
+# --- 8. Desktop shortcut -----------------------------------------------------
+if (-not $NoShortcutPrompt) {
+    Section "Desktop shortcut"
+    $answer = Read-Host "Create a desktop shortcut 'unbound (configure)'? [y/N]"
+    if ($answer -match '^[Yy]$') {
+        $desktop = [Environment]::GetFolderPath('Desktop')
+        $shortcutPath = Join-Path $desktop "unbound (configure).lnk"
+        $wshShell = New-Object -ComObject WScript.Shell
+        $shortcut = $wshShell.CreateShortcut($shortcutPath)
+        $shortcut.TargetPath = "powershell.exe"
+        $shortcut.Arguments = "-ExecutionPolicy Bypass -File `"$RepoPath\tools\windows\play.ps1`" -Configure"
+        $shortcut.WorkingDirectory = $RepoPath
+        $shortcut.Save()
+        Write-Host "Created $shortcutPath"
+    } else {
+        Write-Host "No shortcut created. Re-run setup.ps1 any time to create one."
     }
 }
 
