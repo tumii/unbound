@@ -53,6 +53,27 @@ inline constexpr double k_shared_ski_steer_accel_mm_per_second2 = 6400.0;
 inline constexpr double k_shared_jump_impulse_mm_per_second = 4500.0;
 /// \brief Shared jump directional boost added along the held movement axis, every suit.
 inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
+/// \brief Shared minimum time between two jump triggers, every suit (PLAN-night10-ski-jump-exploit
+///   fix round 2, developer decision 2026-09-21: "a rate limit such that speed may be gained, but
+///   only gradually").
+/// \detail A tick multiple (`k_physics_tick_ns`); one shared value because a jump's ballistic hang
+///   time is itself suit-independent (`jumpImpulse()`'s vertical component and gravity are both
+///   shared, and the measured hang time is ~940 ms -- 94 ticks -- for all three suits alike).
+///   Chosen by measuring the smallest tick multiple at which the UNMODIFIED
+///   `StepTest.JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost` passes with a clear
+///   margin for every suit: at or below the ~940 ms hang time the cooldown from one jump has
+///   always already expired by the time that SAME jump naturally lands, so it never delays a
+///   same-cadence re-trigger at all (measured up to 900 ms: still ~14.6 m/s for Light, no closer to
+///   the bound than with no cooldown); 1300 ms barely passes (Light 12988 mm/s against a
+///   12990 mm/s bound); 1400 ms clears it with room (Light 12300-12310 mm/s across
+///   1390/1400/1410 ms, Medium/Heavy well under their own bounds). Because 1400 ms > the ~940 ms
+///   hang time, it DOES withhold a normal player's immediate next jump for up to ~460 ms after a
+///   normal, isolated hop lands, and can block the second hop of a wall-to-wall corridor chain
+///   (csvs/unbound - movement.csv's jump remark) if the crossing is faster than that -- see
+///   PLAN-night10-ski-jump-exploit fix round 2's report for the full measurement table; no smaller
+///   value closes the exploit given today's uncharged, fixed-height "simple jump". Read only by
+///   `PlayerState::jump_cooldown_remaining`'s decay in `physics_world.cpp`'s `step()`.
+inline constexpr std::int64_t k_shared_jump_min_interval_ns = 1'400'000'000;  // 1400 ms, 140 ticks
 /// \brief Shared energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
 
@@ -101,6 +122,10 @@ class SuitEntity : public PhysicsEntity<Derived> {
     static constexpr Speed jumpImpulse() { return k_shared_jump_impulse_mm_per_second * mm / s; }
     static constexpr Speed jumpDirectionalBoost() {
         return k_shared_jump_directional_boost_mm_per_second * mm / s;
+    }
+    /// \brief The minimum time between two jump triggers -- see `k_shared_jump_min_interval_ns`.
+    static constexpr NanosecondI64 jumpMinIntervalNs() {
+        return k_shared_jump_min_interval_ns * ns;
     }
     /// \brief The dash's instant velocity change: what one second of this suit's own full jet
     ///   thrust would add, `thrustAccel() * 1 s` -- PLAN-overcharge-state ("dashing ... impulse

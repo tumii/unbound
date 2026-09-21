@@ -942,6 +942,27 @@ TEST(SerializationTest, PlayerLastShieldBlockRoundTripsWhenUnset) {
     EXPECT_FALSE(restored.agents[1].last_shield_block.has_value());
 }
 
+// PLAN-night10-ski-jump-exploit fix round 2: PlayerState::jump_cooldown_remaining rides right
+// after dash_flash_ticks (format v38), range-checked non-negative like
+// spawn_hold_remaining_ns/overcharge_remaining_ns (deserializeWorldState's own doc).
+TEST(SerializationTest, PlayerJumpCooldownRemainingRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].jump_cooldown_remaining = 850'000'000 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(toNanos(restored.agents[0].jump_cooldown_remaining), 850'000'000);
+}
+
+TEST(SerializationTest, NegativeJumpCooldownRemainingThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].jump_cooldown_remaining = -1 * ns;
+
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
 TEST(SerializationTest, ExplosionPayloadRoundTripsShock) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
