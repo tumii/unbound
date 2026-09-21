@@ -26,6 +26,60 @@ cc_library(
     ],
 )
 
+# The host's own UPnP IGD port-forward client (PLAN-win3-upnp-port-mapping):
+# the only target that includes miniupnpc headers, so a gateway-library
+# upgrade or swap never touches anything above this one file.
+cc_library(
+    name = "port_mapping",
+    srcs = ["port_mapping.cpp"],
+    hdrs = ["port_mapping.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/platform:socket",
+        "//third_party/miniupnpc",
+    ],
+)
+
+# isPrivateIpv4 and describePortMapping: pure, no sockets.
+cc_test(
+    name = "port_mapping_test",
+    srcs = ["port_mapping_test.cc"],
+    deps = [
+        ":port_mapping",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The two blocking calls' one automated check (Test contract): a short discovery timeout must
+# still bound the call and neither function may throw, even with no LAN/multicast reachable here.
+# Opens real sockets like udp_channel_test/websocket_channel_test, hence the same tag.
+cc_test(
+    name = "port_mapping_network_test",
+    srcs = ["port_mapping_network_test.cc"],
+    tags = ["requires-network"],
+    deps = [
+        ":port_mapping",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Run by hand on a real LAN with a UPnP IGD reachable (Test contract: "requestUdpPortMapping /
+# releaseUdpPortMapping: not unit-tested against a gateway"). The "manual" tag excludes this from
+# `bazel test //...`; run it explicitly:
+#   bazel test //src/unbound/net:port_mapping_manual_test --test_output=all
+cc_test(
+    name = "port_mapping_manual_test",
+    srcs = ["port_mapping_manual_test.cc"],
+    tags = ["manual"],
+    deps = [
+        ":port_mapping",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "loopback_link_test",
     srcs = ["loopback_link_test.cc"],

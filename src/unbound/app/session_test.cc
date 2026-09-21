@@ -874,7 +874,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
                           identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0);
+                          /*bot_team=*/0, /*upnp_enabled=*/false);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -962,7 +962,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
                           identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0);
+                          /*bot_team=*/0, /*upnp_enabled=*/false);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1069,7 +1069,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
                           ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
-                          /*bot_team=*/0);
+                          /*bot_team=*/0, /*upnp_enabled=*/false);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));

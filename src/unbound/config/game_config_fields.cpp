@@ -251,6 +251,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
+        {"upnp", ConfigSection::k_server, IntField{&GameConfig::upnp, 0, 1}},
         {"server_name", ConfigSection::k_server, StringField{&GameConfig::server_name}},
         {"max_players", ConfigSection::k_server, IntField{&GameConfig::max_players, 1, 64}},
         {"server_clamp", ConfigSection::k_server,

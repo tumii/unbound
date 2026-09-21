@@ -111,6 +111,12 @@ struct GameConfig {
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
     int net_port = 7777;
+    // 0/1 (no BoolField kind in the descriptor table yet, like friendly_fire below):
+    // whether a hosting session (--host / --serve / the dedicated server) tries a
+    // UPnP IGD port forward for net_port on start (PLAN-win3-upnp-port-mapping). 1 =
+    // try, releasing the mapping on a clean stop; 0 = never touch the router, same
+    // as before this field existed.
+    int upnp = 1;
 
     // -- Serving (listen-server AND the dedicated `--serve` runnable) --
     // Shown in the server browser / Play tab via the k_server_info query.
