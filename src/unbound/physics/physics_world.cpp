@@ -736,6 +736,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     Vec3<Acceleration> thrust_accel{};
     Vec3<Acceleration> movement_accel{};
     bool jump_rising_edge = false;
+    // Decayed once, up front, so both the gate below and the new stored value (near the end of
+    // this function) read the identical decayed figure rather than re-deriving it twice.
+    NanosecondI64 const decayed_jump_cooldown =
+        std::max<NanosecondI64>(0 * ns, prev.jump_cooldown_remaining - k_physics_tick_ns * ns);
     // -1 unless the thrust-vectoring branch below runs a clearance cast (the ground effect's
     // debug readout, see physics/jet_ground_effect.hpp).
     double jet_clearance_mm = -1.0;
@@ -819,7 +823,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             accel = accel + thrust_accel;
         }
     } else if (grounded) {
-        jump_rising_edge = input.jump_pressed;
+        // PLAN-night10-ski-jump-exploit fix round 2: a press while the cooldown is still running is
+        // ignored outright (not queued/buffered), the same shape as the melee/arm cooldown gates
+        // elsewhere in this function.
+        jump_rising_edge = input.jump_pressed && decayed_jump_cooldown <= 0 * ns;
 
         // The skiMinSpeed() gate exists only to stop a
         // leg-drive exploit: holding ski+direction from a dead stop
@@ -972,8 +979,26 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         }
     }
 
+    // jumpImpulse reads `new_v` (the velocity the impulse is about to land on) so its directional
+    // component tops the body up to suit.runTopSpeed() along walk_direction rather than adding on
+    // top of it every time -- ski + direction + jump-spam used to mint unbounded forward speed by
+    // stacking the old unconditional add on every rising edge (PLAN-night10-ski-jump-exploit). That
+    // alone left a second, independent source open: the ground-landing impact resolution
+    // (resolveImpactVelocity, below) redirects some of a fall's own energy into extra horizontal
+    // speed on every landing, and while skiing at speed that gain isn't taken back by ski friction
+    // (deliberately near-zero) or leg drive (zero once already past suit.runTopSpeed()) -- only air
+    // drag does, over however long the body is exposed to it. A body that re-jumps the instant it
+    // regrounds is airborne again before drag (or the 30 s acceptance window) can catch up, so it
+    // still compounded across repeated hops (fix round 2, developer decision 2026-09-21) --
+    // jump_rising_edge above now additionally requires the cooldown at/below 0, and a trigger
+    // restarts it at suit.jumpMinIntervalNs(), which is chosen ABOVE one hop's own ~940 ms hang
+    // time specifically so consecutive hops take measurably longer and spend measurably more of
+    // that longer cycle under drag -- see suit.hpp's own doc for why no smaller, hang-time-safe
+    // value closes this with today's simple (uncharged) jump.
+    NanosecondI64 const new_jump_cooldown =
+        jump_rising_edge ? suit.jumpMinIntervalNs() : decayed_jump_cooldown;
     if (jump_rising_edge) {
-        new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
+        new_v = new_v + jumpImpulse(suit, new_v, normal0, walk_direction);
     }
     if (dash_triggered) {
         Vec3<double> const world_dir =
@@ -1673,6 +1698,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         dash_triggered
             ? k_dash_flash_ticks
             : static_cast<std::uint8_t>(prev.dash_flash_ticks > 0 ? prev.dash_flash_ticks - 1 : 0);
+    out.jump_cooldown_remaining = new_jump_cooldown;
     out.weapons = prev.weapons;
     out.current_slot = new_current_slot;
     out.previous_slot = new_previous_slot;

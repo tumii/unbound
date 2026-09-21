@@ -70,8 +70,11 @@ namespace unbound {
 ///   `PlayerState::last_shield_block` (landing right after `last_damage_yaw` in
 ///   `putPlayer`/`getPlayer`) -- the tick a suit's shield last absorbed damage, read by
 ///   `render::shieldFlashAlpha` (render/shield_flash.hpp) to fade the world-space shield shell in
-///   from a block instead of leaving it permanently drawn.
-inline constexpr std::uint8_t k_snapshot_format_version = 37;
+///   from a block instead of leaving it permanently drawn. Bumped to 38 (PLAN-night10-ski-jump-
+///   exploit fix round 2) for `PlayerState::jump_cooldown_remaining` (landing right after
+///   `dash_flash_ticks` in `putPlayer`/`getPlayer`) -- the jump rate limit's own countdown,
+///   range-checked non-negative like `spawn_hold_remaining_ns`/`overcharge_remaining_ns`.
+inline constexpr std::uint8_t k_snapshot_format_version = 38;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -128,7 +131,8 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// Decodes a WorldState. If `sections_out` is non-null, writes the sections
 /// bitmask that was present in the serialized data.
 /// @throws std::runtime_error on a bad magic/version, an implausible element
-/// count, a negative decoded `PlayerState::spawn_hold_remaining_ns`, an
+/// count, a negative decoded `PlayerState::spawn_hold_remaining_ns`,
+/// `overcharge_remaining_ns` or `jump_cooldown_remaining`, an
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `PlayerState::team_id`, `DeployableState::team_id` and
 /// `ProjectileState::owner_team`), a decoded `PlayerState::view_pitch` or

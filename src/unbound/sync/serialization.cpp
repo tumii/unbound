@@ -423,6 +423,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putBool(b, p.jetting);
     putBool(b, p.skiing);
     putU8(b, p.dash_flash_ticks);
+    putNanos(b, p.jump_cooldown_remaining);
     for (WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
     putU8(b, p.current_slot);
     putU8(b, p.previous_slot);
@@ -485,6 +486,7 @@ PlayerState getPlayer(Reader& r) {
     p.jetting = r.boolean();
     p.skiing = r.boolean();
     p.dash_flash_ticks = r.u8();
+    p.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     for (WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
     p.current_slot = checkedInventorySlot(r);
     p.previous_slot = checkedInventorySlot(r);

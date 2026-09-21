@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iostream>
 #include <numbers>
 #include <optional>
 #include <vector>
@@ -1316,6 +1317,337 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     // Should climb most of the way back up -- allow real loss to air
     // drag/ski friction, but it shouldn't be left far short.
     EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
+}
+
+// --- PLAN-night10-ski-jump-exploit: ski + direction + jump-spam used to mint
+// unbounded forward speed through step() -- jumpImpulse's directional part
+// added suit.jumpDirectionalBoost() on every rising edge regardless of the
+// body's current velocity, and skiing has no friction to take the excess
+// back. jumpImpulse now tops the velocity up toward suit.runTopSpeed()
+// instead of adding onto it, so repeated jumps cannot mint speed (see
+// movement.hpp's JumpImpulseTest class table for the unit-level rule). These
+// are the step()-level reproductions the plan's sequencing asked be written
+// first (never done, per this round's brief) plus the regression they turn
+// into once the fix lands. ---
+
+namespace {
+
+// A plane 20 degrees off flat, height(x,y) = tan(20deg)*x: matches
+// makeXTiltedTestMap's own "+x is uphill, -x is downhill" sign convention.
+// Sized generously (extent far beyond anything 3-10s of skiing at these
+// speeds could cover) so the play-bounds clamp (AbsentPlayBoundsStillClamps
+// AtTheLegacyMapExtent) never engages and corrupts the speed comparison.
+GameMap makeDownhillTestMap20Deg() {
+    GameMap map;
+    map.width_m = 20000.0;
+    map.depth_m = 2000.0;
+    map.cell_size_m = 10000.0;
+    MapLayer layer;
+    layer.grid_width = 3;
+    layer.grid_height = 3;
+    layer.heights_m.resize(9);
+    layer.normals_xyz_m.resize(27);
+    double const k_slope = std::tan(20.0 * std::numbers::pi / 180.0);
+    double const normal_len = std::sqrt(k_slope * k_slope + 1.0);
+    for (int iy = 0; iy < 3; ++iy) {
+        for (int ix = 0; ix < 3; ++ix) {
+            double const x = -10000.0 + ix * 10000.0;
+            std::size_t const idx = static_cast<std::size_t>(iy) * 3 + ix;
+            layer.heights_m[idx] = static_cast<float>(k_slope * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+        }
+    }
+    map.layers.push_back(layer);
+    return map;
+}
+
+// Runs `ticks` steps of `input` from rest at the origin and returns the final
+// HORIZONTAL (x/y) speed in mm/s -- the acceptance criteria's own metric
+// ("horizontal speed at the end"), so a mid-air jump's z component never
+// pads the comparison.
+template <SuitEntityType Suit>
+double finalHorizontalSpeedMmS(Suit const& suit, GameMap const& map, PlayerInputState const& input,
+                               int ticks) {
+    PlayerState state;
+    state.suit_type = suit.suitType();
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    for (int i = 0; i < ticks; ++i) state = step(state, input, map, suit);
+    double const vx = state.velocity.x.numerical_value_in(mm / s);
+    double const vy = state.velocity.y.numerical_value_in(mm / s);
+    return std::sqrt(vx * vx + vy * vy);
+}
+
+}  // namespace
+
+// Acceptance criteria, flat ground, all three suits: 30 s of ski + forward +
+// jump-spammed-every-accepted-tick must not out-run the same run with no jump
+// input by more than one suit.jumpDirectionalBoost() -- before the fix this
+// grew without bound (a fresh suit.jumpDirectionalBoost() minted on every
+// rising edge, never taken back by ski's near-zero friction). Measured (see
+// the std::cerr below): both baselines settle near suit.runTopSpeed()
+// (~9970-9990 mm/s, the drive/friction equilibrium every suit shares). With
+// jump spam: Medium and Heavy stay within the bound (Heavy's jump-spam run is
+// even SLOWER than plain skiing); Light overshoots it (~14867 mm/s against a
+// ~12990 mm/s bound) -- jumpImpulse's own directional formula cannot be the
+// source (movement.hpp's JumpImpulseTest class table shows it never exceeds
+// suit.jumpDirectionalBoost() per call, and the perpendicular part is purely
+// vertical on flat ground), so this is some OTHER step()-level interaction
+// between repeated jump/land cycles and drive/friction/landing redirection --
+// left for the implementation to diagnose (physics_world.cpp), not weakened
+// here.
+TEST(StepTest, JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost) {
+    GameMap map = makeFlatTestMap();
+    // makeFlatTestMap()'s own play area (width_m/depth_m == 100) is far too small for 30s of
+    // driven skiing -- PlayBoundsClampTest shows the legacy extent is a hard wall the body
+    // bounces off (resolveWallImpact dissipates energy on every hit), which would otherwise
+    // repeatedly bleed the speed this test measures and corrupt the comparison. The terrain
+    // itself is flat everywhere (height 0, normal up) regardless of how far out it's sampled, so
+    // widening only play_bounds is enough -- no grid to resize.
+    map.play_bounds = PlayBoundsMm{-1'000'000.0, 1'000'000.0, -1'000'000.0, 1'000'000.0};
+    int const k_ticks_30s =
+        static_cast<int>(std::llround(30.0 / k_physics_tick.numerical_value_in(s)));
+
+    PlayerInputState ski_only;
+    ski_only.ski_held = true;
+    ski_only.attach_held = true;
+    ski_only.move_right = true;
+
+    PlayerInputState ski_and_jump_spam = ski_only;
+    ski_and_jump_spam.jump_pressed = true;  // accepted (and re-fires) every tick it's grounded
+
+    auto const check = [&](auto const& suit, char const* name) {
+        double const baseline = finalHorizontalSpeedMmS(suit, map, ski_only, k_ticks_30s);
+        double const with_jump_spam =
+            finalHorizontalSpeedMmS(suit, map, ski_and_jump_spam, k_ticks_30s);
+        double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+        std::cerr << "[JumpSpamRegression] " << name << ": ski_only=" << baseline
+                  << " mm/s, ski_and_jump_spam=" << with_jump_spam << " mm/s (boost=" << boost
+                  << " mm/s)\n";
+        EXPECT_LE(with_jump_spam, baseline + boost) << name;
+    };
+
+    check(LightSuit{}, "Light");
+    check(MediumSuit{}, "Medium");
+    check(HeavySuit{}, "Heavy");
+}
+
+// The second suspect the plan named (the perpendicular part's slope-normal
+// component) audited via measurement rather than assumption: on a genuine
+// downhill face, gravity's own tangential pull dwarfs the directional top-up,
+// so jump-spamming while skiing downhill should track plain skiing closely --
+// nowhere near the flat-ground exploit's unbounded growth. Measured (see the
+// std::cerr below): ski_only reaches 21016 mm/s over 5s; ski_and_jump_spam
+// reaches 20541 mm/s -- LOWER than plain skiing, not higher (each hop's hang
+// time gives air drag a bite it wouldn't get while continuously ski-attached,
+// which on this slope outweighs anything the directional top-up or the
+// perpendicular part's downhill lean adds back). Per the plan's Design ("gain
+// on a downhill face that stays below what pure skiing the same face gives
+// plus one jump's worth is accepted"), the same "+ one boost" bound as the
+// flat-ground case applies here with a wide margin; nothing here suggests the
+// perpendicular part needs its own, looser multiple.
+TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
+    GameMap const map = makeDownhillTestMap20Deg();
+    int const k_ticks_5s =
+        static_cast<int>(std::llround(5.0 / k_physics_tick.numerical_value_in(s)));
+
+    PlayerInputState ski_only;
+    ski_only.ski_held = true;
+    ski_only.attach_held = true;
+    ski_only.move_left = true;  // -x == downhill, per makeDownhillTestMap20Deg's own comment
+
+    PlayerInputState ski_and_jump_spam = ski_only;
+    ski_and_jump_spam.jump_pressed = true;
+
+    LightSuit const suit;
+    double const baseline = finalHorizontalSpeedMmS(suit, map, ski_only, k_ticks_5s);
+    double const with_jump_spam = finalHorizontalSpeedMmS(suit, map, ski_and_jump_spam, k_ticks_5s);
+    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    std::cerr << "[DownhillJumpSpam] ski_only=" << baseline
+              << " mm/s, ski_and_jump_spam=" << with_jump_spam << " mm/s (boost=" << boost
+              << " mm/s)\n";
+
+    EXPECT_LE(with_jump_spam, baseline + boost);
+}
+
+// --- PLAN-night10-ski-jump-exploit fix round 2 (developer decision 2026-09-21): jump triggers are
+// now rate-limited by PlayerState::jump_cooldown_remaining, gated and decayed by step() the same
+// shape as melee_cooldown_remaining/slot_cooldown_remaining -- see physics_world.hpp's own jump
+// paragraph and suit.hpp's jumpMinIntervalNs(). Every assertion below reads the interval from
+// suit.jumpMinIntervalNs(), never the 1400ms literal. ---
+
+TEST(StepTest, FreshPlayerStateCarriesNoJumpCooldown) {
+    PlayerState const fresh;
+    EXPECT_EQ(fresh.jump_cooldown_remaining, 0 * ns);
+}
+
+// state.hpp's own doc: "its first jump is always immediate" -- a fresh (cooldown == 0), grounded
+// body's very first jump_pressed tick must commit, not be refused as if a cooldown were already
+// running.
+TEST(StepTest, JumpOnFirstAcceptedTickCommitsImmediately) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ASSERT_EQ(state.jump_cooldown_remaining, 0 * ns) << "test setup: a fresh state is ready";
+    PlayerInputState input;
+    input.jump_pressed = true;
+
+    PlayerState const jumped = step(state, input, map, LightSuit{});
+
+    EXPECT_GT(jumped.velocity.z, 0.5 * LightSuit::jumpImpulse());
+}
+
+// physics_world.hpp: "A commit ... resets the cooldown to suit.jumpMinIntervalNs()" -- every
+// suit, read from its own accessor.
+TEST(StepTest, JumpTriggerSetsCooldownToSuitInterval) {
+    GameMap const map = makeFlatTestMap();
+    PlayerInputState input;
+    input.jump_pressed = true;
+
+    auto const check = [&](auto const& suit, char const* name) {
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        PlayerState const jumped = step(state, input, map, suit);
+        EXPECT_EQ(jumped.jump_cooldown_remaining, suit.jumpMinIntervalNs()) << name;
+    };
+
+    check(LightSuit{}, "Light");
+    check(MediumSuit{}, "Medium");
+    check(HeavySuit{}, "Heavy");
+}
+
+// "decayed by dt every tick otherwise": an idle tick (no fresh commit) must reduce the cooldown by
+// exactly one tick's worth, and a residual smaller than one tick's dt must floor at exactly 0, not
+// go negative -- same shape as slot_cooldown_remaining's own decay (see
+// PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier above).
+TEST(StepTest, IdleCooldownDecaysByExactlyOneTickAndNeverGoesNegative) {
+    GameMap const map = makeFlatTestMap();
+    PlayerInputState idle;  // jump_pressed left false: no commit possible
+
+    PlayerState mid_cooldown;
+    mid_cooldown.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    mid_cooldown.jump_cooldown_remaining = LightSuit::jumpMinIntervalNs();
+
+    PlayerState const decayed = step(mid_cooldown, idle, map, LightSuit{});
+    EXPECT_EQ(decayed.jump_cooldown_remaining,
+              LightSuit::jumpMinIntervalNs() - k_physics_tick_ns * ns);
+
+    PlayerState almost_done;
+    almost_done.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    almost_done.jump_cooldown_remaining = (k_physics_tick_ns / 2) * ns;  // under one tick's dt
+
+    PlayerState const floored = step(almost_done, idle, map, LightSuit{});
+    EXPECT_EQ(floored.jump_cooldown_remaining, 0 * ns);
+}
+
+// "a press while it is still running is silently ignored, not queued": no jump commits (no
+// perpendicular impulse), and the cooldown decays exactly as if the press had never happened --
+// the extra press neither fires a jump nor refreshes/extends the cooldown.
+TEST(StepTest, PressWhileCooldownRunningFiresNoJumpAndCooldownJustDecays) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.jump_cooldown_remaining = LightSuit::jumpMinIntervalNs();
+    PlayerInputState pressed;
+    pressed.jump_pressed = true;
+
+    PlayerState const next = step(state, pressed, map, LightSuit{});
+
+    EXPECT_LT(next.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "a press during the cooldown must not commit a jump";
+    EXPECT_EQ(next.jump_cooldown_remaining, LightSuit::jumpMinIntervalNs() - k_physics_tick_ns * ns)
+        << "a blocked press must not reset/extend the cooldown -- only the ordinary decay applies";
+}
+
+// The boundary pair, mirroring PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier: a
+// HELD press (jump_pressed true every tick, as a raw step()-level input -- the mapper's own edge
+// detection is a layer above step() and irrelevant here, see PlayerInputState::jump_pressed's own
+// doc) must not refire while a whole tick's worth of cooldown still remains after decay, but DOES
+// commit on the exact tick the decayed cooldown reaches zero -- a level check against the cooldown,
+// not an edge latch on the press itself. This is the "not queued" rule's other half: nothing about
+// the earlier presses is remembered, but a press still being asserted the instant the gate opens
+// fires immediately, the same as a fresh press would.
+TEST(StepTest, HeldPressRefiresOnTheExactTickCooldownClears) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.jump_cooldown_remaining = 2 * k_physics_tick_ns * ns;
+    PlayerInputState held;
+    held.jump_pressed = true;
+
+    PlayerState const one_tick_early = step(state, held, map, LightSuit{});
+    EXPECT_LT(one_tick_early.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "must not refire while a whole tick's worth of cooldown still remains after decay";
+    ASSERT_EQ(one_tick_early.jump_cooldown_remaining, k_physics_tick_ns * ns);
+
+    PlayerState const on_time = step(one_tick_early, held, map, LightSuit{});
+    EXPECT_GT(on_time.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "must refire on the exact tick its own cooldown decays to zero, still being held";
+    EXPECT_EQ(on_time.jump_cooldown_remaining, LightSuit::jumpMinIntervalNs());
+}
+
+// The "not queued" rule's other half, in contrast with the held-press case above: a press that
+// arrives DURING the cooldown and is released BEFORE the cooldown clears is simply forgotten --
+// step() never remembers it and fires it once the gate opens on its own.
+TEST(StepTest, BlockedPressReleasedBeforeCooldownClearsNeverFires) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.jump_cooldown_remaining = 2 * k_physics_tick_ns * ns;
+    PlayerInputState pressed_once;
+    pressed_once.jump_pressed = true;
+    PlayerInputState released;
+    released.jump_pressed = false;
+
+    state = step(state, pressed_once, map, LightSuit{});  // ignored: cooldown still running
+    ASSERT_EQ(state.jump_cooldown_remaining, k_physics_tick_ns * ns);
+    state = step(state, released, map, LightSuit{});  // cooldown clears, but nothing is held
+
+    EXPECT_EQ(state.jump_cooldown_remaining, 0 * ns);
+    EXPECT_LT(state.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "a press dropped before the cooldown cleared must never fire once it does";
+}
+
+// Measurement, not assertion (per this round's brief): a single standing jump's own hang time
+// against suit.jumpMinIntervalNs(), i.e. how many extra ticks after LANDING the cooldown still
+// refuses a fresh press. One real press (tick 0 only, then released) from rest, no direction held;
+// tracks the first tick step() reports `grounded` again as the landing, and reads the cooldown
+// remaining right then.
+TEST(StepTest, JumpRateLimitStandingHangTimeMeasurement) {
+    GameMap const map = makeFlatTestMap();
+    double const tick_ms = k_physics_tick.numerical_value_in(s) * 1000.0;
+
+    auto const measure = [&](auto const& suit, char const* name) {
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        PlayerInputState pressed;
+        pressed.jump_pressed = true;
+        state = step(state, pressed, map, suit);  // the one real press
+        ASSERT_GT(state.velocity.z, 0.5 * suit.jumpImpulse()) << "test setup: the jump must fire";
+        PlayerInputState released;  // released; must never re-trigger on its own
+
+        int ticks = 0;
+        bool landed = false;
+        for (; ticks < 1000 && !landed; ++ticks) {
+            state = step(state, released, map, suit);
+            landed = state.grounded;
+        }
+        ASSERT_TRUE(landed) << name << ": never re-grounded within the measurement window";
+
+        double const hang_ms = static_cast<double>(ticks) * tick_ms;
+        double const cooldown_left_ms =
+            static_cast<double>(toNanos(state.jump_cooldown_remaining)) / 1'000'000.0;
+        double const interval_ms =
+            static_cast<double>(toNanos(suit.jumpMinIntervalNs())) / 1'000'000.0;
+        std::cerr << "[JumpRateLimitHangTime] " << name << ": hang=" << hang_ms
+                  << " ms, cooldown_left_at_landing=" << cooldown_left_ms
+                  << " ms, interval=" << interval_ms << " ms\n";
+    };
+
+    measure(LightSuit{}, "Light");
+    measure(MediumSuit{}, "Medium");
+    measure(HeavySuit{}, "Heavy");
 }
 
 // --- Dash: the double-tap timing that used to live in step() now lives in

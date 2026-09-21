@@ -104,17 +104,31 @@ template <SuitEntityType Suit>
 Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
                                  Vec3<double> const& ground_normal, Vec3<double> const& steer_axis);
 
-// --- Jump: an instantaneous impulse, additive on top of whichever mode
-// produced the velocity it's added to. ---
+// --- Jump: an instantaneous impulse, added on top of whichever mode
+// produced the velocity it's added to. The perpendicular part is always
+// added; the directional part is a top-up against the velocity the jump
+// is about to land on, not a further addition, so repeated jumps cannot
+// mint speed (PLAN-night10-ski-jump-exploit: this is what closes the
+// ski+direction+jump-spam exploit). ---
 
-/// \brief Jump impulse perpendicular to the ground, plus -- if `horizontal_direction` is nonzero --
-///   an additional component along it.
-/// \detail The two are summed independently (not blended into one capped magnitude), so a forward
-///   jump goes further than a perpendicular-only one, and a backward jump may end up barely moving
-///   forward at all (or even net-backward), depending on how the slope's own normal leans relative
-///   to that direction.
+/// \brief Jump impulse: perpendicular to the ground, plus a directional top-up along
+///   `horizontal_direction` when it is nonzero.
+/// \detail The perpendicular part is unchanged. `horizontal_direction` is normalized internally, so
+///   ANY nonzero vector (any magnitude, any z) gives the same result as its own unit form; only the
+///   zero vector is special-cased (no directional part, perpendicular only) -- callers today always
+///   pass a world-space horizontal (z = 0) direction, but nothing here requires that. Given the
+///   resulting unit `direction`, the directional part is
+///   clamp(cap - dot(velocity, direction), 0, boost) along `direction`, where `boost` is
+///   suit.jumpDirectionalBoost() and `cap` is suit.runTopSpeed(): a jump from rest or a walk gains
+///   the full boost, a body already moving faster than `cap` along that direction gains none, and
+///   the result never exceeds what the old additive rule gave -- it can therefore not be used to
+///   accumulate speed by repetition. A body moving backward along `direction` (dot < 0) gains the
+///   full boost, same as today. `velocity` is read only through this dot product; nothing else
+///   about it matters.
+/// \pre `ground_normal` is unit length.
 template <SuitEntityType Suit>
-Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<double> const& ground_normal,
+Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<Speed> const& velocity,
+                        Vec3<double> const& ground_normal,
                         Vec3<double> const& horizontal_direction);
 
 }  // namespace unbound

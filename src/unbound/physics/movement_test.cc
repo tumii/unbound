@@ -253,19 +253,19 @@ TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {
     LightSuit const suit;
     Vec3<double> const normal = dir(0, 0, 1);
 
-    Vec3<Speed> const impulse = jumpImpulse(suit, normal, Vec3<double>{});
+    Vec3<Speed> const impulse = jumpImpulse(suit, Vec3<Speed>{}, normal, Vec3<double>{});
 
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-9 * mm / s);
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.y, 1e-9 * mm / s);
     EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
 }
 
-TEST(JumpImpulseTest, DirectionAddsIndependentHorizontalComponent) {
+TEST(JumpImpulseTest, DirectionAddsFullBoostFromRest) {
     LightSuit const suit;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
 
-    Vec3<Speed> const impulse = jumpImpulse(suit, normal, direction);
+    Vec3<Speed> const impulse = jumpImpulse(suit, Vec3<Speed>{}, normal, direction);
 
     EXPECT_QUANTITY_NEAR(suit.jumpDirectionalBoost(), impulse.x, 1e-6 * mm / s);
     EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
@@ -275,8 +275,8 @@ TEST(JumpImpulseTest, DirectionMagnitudeDoesNotMatter) {
     LightSuit const suit;
     Vec3<double> const normal = dir(0, 0, 1);
 
-    Vec3<Speed> const from_unit = jumpImpulse(suit, normal, dir(1, 0, 0));
-    Vec3<Speed> const from_scaled = jumpImpulse(suit, normal, dir(50.0, 0, 0));
+    Vec3<Speed> const from_unit = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(1, 0, 0));
+    Vec3<Speed> const from_scaled = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(50.0, 0, 0));
 
     EXPECT_NEAR(inMmPerS(from_unit.x), inMmPerS(from_scaled.x), 1e-6);
     EXPECT_NEAR(inMmPerS(from_unit.z), inMmPerS(from_scaled.z), 1e-6);
@@ -287,11 +287,151 @@ TEST(JumpImpulseTest, OnASlopeForwardJumpGoesFurtherThanBackward) {
     // A slope leaning so its normal has a positive-x lean.
     Vec3<double> const normal = normalized(Vec3<double>{0.3, 0.0, 1.0});
 
-    Vec3<Speed> const forward = jumpImpulse(suit, normal, dir(1, 0, 0));
-    Vec3<Speed> const backward = jumpImpulse(suit, normal, dir(-1, 0, 0));
+    Vec3<Speed> const forward = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(1, 0, 0));
+    Vec3<Speed> const backward = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(-1, 0, 0));
 
     EXPECT_GT(inMmPerS(forward.x), inMmPerS(backward.x));
     EXPECT_GT(speedLen(forward), speedLen(backward));
+}
+
+// --- PLAN-night10-ski-jump-exploit: the directional top-up's own class table --
+// added = clamp(cap - dot(velocity, direction), 0, boost), with cap =
+// suit.runTopSpeed() and boost = suit.jumpDirectionalBoost(). Every case below
+// reads both from the suit, never a literal, so the assertions stay correct
+// however cap/boost get retuned relative to each other. ---
+
+namespace {
+double expectedTopUpMmS(LightSuit const& suit, double v_d_mm_s) {
+    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
+    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    double const raw = cap - v_d_mm_s;
+    if (raw < 0.0) return 0.0;
+    if (raw > boost) return boost;
+    return raw;
+}
+}  // namespace
+
+// Zero direction: no directional part at all, REGARDLESS of velocity -- not
+// just at rest. Complements the pre-existing NoDirectionIsPurelyPerpendicular
+// (which only exercises velocity == 0) by using a fast, arbitrary velocity.
+TEST(JumpImpulseTest, ZeroDirectionIgnoresVelocityEntirely) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<Speed> const moving = vel(9000, -4000, 0);
+
+    Vec3<Speed> const impulse = jumpImpulse(suit, moving, normal, Vec3<double>{});
+
+    EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-9 * mm / s);
+    EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.y, 1e-9 * mm / s);
+    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
+}
+
+// v_d == 0 via a velocity that is nonzero but purely PERPENDICULAR to
+// `direction` -- distinct from the pre-existing at-rest cases, which get
+// v_d == 0 trivially because the whole velocity vector is zero.
+TEST(JumpImpulseTest, ZeroDotProductAddsFullBoostDespiteSidewaysVelocity) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const direction = dir(1, 0, 0);
+    Vec3<Speed> const velocity = vel(0, 6000, 0);  // dot(velocity, direction) == 0
+
+    Vec3<Speed> const impulse = jumpImpulse(suit, velocity, normal, direction);
+
+    EXPECT_NEAR(inMmPerS(impulse.x), expectedTopUpMmS(suit, 0.0), 1e-6);
+}
+
+// 0 < v_d < cap - boost: still fully saturated at boost (the whole "from rest
+// or a walk" region the plan's design describes).
+TEST(JumpImpulseTest, SmallPositiveDotProductStillSaturatesAtFullBoost) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const direction = dir(1, 0, 0);
+    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
+    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    double const v_d = (cap - boost) / 2.0;  // strictly between 0 and cap - boost
+    ASSERT_GT(v_d, 0.0);
+    ASSERT_LT(v_d, cap - boost);
+    Vec3<Speed> const velocity = vel(v_d, 0, 0);
+
+    Vec3<Speed> const impulse = jumpImpulse(suit, velocity, normal, direction);
+
+    EXPECT_NEAR(inMmPerS(impulse.x), expectedTopUpMmS(suit, v_d), 1e-6);
+    EXPECT_NEAR(inMmPerS(impulse.x), boost, 1e-6);
+}
+
+// cap - boost < v_d < cap: the partial top-up region, strictly between 0 and
+// boost -- this is the case the old additive rule got wrong (it always added
+// the full boost here).
+TEST(JumpImpulseTest, LargeDotProductGivesPartialTopUp) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const direction = dir(1, 0, 0);
+    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
+    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    double const v_d = cap - boost / 2.0;  // strictly between cap - boost and cap
+    ASSERT_GT(v_d, cap - boost);
+    ASSERT_LT(v_d, cap);
+    Vec3<Speed> const velocity = vel(v_d, 0, 0);
+
+    Vec3<Speed> const impulse = jumpImpulse(suit, velocity, normal, direction);
+
+    double const expected = expectedTopUpMmS(suit, v_d);
+    ASSERT_GT(expected, 0.0);
+    ASSERT_LT(expected, boost);
+    EXPECT_NEAR(inMmPerS(impulse.x), expected, 1e-6);
+}
+
+// v_d >= cap (boundary at equality): the top-up adds nothing -- a body
+// already at or above the suit's own run top speed along `direction` cannot
+// mint further speed from a jump. The perpendicular part is untouched.
+TEST(JumpImpulseTest, DotProductAtCapAddsNothing) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const direction = dir(1, 0, 0);
+    Vec3<Speed> const velocity = {suit.runTopSpeed(), 0.0 * mm / s, 0.0 * mm / s};  // v_d == cap
+
+    Vec3<Speed> const impulse = jumpImpulse(suit, velocity, normal, direction);
+
+    EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-6 * mm / s);
+    EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
+}
+
+// v_d < 0 (moving backward along `direction`): the full boost still applies,
+// same as before this plan -- only a body moving WITH the jump's direction
+// can ever have its top-up reduced.
+TEST(JumpImpulseTest, NegativeDotProductAddsFullBoost) {
+    LightSuit const suit;
+    Vec3<double> const normal = dir(0, 0, 1);
+    Vec3<double> const direction = dir(1, 0, 0);
+    Vec3<Speed> const velocity = vel(-4000, 0, 0);  // v_d < 0
+
+    Vec3<Speed> const impulse = jumpImpulse(suit, velocity, normal, direction);
+
+    EXPECT_NEAR(inMmPerS(impulse.x), expectedTopUpMmS(suit, -4000.0), 1e-6);
+    EXPECT_NEAR(inMmPerS(impulse.x), suit.jumpDirectionalBoost().numerical_value_in(mm / s), 1e-6);
+}
+
+// Sloped normal leaves the directional rule unchanged: the doc comment reads
+// velocity only through dot(velocity, horizontal_direction), never
+// ground_normal, so the same v_d must give the same top-up on a slope as on
+// flat ground. The slope here tilts only in y (perpendicular to `direction`),
+// so the perpendicular part never projects onto x and impulse.x isolates the
+// directional top-up cleanly for both normals.
+TEST(JumpImpulseTest, SlopedNormalLeavesDirectionalRuleUnchanged) {
+    LightSuit const suit;
+    Vec3<double> const flat_normal = dir(0, 0, 1);
+    Vec3<double> const sloped_normal = normalized(Vec3<double>{0.0, 0.3, 1.0});
+    Vec3<double> const direction = dir(1, 0, 0);
+    double const cap = suit.runTopSpeed().numerical_value_in(mm / s);
+    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    double const v_d = cap - boost / 2.0;  // the partial-topup region
+    Vec3<Speed> const velocity = vel(v_d, 0, 0);
+
+    Vec3<Speed> const flat_impulse = jumpImpulse(suit, velocity, flat_normal, direction);
+    Vec3<Speed> const sloped_impulse = jumpImpulse(suit, velocity, sloped_normal, direction);
+
+    EXPECT_NEAR(inMmPerS(flat_impulse.x), inMmPerS(sloped_impulse.x), 1e-6);
+    EXPECT_NEAR(inMmPerS(flat_impulse.x), expectedTopUpMmS(suit, v_d), 1e-6);
 }
 
 }  // namespace unbound
