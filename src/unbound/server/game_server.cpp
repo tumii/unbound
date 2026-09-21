@@ -82,7 +82,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     }
     m_departed.clear();
     m_agent_uid.clear();
-    m_uid_archive.clear();
+    m_uid_owner.clear();
     m_eliminated.clear();
     m_match_over = false;
     m_match_winner = 0;
@@ -149,14 +149,38 @@ bool GameServer::isPresent(std::uint64_t agent_id) const {
     return m_departed.find(agent_id) == m_departed.end();
 }
 
+void foldStats(PlayerStats& into, PlayerStats const& from) {
+    into.kills += from.kills;
+    into.deaths += from.deaths;
+    into.damage_dealt += from.damage_dealt;
+    into.damage_taken += from.damage_taken;
+    into.captures += from.captures;
+    into.returns += from.returns;
+    into.top_speed_mm_s = std::max(into.top_speed_mm_s, from.top_speed_mm_s);
+}
+
 void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
     if (uid == 0) return;  // no stable identity announced -- keyed by agent_id, as before
-    m_agent_uid[agent_id] = uid;
-    auto const archived = m_uid_archive.find(uid);
-    if (archived != m_uid_archive.end()) {
-        m_stats[agent_id] = archived->second;  // resume the archived totals
-        m_uid_archive.erase(archived);
+    auto const owner_it = m_uid_owner.find(uid);
+    if (owner_it != m_uid_owner.end() && owner_it->second != agent_id) {
+        std::uint64_t const old = owner_it->second;
+        if (!isPresent(old)) {
+            // old departed: its row folds into agent_id's (adding into whatever agent_id already
+            // earned, never overwriting it) and disappears for good.
+            auto const from_it = m_stats.find(old);
+            if (from_it != m_stats.end()) foldStats(m_stats[agent_id], from_it->second);
+            m_stats.erase(old);
+            m_names.erase(old);
+            m_departed.erase(old);
+            m_teams.erase(old);
+            m_uid_owner[uid] = agent_id;
+        }
+        // old still present: nothing moves now -- the uid's owner stays `old` until one of the
+        // two is removed (see removeAgent).
+    } else {
+        m_uid_owner[uid] = agent_id;
     }
+    m_agent_uid[agent_id] = uid;
 }
 
 void GameServer::applyTeam(PlayerState& state) const {
@@ -386,15 +410,29 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     // An id this server never added (no name row, see addAgent) leaves nothing to mark departed
     // -- removing an unknown id is a no-op.
     bool const known = m_names.find(agent_id) != m_names.end();
-    // Archive this agent's stats under its uid (if it had one) BEFORE
-    // forgetting the mapping, so a later reconnect with the same uid can
-    // resume them (see setAgentUid) -- m_stats itself is left untouched, kept
-    // exactly like every other departed agent's row.
+
+    // With a uid: fold into another PRESENT agent already carrying it (a live twin, the
+    // UNAUTHENTICATED "second claimant" case), rather than leaving a departed row behind for it.
+    // At most one scan over m_agent_uid (player-count entries).
     auto const uid_it = m_agent_uid.find(agent_id);
+    std::uint64_t survivor = 0;
     if (uid_it != m_agent_uid.end()) {
-        auto const stats_it = m_stats.find(agent_id);
-        if (stats_it != m_stats.end()) m_uid_archive[uid_it->second] = stats_it->second;
-        m_agent_uid.erase(uid_it);
+        std::uint64_t const uid = uid_it->second;
+        for (auto const& [other_id, other_uid] : m_agent_uid) {
+            if (other_id == agent_id || other_uid != uid) continue;
+            if (isPresent(other_id)) {
+                survivor = other_id;
+                break;
+            }
+        }
+    }
+    if (survivor != 0) {
+        auto const from_it = m_stats.find(agent_id);
+        if (from_it != m_stats.end()) foldStats(m_stats[survivor], from_it->second);
+        m_stats.erase(agent_id);
+        m_names.erase(agent_id);
+        m_teams.erase(agent_id);
+        m_uid_owner[uid_it->second] = survivor;
     }
     // Safe mid-round: owner is a stable id (not a vector index), so removing an
     // agent never invalidates any in-flight projectile's owner -- the departed
@@ -403,10 +441,11 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
     m_pending_slot_grant.erase(agent_id);
-    // The row (m_stats/m_names/m_teams) stays -- only the body and the input bookkeeping go.
-    // isPresent(agent_id) now reads false, matching the scoreboard's grey "departed" row until a
-    // later setAgentUid folds this row into a rejoining agent (or resetWorld drops it for good).
-    if (known) m_departed.insert(agent_id);
+    // With no live twin to fold into, the row (m_stats/m_names/m_teams) stays -- only the body
+    // and the input bookkeeping go. isPresent(agent_id) now reads false, matching the
+    // scoreboard's grey "departed" row until a later setAgentUid folds this row into a
+    // rejoining agent (or resetWorld drops it for good).
+    if (survivor == 0 && known) m_departed.insert(agent_id);
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
