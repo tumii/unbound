@@ -829,6 +829,28 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) 
                          k_tol);
 }
 
+// meleeBladePose's own \detail (PLAN-night8-shock-lance): "blade half width/height from
+// weaponBoxHalfExtents of the melee slot's own occupant" -- reads state.weapons[k_melee], not a
+// hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeSpec(k_shock_lance) happen to share
+// the blade's own numbers today (weapon_shape_test.cc/melee_table_test.cc pin that relation
+// directly), so this test names the equipped weapon explicitly rather than a literal, to stay a
+// real regression pin regardless.
+TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
+    PlayerState state;
+    state.suit_type = SuitType::k_light;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    state.melee_swing_yaw = 0;
+
+    WeaponType const equipped = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    MeleeSpec const& spec = meleeSpec(equipped);
+    Vec3<Length> const silhouette = weaponBoxHalfExtents(equipped);
+
+    WeaponBoxPose const pose = meleeBladePose(state, 0.5);
+    EXPECT_QUANTITY_NEAR(spec.range_mm * 0.5, pose.half_extents.z, k_tol);
+    EXPECT_QUANTITY_EQ(silhouette.x, pose.half_extents.x);
+    EXPECT_QUANTITY_EQ(silhouette.y, pose.half_extents.y);
+}
+
 // meleeBladePose's own \detail: "at swing_pitch == 0 this reduces exactly to the old horizontal
 // fan (up world up, right = (sin yaw, -cos yaw, 0))" -- pinned here as its own regression, on top
 // of the pre-existing forward-sweep test above (which already runs at the default melee_swing_yaw
