@@ -12,6 +12,7 @@
 #include <ws2tcpip.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -94,7 +95,10 @@ std::vector<std::string> localIpv4Addresses() {
         ERROR_BUFFER_OVERFLOW) {
         return addresses;
     }
-    std::vector<std::byte> buffer(buffer_size);
+    // std::max_align_t-sized units, not std::byte: IP_ADAPTER_ADDRESSES has pointer/ULONGLONG
+    // members, and a std::byte buffer gives no alignment guarantee for the reinterpret_cast below.
+    std::vector<std::max_align_t> buffer((buffer_size + sizeof(std::max_align_t) - 1) /
+                                         sizeof(std::max_align_t));
     auto* first_adapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
     if (::GetAdaptersAddresses(AF_INET, flags, nullptr, first_adapter, &buffer_size) != NO_ERROR) {
         return addresses;
