@@ -6,6 +6,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/reliable_events.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -14,7 +15,8 @@ namespace unbound {
 namespace {
 
 NetGameEvent makeExplosionEvent(TickPoint tick, std::uint64_t projectile_id,
-                                ProjectileKind kind = ProjectileKind::k_grenade) {
+                                ProjectileKind kind = ProjectileKind::k_grenade,
+                                GrenadePayload payload = GrenadePayload::k_explosive) {
     NetGameEvent e;
     e.kind = NetEventKind::k_explosion;
     e.tick = tick;
@@ -22,6 +24,7 @@ NetGameEvent makeExplosionEvent(TickPoint tick, std::uint64_t projectile_id,
     e.projectile_id = projectile_id;
     e.projectile_kind = kind;
     e.position = Vec3Point<ExactLength>{1'000 * mm, 2'000 * mm, 3'000 * mm};
+    e.payload = payload;
     return e;
 }
 
@@ -53,6 +56,20 @@ TEST(RemoteExplosionFeed, OneEventProducesOneExplosion) {
     EXPECT_EQ(toNanos(explosion.spawn_timestamp), toNanos(tick));
     EXPECT_EQ(explosion.radius_mm,
               yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm);
+    EXPECT_EQ(explosion.payload, GrenadePayload::k_explosive);
+}
+
+// The tracked Explosion's payload is exactly the event's own payload.
+TEST(RemoteExplosionFeed, ExplosionPayloadEqualsTheEventsPayload) {
+    TickPoint const tick = tickFromNanos(10 * k_physics_tick_ns);
+    NetGameEvent const event =
+        makeExplosionEvent(tick, 1, ProjectileKind::k_grenade, GrenadePayload::k_kinetic);
+
+    RemoteExplosionFeed feed;
+    feed.ingest({event});
+
+    ASSERT_EQ(feed.explosions().size(), 1u);
+    EXPECT_EQ(feed.explosions()[0].payload, GrenadePayload::k_kinetic);
 }
 
 // A duplicate delivery of the same projectile_id (retransmit) is a no-op.
