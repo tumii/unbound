@@ -848,6 +848,7 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/input",
         "//src/unbound/input:keymap",
+        "//src/unbound/net",
         "//src/unbound/overview",
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
