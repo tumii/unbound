@@ -13,7 +13,6 @@ namespace {
 
 constexpr std::chrono::milliseconds k_discovery_timeout{2000};
 constexpr std::uint32_t k_lease_seconds = 3600;
-constexpr std::chrono::milliseconds k_renew_period{std::chrono::seconds(k_lease_seconds / 2)};
 constexpr std::chrono::milliseconds k_stop_poll_period{200};
 
 /// \brief Sleeps up to \p period, or until \p stop_token is asked to stop, whichever first.
@@ -26,22 +25,29 @@ void sleepUnlessStopped(std::stop_token const& stop_token, std::chrono::millisec
     }
 }
 
+/// \brief Half of \p granted_lease_seconds, or half of the requested k_lease_seconds when the
+///   gateway granted a permanent (0) lease -- the renewal period for one request/renew cycle.
+std::chrono::milliseconds renewPeriodFor(std::uint32_t granted_lease_seconds) {
+    std::uint32_t const lease =
+        granted_lease_seconds != 0 ? granted_lease_seconds : k_lease_seconds;
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::seconds(lease / 2));
+}
+
 /// \brief The port-mapping thread body: request once (printing the one console line), then renew
-///   on a fixed schedule until stopped, then release.
+///   at half of whatever lease each request/renewal actually reports, until stopped, then
+///   release.
 void runPortMappingThread(std::stop_token stop_token, std::uint16_t port) {
-    PortMappingResult const result =
-        requestUdpPortMapping(port, k_lease_seconds, k_discovery_timeout);
-    std::printf("%s\n", describePortMapping(result, port).c_str());
+    PortMappingResult result = requestUdpPortMapping(port, k_lease_seconds, k_discovery_timeout);
+    std::printf("[net] %s\n", describePortMapping(result, port).c_str());
     if (result.status != PortMappingStatus::k_mapped &&
         result.status != PortMappingStatus::k_double_nat) {
         return;
     }
 
     while (!stop_token.stop_requested()) {
-        sleepUnlessStopped(stop_token, k_renew_period);
+        sleepUnlessStopped(stop_token, renewPeriodFor(result.lease_seconds));
         if (stop_token.stop_requested()) break;
-        [[maybe_unused]] PortMappingResult const renewed =
-            requestUdpPortMapping(port, k_lease_seconds, k_discovery_timeout);
+        result = requestUdpPortMapping(port, k_lease_seconds, k_discovery_timeout);
     }
     releaseUdpPortMapping(port, k_discovery_timeout);
 }

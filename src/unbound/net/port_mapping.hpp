@@ -22,26 +22,43 @@ struct PortMappingResult {
         external_address;  ///< dotted quad; empty unless status is k_mapped or k_double_nat.
     std::uint16_t external_port = 0;
     std::uint32_t lease_seconds = 0;  ///< 0 = permanent.
-    std::string detail;               ///< gateway error text or code, for the log; may be empty.
+    std::string detail;  ///< gateway error text (with the raw numeric code) or IGD-state note,
+                         ///< for the log; may be empty -- see requestUdpPortMapping's doc.
 };
 
 /// \brief Asks the LAN's UPnP gateway to forward UDP \p port to this machine, same external port.
-/// \detail Blocks up to \p discovery_timeout plus a few HTTP round trips on the LAN. Never throws;
-///   any miniupnpc failure (no gateway, a malformed reply, an allocation failure) surfaces as
-///   k_no_gateway or k_refused instead. A lease the gateway rejects with UPnP error 725
-///   ("OnlyPermanentLeasesSupported") is retried once with a 0 (permanent) lease; the retried
-///   result's lease_seconds is 0 on success. An existing identical mapping for this machine (same
-///   port/protocol/internal address) counts as k_mapped: AddPortMapping overwriting its own prior
-///   mapping is a router-side no-op, not an error. k_double_nat is decided by fetching the
-///   gateway's own external IP address after a successful mapping and running isPrivateIpv4 on it;
-///   external_address is left empty if that fetch itself fails, even though the mapping succeeded.
+/// \detail Blocks up to \p discovery_timeout (miniupnpc imposes its own floor of roughly one
+///   second on discovery, so a smaller value still waits that long) plus a few HTTP round trips
+///   on the LAN. Never throws; any miniupnpc failure (no gateway, a malformed reply, an
+///   allocation failure) surfaces as k_no_gateway or k_refused instead. Only
+///   UPNP_GetValidIGD's UPNP_CONNECTED_IGD (1) and UPNP_PRIVATEIP_IGD (2) results are acted on --
+///   the same two upnpc.c's own AddRedirect proceeds on by default; UPNP_DISCONNECTED_IGD (3) and
+///   UPNP_UNKNOWN_DEVICE (4), which upnpc.c itself refuses without an explicit --ignore, surface
+///   as k_no_gateway with that state recorded in detail. A state-2 (UPNP_PRIVATEIP_IGD) result
+///   that goes on to map also records its state in detail, alongside whatever k_double_nat's own
+///   isPrivateIpv4 check separately decides from the fetched external address. A lease the
+///   gateway rejects with UPnP error 725 ("OnlyPermanentLeasesSupported") is retried once with a
+///   0 (permanent) lease; the retried result's lease_seconds is 0 on success -- no other lease
+///   renegotiation is attempted (upnpc.c itself never retries any other refusal, so neither does
+///   this). k_refused's detail is always "<the raw UPNP_AddPortMapping return code> <strupnperror
+///   text>" (e.g. "725 OnlyPermanentLeasesSupported", or "-1 Miniupnpc Unknown Error" for a code
+///   strupnperror does not recognize), so a router-specific refusal a human reads in the log can
+///   be told apart from a defect in this call. An existing identical mapping for this machine
+///   (same port/protocol/internal address) counts as k_mapped: AddPortMapping overwriting its own
+///   prior mapping is a router-side no-op, not an error. k_double_nat is decided by fetching the
+///   gateway's own external IP address after a successful mapping and running isPrivateIpv4 on
+///   it; external_address is left empty if that fetch itself fails, even though the mapping
+///   succeeded.
 /// \pre port != 0. Call off the sim and net threads (blocking network I/O).
 [[nodiscard]] PortMappingResult requestUdpPortMapping(std::uint16_t port,
                                                       std::uint32_t lease_seconds,
                                                       std::chrono::milliseconds discovery_timeout);
 
 /// \brief Removes the mapping requestUdpPortMapping made for UDP \p port.
-/// \detail Best effort: returns false when no gateway answered within \p discovery_timeout or the
+/// \detail Best effort: returns false when no gateway answered within \p discovery_timeout
+///   (subject to miniupnpc's own roughly-one-second discovery floor, same as
+///   requestUdpPortMapping), the discovered IGD is not one of the two states
+///   requestUdpPortMapping itself acts on (UPNP_CONNECTED_IGD / UPNP_PRIVATEIP_IGD), or the
 ///   gateway refused the deletion (e.g. no such entry). Never throws.
 /// \pre port != 0. Call off the sim and net threads (blocking network I/O).
 bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discovery_timeout);
@@ -49,7 +66,8 @@ bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discove
 /// \brief True for a dotted-quad IPv4 address in RFC 1918 (10/8, 172.16/12, 192.168/16),
 ///   100.64.0.0/10 (RFC 6598 carrier-grade NAT), 169.254.0.0/16 (link-local) or 127.0.0.0/8
 ///   (loopback); false for any other well-formed address and for malformed input (wrong number of
-///   parts, an out-of-range or non-numeric part, or trailing/leading garbage). Pure.
+///   parts, an out-of-range or non-numeric part, a part with a leading zero, or trailing/leading
+///   garbage). Pure.
 [[nodiscard]] bool isPrivateIpv4(std::string const& dotted_quad);
 
 /// \brief The one-line message to show the host for \p result, about UDP \p port.
