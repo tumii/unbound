@@ -296,9 +296,14 @@ inline constexpr std::array<WeaponSpec, k_weapon_type_count> k_weapon_table = {{
     // arm_throw: files under the melee slot category since every suit already satisfies k_melee
     // (the arm needs no slot of its own). fire_cooldown 300ms (PLAN-weapons-balance, draft: "throw
     // 3 grenades in rapid succession" -- spin-up k_arm_spinup_ns still applies per throw).
+    // NEITHER this row NOR k_none below is a real melee-slot occupant despite carrying the same
+    // SlotCategory::k_melee filler value -- a scan meant to enumerate actual melee-slot weapons
+    // (e.g. a `loadout_N_melee` choice list, PLAN-night8-shock-lance) must exclude both by type,
+    // not by `slot == SlotCategory::k_melee` alone.
     {WeaponType::k_arm_throw, "Arm", SlotCategory::k_melee, ProjectileKind::k_grenade,
      300'000'000 * ns, 41'666.67, false, 100, 1},
     // none: an empty slot -- never fired (validateLoadout never lets it reach step()'s fire path).
+    // Also carries the SlotCategory::k_melee filler value -- see k_arm_throw's own comment above.
     {WeaponType::k_none, "(empty)", SlotCategory::k_melee, ProjectileKind::k_test_ball, 0 * ns, 0.0,
      false, 0, 0},
 }};
