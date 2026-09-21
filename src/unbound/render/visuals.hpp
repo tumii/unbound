@@ -273,10 +273,22 @@ struct BeamSegment {
 ///   that same tick, so at age 0 `prev_position` IS the muzzle (n = 0, returned unchanged), and
 ///   at age n ticks `prev_position` is `n` ticks of straight flight downrange of it. Independent
 ///   of the firer's current pose, so it is equally right for the ego, a remote shooter and a
-///   firer who has since died. A negative `age_ns` is treated as 0. Pure.
+///   firer who has since died -- PROVIDED `prev_position`/`velocity`/`age_ns` obey the ONE
+///   spawn-tick convention this function relies on (see `\pre`). A negative `age_ns` is treated as
+///   0. Pure.
 /// \pre The round's kind has no gravity and no drag (true for every `isBeamTrailProjectile`
 ///   kind), so its velocity has been constant since the muzzle. `velocity` may be zero (the
 ///   result is then `prev_position`).
+/// \pre `prev_position`/`age_ns` must come from a `ProjectileState` whose own age-0 snapshot
+///   already reflects ONE `stepProjectile` call taken in its own spawn tick (`now ==
+///   spawn_timestamp`), matching `physics/world_step.cpp`'s own spawn sequencing. Guaranteed for
+///   every LOCAL round by `stepWorld` itself (spawn, then step every projectile including the
+///   just-spawned one, same tick); guaranteed for a RECONSTRUCTED REMOTE round by
+///   `client/remote_projectile_reconstructor.hpp`'s `RemoteProjectileReconstructor::ingest`, which
+///   seeds a freshly ingested round so its own catch-up loop's first iteration performs exactly
+///   that spawn-tick step (see that class's own doc for how). A caller reading a `ProjectileState`
+///   from anywhere else must establish the same convention itself, or this function's `n`-tick
+///   arithmetic is off by one tick.
 [[nodiscard]] inline Vec3<Length> beamMuzzleFromFlight(Vec3<Length> const& prev_position,
                                                        Vec3<ExactSpeed> const& velocity,
                                                        std::int64_t age_ns) {

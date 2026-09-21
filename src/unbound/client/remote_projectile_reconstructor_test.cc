@@ -71,8 +71,11 @@ TEST(RemoteProjectileReconstructor, TrajectoryParityWithStepProjectile) {
     ref.spawn_timestamp = fire.tick;
     ref.should_despawn = false;
 
-    for (int i = 0; i < k_steps; ++i) {
-        TickPoint const next = tickFromNanos(toNanos(fire_tick) + (i + 1) * k_physics_tick_ns);
+    // i == 0 is the round's own SPAWN-TICK step (physics/world_step.cpp's own sequencing, now
+    // matched by RemoteProjectileReconstructor::ingest -- see its own doc), so this takes
+    // k_steps + 1 total steps, same as the reconstructor below.
+    for (int i = 0; i <= k_steps; ++i) {
+        TickPoint const next = tickFromNanos(toNanos(fire_tick) + i * k_physics_tick_ns);
         ref = stepProjectile(ref, map, next, constraint);
     }
 
@@ -116,9 +119,11 @@ TEST(RemoteProjectileReconstructor, CatchUpLateFireEvent) {
     ref.prev_position = fire.position;
     ref.velocity = fire.velocity;
     ref.spawn_timestamp = fire.tick;
-    for (int i = 0; i < k_late_ticks; ++i) {
-        ref = stepProjectile(
-            ref, map, tickFromNanos(toNanos(fire_tick) + (i + 1) * k_physics_tick_ns), constraint);
+    // i == 0 is the round's own SPAWN-TICK step (see TrajectoryParityWithStepProjectile's own
+    // comment above) -- k_late_ticks + 1 total steps, same as the reconstructor below.
+    for (int i = 0; i <= k_late_ticks; ++i) {
+        ref = stepProjectile(ref, map, tickFromNanos(toNanos(fire_tick) + i * k_physics_tick_ns),
+                             constraint);
     }
 
     RemoteProjectileReconstructor reconstructor(k_local_id);

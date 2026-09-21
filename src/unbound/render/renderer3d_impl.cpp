@@ -611,8 +611,13 @@ class Renderer3d final : public Renderer {
     ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike the
     ///   firer-pose reconstruction this replaced (2026-09-07 art-critic fix round 1's
     ///   `beamMuzzlePoint`), independent of whether the firer is still on the field or has moved
-    ///   since firing -- see that function's own doc for the remote-round accuracy note. 2026-09-08
-    ///   art-critic fix round 3: `beamSegment` itself, not this cache, is what now guarantees the
+    ///   since firing. `p` here may equally be a LOCAL round (from `WorldState::projectiles`) or a
+    ///   RECONSTRUCTED REMOTE one (`client/remote_projectile_reconstructor.hpp`'s own output,
+    ///   folded into the same `FrameScene::projectiles` upstream): both obey the one spawn-tick
+    ///   convention `beamMuzzleFromFlight`'s own `\pre` names, the remote case by construction of
+    ///   `RemoteProjectileReconstructor::ingest` (see that class's own doc for how), so this call
+    ///   needs no kind of remote-vs-local branch here. 2026-09-08 art-critic fix round 3:
+    ///   `beamSegment` itself, not this cache, is what now guarantees the
     ///   DRAWN direction is always exactly `normalize(p.velocity)` -- rebuilding `end` from `muzzle
     ///   + direction * distance` every tick instead of drawing straight to `p.position` means a
     ///   round whose own collision resolution left its recorded position off the true fired line
