@@ -249,6 +249,78 @@ TEST(UdpChannelTest, TokenLearnedForOneAddressDoesNotAdmitADifferentAddress) {
 
 }  // namespace
 
+// isIpv4Literal accepts exactly the dotted-quad IPv4 literals connectTo does, boundary octets
+// included (0 and 255).
+TEST(UdpChannelTest, IsIpv4LiteralAcceptsDottedQuadBoundaries) {
+    EXPECT_TRUE(UdpChannel::isIpv4Literal("0.0.0.0"));
+    EXPECT_TRUE(UdpChannel::isIpv4Literal("255.255.255.255"));
+    EXPECT_TRUE(UdpChannel::isIpv4Literal("127.0.0.1"));
+}
+
+// Every other class the doc names is rejected: empty, a hostname, an IPv6 literal, three octets,
+// an out-of-range octet, a port suffix, and leading/trailing whitespace.
+TEST(UdpChannelTest, IsIpv4LiteralRejectsEveryOtherClass) {
+    EXPECT_FALSE(UdpChannel::isIpv4Literal(""));
+    EXPECT_FALSE(UdpChannel::isIpv4Literal("localhost"));
+    EXPECT_FALSE(UdpChannel::isIpv4Literal("::1"));
+    EXPECT_FALSE(UdpChannel::isIpv4Literal("1.2.3"));
+    EXPECT_FALSE(UdpChannel::isIpv4Literal("1.2.3.256"));
+    EXPECT_FALSE(UdpChannel::isIpv4Literal("1.2.3.4:7777"));
+    EXPECT_FALSE(UdpChannel::isIpv4Literal(" 1.2.3.4"));
+    EXPECT_FALSE(UdpChannel::isIpv4Literal("1.2.3.4 "));
+}
+
+// The Windows resilience fix's regression guard (PLAN-win1-net-connect-diagnostics): sending
+// toward a peer whose port has since closed must not stop receive() from also returning a live
+// datagram queued behind it. On Linux the connection-reset error this guards against cannot even
+// be provoked -- UdpChannel's socket is never connect()ed, and POSIX only ever reports
+// ECONNREFUSED on a connect()ed UDP socket -- so this is the baseline that keeps passing here and
+// the regression guard when the same suite runs on Windows (test.ps1), where the reset really
+// does happen.
+TEST(UdpChannelTest, ReceiveStillReturnsALiveDatagramAfterSendingTowardAClosedPort) {
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> departed;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        departed = std::make_unique<UdpChannel>(0);
+        departed->connectTo("127.0.0.1", server->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+
+    // Admit "departed" as a peer, then close its socket -- its port is now unbound.
+    departed->send(bytes("hello"));
+    PeerId departed_id = PeerId::k_none;
+    for (int i = 0; i < 1000 && departed_id == PeerId::k_none; ++i) {
+        for (Datagram const& d : server->receive()) departed_id = d.from;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_NE(departed_id, PeerId::k_none) << "the soon-to-depart peer never admitted";
+    departed.reset();  // closes the socket
+
+    std::unique_ptr<UdpChannel> live;
+    try {
+        live = std::make_unique<UdpChannel>(0);
+        live->connectTo("127.0.0.1", server->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+
+    server->sendTo(departed_id, bytes("to-a-closed-port"));
+    live->send(bytes("still-alive"));
+
+    bool saw_live = false;
+    for (int i = 0; i < 1000 && !saw_live; ++i) {
+        for (Datagram const& d : server->receive()) {
+            if (str(d.bytes) == "still-alive") saw_live = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(saw_live)
+        << "a send toward a closed port stopped a live datagram queued behind it from ever "
+           "being returned";
+}
+
 // The server side tracks N peers, not one: two clients on the same socket are
 // admitted as distinct PeerIds, every arrival names its sender, sendTo reaches
 // exactly one of them and broadcast reaches both. (One peer that any Hello
