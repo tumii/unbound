@@ -1,0 +1,10 @@
+# The fetched miniupnpc sources build under the external repo `@miniupnpc`
+# (its root BUILD file is BUILD.miniupnpc.bazel, next to this file); this
+# alias is the local-package spelling so //third_party/miniupnpc:miniupnpc
+# names the same target without every consumer writing the `@miniupnpc` repo
+# label directly.
+alias(
+    name = "miniupnpc",
+    actual = "@miniupnpc",
+    visibility = ["//visibility:public"],
+)
