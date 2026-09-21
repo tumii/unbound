@@ -542,7 +542,7 @@ int main(int argc, char** argv) {
         unbound::runDedicatedServer(
             &map, unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
             net.port, server_constraint, mode_rules, config.respawn_delay_s,
-            config.spawn_reservation_distance_m, config.bots, config.bot_team);
+            config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
         return 0;  // unreachable
     }
 
@@ -736,7 +736,8 @@ int main(int argc, char** argv) {
                 &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players},
                 net.port, server_constraint, mode_rules, config.respawn_delay_s,
-                config.spawn_reservation_distance_m, config.bots, config.bot_team);
+                config.spawn_reservation_distance_m, config.bots, config.bot_team,
+                config.upnp != 0);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
