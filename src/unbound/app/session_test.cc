@@ -303,6 +303,21 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
         << "test setup: the impaler row must actually carry a magazine";
 }
 
+// PLAN-night9-shield-flash: makeSpawnState "Builds a fresh spawn PlayerState" (its own doc) --
+// a construction, not a patch over the dying body's old state, so a field the doc lists no
+// override for keeps PlayerState's own struct default. last_shield_block's default is the empty
+// optional, and PLAN-night9-shield-flash's own design explicitly relies on a respawn starting
+// with no shield-block history (a body that just spawned must never flash from a hit its PREVIOUS
+// life took).
+TEST(MakeSpawnStateTest, FreshSpawnHasNoShieldBlockHistory) {
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(SuitType::k_light);
+
+    PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+
+    EXPECT_FALSE(spawn.last_shield_block.has_value());
+}
+
 // makeSpawnStateOnSurface's own doc contract: z == surface_z + k_spawn_height_above_ground_mm,
 // no map lookup at all.
 TEST(MakeSpawnStateOnSurfaceTest, PlacesTheBodyAboveTheGivenSurfaceHeightWithNoMapLookup) {
