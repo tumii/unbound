@@ -394,6 +394,9 @@ TEST(GameServerTest, SetAgentUidBothPresentThenRemovingTheOldFoldsIntoTheSurvivo
     ASSERT_EQ(server.stats().count(20), 1u);
     EXPECT_EQ(server.stats().at(20).damage_dealt, old_damage + new_damage);
     EXPECT_TRUE(server.isPresent(20));
+    EXPECT_TRUE(server.isPresent(7))
+        << "the folded-away id is gone from stats(), so isPresent falls back to its documented "
+           "unknown-id default (true), not a departed reading";
 }
 
 // Mirror of the above: removing the NEW claimant instead folds it into the OLD one.
@@ -416,6 +419,9 @@ TEST(GameServerTest, SetAgentUidBothPresentThenRemovingTheNewOneFoldsIntoTheOld)
     ASSERT_EQ(server.stats().count(7), 1u);
     EXPECT_EQ(server.stats().at(7).damage_dealt, old_damage + new_damage);
     EXPECT_TRUE(server.isPresent(7));
+    EXPECT_TRUE(server.isPresent(20))
+        << "the folded-away id is gone from stats(), so isPresent falls back to its documented "
+           "unknown-id default (true), not a departed reading";
 }
 
 TEST(GameServerTest, ZeroUidRemoveLeavesADepartedRowThatALaterZeroUidAgentNeverInherits) {
