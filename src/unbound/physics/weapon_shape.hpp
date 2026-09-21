@@ -69,7 +69,10 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 ///   155 < 160) rather than sitting at that bound.
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
+        // The shock lance (PLAN-night8-shock-lance) shares the blade's own box -- same feel,
+        // colour is the only presentation difference (render/visuals.hpp's meleeBladeColor).
         case WeaponType::k_melee:
+        case WeaponType::k_shock_lance:
             return {15.0 * mm, 50.0 * mm, 350.0 * mm};
         case WeaponType::k_pistol:
             return {25.0 * mm, 35.0 * mm, 160.0 * mm};

@@ -68,7 +68,10 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
                                        std::to_string(count.capacity));
     }
 
-    if (focused_slot.has_value()) {
+    if (focused_slot.has_value() && *focused_slot == InventorySlot::k_melee) {
+        model.weapon_lines =
+            meleeStatLines(row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    } else if (focused_slot.has_value()) {
         std::optional<WeaponStats> const& weapon =
             stats.weapons[static_cast<std::size_t>(*focused_slot)];
         if (weapon.has_value()) {

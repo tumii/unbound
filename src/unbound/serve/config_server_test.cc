@@ -40,9 +40,11 @@ bool const k_g_loadout_test_choices_installed = [] {
     std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
     std::vector<std::string_view> const weapon_choices = {
         "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
+    std::vector<std::string_view> const melee_choices = {"melee", "shock_lance"};
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
+        setEnumFieldChoices("loadout_" + n + "_melee", melee_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_1", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_2", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_3", weapon_choices);
@@ -663,10 +665,11 @@ TEST(ConfigServerTest, PageCarriesTheCrosshairPanelMarkers) {
 
 // -- /loadout_tables (PLAN-loadout-screen-v2) --------------------------------------------------
 
-// The endpoint's own comment: every real weapon's config token except melee/arm_throw/none, the
-// three suits, the four loadout-eligible arm items (flag is never a valid loadout choice), and
-// every grenade chassis/payload token -- all as plain substring checks, per the plan's own Test
-// contract ("JSON contains the tokens listed above (substring checks)").
+// The endpoint's own comment: every real weapon's config token except arm_throw/none (a melee-
+// category token -- "melee", "shock_lance" -- lives in its own "melee_weapons" list instead,
+// PLAN-night8-shock-lance), the three suits, the four loadout-eligible arm items (flag is never a
+// valid loadout choice), and every grenade chassis/payload token -- all as plain substring checks,
+// per the plan's own Test contract ("JSON contains the tokens listed above (substring checks)").
 TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_tokens");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -678,15 +681,11 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
 
         for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
             WeaponType const w = static_cast<WeaponType>(i);
-            if (w == WeaponType::k_melee || w == WeaponType::k_arm_throw ||
-                w == WeaponType::k_none) {
-                continue;
-            }
+            if (w == WeaponType::k_arm_throw || w == WeaponType::k_none) continue;
             std::string const token = "\"" + std::string(weaponConfigToken(w)) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing weapon token: " << token;
         }
-        EXPECT_EQ(response->find("\"melee\""), std::string::npos) << *response;
         EXPECT_EQ(response->find("\"arm_throw\""), std::string::npos) << *response;
 
         for (char const* suit_token : {"light", "medium", "heavy"}) {
@@ -716,6 +715,36 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing payload token: " << token;
         }
+    });
+}
+
+// physics/loadout_stats.hpp's weaponStats has its own \pre: "weaponSpec(t).pellets > 0". Neither
+// k_melee nor k_shock_lance satisfies that (physics/weapon_table.hpp's own \detail: pellets == 0
+// for both), so neither token's own WeaponStats-shaped object can legitimately sit inside this
+// endpoint's "weapons" array (config_server.hpp's own doc: that array holds exactly the WeaponStats
+// field set) -- even though the broader substring check above finds both tokens SOMEWHERE in the
+// response (their own melee entry, PLAN-night8-shock-lance; config_server.hpp's own Doxygen for
+// this endpoint does not yet name that entry, so its own shape is not pinned here).
+TEST(ConfigServerTest, LoadoutTablesWeaponsArraySpecificallyExcludesTheMeleeCategoryTokens) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_weapons_array");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const weapons_pos = response->find("\"weapons\":[");
+        ASSERT_NE(weapons_pos, std::string::npos) << *response;
+        // The array's own close bracket sits right before the NEXT top-level key, whatever that
+        // key is named (config_server.hpp's own Doxygen does not yet name it -- see this test's
+        // own comment above) -- found generically as "]," followed by a quote, rather than a
+        // literal key name this test would otherwise be pinning undocumented behaviour to.
+        std::size_t const array_end = response->find("],", weapons_pos);
+        ASSERT_NE(array_end, std::string::npos) << *response;
+        std::string const weapons_array = response->substr(weapons_pos, array_end - weapons_pos);
+
+        EXPECT_EQ(weapons_array.find(R"("token":"melee")"), std::string::npos) << weapons_array;
+        EXPECT_EQ(weapons_array.find(R"("token":"shock_lance")"), std::string::npos)
+            << weapons_array;
+        EXPECT_NE(weapons_array.find(R"("token":"pistol")"), std::string::npos)
+            << "a real firing weapon must still be listed";
     });
 }
 

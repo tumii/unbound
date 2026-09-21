@@ -538,6 +538,29 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
               WeaponType::k_shuriken_launcher_l);
 }
 
+// PLAN-night8-shock-lance: k_shock_lance (inserted directly before k_arm_throw, growing
+// k_weapon_type_count 27 -> 28) round-trips both as a plain weapon byte and as the melee slot's own
+// occupant.
+TEST(SerializationTest, WeaponByteAcceptsShockLance) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].weapons[0] = WeaponType::k_shock_lance;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
+              WeaponType::k_shock_lance);
+}
+
+TEST(SerializationTest, LoadoutWithShockLanceInTheMeleeSlotRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        WeaponType::k_shock_lance;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+              WeaponType::k_shock_lance);
+}
+
 // current_slot indexes straight into weapons[]/slot_cooldown_remaining[] downstream, so a byte
 // at or past k_inventory_slot_count must be rejected rather than flowing into UB.
 TEST(SerializationTest, CurrentSlotAtOrPastInventoryCountThrows) {

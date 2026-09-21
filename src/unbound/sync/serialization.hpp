@@ -64,7 +64,10 @@ namespace unbound {
 ///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
 ///   `PlayerState::melee_swing_pitch` (`i16`, landing right after `melee_swing_yaw` in
 ///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
-inline constexpr std::uint8_t k_snapshot_format_version = 35;
+///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `WeaponType::k_shock_lance` grows
+///   the wire range check (`k_weapon_type_count` 27 -> 28), so an old build's decoder would reject
+///   a byte a new build legitimately writes.
+inline constexpr std::uint8_t k_snapshot_format_version = 36;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

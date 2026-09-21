@@ -1188,7 +1188,10 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
 // drawPlayer's doc comment). Each pose is expanded through weaponPartPoses(pose, weapon,
 // chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot)); every part (cylinders included)
 // draws through the same drawWeaponBoxRect projection, using its own half_extents.y/.z as the
-// rect's bounding box.
+// rect's bounding box. Colour is `meleeBladeColor` (PLAN-night8-shock-lance), not the plain
+// `weaponColor`: identical to it for every weapon but `k_shock_lance` (which only a melee slot can
+// ever hold), where it reads cyan instead of the fallback red `weaponColor` would otherwise give a
+// row whose own `kind` is the neutral placeholder `k_test_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -1199,7 +1202,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         auto const slot = static_cast<InventorySlot>(i);
         double const spin_rad = chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot);
         WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad);
-        SDL_FColor const color = weaponColor(weapon);
+        SDL_FColor const color = meleeBladeColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponBoxRect(renderer, camera, slice, parts.parts[j].pose, color);
         }
@@ -1211,14 +1214,20 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 // addMeleeSwing, from state alone (so a joined client draws a remote swing identically) via the
 // same drawWeaponBoxRect projection drawWeaponBoxes uses. The blade slab itself is not drawn here
 // -- drawWeaponBoxes' weaponBoxPoses already puts it at meleeBladePose for the melee slot while
-// the swing is below progress 1, so drawing it again here would submit it twice.
+// the swing is below progress 1, so drawing it again here would submit it twice. PLAN-night8-
+// shock-lance: while the melee slot holds the shock lance, the trail draws in `meleeBladeColor`
+// (cyan) instead of the wielder's own `effect_color` -- the blade's trail keeps personalizing to
+// the wielder, the lance's announces the payload instead.
 void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     PlayerState const& state, SDL_FColor effect_color) {
     std::optional<double> const progress = meleeSwingProgress(state);
     if (!progress.has_value()) return;
 
+    WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    SDL_FColor const trail_color =
+        melee_weapon == WeaponType::k_shock_lance ? meleeBladeColor(melee_weapon) : effect_color;
     for (render::MeleeTrailSlab const& slab : render::buildMeleeTrail(state)) {
-        SDL_FColor slab_color = effect_color;
+        SDL_FColor slab_color = trail_color;
         slab_color.a = slab.alpha;
         drawWeaponBoxRect(renderer, camera, slice, slab.pose, slab_color);
     }

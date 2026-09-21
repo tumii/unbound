@@ -41,9 +41,11 @@ bool const k_g_loadout_test_choices_installed = [] {
     std::vector<std::string_view> const suit_choices = {"light", "medium", "heavy"};
     std::vector<std::string_view> const weapon_choices = {
         "none", "pistol", "shotgun", "chaingun_s", "disc_launcher_s", "disc_launcher_m", "mortar"};
+    std::vector<std::string_view> const melee_choices = {"melee", "shock_lance"};
     for (int i = 1; i <= 9; ++i) {
         std::string const n = std::to_string(i);
         setEnumFieldChoices("loadout_" + n + "_suit", suit_choices);
+        setEnumFieldChoices("loadout_" + n + "_melee", melee_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_1", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_2", weapon_choices);
         setEnumFieldChoices("loadout_" + n + "_weapon_3", weapon_choices);

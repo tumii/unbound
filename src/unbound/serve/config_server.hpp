@@ -57,11 +57,26 @@ struct StartAction {
 //                                 "weapons":[{"token","name","category","profile","dps",
 //                                 "shot_damage","rate","speed_kph","splash_m","magazine",
 //                                 "reload_s","arm_only"}…],
+//                                 "melee_weapons":[{"token","name","shock","energy_cost",
+//                                 "shock_damage_percent","overcharge_s"}…],
 //                                 "arm_items":[{"token","name","flag_capable"}…],
 //                                 "chassis":[tokens…], "payloads":[tokens…], "warning":"…"} --
-//                                 the loadouts tab's own copy of the suit/weapon/arm-item/grenade
-//                                 tables, built from physics/loadout_stats.hpp
-//                                 (PLAN-loadout-screen-v2)
+//                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
+//                                 grenade tables, built from physics/loadout_stats.hpp
+//                                 (PLAN-loadout-screen-v2). "weapons" never lists a melee-category
+//                                 token (`weaponStats`'s own \pre requires `pellets > 0`, which no
+//                                 melee-category row has) -- the melee slot's own choices (today
+//                                 "melee"/"shock_lance") live in "melee_weapons" instead
+//                                 (PLAN-night8-shock-lance). Each "melee_weapons" entry's "shock"
+//                                 is whether that row's `MeleeSpec::shock` is set (the shock lance,
+//                                 not the default blade); "energy_cost" is that row's own
+//                                 `MeleeSpec::energy_cost` (0 for the blade);
+//                                 "shock_damage_percent" and "overcharge_s" are
+//                                 `physics/shock.hpp`'s
+//                                 `k_shock_damage_percent_of_energy`/`k_overcharge_ns` (in seconds)
+//                                 when "shock" is true, 0 otherwise -- a hit's actual armor damage
+//                                 is computed at hit time from the TARGET's own current energy
+//                                 (`shockHitpoints`), so it is not a number this table can carry.
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info)
 //   POST /overview                body "ip[:port]" -> that server's live overview

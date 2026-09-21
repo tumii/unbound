@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "src/unbound/physics/loadout.hpp"
 
@@ -110,5 +111,15 @@ struct LoadoutStats {
 /// \brief The fixed warning shown when the loadout's arm cannot carry or return the flag.
 inline constexpr std::string_view k_arm_flag_warning =
     "You cannot carry or return the flag without the utility arm.";
+
+/// \brief The melee slot's own descriptive lines for weapon `t`, PLAN-night8-shock-lance: empty
+///   for a non-shock melee weapon (today, the default blade -- its own numbers show nowhere else
+///   in this panel either), else the weapon's display name (`weaponSpec(t).name`) followed by
+///   "Energy cost <meleeSpec(t).energy_cost>" and "Hit: <percent> % of target energy, overcharge
+///   <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>` =
+///   `k_overcharge_ns` in seconds (both `physics/shock.hpp`) -- every number read off those
+///   constants and `meleeSpec(t)`, never a literal.
+/// \pre `t`'s own catalogue slot category is `SlotCategory::k_melee`.
+[[nodiscard]] std::vector<std::string> meleeStatLines(WeaponType t);
 
 }  // namespace unbound
