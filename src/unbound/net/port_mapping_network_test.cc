@@ -10,6 +10,12 @@
 // throws, matching both functions' own "Never throws" doc. A real gateway's actual behaviour
 // (k_mapped, a lease renegotiation, ...) is exercised by the "manual" test
 // (port_mapping_manual_test.cc), run by hand on a real LAN, never here.
+//
+// review round 1 (F4): both functions' own docs now say miniupnpc imposes its own floor of
+// "roughly one second" on discovery regardless of a smaller discovery_timeout, so k_short_timeout
+// below is expected to take about that long, not 50ms -- k_bound stays a generous margin ABOVE
+// that documented floor (never pinned to "roughly one second" itself: that is a timing constant,
+// which the Test contract says must not be tested).
 namespace unbound {
 namespace {
 

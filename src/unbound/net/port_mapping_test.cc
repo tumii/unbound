@@ -76,6 +76,22 @@ TEST(IsPrivateIpv4Test, MalformedInputIsFalse) {
     EXPECT_FALSE(isPrivateIpv4("10.0.0.0 "));
 }
 
+// review round 1 (F5): the doc now also names "a part with a leading zero" as malformed -- an
+// otherwise-in-range octet written with an extra leading digit ("01", "007", "010") must be
+// rejected even though the numeric value alone would be private, distinguishing this from a
+// lone "0" digit (no leading zero possible), which every boundary test above already relies on
+// staying valid.
+TEST(IsPrivateIpv4Test, PartWithALeadingZeroIsMalformed) {
+    EXPECT_FALSE(isPrivateIpv4("010.0.0.1"));
+    EXPECT_FALSE(isPrivateIpv4("10.00.0.1"));
+    EXPECT_FALSE(isPrivateIpv4("10.0.00.1"));
+    EXPECT_FALSE(isPrivateIpv4("10.0.0.01"));
+    EXPECT_FALSE(isPrivateIpv4("100.064.0.1"));  // in range (64) numerically, still malformed
+    // A lone zero digit is not a "leading" zero -- every boundary test above already relies on
+    // this staying valid; restated here as the direct contrast to the malformed cases.
+    EXPECT_TRUE(isPrivateIpv4("10.0.0.0"));
+}
+
 // describePortMapping's own doc contract: k_mapped names result.external_address and
 // result.external_port -- deliberately different from the `port` argument here so the test can
 // tell which one the message actually names.
@@ -98,6 +114,13 @@ TEST(DescribePortMappingTest, NoGatewayNamesThePortToForwardByHand) {
     EXPECT_NE(text.find("54321"), std::string::npos);
 }
 
+// review round 1: requestUdpPortMapping's own doc now promises detail is always "<raw
+// UPNP_AddPortMapping code> <strupnperror text>" for a real k_refused -- but that promise belongs
+// to requestUdpPortMapping (untestable here without a gateway, same as the rest of the two
+// blocking calls), not to describePortMapping, whose own doc only ever promised "appends
+// result.detail when it is non-empty" with no format of its own. An arbitrary detail string is
+// deliberately used below so this test does not quietly start assuming a format
+// describePortMapping's doc never committed to.
 TEST(DescribePortMappingTest, RefusedNamesThePortAndAppendsTheDetail) {
     PortMappingResult result;
     result.status = PortMappingStatus::k_refused;
