@@ -112,9 +112,11 @@ inline constexpr std::array<ScoreboardColumn, 8> k_scoreboard_columns{{
     return visible;
 }
 
-/// \brief The scoreboard's row order: score desc, then kills desc, then damage_dealt desc, then
-///   name ascending -- the last tiebreak so equal-everything rows still sort deterministically.
+/// \brief The scoreboard's row order: present rows before absent ones; within each, score desc,
+///   kills desc, damage_dealt desc, name ascending -- the last tiebreak so equal-everything rows
+///   still sort deterministically.
 [[nodiscard]] inline bool scoreRowBefore(unbound::ScoreRow const& a, unbound::ScoreRow const& b) {
+    if (a.present != b.present) return a.present;
     if (a.score != b.score) return a.score > b.score;
     if (a.kills != b.kills) return a.kills > b.kills;
     if (a.damage_dealt != b.damage_dealt) return a.damage_dealt > b.damage_dealt;
@@ -148,7 +150,9 @@ struct ScoreboardBlock {
 ///   happens to pre-sort team-contiguous, but this does not depend on it).
 /// \detail A fully teamless input (every row's team_id == 0) collapses to ONE
 ///   block with no k_team_name row: "one block, not a degenerate empty frame per
-///   team".
+///   team". Rows keep their input order inside a block, so with input sorted by
+///   `scoreRowBefore` (present rows first) every block lists its present rows, then its absent
+///   rows, then its total; the total aggregates both.
 [[nodiscard]] inline std::vector<ScoreboardBlock> layoutScoreboard(
     std::vector<unbound::ScoreRow> const& rows) {
     bool const teamed = std::any_of(rows.begin(), rows.end(),

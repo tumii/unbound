@@ -115,9 +115,10 @@ std::vector<ScoreRow> scoreRowsFrom(
         // A spectator is not playing: no live row (its stats survive server-side and come back
         // when it picks a team again).
         if (s.team_id == k_spectator_team) continue;
-        rows.push_back(ScoreRow{nameFor(s.agent_id, roster, others, bot_suit_memory), s.team_id,
-                                s.kills, s.deaths, s.damage_dealt, s.damage_taken, s.top_speed_mm_s,
-                                s.captures, s.returns, s.score});
+        std::string const name =
+            s.name.empty() ? nameFor(s.agent_id, roster, others, bot_suit_memory) : s.name;
+        rows.push_back(ScoreRow{name, s.team_id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
+                                s.top_speed_mm_s, s.captures, s.returns, s.score, s.present});
     }
     std::sort(rows.begin(), rows.end(), scoreRowBefore);
     return rows;
