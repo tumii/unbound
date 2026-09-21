@@ -154,6 +154,11 @@ struct ScoreEntryData {
     // The team the server has this agent on (0 = no team) -- so a team-grouped
     // scoreboard groups dead players too, whose bodies carry no team_id.
     std::uint8_t team_id = 0;
+    /// \brief The server's `GameServer::nameOf` for this row, at most k_max_player_name_bytes
+    ///   bytes; may be empty (the client then derives a name as before).
+    std::string name;
+    /// \brief `GameServer::isPresent`: false = the agent left, the row is history.
+    bool present = true;
 };
 
 /// \brief A player's reserved spawn -- deliberately NOT sim state (never rides a snapshot): a
@@ -286,6 +291,9 @@ std::vector<std::byte> encodePlayerInfo(PlayerInfoData const& info);
 std::vector<std::byte> encodeRoster(std::vector<RosterEntryData> const& entries);
 std::vector<std::byte> encodeServerInfoRequest();
 std::vector<std::byte> encodeServerInfo(ServerInfoData const& info);
+/// \brief Encodes a k_stats datagram: each row is its numeric fields, then `present` (u8, 0 or
+///   1), then `name` as a u8 length + that many bytes.
+/// \pre Every row's `name.size() <= k_max_player_name_bytes`.
 std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores);
 
 /// \brief The server's session-fixed announcements -- set once at serve time
@@ -410,6 +418,10 @@ std::vector<std::byte> decodeDeltaSnapshotDelta(std::vector<std::byte> const& da
 PlayerInfoData decodePlayerInfo(std::vector<std::byte> const& datagram);
 std::vector<RosterEntryData> decodeRoster(std::vector<std::byte> const& datagram);
 ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
+/// \brief Decodes a k_stats datagram encoded by `encodeStats`.
+/// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including inside a
+///   row's name or before its `present` byte), a name length above `k_max_player_name_bytes`, or
+///   a `present` byte other than 0/1.
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram);
 std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram);

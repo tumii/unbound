@@ -376,6 +376,8 @@ std::vector<std::byte> encodeStats(std::vector<ScoreEntryData> const& scores) {
         putU64le(payload, static_cast<std::uint64_t>(s.returns));
         putU64le(payload, static_cast<std::uint64_t>(s.score));
         payload.push_back(static_cast<std::byte>(s.team_id));
+        payload.push_back(static_cast<std::byte>(s.present ? 1U : 0U));
+        putShortString(payload, s.name, k_max_player_name_bytes);
     }
     return withType(MessageType::k_stats, std::move(payload));
 }
@@ -401,6 +403,11 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
         s.score = static_cast<std::int64_t>(getU64le(datagram, &pos));
         if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
         s.team_id = static_cast<std::uint8_t>(datagram[pos++]);
+        if (pos >= datagram.size()) throw std::runtime_error("net message: truncated stats");
+        std::uint8_t const present_raw = static_cast<std::uint8_t>(datagram[pos++]);
+        if (present_raw > 1) throw std::runtime_error("net message: stats: bad present flag");
+        s.present = present_raw != 0;
+        s.name = getShortString(datagram, &pos, k_max_player_name_bytes);
         scores.push_back(s);
     }
     return scores;

@@ -175,7 +175,9 @@ class GameHost {
     /// \brief Join metadata (names/colors -- NOT sim state, never in a snapshot): the host's own
     ///   identity comes from its config; each joiner announces its own via k_player_info.
     /// \detail The known set is broadcast as k_roster on change and on a slow cadence (loss heals
-    ///   itself); bots carry no entry -- every screen derives "bot_<suit>" locally.
+    ///   itself); bots carry no entry -- every screen derives "bot_<suit>" locally. Also calls
+    ///   `GameServer::setAgentName(k_ego_agent_id, identity.name)`, so the scoreboard's own name
+    ///   for the host follows every live identity edit, not just the first.
     void setLocalIdentity(PlayerInfoData identity);
     /// The currently known id -> identity set (host ego + spawned joiners).
     std::vector<RosterEntryData> roster() const;
@@ -186,7 +188,8 @@ class GameHost {
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
     /// Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
-    ///   broadcast carries.
+    ///   broadcast carries. Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for
+    ///   that row's own agent id (the name truncated to `k_max_player_name_bytes`, byte-wise).
     std::vector<ScoreEntryData> scores() const;
 
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
