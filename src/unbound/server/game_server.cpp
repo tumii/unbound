@@ -166,13 +166,16 @@ void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
         std::uint64_t const old = owner_it->second;
         if (!isPresent(old)) {
             // old departed: its row folds into agent_id's (adding into whatever agent_id already
-            // earned, never overwriting it) and disappears for good.
+            // earned, never overwriting it) and disappears for good. m_agent_uid[old] is erased
+            // too, so old can never later be mistaken for a live survivor by removeAgent's own
+            // scan (see m_agent_uid's own comment).
             auto const from_it = m_stats.find(old);
             if (from_it != m_stats.end()) foldStats(m_stats[agent_id], from_it->second);
             m_stats.erase(old);
             m_names.erase(old);
             m_departed.erase(old);
             m_teams.erase(old);
+            m_agent_uid.erase(old);
             m_uid_owner[uid] = agent_id;
         }
         // old still present: nothing moves now -- the uid's owner stays `old` until one of the
@@ -413,17 +416,16 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
 
     // With a uid: fold into another PRESENT agent already carrying it (a live twin, the
     // UNAUTHENTICATED "second claimant" case), rather than leaving a departed row behind for it.
-    // At most one scan over m_agent_uid (player-count entries).
+    // At most one scan over m_agent_uid (player-count entries); the LOWEST agent id among every
+    // present claimant wins, deterministically, on the rare chance more than one exists.
     auto const uid_it = m_agent_uid.find(agent_id);
     std::uint64_t survivor = 0;
+    std::uint64_t const uid = uid_it != m_agent_uid.end() ? uid_it->second : 0;
     if (uid_it != m_agent_uid.end()) {
-        std::uint64_t const uid = uid_it->second;
         for (auto const& [other_id, other_uid] : m_agent_uid) {
             if (other_id == agent_id || other_uid != uid) continue;
-            if (isPresent(other_id)) {
-                survivor = other_id;
-                break;
-            }
+            if (!isPresent(other_id)) continue;
+            if (survivor == 0 || other_id < survivor) survivor = other_id;
         }
     }
     if (survivor != 0) {
@@ -432,7 +434,10 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
         m_stats.erase(agent_id);
         m_names.erase(agent_id);
         m_teams.erase(agent_id);
-        m_uid_owner[uid_it->second] = survivor;
+        // Erased too, so this id can never later be mistaken for a live survivor by another
+        // removeAgent's own scan (see m_agent_uid's own comment -- the phantom-row bug).
+        m_agent_uid.erase(agent_id);
+        m_uid_owner[uid] = survivor;
     }
     // Safe mid-round: owner is a stable id (not a vector index), so removing an
     // agent never invalidates any in-flight projectile's owner -- the departed
