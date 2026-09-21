@@ -35,3 +35,16 @@ cmake(
     out_shared_libs = ["libSDL3.so.0"],
     visibility = ["//visibility:public"],
 )
+
+# The runtime DLL a Windows package (PLAN-win5-portable-zip's //dist) must ship beside
+# unbound.exe: SDL's prebuilt import, not built by this repo. No default arm on purpose --
+# the portable zip is Windows-only, and a Linux consumer selecting this by mistake should fail
+# to build, not silently resolve to nothing.
+alias(
+    name = "runtime_dll",
+    actual = select({
+        "@platforms//os:windows": "@sdl3_windows//:sdl3_dll",
+    }),
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//visibility:public"],
+)
