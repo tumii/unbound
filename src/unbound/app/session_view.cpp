@@ -77,6 +77,8 @@ void SessionViewBuilder::setTutorial(std::optional<ui::TutorialView> view) {
     m_view.tutorial = std::move(view);
 }
 
+void SessionViewBuilder::setConnectProgress(ConnectProgress progress) { m_view.connect = progress; }
+
 void SessionViewBuilder::publish(SnapshotBuffer<SessionView>* out) { out->publish(m_view); }
 
 }  // namespace unbound

@@ -20,6 +20,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":connect_progress",
         ":mine_sound_edges",
         ":tutorial_channels",
         "//src/unbound/audio:sound",
@@ -469,6 +470,7 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":connect_progress",
         ":key_picker",
         ":loadout_config",
         "//src/unbound/config",
