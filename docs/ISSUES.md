@@ -133,6 +133,26 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Weapons / gunplay
 
+- **Night8 leftovers** (2026-09-21, art critic, review and coder; pictures
+  under `/tmp/unbound_sv/night8`). (a) The default player effect colour
+  `#33CCFF` is one green step from `k_shock_hue` `#33F2FF`: once the blade box
+  is gone the lance's trail and the blade's are the same picture
+  (`b_*_front_1080/400.png`), and the lance's leading slab does not stand out
+  of its own trail. Belongs with Night2 leftovers (b); design decision.
+  (b) The default melee weapon is named "Melee", so the combo reads
+  "Melee: Melee" next to "Shock Lance". (c) `meleeStatLines` is empty for the
+  blade: the N screen's weapon block is blank with the melee slot focused.
+  (d) The dimmed melee row keeps a full-white name; a press below the cost
+  gives no cue near the crosshair and the energy bar has no mark at the cost.
+  (e) No suit shows its melee weapon at rest; on the heavy the blade leaves
+  the capsule at head height (pre-existing pose). (f) `scene_viewer --at <ms>`
+  silently shoots nothing when ms is not a multiple of 10, and `--weapons`
+  never reaches `--menu loadout` (it opens the config's own loadouts): the
+  g_loadout_focus shots are byte-identical to the unfocused ones. (g) Unused
+  `k_weapon_slots` in `app/loadout_config.cpp` (`-Wunused-const-variable`,
+  pre-existing). (h) `weapon_pose_test` cannot tell lance from blade while
+  their rows share range and box.
+
 - **Night7 leftovers** (2026-09-20, review and art critic; pictures under
   `/tmp/unbound_sv/night7`). (a) By the plan's own formula the pitch-0 hit
   volume changed: reach is 3D, thickness is target half height plus attacker

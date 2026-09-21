@@ -669,3 +669,11 @@ Settings: `./play --host`, duel, light against light.
 561. **What you see is what hits.** Jet over the opponent and swing looking down: hits. Stand under a hovering opponent and swing level: misses. Wrong: level hits got harder than before (the vertical band at pitch 0 shrank from 1800 to 1200 mm for light on light, ISSUES "Night7 leftovers" (a)); try a level swing at someone on a ledge 1.5 m up. Over-corrected: near-vertical swings hit through floors (report only).
 562. **Knockback.** A downward hit on a grounded target: say whether most of the push vanishing into the floor feels right; an upward hit lifts the target.
 563. **Reading the swing.** Look at a steep downward swing from outside (invisible for its first half, then through the floor) and at your own steep swing in first person (almost nothing on screen).
+
+## CZ. Shock lance (PLAN-night8-shock-lance, merged 2026-09-21 `5995a7a`; table, energy gate, shock hit, config field, option lists and the wire byte tested; viewer: the cyan blade against the white one on a target from the side and the front, the overcharge rim on the target with the lance only, the melee row dimmed at 155 energy with no swing starting, the N screen's Melee combo at 720p and 1080p; the stat panel with the lance focused, the browser panel's melee select, the row at the 250 threshold and a joined client's view have no picture)
+
+Settings: `./play --host` with a second client; N screen, Melee: Shock Lance.
+
+564. **The price and the payoff.** Chase a skiing light with the lance: a hit visibly grounds them (no regen for 1 s) and you feel the energy price when you miss twice. Wrong: strictly better than the blade (then raise the cost), or never worth the slot.
+565. **Telling it apart.** Watch an opponent swing the lance and the blade: the blade box is cyan against white, but the fading trail is the same cyan for both with the default effect colour (ISSUES "Night8 leftovers" (a)); say whether that matters.
+566. **Screens.** N screen with the melee slot focused and the lance selected: "Shock Lance", "Energy cost 250", "Hit: 25 % of target energy, overcharge 1 s" on the right; with the blade selected the panel is blank (ISSUES (c)). Browser config panel, loadouts tab: a melee select ahead of the numbered positions; save, restart, the lance is still chosen.
