@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/app/host_port_mapping.hpp"
 #include "src/unbound/app/mine_sound_edges.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/client/game_client.hpp"
@@ -302,13 +303,14 @@ void printHostingBanner(std::uint16_t port) {
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                        int bot_team) {
+                        int bot_team, bool upnp_enabled) {
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
     link.setLogNewPeers(true);
     printHostingBanner(port);
+    app::HostPortMapping const port_mapping(upnp_enabled, port);
     std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
                 serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
                 serve_settings.max_players,
@@ -1359,7 +1361,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                   int bot_team) {
+                   int bot_team, bool upnp_enabled) {
     SessionViewBuilder session_view;
     std::uint8_t const resolved_bot_team = resolveBotTeam(bot_team, mode_rules.team_count);
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
@@ -1369,6 +1371,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
     link.setLogNewPeers(true);
     printHostingBanner(port);
+    app::HostPortMapping const port_mapping(upnp_enabled, port);
     std::printf("[net] waiting for a joiner to --connect\n");
 
     std::mt19937 bot_rng(0xB0715EEDu);
