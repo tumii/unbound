@@ -1,0 +1,41 @@
+unbound -- portable Windows build
+==================================
+
+1. Start
+   Unzip this folder anywhere you can write to (not "Program Files"),
+   then double-click unbound.exe. A browser tab opens with the
+   configure / play / host / connect front door. The black console
+   window that opens alongside it is normal -- that is where network
+   messages are printed. Closing it quits the game.
+
+2. Windows SmartScreen
+   This build is not signed, so Windows may warn you before it runs.
+   Choose "More info", then "Run anyway". Tip: right-click the zip
+   file itself, open Properties, and click "Unblock" BEFORE you
+   extract it -- this avoids the warning for every file inside.
+
+3. Firewall prompt
+   The first time you host or join, Windows may ask to allow unbound
+   through the firewall. Tick both "Private" and "Public" networks
+   and click Allow. Denying this silently breaks hosting -- nobody
+   will be able to reach you.
+
+4. Joining a game
+   You need the host's public IPv4 address and port (the default
+   port is 7777).
+
+5. Hosting a game
+   The console prints whether your router's port was opened
+   automatically (UPnP) and the address to share with friends.
+   If it was not, forward UDP 7777 on your router by hand. You
+   cannot test your own public address from inside your own network
+   -- ask a friend to try connecting.
+
+6. Playing together
+   Everyone needs to run the same zip -- there is no version check
+   yet, so a mismatched build may behave unpredictably.
+
+7. Settings and uninstalling
+   Settings are saved in the configs\ folder inside this unzipped
+   folder, so the whole thing is portable (move it, copy it to a USB
+   stick). To uninstall, just delete the folder.

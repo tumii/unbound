@@ -95,4 +95,98 @@ TEST(CliArgsTest, TutorialFlagDoesNotDisturbUnrelatedFlags) {
     EXPECT_EQ(config.port, 7000);
 }
 
+// -- PLAN-win5-portable-zip: explicit_mode, --play, applyPortableDefaults. -------------------
+
+// Each of the six "what to do" flags sets explicit_mode on its own, per parseNetConfig's
+// Doxygen list (--host, --connect, --serve, --configure, --tutorial, --play).
+TEST(CliArgsTest, EachModeFlagAloneSetsExplicitMode) {
+    EXPECT_TRUE(parse({"--host"}).explicit_mode);
+    EXPECT_TRUE(parse({"--connect", "10.0.0.4"}).explicit_mode);
+    EXPECT_TRUE(parse({"--serve"}).explicit_mode);
+    EXPECT_TRUE(parse({"--configure"}).explicit_mode);
+    EXPECT_TRUE(parse({"--tutorial"}).explicit_mode);
+    EXPECT_TRUE(parse({"--play"}).explicit_mode);
+}
+
+// A bare launch, and option-only launches (--port, --config-dir, --config alone), leave
+// explicit_mode false -- those flags carry a value but do not say what to do.
+TEST(CliArgsTest, BareLaunchAndOptionOnlyFlagsLeaveExplicitModeFalse) {
+    EXPECT_FALSE(parse({}).explicit_mode);
+    EXPECT_FALSE(parse({"--port", "7788"}).explicit_mode);
+    EXPECT_FALSE(parse({"--config-dir", "/srv/unbound/configs"}).explicit_mode);
+    EXPECT_FALSE(parse({"--config", "duel"}).explicit_mode);
+}
+
+// explicit_mode is set by the mode flag simply appearing, independent of whether it also
+// consumed a following value -- a trailing --connect with nothing after it still leaves the
+// mode at k_client (TrailingValuelessFlagsLeaveTheDefaults) and must still mark the launch
+// explicit.
+TEST(CliArgsTest, TrailingValuelessModeFlagStillSetsExplicitMode) {
+    EXPECT_TRUE(parse({"--connect"}).explicit_mode);
+}
+
+// explicit_mode still ends up true when a mode flag is combined with an option-only flag.
+TEST(CliArgsTest, ModeFlagCombinedWithOptionOnlyFlagIsStillExplicit) {
+    EXPECT_TRUE(parse({"--port", "7788", "--host"}).explicit_mode);
+    EXPECT_TRUE(parse({"--config", "duel", "--play"}).explicit_mode);
+}
+
+// --play selects nothing beyond the k_local default: mode stays k_local and configure_first
+// stays false, only explicit_mode moves.
+TEST(CliArgsTest, PlayFlagLeavesModeLocalAndConfigureFirstFalse) {
+    unbound::app::NetConfig const config = parse({"--play"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_local);
+    EXPECT_FALSE(config.configure_first);
+    EXPECT_TRUE(config.explicit_mode);
+}
+
+// applyPortableDefaults: four classes (marker x explicit). Only marker present and NOT
+// explicit changes anything, and then only configure_first.
+TEST(CliArgsTest, ApplyPortableDefaultsSetsConfigureFirstOnlyWhenMarkerAndNotExplicit) {
+    unbound::app::NetConfig bare = parse({});
+    ASSERT_FALSE(bare.explicit_mode);
+    ASSERT_FALSE(bare.configure_first);
+
+    unbound::app::NetConfig const no_marker = unbound::app::applyPortableDefaults(bare, false);
+    EXPECT_FALSE(no_marker.configure_first);
+    EXPECT_EQ(no_marker.mode, unbound::app::NetMode::k_local);
+
+    unbound::app::NetConfig const with_marker = unbound::app::applyPortableDefaults(bare, true);
+    EXPECT_TRUE(with_marker.configure_first);
+    EXPECT_EQ(with_marker.mode, unbound::app::NetMode::k_local);
+    // Nothing besides configure_first moves.
+    EXPECT_EQ(with_marker.host_address, bare.host_address);
+    EXPECT_EQ(with_marker.port, bare.port);
+    EXPECT_EQ(with_marker.tutorial, bare.tutorial);
+    EXPECT_EQ(with_marker.config_dir, bare.config_dir);
+    EXPECT_EQ(with_marker.config_name, bare.config_name);
+    EXPECT_EQ(with_marker.explicit_mode, bare.explicit_mode);
+}
+
+// Any explicit launch (marker or not) is returned unchanged -- the marker only affects a bare
+// launch.
+TEST(CliArgsTest, ApplyPortableDefaultsLeavesExplicitLaunchesUnchanged) {
+    unbound::app::NetConfig const explicit_play = parse({"--play"});
+    ASSERT_TRUE(explicit_play.explicit_mode);
+
+    unbound::app::NetConfig const without_marker =
+        unbound::app::applyPortableDefaults(explicit_play, false);
+    EXPECT_EQ(without_marker.configure_first, explicit_play.configure_first);
+    EXPECT_EQ(without_marker.mode, explicit_play.mode);
+
+    unbound::app::NetConfig const with_marker =
+        unbound::app::applyPortableDefaults(explicit_play, true);
+    EXPECT_EQ(with_marker.configure_first, explicit_play.configure_first);
+    EXPECT_EQ(with_marker.mode, explicit_play.mode);
+}
+
+// No marker and not explicit: unchanged (the fourth class, both false).
+TEST(CliArgsTest, ApplyPortableDefaultsIsANoOpWithNoMarkerAndNoExplicitFlag) {
+    unbound::app::NetConfig const bare = parse({});
+    unbound::app::NetConfig const result = unbound::app::applyPortableDefaults(bare, false);
+    EXPECT_EQ(result.configure_first, bare.configure_first);
+    EXPECT_EQ(result.mode, bare.mode);
+    EXPECT_EQ(result.explicit_mode, bare.explicit_mode);
+}
+
 }  // namespace

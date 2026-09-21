@@ -7,11 +7,13 @@
   Usage:
     .\build.ps1              # build the current checkout
     .\build.ps1 -Update      # git pull --ff-only first, then build
+    .\build.ps1 -Package     # also build the portable zip into <repo>\dist-out\
 #>
 
 param(
     [string]$RepoPath = "",
-    [switch]$Update
+    [switch]$Update,
+    [switch]$Package
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,9 +60,31 @@ try {
     if ($LASTEXITCODE -ne 0) {
         Fail "bazel build exited $LASTEXITCODE - send $logPath"
     }
+
+    if ($Package) {
+        Write-Host ""
+        Write-Host "Building the portable zip ..."
+        bazel build //dist:unbound_windows_zip 2>&1 | Tee-Object -FilePath $logPath -Append
+        if ($LASTEXITCODE -ne 0) {
+            Fail "bazel build //dist:unbound_windows_zip exited $LASTEXITCODE - send $logPath"
+        }
+        $zipSrc = Join-Path $RepoPath "bazel-bin\dist\unbound-windows-x64.zip"
+        if (-not (Test-Path $zipSrc)) {
+            Fail "expected zip not found at '$zipSrc'"
+        }
+        $distOut = Join-Path $RepoPath "dist-out"
+        New-Item -ItemType Directory -Force -Path $distOut | Out-Null
+        $zipDest = Join-Path $distOut "unbound-windows-x64.zip"
+        Copy-Item -Path $zipSrc -Destination $zipDest -Force
+        $zipSize = (Get-Item $zipDest).Length
+        Write-Host ""
+        Write-Host "PACKAGE OK - $zipDest ($zipSize bytes)" -ForegroundColor Green
+    }
 } finally {
     Pop-Location
 }
 
-Write-Host ""
-Write-Host "BUILD OK - next: play.ps1" -ForegroundColor Green
+if (-not $Package) {
+    Write-Host ""
+    Write-Host "BUILD OK - next: play.ps1" -ForegroundColor Green
+}
