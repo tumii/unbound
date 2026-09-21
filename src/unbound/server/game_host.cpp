@@ -394,6 +394,10 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // An unadmitted peer only ever gets a hearing for its Hello; anything else
     // is a stray datagram or traffic from a slot already released.
     if (joiner == nullptr) return;
+    // A stale twin found below (k_spawn_request's first spawn, or k_player_info) is released
+    // only after the switch: erasing it from m_joiners could shift or invalidate `joiner` itself
+    // while the cases below are still reading/writing it.
+    std::optional<PeerId> stale_uid_twin;
     switch (type) {
         case MessageType::k_spawn_request: {
             SpawnRequestData request = decodeSpawnRequest(datagram);
@@ -435,6 +439,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // first spawn request -- see app/session.cpp's join order --
                     // but a uid learned later still attaches via k_player_info below.
                     std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
+                    stale_uid_twin = staleUidTwin(peer, uid);
                     joiner->agent_id =
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
                     m_server.setAgentName(*joiner->agent_id, joiner->identity
@@ -489,6 +494,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // the common case (uid known before the first spawn) is handled by
             // addAgent itself above.
             joiner->identity = decodePlayerInfo(datagram);
+            stale_uid_twin = staleUidTwin(peer, joiner->identity->uid);
             if (joiner->agent_id) {
                 m_server.setAgentUid(*joiner->agent_id, joiner->identity->uid);
                 m_server.setAgentName(*joiner->agent_id, joiner->identity->name);
@@ -583,6 +589,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_num_messages:
             break;  // the enum's bound, never a datagram
     }
+    // `joiner` is done being read/written for this datagram -- safe to erase now (see the
+    // declaration above).
+    if (stale_uid_twin) releaseJoinerByPeer(*stale_uid_twin);
 }
 
 void GameHost::poll() {
@@ -622,6 +631,26 @@ void GameHost::releaseJoiner(Joiner const& joiner) {
         m_server.leaveQueue(*joiner.agent_id);
     }
     m_link->disconnect(joiner.peer);
+}
+
+std::optional<PeerId> GameHost::staleUidTwin(PeerId exclude_peer, std::uint64_t uid) const {
+    if (uid == 0) return std::nullopt;
+    for (Joiner const& other : m_joiners) {
+        if (other.peer == exclude_peer) continue;
+        if (!other.identity || other.identity->uid != uid) continue;
+        if (other.ticks_without_traffic < k_stale_takeover_ticks) continue;
+        return other.peer;
+    }
+    return std::nullopt;
+}
+
+void GameHost::releaseJoinerByPeer(PeerId peer) {
+    for (std::size_t i = 0; i < m_joiners.size(); ++i) {
+        if (m_joiners[i].peer != peer) continue;
+        releaseJoiner(m_joiners[i]);
+        m_joiners.erase(m_joiners.begin() + static_cast<std::ptrdiff_t>(i));
+        return;
+    }
 }
 
 void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full_bytes,
