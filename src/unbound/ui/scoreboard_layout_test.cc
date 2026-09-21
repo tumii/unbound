@@ -304,5 +304,34 @@ TEST(ScoreboardLayoutTest, AbsentRowsSitBetweenTheLastPresentRowAndTheTotal) {
     EXPECT_EQ(totals.damage_dealt, 110);
 }
 
+// Same placement rule in a TEAMLESS (FFA) board: no team_name row, but the absent row still
+// lands between the present row and the total, which still includes it.
+TEST(ScoreboardLayoutTest, AbsentRowsSitBetweenTheLastPresentRowAndTheTotalInATeamlessBoard) {
+    unbound::ScoreRow present_row = makeRow("alice", 0, 5, 0, 100, 0, 8000);
+    present_row.score = 100;
+    present_row.present = true;
+    unbound::ScoreRow absent_row = makeRow("bob", 0, 1, 0, 10, 0, 3000);
+    absent_row.score = 5000;  // would sort first on score alone, if present did not win
+    absent_row.present = false;
+
+    std::vector<unbound::ScoreRow> rows{present_row, absent_row};
+    std::sort(rows.begin(), rows.end(), scoreRowBefore);
+    ASSERT_EQ(rows[0].name, "alice");
+    ASSERT_EQ(rows[1].name, "bob");
+
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+    ASSERT_EQ(blocks.size(), 1U);
+    EXPECT_FALSE(blocks[0].has_team) << "a fully teamless board collapses to one untitled block";
+    // header, alice (present), bob (absent), total -- no team_name row.
+    ASSERT_EQ(blocks[0].rows.size(), 4U);
+    EXPECT_EQ(blocks[0].rows[0].kind, ScoreboardRowKind::k_header);
+    EXPECT_EQ(blocks[0].rows[1].kind, ScoreboardRowKind::k_player);
+    EXPECT_EQ(blocks[0].rows[1].player_index, 0U);  // alice
+    EXPECT_EQ(blocks[0].rows[2].kind, ScoreboardRowKind::k_player);
+    EXPECT_EQ(blocks[0].rows[2].player_index, 1U);  // bob, absent
+    EXPECT_EQ(blocks[0].rows[3].kind, ScoreboardRowKind::k_total);
+    EXPECT_EQ(blocks[0].rows[3].totals.kills, 6) << "the total must include the absent row too";
+}
+
 }  // namespace
 }  // namespace unbound::ui
