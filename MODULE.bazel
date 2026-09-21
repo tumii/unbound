@@ -6,6 +6,11 @@ module(
 bazel_dep(name = "rules_cc", version = "0.2.17")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
 
+# Generates @local_config_cc, the platform-aware C++ toolchain repo whose
+# x64_windows-clang-cl toolchain .bazelrc's `build:windows --extra_toolchains`
+# registers for //:x64_windows_clang (root BUILD.bazel). Needed since Bazel's
+# C++ rules moved to platform-based toolchain resolution, under which
+# `--compiler=clang-cl` alone no longer selects a toolchain (8ac26bc).
 cc_configure = use_extension(
     "@rules_cc//cc:extensions.bzl",
     "cc_configure_extension",
@@ -36,8 +41,12 @@ bazel_dep(name = "rules_foreign_cc", version = "0.16.0")
 # NOTE: the "tools" extension only reads cmake/ninja version tags from
 # non-root modules (foreign_cc/extensions.bzl's _init skips mod.is_root), so
 # tags set here have no effect; it always fetches its own newest default
-# (cmake 3.31.8, ninja 1.13.0 as of rules_foreign_cc 0.15.1), which is what
-# the generated repo names below must match.
+# (cmake 3.31.12, ninja 1.13.2 as of rules_foreign_cc 0.16.0), which is what
+# the generated repo names below must match. rules_foreign_cc and these
+# cmake_*/ninja_* repo names move together: bumping rules_foreign_cc without
+# updating the use_repo names below to its new default versions fails at
+# load time on every OS, not just Windows (8ac26bc bumped 0.15.1 -> 0.16.0
+# and cmake_3.31.8/ninja_1.13.0 -> cmake_3.31.12/ninja_1.13.2 together).
 tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
 use_repo(
     tools,

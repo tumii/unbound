@@ -22,10 +22,21 @@ param(
     [switch]$Serve,
     [switch]$Configure,
     [int]$Port = 0,
-    [string]$RepoPath = "C:\unbound"
+    [string]$RepoPath = ""
 )
 
 $ErrorActionPreference = 'Stop'
+
+# --- Locate the repo --------------------------------------------------------
+# No -RepoPath: this script lives at <repo>\tools\windows\play.ps1, so two
+# levels up from $PSScriptRoot is the checkout, wherever it was cloned.
+if ($RepoPath -eq "") {
+    $RepoPath = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+}
+if (-not (Test-Path (Join-Path $RepoPath "MODULE.bazel"))) {
+    Write-Host "No MODULE.bazel under '$RepoPath' -- pass -RepoPath pointing at the unbound checkout." -ForegroundColor Red
+    exit 1
+}
 
 $modeCount = @($Connect -ne "", $HostGame.IsPresent, $Serve.IsPresent) | Where-Object { $_ } | Measure-Object | Select-Object -ExpandProperty Count
 if ($modeCount -gt 1) {

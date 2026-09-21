@@ -10,7 +10,7 @@
 #>
 
 param(
-    [string]$RepoPath = "C:\unbound",
+    [string]$RepoPath = "",
     [switch]$Update
 )
 
@@ -18,6 +18,17 @@ $ErrorActionPreference = 'Stop'
 
 function Fail($message) {
     Write-Host "BUILD FAILED: $message" -ForegroundColor Red
+    exit 1
+}
+
+# --- Locate the repo --------------------------------------------------------
+# No -RepoPath: this script lives at <repo>\tools\windows\build.ps1, so two
+# levels up from $PSScriptRoot is the checkout, wherever it was cloned.
+if ($RepoPath -eq "") {
+    $RepoPath = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+}
+if (-not (Test-Path (Join-Path $RepoPath "MODULE.bazel"))) {
+    Write-Host "No MODULE.bazel under '$RepoPath' -- pass -RepoPath pointing at the unbound checkout." -ForegroundColor Red
     exit 1
 }
 
