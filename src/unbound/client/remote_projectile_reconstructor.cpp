@@ -25,7 +25,21 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 ps.velocity = e.velocity;
                 ps.spawn_timestamp = e.tick;
                 ps.should_despawn = false;
-                m_tracked.push_back(Tracked{ps, e.tick, false, std::nullopt});
+                // Seeded ONE TICK "before" its own fire tick, unstepped (prev_position ==
+                // position == the wire event's own muzzle) -- step()'s catch-up loop below then
+                // takes this Tracked entry's own first iteration AT e.tick (next == stepped_to +
+                // tick == e.tick), i.e. exactly one stepProjectile call with now ==
+                // spawn_timestamp, matching physics/world_step.cpp's own spawn sequencing (a
+                // freshly fired round takes its own first stepProjectile call in its own spawn
+                // tick, before that tick's state is ever published -- see world_step.cpp's "Spawn
+                // any fired projectiles before stepping" comment). Without this, a reconstructed
+                // round's own age-0 state (zero steps taken) did not match a LOCAL round's own
+                // age-0 state (one step already taken), so a beam round's recovered muzzle
+                // (render/visuals.hpp's beamMuzzleFromFlight, whose \pre now names this convention)
+                // sat one tick of flight behind the true muzzle at every age >= 1 tick
+                // (PLAN-prenet-visual-fixes review round 1).
+                TickPoint const unstepped_at = tickFromNanos(toNanos(e.tick) - k_physics_tick_ns);
+                m_tracked.push_back(Tracked{ps, unstepped_at, false, std::nullopt});
                 break;
             }
             case NetEventKind::k_despawn:

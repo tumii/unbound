@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstddef>
-
 // The one std140 uniform layout every draw pass built on the ENTITY shaders (shaders/entity.vert /
 // entity.frag) pushes -- today entity_renderer.cpp (EntityRenderer::render) and
 // spawn_zone_renderer.cpp (SpawnZoneRenderer::render); PLAN-prenet-visual-fixes pulled both files'
