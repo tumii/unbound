@@ -54,5 +54,11 @@ build:windows --copt=/clang:-ffp-contract=off
 build:windows --copt=/D_USE_MATH_DEFINES
 build:windows --host_copt=/D_USE_MATH_DEFINES
 build:windows --enable_runfiles
+# Portable zip (PLAN-win5-portable-zip): static MSVC runtime, so the target PC needs no
+# VC++ redistributable installed to run an unzipped unbound.exe. SDL3 stays a DLL with a
+# C API and is unaffected. If a prebuilt dependency forces /MD and the link reports
+# LNK2038 "RuntimeLibrary mismatch", that is a real conflict to resolve, not something to
+# make go away by dropping this line.
+build:windows --features=static_link_msvcrt
 
 try-import %workspace%/.bazelrc.local
