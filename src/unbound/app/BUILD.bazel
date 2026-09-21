@@ -346,6 +346,16 @@ cc_test(
     ],
 )
 
+# The host's UPnP port-forward thread (PLAN-win3-upnp-port-mapping): owns the
+# request/renew/release lifetime over net:port_mapping, off the sim/net threads.
+cc_library(
+    name = "host_port_mapping",
+    srcs = ["host_port_mapping.cpp"],
+    hdrs = ["host_port_mapping.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/net:port_mapping"],
+)
+
 # cm/360 + dpi -> radians per mouse count, the live mouselook sensitivity the
 # shell reads from GameConfig every frame. Dependency-free leaf, unit-tested.
 cc_library(
