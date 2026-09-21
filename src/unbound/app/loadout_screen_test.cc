@@ -113,6 +113,20 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
     }
 }
 
+// weaponOptionsForSlot's own doc comment (PLAN-night8-shock-lance): "excluding every melee-category
+// row -- k_melee/k_shock_lance today" -- the second melee-category row is excluded from every
+// numbered position's own combo exactly like the blade already is above.
+TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            std::vector<WeaponType> const options =
+                weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
+            EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_shock_lance),
+                      options.end());
+        }
+    }
+}
+
 // PLAN-loadout-screen-v2 Test contract: capacity, not position, gates the live filter -- a medium
 // suit that already carries a medium-category weapon in one numbered position offers no SECOND
 // medium-category weapon in either of the other two positions (capacityHolds: medium's own share
