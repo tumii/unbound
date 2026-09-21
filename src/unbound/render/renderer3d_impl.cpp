@@ -37,6 +37,7 @@
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/skybox_renderer.hpp"
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"
@@ -139,6 +140,22 @@ constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
 
 // unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
 Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
+
+/// \brief An agent's own translucent shield shell colour at `state`'s own timestamp
+///   (PLAN-night9-shield-flash), or `std::nullopt` while it has nothing to show.
+/// \detail `render::k_shield_shell_color`'s rgb and alpha, the shell's existing 3D-only
+///   translucency, scaled by `render::shieldFlashAlpha(state) / render::k_shield_flash_peak_alpha`
+///   -- 0 (nullopt) when the shield hasn't blocked anything in the last
+///   `render::k_shield_flash_duration_ns`, at the shell's ordinary alpha the instant it does,
+///   fading in between. `std::nullopt` (never `alpha == 0`'s SDL_FColor) so a caller's `if` skips
+///   the draw call outright rather than submitting an invisible one.
+[[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(unbound::PlayerState const& state) {
+    float const flash_alpha = render::shieldFlashAlpha(state);
+    if (flash_alpha <= 0.0f) return std::nullopt;
+    SDL_FColor color = render::k_shield_shell_color;
+    color.a *= flash_alpha / render::k_shield_flash_peak_alpha;
+    return color;
+}
 
 /// \brief PLAN-night6-hover-mine-model: rotates the unit vector `v` about the unit `axis` by
 ///   `angle_rad` (Rodrigues' rotation formula).
@@ -1143,11 +1160,12 @@ class Renderer3d final : public Renderer {
                 SDL_FColor const effect = toFColor(agent.effect_color);
                 m_entity->addCapsule(render::suitMeshIndex(agent.state.suit_type),
                                      toRenderVec3(agent.state.position), color);
-                if (render::shieldDrawBorder(agent.state)) {
+                if (std::optional<SDL_FColor> const shell_color =
+                        agentShieldShellColor(agent.state)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
                                                     toRenderVec3(agent.state.position),
                                                     render::k_shield_shell_inflate_scale,
-                                                    render::k_shield_shell_color);
+                                                    *shell_color);
                 }
                 if (render::overchargeBlinkOn(agent.state)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(agent.state.suit_type),
@@ -1177,10 +1195,10 @@ class Renderer3d final : public Renderer {
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 m_entity->addCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos, player_color);
-                if (render::shieldDrawBorder(s.ego)) {
+                if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(s.ego)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
                                                     render::k_shield_shell_inflate_scale,
-                                                    render::k_shield_shell_color);
+                                                    *shell_color);
                 }
                 if (render::overchargeBlinkOn(s.ego)) {
                     m_entity->addOutlineCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,

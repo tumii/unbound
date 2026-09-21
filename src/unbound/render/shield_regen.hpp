@@ -21,10 +21,12 @@ namespace unbound::render {
 
 /// \brief Whether a player's shield is regenerating this tick.
 /// \detail Forwards to the primitive overload above with `state.shield`, `k_shield_max_hitpoints`
-///   (`physics/sim_constants.hpp`), `state.last_damage` and `state.timestamp` -- the single source
-///   of truth for this gate: the HUD shield-bar pulse (`hud.cpp`) and the world-space
-///   shield-border blink (`renderer.cpp`, `suit_render.cpp`) all key off it, so every shield-regen
-///   indicator agrees on when the shield is recharging.
+///   (`physics/sim_constants.hpp`), `state.last_damage` and `state.timestamp`. The single caller
+///   is the HUD shield-bar pulse (`hud.cpp`'s `drawShieldRegenPulse`) -- since PLAN-night9-shield-
+///   flash a suit's own world-space shield border/shell no longer keys off this at all (it fades
+///   from a block instead, `render::shieldFlashAlpha`); a deployable's own world-space shield
+///   indicator still keys off the PRIMITIVE overload above directly (renderer.cpp's
+///   `drawDeployableSlices`, suit_render.cpp's `shieldDrawBorder`), not this one.
 [[nodiscard]] bool shieldRegenerating(unbound::PlayerState const& state);
 
 }  // namespace unbound::render

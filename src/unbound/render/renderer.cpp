@@ -24,6 +24,7 @@
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
+#include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
@@ -499,9 +500,10 @@ void drawSegmentRect(SDL_Renderer* renderer, Camera const& camera, double from_s
 
 // --- Per-capsule health/shield readout (drawn above each agent) ---
 
-// Blue capsule border: a slightly larger capsule drawn behind the body. Solid
-// while a shield remains; blinks while it regenerates. Color and blink
-// period are shared with the 3D shield shell (render/visuals.hpp).
+// Blue capsule border: a slightly larger capsule drawn behind the body, visible only while
+// render::shieldFlashAlpha(state) > 0 (PLAN-night9-shield-flash) -- up to 600ms after the shield
+// last blocked damage, at that alpha. Color is shared with the 3D shield shell
+// (render/visuals.hpp).
 constexpr double k_capsule_border_px = 3.0;
 
 // Health + shield bars, in screen pixels. Width follows the capsule's on-screen
@@ -1402,23 +1404,24 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                            static_cast<int>(ghost_indices.size()));
     }
 
-    // Blue shield border: solid while a shield remains, blinking while it's
-    // regenerating (render::shieldRegenerating). Drawn as a slightly larger
-    // capsule behind the body so it reads as an outline ring.
-    bool const regenerating = render::shieldRegenerating(state);
-    bool const blink_on = (toNanos(state.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
-    bool const draw_border = regenerating ? blink_on : (state.shield > 0);
-    if (draw_border) {
+    // Blue shield border: invisible until the shield blocks damage, then flashes at peak and
+    // fades over 600 ms (render::shieldFlashAlpha, PLAN-night9-shield-flash) -- nothing drawn
+    // while merely holding or regenerating a shield. Drawn as a slightly larger capsule behind
+    // the body so it reads as an outline ring.
+    float const shield_flash_alpha = render::shieldFlashAlpha(state);
+    if (shield_flash_alpha > 0.0f) {
         double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
+        SDL_FColor border_color = k_shield_border_color;
+        border_color.a = shield_flash_alpha;
         drawCapsule(renderer, camera, s, base_z - border_mm, radius_mm + border_mm,
-                    height_mm + 2.0 * border_mm, k_shield_border_color);
+                    height_mm + 2.0 * border_mm, border_color);
     }
 
-    // Yellow overcharge border: a separate outline pass, drawn regardless of the shield border
-    // above (a suit with 0 shield still shows it) -- overchargeBlinkOn's own opposite-half-period
-    // gate (render/overcharge_visual.hpp) means the two borders' BLINKING never coincides, but a
-    // SOLID (non-blinking, shield > 0 and not regenerating) shield border is unconditional and can
-    // still draw on the same tick as this one.
+    // Cyan overcharge border (PLAN-night2-color-redesign: k_overcharge_color derives from
+    // k_shock_hue, no yellow remains): a separate outline pass, drawn regardless of the shield
+    // border above -- the shield border is now gated purely on shieldFlashAlpha (PLAN-night9-
+    // shield-flash), unrelated to overchargeBlinkOn's own blink clock, so the two can draw on the
+    // same tick or not entirely independently of one another.
     if (render::overchargeBlinkOn(state)) {
         double const overcharge_border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor const overcharge_border_color{

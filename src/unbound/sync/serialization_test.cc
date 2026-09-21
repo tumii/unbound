@@ -918,6 +918,30 @@ TEST(SerializationTest, PlayerLastDamageYawIsZeroWhenLastDamageIsUnset) {
     EXPECT_EQ(restored.agents[1].last_damage_yaw, 0);
 }
 
+// PLAN-night9-shield-flash: PlayerState::last_shield_block rides right after last_damage_yaw
+// (format v37) -- the set branch.
+TEST(SerializationTest, PlayerLastShieldBlockRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].last_shield_block = tickFromNanos(1'150'000'000);
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].last_shield_block, world.agents[0].last_shield_block);
+}
+
+// The unset (never blocked) branch must also survive a snapshot -- makeAgentBeta's own fixture
+// never sets last_shield_block, so it stays at its default nullopt through a round trip.
+TEST(SerializationTest, PlayerLastShieldBlockRoundTripsWhenUnset) {
+    WorldState const world = makeVariedWorld();
+    ASSERT_GE(world.agents.size(), 2u);
+    ASSERT_FALSE(world.agents[1].last_shield_block.has_value());
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_GE(restored.agents.size(), 2u);
+    EXPECT_FALSE(restored.agents[1].last_shield_block.has_value());
+}
+
 TEST(SerializationTest, ExplosionPayloadRoundTripsShock) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());

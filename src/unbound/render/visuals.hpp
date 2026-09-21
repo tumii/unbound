@@ -375,16 +375,26 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 // thresholds/timing) stay in physics/constants.hpp -- those are simulation
 // data, referenced directly by both render paths, not restated here.
 
-// Blue capsule border / shell: solid while a shield remains, blinking while
-// it regenerates. rgba is the 2D border's exact color (drawn opaque); the 3D
-// shell reuses the same rgb at its own translucency (a 3D-only tuning
-// choice, see main.cpp).
+// Blue capsule border / shell. PLAN-night9-shield-flash: on a SUIT this is invisible except for
+// up to 600ms after the shield last blocked damage, faded by render::shieldFlashAlpha
+// (render/shield_flash.hpp) -- solid-while-holding and blinking-while-regenerating are both gone
+// for suits (the HUD shield bar's own regen pulse, drawShieldRegenPulse in hud.cpp, is the only
+// place regeneration still shows). A DEPLOYABLE's shield still uses the old solid-while-holding,
+// blinking-while-regenerating rule (render::shieldDrawBorder, suit_render.hpp) -- out of that
+// plan's scope, so its shell stays permanent and recognisable before the first hit. rgba here is
+// the 2D border's exact color (drawn opaque, alpha overridden per-draw by shieldFlashAlpha on a
+// suit); the 3D shell reuses the same rgb at its own translucency (a 3D-only tuning choice, see
+// main.cpp), likewise alpha-scaled by shieldFlashAlpha on a suit.
 inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
 // Semi-transparent overlay filling the health-bar frame left-to-right by
 // shield / k_shield_max_hitpoints, drawn after the health fill so it
 // overlays it. Byte values (not SDL_FColor) since the 2D path sets this via
 // SDL_SetRenderDrawColor's Uint8 channels.
 inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
+// Still used for the HUD shield bar's own regen pulse (drawShieldRegenPulse, hud.cpp), the
+// overcharge indicator's complementary blink (overcharge_visual.hpp) and a DEPLOYABLE's own
+// shield-shell blink (suit_render.hpp's shieldDrawBorder) -- no longer by a suit's own world-space
+// shield border/shell, which fades from render::shieldFlashAlpha instead (see above).
 inline constexpr std::int64_t k_shield_blink_half_period_ns = 150'000'000;  // 150ms on/off
 
 // --- Structure slice cross-section (2D) -------------------------------

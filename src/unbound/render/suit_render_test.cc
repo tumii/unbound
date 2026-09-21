@@ -109,22 +109,9 @@ TEST(ShieldDrawBorderPrimitiveTest, RegeneratingBlinksAcrossHalfAPeriod) {
               shieldDrawBorder(1, 500, std::nullopt, t1));
 }
 
-// Forwards to the primitive with (state.shield, k_shield_max_hitpoints,
-// state.last_damage, state.timestamp) -- the PlayerState overload matches
-// the primitive called with those exact fields.
-TEST(ShieldDrawBorderTest, PlayerOverloadMatchesThePrimitiveWithTheStatesOwnFields) {
-    unbound::PlayerState state;
-    state.timestamp = unbound::tickFromNanos(5'000'000'000);
-    state.shield = 1;
-    EXPECT_EQ(shieldDrawBorder(state),
-              shieldDrawBorder(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
-                               state.timestamp));
-
-    state.shield = 0;
-    EXPECT_EQ(shieldDrawBorder(state),
-              shieldDrawBorder(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
-                               state.timestamp));
-}
+// PLAN-night9-shield-flash removed the PlayerState overload of shieldDrawBorder (an agent's own
+// shield shell no longer uses the deployable-style solid/blink gate -- see shield_flash_test.cc's
+// coverage of shieldFlashAlpha instead, the function that replaced it for agents).
 
 }  // namespace
 }  // namespace unbound::render

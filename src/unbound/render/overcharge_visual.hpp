@@ -10,10 +10,11 @@
 // dashed (physics/state.hpp's isOvercharged) blinks cyan (PLAN-night2-color-redesign: shock/
 // overcharge always reads as k_shock_hue), reusing the shield-regen blink's own clock
 // (render/visuals.hpp's k_shield_blink_half_period_ns) but the OPPOSITE half-period, so a
-// suit that is both regenerating shield and overcharged alternates blue/cyan instead of the two
-// indicators ever lighting the same frame. physics:types plus :visuals (for the shared blink-
-// period constant) only, so both renderer backends and the HUD can depend on it without pulling in
-// the 3D mesh/GPU leaves suit_render carries.
+// suit whose HUD shield bar is regen-pulsing (render/hud.cpp's drawShieldRegenPulse) and is also
+// overcharged alternates blue/cyan there instead of the two indicators ever lighting the same
+// frame. physics:types plus :visuals (for the shared blink-period constant) only, so both
+// renderer backends and the HUD can depend on it without pulling in the 3D mesh/GPU leaves
+// suit_render carries.
 namespace unbound::render {
 
 /// \brief The overcharge indicator colour (suit blink and HUD overlay), RGB 0-255 -- derived from
@@ -26,11 +27,14 @@ inline constexpr std::array<std::uint8_t, 3> k_overcharge_color{
 
 /// \brief Whether the overcharge indicator is lit for `state` right now.
 /// \detail True iff `isOvercharged(state)` (physics/state.hpp) and `state.timestamp` falls in an
-///   ODD half-period of `k_shield_blink_half_period_ns` (render/visuals.hpp) -- the shield-regen
-///   blink (`shieldRegenerating` plus the same formula's EVEN half-periods, see hud.cpp's
-///   `drawShieldRegenPulse`, renderer.cpp's `drawPlayer`, suit_render.cpp's `shieldDrawBorder`)
-///   lights the complementary half, so an agent that is both regenerating shield and overcharged
-///   never has both colours lit on the same tick. Deterministic from the sim clock
+///   ODD half-period of `k_shield_blink_half_period_ns` (render/visuals.hpp) -- the HUD shield
+///   bar's regen pulse (`shieldRegenerating` plus the same formula's EVEN half-periods, see
+///   hud.cpp's `drawShieldRegenPulse`) lights the complementary half, so an agent whose HUD bar is
+///   regen-pulsing and is also overcharged never has both colours lit there on the same tick. A
+///   deployable's own world-space shell (suit_render.cpp's `shieldDrawBorder`) is the same
+///   complementary story; PLAN-night9-shield-flash's world-space suit shield border no longer
+///   blinks at all (it fades from a block instead, `render::shieldFlashAlpha`), so it can draw on
+///   the same tick as this indicator regardless of parity. Deterministic from the sim clock
 ///   (`state.timestamp`), never wall time. False whenever `state` is not overcharged, regardless of
 ///   timestamp, including exactly `state.timestamp == 0`.
 [[nodiscard]] bool overchargeBlinkOn(unbound::PlayerState const& state);

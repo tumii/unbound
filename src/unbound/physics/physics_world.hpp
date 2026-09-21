@@ -283,7 +283,11 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   (floored at 0; armor never regenerates, per the same CSV row).
 /// \detail Updates `last_damage` to `now` whenever `damage > 0`, which is what gates
 ///   shieldRegenRateHpPerSecond's no-damage window -- a no-op (including no timer reset) for
-///   `damage <= 0`. A no-op returning 0 -- shield, armor and `last_damage` untouched -- while
+///   `damage <= 0`. Also sets `last_shield_block` to `now` whenever the shield portion actually
+///   removed (`shield_absorbed`, before the armor overflow) is > 0 -- a hit that lands entirely on
+///   armor (shield already at 0) leaves it untouched; render::shieldFlashAlpha
+///   (render/shield_flash.hpp) is the sole reader. A no-op returning 0 -- shield, armor,
+///   `last_damage` and `last_shield_block` all untouched -- while
 ///   `state.spawn_hold_remaining_ns > 0` (the spawn orb is invulnerable); suicide bypasses this by
 ///   writing armor directly (GameServer::killAgent). Shared by resolveProjectileCollisions's
 ///   direct-hit damage and applyExplosionForce's splash damage (both physics-thread-side, never
@@ -296,10 +300,11 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 /// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
 /// updates
 ///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
-///   gate-above-zero rule as `applyDamage`). A no-op returning 0 -- armor and `last_damage`
-///   untouched -- while `state.spawn_hold_remaining_ns > 0`, for the same reason as `applyDamage`.
-///   Returns the hitpoints actually removed. 0 for a non-positive `damage` or an already-empty
-///   armor.
+///   gate-above-zero rule as `applyDamage`). Never touches `last_shield_block` -- melee bypasses
+///   shield entirely, so it can never be what blocked the hit. A no-op returning 0 -- armor and
+///   `last_damage` untouched -- while `state.spawn_hold_remaining_ns > 0`, for the same reason as
+///   `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage` or an
+///   already-empty armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief Records where the damage that just landed on `state` came from: `last_damage_yaw`
@@ -386,7 +391,11 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents);
 ///   `applyArmorDamage(t, damage, now)`, where `damage` is `spec.armor_damage` for an ordinary
 ///   melee weapon or, when `spec.shock` (PLAN-night8-shock-lance, `physics/melee_table.hpp`),
 ///   `shockHitpoints(t.energy, 1.0)` (`physics/shock.hpp`, a direct/fraction-1.0 hit) instead --
-///   ignores `t`'s shield either way, the melee slot's own defining rule. A `spec.shock` hit also
+///   ignores `t`'s shield either way, the melee slot's own defining rule; going through
+///   `applyArmorDamage` rather than `applyDamage` also means neither an ordinary melee hit nor a
+///   shock-lance hit ever sets `t.last_shield_block` (`render::shieldFlashAlpha`,
+///   render/shield_flash.hpp), so melee damage never triggers the world-space shield flash. A
+///   `spec.shock` hit also
 ///   raises `t.overcharge_remaining_ns` to at least `k_overcharge_ns` (never lowers it), EVEN WHEN
 ///   `damage` computes to 0 (a zero-energy target is still grounded) -- the same rule the shock
 ///   grenade payload follows; `t`'s own energy pool is never reduced (the grenade doesn't reduce it
