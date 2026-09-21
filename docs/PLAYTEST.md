@@ -685,3 +685,11 @@ Settings: `./play --host` with a second client, duel with chainguns and discs.
 567. **Shield hits against armor hits at 30 m.** You can tell them apart on the enemy by the blue flash; between hits the suit is fully visible in its team colour. Wrong: the flash too faint to see at 30 m (the critic measured it as a faint darkening at 25 m, weaker still on a blue suit, ISSUES "Night9 leftovers" (a)); then the peak has to go up or the cue has to brighten. Flicker under chaingun fire reading as a permanent shell is acceptable.
 568. **2D view.** Take a chaingun hit in the 2D slice view: the blue capsule border flashes once and is absent before and after, also while the shield regenerates. A turret's border is still permanent.
 569. **Respawn.** Die with the shell lit and respawn: no flash on the new body.
+
+## DB. Ski-jump exploit, jump rate limit (PLAN-night10-ski-jump-exploit, merged 2026-09-21 `e846042`; the capped boost's classes, the cooldown's set, decay, gate and wire field, and 30 s of jump spam on flat ground and 5 s on a 20 degree slope through step() tested; nothing visible changed, never felt in play)
+
+Settings: local, any open map, light suit first, then medium and heavy.
+
+570. **The exploit.** Hold ski + W and hammer jump along a flat stretch: speed climbs only a little above plain skiing (about 12 m/s against 10) and stops. Wrong: it keeps climbing.
+571. **Ordinary jumps.** Standing forward jump, walking jump, ski-jump off a lip all feel as before. Wrong: forward jumps from a walk feel shorter.
+572. **The cost of the rate limit.** Hop, land, press jump at once: the press is refused for about half a second (the 1.4 s interval against a 0.93 s hop). Try a wall-to-wall chain in a narrow corridor. Say whether that is tolerable until the charged jump exists; the one number is `k_shared_jump_min_interval_ns` in `physics/suit.hpp`, and below about 1.3 s the light suit's exploit is back over the old bound (1300 ms passes by 2 mm/s, 900 ms does nothing).

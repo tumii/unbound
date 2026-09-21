@@ -36,25 +36,22 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
-- **Night10 ski-jump exploit: not merged, landing redirect still mints speed
-  for the light suit** (2026-09-21; branch `worktree-agent-a70d724c900772a32`,
-  worktree kept). The branch caps `jumpImpulse`'s directional boost at
-  `suit.runTopSpeed()`, which ends the unbounded growth on `main` (one full
-  3 m/s boost per hop). What remains, confirmed by the reviewer:
+- **Night10 leftovers** (2026-09-21; merged `e846042` after the developer's
+  decision for a jump rate limit). (a) The 1400 ms interval exceeds the
+  ~930 ms hang time by necessity, so a jump press within ~470 ms of landing
+  from a single hop is dropped, and a fast wall-to-wall chain can lose its
+  second hop; PLAYTEST 572. The cause underneath is unchanged:
   `resolveImpactVelocity` at the ground landing (`physics_world.cpp` ~1214)
   turns fall energy into 500 to 650 mm/s of horizontal speed per shallow
-  landing, and `jump_rising_edge` lets the body re-jump on the tick after it
-  regrounds, so friction gets one tick. It plateaus where air drag balances
-  it: flat ground, 30 s, ski + forward + jump every tick gives Light 14867
-  mm/s against 9990 plain (the plan's bound, plain + one boost, is 12990),
-  Medium 11542, Heavy 9363. The plan puts bunny-hop timing, new state and any
-  jump retune out of scope, and `csvs/unbound - movement.csv` protects the
-  zero-delay re-jump. The tester's
-  `StepTest.JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost`
-  is red for Light on the branch and was not weakened. Smaller: the downhill
-  test runs Light only and its comment names the wrong axis; acceptance 2 and
-  3 (bit-identical jump from rest, backward jump brakes as before) are pinned
-  at the unit level only.
+  landing. A charged jump, as the movement CSV describes, removes the need
+  for the limit. (b) `step()` reads `jump_pressed` as a level: a press still
+  asserted when the cooldown clears fires; the keymap's rising edge makes that
+  one tick in play, but no header says so. (c) `state.hpp` ~178 splits
+  `k_shared_jump_min_interval_ns` across a line inside backticks.
+  (d) `checkedNonNegativeNanos` throws "negative spawn_hold_remaining_ns" for
+  all three of its fields (pre-existing). (e) The downhill test runs Light
+  only and its comment names the wrong axis; acceptance 2 and 3 are pinned at
+  the unit level only.
 
 - **Tutorial: stuck on melee at the fire phase, grenade bar shown** — CLOSED 2026-09-06 (`7dcaef6`): root cause was not the spawn fallback but the grant itself — `setAgentWeapons` wrote `current_slot`, and the client's next input still mirrored the old slot, which `stepWorld` read as an explicit switch back; `GameServer` now arms a one-tick slot-grant override that `tick()` spends (recorded in the replayed input, per agent, swept with dead agents). The arm/grenade row is hidden in the tutorial via `armVisibleForPhase`/`hide_arm_slot` (no phase grants a throwable). Pinned in tutorial_director_test, game_server_test, tutorial_course_test. PLAYTEST 262.
 - **Tutorial leftovers** — CLOSED 2026-09-06 (tutorial pass 2): `valley_roof` and `shore_wall` are gone; the far shore is now a 50 m wall with a 4 m ledge the jet cannot reach from the valley floor (`tutorial_course_test` (c)).

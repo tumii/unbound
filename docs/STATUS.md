@@ -935,6 +935,20 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Ski-jump exploit closed** (PLAN-night10-ski-jump-exploit, merged
+  2026-09-21 `e846042`; design in the plan's git history is NOT available, the
+  plan was never committed, see this entry and ISSUES; PLAYTEST §DB).
+  `physics/movement.hpp` `jumpImpulse(suit, velocity, normal, direction)`: the
+  directional boost is a top-up, `clamp(runTopSpeed - v along direction, 0,
+  jumpDirectionalBoost)`. Developer decision 2026-09-21: jump triggers are
+  rate-limited, `PlayerState::jump_cooldown_remaining` set to
+  `suit.jumpMinIntervalNs()` (`k_shared_jump_min_interval_ns`, 1400 ms) on a
+  jump; a press while it runs is ignored, not queued. It has to exceed the
+  ~930 ms hang time to slow the landing-redirect hop chain at all, so a press
+  within about 470 ms of landing from a single hop is refused. Flat ground,
+  30 s of jump spam: Light 12300 mm/s against 9990 plain (was 14867 with the
+  cap alone, unbounded before). Snapshot format 38. Goes away with a charged
+  jump.
 - **Shield flash** (PLAN-night9-shield-flash, merged 2026-09-21 `00de0ab`;
   design in the plan's git history; PLAYTEST §DA; scenes
   `tools/scene_viewer/scenes/shield_flash_{a,b,c,d,e}_*.sh`). A suit's shield
