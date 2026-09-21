@@ -2111,7 +2111,7 @@ history of `docs/plans/PLAN-keymapping.md`)
 - **Identity**: name + color are join metadata (`k_player_info`/`k_roster`,
   never in snapshots); rendered as nameplates above health bars, bots derive
   `bot_<suit>` locally.
-- **Stable per-player uid from config** (2026-08-03). `GameConfig::player_uid`
+- **Stable per-player uid from config** (2026-08-03; the archive/adopt mechanism described here was replaced 2026-09-21 by the fold rules of "Pre-net identity and blast payload"). `GameConfig::player_uid`
   (`config` domain, 16 lowercase hex digits = a random 64-bit value) is minted
   and persisted on first `loadGameConfigFromDomains` if absent, so a first run
   never blocks a join. It rides `PlayerInfoData::uid` (net/messages.hpp) as
@@ -2414,6 +2414,24 @@ history of `docs/plans/PLAN-keymapping.md`)
   also set `fire_held` and shot. The countdown is the subtle case: `app_mode`
   still reads `k_playing` there so the 3D spawn preview can own the frame, so
   the predicate takes it separately.
+- **Pre-net identity and blast payload** (PLAN-prenet-identity-and-blast, merged
+  2026-09-21 `101b51a`; PLAYTEST §DG). Supersedes the archive half of "Stable
+  per-player uid from config" below: `m_uid_archive` is gone. A rejoin with the
+  same uid ends in ONE row: `GameServer::setAgentUid` folds a departed owner's
+  row (`foldStats`: counters add, top speed max) into the new agent,
+  `removeAgent` folds into a still-present same-uid agent (lowest id), and a
+  folded-away id drops its uid association. `GameHost` releases a same-uid
+  joiner silent for `k_stale_takeover_ticks` (100) at once, with a
+  `k_player_left` on the next tick; a talking twin is never kicked
+  (unauthenticated, stated in `setAgentUid`). The server owns a display name
+  (`setAgentName`/`nameOf`, default `physics/bot_name.hpp` `botDisplayName`, the
+  one bot-name table; `render::botName` is gone) and presence (`isPresent`) per
+  stats row; both ride `k_stats` (`ScoreEntryData::name`/`present`) into
+  `PlayerScore`/`ScoreRow`; `scoreRowBefore` sorts absent rows after present
+  ones and `hud_common.cpp` draws them grey, totals include them.
+  `ExplosionEvent` and the reliable `k_explosion` event carry the
+  `GrenadePayload`, and `RemoteExplosionFeed` sets it, so a joined client's
+  blast has the payload colour. `k_client_timeout_ticks` is public.
 - **Pre-net visual fixes** (PLAN-prenet-visual-fixes, merged 2026-09-21
   `b3a4a56`; PLAYTEST §DF). The 3D spawn picker draws zones again: the entity
   shaders' uniform blocks live once in `render/entity_shader_uniforms.hpp`
