@@ -25,14 +25,11 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 
 * flagstands are not accessible on all maps, make a pass over all maps and add accessible flagstands
 
-* bug: spawn zones not drawn anymore on spawn-picker view
+* for magazine-based weapons: disrupt off-hand reload when switching from off-hand to in-hand if (and only if) the magazine was not completely empty (i.e., if there are 10 of 12 bullets in the magazine, right now I switch to another weapon, passive reload start, I switch back, and cannot fire due to reload in process => this is unexpected. simply cancel the reload while swapping the weapon, if the magazine is not empty; if it is empty, keep reloading (with in-hand speed))
 
-* rail magazine still orange (not bright green)
-* rail trail sometimes not spawning from ego/firing position but some meters ahead
-* reload for magazine based weapons shall get animated like charging the arm -> overlay bar and then all blibs are full (except: keep shotgun as is (where 2 parallel blibs reload), it is only a "visually" magazine-based weapon and the current style reflects that perfectly)
-* gren launcher explosion is red tinted instead of orange?
-* reconnecting player does NOT keep his stats (should be mapped via unique id)
-* bots (and unconnected players) are shown as agent # on the scoreboard -> should remember name -> can be shown greyed out if they are not on the server (between active players and sum)
+* dash balance:
+  * currently FAR to strong (esp. for light), needs to go back to "as much impulse as X energy would have brought" (light could dash 3 times, medium 2 times, heavy 1 time)
+  * the overcharge must stop the regeneration for minimum the time the regen would have taken to recharge as much energy as it took to dash)
 
 * balance pass (maybe do that manually...):
   * weapon rating shall factor in splash vs non-splash and knockback. Currently, gren launchers have full dps of disc with larger and more powerful blast => OP
