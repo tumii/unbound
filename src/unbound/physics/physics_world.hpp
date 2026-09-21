@@ -53,9 +53,14 @@ namespace unbound {
 ///   (`prev.melee_cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
 ///   `prev.energy >= meleeSpec(...).energy_cost` (0 for the blade, always true there;
 ///   PLAN-night8-shock-lance's shock lance carries a real cost) -- a press while still on cooldown,
-///   or without enough energy banked, is silently ignored, not queued. A commit that clears the
-///   energy gate also pays `energy_cost` out of this tick's energy pool (0 for the blade, a
-///   no-op), whether or not the swing goes on to hit anything. A commit resets
+///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
+///   `prev.energy`, the START-of-tick pool, never this same tick's own regenerated/drained value;
+///   a commit that clears it instead pays `energy_cost` out of `new_energy` AFTER this tick's own
+///   regen/drain and its own `std::clamp(..., 0, suit.energyMax())` have already run (re-clamped
+///   the same way), whether or not the swing goes on to hit anything (0 for the blade, a no-op
+///   either way). Unlike the arm (PLAN-overcharge-state, `isOvercharged(prev)` below), an
+///   overcharged agent can still commit a melee swing and pay its cost -- overcharge suspends
+///   energy regen and freezes the arm only, never the melee gate. A commit resets
 ///   `melee_swing_remaining_ns`/`melee_cooldown_remaining` to
 ///   `meleeSpec(...).swing`/`.cooldown` and LATCHES `melee_swing_yaw`/`melee_swing_pitch` from
 ///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
