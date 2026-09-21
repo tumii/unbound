@@ -96,6 +96,9 @@ configs/*.cfg
 # Map assets are build products (maps/BUILD.bazel bakes them from <name>_source/).
 /maps/*.fpsmap
 
+# tools/windows/build.ps1 -Package's copy of the portable Windows zip.
+/dist-out/
+
 # Drop folder for extracted freeware Tribes 2 mission/terrain files
 # (maps/tools/README.md); never redistributed, so never committed.
 /maps/classic_import/
