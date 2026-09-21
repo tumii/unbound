@@ -52,6 +52,14 @@ struct PlayerScore {
     // recomputed by a renderer.
     std::int64_t score = 0;
     std::uint8_t team_id = 0;  // 0 = no team; survives death, unlike the body's own
+    // The server's own scoreboard name for this row (GameServer::nameOf, ridden by ScoreEntryData
+    // on a networked client); empty when the source has none (local play's own builders, or a
+    // server that never named this row), in which case ui::scoreRowsFrom falls back to its old
+    // roster/bot-naming chain. Trailing so every existing positional initializer still compiles.
+    std::string name;
+    // GameServer::isPresent for this row (ridden by ScoreEntryData::present); true by default so
+    // every existing positional initializer (which never sets it) still reads as present.
+    bool present = true;
 };
 
 /// \brief One chat line delivered to this client, published to the render thread's overlay.

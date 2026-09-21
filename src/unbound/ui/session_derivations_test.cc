@@ -111,6 +111,44 @@ TEST(ScoreRowsFromTest, SpectatorRowsAreDropped) {
     EXPECT_EQ(rows[0].score, 1);
 }
 
+// PLAN-prenet-identity-and-blast: a non-empty server-owned PlayerScore::name wins over a roster
+// entry for the same id (the roster/bot-naming chain is only the fallback for an empty name).
+TEST(ScoreRowsFromTest, ServerNameWinsOverARosterNameForTheSameId) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .score = 10, .name = "ServerName"},
+    };
+    std::vector<PlayerTag> const roster = {PlayerTag{.agent_id = 1, .name = "RosterName"}};
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, roster, {}, {});
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].name, "ServerName");
+}
+
+TEST(ScoreRowsFromTest, PresentIsCopiedFromPlayerScore) {
+    std::vector<PlayerScore> const stats = {
+        PlayerScore{.agent_id = 1, .score = 10, .present = true},
+        PlayerScore{.agent_id = 2, .score = 5, .present = false},
+    };
+
+    std::vector<ScoreRow> const rows = scoreRowsFrom(stats, {}, {}, {});
+
+    ASSERT_EQ(rows.size(), 2u);
+    bool found_present = false;
+    bool found_absent = false;
+    for (ScoreRow const& row : rows) {
+        if (row.name == "agent 1") {
+            EXPECT_TRUE(row.present);
+            found_present = true;
+        } else if (row.name == "agent 2") {
+            EXPECT_FALSE(row.present);
+            found_absent = true;
+        }
+    }
+    EXPECT_TRUE(found_present);
+    EXPECT_TRUE(found_absent);
+}
+
 // -- chatOverlayLinesFrom -------------------------------------------------------------------
 
 TEST(ChatOverlayLinesFromTest, SenderColourComesFromTheRosterAndScopeColourFromTheInjectedFn) {

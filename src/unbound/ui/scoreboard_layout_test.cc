@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
 namespace unbound::ui {
 namespace {
 
@@ -245,6 +249,59 @@ TEST(ScoreRowBeforeTest, OrdersByScoreThenKillsThenDamageThenNameAscending) {
 
     // Irreflexive: a strict weak ordering never puts an element before itself.
     EXPECT_FALSE(scoreRowBefore(alice, alice));
+}
+
+// PLAN-prenet-identity-and-blast: present rows sort before absent ones, ahead of every other key.
+TEST(ScoreRowBeforeTest, AbsentRowSortsAfterAPresentRowRegardlessOfScore) {
+    unbound::ScoreRow present_low = makeRow("present", 0, 0, 0, 0, 0, 0);
+    present_low.score = 1;
+    present_low.present = true;
+    unbound::ScoreRow absent_high = makeRow("absent", 0, 0, 0, 0, 0, 0);
+    absent_high.score = 1000;
+    absent_high.present = false;
+
+    EXPECT_TRUE(scoreRowBefore(present_low, absent_high))
+        << "a present row sorts before an absent row, even with a lower score";
+    EXPECT_FALSE(scoreRowBefore(absent_high, present_low));
+
+    // Among absent rows the ordinary keys still apply.
+    unbound::ScoreRow absent_higher_score = makeRow("z", 0, 0, 0, 0, 0, 0);
+    absent_higher_score.score = 50;
+    absent_higher_score.present = false;
+    unbound::ScoreRow absent_lower_score = makeRow("a", 0, 0, 0, 0, 0, 0);
+    absent_lower_score.score = 10;
+    absent_lower_score.present = false;
+    EXPECT_TRUE(scoreRowBefore(absent_higher_score, absent_lower_score))
+        << "among absent rows, the old order (score desc) still holds";
+}
+
+// PLAN-prenet-identity-and-blast: with input sorted by scoreRowBefore, a block's absent rows sit
+// between its last present row and its total, and the total still includes them.
+TEST(ScoreboardLayoutTest, AbsentRowsSitBetweenTheLastPresentRowAndTheTotal) {
+    unbound::ScoreRow present_row = makeRow("alice", 1, 5, 0, 100, 0, 8000);
+    present_row.score = 100;
+    present_row.present = true;
+    unbound::ScoreRow absent_row = makeRow("bob", 1, 1, 0, 10, 0, 3000);
+    absent_row.score = 5000;  // would sort first on score alone, if present did not win
+    absent_row.present = false;
+
+    std::vector<unbound::ScoreRow> rows{present_row, absent_row};
+    std::sort(rows.begin(), rows.end(), scoreRowBefore);
+    ASSERT_EQ(rows[0].name, "alice");
+    ASSERT_EQ(rows[1].name, "bob");
+
+    std::vector<ScoreboardBlock> const blocks = layoutScoreboard(rows);
+    ASSERT_EQ(blocks.size(), 1U);
+    // team_name, header, alice (present), bob (absent), total.
+    ASSERT_EQ(blocks[0].rows.size(), 5U);
+    EXPECT_EQ(blocks[0].rows[2].kind, ScoreboardRowKind::k_player);
+    EXPECT_EQ(blocks[0].rows[2].player_index, 0U);  // alice
+    EXPECT_EQ(blocks[0].rows[3].kind, ScoreboardRowKind::k_player);
+    EXPECT_EQ(blocks[0].rows[3].player_index, 1U);  // bob, absent
+    EXPECT_EQ(blocks[0].rows[4].kind, ScoreboardRowKind::k_total);
+    ScoreboardTotals const& totals = blocks[0].rows[4].totals;
+    EXPECT_EQ(totals.kills, 6) << "the total must include the absent row too";
+    EXPECT_EQ(totals.damage_dealt, 110);
 }
 
 }  // namespace
