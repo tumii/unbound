@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iostream>
 #include <numbers>
 #include <optional>
 #include <vector>
@@ -1316,6 +1317,158 @@ TEST(StepTest, OmniSkiingThroughUShapeNearlyConservesEnergy) {
     // Should climb most of the way back up -- allow real loss to air
     // drag/ski friction, but it shouldn't be left far short.
     EXPECT_GT(max_height_on_far_side_mm, start_height_m * 1000.0 * 0.7);
+}
+
+// --- PLAN-night10-ski-jump-exploit: ski + direction + jump-spam used to mint
+// unbounded forward speed through step() -- jumpImpulse's directional part
+// added suit.jumpDirectionalBoost() on every rising edge regardless of the
+// body's current velocity, and skiing has no friction to take the excess
+// back. jumpImpulse now tops the velocity up toward suit.runTopSpeed()
+// instead of adding onto it, so repeated jumps cannot mint speed (see
+// movement.hpp's JumpImpulseTest class table for the unit-level rule). These
+// are the step()-level reproductions the plan's sequencing asked be written
+// first (never done, per this round's brief) plus the regression they turn
+// into once the fix lands. ---
+
+namespace {
+
+// A plane 20 degrees off flat, height(x,y) = tan(20deg)*x: matches
+// makeXTiltedTestMap's own "+x is uphill, -x is downhill" sign convention.
+// Sized generously (extent far beyond anything 3-10s of skiing at these
+// speeds could cover) so the play-bounds clamp (AbsentPlayBoundsStillClamps
+// AtTheLegacyMapExtent) never engages and corrupts the speed comparison.
+GameMap makeDownhillTestMap20Deg() {
+    GameMap map;
+    map.width_m = 20000.0;
+    map.depth_m = 2000.0;
+    map.cell_size_m = 10000.0;
+    MapLayer layer;
+    layer.grid_width = 3;
+    layer.grid_height = 3;
+    layer.heights_m.resize(9);
+    layer.normals_xyz_m.resize(27);
+    double const k_slope = std::tan(20.0 * std::numbers::pi / 180.0);
+    double const normal_len = std::sqrt(k_slope * k_slope + 1.0);
+    for (int iy = 0; iy < 3; ++iy) {
+        for (int ix = 0; ix < 3; ++ix) {
+            double const x = -10000.0 + ix * 10000.0;
+            std::size_t const idx = static_cast<std::size_t>(iy) * 3 + ix;
+            layer.heights_m[idx] = static_cast<float>(k_slope * x);
+            layer.normals_xyz_m[idx * 3 + 0] = static_cast<float>(-k_slope / normal_len);
+            layer.normals_xyz_m[idx * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[idx * 3 + 2] = static_cast<float>(1.0 / normal_len);
+        }
+    }
+    map.layers.push_back(layer);
+    return map;
+}
+
+// Runs `ticks` steps of `input` from rest at the origin and returns the final
+// HORIZONTAL (x/y) speed in mm/s -- the acceptance criteria's own metric
+// ("horizontal speed at the end"), so a mid-air jump's z component never
+// pads the comparison.
+template <SuitEntityType Suit>
+double finalHorizontalSpeedMmS(Suit const& suit, GameMap const& map, PlayerInputState const& input,
+                               int ticks) {
+    PlayerState state;
+    state.suit_type = suit.suitType();
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    for (int i = 0; i < ticks; ++i) state = step(state, input, map, suit);
+    double const vx = state.velocity.x.numerical_value_in(mm / s);
+    double const vy = state.velocity.y.numerical_value_in(mm / s);
+    return std::sqrt(vx * vx + vy * vy);
+}
+
+}  // namespace
+
+// Acceptance criteria, flat ground, all three suits: 30 s of ski + forward +
+// jump-spammed-every-accepted-tick must not out-run the same run with no jump
+// input by more than one suit.jumpDirectionalBoost() -- before the fix this
+// grew without bound (a fresh suit.jumpDirectionalBoost() minted on every
+// rising edge, never taken back by ski's near-zero friction). Measured (see
+// the std::cerr below): both baselines settle near suit.runTopSpeed()
+// (~9970-9990 mm/s, the drive/friction equilibrium every suit shares). With
+// jump spam: Medium and Heavy stay within the bound (Heavy's jump-spam run is
+// even SLOWER than plain skiing); Light overshoots it (~14867 mm/s against a
+// ~12990 mm/s bound) -- jumpImpulse's own directional formula cannot be the
+// source (movement.hpp's JumpImpulseTest class table shows it never exceeds
+// suit.jumpDirectionalBoost() per call, and the perpendicular part is purely
+// vertical on flat ground), so this is some OTHER step()-level interaction
+// between repeated jump/land cycles and drive/friction/landing redirection --
+// left for the implementation to diagnose (physics_world.cpp), not weakened
+// here.
+TEST(StepTest, JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost) {
+    GameMap map = makeFlatTestMap();
+    // makeFlatTestMap()'s own play area (width_m/depth_m == 100) is far too small for 30s of
+    // driven skiing -- PlayBoundsClampTest shows the legacy extent is a hard wall the body
+    // bounces off (resolveWallImpact dissipates energy on every hit), which would otherwise
+    // repeatedly bleed the speed this test measures and corrupt the comparison. The terrain
+    // itself is flat everywhere (height 0, normal up) regardless of how far out it's sampled, so
+    // widening only play_bounds is enough -- no grid to resize.
+    map.play_bounds = PlayBoundsMm{-1'000'000.0, 1'000'000.0, -1'000'000.0, 1'000'000.0};
+    int const k_ticks_30s =
+        static_cast<int>(std::llround(30.0 / k_physics_tick.numerical_value_in(s)));
+
+    PlayerInputState ski_only;
+    ski_only.ski_held = true;
+    ski_only.attach_held = true;
+    ski_only.move_right = true;
+
+    PlayerInputState ski_and_jump_spam = ski_only;
+    ski_and_jump_spam.jump_pressed = true;  // accepted (and re-fires) every tick it's grounded
+
+    auto const check = [&](auto const& suit, char const* name) {
+        double const baseline = finalHorizontalSpeedMmS(suit, map, ski_only, k_ticks_30s);
+        double const with_jump_spam =
+            finalHorizontalSpeedMmS(suit, map, ski_and_jump_spam, k_ticks_30s);
+        double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+        std::cerr << "[JumpSpamRegression] " << name << ": ski_only=" << baseline
+                  << " mm/s, ski_and_jump_spam=" << with_jump_spam << " mm/s (boost=" << boost
+                  << " mm/s)\n";
+        EXPECT_LE(with_jump_spam, baseline + boost) << name;
+    };
+
+    check(LightSuit{}, "Light");
+    check(MediumSuit{}, "Medium");
+    check(HeavySuit{}, "Heavy");
+}
+
+// The second suspect the plan named (the perpendicular part's slope-normal
+// component) audited via measurement rather than assumption: on a genuine
+// downhill face, gravity's own tangential pull dwarfs the directional top-up,
+// so jump-spamming while skiing downhill should track plain skiing closely --
+// nowhere near the flat-ground exploit's unbounded growth. Measured (see the
+// std::cerr below): ski_only reaches 21016 mm/s over 5s; ski_and_jump_spam
+// reaches 20541 mm/s -- LOWER than plain skiing, not higher (each hop's hang
+// time gives air drag a bite it wouldn't get while continuously ski-attached,
+// which on this slope outweighs anything the directional top-up or the
+// perpendicular part's downhill lean adds back). Per the plan's Design ("gain
+// on a downhill face that stays below what pure skiing the same face gives
+// plus one jump's worth is accepted"), the same "+ one boost" bound as the
+// flat-ground case applies here with a wide margin; nothing here suggests the
+// perpendicular part needs its own, looser multiple.
+TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
+    GameMap const map = makeDownhillTestMap20Deg();
+    int const k_ticks_5s =
+        static_cast<int>(std::llround(5.0 / k_physics_tick.numerical_value_in(s)));
+
+    PlayerInputState ski_only;
+    ski_only.ski_held = true;
+    ski_only.attach_held = true;
+    ski_only.move_left = true;  // -x == downhill, per makeDownhillTestMap20Deg's own comment
+
+    PlayerInputState ski_and_jump_spam = ski_only;
+    ski_and_jump_spam.jump_pressed = true;
+
+    LightSuit const suit;
+    double const baseline = finalHorizontalSpeedMmS(suit, map, ski_only, k_ticks_5s);
+    double const with_jump_spam = finalHorizontalSpeedMmS(suit, map, ski_and_jump_spam, k_ticks_5s);
+    double const boost = suit.jumpDirectionalBoost().numerical_value_in(mm / s);
+    std::cerr << "[DownhillJumpSpam] ski_only=" << baseline
+              << " mm/s, ski_and_jump_spam=" << with_jump_spam << " mm/s (boost=" << boost
+              << " mm/s)\n";
+
+    EXPECT_LE(with_jump_spam, baseline + boost);
 }
 
 // --- Dash: the double-tap timing that used to live in step() now lives in
