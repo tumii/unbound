@@ -253,7 +253,10 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   `magazine_reload_remaining` starts all-zero. Also copies `loadout.grenade` (the arm's modular
 ///   grenade), sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch), and
 ///   zeros `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
-///   threads' world composition, and the host's server-side spawn factory.
+///   threads' world composition, and the host's server-side spawn factory. Delegates to
+///   `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage` and
+///   `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited
+///   from a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert).
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold);
@@ -265,7 +268,11 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 /// \detail `makeSpawnState(map, x, y, loadout, hold)` delegates to this with `surface_z =
 ///   spawnSurfaceHeight(map, x, y)` -- callers that already know the exact walkable surface (the
 ///   tutorial director, whose sections sometimes sit under a roof `spawnSurfaceHeight` would
-///   otherwise resolve to) pass it directly instead.
+///   otherwise resolve to) pass it directly instead. Builds the returned `PlayerState` by default-
+///   constructing then filling only the fields this doc names -- so every field it does NOT name,
+///   including `last_damage` and `last_shield_block` (physics/state.hpp), starts at its
+///   default-constructed `nullopt`: a respawned body never carries a shield-regen gate or a
+///   shield-flash timestamp over from whatever its previous life last held.
 /// \pre `spawn_hold >= 0 ns` (assert).
 [[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
                                                   Loadout const& loadout, NanosecondI64 spawn_hold);
