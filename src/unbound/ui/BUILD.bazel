@@ -283,8 +283,9 @@ cc_test(
 
 # PLAN-session-view: the scoreboard join, the chat overlay's per-line colour/alpha and the
 # announce/eventlog feed composition, pure and SDL-free -- moved out of main.cpp so the session/
-# render seam is tested without SDL. The bot-naming rule (render/suit_render.hpp's botName) is
-# mirrored by value rather than depending on render:suit_render (SDL-adjacent via camera3d).
+# render seam is tested without SDL. The bot-naming rule reads physics/bot_name.hpp's
+# botDisplayName (the one source, PLAN-prenet-identity-and-blast) rather than depending on
+# render:suit_render (SDL-adjacent via camera3d).
 cc_library(
     name = "session_derivations",
     srcs = ["session_derivations.cpp"],
