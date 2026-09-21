@@ -117,6 +117,14 @@ TEST(CliArgsTest, BareLaunchAndOptionOnlyFlagsLeaveExplicitModeFalse) {
     EXPECT_FALSE(parse({"--config", "duel"}).explicit_mode);
 }
 
+// explicit_mode is set by the mode flag simply appearing, independent of whether it also
+// consumed a following value -- a trailing --connect with nothing after it still leaves the
+// mode at k_client (TrailingValuelessFlagsLeaveTheDefaults) and must still mark the launch
+// explicit.
+TEST(CliArgsTest, TrailingValuelessModeFlagStillSetsExplicitMode) {
+    EXPECT_TRUE(parse({"--connect"}).explicit_mode);
+}
+
 // explicit_mode still ends up true when a mode flag is combined with an option-only flag.
 TEST(CliArgsTest, ModeFlagCombinedWithOptionOnlyFlagIsStillExplicit) {
     EXPECT_TRUE(parse({"--port", "7788", "--host"}).explicit_mode);
