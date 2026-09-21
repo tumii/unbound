@@ -9,12 +9,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/speed_unit.hpp"
-#include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
@@ -75,13 +75,12 @@ TEST(ScoreRowsFromTest, BotNamingFallsBackFromOthersToMemoryToAgentId) {
     std::vector<std::string> names;
     for (ScoreRow const& row : rows) names.push_back(row.name);
     EXPECT_NE(
-        std::find(names.begin(), names.end(), std::string(render::botName(SuitType::k_medium))),
+        std::find(names.begin(), names.end(), std::string(botDisplayName(SuitType::k_medium))),
         names.end())
-        << "the live bot (in `others`) must be named via render::botName";
-    EXPECT_NE(
-        std::find(names.begin(), names.end(), std::string(render::botName(SuitType::k_heavy))),
-        names.end())
-        << "the remembered-suit bot (in `bot_suit_memory` only) must be named via render::botName";
+        << "the live bot (in `others`) must be named via botDisplayName";
+    EXPECT_NE(std::find(names.begin(), names.end(), std::string(botDisplayName(SuitType::k_heavy))),
+              names.end())
+        << "the remembered-suit bot (in `bot_suit_memory` only) must be named via botDisplayName";
     EXPECT_NE(std::find(names.begin(), names.end(), std::string("agent 4")), names.end())
         << "an agent in neither others nor memory falls back to \"agent <id>\"";
 }
