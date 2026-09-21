@@ -308,17 +308,19 @@ TEST(UdpChannelTest, ReceiveStillReturnsALiveDatagramAfterSendingTowardAClosedPo
 
     server->sendTo(departed_id, bytes("to-a-closed-port"));
     live->send(bytes("still-alive"));
+    // Both datagrams (and any ICMP the first provokes) land in the OS queue well within this --
+    // loopback delivery is sub-millisecond -- so the single receive() call below is the one the
+    // header's own doc names: "still returned in this same call".
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
     bool saw_live = false;
-    for (int i = 0; i < 1000 && !saw_live; ++i) {
-        for (Datagram const& d : server->receive()) {
-            if (str(d.bytes) == "still-alive") saw_live = true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    for (Datagram const& d : server->receive()) {
+        if (str(d.bytes) == "still-alive") saw_live = true;
     }
     EXPECT_TRUE(saw_live)
-        << "a send toward a closed port stopped a live datagram queued behind it from ever "
-           "being returned";
+        << "a send toward a closed port stopped the SAME receive() call from also returning a "
+           "live datagram queued behind it (UdpChannel::receive()'s own doc: \"still returned in "
+           "this same call\")";
 }
 
 // The server side tracks N peers, not one: two clients on the same socket are
