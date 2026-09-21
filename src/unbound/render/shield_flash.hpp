@@ -14,15 +14,15 @@
 namespace unbound::render {
 
 /// How long a block stays visible (developer 2026-09-20).
-inline constexpr NanosecondI64 k_shield_flash_duration_ns = 600'000'000 * ns;
+inline constexpr NanosecondI64 k_shield_flash_duration_ns = 3'200'000'000 * ns;
 
 /// Decay constant (ns) for `alpha = peak * exp(-age / tau)`: `duration / 4`, so 1.8 % of peak is
-/// still left at the 600 ms cut-off -- close enough to 0 that the hard stop there is invisible
-/// (engineering choice).
-inline constexpr double k_shield_flash_tau_ns = 150'000'000.0;
+/// still left at the k_shield_flash_duration_ns cut-off -- close enough to 0 that the hard stop
+/// there is invisible (engineering choice).
+inline constexpr double k_shield_flash_tau_ns = 600'000'000.0;
 
 /// Alpha at the instant of the block (age 0); also this flash's upper bound for every other age.
-inline constexpr float k_shield_flash_peak_alpha = 0.9f;
+inline constexpr float k_shield_flash_peak_alpha = 1.0f;
 
 /// \brief Opacity in `[0, k_shield_flash_peak_alpha]` of `state`'s shield shell at its own
 ///   `timestamp`.
