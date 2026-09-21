@@ -718,6 +718,36 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
     });
 }
 
+// physics/loadout_stats.hpp's weaponStats has its own \pre: "weaponSpec(t).pellets > 0". Neither
+// k_melee nor k_shock_lance satisfies that (physics/weapon_table.hpp's own \detail: pellets == 0
+// for both), so neither token's own WeaponStats-shaped object can legitimately sit inside this
+// endpoint's "weapons" array (config_server.hpp's own doc: that array holds exactly the WeaponStats
+// field set) -- even though the broader substring check above finds both tokens SOMEWHERE in the
+// response (their own melee entry, PLAN-night8-shock-lance; config_server.hpp's own Doxygen for
+// this endpoint does not yet name that entry, so its own shape is not pinned here).
+TEST(ConfigServerTest, LoadoutTablesWeaponsArraySpecificallyExcludesTheMeleeCategoryTokens) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_weapons_array");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const weapons_pos = response->find("\"weapons\":[");
+        ASSERT_NE(weapons_pos, std::string::npos) << *response;
+        // The array's own close bracket sits right before the NEXT top-level key, whatever that
+        // key is named (config_server.hpp's own Doxygen does not yet name it -- see this test's
+        // own comment above) -- found generically as "]," followed by a quote, rather than a
+        // literal key name this test would otherwise be pinning undocumented behaviour to.
+        std::size_t const array_end = response->find("],", weapons_pos);
+        ASSERT_NE(array_end, std::string::npos) << *response;
+        std::string const weapons_array = response->substr(weapons_pos, array_end - weapons_pos);
+
+        EXPECT_EQ(weapons_array.find(R"("token":"melee")"), std::string::npos) << weapons_array;
+        EXPECT_EQ(weapons_array.find(R"("token":"shock_lance")"), std::string::npos)
+            << weapons_array;
+        EXPECT_NE(weapons_array.find(R"("token":"pistol")"), std::string::npos)
+            << "a real firing weapon must still be listed";
+    });
+}
+
 // Finds each of `keys`, in order, as a JSON key ("key":) starting no earlier than `from` -- pins
 // an object's own field order straight off config_server.hpp's /loadout_tables Doxygen (fix round
 // 1: it now names every per-object key) without needing to know each field's actual value.
