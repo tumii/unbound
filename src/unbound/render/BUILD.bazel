@@ -536,6 +536,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "shield_flash_test",
+    srcs = ["shield_flash_test.cc"],
+    deps = [
+        ":shield_flash",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
 cc_library(
     name = "suit_render",
