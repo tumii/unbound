@@ -2266,8 +2266,8 @@ int main(int argc, char** argv) {
         renderer->beginFrame();
 
         if (connecting) {
-            unbound::app::drawConnectingBox(net.host_address, net.port, window_width,
-                                            window_height);
+            unbound::app::drawConnectingBox(net.host_address, net.port, window_width, window_height,
+                                            view->connect);
         }
 
         // The modal settings menu, drawn before the HUD so it always sits on

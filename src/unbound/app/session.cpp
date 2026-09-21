@@ -1742,6 +1742,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         announced_sim_rules = r;
         if (client) client->setMatchOverride(r.phase, r.friendly_fire);
     };
+    // What the connecting box shows (PLAN-win1-net-connect-diagnostics): seconds_waiting is
+    // measured from the FIRST Hello this attempt sends, not from thread start.
+    ConnectProgress connect_progress;
+    std::optional<std::chrono::steady_clock::time_point> first_hello_time;
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     auto last_wait_notice = last_hello;
     while (!client && !stop_token.stop_requested()) {
@@ -1756,6 +1760,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         client->setMatchOverride(announced_sim_rules->phase,
                                                  announced_sim_rules->friendly_fire);
                     }
+                    connect_progress.connected = true;
+                    session_view.setConnectProgress(connect_progress);
                 } else if (messageType(datagram) == MessageType::k_session_info) {
                     adopt_session_info(datagram);
                 } else if (messageType(datagram) == MessageType::k_sim_rules) {
@@ -1777,6 +1783,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (now - last_hello >= std::chrono::milliseconds(500)) {
                 link.send(encodeHello());
                 last_hello = now;
+                if (!first_hello_time) first_hello_time = now;
+                ++connect_progress.hellos_sent;
+                connect_progress.seconds_waiting =
+                    std::chrono::duration<double>(now - *first_hello_time).count();
+                session_view.setConnectProgress(connect_progress);
+                session_view.publish(session_view_buffer);
             }
             if (now - last_wait_notice >= std::chrono::seconds(5)) {
                 std::printf("[net] waiting for %s:%u ...\n", host_address.c_str(), port);
