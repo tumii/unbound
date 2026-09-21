@@ -152,7 +152,20 @@ the last line is `TESTS OK`; otherwise it names a count of failures. Either
 way, send `windows-test-report.txt`, which test.ps1 writes in the code
 folder.
 
-## 9. Get the latest version later
+## 9. Make a zip for friends
+
+```
+powershell -ExecutionPolicy Bypass -File .\tools\windows\build.ps1 -Package
+```
+Builds the game and packs it into a single portable zip, copied to
+`dist-out\unbound-windows-x64.zip` in the code folder. It worked if the last
+line is `PACKAGE OK`, naming that file and its size. Send that one zip file
+to a friend: they unzip it anywhere (no installer, no PowerShell, none of the
+steps above), and double-click `unbound.exe` inside. See
+[`dist/README.txt`](dist/README.txt), which travels inside the zip, for what
+they will see.
+
+## 10. Get the latest version later
 
 ```
 powershell -ExecutionPolicy Bypass -File .\tools\windows\build.ps1 -Update
@@ -160,7 +173,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\windows\build.ps1 -Update
 Downloads whatever has changed since your last build, then rebuilds. Run
 this any time you're told there's something new to try.
 
-## 10. Things Windows will ask you
+## 11. Things Windows will ask you
 
 - **"Windows protected your PC"** (a blue box with a shield): click **More
   info**, then **Run anyway**. This is expected — the game is not yet
@@ -172,7 +185,7 @@ this any time you're told there's something new to try.
 - **A black console window opening behind the game window**: normal, leave
   it be.
 
-## 11. If something goes wrong
+## 12. If something goes wrong
 
 Attach these three things when you report a problem:
 
@@ -189,7 +202,7 @@ Attach these three things when you report a problem:
 A failure here is expected information, not a mistake on your part — this is
 the first time this project has been built on Windows at all.
 
-## 12. What went wrong before
+## 13. What went wrong before
 
 The first Windows build (2026-09-17) needed three fixes by hand, now
 permanent in the repo. If you are debugging a build failure yourself, do

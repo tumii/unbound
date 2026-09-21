@@ -1,0 +1,108 @@
+load("@rules_pkg//pkg:mappings.bzl", "pkg_filegroup", "pkg_files", "strip_prefix")
+load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+load("@rules_python//python:defs.bzl", "py_test")
+
+package(default_visibility = ["//visibility:private"])
+
+# PLAN-win5-portable-zip: every baked map, flattened -- platform/paths.cpp's
+# resolveRuntimePath looks for "maps/<name>.fpsmap" relative to the
+# executable, and each fpsmap already sits directly in the maps/ package (no
+# per-map subdirectory), so stripping to the file's own package does the
+# flattening for free.
+pkg_files(
+    name = "data_maps",
+    srcs = ["//maps:all_fpsmaps"],
+    prefix = "unbound/maps",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# Only the shared default.*.cfg files -- personal configs (tester*, mr_spec*)
+# and any active.cfg selection are never inputs to this filegroup, so they
+# can never end up in a shipped zip; see configs/BUILD.bazel's :default_cfgs.
+pkg_files(
+    name = "data_configs",
+    srcs = ["//configs:default_cfgs"],
+    prefix = "unbound/configs",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
+# README.txt and the portable marker file both live in this package already.
+pkg_files(
+    name = "data_docs",
+    srcs = [
+        "README.txt",
+        "unbound.portable",
+    ],
+    prefix = "unbound",
+)
+
+# The OS-independent half of the portable folder: buildable (and, via
+# :data_zip below, testable) on Linux even though the zip that actually ships
+# (:unbound_windows_zip) is Windows-only.
+pkg_filegroup(
+    name = "data",
+    srcs = [
+        ":data_configs",
+        ":data_docs",
+        ":data_maps",
+    ],
+)
+
+# The client binary and its runtime DLL, placed the way an unzipped folder
+# expects. Windows-only by construction: //third_party/sdl3:runtime_dll has
+# no default select() arm, so this fails to build anywhere else rather than
+# silently resolving to nothing; target_compatible_with is what makes that a
+# skip instead of a `bazel build //...` failure on Linux.
+pkg_files(
+    name = "windows_bin",
+    srcs = [
+        "//src/unbound/app:main",
+        "//third_party/sdl3:runtime_dll",
+    ],
+    renames = {
+        "//src/unbound/app:main": "unbound.exe",
+    },
+    # Explicit rather than relying on the attribute's own False default: without this, a
+    # cc_binary source here could drag its runfiles tree in alongside unbound.exe.
+    include_runfiles = False,
+    prefix = "unbound",
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+# `bazel build //dist:unbound_windows_zip` on the Windows build PC
+# (PLAN-win5-portable-zip; the build and first run are PLAN-win6): unzip
+# anywhere writable, double-click unbound.exe -- see README.txt.
+pkg_zip(
+    name = "unbound_windows_zip",
+    srcs = [
+        ":data",
+        ":windows_bin",
+    ],
+    package_file_name = "unbound-windows-x64.zip",
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+# The OS-independent half zipped on its own, buildable on Linux, so
+# :layout_test can assert its entry list without a Windows toolchain.
+pkg_zip(
+    name = "data_zip",
+    srcs = [":data"],
+)
+
+# Asserts :data_zip's entry list against the same //maps:all_fpsmaps and
+# //configs:default_cfgs labels the packaging rules above read, rather than a
+# hard-coded file list -- see the test's own docstring.
+py_test(
+    name = "layout_test",
+    srcs = ["layout_test.py"],
+    data = [
+        ":data_zip",
+        "//configs:default_cfgs",
+        "//maps:all_fpsmaps",
+    ],
+    legacy_create_init = False,
+    main = "layout_test.py",
+    # rules_pkg's zip builder tool is not exercised on Windows here; the real
+    # Windows zip is PLAN-win6's job on the build PC.
+    target_compatible_with = ["@platforms//os:linux"],
+)

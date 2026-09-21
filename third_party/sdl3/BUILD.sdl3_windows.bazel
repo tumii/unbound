@@ -13,3 +13,12 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [":sdl3_import"],
 )
+
+# The prebuilt DLL by itself, for the portable zip's package layout
+# (PLAN-win5-portable-zip) -- everything else about this repo (@sdl3_windows)
+# stays private to :sdl3_import above.
+filegroup(
+    name = "sdl3_dll",
+    srcs = ["lib/x64/SDL3.dll"],
+    visibility = ["//visibility:public"],
+)

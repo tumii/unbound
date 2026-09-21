@@ -17,6 +17,9 @@ namespace unbound::app {
 //   unbound-client --connect IP  -> join a host at IP (default port from the config)
 //   unbound-client --serve       -> dedicated headless server (no window, no local player)
 //   unbound-client --configure   -> browser config panel first; its start action decides
+//   unbound-client --play        -> local single-player, explicitly (what the config panel's
+//                                    "local" start action spawns, so a portable launch's marker
+//                                    does not re-open the panel in the child)
 // `unbound-server` is that same --serve role as its own SDL-free binary, and
 // ignores the modes it cannot play.
 // The map is loaded locally on both ends (not sent); only agent state crosses.
@@ -36,6 +39,9 @@ struct NetConfig {
     std::string config_dir;
     // --config override: one saved-config name for all six domains.
     std::optional<std::string> config_name;
+    /// True when argv named what to do: --host, --connect, --serve, --configure, --tutorial
+    /// or --play. False for a bare launch (and for option-only launches such as --port 7788).
+    bool explicit_mode = false;
 };
 
 /// \brief Parses argv into a NetConfig, starting from \p default_port and the k_local
@@ -44,9 +50,17 @@ struct NetConfig {
 ///   `--connect`, `--port`, `--config-dir` and `--config` each also consume the following
 ///   argv entry as their value (a trailing flag with no following entry leaves that field at
 ///   its default); `--configure` sets configure_first; `--tutorial` sets tutorial
-///   (unconditionally, even alongside an incompatible mode flag); any other token is ignored and
-///   warned to stdout. Later flags win over earlier ones for the same field.
+///   (unconditionally, even alongside an incompatible mode flag); `--play` selects nothing
+///   beyond the k_local default -- it only sets explicit_mode. Any of --host/--connect/--serve/
+///   --configure/--tutorial/--play appearing anywhere in argv sets explicit_mode true; --port,
+///   --config-dir and --config alone do not. Any other token is ignored and warned to stdout.
+///   Later flags win over earlier ones for the same field.
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
+
+/// \brief The launch a portable folder gets: a bare start opens the browser panel first.
+/// \detail Returns \p parsed unchanged when !portable_marker or parsed.explicit_mode.
+///   Otherwise returns a copy with configure_first = true (mode stays k_local). Pure.
+[[nodiscard]] NetConfig applyPortableDefaults(NetConfig parsed, bool portable_marker);
 
 }  // namespace unbound::app
 

@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""dist/BUILD.bazel's :layout_test -- PLAN-win5-portable-zip's Test contract.
+
+Opens the Linux-buildable :data_zip and checks its entry list is exactly:
+unbound/README.txt, unbound/unbound.portable, one unbound/maps/<name>.fpsmap
+per file the test's own //maps:all_fpsmaps data dep provides, and one
+unbound/configs/<name> per file its own //configs:default_cfgs data dep
+provides -- so the expected list tracks those targets instead of being
+pinned here.
+"""
+import os
+import unittest
+import zipfile
+
+
+class LayoutTest(unittest.TestCase):
+    def test_data_zip_contains_exactly_the_portable_folder_layout(self):
+        with zipfile.ZipFile("dist/data_zip.zip") as archive:
+            entries = {name for name in archive.namelist() if not name.endswith("/")}
+
+        expected_maps = {"unbound/maps/" + name for name in os.listdir("maps") if name.endswith(".fpsmap")}
+        expected_configs = {
+            "unbound/configs/" + name
+            for name in os.listdir("configs")
+            if name.startswith("default.") and name.endswith(".cfg")
+        }
+        self.assertTrue(expected_maps, "maps/ data dep produced no .fpsmap files")
+        self.assertTrue(expected_configs, "configs/ data dep produced no default.*.cfg files")
+
+        expected = expected_maps | expected_configs | {"unbound/README.txt", "unbound/unbound.portable"}
+        self.assertEqual(entries, expected)
+
+
+if __name__ == "__main__":
+    unittest.main()
