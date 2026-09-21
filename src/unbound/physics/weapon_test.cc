@@ -28,6 +28,15 @@ TEST(WeaponTableTest, EveryRowTypeMatchesItsOwnIndex) {
     }
 }
 
+// WeaponType's own doc comment: k_none is "Last in the enum so it rides the wire as the sentinel
+// past every real weapon"; k_shock_lance's own doc comment (PLAN-night8-shock-lance): "Inserted
+// directly before k_arm_throw".
+TEST(WeaponTableTest, KNoneIsTheLastEnumeratorAndKShockLanceImmediatelyPrecedesArmThrow) {
+    EXPECT_EQ(static_cast<std::size_t>(WeaponType::k_none), k_weapon_type_count - 1);
+    EXPECT_EQ(static_cast<std::size_t>(WeaponType::k_shock_lance) + 1,
+              static_cast<std::size_t>(WeaponType::k_arm_throw));
+}
+
 TEST(WeaponTableTest, EveryNameIsUnique) {
     std::unordered_set<std::string_view> names;
     for (WeaponSpec const& spec : k_weapon_table) names.insert(spec.name);
