@@ -62,17 +62,17 @@ namespace unbound::render {
 /// \brief Shield fraction in `[0, 1]` for the display bar.
 [[nodiscard]] float shieldFraction(unbound::PlayerState const& state);
 
-/// \brief Same solid/blink gate as renderer.cpp's drawPlayer, for any shield-bearing body: solid
-///   while a shield remains; while `shieldRegenerating` (shield_regen.hpp) says the shield is
-///   regenerating it blinks keyed on `now` instead. `shield_max <= 0` (no shield at all) is always
-///   false.
+/// \brief Same solid/blink gate as `renderer.cpp`'s deployable slice draw, for a DEPLOYABLE's
+///   shield shell: solid while a shield remains; while `shieldRegenerating` (shield_regen.hpp)
+///   says the shield is regenerating it blinks keyed on `now` instead. `shield_max <= 0` (no
+///   shield at all) is always false.
+/// \detail Deployables keep this always-on-or-blinking shell deliberately (PLAN-night9-shield-
+///   flash's scope: only a suit's shield became flash-on-block; a deployable's shell must stay
+///   recognisable before its first hit). An agent's own shield shell no longer uses this overload
+///   -- see `render::shieldFlashAlpha` (render/shield_flash.hpp) instead.
 [[nodiscard]] bool shieldDrawBorder(std::int32_t shield, std::int32_t shield_max,
                                     std::optional<unbound::TickPoint> last_damage,
                                     unbound::TickPoint now);
-
-/// \brief Forwards to the primitive overload above with `state.shield`, `k_shield_max_hitpoints`,
-///   `state.last_damage` and `state.timestamp`.
-[[nodiscard]] bool shieldDrawBorder(unbound::PlayerState const& state);
 
 }  // namespace unbound::render
 

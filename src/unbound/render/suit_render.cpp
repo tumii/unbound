@@ -91,9 +91,4 @@ bool shieldDrawBorder(std::int32_t shield, std::int32_t shield_max,
     return regenerating ? blink_on : (shield > 0);
 }
 
-bool shieldDrawBorder(unbound::PlayerState const& state) {
-    return shieldDrawBorder(state.shield, unbound::k_shield_max_hitpoints, state.last_damage,
-                            state.timestamp);
-}
-
 }  // namespace unbound::render
