@@ -55,6 +55,23 @@ TEST(WeaponColorTest, ArmThrowEqualsTheGrenadeColor) {
                           colorForProjectileKind(ProjectileKind::k_grenade)));
 }
 
+// -- meleeBladeColor (PLAN-night8-shock-lance) ----------------------------------------------------
+
+TEST(MeleeBladeColorTest, ShockLanceIsTheSharedShockHue) {
+    SDL_FColor const expected{k_shock_hue.r, k_shock_hue.g, k_shock_hue.b, 1.0f};
+    EXPECT_TRUE(sameColor(meleeBladeColor(WeaponType::k_shock_lance), expected));
+}
+
+// meleeBladeColor's own \detail: every OTHER WeaponType (the blade included) matches weaponColor
+// exactly.
+TEST(MeleeBladeColorTest, EveryOtherWeaponMatchesWeaponColor) {
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const type = static_cast<WeaponType>(i);
+        if (type == WeaponType::k_shock_lance) continue;
+        EXPECT_TRUE(sameColor(meleeBladeColor(type), weaponColor(type))) << "weapon index " << i;
+    }
+}
+
 // --- colorForProjectile / mineCoreColor (PLAN-night2-color-redesign): the payload-aware entry
 // points both renderer backends use for a k_grenade projectile's own body/trail/explosion and a
 // k_mine deployable's own payload core -- both documented as wrapping
