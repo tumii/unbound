@@ -68,7 +68,10 @@ class GameServer {
     ///   addDeployable ids continue past the highest DeployableState::id already in
     ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
     ///   seeded from `map`'s own `k_flag_stand` objectives (`initialFlags`), same as the other
-    ///   constructor.
+    ///   constructor. Every agent already in `initial.agents` gets the same default `nameOf` as
+    ///   `addAgent` would give it (`botDisplayName` of its own `suit_type`, overridable by
+    ///   `setAgentName`) and `isPresent` true, exactly as if it had just been added -- there is no
+    ///   "pre-composed and not yet counted" state.
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
     /// \brief Replaces the map and world for a new match on `map`, keeping the session's roster
