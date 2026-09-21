@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/app/connect_progress.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -58,6 +59,7 @@ struct SessionView {
     PhysicsTickTiming timing;
     HitConfirmation hit;
     std::optional<ui::TutorialView> tutorial;
+    ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
 };
 
 /// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
@@ -96,6 +98,8 @@ class SessionViewBuilder {
     void setHit(HitConfirmation hit);
     /// \brief Replaces `SessionView::tutorial`.
     void setTutorial(std::optional<ui::TutorialView> view);
+    /// \brief Replaces `SessionView::connect`.
+    void setConnectProgress(ConnectProgress progress);
     /// \brief The view as filled so far.
     [[nodiscard]] SessionView const& current() const { return m_view; }
     /// \brief Publishes a fresh shared_ptr copy of `current()` to `out`.

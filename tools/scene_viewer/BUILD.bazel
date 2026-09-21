@@ -82,6 +82,7 @@ cc_binary(
         ":scene_runner",
         ":scene_script",
         "//src/unbound/app:config_menu",
+        "//src/unbound/app:connect_progress",
         "//src/unbound/app:frame_scene",
         "//src/unbound/app:hud_state",
         "//src/unbound/app:hud_weapon_keys",

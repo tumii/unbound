@@ -1,5 +1,6 @@
 #include "src/unbound/net/udp_channel.hpp"
 
+#include <cstdio>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -85,6 +86,10 @@ UdpChannel::UdpChannel(std::uint16_t local_port) : m_session_secret(randomSessio
     m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (!platform::isValidSocket(m_fd)) fail("socket");
     if (!platform::setNonBlocking(m_fd)) fail("set O_NONBLOCK");
+    // Best-effort (Windows only; a no-op elsewhere): a failed ioctl leaves the socket usable, just
+    // still liable to the ICMP-port-unreachable receive error udp_channel.hpp's receive() also
+    // tolerates.
+    (void)platform::disableUdpConnectionReset(m_fd);
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -104,6 +109,7 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_peers_fixed(other.m_peers_fixed),
       m_next_peer_id(other.m_next_peer_id),
       m_latch_first_byte(other.m_latch_first_byte),
+      m_log_new_peers(other.m_log_new_peers),
       m_query_responders(std::move(other.m_query_responders)),
       m_session_secret(other.m_session_secret),
       m_learned_token(other.m_learned_token),
@@ -121,6 +127,7 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_peers_fixed = other.m_peers_fixed;
         m_next_peer_id = other.m_next_peer_id;
         m_latch_first_byte = other.m_latch_first_byte;
+        m_log_new_peers = other.m_log_new_peers;
         m_query_responders = std::move(other.m_query_responders);
         m_session_secret = other.m_session_secret;
         m_learned_token = other.m_learned_token;
@@ -147,6 +154,13 @@ void UdpChannel::connectTo(std::string const& host, std::uint16_t port) {
     m_peers.clear();
     m_peers.push_back(Peer{k_server_peer, addr.s_addr /* already network order */, htons(port)});
     m_peers_fixed = true;
+}
+
+bool UdpChannel::isIpv4Literal(std::string const& host) {
+    // inet_pton's IPv4 parser only accepts a dotted-quad that consumes the WHOLE string (no
+    // trailing garbage, no leading garbage) -- exactly the literal connectTo will also accept.
+    in_addr addr{};
+    return ::inet_pton(AF_INET, host.c_str(), &addr) == 1;
 }
 
 void UdpChannel::sendToAddress(std::uint32_t addr, std::uint16_t port,
@@ -189,20 +203,30 @@ void UdpChannel::disconnect(PeerId peer) {
 }
 
 std::vector<Datagram> UdpChannel::receive() {
+    // On Windows, a sendto to a since-closed peer's port comes back as an ICMP port-unreachable
+    // that surfaces on the NEXT recvfrom as WSAECONNRESET/WSAENETRESET (k_connection_reset) --
+    // one departed joiner must not stall every other joiner's datagrams queued behind it, so this
+    // is a retry exactly like EINTR. Bounded so a socket stuck returning nothing but errors still
+    // returns control to the caller instead of spinning forever.
+    constexpr int k_max_consecutive_errors = 64;
     std::vector<Datagram> out;
     std::vector<std::byte> buf(k_max_datagram);
-    for (;;) {
+    for (int consecutive_errors = 0;;) {
         sockaddr_in src{};
         platform::SocketLen src_len = sizeof(src);
         platform::SocketSSize const n =
             ::recvfrom(m_fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
                        reinterpret_cast<sockaddr*>(&src), &src_len);
         if (n < 0) {
-            // EINTR is a retry; anything else -- nothing more queued, or a real
-            // error -- ends this drain pass.
-            if (platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
-            break;
+            platform::SocketError const error = platform::lastSocketError();
+            if (error == platform::SocketError::k_interrupted ||
+                error == platform::SocketError::k_connection_reset) {
+                if (++consecutive_errors >= k_max_consecutive_errors) break;
+                continue;
+            }
+            break;  // nothing more queued, or a real error -- ends this drain pass
         }
+        consecutive_errors = 0;
         auto const un = static_cast<std::size_t>(n);
         PeerId from = PeerId::k_none;
         for (Peer const& p : m_peers) {
@@ -281,6 +305,12 @@ std::vector<Datagram> UdpChannel::receive() {
             if (m_peers.size() >= k_max_peers) continue;  // slot bound, see the header
             from = PeerId{m_next_peer_id++};
             m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port});
+            if (m_log_new_peers) {
+                char address_text[INET_ADDRSTRLEN] = {};
+                ::inet_ntop(AF_INET, &src.sin_addr, address_text, sizeof(address_text));
+                std::printf("[net] first datagram from %s:%u\n", address_text,
+                            static_cast<unsigned>(ntohs(src.sin_port)));
+            }
         }
         m_bytes_received.fetch_add(un, std::memory_order_relaxed);
         out.push_back(Datagram{

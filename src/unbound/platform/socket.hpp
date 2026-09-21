@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <string>
+#include <vector>
 
 #include "src/unbound/platform/socket_types.hpp"
 
@@ -35,5 +36,16 @@ void closeSocket(SocketHandle socket);
 /// The same failure as text, for an exception message.
 /// @pre Same as lastSocketError(): call immediately after the failing call.
 [[nodiscard]] std::string lastSocketErrorText();
+
+/// \brief Stops a UDP socket from surfacing ICMP port-unreachable as a receive error.
+/// \detail Windows: SIO_UDP_CONNRESET off; returns false if the ioctl fails (the socket stays
+///   usable). POSIX: nothing to do, returns true. Calling it on a TCP socket is harmless.
+/// \pre isValidSocket(socket).
+[[nodiscard]] bool disableUdpConnectionReset(SocketHandle socket);
+
+/// \brief Dotted-quad IPv4 addresses of this machine's up, non-loopback interfaces, in OS order.
+/// \detail Empty when none or when the OS query fails; never throws. Link-local 169.254/16
+///   addresses are omitted.
+[[nodiscard]] std::vector<std::string> localIpv4Addresses();
 
 }  // namespace unbound::platform

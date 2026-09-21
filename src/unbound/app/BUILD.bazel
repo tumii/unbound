@@ -20,6 +20,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":connect_progress",
         ":mine_sound_edges",
         ":tutorial_channels",
         "//src/unbound/audio:sound",
@@ -363,6 +364,25 @@ cc_test(
     ],
 )
 
+# The joining client's own handshake progress and the connecting box's wording, split out so the
+# text is unit-testable without ImGui or a socket (PLAN-win1-net-connect-diagnostics).
+cc_library(
+    name = "connect_progress",
+    srcs = ["connect_progress.cpp"],
+    hdrs = ["connect_progress.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "connect_progress_test",
+    srcs = ["connect_progress_test.cc"],
+    deps = [
+        ":connect_progress",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Net-role argv parsing. Dependency-free and shared by BOTH binaries, so the
 # dedicated server reads its port and config selection off the same parse the
 # client does.
@@ -460,6 +480,7 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":connect_progress",
         ":key_picker",
         ":loadout_config",
         "//src/unbound/config",
@@ -837,6 +858,7 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/input",
         "//src/unbound/input:keymap",
+        "//src/unbound/net",
         "//src/unbound/overview",
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",

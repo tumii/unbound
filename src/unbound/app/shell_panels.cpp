@@ -48,7 +48,7 @@ void drawModalDim() {
 }
 
 void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,
-                       int window_height) {
+                       int window_height, ConnectProgress const& progress) {
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) * 0.5f, static_cast<float>(window_height) * 0.5f),
         ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -56,6 +56,9 @@ void drawConnectingBox(std::string const& host, std::uint16_t port, int window_w
                  ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
     ImGui::Text("Connecting to %s:%u ...", host.c_str(), port);
+    for (std::string const& line : connectHintLines(progress, port)) {
+        ImGui::TextUnformatted(line.c_str());
+    }
     ImGui::End();
 }
 

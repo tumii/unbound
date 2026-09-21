@@ -59,6 +59,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/input/input_sampler.hpp"
 #include "src/unbound/input/keymap.hpp"
+#include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
@@ -454,6 +455,14 @@ int main(int argc, char** argv) {
     // in unbound.cfg is only the launch default; a swap never writes it back.
     bool render3d = config.render_mode == "3d";
     NetConfig const net = parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
+    // A bad --connect value is caught here, before any window opens or a thread is spawned --
+    // connectTo() would otherwise throw on the net thread, which main.cpp never catches (PLAN-
+    // win1-net-connect-diagnostics).
+    if (net.mode == NetMode::k_client && !unbound::UdpChannel::isIpv4Literal(net.host_address)) {
+        std::printf("--connect '%s' is not an IPv4 address (e.g. 10.0.0.5)\n",
+                    net.host_address.c_str());
+        return 2;
+    }
     // First launch always routes to the 2D tutorial course (PLAN-tutorial-map): local play
     // only, either because the player asked for it (--tutorial) or because
     // tutorial_completed is still 0. --tutorial with any other net role is ignored (a
@@ -2266,8 +2275,8 @@ int main(int argc, char** argv) {
         renderer->beginFrame();
 
         if (connecting) {
-            unbound::app::drawConnectingBox(net.host_address, net.port, window_width,
-                                            window_height);
+            unbound::app::drawConnectingBox(net.host_address, net.port, window_width, window_height,
+                                            view->connect);
         }
 
         // The modal settings menu, drawn before the HUD so it always sits on

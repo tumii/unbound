@@ -30,11 +30,27 @@ cc_library(
     }),
     hdrs = ["socket.hpp"],
     linkopts = select({
-        "@platforms//os:windows": ["-DEFAULTLIB:ws2_32.lib"],
+        "@platforms//os:windows": ["-DEFAULTLIB:ws2_32.lib", "-DEFAULTLIB:iphlpapi.lib"],
         "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
     deps = [":socket_types"],
+)
+
+cc_test(
+    name = "socket_test",
+    srcs = ["socket_test.cc"],
+    # Opens a real (unconnected, unbound-to-a-peer) UDP socket and queries the OS interface list;
+    # harmless where either is unavailable, but tagged so it can be filtered in a no-network
+    # sandbox like the transport tests below.
+    tags = ["requires-network"],
+    deps = [
+        ":socket",
+        ":socket_types",
+        "//src/unbound/net",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(
