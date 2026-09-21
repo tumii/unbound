@@ -121,6 +121,12 @@ char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
     return "";
 }
 
+// A departed row's text color (PLAN-prenet-identity-and-blast): clearly below the HUD's 165
+// inactive-caption grey, still readable on the scoreboard's dark panel; below teamColor's own
+// hues, so a departed row never reads as a live one even inside a team block. No strike-through,
+// no suffix -- the color alone marks it.
+constexpr ImU32 k_scoreboard_absent_text_color = IM_COL32(120, 120, 120, 255);
+
 // One column's cell text for `value` -- top speed reads as m/s to one decimal, every other
 // column (including SCORE) as a plain integer.
 void drawScoreboardStatCell(ui::ScoreboardColumnId id, std::int64_t value) {
@@ -219,8 +225,14 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
                         unbound::ScoreRow const& s = rows[row.player_index];
                         ImGui::TableNextRow();
                         ImGui::TableSetColumnIndex(0);
+                        // A departed row (the agent left, its row kept for the rest of the match)
+                        // draws every cell grey -- see k_scoreboard_absent_text_color.
+                        bool const departed = !s.present;
+                        if (departed)
+                            ImGui::PushStyleColor(ImGuiCol_Text, k_scoreboard_absent_text_color);
                         ImGui::TextUnformatted(s.name.c_str());
                         drawScoreboardStatCells(columns, s);
+                        if (departed) ImGui::PopStyleColor();
                         break;
                     }
                     case ui::ScoreboardRowKind::k_total: {
