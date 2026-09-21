@@ -113,15 +113,19 @@ Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
 
 /// \brief Jump impulse: perpendicular to the ground, plus a directional top-up along
 ///   `horizontal_direction` when it is nonzero.
-/// \detail The perpendicular part is unchanged. The directional part is
-///   clamp(cap - dot(velocity, horizontal_direction), 0, boost) along `horizontal_direction`, where
-///   `boost` is suit.jumpDirectionalBoost() and `cap` is suit.runTopSpeed(): a jump from rest or a
-///   walk gains the full boost, a body already moving faster than `cap` along that direction gains
-///   none, and the result never exceeds what the old additive rule gave -- it can therefore not be
-///   used to accumulate speed by repetition. A body moving backward along `horizontal_direction`
-///   (dot < 0) gains the full boost, same as today. `velocity` is read only through this dot
-///   product; nothing else about it matters.
-/// \pre `ground_normal` is unit length; `horizontal_direction` is zero or unit length with z = 0.
+/// \detail The perpendicular part is unchanged. `horizontal_direction` is normalized internally, so
+///   ANY nonzero vector (any magnitude, any z) gives the same result as its own unit form; only the
+///   zero vector is special-cased (no directional part, perpendicular only) -- callers today always
+///   pass a world-space horizontal (z = 0) direction, but nothing here requires that. Given the
+///   resulting unit `direction`, the directional part is
+///   clamp(cap - dot(velocity, direction), 0, boost) along `direction`, where `boost` is
+///   suit.jumpDirectionalBoost() and `cap` is suit.runTopSpeed(): a jump from rest or a walk gains
+///   the full boost, a body already moving faster than `cap` along that direction gains none, and
+///   the result never exceeds what the old additive rule gave -- it can therefore not be used to
+///   accumulate speed by repetition. A body moving backward along `direction` (dot < 0) gains the
+///   full boost, same as today. `velocity` is read only through this dot product; nothing else
+///   about it matters.
+/// \pre `ground_normal` is unit length.
 template <SuitEntityType Suit>
 Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<Speed> const& velocity,
                         Vec3<double> const& ground_normal,
