@@ -116,6 +116,16 @@ class UdpChannel : public Channel {
 
     void sendTo(PeerId peer, std::vector<std::byte> payload) override;
     void broadcast(std::vector<std::byte> payload) override;
+
+    /// \brief Drains every datagram currently queued on the socket.
+    /// \detail A receive error that is interrupted (EINTR) or a connection-reset
+    ///   (`SocketError::k_connection_reset` -- the Windows ICMP-port-unreachable
+    ///   artefact described in the class comment) is skipped, not fatal: the drain keeps going,
+    ///   so datagrams from OTHER peers already queued behind the one that produced the error are
+    ///   still returned in this same call. Any other error ends the drain. The number of
+    ///   consecutive such skipped errors is bounded, so a socket that returns nothing but errors
+    ///   still returns control to the caller instead of spinning forever -- callers must not rely
+    ///   on the exact bound, only that draining terminates.
     std::vector<Datagram> receive() override;
     void disconnect(PeerId peer) override;
 
