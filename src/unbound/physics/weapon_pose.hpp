@@ -410,35 +410,6 @@ struct WeaponPartPoses {
     return pose.center + pose.forward * pose.half_extents.z + pose.up * ring_radius;
 }
 
-/// \brief `muzzlePoint(firer, normalized(velocity))` -- the muzzle a beam-style round (the
-///   railgun's slug) actually left from, recomputed fresh from `firer`'s own current pose and the
-///   round's own fired direction rather than trusted from anything recorded on the round itself.
-/// \detail A beam kind never bounces or gains gravity/drag (`physicsPropertiesForProjectile`), so
-///   `velocity` at ANY tick of its flight is already its fired direction, unchanged since spawn --
-///   callers (the render backends' own beam-trail draw) may read it off the round's last-live
-///   `ProjectileState::velocity` even long after it has despawned. `firer` is the owner agent's
-///   PlayerState for whichever tick the caller is drawing (its position may have moved since the
-///   round was actually fired; the mount's own translation follows, same as any other held-weapon
-///   draw). Pure.
-/// \pre `velocity` is nonzero.
-/// \detail `velocity` is converted to a plain double `Vec3` (mm/s) before normalizing rather than
-///   calling `normalized` on the `Vec3<ExactSpeed>` directly: `core/vec3.hpp`'s generic
-///   `normalized` divides component-by-component (`v.x / len`), and for an INTEGER-rep quantity
-///   like `ExactSpeed` that division truncates in C++'s own integer-division sense -- almost any
-///   real fired velocity's own component ends up smaller in magnitude than the vector's own total
-///   magnitude, so `component / magnitude` truncates to exactly `0` for every axis but the (rare)
-///   single dominant one, collapsing the whole direction to `{0,0,0}` (2026-09-08 art-critic fix
-///   round 3; `render/visuals.hpp`'s `beamSegment` had the identical latent bug, fixed alongside
-///   this one).
-[[nodiscard]] inline Vec3<Length> beamMuzzlePoint(PlayerState const& firer,
-                                                  Vec3<ExactSpeed> const& velocity) {
-    Vec3<double> const velocity_mm_per_s{
-        static_cast<double>(velocity.x.numerical_value_in(mm / s)),
-        static_cast<double>(velocity.y.numerical_value_in(mm / s)),
-        static_cast<double>(velocity.z.numerical_value_in(mm / s))};
-    return muzzlePoint(firer, normalized(velocity_mm_per_s));
-}
-
 /// \brief Where a thrown item spawns: `eye + suitOffsetScale * (forward * k_throw_origin_forward_mm
 ///   + right * k_throw_origin_right_mm + up * k_throw_origin_up_mm)` in the aim frame -- near the
 ///   shoulder rather than far out in front (2026-09-07 developer finding, see
