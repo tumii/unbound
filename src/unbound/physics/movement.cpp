@@ -119,11 +119,17 @@ Vec3<Acceleration> skiSteerAccel(Suit const& suit, Vec3<Speed> const& velocity,
 }
 
 template <SuitEntityType Suit>
-Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<double> const& ground_normal,
+Vec3<Speed> jumpImpulse(Suit const& suit, Vec3<Speed> const& velocity,
+                        Vec3<double> const& ground_normal,
                         Vec3<double> const& horizontal_direction) {
     Vec3<Speed> impulse = ground_normal * suit.jumpImpulse();
     if (dot(horizontal_direction, horizontal_direction) > 1e-9) {
-        impulse = impulse + normalized(horizontal_direction) * suit.jumpDirectionalBoost();
+        Vec3<double> const direction = normalized(horizontal_direction);
+        Speed const along_direction = dot(velocity, direction);
+        Speed const cap = suit.runTopSpeed();
+        Speed const boost = suit.jumpDirectionalBoost();
+        Speed const top_up = std::clamp(cap - along_direction, 0.0 * m / s, boost);
+        impulse = impulse + direction * top_up;
     }
     return impulse;
 }
@@ -170,11 +176,11 @@ template Vec3<Acceleration> skiSteerAccel<MediumSuit>(MediumSuit const&, Vec3<Sp
 template Vec3<Acceleration> skiSteerAccel<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
                                                      Vec3<double> const&, Vec3<double> const&);
 
-template Vec3<Speed> jumpImpulse<LightSuit>(LightSuit const&, Vec3<double> const&,
-                                            Vec3<double> const&);
-template Vec3<Speed> jumpImpulse<MediumSuit>(MediumSuit const&, Vec3<double> const&,
-                                             Vec3<double> const&);
-template Vec3<Speed> jumpImpulse<HeavySuit>(HeavySuit const&, Vec3<double> const&,
-                                            Vec3<double> const&);
+template Vec3<Speed> jumpImpulse<LightSuit>(LightSuit const&, Vec3<Speed> const&,
+                                            Vec3<double> const&, Vec3<double> const&);
+template Vec3<Speed> jumpImpulse<MediumSuit>(MediumSuit const&, Vec3<Speed> const&,
+                                             Vec3<double> const&, Vec3<double> const&);
+template Vec3<Speed> jumpImpulse<HeavySuit>(HeavySuit const&, Vec3<Speed> const&,
+                                            Vec3<double> const&, Vec3<double> const&);
 
 }  // namespace unbound

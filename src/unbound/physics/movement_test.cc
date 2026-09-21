@@ -253,19 +253,19 @@ TEST(JumpImpulseTest, NoDirectionIsPurelyPerpendicular) {
     LightSuit const suit;
     Vec3<double> const normal = dir(0, 0, 1);
 
-    Vec3<Speed> const impulse = jumpImpulse(suit, normal, Vec3<double>{});
+    Vec3<Speed> const impulse = jumpImpulse(suit, Vec3<Speed>{}, normal, Vec3<double>{});
 
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.x, 1e-9 * mm / s);
     EXPECT_QUANTITY_NEAR(0 * mm / s, impulse.y, 1e-9 * mm / s);
     EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
 }
 
-TEST(JumpImpulseTest, DirectionAddsIndependentHorizontalComponent) {
+TEST(JumpImpulseTest, DirectionAddsFullBoostFromRest) {
     LightSuit const suit;
     Vec3<double> const normal = dir(0, 0, 1);
     Vec3<double> const direction = dir(1, 0, 0);
 
-    Vec3<Speed> const impulse = jumpImpulse(suit, normal, direction);
+    Vec3<Speed> const impulse = jumpImpulse(suit, Vec3<Speed>{}, normal, direction);
 
     EXPECT_QUANTITY_NEAR(suit.jumpDirectionalBoost(), impulse.x, 1e-6 * mm / s);
     EXPECT_QUANTITY_NEAR(suit.jumpImpulse(), impulse.z, 1e-6 * mm / s);
@@ -275,8 +275,8 @@ TEST(JumpImpulseTest, DirectionMagnitudeDoesNotMatter) {
     LightSuit const suit;
     Vec3<double> const normal = dir(0, 0, 1);
 
-    Vec3<Speed> const from_unit = jumpImpulse(suit, normal, dir(1, 0, 0));
-    Vec3<Speed> const from_scaled = jumpImpulse(suit, normal, dir(50.0, 0, 0));
+    Vec3<Speed> const from_unit = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(1, 0, 0));
+    Vec3<Speed> const from_scaled = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(50.0, 0, 0));
 
     EXPECT_NEAR(inMmPerS(from_unit.x), inMmPerS(from_scaled.x), 1e-6);
     EXPECT_NEAR(inMmPerS(from_unit.z), inMmPerS(from_scaled.z), 1e-6);
@@ -287,8 +287,8 @@ TEST(JumpImpulseTest, OnASlopeForwardJumpGoesFurtherThanBackward) {
     // A slope leaning so its normal has a positive-x lean.
     Vec3<double> const normal = normalized(Vec3<double>{0.3, 0.0, 1.0});
 
-    Vec3<Speed> const forward = jumpImpulse(suit, normal, dir(1, 0, 0));
-    Vec3<Speed> const backward = jumpImpulse(suit, normal, dir(-1, 0, 0));
+    Vec3<Speed> const forward = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(1, 0, 0));
+    Vec3<Speed> const backward = jumpImpulse(suit, Vec3<Speed>{}, normal, dir(-1, 0, 0));
 
     EXPECT_GT(inMmPerS(forward.x), inMmPerS(backward.x));
     EXPECT_GT(speedLen(forward), speedLen(backward));

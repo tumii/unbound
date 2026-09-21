@@ -972,8 +972,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         }
     }
 
+    // jumpImpulse reads `new_v` (the velocity the impulse is about to land on) so its directional
+    // component tops the body up to suit.runTopSpeed() along walk_direction rather than adding on
+    // top of it every time -- ski + direction + jump-spam used to mint unbounded forward speed by
+    // stacking the old unconditional add on every rising edge (PLAN-night10-ski-jump-exploit).
     if (jump_rising_edge) {
-        new_v = new_v + jumpImpulse(suit, normal0, walk_direction);
+        new_v = new_v + jumpImpulse(suit, new_v, normal0, walk_direction);
     }
     if (dash_triggered) {
         Vec3<double> const world_dir =
