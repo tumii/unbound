@@ -1,31 +1,6 @@
 more human-recorded issues than a plan base, but maybe we can cluster from here:
 
-graphics:
-* weapons:
-  * arm throwing animations need to be redone (see below)
-  * chain barrels to thick, maybe needs to adapt also bullet size (may be smaller but with still well visible trace)
-  * bullets spawn in the middle between the barrels rather than at the top one
-  * railgun needs to be larger than its beam, held all the time by arm! (idle position out of sight: slightly tilted up and behind the shoulder; selected slot position: in right shoulder firing position)
-  * grapple hook shall be fired and drawn (also when attached) from fireing position
-  * heavy weapon position shall also in idle be behind the left shoulder, slightly tilted up
-* map:
-  * outlines shall be the outlines of "combined" objects (so any structure touching shall be detected as "one" and only the edges of the combined shall get the outline, no "internal" seam, please)
-
-refactor game state:
-* the full gamestate shall be deducable from a full snapshots, i.e., dependencies shall be almost exclusively to this data struct
-  * e.g. wrong: tutorial guide lives in main, shall be a module that only reads gamestate and then sends messages and adapts the spawn zones, equipment etc.
-  * all hud information as well as all context for the keymapper shall be deducible from the game state (e.g., in which team is ego, => set color)
-
 feature:
-* arm kinematics shall be added
-  * an arm with a base, up to 2 joints and an effector (i.e., with 3 rigid parts) shall be modelled kinematically correctly (with min and max joint rotation angles and speeds)
-  * it shall be used for the arm animations of the large utility arm (and later of the smaller ones and/or other assets)
-  * given base and end-effector position, a viable state shall be resolvable
-  * given a start posture (position of all endpoints and joints) and a target position, a viable transition trajectory shall be resolvable
-  * test use case: utility throwing arm, now with 3x 30cm instead of 2x 40cm, as follows:
-    - idle position folded behind the back (e.g. in a triangle (base -> left down -> almost 180 degree turn to base position (just a bit raised, so no clipping) -> right down))
-    - windup position above right shoulder as far back as possible
-    - throwing end position at right shoulder weapon port
 * grappling hook physics
   * tether goes right through objects
     -> shall instead correctly wrap around corners (max two, break at third point)
@@ -36,16 +11,13 @@ feature:
 * scoreboard:
   * add SCORE column to the right, dependent what comes here by game mode (tdm etc: -> kills, ctf: captures), there will be a more complicated function to calculate score later (E.g., factoring in damage done, high-speed grabs and returns ,...), but for now in tdm: 100 pts per Kill, 1 pt per 100 dmg, ctf: 1000 pts per capture, 100 per retrieve, 10 per Kill
   * non-ctf modes shall not have flag-related columns
-* server administration via message system
-  * chat system shall be enhanced to allow the user to set server flags (e.g., score limits) and change maps
-  * messages need to be prepended by "/" for commands, these commands are not broadcast to other players but only read by server
-  * test balloon map change:
-    * writing "/map" let's the server list all names of the available maps as private message only to the sender
-    * writing "/map arx" shall change the map to "arx_novena_ta" -> i.e., if the sub-string that is send is unique to one map, then it suffices, for maps with multiple versions (e.g., dangerous crossing), this would not work (here you'd need "crossing_t2", assuming there are no other maps ending in that); full name can be a valid first prototype, but the conveniece function should be easy enough to implement in the first plan directly. (on non-successfull substring, return all maps that match -> this gives us the plain map command without anything to return all maps for free)
 
 * movement predictor
   * drawer that shows a players trajectory if they do not change their key pressed.
   * used for debugging, special mode "if player presses this button at that time" for scene viewer such that physics code can be evaluated (e.g., ego trajectory from different angles trying to stick to a wall)
+
+* feature: grappling hook: model physically correctly like a rubber band that can stretch to a maximum length and excerts a force to the suit attached (assume structures have infinite weight and are not moveable by it; other objects (suits, the flag) have correct Kino dynamic behavior, factoring in the weights and speeds of the involved objects and the acceleration towards each other as well as the hard constraints of the maximum length. I.e., attaching to a fix point while moving past it will lead to a circular turn with radius = max length, two moving bodies will circle each other etc. Hooks is assumed to excert it's force to the center of the player capsule (approximated center of mass) - the attachment point at the end of the arm (top right shoulder slot) is purely visual.
+
 
 * increase self-testing capabilities
   * target: issues that are now only testable/verifyable by a human and should be testable by an agent
@@ -63,26 +35,7 @@ weapon pass
     - the counter on the right shows, e.g., 0/1 heavy weapons (for a heavy that did not select a heavy weapon in any slot)
     - the stats of the last selected weapon is shown below the armor stats on the right
     - arm defaults to "utility" and then has the grenade submenus, if it is de-selected there is a warning on the right that says: you cannot carry/return the flag without utility arm    
-* weapons balance theoretical baselining (make sure the values in game represent roughly the following)
-  * baseline for dps is the disc launcher (500 dmg light explosive disc damage)
-  * weapons are always rated relatively to it.
-  * weight dps (rough values in percent):
-    - sa: 75%
-    - small: 100%
-    - medium: 125%
-    - large: 150%
-  * kind-of dps (rough values in percent):
-    - explosive: 100%
-    - direct-impact (e.g., shuriken version, soon to come): 133%
-    - sustained damage (e.g., chainguns): 66%
-    - alpha striker (e.g., shotgun): 50%
-* add shuriken launcher (white-blue (i.e., very bright blue, almost white) disc that only does direct hit damage) in s/m/l
-* add impaler (and explosive tip impaler), a new weapon type
-  - has magazine size, i.e., can shoot n times rather rapidly, then needs to reload
-  - add manual reload key "r" by default, to trigger this on non-empty magazine, empty or off-hand triggers automatic reload
-  - projectiles are small arrows, take values from csv (numbers weapons)
-  - visually, hints are also in the csv (public summary), crossbows can be approximated as long flat boxes, overhanging perpendicular to the main box
-  - use red for ex-tip and white-red for direct-hit variant
+
 * add shock payload to grenade, check if forced flag drop mechanic is implemented for kinetic, make sure shock and kinetic drop the flag on enemies, both differently, as described in the csv.
 * fix the standing mine findings:
   - no friend or foe detection
@@ -92,12 +45,32 @@ weapon pass
   - mine color is dark brown
   
 findings:
-* rail trail not visible on connected machine (should be highly visible and trail shall remain for the fully visible for 1.3s, then fade over the next 200ms)
-* idle railgun held very high, position shall be behind the shoulder such that the tip of the rail is slightly above the shoulder (same z max as when held in fireing position aiming stright forward)
-* rail shall get a dot and empty cirlce around it as crosshair
-* chaingun bullet trace visibility is too low and still looks like a beadchain => maybe use an actual trail for rendering (e.g., cylinder, or narrow cone)
-* flagstands are not accessible on all maps, make a pass over all maps and add accessible flagstands
-* there is no "you got hit" marker/sound, add large semi-transparent red ring around crosshair (leaving central third of the screen untouched to not distract but be visible in peripheral vision)
-* event window placement top y be only some percent below the bottom y of the score window, its bottom y still above the speedbar y top (for very small resolutions this will overlap by default, but the user can change. optimize for 1080p)
-* event window kill messages shall color the weapon used in their respective color
+
 * return trajectory of throwing arm (after the throw) looks implausible, make sure it is a valid animation. if possible, allow transitioning directly into the next throwing position (setting the target position and letting the algorithm get you the correct transition from any starting position?)
+
+* flagstands are not accessible on all maps, make a pass over all maps and add accessible flagstands
+
+* rail magazine still orange (not bright green)
+* rail trail sometimes not spawning from ego/firing position but some meters ahead
+* spawn zones not drawn anymore on spawn-picker view
+* reload for magazine based weapons shall get animated like charging the arm -> overlay bar and then all blibs are full (except: keep shotgun as is (where 2 parallel blibs reload), it is only a "visually" magazine-based weapon and the current style reflects that perfectly)
+* major issue: any shot projectile behaves unexpected for the user.
+  * we have the realistic fireing starting position (at the weapon) and perfect final position (crosshair hits targets exactly in infinite distance) BUT
+  * a user expects to hit in the close vicinity if the crosshair is on target.
+  * 
+
+• tutorial: major rework (once again):
+  • map shall model all zones (and their respective spawn zones) directly, tutor only uses these zones
+  • target zones are also visible in 2d
+  • use a pop-up dialog to set name rather than chat (user where overwhelmed by too much happening and missed the chat)
+  • once the name is set (and colors, plus maybe some more in initial settings) write down the names configs (all copies from default) and set it s the active set
+  • split first left, then right as tasks (with visible target zones), then jump (as is), ski (as is), jet (as is), then jump over valley (as is, geometry might change and zone, but if it is editable from the map editor, the tutor shall not require any change)
+  • ego shall get the pistol as first weapon, first entrance shall be blocked by 3 boxes w/o shield, then a hall; second entrance is blocked by a shielded box, after first damage: popup with explanation regarding shield regeneration -> player gets disc launcher; through the cleared next entrance, next empty hall, next entry is blocked with multiple non-shielded and shielded boxes, after first damage to those: popup with grenade arm explanation (hold to charge, release to throw, n carried), player gets their grenades; boss is then in next room (fix shotgun not firing bug that persists still)
+
+• Windows pipeline:
+  • we fixed some bazel issues (see commit), make sure to don't run into similar trouble next time! 
+  • default path to C is bad, assumed multiple times: rewrite to detect or query the repo path.
+  • add shortcut to the configure launcher which the user could place on their desktop (can we determine the desktop location from the script and ask the user if he wants one and then add it (or not))
+• two-machine test over the Internet did NOT work. Windows machine could connect to self host via dedicated serve and connect to localhost, but neither Windows could find the Linux server, nor the other way around (tested with IPv4 on default port)
+  • I then tested connecting to my own Internet ipv4 -> fails
+  • I then tested connecting to my own intranet ipv4 -> works (still shows the 10ms fake delay?)

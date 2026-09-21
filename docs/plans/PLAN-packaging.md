@@ -5,6 +5,8 @@ Backlog source: none (developer, 2026-08-03; re-cut 2026-09-02 — the hermetic 
 Concept sources: `docs/TARGET.md` "Self-contained packaging", "Client / server split"; `docs/GUIDELINES.md` "runnable via linux (primary development platform) and windows (test platform with highest user count)"
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
 
+**2026-09-20: the Windows work is re-cut into the consecutive series PLAN-win1 … PLAN-win6** (connect diagnostics → Internet test → UPnP → pipeline fixes → portable zip → verification). Stage B ran on a real Windows box (fixes in `8ac26bc`); its Internet test failed with no port forwarded. This plan keeps only the binding decisions and Phase 3's Linux tarball + glibc floor; the Windows zip moved to PLAN-win5 (reuse its `rules_pkg` dep and `//dist:data` file group here), and the Phase 2 remainder (D3D12 y-up, cross-toolchain join) is checked by PLAN-win2 and PLAN-win6.
+
 ## Goal
 
 `unbound` becomes downloadable artifacts for **Linux x86-64 and Windows x86-64** — for v0 the **client only** (developer 2026-09-02): the client carries `--host` / `--serve`, so hosting needs no second download. The dedicated `unbound-server` artifact is post-v0 (see "Server artifact", below). Feeds PLAN-ship-v0 §1–2.
