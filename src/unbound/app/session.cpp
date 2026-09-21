@@ -35,6 +35,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/platform/socket.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/server/game_server.hpp"
@@ -279,6 +280,23 @@ namespace {
 ///   vocabulary), e.g. "cave" -> "maps/cave.fpsmap" -- the same shape GameConfig::map_path/
 ///   ServeSettings::map_name already carry.
 std::string mapPathForStem(std::string const& stem) { return "maps/" + stem + ".fpsmap"; }
+
+/// \brief Prints the one-line "[net] hosting on udp/<port>; LAN addresses: a, b" banner
+///   (PLAN-win1-net-connect-diagnostics), for both host paths (--host and --serve).
+/// \detail "none found" when platform::localIpv4Addresses() is empty (a sandbox, or an
+///   unreachable OS query) -- the port still listens, this is diagnostic only.
+void printHostingBanner(std::uint16_t port) {
+    std::vector<std::string> const addresses = platform::localIpv4Addresses();
+    std::string lan_text = "none found";
+    if (!addresses.empty()) {
+        lan_text.clear();
+        for (std::size_t i = 0; i < addresses.size(); ++i) {
+            if (i != 0) lan_text += ", ";
+            lan_text += addresses[i];
+        }
+    }
+    std::printf("[net] hosting on udp/%u; LAN addresses: %s\n", port, lan_text.c_str());
+}
 }  // namespace
 
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
@@ -289,6 +307,8 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     NanosecondI64 const spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+    link.setLogNewPeers(true);
+    printHostingBanner(port);
     std::printf("[serve] '%s' on udp/%u -- map %s, max %d players, %s (Ctrl-C stops)\n",
                 serve_settings.server_name.c_str(), port, serve_settings.map_name.c_str(),
                 serve_settings.max_players,
@@ -1347,7 +1367,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // Open port on all interfaces: only a Hello may open a peer slot; every
     // other stranger datagram is dropped at the transport.
     link.setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
-    std::printf("[net] hosting on udp/%u -- waiting for a joiner to --connect\n", port);
+    link.setLogNewPeers(true);
+    printHostingBanner(port);
+    std::printf("[net] waiting for a joiner to --connect\n");
 
     std::mt19937 bot_rng(0xB0715EEDu);
     constexpr std::size_t k_history_capacity = 256;
