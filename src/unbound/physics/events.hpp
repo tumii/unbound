@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 
 namespace unbound {
@@ -126,6 +127,10 @@ struct ExplosionEvent {
     ///   gets the SAME payload-scaled discount every agent/deployable already gets from
     ///   `applyExplosionForce`, instead of always assuming a full-strength explosive blast.
     std::uint8_t impulse_percent = 100;
+    /// \brief The exploding round's or mine's payload, copied from `Explosion::payload`:
+    ///   `k_explosive` for every non-grenade kind. Presentation and remote reconstruction read
+    ///   it; nothing in the sim does.
+    GrenadePayload payload = GrenadePayload::k_explosive;
 };
 
 /// \brief Authoritative round-end signal for remote reconstruction: emitted for EVERY despawn
