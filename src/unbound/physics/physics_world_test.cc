@@ -5374,17 +5374,18 @@ TEST(ResolveMeleeHitsTest,
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
     PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
-    ASSERT_EQ(target.energy, 1000) << "test setup: the default (full light) energy pool";
+    std::int32_t const starting_energy = target.energy;
+    ASSERT_GT(starting_energy, 0) << "test setup: the default (full light) energy pool";
     ASSERT_EQ(target.overcharge_remaining_ns, 0 * ns) << "test setup: not already overcharged";
     std::vector<PlayerState> agents = {attacker, target};
 
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
 
-    std::int32_t const expected_damage = shockHitpoints(1000, 1.0);
+    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
     ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].armor, 500 - expected_damage);
-    EXPECT_EQ(agents[1].energy, 1000)
+    EXPECT_EQ(agents[1].energy, starting_energy)
         << "the shock lance never reduces the TARGET's own energy pool -- the overcharge is the "
            "denial";
     EXPECT_EQ(agents[1].overcharge_remaining_ns, k_overcharge_ns);
@@ -6057,11 +6058,13 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
     ASSERT_TRUE(attacker.melee_requested_this_tick);
 
     PlayerState const target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    std::int32_t const starting_energy = target.energy;
     std::vector<PlayerState> agents = {attacker, target};
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
 
-    std::int32_t const expected_damage = shockHitpoints(1000, 1.0);
+    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
+    ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].armor, 500 - expected_damage);
     EXPECT_EQ(agents[1].overcharge_remaining_ns, k_overcharge_ns);
 }
