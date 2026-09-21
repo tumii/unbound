@@ -24,9 +24,9 @@ A version of the prototype that ships to **Linux and Windows machines as a clien
 | 1 | Attach grip brake + fresh-grab refusal | STATUS "Structure-face attach"; ISSUES "Physics / movement feel" | **landed 2026-09-02**, playtested; feel follow-ups (hum/arrow on walkable faces, angle-forgiving refusal, slow ramps) in ISSUES; PLAYTEST §P open |
 | 2 | Hermetic SDL3 + shader pipeline | STATUS "Build & run" | **landed 2026-09-02**; PLAYTEST §O open (nobody has launched the Bazel-built SDL yet) |
 | 3 | F5 auto-join | STATUS "F5 auto-join"; KEYS | **landed 2026-09-02**; PLAYTEST §Q open |
-| 4 | Windows port | PLAN-packaging.md Phase 2 | draft — developer runs the mp-units spike on the Windows box, then the phase gets its coder brief |
+| 4 | Windows port | PLAN-packaging.md Phase 2 | built on Windows 2026-09-17 (`8ac26bc`); Internet join failed → **PLAN-win1 … win4**, run consecutively |
 | 5 | Tutorial map | backlog draft owed by the developer → plan | not started |
-| 6 | Distribution artifacts (client tarball + zip, glibc floor, README) | PLAN-packaging.md Phase 3 | after 2 and 4 |
+| 6 | Distribution artifacts (client tarball + zip, glibc floor, README) | Windows: **PLAN-win5, PLAN-win6**; Linux: PLAN-packaging.md Phase 3 | after 4 |
 | 7 | Playtest confirmations that gate combat legibility on a joined client | PLAYTEST.md §L steps 55–66, §N 19–21, 54 | human, any time on `main` |
 | 8 | Movement work landed but unconfirmed | PLAYTEST.md §M 14–18 | human |
 | 9 | Attach hum continuity + authoritative pitch input | ISSUES "Sound" (user-high) | not planned; follow-up of #1 (the grip's exerted rate is the metric) |
