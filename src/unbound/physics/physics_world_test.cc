@@ -1471,6 +1471,185 @@ TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
     EXPECT_LE(with_jump_spam, baseline + boost);
 }
 
+// --- PLAN-night10-ski-jump-exploit fix round 2 (developer decision 2026-09-21): jump triggers are
+// now rate-limited by PlayerState::jump_cooldown_remaining, gated and decayed by step() the same
+// shape as melee_cooldown_remaining/slot_cooldown_remaining -- see physics_world.hpp's own jump
+// paragraph and suit.hpp's jumpMinIntervalNs(). Every assertion below reads the interval from
+// suit.jumpMinIntervalNs(), never the 1400ms literal. ---
+
+TEST(StepTest, FreshPlayerStateCarriesNoJumpCooldown) {
+    PlayerState const fresh;
+    EXPECT_EQ(fresh.jump_cooldown_remaining, 0 * ns);
+}
+
+// state.hpp's own doc: "its first jump is always immediate" -- a fresh (cooldown == 0), grounded
+// body's very first jump_pressed tick must commit, not be refused as if a cooldown were already
+// running.
+TEST(StepTest, JumpOnFirstAcceptedTickCommitsImmediately) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    ASSERT_EQ(state.jump_cooldown_remaining, 0 * ns) << "test setup: a fresh state is ready";
+    PlayerInputState input;
+    input.jump_pressed = true;
+
+    PlayerState const jumped = step(state, input, map, LightSuit{});
+
+    EXPECT_GT(jumped.velocity.z, 0.5 * LightSuit::jumpImpulse());
+}
+
+// physics_world.hpp: "A commit ... resets the cooldown to suit.jumpMinIntervalNs()" -- every
+// suit, read from its own accessor.
+TEST(StepTest, JumpTriggerSetsCooldownToSuitInterval) {
+    GameMap const map = makeFlatTestMap();
+    PlayerInputState input;
+    input.jump_pressed = true;
+
+    auto const check = [&](auto const& suit, char const* name) {
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        PlayerState const jumped = step(state, input, map, suit);
+        EXPECT_EQ(jumped.jump_cooldown_remaining, suit.jumpMinIntervalNs()) << name;
+    };
+
+    check(LightSuit{}, "Light");
+    check(MediumSuit{}, "Medium");
+    check(HeavySuit{}, "Heavy");
+}
+
+// "decayed by dt every tick otherwise": an idle tick (no fresh commit) must reduce the cooldown by
+// exactly one tick's worth, and a residual smaller than one tick's dt must floor at exactly 0, not
+// go negative -- same shape as slot_cooldown_remaining's own decay (see
+// PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier above).
+TEST(StepTest, IdleCooldownDecaysByExactlyOneTickAndNeverGoesNegative) {
+    GameMap const map = makeFlatTestMap();
+    PlayerInputState idle;  // jump_pressed left false: no commit possible
+
+    PlayerState mid_cooldown;
+    mid_cooldown.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    mid_cooldown.jump_cooldown_remaining = LightSuit::jumpMinIntervalNs();
+
+    PlayerState const decayed = step(mid_cooldown, idle, map, LightSuit{});
+    EXPECT_EQ(decayed.jump_cooldown_remaining,
+              LightSuit::jumpMinIntervalNs() - k_physics_tick_ns * ns);
+
+    PlayerState almost_done;
+    almost_done.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    almost_done.jump_cooldown_remaining = (k_physics_tick_ns / 2) * ns;  // under one tick's dt
+
+    PlayerState const floored = step(almost_done, idle, map, LightSuit{});
+    EXPECT_EQ(floored.jump_cooldown_remaining, 0 * ns);
+}
+
+// "a press while it is still running is silently ignored, not queued": no jump commits (no
+// perpendicular impulse), and the cooldown decays exactly as if the press had never happened --
+// the extra press neither fires a jump nor refreshes/extends the cooldown.
+TEST(StepTest, PressWhileCooldownRunningFiresNoJumpAndCooldownJustDecays) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.jump_cooldown_remaining = LightSuit::jumpMinIntervalNs();
+    PlayerInputState pressed;
+    pressed.jump_pressed = true;
+
+    PlayerState const next = step(state, pressed, map, LightSuit{});
+
+    EXPECT_LT(next.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "a press during the cooldown must not commit a jump";
+    EXPECT_EQ(next.jump_cooldown_remaining, LightSuit::jumpMinIntervalNs() - k_physics_tick_ns * ns)
+        << "a blocked press must not reset/extend the cooldown -- only the ordinary decay applies";
+}
+
+// The boundary pair, mirroring PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier: a
+// HELD press (jump_pressed true every tick, as a raw step()-level input -- the mapper's own edge
+// detection is a layer above step() and irrelevant here, see PlayerInputState::jump_pressed's own
+// doc) must not refire while a whole tick's worth of cooldown still remains after decay, but DOES
+// commit on the exact tick the decayed cooldown reaches zero -- a level check against the cooldown,
+// not an edge latch on the press itself. This is the "not queued" rule's other half: nothing about
+// the earlier presses is remembered, but a press still being asserted the instant the gate opens
+// fires immediately, the same as a fresh press would.
+TEST(StepTest, HeldPressRefiresOnTheExactTickCooldownClears) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.jump_cooldown_remaining = 2 * k_physics_tick_ns * ns;
+    PlayerInputState held;
+    held.jump_pressed = true;
+
+    PlayerState const one_tick_early = step(state, held, map, LightSuit{});
+    EXPECT_LT(one_tick_early.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "must not refire while a whole tick's worth of cooldown still remains after decay";
+    ASSERT_EQ(one_tick_early.jump_cooldown_remaining, k_physics_tick_ns * ns);
+
+    PlayerState const on_time = step(one_tick_early, held, map, LightSuit{});
+    EXPECT_GT(on_time.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "must refire on the exact tick its own cooldown decays to zero, still being held";
+    EXPECT_EQ(on_time.jump_cooldown_remaining, LightSuit::jumpMinIntervalNs());
+}
+
+// The "not queued" rule's other half, in contrast with the held-press case above: a press that
+// arrives DURING the cooldown and is released BEFORE the cooldown clears is simply forgotten --
+// step() never remembers it and fires it once the gate opens on its own.
+TEST(StepTest, BlockedPressReleasedBeforeCooldownClearsNeverFires) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.jump_cooldown_remaining = 2 * k_physics_tick_ns * ns;
+    PlayerInputState pressed_once;
+    pressed_once.jump_pressed = true;
+    PlayerInputState released;
+    released.jump_pressed = false;
+
+    state = step(state, pressed_once, map, LightSuit{});  // ignored: cooldown still running
+    ASSERT_EQ(state.jump_cooldown_remaining, k_physics_tick_ns * ns);
+    state = step(state, released, map, LightSuit{});  // cooldown clears, but nothing is held
+
+    EXPECT_EQ(state.jump_cooldown_remaining, 0 * ns);
+    EXPECT_LT(state.velocity.z, 0.5 * LightSuit::jumpImpulse())
+        << "a press dropped before the cooldown cleared must never fire once it does";
+}
+
+// Measurement, not assertion (per this round's brief): a single standing jump's own hang time
+// against suit.jumpMinIntervalNs(), i.e. how many extra ticks after LANDING the cooldown still
+// refuses a fresh press. One real press (tick 0 only, then released) from rest, no direction held;
+// tracks the first tick step() reports `grounded` again as the landing, and reads the cooldown
+// remaining right then.
+TEST(StepTest, JumpRateLimitStandingHangTimeMeasurement) {
+    GameMap const map = makeFlatTestMap();
+    double const tick_ms = k_physics_tick.numerical_value_in(s) * 1000.0;
+
+    auto const measure = [&](auto const& suit, char const* name) {
+        PlayerState state;
+        state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        PlayerInputState pressed;
+        pressed.jump_pressed = true;
+        state = step(state, pressed, map, suit);  // the one real press
+        ASSERT_GT(state.velocity.z, 0.5 * suit.jumpImpulse()) << "test setup: the jump must fire";
+        PlayerInputState released;  // released; must never re-trigger on its own
+
+        int ticks = 0;
+        bool landed = false;
+        for (; ticks < 1000 && !landed; ++ticks) {
+            state = step(state, released, map, suit);
+            landed = state.grounded;
+        }
+        ASSERT_TRUE(landed) << name << ": never re-grounded within the measurement window";
+
+        double const hang_ms = static_cast<double>(ticks) * tick_ms;
+        double const cooldown_left_ms =
+            static_cast<double>(toNanos(state.jump_cooldown_remaining)) / 1'000'000.0;
+        double const interval_ms =
+            static_cast<double>(toNanos(suit.jumpMinIntervalNs())) / 1'000'000.0;
+        std::cerr << "[JumpRateLimitHangTime] " << name << ": hang=" << hang_ms
+                  << " ms, cooldown_left_at_landing=" << cooldown_left_ms
+                  << " ms, interval=" << interval_ms << " ms\n";
+    };
+
+    measure(LightSuit{}, "Light");
+    measure(MediumSuit{}, "Medium");
+    measure(HeavySuit{}, "Heavy");
+}
+
 // --- Dash: the double-tap timing that used to live in step() now lives in
 // the key mapper (input/keymap.hpp), which resolves it to this tick's
 // dash_pressed edge before step() ever sees it -- step() only checks a
