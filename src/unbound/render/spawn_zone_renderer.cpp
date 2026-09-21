@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/render/entity_frag.spv.h"
+#include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -16,15 +17,6 @@
 namespace unbound::render3d {
 
 namespace {
-
-// std140 blocks matching shaders/entity.vert / entity.frag.
-struct VertUniforms {
-    float mvp[16];
-    float model[16];
-};
-struct FragUniforms {
-    float color[4];
-};
 
 constexpr float k_identity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                                   0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
@@ -200,18 +192,24 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     ibind.offset = 0;
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
-    VertUniforms vert_uniforms;
+    EntityVertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
-    // The fills are already world-space, so the model matrix is the identity
-    // (entity.vert uses it only to rotate the normal).
-    std::memcpy(vert_uniforms.model, k_identity, sizeof(vert_uniforms.model));
+    // The fills are already world-space, so the normal matrix is the identity (entity.vert uses it
+    // only to rotate the normal).
+    std::memcpy(vert_uniforms.normal_matrix, k_identity, sizeof(vert_uniforms.normal_matrix));
+    // Every zone fill is an ordinary flat mesh, not a tracer's truncated-cone segment: the no-op
+    // radial scale (PLAN-prenet-visual-fixes -- the previous 128-byte VertUniforms had no field
+    // here at all, so this uniform block read as zero-initialized past its own end and every
+    // zone's in_position.xy collapsed onto 0).
+    std::memcpy(vert_uniforms.radius_range, k_entity_unit_radius_range,
+                sizeof(vert_uniforms.radius_range));
 
     for (ZoneDraw const& zone : m_zones) {
         std::uint8_t const dim_team =
             teamOfFill(zone.team_id, effective_teams, zone.spawn_zone_index);
         bool const serves_viewer = zoneTeamServes(dim_team, viewer_team);
         SDL_FColor const color = spawnZoneColor(dim_team, serves_viewer);
-        FragUniforms frag_uniforms;
+        EntityFragUniforms frag_uniforms;
         frag_uniforms.color[0] = color.r;
         frag_uniforms.color[1] = color.g;
         frag_uniforms.color[2] = color.b;

@@ -19,7 +19,6 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
@@ -562,19 +561,6 @@ class Renderer3d final : public Renderer {
         ProjectileKind kind = ProjectileKind::k_rail_slug;
     };
 
-    // The owner agent's own PlayerState for this frame -- the ego's, or whichever RenderAgent
-    // carries a matching agent_id -- or nullptr when neither does (the firer left the field since
-    // firing). Used only to recompute a beam trail's own muzzle (see BeamCache/updateTrails);
-    // every other projectile draw stays agent-independent.
-    [[nodiscard]] PlayerState const* findAgentState(FrameScene const& s,
-                                                    std::uint64_t agent_id) const {
-        if (s.ego_has_body && s.ego.agent_id == agent_id) return &s.ego;
-        for (RenderAgent const& agent : s.agents) {
-            if (agent.state.agent_id == agent_id) return &agent.state;
-        }
-        return nullptr;
-    }
-
     void updateTrails(FrameScene const& s) {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
@@ -620,24 +606,24 @@ class Renderer3d final : public Renderer {
     /// \brief First sight of a beam-kind round (`p`, still live this tick): caches its own muzzle,
     ///   then (every tick, first sight or not) rebuilds `start`/`end` purely in world mm via
     ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.position, p.velocity)`.
-    /// \detail `p.prev_position` is exactly the muzzle for a freshly-fired LOCAL round
-    ///   (`spawnFiredAnySuit`/`spawnProjectileFromWeapon` place a round AT the muzzle, then
-    ///   step() advances it the same tick -- world_step.cpp's own comment, matching every other
-    ///   projectile kind's `seedTrail`), so this is used whenever the round's own age this tick is
-    ///   under one physics tick (`p.spawn_timestamp` is this snapshot's own tick): exact, no
-    ///   reconstruction. A round already several ticks into its flight the first time this
-    ///   renderer sees it (a remote shooter's fire event, delayed by RTT) has no such exact
-    ///   anchor left -- `weapon_pose.hpp`'s `beamMuzzlePoint` recomputes one from the firer's own
-    ///   current pose and the round's own fired direction instead (2026-09-07 art-critic fix
-    ///   round 1), falling back further to `p.prev_position` regardless (the best still-available
-    ///   anchor) when the firer itself is no longer on the field. 2026-09-08 art-critic fix round
-    ///   3: `beamSegment` itself, not this cache, is what now guarantees the DRAWN direction is
-    ///   always exactly `normalize(p.velocity)` -- rebuilding `end` from `muzzle + direction *
-    ///   distance` every tick instead of drawing straight to `p.position` means a round whose own
-    ///   collision resolution left its recorded position off the true fired line (round 2's own
-    ///   finding: `projectile.cpp`'s map-edge wall clamp used to clip one axis while leaving the
-    ///   other two at their full, unclamped travel, which a "nigh-hitscan" round could overshoot
-    ///   far enough to bend the segment noticeably -- fixed at the source, but this stays
+    /// \detail `render/visuals.hpp`'s `beamMuzzleFromFlight(p.prev_position, p.velocity, age_ns)`
+    ///   recovers the muzzle purely from the round's own recorded flight -- exact for a
+    ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike the
+    ///   firer-pose reconstruction this replaced (2026-09-07 art-critic fix round 1's
+    ///   `beamMuzzlePoint`), independent of whether the firer is still on the field or has moved
+    ///   since firing. `p` here may equally be a LOCAL round (from `WorldState::projectiles`) or a
+    ///   RECONSTRUCTED REMOTE one (`client/remote_projectile_reconstructor.hpp`'s own output,
+    ///   folded into the same `FrameScene::projectiles` upstream): both obey the one spawn-tick
+    ///   convention `beamMuzzleFromFlight`'s own `\pre` names, the remote case by construction of
+    ///   `RemoteProjectileReconstructor::ingest` (see that class's own doc for how), so this call
+    ///   needs no kind of remote-vs-local branch here. 2026-09-08 art-critic fix round 3:
+    ///   `beamSegment` itself, not this cache, is what now guarantees the
+    ///   DRAWN direction is always exactly `normalize(p.velocity)` -- rebuilding `end` from `muzzle
+    ///   + direction * distance` every tick instead of drawing straight to `p.position` means a
+    ///   round whose own collision resolution left its recorded position off the true fired line
+    ///   (round 2's own finding: `projectile.cpp`'s map-edge wall clamp used to clip one axis while
+    ///   leaving the other two at their full, unclamped travel, which a "nigh-hitscan" round could
+    ///   overshoot far enough to bend the segment noticeably -- fixed at the source, but this stays
     ///   defensive) never shows up as a drawn pitch/drift error, only ever as a (correct) length
     ///   one. Every later tick this same round is still live (a miss flying its own full lifetime)
     ///   only grows `end` further along that same fixed direction; the muzzle, once set, never
@@ -647,12 +633,7 @@ class Renderer3d final : public Renderer {
         BeamCache& cache = it->second;
         if (inserted) {
             std::int64_t const age_ns = s.snapshot_ns - toNanos(p.spawn_timestamp);
-            PlayerState const* const firer = findAgentState(s, p.owner);
-            if (age_ns <= k_physics_tick_ns || firer == nullptr) {
-                cache.muzzle = toPhysicsVec3(p.prev_position);
-            } else {
-                cache.muzzle = beamMuzzlePoint(*firer, p.velocity);
-            }
+            cache.muzzle = beamMuzzleFromFlight(toPhysicsVec3(p.prev_position), p.velocity, age_ns);
             cache.spawn_ns = toNanos(p.spawn_timestamp);
             cache.kind = p.kind;
         }

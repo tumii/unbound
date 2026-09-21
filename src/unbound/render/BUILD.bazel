@@ -284,6 +284,7 @@ cc_test(
     deps = [
         ":visuals",
         "//src/unbound/physics:sim",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",
         "@googletest//:gtest",
@@ -1146,6 +1147,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_frag",
+        ":entity_shader_uniforms",
         ":entity_vert",
         ":spawn_zone_mesh",
         ":terrain_mesh",
@@ -1153,6 +1155,16 @@ cc_library(
         "//src/unbound/world",
         "//third_party/sdl3",
     ],
+)
+
+# The one std140 uniform layout every entity-shader draw pass pushes (PLAN-prenet-visual-fixes):
+# header-only, no deps, so entity_renderer.cpp and spawn_zone_renderer.cpp share it instead of each
+# keeping its own private copy (the divergence that caused the spawn-zone-collapse bug this plan
+# fixed).
+cc_library(
+    name = "entity_shader_uniforms",
+    hdrs = ["entity_shader_uniforms.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Entity shaders (docs/PLAN-3d-render.md, item 2b): per-draw MVP + model
@@ -1181,6 +1193,7 @@ cc_library(
     deps = [
         ":camera3d",
         ":entity_frag",
+        ":entity_shader_uniforms",
         ":entity_vert",
         ":primitives",
         ":terrain_mesh",
