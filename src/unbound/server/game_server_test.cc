@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -371,6 +372,70 @@ TEST(GameServerTest, ReconnectWithSameUidResumesArchivedStatsWhileADifferentUidS
     std::uint64_t const anon_id = server.addAgent(makeAgent(50000.0, 0.0));
     EXPECT_TRUE(hasAgent(server.state(), anon_id));
     EXPECT_EQ(server.stats().count(anon_id), 0u);
+}
+
+// -- PLAN-prenet-identity-and-blast: server-owned name and presence ---------
+
+TEST(GameServerTest, DefaultAgentNameIsBotDisplayNameOfItsSuit) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const light = server.addAgent(makeAgent(0.0, 0.0, 0, SuitType::k_light));
+    std::uint64_t const heavy = server.addAgent(makeAgent(1000.0, 0.0, 0, SuitType::k_heavy));
+    EXPECT_EQ(server.nameOf(light), std::string(botDisplayName(SuitType::k_light)));
+    EXPECT_EQ(server.nameOf(heavy), std::string(botDisplayName(SuitType::k_heavy)));
+}
+
+TEST(GameServerTest, SetAgentNameOverridesTheDefaultAndIgnoresAnEmptyName) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    server.setAgentName(id, "Alice");
+    EXPECT_EQ(server.nameOf(id), "Alice");
+    server.setAgentName(id, "");
+    EXPECT_EQ(server.nameOf(id), "Alice") << "an empty name must be ignored";
+}
+
+TEST(GameServerTest, SetAgentNameOnAnUnknownIdIsAcceptedAndNameOfReturnsIt) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.setAgentName(999, "Ghost");
+    EXPECT_EQ(server.nameOf(999), "Ghost");
+    EXPECT_EQ(server.nameOf(1000), "") << "an id nobody named or added returns empty";
+}
+
+TEST(GameServerTest, IsPresentTracksAddRemoveDeathAndUnknownIds) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    EXPECT_TRUE(server.isPresent(id));
+
+    // Dead and pruned from the world (killAgent + one tick), but never removeAgent'd: still
+    // present.
+    ASSERT_TRUE(server.killAgent(id));
+    server.tick();
+    ASSERT_FALSE(hasAgent(server.state(), id));
+    EXPECT_TRUE(server.isPresent(id));
+
+    std::string const name_before_remove = server.nameOf(id);
+    server.removeAgent(id);
+    EXPECT_FALSE(server.isPresent(id));
+    EXPECT_EQ(server.nameOf(id), name_before_remove) << "the name must survive removeAgent";
+
+    EXPECT_TRUE(server.isPresent(424242)) << "an unknown id reads present";
+}
+
+TEST(GameServerTest, ResetWorldDropsADepartedIdsNameAndRowButKeepsAPresentIdsName) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const departed_id = server.addAgent(makeAgent(0.0, 0.0));
+    std::uint64_t const present_id = server.addAgent(makeAgent(1000.0, 0.0));
+    server.setAgentName(present_id, "Bob");
+    server.removeAgent(departed_id);
+    ASSERT_FALSE(server.isPresent(departed_id));
+
+    WorldState fresh;
+    fresh.agents = {makeAgent(0.0, 0.0, present_id)};
+    server.resetWorld(makeFlatMap(), fresh);
+
+    EXPECT_EQ(server.nameOf(departed_id), "") << "a departed id's name must not survive resetWorld";
+    EXPECT_TRUE(server.isPresent(departed_id))
+        << "resetWorld drops the departed mark along with the row";
+    EXPECT_EQ(server.nameOf(present_id), "Bob") << "a present id keeps its name across resetWorld";
 }
 
 // The single most important acceptance property of the match clock: a
