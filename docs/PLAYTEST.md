@@ -677,3 +677,11 @@ Settings: `./play --host` with a second client; N screen, Melee: Shock Lance.
 564. **The price and the payoff.** Chase a skiing light with the lance: a hit visibly grounds them (no regen for 1 s) and you feel the energy price when you miss twice. Wrong: strictly better than the blade (then raise the cost), or never worth the slot.
 565. **Telling it apart.** Watch an opponent swing the lance and the blade: the blade box is cyan against white, but the fading trail is the same cyan for both with the default effect colour (ISSUES "Night8 leftovers" (a)); say whether that matters.
 566. **Screens.** N screen with the melee slot focused and the lance selected: "Shock Lance", "Energy cost 250", "Hit: 25 % of target energy, overcharge 1 s" on the right; with the blade selected the panel is blank (ISSUES (c)). Browser config panel, loadouts tab: a melee select ahead of the numbered positions; save, restart, the lance is still chosen.
+
+## DA. Shield flash (PLAN-night9-shield-flash, merged 2026-09-21 `00de0ab`; the stamp's set and no-set classes, the fade curve, respawn, the wire field tested; viewer: no shell on an undamaged or regenerating suit, a fade measured to exactly zero by 1100 ms on three suits and both teams, a held shell under sustained fire that goes out when the shield is empty, the turret's permanent shell unchanged; the 2D view, a blast absorbed by the shield and real terrain at range have no picture)
+
+Settings: `./play --host` with a second client, duel with chainguns and discs.
+
+567. **Shield hits against armor hits at 30 m.** You can tell them apart on the enemy by the blue flash; between hits the suit is fully visible in its team colour. Wrong: the flash too faint to see at 30 m (the critic measured it as a faint darkening at 25 m, weaker still on a blue suit, ISSUES "Night9 leftovers" (a)); then the peak has to go up or the cue has to brighten. Flicker under chaingun fire reading as a permanent shell is acceptable.
+568. **2D view.** Take a chaingun hit in the 2D slice view: the blue capsule border flashes once and is absent before and after, also while the shield regenerates. A turret's border is still permanent.
+569. **Respawn.** Die with the shell lit and respawn: no flash on the new body.

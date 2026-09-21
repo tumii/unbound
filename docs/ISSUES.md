@@ -599,6 +599,25 @@ follow-ups below remain.
 
 ## Rendering & visual effects (backlog, user-requested)
 
+- **Night9 leftovers** (2026-09-21, art critic and review; pictures under
+  `/tmp/unbound_sv/night9` and `night9b`). (a) The flash is a darkening, not a
+  light: the shell is a translucent dark-navy skin at the old 0.3 alpha, at
+  25 m the block frame differs from the next by 18/255 on 4 % of the body
+  (`g_far_side_1080/510.png`), and on a blue suit only the rim changes
+  (`e_light_team2_side_720/510.png`), so a colour override to blue kills the
+  cue. Same amplitude as the old permanent shell, but now it has to carry a
+  message. Wants a follow-up plan: a rim brighter than suit and sky, not
+  relying on hue contrast. (b) A shock hit's cyan overcharge rim swallows the
+  shield flash in the same silhouette band; a blast absorbed by the shield is
+  in no shot. (c) The shell does not enclose the arm and the weapon
+  (pre-existing geometry). (d) The victim gets no shield-specific cue, the
+  hurt ring is the same red (out of the plan's scope). (e) `step()` carries a
+  new inline comment like its neighbours. Pre-existing, seen in the same
+  shots: the centre announce stack draws through the nameplate and its bar;
+  white digits on the filled light-blue shield bar; the shock blast's
+  full-screen teal wash for about 150 ms; `scene_viewer --arm-item protector`
+  with a throw places nothing, use `--deployables`.
+
 - **Night6 leftovers** (2026-09-20, art critic and review; pictures under
   `/tmp/unbound_sv/night6` and `night6b`). (a) On an EXPLOSIVE hover mine the
   arm-flash and alert red equals the payload red: the armed mine is a

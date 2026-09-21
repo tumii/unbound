@@ -935,6 +935,18 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Shield flash** (PLAN-night9-shield-flash, merged 2026-09-21 `00de0ab`;
+  design in the plan's git history; PLAYTEST §DA; scenes
+  `tools/scene_viewer/scenes/shield_flash_{a,b,c,d,e}_*.sh`). A suit's shield
+  border (2D) and shell (3D) no longer show permanently or blink while
+  regenerating: `applyDamage` stamps `PlayerState::last_shield_block` when the
+  shield absorbs anything (never melee, shock, zero shield, spawn hold or a
+  suppressed friendly hit), and `render/shield_flash.hpp` `shieldFlashAlpha`
+  fades it exponentially to zero at 600 ms, aged against the state's own
+  timestamp like the hurt ring. 3D peaks at the shell's old 0.3 alpha, 2D at
+  0.9. Deployables keep the permanent, regen-blinking shell
+  (`shieldDrawBorder` primitive); the HUD bar and its regen pulse are
+  unchanged. Snapshot format 37. Suits now show their plain team colour.
 - **Shock lance** (PLAN-night8-shock-lance, merged 2026-09-21 `5995a7a`;
   design in the plan's git history; PLAYTEST §CZ; scene
   `tools/scene_viewer/scenes/shock_lance_a.sh`). `WeaponType::k_shock_lance`

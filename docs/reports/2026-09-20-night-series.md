@@ -1,6 +1,6 @@
 # 2026-09-20 night series (night1 to night10), unattended
 
-Next: D12, O10
+Next: D13, O11
 
 ## Decisions (D)
 
@@ -15,6 +15,7 @@ Next: D12, O10
 - D9: night6 merged after round 1 without a second reviewer or critic pass: both had said mergeable before the round, the orchestrator re-shot the four committed scenes and looked at the two-mine frame itself.
 - D10: night8 (shock lance) was started although O1 (b), cyan against the core faction emissive, has no answer yet; the coder is told `k_shock_hue` is the one shock colour, so a later change stays a one-line edit.
 - D11: night8 merged without the critic's optional extra batch (needs a scratch config dir to put the lance on the loadout screen); the stat panel is PLAYTEST 566.
+- D12: night9's critic verdict was "mergeable after one re-shoot" (deployables); the orchestrator re-shot with `--deployables`, saw the turret's permanent shell itself and merged without sending the frame back to the critic. The coder committed the same scene.
 
 ## Open points (O)
 
@@ -27,6 +28,7 @@ Next: D12, O10
 - O7: night6: an armed explosive hover mine is red on red, the flash and blink cannot be seen (ISSUES "Night6 leftovers" (a)); the critic would not let this sit long. Needs a design answer.
 - O8: night7: the level melee hit volume is smaller vertically than before (by the plan's formula), and steep downward swings are invisible half the time and pass through the floor; PLAYTEST 561-563.
 - O9: night8: with the default effect colour the lance's trail cannot be told from the blade's (ISSUES "Night8 leftovers" (a)); decide together with O1 (b), the cyan question.
+- O10: night9: the shield flash works but is faint: a darkening, near invisible at 25 m, weak on blue suits (ISSUES "Night9 leftovers" (a)). PLAYTEST 567 is the plan's own check; the critic expects it to fail and suggests a follow-up plan for the cue's look.
 
 ## Plans
 
@@ -146,6 +148,21 @@ MERGED `5995a7a`, 186/186 tests on main.
 - PLAYTEST: touched: §CZ steps 564-566
 - KEYS: unchanged: no binding; `bind_melee` swings whichever melee weapon is equipped
 - MAP: unchanged: no header added, moved or deleted (the coder's claim of a stale WeaponType order line in MAP was checked: MAP has no such line)
+- Plan file: deleted (was untracked)
+- Worktree and branch: removed
+- Journals: unchanged: none written
+
+### night9-shield-flash
+
+A suit's shield shell and border show only as a flash that fades within 600 ms of a block, stamped on the wire (format 37); deployables keep their permanent shell. One comment-only round (a stale renderer comment, the no-set rule at `resolveMeleeHits`, the respawn guarantee in two headers, a deployables scene) that does not count against the budget; reviewer found no defect, the critic's one gate was a re-shoot.
+
+MERGED `00de0ab`, 187/187 tests on main.
+
+- STATUS: touched: "Shield flash"
+- ISSUES: touched: "Night9 leftovers" under Rendering; closes none
+- PLAYTEST: touched: §DA steps 567-569
+- KEYS: unchanged: no binding
+- MAP: touched: `render/shield_flash.hpp`
 - Plan file: deleted (was untracked)
 - Worktree and branch: removed
 - Journals: unchanged: none written
