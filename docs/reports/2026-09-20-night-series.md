@@ -181,3 +181,15 @@ NOT MERGED. The jump's directional boost became a speed-capped top-up, which end
 - Plan file: kept, status set to blocked
 - Worktree and branch: kept for the developer's decision (`.claude/worktrees/agent-a70d724c900772a32`)
 - Journals: folded: `.handover/night10-fix1.md` into ISSUES and this log, then deleted
+
+## Debt critic
+
+Run 2026-09-21 as the last step; recorded under "Debt critic" in `docs/ISSUES.md`. Top items: the two-machine ship gates §D/§N (seven weeks), O11, O7 and O1 (b) from this log, §AK to §BC now overdue, three new clusters (cyan collisions, cue legibility, render dependency edges).
+
+## Points of attention
+
+- **Plans.** Every night plan was untracked, so no worktree contained it (D1); agents read it by absolute path and the orchestrator deleted finished plans without any git history to fall back on, although STATUS says "design in the plan's git history". Commit plans before a run. Three plans gave the tester work it cannot do (scene scripts under `tools/`, night2) or gave the coder tests it may not write (night10's failing reproduction first); from night3 on the coder brief said so. night10's acceptance bound assumed the jump was the only source of speed; a reproduction before planning would have found the landing redirect. night7's formula changed the level hit volume while its acceptance said "unchanged".
+- **Agent files.** The most frequent reviewer finding in nine plans was stale or missing Doxygen next to a correct change (nights 1, 5, 7, 8, 9 had documentation-only rounds): the coder file should demand a grep for every sentence naming the touched behaviour, @throws lists and sibling-field comments included. Coders used `git stash` (night3) on the shared stash stack until told not to. Two coders ran the scene viewer outside the sandbox themselves and others reported no display; the agent file should say which it is. The night10 coder's hand-back did not arrive three times ("stopped with background work still running"); a journal file under `.handover/` worked.
+- **Tools.** `scene_viewer`: `--at` ignores times that are not multiples of 10 ms without a word; `--weapons` does not reach `--menu loadout`; `--arm-item protector` plus a throw places nothing (`--deployables` does); `--camera back` hides what happens in front of the ego and was the cause of four bad shots; there is no 2D mode, so five plans carry a "2D view" playtest step. `scripts/dependency-graph.sh --check` is red on main with 11 edges and therefore cannot gate; two coders forgot `scripts/dependency_rules.txt` until reminded. `collision_performance_test` flaked twice on a loaded machine.
+- **Orchestrator.** Reviewer and critic were not rerun after documentation-only rounds or after small fixes the orchestrator could read itself (D4, D6, D9, D12); each is logged. The first screenshot batch was wrong in three of seven visual plans (night2, night8, night9) and needed a second one.
+
