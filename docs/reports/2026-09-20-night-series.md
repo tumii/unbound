@@ -1,6 +1,6 @@
 # 2026-09-20 night series (night1 to night10), unattended
 
-Next: D13, O11
+Next: D14, O12
 
 ## Decisions (D)
 
@@ -16,6 +16,7 @@ Next: D13, O11
 - D10: night8 (shock lance) was started although O1 (b), cyan against the core faction emissive, has no answer yet; the coder is told `k_shock_hue` is the one shock colour, so a later change stays a one-line edit.
 - D11: night8 merged without the critic's optional extra batch (needs a scratch config dir to put the lance on the loadout screen); the stat panel is PLAYTEST 566.
 - D12: night9's critic verdict was "mergeable after one re-shoot" (deployables); the orchestrator re-shot with `--deployables`, saw the turret's permanent shell itself and merged without sending the frame back to the critic. The coder committed the same scene.
+- D13: night10 was stopped after fix round 1 instead of spending round 2: the coder answered the red test with a reason (the remaining mechanism is in the plan's Out list), the reviewer confirmed it and found no in-scope fix, and the only ways forward change the plan's acceptance bound or its scope. Not merged; branch and worktree kept; the plan is marked blocked.
 
 ## Open points (O)
 
@@ -29,6 +30,7 @@ Next: D13, O11
 - O8: night7: the level melee hit volume is smaller vertically than before (by the plan's formula), and steep downward swings are invisible half the time and pass through the floor; PLAYTEST 561-563.
 - O9: night8: with the default effect colour the lance's trail cannot be told from the blade's (ISSUES "Night8 leftovers" (a)); decide together with O1 (b), the cyan question.
 - O10: night9: the shield flash works but is faint: a darkening, near invisible at 25 m, weak on blue suits (ISSUES "Night9 leftovers" (a)). PLAYTEST 567 is the plan's own check; the critic expects it to fail and suggests a follow-up plan for the cue's look.
+- O11: night10 needs your call. The branch ends the unbounded ski-jump exploit but the light suit still reaches 14867 mm/s by jump spam against 9990 plain (bound 12990), through the landing redirect plus zero-delay re-jump, which the plan excludes. Choose: (a) accept the branch and relax the Light bound in the test to the measured plateau plus headroom, with a follow-up plan for the landing redirect (recommended: it is a strict improvement over main, reviewer-confirmed, replay-exact); (b) hold the branch until a plan covers the landing redirect; (c) declare the Light ceiling intended tech and set the bound accordingly. Merge is `git merge --no-ff worktree-agent-a70d724c900772a32` once the test is settled.
 
 ## Plans
 
@@ -166,3 +168,16 @@ MERGED `00de0ab`, 187/187 tests on main.
 - Plan file: deleted (was untracked)
 - Worktree and branch: removed
 - Journals: unchanged: none written
+
+### night10-ski-jump-exploit
+
+NOT MERGED. The jump's directional boost became a speed-capped top-up, which ends the unbounded growth, but the tester's first-ever reproduction through `step()` shows the light suit still beating plain skiing by 4.9 m/s through the landing redirect and same-tick re-jump; coder and reviewer agree that mechanism is outside the plan. One fix round used (it only reconciled a Doxygen `\pre`); 186/187 on the branch, `main` untouched at 187/187.
+
+- STATUS: unchanged: nothing landed
+- ISSUES: touched: "Night10 ski-jump exploit: not merged" under Physics / movement feel
+- PLAYTEST: unchanged: nothing landed
+- KEYS: unchanged
+- MAP: unchanged
+- Plan file: kept, status set to blocked
+- Worktree and branch: kept for the developer's decision (`.claude/worktrees/agent-a70d724c900772a32`)
+- Journals: folded: `.handover/night10-fix1.md` into ISSUES and this log, then deleted

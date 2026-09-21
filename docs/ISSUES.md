@@ -36,6 +36,26 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 ## Physics / movement feel
 
+- **Night10 ski-jump exploit: not merged, landing redirect still mints speed
+  for the light suit** (2026-09-21; branch `worktree-agent-a70d724c900772a32`,
+  worktree kept). The branch caps `jumpImpulse`'s directional boost at
+  `suit.runTopSpeed()`, which ends the unbounded growth on `main` (one full
+  3 m/s boost per hop). What remains, confirmed by the reviewer:
+  `resolveImpactVelocity` at the ground landing (`physics_world.cpp` ~1214)
+  turns fall energy into 500 to 650 mm/s of horizontal speed per shallow
+  landing, and `jump_rising_edge` lets the body re-jump on the tick after it
+  regrounds, so friction gets one tick. It plateaus where air drag balances
+  it: flat ground, 30 s, ski + forward + jump every tick gives Light 14867
+  mm/s against 9990 plain (the plan's bound, plain + one boost, is 12990),
+  Medium 11542, Heavy 9363. The plan puts bunny-hop timing, new state and any
+  jump retune out of scope, and `csvs/unbound - movement.csv` protects the
+  zero-delay re-jump. The tester's
+  `StepTest.JumpSpamWhileSkiingNeverOutrunsPlainSkiingByMoreThanOneBoost`
+  is red for Light on the branch and was not weakened. Smaller: the downhill
+  test runs Light only and its comment names the wrong axis; acceptance 2 and
+  3 (bit-identical jump from rest, backward jump brakes as before) are pinned
+  at the unit level only.
+
 - **Tutorial: stuck on melee at the fire phase, grenade bar shown** — CLOSED 2026-09-06 (`7dcaef6`): root cause was not the spawn fallback but the grant itself — `setAgentWeapons` wrote `current_slot`, and the client's next input still mirrored the old slot, which `stepWorld` read as an explicit switch back; `GameServer` now arms a one-tick slot-grant override that `tick()` spends (recorded in the replayed input, per agent, swept with dead agents). The arm/grenade row is hidden in the tutorial via `armVisibleForPhase`/`hide_arm_slot` (no phase grants a throwable). Pinned in tutorial_director_test, game_server_test, tutorial_course_test. PLAYTEST 262.
 - **Tutorial leftovers** — CLOSED 2026-09-06 (tutorial pass 2): `valley_roof` and `shore_wall` are gone; the far shore is now a 50 m wall with a 4 m ledge the jet cannot reach from the valley floor (`tutorial_course_test` (c)).
 - **Tutorial leftovers (pass 2 + findings pass)** — mostly CLOSED 2026-09-06 night (hygiene merge): the k_name line now waits for non-empty key names; `k_spawn_height_above_ground_mm` is exported from `session.hpp`; direct `//src/unbound/world` dep on `tutorial_course_test`; `TutorialDirector` no longer takes a map (REVERSED 2026-09-12 `b4bbcc3`: the parcours spawns resolve from the map surface, so the director takes the map pointer again, by plan); `m_pistol_hit_landed` counts only during `k_shielded`. Still open: (a) no `session_test` pins the BOSS_2D `PlayerTag`; (b) `zoneStartPhase`/`zoneEndPhase` compare `sectionSpawnXmm` doubles with `==` (exact literals, documented `\pre`); (c) the zone display lags the active phase after the gap until x 58 m (by spec; revisit if it confuses); (d) CLOSED (night hygiene merge).
