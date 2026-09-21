@@ -84,5 +84,7 @@ try {
     Pop-Location
 }
 
-Write-Host ""
-Write-Host "BUILD OK - next: play.ps1" -ForegroundColor Green
+if (-not $Package) {
+    Write-Host ""
+    Write-Host "BUILD OK - next: play.ps1" -ForegroundColor Green
+}

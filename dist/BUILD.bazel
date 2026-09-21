@@ -62,6 +62,9 @@ pkg_files(
     renames = {
         "//src/unbound/app:main": "unbound.exe",
     },
+    # Explicit rather than relying on the attribute's own False default: without this, a
+    # cc_binary source here could drag its runfiles tree in alongside unbound.exe.
+    include_runfiles = False,
     prefix = "unbound",
     target_compatible_with = ["@platforms//os:windows"],
 )
