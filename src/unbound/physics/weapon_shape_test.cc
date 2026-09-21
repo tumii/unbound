@@ -56,6 +56,16 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
     EXPECT_EQ(none.z, 0.0 * mm);
 }
 
+// weaponBoxHalfExtents' own \detail (PLAN-night8-shock-lance): "the shock lance shares the blade's
+// own box -- same feel, colour is the only presentation difference".
+TEST(WeaponBoxHalfExtentsTest, ShockLanceSharesTheBladesOwnBox) {
+    Vec3<Length> const blade = weaponBoxHalfExtents(WeaponType::k_melee);
+    Vec3<Length> const lance = weaponBoxHalfExtents(WeaponType::k_shock_lance);
+    EXPECT_QUANTITY_EQ(blade.x, lance.x);
+    EXPECT_QUANTITY_EQ(blade.y, lance.y);
+    EXPECT_QUANTITY_EQ(blade.z, lance.z);
+}
+
 TEST(WeaponBoxHalfExtentsTest, ChaingunFamilyStrictlyIncreasesSToMToLInEveryComponent) {
     Vec3<Length> const s = weaponBoxHalfExtents(WeaponType::k_chaingun_s);
     Vec3<Length> const m = weaponBoxHalfExtents(WeaponType::k_chaingun_m);
