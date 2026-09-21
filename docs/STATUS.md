@@ -2414,6 +2414,16 @@ history of `docs/plans/PLAN-keymapping.md`)
   also set `fire_held` and shot. The countdown is the subtle case: `app_mode`
   still reads `k_playing` there so the 3D spawn preview can own the frame, so
   the predicate takes it separately.
+- **Portable start and Windows zip** (PLAN-win5-portable-zip, merged 2026-09-21
+  `cb4e59d`; PLAYTEST §DE; supersedes the Windows half of PLAN-packaging Phase 3).
+  A file `unbound.portable` beside the executable makes a bare start open the
+  browser panel (`applyPortableDefaults`, `NetConfig::explicit_mode` in
+  `app/cli_args.hpp`); `--play` is the explicit local start and what the
+  panel's local action passes. `//dist:unbound_windows_zip` (Windows only,
+  `rules_pkg`) packs exe, SDL3 DLL, maps, default configs, README and the
+  marker under `unbound/`; `//dist:data_zip` and `//dist:layout_test` are the
+  Linux-checkable half. `tools/windows/build.ps1 -Package` copies the zip to
+  `dist-out/`. Never built on Windows.
 - **Connect diagnostics** (PLAN-win1-net-connect-diagnostics, merged 2026-09-21
   `c31d4ba`; PLAYTEST §DC). `--connect` with a non-IPv4 string exits 2 before
   any window (`UdpChannel::isIpv4Literal`); the connecting box shows elapsed
