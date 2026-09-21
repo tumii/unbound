@@ -500,9 +500,10 @@ void drawSegmentRect(SDL_Renderer* renderer, Camera const& camera, double from_s
 
 // --- Per-capsule health/shield readout (drawn above each agent) ---
 
-// Blue capsule border: a slightly larger capsule drawn behind the body. Solid
-// while a shield remains; blinks while it regenerates. Color and blink
-// period are shared with the 3D shield shell (render/visuals.hpp).
+// Blue capsule border: a slightly larger capsule drawn behind the body, visible only while
+// render::shieldFlashAlpha(state) > 0 (PLAN-night9-shield-flash) -- up to 600ms after the shield
+// last blocked damage, at that alpha. Color is shared with the 3D shield shell
+// (render/visuals.hpp).
 constexpr double k_capsule_border_px = 3.0;
 
 // Health + shield bars, in screen pixels. Width follows the capsule's on-screen
