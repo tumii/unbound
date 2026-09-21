@@ -2,11 +2,15 @@
 // pulling in the legacy <winsock.h> that would otherwise clash with
 // <winsock2.h>, so the two may appear in either order; <windows.h> is needed
 // here for FormatMessageA/LocalFree.
+#include <iphlpapi.h>
+#include <mstcpip.h>
 #include <windows.h>
 #include <winsock2.h>
+#include <ws2tcpip.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <vector>
 
 #include "src/unbound/platform/socket.hpp"
 
@@ -49,6 +53,9 @@ SocketError lastSocketError() {
             return SocketError::k_in_progress;
         case WSAENOTCONN:
             return SocketError::k_not_connected;
+        case WSAECONNRESET:
+        case WSAENETRESET:
+            return SocketError::k_connection_reset;
         default:
             return SocketError::k_other;
     }
@@ -67,6 +74,45 @@ std::string lastSocketErrorText() {
         text.pop_back();
     }
     return text;
+}
+
+bool disableUdpConnectionReset(SocketHandle socket) {
+    BOOL enable = FALSE;
+    DWORD bytes_returned = 0;
+    return ::WSAIoctl(static_cast<SOCKET>(socket), SIO_UDP_CONNRESET, &enable, sizeof(enable),
+                      nullptr, 0, &bytes_returned, nullptr, nullptr) == 0;
+}
+
+std::vector<std::string> localIpv4Addresses() {
+    std::vector<std::string> addresses;
+    ULONG const flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    ULONG buffer_size = 0;
+    if (::GetAdaptersAddresses(AF_INET, flags, nullptr, nullptr, &buffer_size) !=
+        ERROR_BUFFER_OVERFLOW) {
+        return addresses;
+    }
+    std::vector<std::byte> buffer(buffer_size);
+    auto* first_adapter = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+    if (::GetAdaptersAddresses(AF_INET, flags, nullptr, first_adapter, &buffer_size) != NO_ERROR) {
+        return addresses;
+    }
+    for (IP_ADAPTER_ADDRESSES* adapter = first_adapter; adapter != nullptr;
+         adapter = adapter->Next) {
+        if (adapter->OperStatus != IfOperStatusUp) continue;
+        if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+        for (IP_ADAPTER_UNICAST_ADDRESS* unicast = adapter->FirstUnicastAddress; unicast != nullptr;
+             unicast = unicast->Next) {
+            sockaddr const* raw_address = unicast->Address.lpSockaddr;
+            if (raw_address == nullptr || raw_address->sa_family != AF_INET) continue;
+            auto const* address = reinterpret_cast<sockaddr_in const*>(raw_address);
+            char text[INET_ADDRSTRLEN] = {};
+            if (::inet_ntop(AF_INET, &address->sin_addr, text, sizeof(text)) == nullptr) continue;
+            std::string const dotted_quad(text);
+            if (dotted_quad.rfind("169.254.", 0) == 0) continue;
+            addresses.push_back(dotted_quad);
+        }
+    }
+    return addresses;
 }
 
 }  // namespace unbound::platform
