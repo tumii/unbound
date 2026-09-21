@@ -136,6 +136,17 @@ void drawPipRow(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
         [](std::uint8_t, ImVec2, ImVec2) {});
 }
 
+// PLAN-prenet-visual-fixes: the one translucent white progress bar drawn over a whole row's
+// [bar_origin, bar_end] -- the arm row's own charge/cooldown overlay had three copies of this
+// exact rectangle (railgun pouch cooldown, grapple cooldown, grenade/protector charge); an
+// ordinary weapon row's magazine-reload overlay (weaponRowReloadOverlay) now draws through this
+// same helper instead of a fourth copy.
+void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end, float fraction) {
+    draw_list->AddRectFilled(
+        bar_origin, ImVec2(bar_origin.x + (bar_end.x - bar_origin.x) * fraction, bar_end.y),
+        IM_COL32(255, 255, 255, 90));
+}
+
 }  // namespace
 
 std::array<float, 5> grenadePipFills(PlayerState const& state) {
@@ -661,7 +672,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     auto const draw_row = [&](std::size_t row_index, std::string_view name, bool is_active,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label,
                               bool overcharge_overlay = false,
-                              std::span<float const> pip_fills = {}) {
+                              std::span<float const> pip_fills = {},
+                              std::optional<float> reload_overlay = std::nullopt) {
         // Anchored to the box's BOTTOM edge, counting up: row_count - 1 (the last row, the arm)
         // sits flush with the bottom regardless of how many rows precede it, so extra rows extend
         // upward past `rect.y` rather than being squeezed into `rect.h`.
@@ -692,6 +704,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             if (e.box) draw_list->AddRect(bar_origin, bar_end, IM_COL32(200, 200, 200, 255));
         } else {
             drawPipRow(draw_list, bar_origin, bar_end, pip_fills, bar_color, e.box);
+        }
+        // PLAN-prenet-visual-fixes: a magazine row mid-reload (weaponRowReloadOverlay) draws its
+        // translucent progress bar over the pips just drawn above, the same look draw_arm_row's own
+        // charge/cooldown overlay uses.
+        if (reload_overlay) {
+            drawProgressOverlay(draw_list, bar_origin, bar_end, *reload_overlay);
         }
         // PLAN-overcharge-visuals: only the arm row passes `overcharge_overlay = true` (an
         // ordinary weapon row is never gated by overcharge).
@@ -725,9 +743,14 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // \detail PLAN-night2-color-redesign: a live (non-crossed-out, non-dead) pip fills in
     // `imColorForGrenadePayload(snap.grenade.payload)` while `snap.arm_item == ArmItem::k_grenade`
     // (explosive red, kinetic orange, shock cyan), the same payload palette the world draws a
-    // thrown grenade/mine in -- every other pip row (protector, grapple, the railgun pouch) keeps
-    // the flat `imColorForWeapon(WeaponType::k_arm_throw)` it always used, since none of those
-    // carry a payload.
+    // thrown grenade/mine in -- protector and grapple pip rows keep the flat
+    // `imColorForWeapon(WeaponType::k_arm_throw)` they always used, since neither carries a
+    // payload. PLAN-prenet-visual-fixes: the railgun pouch (`snap.arm_item == ArmItem::k_weapon`)
+    // instead reads `imColorForWeapon(WeaponType::k_railgun)`, the beam's own bright hue, matching
+    // the active-slot outline just below (which already used it) rather than the generic
+    // arm-throw orange -- this branch is only reached once `k_weapon` with a non-railgun weapon
+    // has already returned via the ordinary `draw_row` above, so `snap.arm_item ==
+    // ArmItem::k_weapon` here always means the railgun.
     // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(snap)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
@@ -785,9 +808,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm_item);
         std::array<float, 5> const fills = grenadePipFills(snap);
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
-        ImU32 const pip_item_color = snap.arm_item == ArmItem::k_grenade
-                                         ? imColorForGrenadePayload(snap.grenade.payload)
-                                         : imColorForWeapon(WeaponType::k_arm_throw);
+        ImU32 const pip_item_color =
+            snap.arm_item == ArmItem::k_grenade  ? imColorForGrenadePayload(snap.grenade.payload)
+            : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(WeaponType::k_railgun)
+                                                 : imColorForWeapon(WeaponType::k_arm_throw);
         if (pip_count > 0) {
             drawPipRow(
                 draw_list, bar_origin, bar_end, std::span<float const>(fills.data(), pip_count),
@@ -811,9 +835,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 float const cook_fraction =
                     1.0f - std::clamp(static_cast<float>(remaining) / static_cast<float>(cooldown),
                                       0.0f, 1.0f);
-                draw_list->AddRectFilled(bar_origin,
-                                         ImVec2(bar_origin.x + bar_w * cook_fraction, bar_end.y),
-                                         IM_COL32(255, 255, 255, 90));
+                drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
             if (arm_index == snap.current_slot) {
                 draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
@@ -827,9 +849,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 float const cook_fraction =
                     1.0f - std::clamp(static_cast<float>(remaining) / static_cast<float>(cooldown),
                                       0.0f, 1.0f);
-                draw_list->AddRectFilled(bar_origin,
-                                         ImVec2(bar_origin.x + bar_w * cook_fraction, bar_end.y),
-                                         IM_COL32(255, 255, 255, 90));
+                drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
         } else if (snap.arm_charge_ns > 0 * ns) {
             std::int64_t const charge = toNanos(snap.arm_charge_ns);
@@ -838,9 +858,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 spinup > 0 ? std::clamp(static_cast<float>(charge) / static_cast<float>(spinup),
                                         0.0f, 1.0f)
                            : 1.0f;
-            draw_list->AddRectFilled(bar_origin,
-                                     ImVec2(bar_origin.x + bar_w * cook_fraction, bar_end.y),
-                                     IM_COL32(255, 255, 255, 90));
+            drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
         }
         // PLAN-overcharge-visuals: covers the whole pip row (grenade/protector/grapple/railgun
         // pouch), drawn last so it reads over the pips/cook overlay above.
@@ -865,6 +883,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         }
         std::vector<float> const pip_fills =
             render::weaponRowPipFills(snap, static_cast<InventorySlot>(slot));
+        std::optional<float> const reload_overlay =
+            render::weaponRowReloadOverlay(snap, static_cast<InventorySlot>(slot));
         std::string row_name(weaponName(weapon_type));
         if (pip_fills.empty()) {
             std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
@@ -886,7 +906,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             }
         }
         draw_row(i, row_name, is_active, reload_fraction, bar_color, key_label,
-                 /*overcharge_overlay=*/false, pip_fills);
+                 /*overcharge_overlay=*/false, pip_fills, reload_overlay);
     }
     if (hud_state.hide_arm_slot) return;
     draw_arm_row(occupied_count);

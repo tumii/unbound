@@ -38,10 +38,25 @@ class RemoteProjectileReconstructor {
     ///   that the round has ended server-side, so the next `step` call finishes catching it up to
     ///   its own end (collision or lifetime) instead of stopping short at whatever tick the event
     ///   itself carries. `constraint` is forwarded to `stepProjectile`.
+    /// \detail SPAWN-TICK CONVENTION (PLAN-prenet-visual-fixes review round 1): the `k_fire` case
+    ///   seeds the tracked round's own state directly off the wire event (`prev_position ==
+    ///   position == e.position`, the muzzle, zero steps taken) but records its `stepped_to` as ONE
+    ///   TICK BEFORE `e.tick`, not `e.tick` itself -- so `step`'s own catch-up loop's first
+    ///   iteration for this round always lands exactly `stepProjectile(state, map, e.tick, ...)`,
+    ///   matching `physics/world_step.cpp`'s own sequencing for a LOCAL round (a freshly fired
+    ///   round takes its own first `stepProjectile` call in its own spawn tick, `now ==
+    ///   spawn_timestamp`, before that tick's state is ever published). This is what makes a
+    ///   reconstructed remote round's published state at any tick obey the exact same "one step
+    ///   already taken by age 0" convention a local round's own snapshot does -- the precondition
+    ///   `render/visuals.hpp`'s `beamMuzzleFromFlight` relies on for a REMOTE round specifically
+    ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
+    ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
+    ///   exactly one tick (the bug this note documents having been fixed).
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
 
     /// \brief Advances every tracked projectile from its stepped-to tick up to `now_tick` via
-    ///   `stepProjectile` (catch-up for late-arriving fire events).
+    ///   `stepProjectile` (catch-up for late-arriving fire events, AND -- see `ingest`'s own SPAWN-
+    ///   TICK CONVENTION note -- every freshly ingested round's own spawn-tick step).
     /// \detail A round that hits a solid or outlives its lifetime is removed immediately, EXCEPT a
     ///   beam kind (`isBeamProjectile`): it instead stays in `projectiles()`, frozen at its last
     ///   stepped state (`should_despawn` forced to `false` in that frozen copy so a renderer never
@@ -66,6 +81,10 @@ class RemoteProjectileReconstructor {
    private:
     struct Tracked {
         ProjectileState state;
+        // The tick `state` has been stepped up to -- EXCEPT immediately after `ingest`'s own
+        // `k_fire` case, which seeds this one tick BEFORE the round's own fire tick so `step`'s
+        // catch-up loop takes the round's own spawn-tick step as its first iteration (see
+        // `ingest`'s own SPAWN-TICK CONVENTION doc).
         TickPoint stepped_to;
         bool despawn_requested = false;
         std::optional<TickPoint> finished_at;

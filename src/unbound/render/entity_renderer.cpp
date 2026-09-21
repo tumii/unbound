@@ -8,6 +8,7 @@
 #include <string>
 
 #include "src/unbound/render/entity_frag.spv.h"
+#include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -44,18 +45,6 @@ constexpr float k_unit_cone_height_mm = 1.0f;
 // scales it non-uniformly per draw via its own basis matrix.
 constexpr float k_unit_cylinder_radius_mm = 1.0f;
 constexpr float k_unit_cylinder_half_length_mm = 1.0f;
-
-// std140 uniform blocks matching the GLSL declarations (two mat4s for the
-// vertex block, one vec4 for the fragment block -- trivially aligned, no
-// vec3-straddling scalars, so no padding surprises).
-struct VertUniforms {
-    float mvp[16];            // view_proj * model, column-major (camera3d.hpp)
-    float normal_matrix[16];  // rotates the normal (entity.vert) -- see PendingDraw's own comment
-    // x = radius at in_position.z < 0 (the mesh's "start" ring), y = radius at z >= 0 (the "end"
-    // ring), z/w unused padding -- see PendingDraw's own comment. {1, 1} for every draw except the
-    // truncated-cone tracer segments.
-    float radius_range[4];
-};
 
 // Builds a model matrix (column-vector convention, matching translation()/uniformScale() in
 // camera3d.hpp) from three explicit basis columns plus a translation -- what addOrientedBox needs
@@ -144,10 +133,6 @@ OrientedCylinderMatrices orientedCylinderMatrices(Vec3 const& center_mm, Vec3 co
                                           axis * (1.0 / half_length_mm), Vec3{});
     return {model, normal_matrix};
 }
-
-struct FragUniforms {
-    float color[4];  // rgba, straight alpha
-};
 
 [[noreturn]] void fail(char const* what) {
     throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
@@ -563,7 +548,7 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
 
     auto const record = [&](std::vector<PendingDraw> const& draws) {
         for (PendingDraw const& draw : draws) {
-            VertUniforms vert_uniforms;
+            EntityVertUniforms vert_uniforms;
             std::memcpy(vert_uniforms.mvp, draw.mvp, sizeof(vert_uniforms.mvp));
             std::memcpy(vert_uniforms.normal_matrix, draw.normal_matrix,
                         sizeof(vert_uniforms.normal_matrix));
@@ -571,7 +556,7 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             vert_uniforms.radius_range[1] = draw.radius_end_mm;
             vert_uniforms.radius_range[2] = 0.0f;
             vert_uniforms.radius_range[3] = 0.0f;
-            FragUniforms frag_uniforms;
+            EntityFragUniforms frag_uniforms;
             std::memcpy(frag_uniforms.color, draw.color, sizeof(frag_uniforms.color));
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));

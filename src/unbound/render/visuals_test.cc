@@ -9,9 +9,11 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -456,6 +458,105 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     EXPECT_NEAR(segment.end.x.numerical_value_in(mm), box_face_x_mm, tolerance_mm);
     EXPECT_NEAR(segment.end.y.numerical_value_in(mm), box.center_y_mm, tolerance_mm);
     EXPECT_NEAR(segment.end.z.numerical_value_in(mm), box.center_z_mm, tolerance_mm);
+}
+
+// --- beamMuzzleFromFlight (PLAN-prenet-visual-fixes): recovers a beam-kind round's own muzzle
+// from its flight state in the snapshot where a renderer first sees it -- prev_position minus
+// velocity times the whole number of physics ticks named by age_ns (floored, negative treated as
+// 0), independent of the firer's current pose. ---
+
+TEST(BeamMuzzleFromFlightTest, AgeZeroReturnsPrevPositionExactly) {
+    Vec3<Length> const prev{12'345.0 * mm, -6'789.0 * mm, 250.0 * mm};
+    Vec3<ExactSpeed> const velocity{3'000'000 * (mm / s), -1'500'000 * (mm / s),
+                                    500'000 * (mm / s)};
+
+    Vec3<Length> const muzzle = beamMuzzleFromFlight(prev, velocity, 0);
+
+    EXPECT_QUANTITY_EQ(prev.x, muzzle.x);
+    EXPECT_QUANTITY_EQ(prev.y, muzzle.y);
+    EXPECT_QUANTITY_EQ(prev.z, muzzle.z);
+}
+
+TEST(BeamMuzzleFromFlightTest, NegativeAgeMatchesAgeZeroExactly) {
+    Vec3<Length> const prev{12'345.0 * mm, -6'789.0 * mm, 250.0 * mm};
+    Vec3<ExactSpeed> const velocity{3'000'000 * (mm / s), -1'500'000 * (mm / s),
+                                    500'000 * (mm / s)};
+
+    Vec3<Length> const at_zero = beamMuzzleFromFlight(prev, velocity, 0);
+    Vec3<Length> const at_negative = beamMuzzleFromFlight(prev, velocity, -12'345);
+
+    EXPECT_QUANTITY_EQ(at_zero.x, at_negative.x);
+    EXPECT_QUANTITY_EQ(at_zero.y, at_negative.y);
+    EXPECT_QUANTITY_EQ(at_zero.z, at_negative.z);
+}
+
+TEST(BeamMuzzleFromFlightTest, ZeroVelocityReturnsPrevPositionForAnyAge) {
+    Vec3<Length> const prev{700.0 * mm, -300.0 * mm, 1'800.0 * mm};
+    Vec3<ExactSpeed> const zero{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+
+    for (std::int64_t const age_ns :
+         {std::int64_t{0}, k_physics_tick_ns, 5 * k_physics_tick_ns, std::int64_t{-500}}) {
+        Vec3<Length> const muzzle = beamMuzzleFromFlight(prev, zero, age_ns);
+        EXPECT_QUANTITY_EQ(prev.x, muzzle.x) << "age " << age_ns;
+        EXPECT_QUANTITY_EQ(prev.y, muzzle.y) << "age " << age_ns;
+        EXPECT_QUANTITY_EQ(prev.z, muzzle.z) << "age " << age_ns;
+    }
+}
+
+TEST(BeamMuzzleFromFlightTest, WholeTickAgeSubtractsThatManyTicksOfFlightPerComponent) {
+    Vec3<Length> const prev{50'000.0 * mm, -20'000.0 * mm, 5'000.0 * mm};
+    Vec3<ExactSpeed> const velocity{3'000'000 * (mm / s), -1'500'000 * (mm / s),
+                                    500'000 * (mm / s)};
+    Length const tolerance = 1e-6 * mm;
+
+    for (std::int64_t const n : {std::int64_t{1}, std::int64_t{7}}) {
+        SecondF64 const elapsed = static_cast<double>(n) * k_physics_tick;
+        Vec3<Length> const expected = prev - velocity * elapsed;
+
+        Vec3<Length> const muzzle = beamMuzzleFromFlight(prev, velocity, n * k_physics_tick_ns);
+
+        EXPECT_QUANTITY_NEAR(expected.x, muzzle.x, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(expected.y, muzzle.y, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(expected.z, muzzle.z, tolerance) << "n " << n;
+    }
+}
+
+TEST(BeamMuzzleFromFlightTest, AgeBetweenTwoTicksMatchesTheLowerWholeTickExactly) {
+    Vec3<Length> const prev{4'000.0 * mm, 1'000.0 * mm, -600.0 * mm};
+    Vec3<ExactSpeed> const velocity{2'200'000 * (mm / s), -800'000 * (mm / s), 150'000 * (mm / s)};
+    std::int64_t const n = 3;
+    std::int64_t const partial_ns = n * k_physics_tick_ns + k_physics_tick_ns / 3;
+    ASSERT_LT(partial_ns, (n + 1) * k_physics_tick_ns) << "test setup: still inside tick n";
+
+    Vec3<Length> const floor_muzzle = beamMuzzleFromFlight(prev, velocity, n * k_physics_tick_ns);
+    Vec3<Length> const partial_muzzle = beamMuzzleFromFlight(prev, velocity, partial_ns);
+
+    EXPECT_QUANTITY_EQ(floor_muzzle.x, partial_muzzle.x);
+    EXPECT_QUANTITY_EQ(floor_muzzle.y, partial_muzzle.y);
+    EXPECT_QUANTITY_EQ(floor_muzzle.z, partial_muzzle.z);
+}
+
+// The fix's own point (see the plan's "relation to pin"): a synthetic round tagged with its own
+// true muzzle M and velocity V, sampled n ticks after firing (so its prev_position is n ticks of
+// straight flight downrange of M, exactly what a fresh WorldState snapshot would carry), recovers
+// M when fed back through beamMuzzleFromFlight at age n ticks -- for n = 0, 1, 2 and 5.
+TEST(BeamMuzzleFromFlightTest, RecoversTheSyntheticMuzzleFromItsOwnDownrangePositionAtSeveralAges) {
+    Vec3<Length> const muzzle{9'000.0 * mm, -4'500.0 * mm, 1'200.0 * mm};
+    Vec3<ExactSpeed> const velocity{4'906'584 * (mm / s), 184'957 * (mm / s), -944'046 * (mm / s)};
+    Length const tolerance = 1e-6 * mm;
+
+    for (std::int64_t const n :
+         {std::int64_t{0}, std::int64_t{1}, std::int64_t{2}, std::int64_t{5}}) {
+        SecondF64 const elapsed = static_cast<double>(n) * k_physics_tick;
+        Vec3<Length> const downrange = muzzle + velocity * elapsed;
+
+        Vec3<Length> const recovered =
+            beamMuzzleFromFlight(downrange, velocity, n * k_physics_tick_ns);
+
+        EXPECT_QUANTITY_NEAR(muzzle.x, recovered.x, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(muzzle.y, recovered.y, tolerance) << "n " << n;
+        EXPECT_QUANTITY_NEAR(muzzle.z, recovered.z, tolerance) << "n " << n;
+    }
 }
 
 TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
