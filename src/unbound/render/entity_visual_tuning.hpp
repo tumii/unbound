@@ -23,11 +23,12 @@ constexpr SDL_FColor k_bot_color{0.6f, 0.6f, 0.68f, 1.0f};
 constexpr ImU32 k_shield_bar_color =
     IM_COL32(unbound::k_shield_bar_color.r, unbound::k_shield_bar_color.g,
              unbound::k_shield_bar_color.b, unbound::k_shield_bar_color.a);
-// rgb: unbound::k_shield_border_color, the 2D border's exact blue. 2D draws this
-// opaque as a solid ring behind the body; 3D instead submits a translucent
-// capsule shell (see EntityRenderer::addTranslucentCapsule), so alpha here is
-// a 3D-only translucency tuning constant, not restated from 2D (which draws
-// it fully opaque).
+// rgb: unbound::k_shield_border_color, the 2D border's exact blue. An agent's shell/border is
+// invisible except while flashing (PLAN-night9-shield-flash, render::shieldFlashAlpha) -- 2D
+// overrides this colour's own alpha with the flash's own per-draw value; 3D instead scales THIS
+// alpha (the shell's own 3D-only translucency, at full 0.3 while the flash is at its own peak) by
+// the same flash fraction (render3d_impl.cpp's agentShieldShellColor), rather than drawing at a
+// flat 0.3 regardless of flash age the way it once did.
 constexpr SDL_FColor k_shield_shell_color{unbound::k_shield_border_color.r,
                                           unbound::k_shield_border_color.g,
                                           unbound::k_shield_border_color.b, 0.3f};
