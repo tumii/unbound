@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -328,49 +329,423 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
 // and the NEXT agent to announce that same uid resumes them at a fresh agent
 // id instead of starting at zero -- how a reconnect keeps its scoreboard row.
 // A different uid (or no uid at all) must never see someone else's totals.
-TEST(GameServerTest, ReconnectWithSameUidResumesArchivedStatsWhileADifferentUidStartsFresh) {
-    WorldState initial;
-    initial.slice = Slice{};
-    PlayerState victim = makeAgent(0.0, 0.0);
-    victim.agent_id = 2;
-    victim.armor = 100;  // survives every hit, stays on the field
+// -- PLAN-prenet-identity-and-blast: setAgentUid/removeAgent's fold rules ---
+//
+// Appends a fresh victim + attacker pair (a chaingun round spawned already overlapping the
+// victim's capsule, so it lands a hit with no velocity needed -- the same trick the old archive
+// test used) to `world`, so a subsequent `tick()` credits `attacker_id` with nonzero
+// `damage_dealt`. `lane_offset_mm` keeps multiple pairs in the same WorldState from ever
+// overlapping each other.
+void addDamagingHit(WorldState& world, std::uint64_t attacker_id, double lane_offset_mm) {
+    PlayerState victim = makeAgent(lane_offset_mm, 0.0, 90000 + attacker_id);
+    victim.armor = 100;
     victim.shield = 0;
-    PlayerState attacker = makeAgent(50000.0, 0.0);
-    attacker.agent_id = 7;
-    initial.agents = {victim, attacker};
-    ProjectileState round;  // owned by 7, overlapping the victim at the origin
-    round.owner = 7;
+    PlayerState attacker = makeAgent(lane_offset_mm + 50000.0, 0.0, attacker_id);
+    world.agents.push_back(victim);
+    world.agents.push_back(attacker);
+    ProjectileState round;
+    round.owner = attacker_id;
     round.kind = ProjectileKind::k_chaingun_round;
-    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(lane_offset_mm)), 0 * mm, 100 * mm};
     round.prev_position = round.position;
-    initial.projectiles = {round};
+    world.projectiles.push_back(round);
+}
 
-    GameServer server(makeFlatMap(), initial, 64);
+TEST(GameServerTest, SetAgentUidRemoveThenReAddSameUidFoldsIntoOneRow) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    GameServer server(makeFlatMap(), world, 64);
     server.setAgentUid(7, 555);  // the attacker's identity, learned at join
     for (int t = 0; t < 5; ++t) server.tick();
-
-    ASSERT_EQ(server.stats().count(7), 1u);
+    ASSERT_GT(server.stats().at(7).damage_dealt, 0);
     std::int64_t const damage_before = server.stats().at(7).damage_dealt;
-    ASSERT_GT(damage_before, 0);
 
-    server.removeAgent(7);  // disconnect: archived under uid 555
+    server.removeAgent(7);  // disconnect: no live twin, so a departed row waits
 
-    // Reconnect with the SAME uid: a fresh connection gets a fresh agent id
-    // (7 stays retired), but its stats resume from the archive.
+    // Reconnect with the SAME uid: a fresh connection gets a fresh agent id (7 stays retired),
+    // but its stats resume from the departed row -- exactly one row for the player.
     std::uint64_t const returning_id = server.addAgent(makeAgent(50000.0, 0.0), 555);
     EXPECT_NE(returning_id, 7u);
     ASSERT_EQ(server.stats().count(returning_id), 1u);
     EXPECT_EQ(server.stats().at(returning_id).damage_dealt, damage_before);
+    EXPECT_EQ(server.stats().count(7), 0u);
+}
 
-    // A DIFFERENT uid must not see the departed player's totals.
-    std::uint64_t const stranger_id = server.addAgent(makeAgent(50000.0, 0.0), 909);
+TEST(GameServerTest, SetAgentUidBothPresentThenRemovingTheOldFoldsIntoTheSurvivor) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    addDamagingHit(world, 20, 200000.0);
+    GameServer server(makeFlatMap(), world, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+    std::int64_t const old_damage = server.stats().at(7).damage_dealt;
+    std::int64_t const new_damage = server.stats().at(20).damage_dealt;
+    ASSERT_GT(old_damage, 0);
+    ASSERT_GT(new_damage, 0);
+
+    server.setAgentUid(7, 555);   // first claimant
+    server.setAgentUid(20, 555);  // a second live claimant while 7 is still present: nothing
+                                  // moves yet
+    EXPECT_EQ(server.stats().at(7).damage_dealt, old_damage);
+    EXPECT_EQ(server.stats().at(20).damage_dealt, new_damage);
+
+    server.removeAgent(7);  // the OLD claimant leaves: its row folds into the PRESENT survivor
+    EXPECT_EQ(server.stats().count(7), 0u);
+    ASSERT_EQ(server.stats().count(20), 1u);
+    EXPECT_EQ(server.stats().at(20).damage_dealt, old_damage + new_damage);
+    EXPECT_TRUE(server.isPresent(20));
+    EXPECT_TRUE(server.isPresent(7))
+        << "the folded-away id is gone from stats(), so isPresent falls back to its documented "
+           "unknown-id default (true), not a departed reading";
+}
+
+// Mirror of the above: removing the NEW claimant instead folds it into the OLD one.
+TEST(GameServerTest, SetAgentUidBothPresentThenRemovingTheNewOneFoldsIntoTheOld) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    addDamagingHit(world, 20, 200000.0);
+    GameServer server(makeFlatMap(), world, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+    std::int64_t const old_damage = server.stats().at(7).damage_dealt;
+    std::int64_t const new_damage = server.stats().at(20).damage_dealt;
+    ASSERT_GT(old_damage, 0);
+    ASSERT_GT(new_damage, 0);
+
+    server.setAgentUid(7, 555);
+    server.setAgentUid(20, 555);
+
+    server.removeAgent(20);
+    EXPECT_EQ(server.stats().count(20), 0u);
+    ASSERT_EQ(server.stats().count(7), 1u);
+    EXPECT_EQ(server.stats().at(7).damage_dealt, old_damage + new_damage);
+    EXPECT_TRUE(server.isPresent(7));
+    EXPECT_TRUE(server.isPresent(20))
+        << "the folded-away id is gone from stats(), so isPresent falls back to its documented "
+           "unknown-id default (true), not a departed reading";
+}
+
+TEST(GameServerTest, ZeroUidRemoveLeavesADepartedRowThatALaterZeroUidAgentNeverInherits) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    GameServer server(makeFlatMap(), world, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+    std::int64_t const damage_before = server.stats().at(7).damage_dealt;
+    ASSERT_GT(damage_before, 0);
+
+    server.removeAgent(7);  // uid 0 (never announced): a plain departed row
+    EXPECT_FALSE(server.isPresent(7));
+    ASSERT_EQ(server.stats().count(7), 1u) << "the row stays for the rest of the match";
+    EXPECT_EQ(server.stats().at(7).damage_dealt, damage_before);
+
+    std::uint64_t const later_id = server.addAgent(makeAgent(0.0, 0.0));  // also uid 0 (default)
+    EXPECT_NE(later_id, 7u);
+    EXPECT_EQ(server.stats().count(later_id), 0u)
+        << "a fresh uid-less agent never inherits a departed row";
+}
+
+TEST(GameServerTest, SetAgentUidDifferentUidNeverInherits) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    GameServer server(makeFlatMap(), world, 64);
+    server.setAgentUid(7, 555);
+    for (int t = 0; t < 5; ++t) server.tick();
+    ASSERT_GT(server.stats().at(7).damage_dealt, 0);
+
+    server.removeAgent(7);
+    std::uint64_t const stranger_id = server.addAgent(makeAgent(0.0, 0.0), 909);
     EXPECT_EQ(server.stats().count(stranger_id), 0u);
+    EXPECT_TRUE(server.isPresent(stranger_id));
+}
 
-    // Absent uid (0, the default): joining must not break, and it must not
-    // collide with any uid-keyed archive either.
-    std::uint64_t const anon_id = server.addAgent(makeAgent(50000.0, 0.0));
-    EXPECT_TRUE(hasAgent(server.state(), anon_id));
-    EXPECT_EQ(server.stats().count(anon_id), 0u);
+TEST(GameServerTest, SetAgentUidCalledTwiceWithTheSameArgumentsDoesNotDoubleFold) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    GameServer server(makeFlatMap(), world, 64);
+    server.setAgentUid(7, 555);
+    for (int t = 0; t < 5; ++t) server.tick();
+    server.removeAgent(7);
+    std::int64_t const damage_before = server.stats().at(7).damage_dealt;
+
+    std::uint64_t const returning_id = server.addAgent(makeAgent(0.0, 0.0), 555);
+    ASSERT_EQ(server.stats().at(returning_id).damage_dealt, damage_before);
+    ASSERT_EQ(server.stats().count(7), 0u);
+
+    server.setAgentUid(returning_id, 555);  // repeat call, same arguments
+    EXPECT_EQ(server.stats().at(returning_id).damage_dealt, damage_before)
+        << "a repeat call must not fold the already-erased old row a second time";
+}
+
+TEST(GameServerTest, LateSetAgentUidOnAnAgentThatAlreadyEarnedStatsSumsRatherThanOverwrites) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);        // will become the departed uid owner
+    addDamagingHit(world, 20, 200000.0);  // earns its own stats before ever announcing a uid
+    GameServer server(makeFlatMap(), world, 64);
+    server.setAgentUid(7, 555);
+    for (int t = 0; t < 5; ++t) server.tick();
+    std::int64_t const old_damage = server.stats().at(7).damage_dealt;
+    std::int64_t const already_earned = server.stats().at(20).damage_dealt;
+    ASSERT_GT(old_damage, 0);
+    ASSERT_GT(already_earned, 0);
+
+    server.removeAgent(7);  // 7 departs; no live twin with uid 555 yet, so its row waits
+
+    server.setAgentUid(20, 555);  // late: 20 already has its own stats
+    ASSERT_EQ(server.stats().count(7), 0u);
+    EXPECT_EQ(server.stats().at(20).damage_dealt, old_damage + already_earned)
+        << "the result is the sum, not an overwrite of 20's own earned stats";
+}
+
+TEST(GameServerTest, TeamOfADepartedRowIsUnchanged) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    server.removeAgent(id);
+    EXPECT_FALSE(server.isPresent(id));
+    EXPECT_EQ(server.teamOf(id), 1u);
+}
+
+// -- PLAN-prenet-identity-and-blast fix round 1: a folded-away id's own uid association is
+// dropped, so it can never resurface as a later fold's wrong survivor (removeAgent's and
+// setAgentUid's own doc). --------------------------------------------------------------------
+
+// Chain of departed folds: uid U owned by 7 (departs, no live twin) -> 20 claims U (fold: 20 =
+// 7's stats, 7 erased) -> 20 departs (no live twin -- 7's stale uid record must NOT be mistaken
+// for a live claimant) -> a fresh agent claims U (fold: gets the FULL 7+20 sum). Exactly one row
+// survives; 7 and 20 are both gone from stats().
+TEST(GameServerTest, FoldedAwayIdsUidAssociationNeverResurfacesInAChainOfDepartedFolds) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    addDamagingHit(world, 20, 200000.0);
+    GameServer server(makeFlatMap(), world, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+    std::int64_t const damage_7 = server.stats().at(7).damage_dealt;
+    std::int64_t const damage_20 = server.stats().at(20).damage_dealt;
+    ASSERT_GT(damage_7, 0);
+    ASSERT_GT(damage_20, 0);
+
+    server.setAgentUid(7, 555);
+    server.removeAgent(7);  // 7 departs, no live twin yet: a plain departed row
+
+    server.setAgentUid(20, 555);  // 20 claims U: 7's departed row folds into 20
+    ASSERT_EQ(server.stats().count(7), 0u);
+    ASSERT_EQ(server.stats().at(20).damage_dealt, damage_7 + damage_20);
+
+    server.removeAgent(20);  // 20 departs -- 7's uid record is long gone: must not resurrect it
+    EXPECT_EQ(server.stats().count(7), 0u) << "7 must never resurface as a phantom row";
+    ASSERT_EQ(server.stats().count(20), 1u) << "20's own row stays, departed, holding the sum";
+    EXPECT_FALSE(server.isPresent(20));
+    EXPECT_EQ(server.stats().at(20).damage_dealt, damage_7 + damage_20);
+
+    std::uint64_t const survivor_id = server.addAgent(makeAgent(0.0, 0.0), 555);
+    EXPECT_NE(survivor_id, 7u);
+    EXPECT_NE(survivor_id, 20u);
+    ASSERT_EQ(server.stats().count(survivor_id), 1u);
+    EXPECT_EQ(server.stats().at(survivor_id).damage_dealt, damage_7 + damage_20)
+        << "the new claimant must hold the FULL chain's sum";
+    EXPECT_EQ(server.stats().count(7), 0u);
+    EXPECT_EQ(server.stats().count(20), 0u);
+}
+
+// Live-twin variant: two PRESENT agents share a uid; removing the OLD one folds it into the
+// survivor -- then removing the SURVIVOR too must not resurrect the already-folded-away OLD id
+// as a phantom live twin. The survivor becomes a departed row holding the combined sum.
+TEST(GameServerTest, RemovingTheSurvivorOfALiveTwinFoldNeverResurrectsTheFoldedAwayTwin) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    addDamagingHit(world, 20, 200000.0);
+    GameServer server(makeFlatMap(), world, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+    std::int64_t const damage_7 = server.stats().at(7).damage_dealt;
+    std::int64_t const damage_20 = server.stats().at(20).damage_dealt;
+    ASSERT_GT(damage_7, 0);
+    ASSERT_GT(damage_20, 0);
+
+    server.setAgentUid(7, 555);
+    server.setAgentUid(20, 555);  // both present: nothing moves yet
+
+    server.removeAgent(7);  // folds into the survivor, 20
+    ASSERT_EQ(server.stats().count(7), 0u);
+    ASSERT_EQ(server.stats().at(20).damage_dealt, damage_7 + damage_20);
+
+    server.removeAgent(20);  // the survivor itself now departs -- 7 must not resurface
+    EXPECT_EQ(server.stats().count(7), 0u) << "the already-folded-away twin must never resurface";
+    ASSERT_EQ(server.stats().count(20), 1u) << "20's own row stays, departed, holding the sum";
+    EXPECT_FALSE(server.isPresent(20));
+    EXPECT_EQ(server.stats().at(20).damage_dealt, damage_7 + damage_20);
+}
+
+// Several PRESENT agents can share a uid at once; removing one folds it into the PRESENT
+// claimant with the LOWEST agent id among those remaining (deterministic survivor pick).
+TEST(GameServerTest, RemoveAgentWithMultiplePresentTwinsFoldsIntoTheLowestAgentId) {
+    WorldState world;
+    addDamagingHit(world, 7, 0.0);
+    addDamagingHit(world, 20, 200000.0);
+    addDamagingHit(world, 30, 400000.0);
+    GameServer server(makeFlatMap(), world, 64);
+    for (int t = 0; t < 5; ++t) server.tick();
+    std::int64_t const damage_7 = server.stats().at(7).damage_dealt;
+    std::int64_t const damage_20 = server.stats().at(20).damage_dealt;
+    std::int64_t const damage_30 = server.stats().at(30).damage_dealt;
+    ASSERT_GT(damage_7, 0);
+    ASSERT_GT(damage_20, 0);
+    ASSERT_GT(damage_30, 0);
+
+    server.setAgentUid(7, 555);
+    server.setAgentUid(20, 555);
+    server.setAgentUid(30, 555);  // three PRESENT claimants of the same uid
+
+    server.removeAgent(30);  // among the two remaining present claimants {7, 20}, 7 is lowest
+    EXPECT_EQ(server.stats().count(30), 0u);
+    ASSERT_EQ(server.stats().count(7), 1u) << "the LOWEST remaining present claimant survives";
+    EXPECT_EQ(server.stats().at(7).damage_dealt, damage_7 + damage_30);
+    ASSERT_EQ(server.stats().count(20), 1u) << "20 is untouched -- not the lowest id";
+    EXPECT_EQ(server.stats().at(20).damage_dealt, damage_20);
+}
+
+// -- PLAN-prenet-identity-and-blast fix round 1: the pre-composed-world constructor seeds
+// nameOf/isPresent for every initial agent immediately, with no tick() needed. ------------------
+TEST(GameServerTest, PreComposedWorldConstructorSeedsNameOfAndIsPresentForEveryInitialAgentAtOnce) {
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, 5, SuitType::k_light),
+                      makeAgent(1000.0, 0.0, 6, SuitType::k_medium)};
+    GameServer server(makeFlatMap(), initial, 64);  // no tick() at all
+
+    EXPECT_EQ(server.nameOf(5), std::string(botDisplayName(SuitType::k_light)));
+    EXPECT_EQ(server.nameOf(6), std::string(botDisplayName(SuitType::k_medium)));
+    EXPECT_TRUE(server.isPresent(5));
+    EXPECT_TRUE(server.isPresent(6));
+}
+
+// -- PLAN-prenet-identity-and-blast: foldStats -------------------------------
+
+TEST(FoldStatsTest, CountersAddAndTopSpeedTakesTheMax) {
+    PlayerStats into;
+    into.kills = 3;
+    into.deaths = 1;
+    into.damage_dealt = 100;
+    into.damage_taken = 50;
+    into.top_speed_mm_s = 4000;
+    into.captures = 1;
+    into.returns = 0;
+    PlayerStats from;
+    from.kills = 2;
+    from.deaths = 4;
+    from.damage_dealt = 30;
+    from.damage_taken = 70;
+    from.top_speed_mm_s = 9000;
+    from.captures = 0;
+    from.returns = 2;
+
+    foldStats(into, from);
+    EXPECT_EQ(into.kills, 5);
+    EXPECT_EQ(into.deaths, 5);
+    EXPECT_EQ(into.damage_dealt, 130);
+    EXPECT_EQ(into.damage_taken, 120);
+    EXPECT_EQ(into.captures, 1);
+    EXPECT_EQ(into.returns, 2);
+    EXPECT_EQ(into.top_speed_mm_s, 9000) << "the larger of the two";
+}
+
+TEST(FoldStatsTest, FoldingIntoAZeroRowYieldsExactlyFrom) {
+    PlayerStats into;
+    PlayerStats from;
+    from.kills = 7;
+    from.damage_dealt = 42;
+    from.top_speed_mm_s = 1234;
+    foldStats(into, from);
+    EXPECT_EQ(into.kills, 7);
+    EXPECT_EQ(into.damage_dealt, 42);
+    EXPECT_EQ(into.top_speed_mm_s, 1234);
+}
+
+TEST(FoldStatsTest, FoldingAZeroRowFromLeavesIntoUnchanged) {
+    PlayerStats into;
+    into.kills = 3;
+    into.top_speed_mm_s = 5000;
+    PlayerStats const from;
+    foldStats(into, from);
+    EXPECT_EQ(into.kills, 3);
+    EXPECT_EQ(into.top_speed_mm_s, 5000);
+}
+
+TEST(FoldStatsTest, TopSpeedMaxHoldsInBothOrders) {
+    PlayerStats a;
+    a.top_speed_mm_s = 2000;
+    PlayerStats b;
+    b.top_speed_mm_s = 8000;
+
+    PlayerStats into_a = a;
+    foldStats(into_a, b);
+    EXPECT_EQ(into_a.top_speed_mm_s, 8000);
+
+    PlayerStats into_b = b;
+    foldStats(into_b, a);
+    EXPECT_EQ(into_b.top_speed_mm_s, 8000);
+}
+
+// -- PLAN-prenet-identity-and-blast: server-owned name and presence ---------
+
+TEST(GameServerTest, DefaultAgentNameIsBotDisplayNameOfItsSuit) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const light = server.addAgent(makeAgent(0.0, 0.0, 0, SuitType::k_light));
+    std::uint64_t const heavy = server.addAgent(makeAgent(1000.0, 0.0, 0, SuitType::k_heavy));
+    EXPECT_EQ(server.nameOf(light), std::string(botDisplayName(SuitType::k_light)));
+    EXPECT_EQ(server.nameOf(heavy), std::string(botDisplayName(SuitType::k_heavy)));
+}
+
+TEST(GameServerTest, SetAgentNameOverridesTheDefaultAndIgnoresAnEmptyName) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    server.setAgentName(id, "Alice");
+    EXPECT_EQ(server.nameOf(id), "Alice");
+    server.setAgentName(id, "");
+    EXPECT_EQ(server.nameOf(id), "Alice") << "an empty name must be ignored";
+}
+
+TEST(GameServerTest, SetAgentNameOnAnUnknownIdIsAcceptedAndNameOfReturnsIt) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    server.setAgentName(999, "Ghost");
+    EXPECT_EQ(server.nameOf(999), "Ghost");
+    EXPECT_EQ(server.nameOf(1000), "") << "an id nobody named or added returns empty";
+}
+
+TEST(GameServerTest, IsPresentTracksAddRemoveDeathAndUnknownIds) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    EXPECT_TRUE(server.isPresent(id));
+
+    // Dead and pruned from the world (killAgent + one tick), but never removeAgent'd: still
+    // present.
+    ASSERT_TRUE(server.killAgent(id));
+    server.tick();
+    ASSERT_FALSE(hasAgent(server.state(), id));
+    EXPECT_TRUE(server.isPresent(id));
+
+    std::string const name_before_remove = server.nameOf(id);
+    server.removeAgent(id);
+    EXPECT_FALSE(server.isPresent(id));
+    EXPECT_EQ(server.nameOf(id), name_before_remove) << "the name must survive removeAgent";
+
+    EXPECT_TRUE(server.isPresent(424242)) << "an unknown id reads present";
+}
+
+TEST(GameServerTest, ResetWorldDropsADepartedIdsNameAndRowButKeepsAPresentIdsName) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const departed_id = server.addAgent(makeAgent(0.0, 0.0));
+    std::uint64_t const present_id = server.addAgent(makeAgent(1000.0, 0.0));
+    server.setAgentName(present_id, "Bob");
+    server.removeAgent(departed_id);
+    ASSERT_FALSE(server.isPresent(departed_id));
+
+    WorldState fresh;
+    fresh.agents = {makeAgent(0.0, 0.0, present_id)};
+    server.resetWorld(makeFlatMap(), fresh);
+
+    EXPECT_EQ(server.nameOf(departed_id), "") << "a departed id's name must not survive resetWorld";
+    EXPECT_TRUE(server.isPresent(departed_id))
+        << "resetWorld drops the departed mark along with the row";
+    EXPECT_EQ(server.nameOf(present_id), "Bob") << "a present id keeps its name across resetWorld";
 }
 
 // The single most important acceptance property of the match clock: a

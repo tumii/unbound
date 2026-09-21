@@ -6,8 +6,10 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "src/unbound/core/types.hpp"
@@ -42,6 +44,10 @@ struct PlayerStats {
     std::int64_t returns = 0;
 };
 
+/// \brief Adds `from` into `into`: kills, deaths, damage_dealt, damage_taken, captures and
+///   returns add; top_speed_mm_s becomes the larger of the two. Pure.
+void foldStats(PlayerStats& into, PlayerStats const& from);
+
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
 ///   one fixed tick at a time via stepWorld -- the exact same deterministic kernel the client
 ///   runs, with no SDL/render dependency.
@@ -62,7 +68,10 @@ class GameServer {
     ///   addDeployable ids continue past the highest DeployableState::id already in
     ///   `initial.deployables`. `initial.flags` is kept as given when non-empty; an empty vector is
     ///   seeded from `map`'s own `k_flag_stand` objectives (`initialFlags`), same as the other
-    ///   constructor.
+    ///   constructor. Every agent already in `initial.agents` gets the same default `nameOf` as
+    ///   `addAgent` would give it (`botDisplayName` of its own `suit_type`, overridable by
+    ///   `setAgentName`) and `isPresent` true, exactly as if it had just been added -- there is no
+    ///   "pre-composed and not yet counted" state.
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
     /// \brief Replaces the map and world for a new match on `map`, keeping the session's roster
@@ -71,13 +80,14 @@ class GameServer {
     ///   `k_flag_stand` objectives (`initialFlags`), same as the constructors. Clears the history
     ///   (re-recording the fresh state as its baseline, like a constructor), every
     ///   buffered/queued input, the pending slot-grant table, `lateInputsDropped()`, `stats()`,
-    ///   the uid archive/map, `teamScores()`, the current round's eliminations, and the
-    ///   match-over flag/winner. KEEPS team assignments (`teamOf`), `recentChat()`, the match
-    ///   queue/ladder, the next agent id counter, the active ModeRules and the auto-join parity
-    ///   cursor. Finishes by
-    ///   calling `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for
-    ///   k_roam), `m_world.friendly_fire`/`flag_return_ns`, the round index and the live zone
-    ///   owners against the NEW map's own zones.
+    ///   every uid association (`setAgentUid`'s bookkeeping), `teamScores()`, the current round's
+    ///   eliminations, and the match-over flag/winner. Also drops `nameOf`/`isPresent`
+    ///   bookkeeping for every currently departed id (its name and stats row are gone for good); a
+    ///   PRESENT id's own name survives. KEEPS team assignments (`teamOf`), `recentChat()`, the
+    ///   match queue/ladder, the next agent id counter, the active ModeRules and the auto-join
+    ///   parity cursor. Finishes by calling `setModeRules(modeRules())`, which re-seeds the phase
+    ///   clock (warmup, or live for k_roam), `m_world.friendly_fire`/`flag_return_ns`, the round
+    ///   index and the live zone owners against the NEW map's own zones.
     /// \pre Between ticks, same discipline as setConstraint.
     void resetWorld(GameMap map, WorldState initial);
 
@@ -86,20 +96,44 @@ class GameServer {
     /// \detail `uid` is the joiner's stable config uid if already known at spawn time (see
     ///   setAgentUid) -- 0 (default) when none was announced yet.
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
-    /// Removes `agent_id` from the world, archiving its stats row under its known uid (if any) --
-    ///   see setAgentUid.
+    /// \brief Removes `agent_id` from the world.
+    /// \detail With a uid that one or more other PRESENT agents also carry: this agent's stats
+    ///   fold (`foldStats`) into the PRESENT claimant with the LOWEST agent id (deterministic on
+    ///   the rare case that more than one live twin shares the uid) and this id vanishes from
+    ///   `stats()`, `nameOf` and `teamOf`'s own bookkeeping (`isPresent` still reads true for it,
+    ///   per its own "unknown id" rule); the survivor becomes the uid's owner. A folded-away id's
+    ///   own uid association is dropped along with its row, so it can never resurface as a later
+    ///   fold's survivor. Otherwise the row, name and team stay, `isPresent(agent_id)` turns
+    ///   false, and a later `setAgentUid` with the same uid folds it. Without a uid the row stays
+    ///   as a departed row for the rest of the match. Removing an unknown id is a no-op.
     void removeAgent(std::uint64_t agent_id);
 
-    /// \brief Associates `agent_id` with a stable per-player uid (net/messages.hpp
-    ///   PlayerInfoData::uid), for a uid learned AFTER addAgent (a k_player_info that arrives once
-    ///   already spawned) -- addAgent's own `uid` argument covers the common case.
-    /// \detail uid == 0 is a no-op: an agent with no stable identity keeps accumulating under its
-    ///   raw agent_id, exactly as before. If this uid has an ARCHIVED row from an earlier
-    ///   connection that disconnected (see removeAgent), that row's totals are adopted as
-    ///   `agent_id`'s starting stats -- how a reconnect resumes instead of starting at zero.
-    ///   UNAUTHENTICATED: the server never verifies a uid belongs to whoever announces it, so this
-    ///   can only be as trustworthy as the config file it comes from (see game_config.hpp
-    ///   `player_uid`).
+    /// \brief Sets the display name the scoreboard shows for `agent_id`.
+    /// \detail An empty `name` is ignored. Unknown ids are accepted (the name waits for the id).
+    ///   Until called, an agent's name is `botDisplayName` of the suit it was added with.
+    void setAgentName(std::uint64_t agent_id, std::string name);
+
+    /// \brief The scoreboard name of `agent_id`: the last non-empty `setAgentName`, else the
+    ///   `botDisplayName` default from `addAgent`, else "" for an id this server never saw.
+    ///   Survives `removeAgent` until the row is folded away (see setAgentUid) or `resetWorld`.
+    [[nodiscard]] std::string nameOf(std::uint64_t agent_id) const;
+
+    /// \brief False exactly for an id that was removed by `removeAgent` and still has a stats row
+    ///   waiting; true for every added, not-removed id, dead or alive, and for an unknown id.
+    [[nodiscard]] bool isPresent(std::uint64_t agent_id) const;
+
+    /// \brief Associates `agent_id` with a stable per-player uid. uid == 0 is a no-op.
+    /// \detail Let `old` be the agent that last owned this uid. `old` departed: its stats are
+    ///   folded (`foldStats`) into `agent_id`'s row and `old` disappears from `stats()`, `nameOf`
+    ///   ("") and `isPresent` (true) -- one row per player, and `old`'s own uid association is
+    ///   dropped along with its row, so it can never resurface as a later fold's survivor. `old`
+    ///   still present: nothing moves now; when either of the two is later removed, its row folds
+    ///   into the other (see removeAgent).
+    ///   No previous owner, or `old == agent_id`: only the association is recorded. Calling it
+    ///   twice with the same arguments changes nothing the second time. UNAUTHENTICATED: whoever
+    ///   announces a uid inherits that uid's departed row, and a second live claimant inherits the
+    ///   first's row when the first leaves; a connected player's row is never taken while it is
+    ///   present (see game_config.hpp `player_uid`).
     void setAgentUid(std::uint64_t agent_id, std::uint64_t uid);
 
     /// \brief Server-authoritative (re)spawn: overwrite the agent with this id (keeping the id),
@@ -357,11 +391,11 @@ class GameServer {
     WorldStepEvents const& events() const { return m_last_events; }
 
     /// Accumulated per-agent stats (agent_id -> stats), keyed the same way regardless of uid: a
-    ///   reconnect's uid-continuity (see setAgentUid) works by copying the archived totals into
-    ///   the NEW agent_id's entry here, not by changing this map's key. Grows with each new agent
-    ///   id and is kept even after an agent leaves, so departed players keep their final numbers
-    ///   on a scoreboard (see ISSUES.md "m_stats is never pruned" -- m_uid_archive below adds the
-    ///   same unbounded-retention caveat).
+    ///   reconnect's uid-continuity (see setAgentUid) works by folding the departed row's totals
+    ///   into the NEW agent_id's entry here (and erasing the old one), never by changing this
+    ///   map's key. Grows with each new agent id and is kept even after an agent leaves (until a
+    ///   fold erases its row), so departed players keep their final numbers on a scoreboard (see
+    ///   ISSUES.md "m_stats is never pruned").
     std::unordered_map<std::uint64_t, PlayerStats> const& stats() const { return m_stats; }
 
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
@@ -382,14 +416,26 @@ class GameServer {
     std::unordered_map<std::uint64_t, std::uint8_t> m_pending_slot_grant;
     std::int64_t m_late_inputs_dropped = 0;
     std::unordered_map<std::uint64_t, PlayerStats> m_stats;
-    // agent_id -> uid, for every agent a nonzero uid was ever set on (see
-    // setAgentUid) -- read back on removeAgent to archive that row.
+    // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
+    // suit) and overridden by setAgentName. Survives removeAgent (see nameOf); resetWorld drops
+    // a departed id's entry, keeps a present id's.
+    std::unordered_map<std::uint64_t, std::string> m_names;
+    // Ids removeAgent has taken the body of, whose m_stats/m_names/m_teams row is kept waiting
+    // for a possible reconnect (see setAgentUid) -- see isPresent.
+    std::unordered_set<std::uint64_t> m_departed;
+    // agent_id -> uid, for every agent whose row is still live (not yet folded away) and a
+    // nonzero uid was ever set on (see setAgentUid) -- read back on removeAgent to find another
+    // present agent claiming the same uid. ERASED whenever that agent's own row folds away
+    // (removeAgent's live-twin fold, setAgentUid's departed fold): a stale entry left behind here
+    // would let a dead id's own isPresent==true "unknown id" reading get mistaken for a live
+    // survivor by a LATER removeAgent's scan, resurrecting it as a phantom, nameless stats row
+    // (the exact bug this erasure prevents).
     std::unordered_map<std::uint64_t, std::uint64_t> m_agent_uid;
-    // uid -> the stats row a departed agent had at removeAgent time, adopted
-    // by the next addAgent/setAgentUid announcing the same uid (a reconnect).
-    // Consumed (erased) on adoption, so this only holds currently-departed
-    // players' rows, not a full history.
-    std::unordered_map<std::uint64_t, PlayerStats> m_uid_archive;
+    // uid -> the agent id that last owned it (setAgentUid/removeAgent's own doc): the CURRENT
+    // owner, present or departed -- not a history. A departed owner's row folds into whoever
+    // next claims the same uid (setAgentUid) or into a present twin that outlives it
+    // (removeAgent).
+    std::unordered_map<std::uint64_t, std::uint64_t> m_uid_owner;
     WorldStepEvents m_last_events;  // events from the most recent tick() (see events())
     std::uint64_t m_next_agent_id = 1;
 

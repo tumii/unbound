@@ -13,6 +13,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -305,7 +306,7 @@ TEST(GameHostTest, DropsTimedOutClientAndAcceptsRejoin) {
     ASSERT_TRUE(hasAgent(host.state(), first_id));
 
     // Silence for just over the 5s timeout: the agent must be gone.
-    for (int t = 0; t < 510; ++t) {
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -435,6 +436,115 @@ TEST(GameHostTest, BroadcastsStats) {
         }
     }
     EXPECT_TRUE(stats_seen) << "host never broadcast a k_stats datagram";
+}
+
+// PLAN-prenet-identity-and-blast: every scores() row carries the server's own name/presence --
+// the host ego with an identity, a bot (default suit name), and a joiner whose identity arrived,
+// then departed (timed out) and is still listed, grey (present == false), under its real name.
+TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoiner) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id),
+                      makeAgent(2000.0, 5000.0, k_ego_agent_id + 1, SuitType::k_heavy)};  // a bot
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setLocalIdentity(PlayerInfoData{"hosty", 10, 20, 30});
+
+    std::uint64_t const joiner_id = handshake(host, link);
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+    link.client().send(encodePlayerInfo(PlayerInfoData{"joiny", 200, 100, 50}));
+    for (int t = 0; t < 5; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        (void)link.client().receive();
+    }
+
+    // Silence past the 5s timeout: the joiner's body is gone but its row must stay, departed.
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        (void)link.client().receive();
+    }
+    ASSERT_FALSE(hasAgent(host.state(), joiner_id));
+
+    bool found_host = false;
+    bool found_bot = false;
+    bool found_departed_joiner = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == k_ego_agent_id) {
+            EXPECT_EQ(e.name, "hosty");
+            EXPECT_TRUE(e.present);
+            found_host = true;
+        } else if (e.agent_id == k_ego_agent_id + 1) {
+            EXPECT_EQ(e.name, std::string(botDisplayName(SuitType::k_heavy)));
+            EXPECT_TRUE(e.present);
+            found_bot = true;
+        } else if (e.agent_id == joiner_id) {
+            EXPECT_EQ(e.name, "joiny");
+            EXPECT_FALSE(e.present);
+            found_departed_joiner = true;
+        }
+    }
+    EXPECT_TRUE(found_host);
+    EXPECT_TRUE(found_bot);
+    EXPECT_TRUE(found_departed_joiner);
+}
+
+// PLAN-prenet-identity-and-blast: scores()'s own doc promises the name is truncated to
+// k_max_player_name_bytes, byte-wise -- exercised through a local identity, since a
+// k_player_info-sourced name is already sanitised to the limit before it ever reaches
+// GameServer::setAgentName.
+TEST(GameHostTest, ScoresTruncatesAnOverLongLocalIdentityNameToTheWireLimit) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    std::string const long_name(k_max_player_name_bytes + 20, 'z');
+    host.setLocalIdentity(PlayerInfoData{long_name, 10, 20, 30});
+    host.tick();
+
+    bool found_host = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id != k_ego_agent_id) continue;
+        found_host = true;
+        EXPECT_LE(e.name.size(), k_max_player_name_bytes);
+        EXPECT_EQ(e.name, long_name.substr(0, e.name.size()));
+    }
+    EXPECT_TRUE(found_host);
+}
+
+// PLAN-prenet-identity-and-blast fix round 1: scores()'s own doc now states the pre-tick gap
+// explicitly -- a pre-composed agent (the host's own ego here) has NO row until the first
+// tick() runs, even though GameServer::nameOf/isPresent are already meaningful for it from
+// construction (see GameServer's own pre-composed-world constructor doc).
+TEST(GameHostTest, ScoresHasNoRowForAPreComposedAgentBeforeTheFirstTick) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    bool found_before = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == k_ego_agent_id) found_before = true;
+    }
+    EXPECT_FALSE(found_before) << "no row for a pre-composed agent before the first tick()";
+
+    host.tick();
+    bool found_after = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == k_ego_agent_id) found_after = true;
+    }
+    EXPECT_TRUE(found_after) << "the row must appear once the first tick() has run";
 }
 
 // The session clamp the joiner needs (snapshots omit it): the host announces

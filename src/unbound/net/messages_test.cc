@@ -291,6 +291,80 @@ TEST(MessagesTest, StatsRoundTripsANonZeroScore) {
     EXPECT_EQ(round[0].score, 12345);
 }
 
+// PLAN-prenet-identity-and-blast: ScoreEntryData gained `name`/`present`, appended after
+// team_id -- each row round-trips independently, in a batch with other rows.
+TEST(MessagesTest, StatsRoundTripsNameAndPresentAcrossARowBatch) {
+    ScoreEntryData present_row;
+    present_row.agent_id = 1;
+    present_row.name = "Alice";
+    present_row.present = true;
+
+    ScoreEntryData absent_row;
+    absent_row.agent_id = 2;
+    absent_row.name = std::string(k_max_player_name_bytes, 'x');  // max length
+    absent_row.present = false;
+
+    ScoreEntryData empty_name_row;
+    empty_name_row.agent_id = 3;
+    empty_name_row.name.clear();
+    empty_name_row.present = true;
+
+    std::vector<ScoreEntryData> const round =
+        decodeStats(encodeStats({present_row, absent_row, empty_name_row}));
+
+    ASSERT_EQ(round.size(), 3u);
+    EXPECT_EQ(round[0].name, "Alice");
+    EXPECT_TRUE(round[0].present);
+    EXPECT_EQ(round[1].name, std::string(k_max_player_name_bytes, 'x'));
+    EXPECT_FALSE(round[1].present);
+    EXPECT_EQ(round[2].name, "");
+    EXPECT_TRUE(round[2].present);
+}
+
+TEST(MessagesTest, StatsRoundTripsAUtf8Name) {
+    ScoreEntryData entry;
+    entry.agent_id = 1;
+    entry.name = "caf\xc3\xa9";  // "café", 5 UTF-8 bytes
+    std::vector<ScoreEntryData> const round = decodeStats(encodeStats({entry}));
+    ASSERT_EQ(round.size(), 1u);
+    EXPECT_EQ(round[0].name, entry.name);
+}
+
+TEST(MessagesTest, DecodeStatsRejectsANameLengthByteOverTheLimit) {
+    ScoreEntryData entry;
+    entry.agent_id = 1;
+    std::vector<std::byte> msg = encodeStats({entry});
+    // The very last byte is the name-length byte (the name is empty): push it out of range.
+    msg.back() = std::byte{static_cast<std::uint8_t>(k_max_player_name_bytes + 1)};
+    EXPECT_THROW(decodeStats(msg), std::runtime_error);
+}
+
+TEST(MessagesTest, DecodeStatsRejectsAPresentByteOfTwo) {
+    ScoreEntryData entry;
+    entry.agent_id = 1;
+    std::vector<std::byte> msg = encodeStats({entry});
+    // present is the byte right before the name-length byte (the last byte here, name empty).
+    ASSERT_GE(msg.size(), 2u);
+    msg[msg.size() - 2] = std::byte{2};
+    EXPECT_THROW(decodeStats(msg), std::runtime_error);
+}
+
+TEST(MessagesTest, DecodeStatsRejectsTruncationInsideTheNameAndBeforePresent) {
+    ScoreEntryData entry;
+    entry.agent_id = 1;
+    entry.name = "Alice";
+    std::vector<std::byte> const msg = encodeStats({entry});
+
+    std::vector<std::byte> inside_name = msg;
+    inside_name.pop_back();
+    EXPECT_THROW(decodeStats(inside_name), std::runtime_error);
+
+    std::size_t const present_and_name_bytes = 1 /*present*/ + 1 /*len*/ + entry.name.size();
+    std::vector<std::byte> const before_present(
+        msg.begin(), msg.end() - static_cast<std::ptrdiff_t>(present_and_name_bytes));
+    EXPECT_THROW(decodeStats(before_present), std::runtime_error);
+}
+
 TEST(MessagesTest, ServerInfoRoundTrips) {
     ServerInfoData info;
     info.server_name = "unbound test server";

@@ -812,8 +812,8 @@ static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
         std::int64_t const score =
             scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
         out.push_back(PlayerScore{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                  s.top_speed_mm_s, s.captures, s.returns, score,
-                                  server.teamOf(id)});
+                                  s.top_speed_mm_s, s.captures, s.returns, score, server.teamOf(id),
+                                  server.nameOf(id), server.isPresent(id)});
     }
     return out;
 }
@@ -903,6 +903,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                 bot_rng, bots, resolved_bot_team, bot_spawn_hold),
                       k_history_capacity);
     server.setModeRules(mode_rules);
+    // The scoreboard's server-owned name for the ego -- set once here (unlike the host thread's
+    // setLocalIdentity, which re-sets it on every live identity edit too); local play has no
+    // other client to disagree with it.
+    server.setAgentName(k_ego_agent_id, local_identity.name);
     // Every session joins bodiless: makeWorld's ego is removed again right
     // here, and the app's join funnel (team -> loadout -> spawn) is what builds
     // the first body. Nothing else may.
@@ -1605,7 +1609,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         for (ScoreEntryData const& e : host.scores()) {
             scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths, e.damage_dealt,
                                          e.damage_taken, e.top_speed_mm_s, e.captures, e.returns,
-                                         e.score, e.team_id});
+                                         e.score, e.team_id, e.name, e.present});
         }
         session_view.setStats(std::move(scores));
         std::int64_t const host_now_ns = nowNs();
@@ -2174,9 +2178,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         std::vector<PlayerScore> scores;
                         for (ScoreEntryData const& e : decodeStats(datagram)) {
                             if (e.agent_id == local_id) session_team = e.team_id;
-                            scores.push_back(PlayerScore{
-                                e.agent_id, e.kills, e.deaths, e.damage_dealt, e.damage_taken,
-                                e.top_speed_mm_s, e.captures, e.returns, e.score, e.team_id});
+                            scores.push_back(PlayerScore{e.agent_id, e.kills, e.deaths,
+                                                         e.damage_dealt, e.damage_taken,
+                                                         e.top_speed_mm_s, e.captures, e.returns,
+                                                         e.score, e.team_id, e.name, e.present});
                         }
                         session_view.setStats(std::move(scores));
                         break;

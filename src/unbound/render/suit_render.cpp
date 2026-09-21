@@ -9,18 +9,6 @@
 
 namespace unbound::render {
 
-char const* botName(unbound::SuitType suit_type) {
-    switch (suit_type) {
-        case unbound::SuitType::k_light:
-            return "bot_light";
-        case unbound::SuitType::k_medium:
-            return "bot_medium";
-        case unbound::SuitType::k_heavy:
-            return "bot_heavy";
-    }
-    return "bot";
-}
-
 unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(unbound::SuitType suit_type) {
     unbound::Capsule const capsule = [suit_type] {
         switch (suit_type) {

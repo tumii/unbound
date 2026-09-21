@@ -60,7 +60,9 @@ struct ChatOverlayLine {
 ///   `scoreRowBefore`. Pure.
 /// \detail `others` is this frame's live bots (agents with no roster entry); `bot_suit_memory` is
 ///   the caller's remembered suit for a bot no longer live (a killed-and-not-respawned bot has no
-///   row in `others` this frame, so its name would otherwise fall through to "agent <id>").
+///   row in `others` this frame, so its name would otherwise fall through to "agent <id>"). A
+///   row's name is `PlayerScore::name` when non-empty, else the chain above; `ScoreRow::present`
+///   is `PlayerScore::present`.
 [[nodiscard]] std::vector<ScoreRow> scoreRowsFrom(
     std::vector<PlayerScore> const& stats, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,

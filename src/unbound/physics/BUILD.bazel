@@ -40,6 +40,7 @@ cc_library(
         "arm_item.hpp",
         "arm_pose.hpp",
         "attach_grip.hpp",
+        "bot_name.hpp",
         "collision.hpp",
         "constants.hpp",
         "deployable.hpp",
@@ -249,6 +250,16 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "bot_name_test",
+    srcs = ["bot_name_test.cc"],
+    deps = [
+        ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
