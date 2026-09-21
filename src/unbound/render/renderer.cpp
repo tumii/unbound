@@ -24,6 +24,7 @@
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
+#include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
@@ -1402,16 +1403,17 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                            static_cast<int>(ghost_indices.size()));
     }
 
-    // Blue shield border: solid while a shield remains, blinking while it's
-    // regenerating (render::shieldRegenerating). Drawn as a slightly larger
-    // capsule behind the body so it reads as an outline ring.
-    bool const regenerating = render::shieldRegenerating(state);
-    bool const blink_on = (toNanos(state.timestamp) / k_shield_blink_half_period_ns) % 2 == 0;
-    bool const draw_border = regenerating ? blink_on : (state.shield > 0);
-    if (draw_border) {
+    // Blue shield border: invisible until the shield blocks damage, then flashes at peak and
+    // fades over 600 ms (render::shieldFlashAlpha, PLAN-night9-shield-flash) -- nothing drawn
+    // while merely holding or regenerating a shield. Drawn as a slightly larger capsule behind
+    // the body so it reads as an outline ring.
+    float const shield_flash_alpha = render::shieldFlashAlpha(state);
+    if (shield_flash_alpha > 0.0f) {
         double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
+        SDL_FColor border_color = k_shield_border_color;
+        border_color.a = shield_flash_alpha;
         drawCapsule(renderer, camera, s, base_z - border_mm, radius_mm + border_mm,
-                    height_mm + 2.0 * border_mm, k_shield_border_color);
+                    height_mm + 2.0 * border_mm, border_color);
     }
 
     // Yellow overcharge border: a separate outline pass, drawn regardless of the shield border
