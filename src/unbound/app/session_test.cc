@@ -1744,5 +1744,67 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
     EXPECT_EQ(view->chat->back().text, "hello from host");
 }
 
+// PLAN-win1-net-connect-diagnostics test contract: the joining client's own ConnectProgress,
+// published on SessionView::connect, must say "not yet" while its retry-Hello loop (session.hpp's
+// runClientThread, 500ms cadence) is answered by nobody, and "yes" once a real host appears on
+// the very same port -- the data the connecting box's checklist keys off. Drives a REAL
+// runClientThread against a bound-but-unpolled UdpChannel first (no GameHost ever reads it, so no
+// Welcome can arrive), then a real GameHost on that same socket.
+TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+    std::uint16_t const port = host_link->localPort();
+    GameMap const map = makeFlatMap();
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+
+    std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                        &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+                        &loop_queue, &map, std::string("test"), std::string("127.0.0.1"), port,
+                        identity);
+
+    // host_link is bound but nothing polls it: every Hello the client sends goes unanswered --
+    // exactly "no host exists" from the joiner's own point of view.
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    ConnectProgress const before = session_view_buffer.read().connect;
+    EXPECT_FALSE(before.connected) << "connected before any host ever answered";
+    EXPECT_GE(before.hellos_sent, 2U) << "fewer than the ~2.4 Hellos a 500ms cadence sends by 1.2s";
+
+    // A real host now answers on the exact same socket.
+    WorldState const initial_world;  // no host ego needed for this test
+    GameHost host(
+        map, initial_world, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+
+    bool connected = false;
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (std::chrono::steady_clock::now() < deadline) {
+        host.poll();
+        host.tick();
+        if (session_view_buffer.read().connect.connected) {
+            connected = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(connected) << "ConnectProgress never reported connected after a host appeared";
+}  // jthread's destructor requests stop and joins
+
 }  // namespace
 }  // namespace unbound
