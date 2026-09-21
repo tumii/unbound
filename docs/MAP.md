@@ -183,7 +183,9 @@ longer exist):
   `bounds_grid_tuning` (the play-area boundary's faces/ring and its fade
   constants), `primitives`.
   `visuals.hpp` (`:visuals`, the one team/entity palette, `weaponColor`,
-  `TrailEntry`). `primitives` has `buildBoxMesh`; `entity_renderer` has
+  `TrailEntry`, `beamMuzzleFromFlight`). `entity_shader_uniforms.hpp`
+  (`:entity_shader_uniforms`, leaf, no deps: the one C++ mirror of
+  `shaders/entity.vert`/`.frag` uniform blocks). `primitives` has `buildBoxMesh`; `entity_renderer` has
   `addOrientedBox` (either handedness); `entity_effects::addWeaponBoxes` takes
   the colour as a function pointer (no `entity_effects -> visuals` edge).
 - `:backend_2d` — `renderer.hpp`/`renderer.cpp` (SDL_Renderer slice view).
