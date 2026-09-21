@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
@@ -19,31 +20,18 @@ PlayerTag const* findTag(std::vector<PlayerTag> const& roster, std::uint64_t age
     return nullptr;
 }
 
-// Mirrors render/suit_render.hpp's botName() by value -- this leaf must stay SDL-free (no
-// render:suit_render dependency, which pulls in render:camera3d/entity_renderer).
-std::string_view botName(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return "bot_light";
-        case SuitType::k_medium:
-            return "bot_medium";
-        case SuitType::k_heavy:
-            return "bot_heavy";
-    }
-    return "bot";
-}
-
 // The one display-name rule every feed here shares: the roster's own name, else a live bot's
-// suit-derived name, else the caller's remembered suit for a bot no longer live, else "agent <id>".
+// suit-derived name (physics/bot_name.hpp's botDisplayName, the one source), else the caller's
+// remembered suit for a bot no longer live, else "agent <id>".
 std::string nameFor(std::uint64_t agent_id, std::vector<PlayerTag> const& roster,
                     std::span<PlayerState const> others,
                     std::unordered_map<std::uint64_t, SuitType> const& bot_suit_memory) {
     if (PlayerTag const* tag = findTag(roster, agent_id); tag != nullptr) return tag->name;
     for (PlayerState const& b : others) {
-        if (b.agent_id == agent_id) return std::string(botName(b.suit_type));
+        if (b.agent_id == agent_id) return std::string(botDisplayName(b.suit_type));
     }
     if (auto const it = bot_suit_memory.find(agent_id); it != bot_suit_memory.end()) {
-        return std::string(botName(it->second));
+        return std::string(botDisplayName(it->second));
     }
     return "agent " + std::to_string(agent_id);
 }
