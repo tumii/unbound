@@ -903,6 +903,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                 bot_rng, bots, resolved_bot_team, bot_spawn_hold),
                       k_history_capacity);
     server.setModeRules(mode_rules);
+    // The scoreboard's server-owned name for the ego -- set once here (unlike the host thread's
+    // setLocalIdentity, which re-sets it on every live identity edit too); local play has no
+    // other client to disagree with it.
+    server.setAgentName(k_ego_agent_id, local_identity.name);
     // Every session joins bodiless: makeWorld's ego is removed again right
     // here, and the app's join funnel (team -> loadout -> spawn) is what builds
     // the first body. Nothing else may.

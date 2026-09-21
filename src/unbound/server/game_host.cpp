@@ -74,6 +74,7 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
 void GameHost::setLocalInput(PlayerInputState input) { m_server.setInput(k_ego_agent_id, input); }
 
 void GameHost::setLocalIdentity(PlayerInfoData identity) {
+    m_server.setAgentName(k_ego_agent_id, identity.name);
     m_local_identity = std::move(identity);
     m_roster_dirty = true;
 }
@@ -201,9 +202,14 @@ std::vector<ScoreEntryData> GameHost::scores() const {
     for (auto const& [id, s] : m_server.stats()) {
         std::int64_t const score =
             scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
-        entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                         s.top_speed_mm_s, s.captures, s.returns, score,
-                                         m_server.teamOf(id)});
+        // encodeStats' own \pre: a name over k_max_player_name_bytes is truncated here, byte-wise
+        // (names are already sanitised to that limit on k_player_info decode; bot names are
+        // shorter still).
+        std::string name = m_server.nameOf(id);
+        if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
+        entries.push_back(ScoreEntryData{
+            id, s.kills, s.deaths, s.damage_dealt, s.damage_taken, s.top_speed_mm_s, s.captures,
+            s.returns, score, m_server.teamOf(id), std::move(name), m_server.isPresent(id)});
     }
     return entries;
 }
@@ -431,6 +437,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
                     joiner->agent_id =
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
+                    m_server.setAgentName(*joiner->agent_id, joiner->identity
+                                                                 ? joiner->identity->name
+                                                                 : std::string());
                     m_roster_dirty = true;  // this joiner's identity now has an id
                     // The funnel's team pick, held until there was an id to hang it
                     // on. Applied BEFORE joinQueue, so a ladder mode's own
@@ -480,7 +489,10 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // the common case (uid known before the first spawn) is handled by
             // addAgent itself above.
             joiner->identity = decodePlayerInfo(datagram);
-            if (joiner->agent_id) m_server.setAgentUid(*joiner->agent_id, joiner->identity->uid);
+            if (joiner->agent_id) {
+                m_server.setAgentUid(*joiner->agent_id, joiner->identity->uid);
+                m_server.setAgentName(*joiner->agent_id, joiner->identity->name);
+            }
             m_roster_dirty = true;
             break;
         case MessageType::k_team_request: {
