@@ -137,6 +137,19 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
         << "the sidearm class's own capacity share is untouched by the medium already placed";
 }
 
+// --- meleeOptionsForLoadout (PLAN-night8-shock-lance) ---
+
+// meleeOptionsForLoadout's own doc comment: "every k_weapon_table row that weaponFitsLoadout(row,
+// InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order, today k_melee then
+// k_shock_lance".
+TEST(MeleeOptionsForLoadoutTest, ListsMeleeThenShockLanceInTableOrderWithNoNoneEntry) {
+    for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        std::vector<WeaponType> const options = meleeOptionsForLoadout(defaultLoadout(suit));
+        std::vector<WeaponType> const expected = {WeaponType::k_melee, WeaponType::k_shock_lance};
+        EXPECT_EQ(options, expected) << suitDisplayName(suit);
+    }
+}
+
 // --- noteLoadoutEdit ---
 
 TEST(NoteLoadoutEditTest, SetsSelectedRowAndFocusedSlot) {

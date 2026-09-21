@@ -116,6 +116,18 @@ TEST(LoadoutPanelModelTest, FocusedMeleeSlotLeavesWeaponLinesEmpty) {
     EXPECT_TRUE(model.weapon_lines.empty());
 }
 
+// PLAN-night8-shock-lance: loadoutPanelModel's own \detail -- "focused_slot == InventorySlot::
+// k_melee instead reads meleeStatLines(row.loadout.weapons[k_melee]) verbatim". With the shock
+// lance equipped that is NOT empty, unlike the default blade case above.
+TEST(LoadoutPanelModelTest, FocusedShockLanceMeleeSlotShowsMeleeStatLinesVerbatim) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    LoadoutScreenRow const row{"Heavy", loadout};
+    LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
+    EXPECT_EQ(model.weapon_lines, meleeStatLines(WeaponType::k_shock_lance));
+    EXPECT_FALSE(model.weapon_lines.empty());
+}
+
 // PLAN-loadout-screen-v2 fix round 1: shots_per_second now prints to two decimal places (was one)
 // so rate * per-hit visibly agrees with dps for a slow-firing weapon -- pinned here for the heavy
 // default's own large-slot weapon (the mortar), per loadoutPanelModel's own \detail.
