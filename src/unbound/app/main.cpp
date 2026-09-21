@@ -61,6 +61,7 @@
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
@@ -2621,13 +2622,13 @@ int main(int argc, char** argv) {
                 return tag->name;
             }
             for (unbound::PlayerState const& b : bots) {
-                if (b.agent_id == id) return unbound::render::botName(b.suit_type);
+                if (b.agent_id == id) return std::string(unbound::botDisplayName(b.suit_type));
             }
             // Not currently alive: a pruned dead bot has no row in `bots` this frame, so fall
             // back to its remembered suit rather than the anonymous "agent <id>" -- see
             // bot_suit_memory.
             if (auto const it = bot_suit_memory.find(id); it != bot_suit_memory.end()) {
-                return unbound::render::botName(it->second);
+                return std::string(unbound::botDisplayName(it->second));
             }
             return "agent " + std::to_string(id);
         };

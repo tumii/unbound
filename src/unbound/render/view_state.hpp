@@ -325,6 +325,9 @@ struct ScoreRow {
     // The mode's own SCORE column (world/score_rules.hpp's scoreFor), computed authoritatively
     // server-side (or by the local session) from the stats above -- never recomputed here.
     std::int64_t score = 0;
+    // PlayerScore::present (default true): false draws this row grey, below the present rows of
+    // its team block and above the total (ui::scoreRowBefore/layoutScoreboard).
+    bool present = true;
 };
 
 }  // namespace unbound

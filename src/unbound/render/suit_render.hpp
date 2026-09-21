@@ -19,10 +19,6 @@
 // dimensions come from the suit table via volumeOf(), never restated.
 namespace unbound::render {
 
-/// \brief Nameplate for an agent with no roster entry -- an uncontrolled bot, named identically on
-///   every machine without any transmission.
-[[nodiscard]] char const* botName(unbound::SuitType suit_type);
-
 /// \brief Runtime `SuitType` -> that suit's static capsule shape, as the plain floats the render3d
 ///   layer speaks.
 [[nodiscard]] unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(

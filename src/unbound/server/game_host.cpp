@@ -22,10 +22,6 @@ namespace {
 // potential delta baselines. At 20 Hz this is >3s of history -- an ack older
 // than that (a badly stalled client) just falls back to full snapshots.
 constexpr std::size_t k_max_cached_snapshots = 64;
-// Ticks of client silence before its agent is dropped (5s at 100 Hz) --
-// comfortably above the client's own 3s server-timeout, so a mutual outage
-// resolves as "client reconnects, then respawns via the picker".
-constexpr int k_client_timeout_ticks = 500;
 // Roster re-broadcast cadence (2s): a lost k_roster datagram heals itself.
 constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
@@ -74,6 +70,7 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
 void GameHost::setLocalInput(PlayerInputState input) { m_server.setInput(k_ego_agent_id, input); }
 
 void GameHost::setLocalIdentity(PlayerInfoData identity) {
+    m_server.setAgentName(k_ego_agent_id, identity.name);
     m_local_identity = std::move(identity);
     m_roster_dirty = true;
 }
@@ -201,9 +198,14 @@ std::vector<ScoreEntryData> GameHost::scores() const {
     for (auto const& [id, s] : m_server.stats()) {
         std::int64_t const score =
             scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
-        entries.push_back(ScoreEntryData{id, s.kills, s.deaths, s.damage_dealt, s.damage_taken,
-                                         s.top_speed_mm_s, s.captures, s.returns, score,
-                                         m_server.teamOf(id)});
+        // encodeStats' own \pre: a name over k_max_player_name_bytes is truncated here, byte-wise
+        // (names are already sanitised to that limit on k_player_info decode; bot names are
+        // shorter still).
+        std::string name = m_server.nameOf(id);
+        if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
+        entries.push_back(ScoreEntryData{
+            id, s.kills, s.deaths, s.damage_dealt, s.damage_taken, s.top_speed_mm_s, s.captures,
+            s.returns, score, m_server.teamOf(id), std::move(name), m_server.isPresent(id)});
     }
     return entries;
 }
@@ -388,6 +390,10 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
     // An unadmitted peer only ever gets a hearing for its Hello; anything else
     // is a stray datagram or traffic from a slot already released.
     if (joiner == nullptr) return;
+    // A stale twin found below (k_spawn_request's first spawn, or k_player_info) is released
+    // only after the switch: erasing it from m_joiners could shift or invalidate `joiner` itself
+    // while the cases below are still reading/writing it.
+    std::optional<PeerId> stale_uid_twin;
     switch (type) {
         case MessageType::k_spawn_request: {
             SpawnRequestData request = decodeSpawnRequest(datagram);
@@ -429,8 +435,12 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // first spawn request -- see app/session.cpp's join order --
                     // but a uid learned later still attaches via k_player_info below.
                     std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
+                    stale_uid_twin = staleUidTwin(peer, uid);
                     joiner->agent_id =
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
+                    m_server.setAgentName(*joiner->agent_id, joiner->identity
+                                                                 ? joiner->identity->name
+                                                                 : std::string());
                     m_roster_dirty = true;  // this joiner's identity now has an id
                     // The funnel's team pick, held until there was an id to hang it
                     // on. Applied BEFORE joinQueue, so a ladder mode's own
@@ -480,7 +490,11 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // the common case (uid known before the first spawn) is handled by
             // addAgent itself above.
             joiner->identity = decodePlayerInfo(datagram);
-            if (joiner->agent_id) m_server.setAgentUid(*joiner->agent_id, joiner->identity->uid);
+            stale_uid_twin = staleUidTwin(peer, joiner->identity->uid);
+            if (joiner->agent_id) {
+                m_server.setAgentUid(*joiner->agent_id, joiner->identity->uid);
+                m_server.setAgentName(*joiner->agent_id, joiner->identity->name);
+            }
             m_roster_dirty = true;
             break;
         case MessageType::k_team_request: {
@@ -571,6 +585,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_num_messages:
             break;  // the enum's bound, never a datagram
     }
+    // `joiner` is done being read/written for this datagram -- safe to erase now (see the
+    // declaration above).
+    if (stale_uid_twin) releaseJoinerByPeer(*stale_uid_twin);
 }
 
 void GameHost::poll() {
@@ -610,6 +627,33 @@ void GameHost::releaseJoiner(Joiner const& joiner) {
         m_server.leaveQueue(*joiner.agent_id);
     }
     m_link->disconnect(joiner.peer);
+}
+
+std::optional<PeerId> GameHost::staleUidTwin(PeerId exclude_peer, std::uint64_t uid) const {
+    if (uid == 0) return std::nullopt;
+    for (Joiner const& other : m_joiners) {
+        if (other.peer == exclude_peer) continue;
+        if (!other.identity || other.identity->uid != uid) continue;
+        if (other.ticks_without_traffic < k_stale_takeover_ticks) continue;
+        return other.peer;
+    }
+    return std::nullopt;
+}
+
+void GameHost::releaseJoinerByPeer(PeerId peer) {
+    for (std::size_t i = 0; i < m_joiners.size(); ++i) {
+        if (m_joiners[i].peer != peer) continue;
+        // "As if timed out": the same two side effects the ordinary timeout release has,
+        // queued/set here and consumed on the very next tick() (a match event can only be built
+        // there; m_roster_dirty is read at the top of the next broadcast pass).
+        if (m_joiners[i].agent_id) {
+            m_stale_takeover_left_agent_ids.push_back(*m_joiners[i].agent_id);
+        }
+        releaseJoiner(m_joiners[i]);
+        m_joiners.erase(m_joiners.begin() + static_cast<std::ptrdiff_t>(i));
+        m_roster_dirty = true;
+        return;
+    }
 }
 
 void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full_bytes,
@@ -658,6 +702,12 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     // slot (a returning client Hellos and spawns fresh with a new id via the
     // picker). One client timing out leaves every other one untouched.
     std::vector<MatchEventData> host_events;
+    // A stale-uid takeover already released its joiner during poll() (releaseJoinerByPeer) --
+    // its own k_player_left rides this exact tick's batch, "as if timed out".
+    for (std::uint64_t const agent_id : m_stale_takeover_left_agent_ids) {
+        host_events.push_back(MatchEventData{MatchEventKind::k_player_left, 0, agent_id});
+    }
+    m_stale_takeover_left_agent_ids.clear();
     for (std::size_t i = 0; i < m_joiners.size();) {
         Joiner& joiner = m_joiners[i];
         ++joiner.ticks_without_traffic;

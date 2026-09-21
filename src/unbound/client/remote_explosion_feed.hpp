@@ -28,7 +28,8 @@ namespace unbound {
 class RemoteExplosionFeed {
    public:
     /// Add one Explosion per NEW k_explosion event (deduped by projectile_id -- a retransmit or
-    ///   duplicate delivery is a no-op). Non-explosion events are ignored.
+    ///   duplicate delivery is a no-op). Non-explosion events are ignored. The Explosion's
+    ///   `payload` is the event's.
     void ingest(std::vector<NetGameEvent> const& events);
 
     /// \brief Drop tracked explosions older than the feed's own retention window (independent of

@@ -2495,6 +2495,50 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
         << "a plain bolt has no splash -- a nearby-but-not-hit agent must take no damage";
 }
 
+// PLAN-prenet-identity-and-blast: ExplosionEvent::payload is copied from the Explosion built in
+// the same stepWorld call, for a fired kinetic grenade-kind round AND, separately, reports
+// k_explosive for a non-grenade exploding kind (which ignores payload entirely).
+TEST(StepWorldProjectileExplosionTest,
+     ExplosionEventPayloadMatchesTheExplosionOfTheSameTickForAGrenadeAndDefaultsForOthers) {
+    GameMap const map = makeFlatTestMap();
+
+    ProjectileState kinetic_round;
+    kinetic_round.kind = ProjectileKind::k_grenade;
+    kinetic_round.chassis = GrenadeChassis::k_impact;
+    kinetic_round.payload = GrenadePayload::k_kinetic;
+    kinetic_round.weapon = WeaponType::k_thumper;
+    kinetic_round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    kinetic_round.prev_position = kinetic_round.position;
+    kinetic_round.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    WorldState grenade_world;
+    grenade_world.projectiles = {kinetic_round};
+    WorldStepEvents grenade_events;
+    WorldState const grenade_next =
+        stepWorld(grenade_world, WorldInput{}, map, nullptr, &grenade_events);
+
+    ASSERT_EQ(grenade_events.explosions.size(), 1u);
+    EXPECT_EQ(grenade_events.explosions.front().payload, GrenadePayload::k_kinetic);
+    ASSERT_EQ(grenade_next.explosions.size(), 1u);
+    EXPECT_EQ(grenade_next.explosions.front().payload, grenade_events.explosions.front().payload)
+        << "the event's payload must match the Explosion built in the very same stepWorld call";
+
+    ProjectileState bolt_ex;
+    bolt_ex.kind = ProjectileKind::k_bolt_ex;
+    bolt_ex.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    bolt_ex.prev_position = bolt_ex.position;
+    bolt_ex.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+
+    WorldState bolt_world;
+    bolt_world.projectiles = {bolt_ex};
+    WorldStepEvents bolt_events;
+    WorldState const bolt_next = stepWorld(bolt_world, WorldInput{}, map, nullptr, &bolt_events);
+
+    ASSERT_EQ(bolt_events.explosions.size(), 1u);
+    EXPECT_EQ(bolt_events.explosions.front().payload, GrenadePayload::k_explosive)
+        << "a non-grenade exploding kind always reports the default payload";
+}
+
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
 // spawns weaponSpec(...).pellets projectiles per fire request, one FireEvent
 // each, with the spec's damage_percent copied onto every one of them -- this

@@ -9,12 +9,12 @@
 #include "src/unbound/core/interp.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/bot_name.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/renderer_api.hpp"
-#include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -220,7 +220,7 @@ TEST(BuildFrameSceneTest, MatchedRosterTagSuppliesTheName) {
 }
 
 // A bot with no roster entry falls back to the same bot_<suit> name the
-// table (render::botName) reports for every machine, unprompted.
+// table (botDisplayName) reports for every machine, unprompted.
 TEST(BuildFrameSceneTest, UnmatchedBotGetsTheTableDefaultName) {
     FrameSceneInput input;
     input.bots.push_back(makeState(99, {}, {}, SuitType::k_heavy));
@@ -228,7 +228,7 @@ TEST(BuildFrameSceneTest, UnmatchedBotGetsTheTableDefaultName) {
     FrameScene const scene = buildFrameScene(input);
 
     ASSERT_EQ(scene.agents.size(), 1u);
-    EXPECT_EQ(scene.agents[0].name, std::string(render::botName(SuitType::k_heavy)));
+    EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(SuitType::k_heavy)));
 }
 
 // input.roster may be entirely empty (a scene with no other players) --
@@ -241,7 +241,7 @@ TEST(BuildFrameSceneTest, EmptyRosterIsAcceptedForAnUnmatchedBot) {
     FrameScene const scene = buildFrameScene(input);
 
     ASSERT_EQ(scene.agents.size(), 1u);
-    EXPECT_EQ(scene.agents[0].name, std::string(render::botName(SuitType::k_light)));
+    EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(SuitType::k_light)));
 }
 
 // Projectiles/explosions are named explicitly as NOT part of the
