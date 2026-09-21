@@ -351,11 +351,14 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
 
 /// \brief Draws a pulsing outline around a shield bar's rect while the
 ///   shield is regenerating, a no-op otherwise.
-/// \detail Gated by `render::shieldRegenerating` (shield_regen.hpp), the same gate the
-///   world-space shield-border blink uses (renderer.cpp's drawPlayer, suit_render.cpp). The on/off
-///   phase is `(PlayerState::timestamp / k_shield_blink_half_period_ns) % 2`, the exact constant
-///   and formula those use too, so the corner HUD bar and the in-world border pulse in sync off
-///   the deterministic sim clock (not wall time).
+/// \detail Gated by `render::shieldRegenerating` (shield_regen.hpp), the same gate a
+///   DEPLOYABLE's own world-space shield-border blink uses (renderer.cpp's
+///   `drawDeployableSlices`, suit_render.cpp's `shieldDrawBorder`) -- a suit's own world-space
+///   shield border/shell no longer blinks at all since PLAN-night9-shield-flash (it fades from a
+///   block instead, `render::shieldFlashAlpha`). The on/off phase is `(PlayerState::timestamp /
+///   k_shield_blink_half_period_ns) % 2`, the exact constant and formula the deployable border
+///   uses too, so this HUD bar and a deployable's in-world border pulse in sync off the
+///   deterministic sim clock (not wall time).
 void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, ImVec2 origin,
                           ImVec2 size) {
     if (!render::shieldRegenerating(snap)) return;

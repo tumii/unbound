@@ -2357,6 +2357,23 @@ TEST(StepTest, ShieldRegenLeavesLastDamageNsUnchanged) {
     EXPECT_EQ(next.last_damage, tickFromNanos(0));  // only applyDamage() ever moves this forward
 }
 
+// PLAN-night9-shield-flash: last_shield_block is "inert for the sim itself -- stepWorld never
+// reads it, only overwrites it" (PlayerState's own field doc) -- step() itself must carry it
+// through completely unchanged, the same "only applyDamage() ever moves this forward" contract
+// as last_damage above.
+TEST(StepTest, StepCarriesLastShieldBlockUnchanged) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.timestamp = tickFromNanos(10'000'000'000);
+    state.last_shield_block = tickFromNanos(3'000'000'000);
+    PlayerInputState const input;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_EQ(next.last_shield_block, tickFromNanos(3'000'000'000));
+}
+
 // Regression test for step()'s own documented contract: a never-damaged
 // agent (last_damage == nullopt) has its regen gate open since tick 0, NOT
 // treated as "damaged exactly k_shield_regen_delay ago, forever" (which
@@ -2641,6 +2658,72 @@ TEST(ApplyDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
     EXPECT_EQ(state.shield, 200);
     EXPECT_EQ(state.armor, 500);
     EXPECT_FALSE(state.last_damage.has_value());
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-night9-shield-flash: applyDamage's own \detail -- "Also sets `last_shield_block` to `now`
+// whenever the shield portion actually removed (`shield_absorbed`, before the armor overflow) is
+// > 0 -- a hit that lands entirely on armor (shield already at 0) leaves it untouched" -- plus the
+// same no-op-below-zero / spawn-hold gates that leave last_damage untouched above.
+// ---------------------------------------------------------------------------
+
+TEST(ApplyDamageTest, SetsLastShieldBlockWhenShieldAbsorbsDamage) {
+    PlayerState state;
+    state.shield = 100;
+    state.armor = 500;
+
+    applyDamage(state, 60, tickFromNanos(1'000'000'000));
+
+    EXPECT_EQ(state.last_shield_block, tickFromNanos(1'000'000'000));
+}
+
+// The overflow case (shield_absorbed > 0 even though it doesn't cover the whole hit) still counts
+// as a block -- the doc's own gate is "shield_absorbed > 0", not "the hit landed entirely within
+// the shield".
+TEST(ApplyDamageTest, SetsLastShieldBlockWhenDamageSpillsFromShieldIntoArmor) {
+    PlayerState state;
+    state.shield = 50;
+    state.armor = 500;
+
+    applyDamage(state, 80, tickFromNanos(1'000'000'000));  // 50 shield + 30 armor overflow
+
+    EXPECT_EQ(state.last_shield_block, tickFromNanos(1'000'000'000));
+}
+
+TEST(ApplyDamageTest, LeavesLastShieldBlockUnchangedWhenShieldIsAlreadyZero) {
+    PlayerState state;
+    state.shield = 0;
+    state.armor = 500;
+    state.last_shield_block = tickFromNanos(100'000'000);  // sentinel: some earlier block
+
+    applyDamage(state, 50, tickFromNanos(1'000'000'000));  // lands entirely on armor
+
+    EXPECT_EQ(state.last_shield_block, tickFromNanos(100'000'000));
+}
+
+TEST(ApplyDamageTest, NonPositiveDamageLeavesLastShieldBlockUnchanged) {
+    PlayerState state;
+    state.shield = 100;
+    state.armor = 500;
+    state.last_shield_block = std::nullopt;
+
+    applyDamage(state, 0, tickFromNanos(1'000'000'000));
+
+    EXPECT_FALSE(state.last_shield_block.has_value());
+}
+
+// PLAN-spawn-funnel: the same invulnerability gate as last_damage -- a no-op while
+// spawn_hold_remaining_ns > 0 leaves last_shield_block untouched too.
+TEST(ApplyDamageTest, NoOpWhileHeldLeavesLastShieldBlockUnchanged) {
+    PlayerState state;
+    state.shield = 200;
+    state.armor = 500;
+    state.spawn_hold_remaining_ns = 500'000'000 * ns;
+    state.last_shield_block = std::nullopt;
+
+    applyDamage(state, 100, tickFromNanos(1'000'000'000));
+
+    EXPECT_FALSE(state.last_shield_block.has_value());
 }
 
 // ---------------------------------------------------------------------------
@@ -4806,6 +4889,22 @@ TEST(ApplyArmorDamageTest, NoOpWhileHeldTouchingNothingIncludingTheRegenGate) {
     EXPECT_FALSE(state.last_damage.has_value());
 }
 
+// PLAN-night9-shield-flash: applyArmorDamage's own \detail -- "Never touches `last_shield_block`
+// -- melee bypasses shield entirely, so it can never be what blocked the hit." Shield is
+// deliberately left nonzero here so a wrongly-wired melee path (one that fell through to
+// applyDamage's shield-absorption branch) would be caught.
+TEST(ApplyArmorDamageTest, NeverSetsLastShieldBlockEvenWithShieldPresent) {
+    PlayerState state;
+    state.shield = 300;
+    state.armor = 500;
+    state.last_shield_block = std::nullopt;
+
+    std::int32_t const removed = applyArmorDamage(state, 200, tickFromNanos(1'000'000'000));
+
+    ASSERT_GT(removed, 0) << "test setup: the hit must actually land";
+    EXPECT_FALSE(state.last_shield_block.has_value());
+}
+
 // ---------------------------------------------------------------------------
 // PLAN-spawn-funnel: heldInput (the sole freeze rule) and the held-body path
 // in step()/stepWorld -- a materialising body (spawn_hold_remaining_ns > 0)
@@ -5439,6 +5538,25 @@ TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
 
     EXPECT_EQ(agents[1].shield, 300);
     EXPECT_LT(agents[1].armor, 500);
+}
+
+// PLAN-night9-shield-flash: the shock lance's hit still goes through applyArmorDamage (see
+// resolveMeleeHits' own \detail: "ignores t's shield either way, the melee slot's own defining
+// rule"), so it must never set last_shield_block either, even though a shock hit deals real
+// damage and shield is present to absorb it.
+TEST(ResolveMeleeHitsTest, ShockHitNeverSetsLastShieldBlockEvenWithShieldPresent) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    target.shield = 300;
+    target.last_shield_block = std::nullopt;
+    std::vector<PlayerState> agents = {attacker, target};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(500'000'000), &dmg, false);
+
+    ASSERT_LT(agents[1].armor, 500) << "test setup: the shock hit must actually land";
+    EXPECT_FALSE(agents[1].last_shield_block.has_value());
 }
 
 TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {

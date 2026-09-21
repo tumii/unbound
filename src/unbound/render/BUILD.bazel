@@ -522,6 +522,32 @@ cc_test(
     ],
 )
 
+# The shield flash's pure timing/alpha leaf (PLAN-night9-shield-flash): physics:types + core only,
+# no ImGui, so the fade curve behind "the shield shows only at the instant it blocks a hit" is
+# unit-testable without a GPU. renderer.cpp (2D) and suit_render.cpp/renderer3d_impl.cpp (3D) draw
+# the shell/border on top of this.
+cc_library(
+    name = "shield_flash",
+    visibility = ["//visibility:public"],
+    hdrs = ["shield_flash.hpp"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+    ],
+)
+
+cc_test(
+    name = "shield_flash_test",
+    srcs = ["shield_flash_test.cc"],
+    deps = [
+        ":shield_flash",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # SuitType -> render-table bridges and typed-position -> render Vec3 crossings.
 cc_library(
     name = "suit_render",
@@ -885,6 +911,7 @@ cc_library(
         ":melee_trail",
         ":minimap_layout",
         ":overcharge_visual",
+        ":shield_flash",
         ":shield_regen",
         ":spawn_zone_mesh",
         ":suit_render",
@@ -965,6 +992,7 @@ cc_library(
         ":hud_overlay_tuning",
         ":hud_overlays_3d",
         ":minimap_layout",
+        ":shield_flash",
         ":skybox_renderer",
         ":spawn_zone_renderer",
         ":star_renderer",

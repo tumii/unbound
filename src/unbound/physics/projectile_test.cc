@@ -1134,6 +1134,30 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFla
     EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints) << "the hit truly dealt no damage";
 }
 
+// PLAN-night9-shield-flash: a friendly-fire-suppressed hit never calls applyDamage at all (the
+// whole block, per resolveProjectileCollisions' own \detail, sits inside the damageLands gate) --
+// so it must leave last_shield_block untouched exactly like it leaves shield untouched above.
+TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLastShieldBlock) {
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_kinetic, 7)};
+
+    std::vector<PlayerState> agents(2);
+    agents[0].agent_id = 2;
+    agents[0].team_id = 3;
+    agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].prev_position = agents[0].position;
+    agents[0].last_shield_block = std::nullopt;
+    agents[1].agent_id = 7;  // the round's own firer, far away, on the same team
+    agents[1].team_id = 3;
+    agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    agents[1].prev_position = agents[1].position;
+
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
+                                /*friendly_fire=*/false);
+
+    EXPECT_FALSE(agents[0].last_shield_block.has_value());
+}
+
 // The direct-hit path consults the same friendly-fire rule the splash does:
 // with friendly fire off a teammate's round still lands (it despawns on
 // contact) but deals no damage at all.
