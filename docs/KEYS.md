@@ -29,7 +29,7 @@ Two mechanisms exist:
 | Throw / place (utility arm: hold ≥ 0.5 s spins up, release throws a grenade or places the deployable) · select the arm weapon slot (weapon arm) · fire the grapple on release (grapple arm) · throws the flag while carrying it (the arm reads FLAG, one pip; grenades return afterwards) · press again to cut the cord (grapple arm, since `461f37d`) | `bind_throw` | F |
 | Melee attack (0.25 s swing, ~0.7 s cooldown; locks fire and throw for the swing) | `bind_melee` | E |
 | Reload (manual; magazine weapons only, when the held magazine is not full) | `bind_reload` | R |
-| Jump (elemental) | `bind_jump` | unbound |
+| Jump (elemental; at most one trigger per 1.4 s since PLAN-night10, a press during the wait is dropped) | `bind_jump` | unbound |
 | Ski (elemental) | `bind_ski` | unbound |
 | Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
 | Attach (elemental) | `bind_attach` | unbound |
