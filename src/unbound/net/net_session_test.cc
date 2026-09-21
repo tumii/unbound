@@ -1476,8 +1476,8 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     std::int32_t const a_top_speed_captured = top_speed_of(a_id);
     ASSERT_GT(a_top_speed_captured, 1000) << "test setup: A must have visibly moved";
 
-    // A goes silent -- past k_stale_takeover_ticks (100), well under the 5s (500-tick) timeout.
-    for (int t = 0; t < 150; ++t) {
+    // A goes silent -- past k_stale_takeover_ticks, well under the 5s (500-tick) timeout.
+    for (int t = 0; t < k_stale_takeover_ticks + 50; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -1566,6 +1566,88 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
         EXPECT_EQ(e.name, "Vic");
     }
     EXPECT_TRUE(found_departed_d) << "D's departed row must still be in scores()";
+}
+
+// PLAN-prenet-identity-and-blast acceptance criterion: two joiners sharing one uid both keep
+// accumulating and neither is released while both are actively sending traffic -- only a STALE
+// twin (see the smoke test above) is ever taken over.
+TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherIsReleased) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    LoopbackLink link;
+    Channel& a_link = link.client();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    constexpr std::uint64_t k_uid = 777;
+
+    // A connects, announces uid k_uid, and spawns.
+    a_link.send(encodeHello());
+    link.advance();
+    host.poll();
+    host.tick();
+    (void)a_link.receive();
+    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
+    a_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    std::uint64_t a_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && a_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : a_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const welcomed = decodeWelcomeAgentId(dg);
+            if (welcomed != k_unspawned_agent_id) a_id = welcomed;
+        }
+    }
+    ASSERT_NE(a_id, k_unspawned_agent_id);
+
+    // B connects and announces the SAME uid while A keeps sending a datagram at least every 10
+    // ticks -- comfortably under k_stale_takeover_ticks, so A must never look stale to the scan
+    // that runs the moment B's own uid becomes known (B's first spawn).
+    Channel& b_link = link.addClient();
+    b_link.send(encodeHello());
+    link.advance();
+    host.poll();
+    host.tick();
+    (void)b_link.receive();
+    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
+    b_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
+    std::uint64_t b_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
+        if (t % 10 == 0) {
+            PlayerInputState keep_alive;
+            keep_alive.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+            a_link.send(encodeInputs({keep_alive}));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        (void)a_link.receive();
+        for (auto const& [from, dg] : b_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const welcomed = decodeWelcomeAgentId(dg);
+            if (welcomed != k_unspawned_agent_id) b_id = welcomed;
+        }
+    }
+    ASSERT_NE(b_id, k_unspawned_agent_id);
+    ASSERT_NE(b_id, a_id) << "B must be its own agent -- A must not have been released/absorbed";
+
+    bool found_a = false;
+    bool found_b = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == a_id) {
+            found_a = true;
+            EXPECT_TRUE(e.present) << "A, live and sending throughout, must not read departed";
+        }
+        if (e.agent_id == b_id) {
+            found_b = true;
+            EXPECT_TRUE(e.present);
+        }
+    }
+    EXPECT_TRUE(found_a) << "A's own row must still be in scores() -- not folded away";
+    EXPECT_TRUE(found_b) << "B's own row must be in scores()";
 }
 
 // GameHost::changeMap's own contract with two connected joiners: both keep their agent id across
