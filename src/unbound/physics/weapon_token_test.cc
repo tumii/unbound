@@ -52,6 +52,8 @@ TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_arm_throw), "arm");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_railgun), "railgun");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_mortar), "mortar");
+    // PLAN-night8-shock-lance
+    EXPECT_EQ(weaponFamilyToken(WeaponType::k_shock_lance), "shock_lance");
 }
 
 }  // namespace
