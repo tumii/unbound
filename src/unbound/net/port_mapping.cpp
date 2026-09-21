@@ -7,6 +7,7 @@
 #include <array>
 #include <cassert>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -20,7 +21,9 @@ constexpr int k_upnp_error_only_permanent_leases_supported = 725;
 constexpr unsigned char k_search_ttl = 2;  ///< UDA 1.1's advised SSDP multicast TTL.
 
 /// \brief The four decimal parts of \p dotted_quad, or std::nullopt if it is not exactly four
-///   dot-separated 0-255 decimal numbers with no extra characters.
+///   dot-separated 0-255 decimal numbers with no extra characters and no leading zero (so "01",
+///   "00" are rejected alongside every other malformed shape -- a leading zero is what some
+///   parsers misread as octal).
 std::optional<std::array<int, 4>> parseDottedQuad(std::string const& dotted_quad) {
     std::array<int, 4> parts{};
     std::size_t pos = 0;
@@ -31,6 +34,7 @@ std::optional<std::array<int, 4>> parseDottedQuad(std::string const& dotted_quad
         std::size_t const end = last_part ? dotted_quad.size() : dot;
         std::string const part = dotted_quad.substr(pos, end - pos);
         if (part.empty() || part.size() > 3) return std::nullopt;
+        if (part.size() > 1 && part[0] == '0') return std::nullopt;
         for (char const c : part) {
             if (std::isdigit(static_cast<unsigned char>(c)) == 0) return std::nullopt;
         }
@@ -42,12 +46,28 @@ std::optional<std::array<int, 4>> parseDottedQuad(std::string const& dotted_quad
     return parts;
 }
 
-/// \brief Opens a discovery pass and, if a gateway answered, fills \p urls / \p data / \p lan_addr
-///   with the first valid IGD miniupnpc finds. Frees the device list either way.
-/// \return false when no device answered or none of them parsed as a usable IGD -- \p urls/\p data
-///   are left default-constructed (zeroed) in that case.
-bool discoverValidIgd(std::chrono::milliseconds discovery_timeout, UPNPUrls* urls, IGDdatas* data,
-                      std::array<char, 64>* lan_addr) {
+/// \brief One discovery pass's outcome: UPNP_GetValidIGD's raw return (0 == UPNP_NO_IGD when no
+///   device answered at all) plus, whenever that is nonzero, the urls/data/lan_addr it filled.
+struct IgdDiscovery {
+    int state = UPNP_NO_IGD;
+    UPNPUrls urls{};
+    IGDdatas data{};
+    std::array<char, 64> lan_addr{};
+};
+
+/// \brief The two UPNP_GetValidIGD states requestUdpPortMapping/releaseUdpPortMapping act on --
+///   the same two upnpc.c's own AddRedirect proceeds on without an explicit --ignore.
+bool isUsableIgdState(int state) {
+    return state == UPNP_CONNECTED_IGD || state == UPNP_PRIVATEIP_IGD;
+}
+
+/// \brief Runs one discovery pass and, if any device answered, one UPNP_GetValidIGD call.
+/// \detail `out->urls`/`out->data` are populated by UPNP_GetValidIGD (and must be freed with
+///   FreeUPNPUrls by the caller) whenever `out->state` is nonzero, including a state
+///   isUsableIgdState rejects -- UPNP_GetValidIGD's own contract populates them for every
+///   nonzero return.
+/// \return `out->state`, for a terse caller condition.
+int discoverValidIgd(std::chrono::milliseconds discovery_timeout, IgdDiscovery* out) {
     // miniupnpc's own sample tools call WSAStartup before touching a socket; the library itself
     // never does. platform::initSockets() is that call on Windows (a no-op on POSIX), and is safe
     // to call every time (idempotent, thread-safe).
@@ -56,14 +76,17 @@ bool discoverValidIgd(std::chrono::milliseconds discovery_timeout, UPNPUrls* url
     UPNPDev* const devlist =
         upnpDiscover(static_cast<int>(discovery_timeout.count()), nullptr, nullptr,
                      UPNP_LOCAL_PORT_ANY, /*ipv6=*/0, k_search_ttl, &discover_error);
-    if (devlist == nullptr) return false;
+    if (devlist == nullptr) {
+        out->state = UPNP_NO_IGD;
+        return out->state;
+    }
 
     std::array<char, 64> wan_addr{};
-    int const igd =
-        UPNP_GetValidIGD(devlist, urls, data, lan_addr->data(), static_cast<int>(lan_addr->size()),
-                         wan_addr.data(), static_cast<int>(wan_addr.size()));
+    out->state = UPNP_GetValidIGD(devlist, &out->urls, &out->data, out->lan_addr.data(),
+                                  static_cast<int>(out->lan_addr.size()), wan_addr.data(),
+                                  static_cast<int>(wan_addr.size()));
     freeUPNPDevlist(devlist);
-    return igd != UPNP_NO_IGD;
+    return out->state;
 }
 
 }  // namespace
@@ -73,58 +96,77 @@ PortMappingResult requestUdpPortMapping(std::uint16_t port, std::uint32_t lease_
     assert(port != 0);
     PortMappingResult result;
 
-    UPNPUrls urls{};
-    IGDdatas data{};
-    std::array<char, 64> lan_addr{};
-    if (!discoverValidIgd(discovery_timeout, &urls, &data, &lan_addr)) {
+    IgdDiscovery igd;
+    int const state = discoverValidIgd(discovery_timeout, &igd);
+    if (state == UPNP_NO_IGD) {
         result.status = PortMappingStatus::k_no_gateway;
+        return result;
+    }
+    if (!isUsableIgdState(state)) {
+        result.status = PortMappingStatus::k_no_gateway;
+        result.detail = "found a UPnP device, but not a connected IGD (UPNP_GetValidIGD state " +
+                        std::to_string(state) + ")";
+        FreeUPNPUrls(&igd.urls);
         return result;
     }
 
     std::string const port_text = std::to_string(port);
     std::string lease_text = std::to_string(lease_seconds);
-    int rc = UPNP_AddPortMapping(urls.controlURL, data.first.servicetype, port_text.c_str(),
-                                 port_text.c_str(), lan_addr.data(), "unbound", "UDP", nullptr,
+    int rc = UPNP_AddPortMapping(igd.urls.controlURL, igd.data.first.servicetype, port_text.c_str(),
+                                 port_text.c_str(), igd.lan_addr.data(), "unbound", "UDP", nullptr,
                                  lease_text.c_str());
     if (rc == k_upnp_error_only_permanent_leases_supported) {
         lease_seconds = 0;
         lease_text = "0";
-        rc = UPNP_AddPortMapping(urls.controlURL, data.first.servicetype, port_text.c_str(),
-                                 port_text.c_str(), lan_addr.data(), "unbound", "UDP", nullptr,
+        rc = UPNP_AddPortMapping(igd.urls.controlURL, igd.data.first.servicetype, port_text.c_str(),
+                                 port_text.c_str(), igd.lan_addr.data(), "unbound", "UDP", nullptr,
                                  lease_text.c_str());
     }
     if (rc != UPNPCOMMAND_SUCCESS) {
         result.status = PortMappingStatus::k_refused;
         char const* const message = strupnperror(rc);
-        result.detail = message != nullptr ? message : ("UPnP error " + std::to_string(rc));
-        FreeUPNPUrls(&urls);
+        result.detail = std::to_string(rc) + " " + (message != nullptr ? message : "(no text)");
+        std::fprintf(stderr,
+                     "[net] UPnP AddPortMapping(udp/%u) refused: %s (controlURL=%s "
+                     "servicetype=%s internalClient=%s)\n",
+                     port, result.detail.c_str(), igd.urls.controlURL, igd.data.first.servicetype,
+                     igd.lan_addr.data());
+        FreeUPNPUrls(&igd.urls);
         return result;
     }
 
     std::array<char, 40> external_ip{};
-    UPNP_GetExternalIPAddress(urls.controlURL, data.first.servicetype, external_ip.data());
-    FreeUPNPUrls(&urls);
+    UPNP_GetExternalIPAddress(igd.urls.controlURL, igd.data.first.servicetype, external_ip.data());
+    FreeUPNPUrls(&igd.urls);
 
     result.external_port = port;
     result.lease_seconds = lease_seconds;
     result.external_address = external_ip.data();
     result.status = isPrivateIpv4(result.external_address) ? PortMappingStatus::k_double_nat
                                                            : PortMappingStatus::k_mapped;
+    if (state == UPNP_PRIVATEIP_IGD) {
+        result.detail =
+            "UPNP_GetValidIGD reported a reserved WAN address for the gateway "
+            "itself (state 2)";
+    }
     return result;
 }
 
 bool releaseUdpPortMapping(std::uint16_t port, std::chrono::milliseconds discovery_timeout) {
     assert(port != 0);
 
-    UPNPUrls urls{};
-    IGDdatas data{};
-    std::array<char, 64> lan_addr{};
-    if (!discoverValidIgd(discovery_timeout, &urls, &data, &lan_addr)) return false;
+    IgdDiscovery igd;
+    int const state = discoverValidIgd(discovery_timeout, &igd);
+    if (state == UPNP_NO_IGD) return false;
+    if (!isUsableIgdState(state)) {
+        FreeUPNPUrls(&igd.urls);
+        return false;
+    }
 
     std::string const port_text = std::to_string(port);
-    int const rc = UPNP_DeletePortMapping(urls.controlURL, data.first.servicetype,
+    int const rc = UPNP_DeletePortMapping(igd.urls.controlURL, igd.data.first.servicetype,
                                           port_text.c_str(), "UDP", nullptr);
-    FreeUPNPUrls(&urls);
+    FreeUPNPUrls(&igd.urls);
     return rc == UPNPCOMMAND_SUCCESS;
 }
 
