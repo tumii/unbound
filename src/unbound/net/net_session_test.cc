@@ -1418,6 +1418,156 @@ std::uint64_t handshakeJoiner(GameHost& host, LoopbackLink& link, Channel& clien
     return id;
 }
 
+// PLAN-prenet-identity-and-blast smoke: A (uid U, name "Alice") joins, earns a stat, goes
+// silent; B joins with the SAME uid U more than k_stale_takeover_ticks (but well under the 5s
+// timeout) later and spawns -- A's stale slot is released at once and its row folds into B's,
+// under B's own name. A third client's decoded k_stats shows the same. Then D (uid V) leaves by
+// the ordinary 5s timeout: its row stays, present == false, under its own name.
+TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedRow) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;  // no pre-existing ego -- every party below is a remote joiner
+    LoopbackLink link;
+    Channel& a_link = link.client();
+    Channel& observer_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    constexpr std::uint64_t k_uid_u = 555;
+    constexpr std::uint64_t k_uid_v = 909;
+
+    // A joins, announces its identity, spawns, then earns a real stat (a sustained run gives it
+    // a large, unmistakable top speed -- max-folded, so B's own at-rest 0 can never outrank it).
+    std::uint64_t const a_id = handshakeJoiner(host, link, a_link);
+    ASSERT_NE(a_id, k_unspawned_agent_id);
+    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
+    // A single tick-tagged input, a couple ticks ahead of "now": GameServer::tick's own "becomes
+    // the new coasting input" rule keeps A running for the whole window below with no per-tick
+    // resend needed (an untimestamped/stale-tagged input would only be dropped as late).
+    PlayerInputState move_in;
+    move_in.move_right = true;
+    move_in.jet_held = true;
+    move_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    a_link.send(encodeInputs({move_in}));
+    for (int t = 0; t < 60; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        (void)a_link.receive();
+    }
+    // A neutral input takes over so A's velocity decays instead of continuing to accelerate --
+    // top_speed_mm_s is a running MAX (physics_world.cpp never lowers it), so once the peak above
+    // is reached it stays fixed for the rest of this test, however many more ticks pass.
+    PlayerInputState stop_in;
+    stop_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    a_link.send(encodeInputs({stop_in}));
+    for (int t = 0; t < 40; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        (void)a_link.receive();
+    }
+    auto top_speed_of = [&](std::uint64_t id) -> std::int32_t {
+        for (ScoreEntryData const& e : host.scores()) {
+            if (e.agent_id == id) return e.top_speed_mm_s;
+        }
+        return -1;
+    };
+    std::int32_t const a_top_speed_captured = top_speed_of(a_id);
+    ASSERT_GT(a_top_speed_captured, 1000) << "test setup: A must have visibly moved";
+
+    // A goes silent -- past k_stale_takeover_ticks (100), well under the 5s (500-tick) timeout.
+    for (int t = 0; t < 150; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+
+    // B joins with the SAME uid and name -- the realistic reconnect: identity announced before
+    // the first spawn request (app/session.cpp's own join order).
+    Channel& b_link = link.addClient();
+    b_link.send(encodeHello());
+    link.advance();
+    host.poll();
+    host.tick();
+    (void)b_link.receive();  // the initial (unspawned) Welcome -- expected, and never repeats
+    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "Alice", .uid = k_uid_u}));
+    b_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    std::uint64_t b_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : b_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id != k_unspawned_agent_id) b_id = id;
+        }
+    }
+    ASSERT_NE(b_id, k_unspawned_agent_id);
+    ASSERT_NE(b_id, a_id);
+
+    bool found_b_row = false;
+    bool found_a_row = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == b_id) {
+            found_b_row = true;
+            EXPECT_EQ(e.name, "Alice");
+            EXPECT_TRUE(e.present);
+            EXPECT_EQ(e.top_speed_mm_s, a_top_speed_captured);
+        }
+        if (e.agent_id == a_id) found_a_row = true;
+    }
+    EXPECT_TRUE(found_b_row) << "B's own row must carry A's folded totals";
+    EXPECT_FALSE(found_a_row) << "A's old id must be gone from stats()";
+
+    // A third client's own decoded k_stats shows the exact same thing (the wire, not just the
+    // host's in-process accessor).
+    bool observer_confirmed = false;
+    observer_link.send(encodeHello());
+    for (int t = 0; t < 210 && !observer_confirmed; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : observer_link.receive()) {
+            if (messageType(dg) != MessageType::k_stats) continue;
+            for (ScoreEntryData const& e : decodeStats(dg)) {
+                if (e.agent_id != b_id) continue;
+                if (e.name == "Alice" && e.present && e.top_speed_mm_s == a_top_speed_captured) {
+                    observer_confirmed = true;
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(observer_confirmed) << "a third client's own k_stats must show B's folded row";
+
+    // D joins under a DIFFERENT uid, then leaves by the ordinary 5s timeout (never a stale
+    // takeover, since nobody else ever claims uid V): its row stays, present == false, named.
+    Channel& d_link = link.addClient();
+    std::uint64_t const d_id = handshakeJoiner(host, link, d_link);
+    ASSERT_NE(d_id, k_unspawned_agent_id);
+    d_link.send(encodePlayerInfo(PlayerInfoData{.name = "Vic", .uid = k_uid_v}));
+    for (int t = 0; t < 5; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        (void)d_link.receive();
+    }
+    for (int t = 0; t < 510; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+    bool found_departed_d = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id != d_id) continue;
+        found_departed_d = true;
+        EXPECT_FALSE(e.present);
+        EXPECT_EQ(e.name, "Vic");
+    }
+    EXPECT_TRUE(found_departed_d) << "D's departed row must still be in scores()";
+}
+
 // GameHost::changeMap's own contract with two connected joiners: both keep their agent id across
 // the change but lose their body, the very next snapshot each receives afterwards is a FULL, no
 // reservation survives, a fresh spawn request still works on the new map, and serverInfo() is

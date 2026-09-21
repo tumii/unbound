@@ -26,6 +26,14 @@
 
 namespace unbound {
 
+/// \brief The stale-uid takeover threshold: a joiner is released immediately (as if timed out),
+///   rather than making a rejoining twin wait, once it has sent nothing for this many ticks (1 s
+///   at the 100 Hz sim) -- see `GameHost::scores()`'s own doc and `GameServer::setAgentUid`.
+/// \detail Engineering choice (developer 2026-09-21): far above any jitter or packet gap a live
+///   client shows, far below `k_client_timeout_ticks` (500), and shorter than any process
+///   restart.
+inline constexpr int k_stale_takeover_ticks = 100;
+
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
 ///   plays locally (its own ego is k_ego_agent_id).
 /// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
@@ -190,6 +198,10 @@ class GameHost {
     /// Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
     ///   broadcast carries. Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for
     ///   that row's own agent id (the name truncated to `k_max_player_name_bytes`, byte-wise).
+    ///   When a joiner's uid becomes known (a k_spawn_request first spawn or a k_player_info) and
+    ///   another joiner with the same non-zero uid has sent nothing for `k_stale_takeover_ticks`,
+    ///   that other joiner is released at once, as if timed out -- see `k_stale_takeover_ticks`'s
+    ///   own doc.
     std::vector<ScoreEntryData> scores() const;
 
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
@@ -284,6 +296,16 @@ class GameHost {
     // and releases the transport peer. The Joiner record itself is erased by
     // the caller.
     void releaseJoiner(Joiner const& joiner);
+    // A read-only scan for a stale twin: another joiner (not `exclude_peer`) whose own identity
+    // carries the same non-zero `uid` and whose ticks_without_traffic has reached
+    // k_stale_takeover_ticks. uid == 0 always returns nullopt. Deliberately does not erase --
+    // erasing a m_joiners element can shift or invalidate a Joiner& a caller (handleDatagram)
+    // still holds; the caller defers the actual release (releaseJoinerByPeer) until it is done
+    // reading its own Joiner.
+    [[nodiscard]] std::optional<PeerId> staleUidTwin(PeerId exclude_peer, std::uint64_t uid) const;
+    // releaseJoiner + erase for the joiner served on `peer`, if any -- the timeout path's own
+    // two calls, by peer instead of by index.
+    void releaseJoinerByPeer(PeerId peer);
     // Spawn-on-promotion: `agent_id` was just handed a duelist slot (a
     // k_up_next match event this tick) but promoteFromQueue built it no body
     // -- replay its last requested spawn (the ego's own, or the owning
