@@ -2424,6 +2424,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   interrupted and connection-reset errors (`SocketError::k_connection_reset`,
   `disableUdpConnectionReset`), the Windows `WSAECONNRESET` stall. Windows
   arms uncompiled. No hostname, no timeout that gives up: by decision.
+- **UPnP port mapping** (PLAN-win3-upnp-port-mapping, merged 2026-09-21
+  `b5c82be`; PLAYTEST §DD). With server key `upnp = 1` (default) `--host` and
+  `--serve` start `app::HostPortMapping` after the socket is bound: a thread
+  that asks the LAN gateway for udp/<port> (`net/port_mapping.hpp`, the only
+  includer of the vendored `third_party/miniupnpc` 2.3.3), prints one
+  `[net] UPnP: ...` line, renews at half the granted lease (floor 30 s) and
+  releases on stop. Refusal, no gateway and double NAT each say what to do by
+  hand. Live so far: refused (403) only. Manual check:
+  `//src/unbound/net:port_mapping_manual_test` (tag `manual`).
 - **Admission hardening at the transport.** `UdpChannel` answers a tokenless
   Hello with a SYN-cookie-style challenge instead of allocating a `Peer`, so a
   fire-and-forget or spoofed-source forged Hello can no longer consume a slot.
