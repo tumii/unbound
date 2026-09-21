@@ -22,10 +22,6 @@ namespace {
 // potential delta baselines. At 20 Hz this is >3s of history -- an ack older
 // than that (a badly stalled client) just falls back to full snapshots.
 constexpr std::size_t k_max_cached_snapshots = 64;
-// Ticks of client silence before its agent is dropped (5s at 100 Hz) --
-// comfortably above the client's own 3s server-timeout, so a mutual outage
-// resolves as "client reconnects, then respawns via the picker".
-constexpr int k_client_timeout_ticks = 500;
 // Roster re-broadcast cadence (2s): a lost k_roster datagram heals itself.
 constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
@@ -647,8 +643,15 @@ std::optional<PeerId> GameHost::staleUidTwin(PeerId exclude_peer, std::uint64_t 
 void GameHost::releaseJoinerByPeer(PeerId peer) {
     for (std::size_t i = 0; i < m_joiners.size(); ++i) {
         if (m_joiners[i].peer != peer) continue;
+        // "As if timed out": the same two side effects the ordinary timeout release has,
+        // queued/set here and consumed on the very next tick() (a match event can only be built
+        // there; m_roster_dirty is read at the top of the next broadcast pass).
+        if (m_joiners[i].agent_id) {
+            m_stale_takeover_left_agent_ids.push_back(*m_joiners[i].agent_id);
+        }
         releaseJoiner(m_joiners[i]);
         m_joiners.erase(m_joiners.begin() + static_cast<std::ptrdiff_t>(i));
+        m_roster_dirty = true;
         return;
     }
 }
@@ -699,6 +702,12 @@ void GameHost::tick(WorldStepTiming* timing_out) {
     // slot (a returning client Hellos and spawns fresh with a new id via the
     // picker). One client timing out leaves every other one untouched.
     std::vector<MatchEventData> host_events;
+    // A stale-uid takeover already released its joiner during poll() (releaseJoinerByPeer) --
+    // its own k_player_left rides this exact tick's batch, "as if timed out".
+    for (std::uint64_t const agent_id : m_stale_takeover_left_agent_ids) {
+        host_events.push_back(MatchEventData{MatchEventKind::k_player_left, 0, agent_id});
+    }
+    m_stale_takeover_left_agent_ids.clear();
     for (std::size_t i = 0; i < m_joiners.size();) {
         Joiner& joiner = m_joiners[i];
         ++joiner.ticks_without_traffic;

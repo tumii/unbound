@@ -26,12 +26,24 @@
 
 namespace unbound {
 
+/// \brief The client liveness timeout: a joiner that has sent nothing for this many ticks (5 s
+///   at the 100 Hz sim) is released, including its own `k_player_left` match event -- a
+///   returning client Hellos and spawns fresh with a new id via the picker.
+/// \detail Comfortably above the client's own 3 s server-timeout, so a mutual outage resolves as
+///   "client reconnects, then respawns via the picker". A stale-uid takeover
+///   (`k_stale_takeover_ticks`) releases the same way, far sooner, when a rejoining twin proves
+///   the old slot really is dead.
+inline constexpr int k_client_timeout_ticks = 500;
+
 /// \brief The stale-uid takeover threshold: a joiner is released immediately (as if timed out),
 ///   rather than making a rejoining twin wait, once it has sent nothing for this many ticks (1 s
 ///   at the 100 Hz sim) -- see `GameHost::scores()`'s own doc and `GameServer::setAgentUid`.
 /// \detail Engineering choice (developer 2026-09-21): far above any jitter or packet gap a live
 ///   client shows, far below `k_client_timeout_ticks` (500), and shorter than any process
-///   restart.
+///   restart. "As if timed out" includes the match-event feed: the released agent gets exactly
+///   one `k_player_left` (`MatchEventKind::k_player_left`), like the ordinary timeout path's own
+///   -- queued the moment the takeover happens (mid-`poll()`, inside `handleDatagram`) and
+///   emitted on the very next `tick()`, the same batch every other match event of that tick rides.
 inline constexpr int k_stale_takeover_ticks = 100;
 
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
@@ -296,15 +308,20 @@ class GameHost {
     // and releases the transport peer. The Joiner record itself is erased by
     // the caller.
     void releaseJoiner(Joiner const& joiner);
-    // A read-only scan for a stale twin: another joiner (not `exclude_peer`) whose own identity
-    // carries the same non-zero `uid` and whose ticks_without_traffic has reached
-    // k_stale_takeover_ticks. uid == 0 always returns nullopt. Deliberately does not erase --
-    // erasing a m_joiners element can shift or invalidate a Joiner& a caller (handleDatagram)
-    // still holds; the caller defers the actual release (releaseJoinerByPeer) until it is done
-    // reading its own Joiner.
+    /// \brief A read-only scan for a stale twin: another joiner (not `exclude_peer`) whose own
+    ///   identity carries the same non-zero `uid` and whose `ticks_without_traffic` has reached
+    ///   `k_stale_takeover_ticks`. `uid == 0` always returns `std::nullopt`.
+    /// \detail Deliberately does not erase -- erasing an `m_joiners` element can shift or
+    ///   invalidate a `Joiner&` a caller (`handleDatagram`) still holds; the caller defers the
+    ///   actual release (`releaseJoinerByPeer`) until it is done reading its own `Joiner`.
     [[nodiscard]] std::optional<PeerId> staleUidTwin(PeerId exclude_peer, std::uint64_t uid) const;
-    // releaseJoiner + erase for the joiner served on `peer`, if any -- the timeout path's own
-    // two calls, by peer instead of by index.
+    /// \brief `releaseJoiner` + erase for the joiner served on `peer`, if any -- the timeout
+    ///   path's own two calls, by peer instead of by index. A no-op when `peer` holds no slot.
+    /// \detail When the released joiner has an `agent_id`, that id is queued in
+    ///   `m_stale_takeover_left_agent_ids` (drained into a `k_player_left` on the very next
+    ///   `tick()`, since a match event can only be built there) and `m_roster_dirty` is set --
+    ///   the same two effects the ordinary timeout release has, so a stale-uid takeover reads
+    ///   "as if timed out" end to end, not just in the id/stats bookkeeping.
     void releaseJoinerByPeer(PeerId peer);
     // Spawn-on-promotion: `agent_id` was just handed a duelist slot (a
     // k_up_next match event this tick) but promoteFromQueue built it no body
@@ -334,6 +351,11 @@ class GameHost {
     // only). ~5 Hz full, ~20 Hz lean at default cadence.
     static constexpr int k_full_snapshot_period = 4;
     std::vector<Joiner> m_joiners;
+    // Agent ids released by a stale-uid takeover (releaseJoinerByPeer) since the last tick() --
+    // drained into that tick's own k_player_left announcements, exactly like the ordinary
+    // timeout path's own (see releaseJoinerByPeer's own doc): the takeover happens during
+    // poll(), before tick() builds that tick's match-event batch.
+    std::vector<std::uint64_t> m_stale_takeover_left_agent_ids;
     // Join metadata (see setLocalIdentity).
     PlayerInfoData m_local_identity;
     bool m_roster_dirty = false;
