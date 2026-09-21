@@ -86,6 +86,14 @@ struct PlayerState {
     // whose horizontal offset is below 1 mm (directly overhead/underfoot) leaves this at its
     // previous value instead of snapping to an arbitrary bearing. Authoritative, rides the wire.
     std::uint16_t last_damage_yaw = 0;
+    // Timestamp of the last tick this agent's SHIELD (not armor) absorbed > 0 hitpoints of
+    // damage, or nullopt if never -- what render::shieldFlashAlpha (render/shield_flash.hpp)
+    // reads to fade the world-space shield shell in from a block instead of leaving it
+    // permanently drawn. Set only by applyDamage (physics_world.hpp) when the shield portion of
+    // its removal is > 0; applyArmorDamage (melee) never touches it, since melee bypasses shield
+    // entirely. Inert for the sim itself -- stepWorld never reads it, only overwrites it -- so a
+    // predicting client can never mispredict physics off it. Authoritative, rides the wire.
+    std::optional<TickPoint> last_shield_block;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
     // is templated on the suit, but this state object alone flows on to

@@ -283,7 +283,11 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   (floored at 0; armor never regenerates, per the same CSV row).
 /// \detail Updates `last_damage` to `now` whenever `damage > 0`, which is what gates
 ///   shieldRegenRateHpPerSecond's no-damage window -- a no-op (including no timer reset) for
-///   `damage <= 0`. A no-op returning 0 -- shield, armor and `last_damage` untouched -- while
+///   `damage <= 0`. Also sets `last_shield_block` to `now` whenever the shield portion actually
+///   removed (`shield_absorbed`, before the armor overflow) is > 0 -- a hit that lands entirely on
+///   armor (shield already at 0) leaves it untouched; render::shieldFlashAlpha
+///   (render/shield_flash.hpp) is the sole reader. A no-op returning 0 -- shield, armor,
+///   `last_damage` and `last_shield_block` all untouched -- while
 ///   `state.spawn_hold_remaining_ns > 0` (the spawn orb is invulnerable); suicide bypasses this by
 ///   writing armor directly (GameServer::killAgent). Shared by resolveProjectileCollisions's
 ///   direct-hit damage and applyExplosionForce's splash damage (both physics-thread-side, never
@@ -296,10 +300,11 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 /// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
 /// updates
 ///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
-///   gate-above-zero rule as `applyDamage`). A no-op returning 0 -- armor and `last_damage`
-///   untouched -- while `state.spawn_hold_remaining_ns > 0`, for the same reason as `applyDamage`.
-///   Returns the hitpoints actually removed. 0 for a non-positive `damage` or an already-empty
-///   armor.
+///   gate-above-zero rule as `applyDamage`). Never touches `last_shield_block` -- melee bypasses
+///   shield entirely, so it can never be what blocked the hit. A no-op returning 0 -- armor and
+///   `last_damage` untouched -- while `state.spawn_hold_remaining_ns > 0`, for the same reason as
+///   `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage` or an
+///   already-empty armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief Records where the damage that just landed on `state` came from: `last_damage_yaw`

@@ -321,6 +321,7 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
     std::int32_t const armor_before = state.armor;
     state.armor = std::max(0, state.armor - overflow);
     state.last_damage = now;
+    if (shield_absorbed > 0) state.last_shield_block = now;
     return shield_absorbed + (armor_before - state.armor);
 }
 
@@ -1656,7 +1657,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.shield = new_shield;
     out.last_damage = prev.last_damage;  // only applyDamage()/applyArmorDamage() ever move this
                                          // forward
-    out.last_damage_yaw = prev.last_damage_yaw;  // only recordDamageDirection() ever moves this
+    out.last_shield_block = prev.last_shield_block;  // only applyDamage() ever moves this forward
+    out.last_damage_yaw = prev.last_damage_yaw;      // only recordDamageDirection() ever moves this
     out.suit_type = Suit::suitType();
     out.team_id = prev.team_id;  // server-owned; the physics never changes it
     out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
