@@ -1,4 +1,6 @@
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -43,11 +45,35 @@ SocketError lastSocketError() {
             return SocketError::k_in_progress;
         case ENOTCONN:
             return SocketError::k_not_connected;
+        case ECONNREFUSED:
+            return SocketError::k_connection_reset;
         default:
             return SocketError::k_other;
     }
 }
 
 std::string lastSocketErrorText() { return std::strerror(errno); }
+
+bool disableUdpConnectionReset(SocketHandle) {
+    return true;  // POSIX UDP never surfaces the ICMP reply on an unconnected socket this way.
+}
+
+std::vector<std::string> localIpv4Addresses() {
+    std::vector<std::string> addresses;
+    ifaddrs* interfaces = nullptr;
+    if (::getifaddrs(&interfaces) != 0) return addresses;
+    for (ifaddrs const* it = interfaces; it != nullptr; it = it->ifa_next) {
+        if (it->ifa_addr == nullptr || it->ifa_addr->sa_family != AF_INET) continue;
+        if ((it->ifa_flags & IFF_UP) == 0 || (it->ifa_flags & IFF_LOOPBACK) != 0) continue;
+        auto const* address = reinterpret_cast<sockaddr_in const*>(it->ifa_addr);
+        char text[INET_ADDRSTRLEN] = {};
+        if (::inet_ntop(AF_INET, &address->sin_addr, text, sizeof(text)) == nullptr) continue;
+        std::string const dotted_quad(text);
+        if (dotted_quad.rfind("169.254.", 0) == 0) continue;
+        addresses.push_back(dotted_quad);
+    }
+    ::freeifaddrs(interfaces);
+    return addresses;
+}
 
 }  // namespace unbound::platform
