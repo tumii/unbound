@@ -214,6 +214,11 @@ class GameHost {
     ///   another joiner with the same non-zero uid has sent nothing for `k_stale_takeover_ticks`,
     ///   that other joiner is released at once, as if timed out -- see `k_stale_takeover_ticks`'s
     ///   own doc.
+    /// \detail One row per id `GameServer::stats()` already has an entry for -- an agent already
+    ///   in the pre-composed world (the host's own ego, a seeded bot) has NO row here until the
+    ///   first `tick()` runs (`GameServer`'s own constructor never touches `stats()`; only a
+    ///   `tick()`'s per-agent top-speed sampling or an event does), even though `nameOf`/
+    ///   `isPresent` are both already meaningful for it from construction.
     std::vector<ScoreEntryData> scores() const;
 
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
