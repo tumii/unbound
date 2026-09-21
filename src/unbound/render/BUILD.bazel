@@ -284,6 +284,7 @@ cc_test(
     deps = [
         ":visuals",
         "//src/unbound/physics:sim",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",
         "@googletest//:gtest",
