@@ -357,6 +357,19 @@ cc_library(
     deps = ["//src/unbound/net:port_mapping"],
 )
 
+# Test contract: HostPortMapping(false, port) is a no-op (no thread, no network) -- the true path
+# is exercised end to end by session_test.cc's host/dedicated-server threads and PLAN-win6's
+# playtest, not repeated here.
+cc_test(
+    name = "host_port_mapping_test",
+    srcs = ["host_port_mapping_test.cc"],
+    deps = [
+        ":host_port_mapping",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # cm/360 + dpi -> radians per mouse count, the live mouselook sensitivity the
 # shell reads from GameConfig every frame. Dependency-free leaf, unit-tested.
 cc_library(
