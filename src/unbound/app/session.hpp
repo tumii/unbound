@@ -347,15 +347,14 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   which re-Welcomes every joiner bodiless on it; a load failure is logged and changes
 ///   nothing. `map`'s own copy is used only to build the FIRST world -- from then on this
 ///   thread reads its own freshly loaded copy for spawn placement. Blocks forever; terminate
-///   the process to stop. `upnp_enabled` (GameConfig::upnp, default false so a caller that
-///   does not pass it explicitly never touches the network) starts a HostPortMapping right
+///   the process to stop. `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right
 ///   after `port` is bound (PLAN-win3-upnp-port-mapping); since this function only returns by
 ///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
 ///   (there is no signal handler on this path today) -- it then simply expires with its lease.
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                        int bot_team, bool upnp_enabled = false);
+                        int bot_team, bool upnp_enabled);
 
 /// \brief Local single-player (with the simulated-ping client path, see session.cpp):
 ///   hosts the authoritative GameServer in-process and renders either it (ping 0) or a
@@ -418,10 +417,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts (PLAN-chat-commands), alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
-///   `upnp_enabled` (GameConfig::upnp, default false so a caller that does not pass it
-///   explicitly never touches the network) starts a HostPortMapping right after `port` is
-///   bound (PLAN-win3-upnp-port-mapping): window close (`stop_token` requested) releases the
-///   mapping before this function returns.
+///   `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is bound
+///   (PLAN-win3-upnp-port-mapping): window close (`stop_token` requested) releases the mapping
+///   before this function returns.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -434,7 +432,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    double respawn_delay_s, double spawn_reservation_distance_m, int bots,
-                   int bot_team, bool upnp_enabled = false);
+                   int bot_team, bool upnp_enabled);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
