@@ -2,10 +2,13 @@
 // pulling in the legacy <winsock.h> that would otherwise clash with
 // <winsock2.h>, so the two may appear in either order; <windows.h> is needed
 // here for FormatMessageA/LocalFree.
-#include <iphlpapi.h>
-#include <mstcpip.h>
 #include <windows.h>
 #include <winsock2.h>
+
+// These three need <winsock2.h> already included (a separate include block so
+// clang-format's alphabetical sort never hoists them above it).
+#include <iphlpapi.h>
+#include <mstcpip.h>
 #include <ws2tcpip.h>
 
 #include <algorithm>
