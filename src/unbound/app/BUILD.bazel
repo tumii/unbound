@@ -806,7 +806,6 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
-        "//src/unbound/render:suit_render",
     ],
 )
 
@@ -819,7 +818,6 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
-        "//src/unbound/render:suit_render",
         "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

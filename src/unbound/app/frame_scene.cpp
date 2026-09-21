@@ -1,7 +1,7 @@
 #include "src/unbound/app/frame_scene.hpp"
 
 #include "src/unbound/core/interp.hpp"
-#include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/physics/bot_name.hpp"
 
 namespace unbound::app {
 
@@ -72,7 +72,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
         } else {
             agent.body_color = k_bot_body_color;
             agent.effect_color = k_bot_effect_color;
-            agent.name = render::botName(other.suit_type);
+            agent.name = botDisplayName(other.suit_type);
         }
         scene.agents.push_back(std::move(agent));
     }
