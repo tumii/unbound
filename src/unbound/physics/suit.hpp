@@ -73,7 +73,7 @@ inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
 ///   PLAN-night10-ski-jump-exploit fix round 2's report for the full measurement table; no smaller
 ///   value closes the exploit given today's uncharged, fixed-height "simple jump". Read only by
 ///   `PlayerState::jump_cooldown_remaining`'s decay in `physics_world.cpp`'s `step()`.
-inline constexpr std::int64_t k_shared_jump_min_interval_ns = 1'400'000'000;  // 1400 ms, 140 ticks
+inline constexpr std::int64_t k_shared_jump_min_interval_ns = 800'000'000;  // 800 ms, 80 ticks
 /// \brief Shared energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
 
