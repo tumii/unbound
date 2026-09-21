@@ -401,8 +401,8 @@ struct WeaponPartPoses {
 ///   every other weapon, so the formula is unchanged for them). Outside the firer's own capsule
 ///   for every suit and every aim direction (the Light lateral offsets exceed the Light radius in
 ///   the straight-up/-down worst case; other suits follow by similarity).
-/// \pre As `heldWeaponPose`; `currentWeapon(state)` is a projectile weapon (not
-/// `k_melee`/`k_none`).
+/// \pre As `heldWeaponPose`; `currentWeapon(state)` is a projectile weapon (not a melee-category
+/// weapon, i.e. not `k_melee`/`k_shock_lance`, nor `k_none`).
 [[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     WeaponBoxPose const pose = heldWeaponPose(state, aim_dir);
@@ -525,13 +525,15 @@ struct WeaponPartPoses {
 ///   meleeSwingDirection(swing_yaw, swing_pitch, half_angle - 2 * half_angle * progress)` (left
 ///   end at 0, right end at 1), pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning
 ///   the pivot to `meleeSpec(...).range_mm` (`half_extents.z = range / 2`), blade half
-///   width/height from `weaponBoxHalfExtents(k_melee)`. `up = meleeSwingNormal(swing_yaw,
-///   swing_pitch)`, `right = forward x up` -- at `swing_pitch == 0` this reduces exactly to the
-///   old horizontal fan (`up` world up, `right = (sin yaw, -cos yaw, 0)`).
+///   width/height from `weaponBoxHalfExtents` of the melee slot's own occupant (PLAN-night8-shock-
+///   lance: the shock lance shares the blade's own box, so this reads identically for either).
+///   `up = meleeSwingNormal(swing_yaw, swing_pitch)`, `right = forward x up` -- at
+///   `swing_pitch == 0` this reduces exactly to the old horizontal fan (`up` world up,
+///   `right = (sin yaw, -cos yaw, 0)`).
 /// \pre `progress` in [0, 1].
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
-    MeleeSpec const& spec =
-        meleeSpec(state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    MeleeSpec const& spec = meleeSpec(melee_weapon);
     double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
     double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
@@ -543,7 +545,7 @@ struct WeaponPartPoses {
     Vec3<double> const up = meleeSwingNormal(swing_yaw, swing_pitch);
     Vec3<double> const right = cross(forward, up);
 
-    Vec3<Length> const silhouette = weaponBoxHalfExtents(WeaponType::k_melee);
+    Vec3<Length> const silhouette = weaponBoxHalfExtents(melee_weapon);
     Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range_mm * 0.5};
     Vec3<Length> const center = pivot + forward * (spec.range_mm * 0.5);
     return WeaponBoxPose{center, forward, right, up, half_extents};

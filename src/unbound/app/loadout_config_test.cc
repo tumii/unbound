@@ -123,6 +123,16 @@ TEST(InstallLoadoutChoicesTest,
     EXPECT_FALSE(contains(arm_weapon, "mortar"));
 }
 
+// PLAN-night8-shock-lance: installLoadoutChoices' own \detail -- "melee choices are every
+// k_weapon_table row whose own catalogue category IS melee, in table order (today: melee,
+// shock_lance) -- no none entry, the melee slot may never sit empty".
+TEST(InstallLoadoutChoicesTest, MeleeChoicesAreMeleeThenShockLanceWithNoNoneEntry) {
+    installLoadoutChoices();
+    std::vector<std::string_view> const expected = {"melee", "shock_lance"};
+    EXPECT_EQ(choicesFor("loadout_1_melee"), expected);
+    EXPECT_EQ(choicesFor("loadout_9_melee"), expected);
+}
+
 TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens) {
     std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine",
                                                             "ground_mine"};
@@ -210,6 +220,29 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
+// PLAN-night8-shock-lance: loadoutFromConfig's own \detail -- the melee field's token maps through
+// weaponConfigToken the same way the four hand-slot fields do.
+TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockLance) {
+    GameConfig config;
+    config.loadout_1_suit = "light";
+    config.loadout_1_melee = "shock_lance";
+    Loadout const loadout = loadoutFromConfig(config, 1);
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+              WeaponType::k_shock_lance);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
+// loadoutFromConfig's own \detail: "an unrecognized... melee token as k_none -- sanitizeLoadout
+// below then repairs an empty melee slot back to k_melee, the blade".
+TEST(LoadoutFromConfigTest, UnrecognizedMeleeTokenIsRepairedToTheBlade) {
+    GameConfig config;
+    config.loadout_1_melee = "not_a_melee_weapon";
+    Loadout const loadout = loadoutFromConfig(config, 1);
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+              WeaponType::k_melee);
+    EXPECT_TRUE(validateLoadout(loadout));
+}
+
 TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
     GameConfig config;
     config.loadout_1_suit = "heavy";
@@ -289,6 +322,22 @@ TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlo
     for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
         EXPECT_EQ(round.weapons[s], original.weapons[s]) << "slot " << s;
     }
+}
+
+// PLAN-night8-shock-lance: the melee field round-trips through loadoutToConfig/loadoutFromConfig
+// the same way the four hand-slot weapon fields do -- per loadoutToConfig's own doc comment.
+TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
+    GameConfig config;
+    Loadout original = defaultLoadout(SuitType::k_light);
+    original.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    ASSERT_TRUE(validateLoadout(original));
+
+    loadoutToConfig(config, 3, "Lance", original);
+    EXPECT_EQ(config.loadout_3_melee, "shock_lance");
+
+    Loadout const round = loadoutFromConfig(config, 3);
+    EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+              WeaponType::k_shock_lance);
 }
 
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {

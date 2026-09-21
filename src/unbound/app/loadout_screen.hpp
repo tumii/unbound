@@ -46,9 +46,16 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 }
 
 /// \brief The combo options for inventory slot `slot` of `row`: `k_none` first, then every
-///   `k_weapon_table` row (excluding `k_melee`/`k_arm_throw`/`k_none`) that
-///   `weaponFitsLoadout(row, slot, ...)` accepts, in table order.
+///   `k_weapon_table` row (excluding every melee-category row -- `k_melee`/`k_shock_lance` today
+///   -- plus `k_arm_throw`/`k_none`) that `weaponFitsLoadout(row, slot, ...)` accepts, in table
+///   order.
 [[nodiscard]] std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot);
+
+/// \brief The melee slot's own combo options (PLAN-night8-shock-lance): every `k_weapon_table`
+///   row that `weaponFitsLoadout(row, InventorySlot::k_melee, ...)` accepts, EXCLUDING `k_none`
+///   (that rule's own "k_none always fits" clause would otherwise list it too, but the melee slot
+///   may never sit empty) -- in table order, today `k_melee` then `k_shock_lance`.
+[[nodiscard]] std::vector<WeaponType> meleeOptionsForLoadout(Loadout const& row);
 
 /// \brief Records that row `row`'s own weapon-slot combo for `slot` just changed: makes `row` the
 ///   screen's `selected_row` and `slot` its `focused_slot` -- the pure half of
@@ -60,23 +67,25 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
 
 /// \brief Renders the modal window as two columns (PLAN-loadout-screen-v2). Left: a selectable
 ///   list of the nine rows (key, name, a red "INVALID" tag when `!loadoutRowValid`), then, for
-///   `screen->selected_row` only: an editable name field, a suit radio (Light/Medium/Heavy), one
-///   weapon combo per numbered position the row's own suit has (`suitWeaponSlotCount`) -- a
-///   position the suit lacks is not drawn at all -- options filtered live by `weaponFitsLoadout`,
-///   an arm combo (Utility/Protector/Weapon/Grapple, Protector disabled below
-///   `k_protector_min_grenade_slots`), a weapon combo next to it while the arm is `k_weapon`, and
-///   -- only while the arm is the plain utility grenade (`k_grenade`) -- the grenade chassis and
-///   payload combos, then a Select button (calls `on_select`, disabled when
+///   `screen->selected_row` only: an editable name field, a suit radio (Light/Medium/Heavy), a
+///   melee combo (PLAN-night8-shock-lance, `meleeOptionsForLoadout`: blade/shock lance, no `none`
+///   entry), one weapon combo per numbered position the row's own suit has
+///   (`suitWeaponSlotCount`) -- a position the suit lacks is not drawn at all -- options filtered
+///   live by `weaponFitsLoadout`, an arm combo (Utility/Protector/Weapon/Grapple, Protector
+///   disabled below `k_protector_min_grenade_slots`), a weapon combo next to it while the arm is
+///   `k_weapon`, and -- only while the arm is the plain utility grenade (`k_grenade`) -- the
+///   grenade chassis and payload combos, then a Select button (calls `on_select`, disabled when
 ///   `!loadoutRowValid(row)`) and top-level Save/Revert buttons. Every weapon-slot combo change
-///   calls `noteLoadoutEdit`; a suit or arm-item combo change instead clears `focused_slot`; every
-///   change runs `sanitizeLoadout` on the row immediately, so its other combos never show a
-///   weapon/grenade byte the suit or table can't hold. Save writes `sanitizeLoadout(row)`
-///   (repairing any row still invalid, e.g. one seeded from a hand-edited file) into `config`
-///   (`loadoutToConfig`) and the active loadouts config file under `config_dir` (the same domain
-///   writer `app/config_menu.hpp`'s Save uses), clearing `dirty`. Revert reloads `screen`'s rows
-///   from `config`, discarding unsaved edits. Right: `loadoutPanelModel(screen->rows[selected_row
-///   - 1], screen->focused_slot)`'s four blocks (suit, capacity counters, the focused weapon, the
-///   arm line), the warning line in red when present. No-op while `screen->open` is false.
+///   (melee included) calls `noteLoadoutEdit`; a suit or arm-item combo change instead clears
+///   `focused_slot`; every change runs `sanitizeLoadout` on the row immediately, so its other
+///   combos never show a weapon/grenade byte the suit or table can't hold. Save writes
+///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
+///   file) into `config` (`loadoutToConfig`) and the active loadouts config file under
+///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`.
+///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Right:
+///   `loadoutPanelModel(screen->rows[selected_row - 1], screen->focused_slot)`'s four blocks
+///   (suit, capacity counters, the focused weapon or the melee slot's own stat lines, the arm
+///   line), the warning line in red when present. No-op while `screen->open` is false.
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);
 

@@ -24,6 +24,8 @@
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
+#include "src/unbound/physics/melee_table.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -1219,8 +1221,8 @@ function renderDomainForm(domain) {
 // `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
-let loadoutTables = { suits: [], weapons: [], arm_items: [], chassis: [], payloads: [],
-                      warning: '' };
+let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
+                      payloads: [], warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
 // column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
 let loadoutFocusSlot = {};
@@ -1235,6 +1237,13 @@ function loadoutSuitInfo(token) {
 
 function loadoutWeaponInfo(token) {
   return loadoutTables.weapons.find(w => w.token === token);
+}
+
+// PLAN-night8-shock-lance: the melee slot's own table (blade/shock lance), a separate list from
+// loadoutTables.weapons (the four numbered positions' own list, which excludes every melee-
+// category token).
+function loadoutMeleeInfo(token) {
+  return loadoutTables.melee_weapons.find(m => m.token === token) || loadoutTables.melee_weapons[0];
 }
 
 function loadoutArmItemInfo(token) {
@@ -1392,7 +1401,7 @@ function appendLoadoutBlock(right, lines) {
 }
 
 function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armWeaponToken,
-                                  chassisToken, payloadToken, focusSlot) {
+                                  chassisToken, payloadToken, focusSlot, meleeToken) {
   right.innerHTML = '';
 
   const suitLines = [
@@ -1408,8 +1417,19 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
   const capacityLines = loadoutClassCounts(suit, currentTokens).map(
       count => count.category + ' ' + count.used + '/' + count.capacity);
 
+  // PLAN-night8-shock-lance: focusSlot === 'melee' shows the melee slot's own stat lines --
+  // mirrors physics/loadout_stats.hpp's meleeStatLines (name, "Energy cost <n>", "Hit: <pct> %
+  // of target energy, overcharge <s> s") -- empty for the default blade (shock === false).
   const weaponLines = [];
-  if (focusSlot && focusSlot <= suit.slots) {
+  if (focusSlot === 'melee') {
+    const melee = loadoutMeleeInfo(meleeToken);
+    if (melee && melee.shock) {
+      weaponLines.push(melee.name);
+      weaponLines.push('Energy cost ' + melee.energy_cost);
+      weaponLines.push('Hit: ' + melee.shock_damage_percent + ' % of target energy, overcharge ' +
+                       melee.overcharge_s + ' s');
+    }
+  } else if (focusSlot && focusSlot <= suit.slots) {
     const token = currentTokens[focusSlot - 1];
     const weapon = token !== 'none' ? loadoutWeaponInfo(token) : null;
     if (weapon) {
@@ -1447,6 +1467,7 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
 function renderLoadoutCard(i) {
   const nameKey = 'loadout_' + i + '_name';
   const suitKey = 'loadout_' + i + '_suit';
+  const meleeKey = 'loadout_' + i + '_melee';
   const armItemKey = 'loadout_' + i + '_arm_item';
   const armWeaponKey = 'loadout_' + i + '_arm_weapon';
   const chassisKey = 'loadout_' + i + '_grenade_chassis';
@@ -1475,6 +1496,12 @@ function renderLoadoutCard(i) {
   loadoutSelectRow(left, 'suit', suitKey,
                    loadoutTables.suits.map(s => ({ value: s.token, label: s.name })),
                    renderLoadoutsTab);
+
+  // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
+  // always present, on every suit) -- no 'none' option, the melee slot may never sit empty.
+  loadoutSelectRow(left, 'melee', meleeKey,
+                   loadoutTables.melee_weapons.map(m => ({ value: m.token, label: m.name })),
+                   () => { loadoutFocusSlot[i] = 'melee'; renderLoadoutsTab(); });
 
   for (let s = 0; s < suit.slots; s++) {
     const key = slotKeys[s];
@@ -1506,7 +1533,7 @@ function renderLoadoutCard(i) {
 
   renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
                            values[chassisKey] || 'bouncy', values[payloadKey] || 'explosive',
-                           loadoutFocusSlot[i]);
+                           loadoutFocusSlot[i], values[meleeKey] || 'melee');
   return card;
 }
 
@@ -1992,9 +2019,10 @@ std::string_view suitConfigToken(SuitType suit) {
 }
 
 // GET /loadout_tables: PLAN-loadout-screen-v2 -- the browser panel's own copy of the suit/weapon/
-// arm-item/grenade tables the in-game loadout screen reads, built entirely from
-// physics/loadout_stats.hpp's loadoutStats/weaponStats, physics/loadout.hpp's suitCapacity and
-// physics/flag.hpp's armCanHandleFlag -- no number typed here.
+// melee/arm-item/grenade tables the in-game loadout screen reads, built entirely from
+// physics/loadout_stats.hpp's loadoutStats/weaponStats, physics/loadout.hpp's suitCapacity,
+// physics/melee_table.hpp's meleeSpec (PLAN-night8-shock-lance) and physics/flag.hpp's
+// armCanHandleFlag -- no number typed here.
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
@@ -2020,7 +2048,11 @@ std::string loadoutTablesJson() {
     bool first_weapon = true;
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const type = static_cast<WeaponType>(i);
-        if (type == WeaponType::k_melee || type == WeaponType::k_arm_throw ||
+        // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
+        // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
+        // category the same way it already excluded `k_melee`, plus `k_arm_throw`/`k_none`. The
+        // melee-category rows get their own "melee_weapons" list below instead.
+        if (weaponSpec(type).slot == SlotCategory::k_melee || type == WeaponType::k_arm_throw ||
             type == WeaponType::k_none) {
             continue;
         }
@@ -2037,6 +2069,28 @@ std::string loadoutTablesJson() {
             << ",\"magazine\":" << static_cast<int>(w.magazine)
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
+    }
+    // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
+    // category is melee, EXCLUDING `k_arm_throw`/`k_none` (both also carry the neutral
+    // `SlotCategory::k_melee` filler value on their own row, without being real melee-slot
+    // occupants -- see their own rows' comments in weapon_table.hpp; today the remaining set is
+    // exactly the blade and the shock lance), token/name plus the shock branch's own numbers
+    // (energy_cost/shock_damage_percent/overcharge_s), 0 for the blade's own `shock == false` row.
+    out << "],\"melee_weapons\":[";
+    bool first_melee = true;
+    for (WeaponSpec const& row : k_weapon_table) {
+        if (row.slot != SlotCategory::k_melee) continue;
+        if (row.type == WeaponType::k_arm_throw || row.type == WeaponType::k_none) continue;
+        if (!first_melee) out << ",";
+        first_melee = false;
+        MeleeSpec const& spec = meleeSpec(row.type);
+        double const overcharge_s = static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9;
+        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(row.type)))
+            << ",\"name\":" << jsonString(std::string(row.name))
+            << ",\"shock\":" << (spec.shock ? "true" : "false")
+            << ",\"energy_cost\":" << spec.energy_cost
+            << ",\"shock_damage_percent\":" << (spec.shock ? k_shock_damage_percent_of_energy : 0)
+            << ",\"overcharge_s\":" << (spec.shock ? overcharge_s : 0.0) << "}";
     }
     out << "],\"arm_items\":[";
     bool first_arm_item = true;

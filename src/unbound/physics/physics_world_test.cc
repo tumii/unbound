@@ -5361,6 +5361,125 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
 }
 
 // ---------------------------------------------------------------------------
+// PLAN-night8-shock-lance: resolveMeleeHits' shock branch (spec.shock) -- the lance replaces
+// armor_damage with shockHitpoints(target.energy, 1.0), overcharges the target even at zero
+// damage, never touches the target's own energy pool or shield, never forces a flag drop, and
+// knocks back at the lance row's own (documented-lower) knockback. Every target below is the
+// default Light suit (armor 500, energy 1000, same as meleeTargetAt/meleeAttackerAt elsewhere in
+// this file).
+// ---------------------------------------------------------------------------
+
+TEST(ResolveMeleeHitsTest,
+     ShockHitOnFullEnergyTargetRemovesShockHitpointsOverchargesAndLeavesEnergyUnchanged) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    std::int32_t const starting_energy = target.energy;
+    ASSERT_GT(starting_energy, 0) << "test setup: the default (full light) energy pool";
+    ASSERT_EQ(target.overcharge_remaining_ns, 0 * ns) << "test setup: not already overcharged";
+    std::vector<PlayerState> agents = {attacker, target};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
+    ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
+    EXPECT_EQ(agents[1].armor, 500 - expected_damage);
+    EXPECT_EQ(agents[1].energy, starting_energy)
+        << "the shock lance never reduces the TARGET's own energy pool -- the overcharge is the "
+           "denial";
+    EXPECT_EQ(agents[1].overcharge_remaining_ns, k_overcharge_ns);
+    ASSERT_EQ(dmg.size(), 1u);
+    EXPECT_EQ(dmg[0].amount, expected_damage);
+    EXPECT_EQ(dmg[0].flag_drop, FlagDropKind::k_none)
+        << "neither melee weapon ever forces a carried flag out of a target's arm";
+}
+
+TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOvercharges) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    target.energy = 0;
+    std::vector<PlayerState> agents = {attacker, target};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].armor, 500) << "shockHitpoints(0, 1.0) is 0 -- no armor removed";
+    EXPECT_EQ(agents[1].overcharge_remaining_ns, k_overcharge_ns)
+        << "a zero-energy target is still grounded (overcharged) by a landed swing";
+    EXPECT_TRUE(dmg.empty()) << "no DamageEvent is appended when removed == 0";
+}
+
+// meleeSpec's own \detail: a shock hit "raises t.overcharge_remaining_ns to at least
+// k_overcharge_ns (never lowers it)".
+TEST(ResolveMeleeHitsTest, ShockHitNeverLowersAnAlreadyLongerOvercharge) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    NanosecondI64 const longer = k_overcharge_ns + 500'000'000 * ns;
+    target.overcharge_remaining_ns = longer;
+    std::vector<PlayerState> agents = {attacker, target};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].overcharge_remaining_ns, longer);
+}
+
+TEST(ResolveMeleeHitsTest, ShockHitIgnoresShieldExactlyLikeTheBlade) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    target.shield = 300;
+    std::vector<PlayerState> agents = {attacker, target};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_EQ(agents[1].shield, 300);
+    EXPECT_LT(agents[1].armor, 500);
+}
+
+TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    attacker.team_id = 1;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    target.team_id = 1;
+
+    std::vector<PlayerState> off_agents = {attacker, target};
+    std::vector<DamageEvent> off_dmg;
+    resolveMeleeHits(&off_agents, tickFromNanos(0), &off_dmg, false);
+    EXPECT_EQ(off_agents[1].armor, 500);
+    EXPECT_EQ(off_agents[1].overcharge_remaining_ns, 0 * ns)
+        << "a friendly-fire-suppressed hit must not overcharge the target either";
+    EXPECT_TRUE(off_dmg.empty());
+
+    std::vector<PlayerState> on_agents = {attacker, target};
+    std::vector<DamageEvent> on_dmg;
+    resolveMeleeHits(&on_agents, tickFromNanos(0), &on_dmg, true);
+    EXPECT_LT(on_agents[1].armor, 500);
+}
+
+// k_melee_table's own doc: the lance's knockback is k_shock_impulse_percent of the blade's --
+// melee_table_test.cc pins that relation directly on the table; this pins that the value actually
+// APPLIED by resolveMeleeHits is that same row's own knockback.
+TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
+    MeleeSpec const& lance = meleeSpec(WeaponType::k_shock_lance);
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    std::vector<PlayerState> agents = {
+        attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
+
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    ASSERT_FALSE(dmg.empty()) << "test setup: the swing must actually land";
+    EXPECT_QUANTITY_NEAR(lance.knockback, agents[1].velocity.x, 1.0 * mm / s);
+}
+
+// ---------------------------------------------------------------------------
 // PLAN-night7-melee-pitch: resolveMeleeHits against a swing latched at a nonzero pitch -- the 3D
 // reach, tilted-plane arc and thickness tests physics_world.hpp's own \detail names. Every target
 // below stays the default Light suit (same as meleeTargetAt), so the capsule-centre offset added
@@ -5815,6 +5934,139 @@ TEST(StepMeleeTest,
     input.melee_pressed = true;
     state = step(state, input, map, LightSuit{});
     EXPECT_EQ(state.melee_swing_pitch, -5000);
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-night8-shock-lance: step()'s melee commit energy gate -- "prev.energy >=
+// meleeSpec(...).energy_cost" (0, always true, for the blade); a commit that clears the gate also
+// pays energy_cost out of this tick's own pool, whether or not the swing goes on to hit anything.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+PlayerState shockLanceState() {
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    return state;
+}
+
+}  // namespace
+
+// Energy comfortably above the cost: the pool sits at the suit's own max (so ordinary regen, which
+// never exceeds that max, cannot itself account for any change) -- the cost is the only thing that
+// can have moved it.
+TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheCost) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = shockLanceState();
+    state.energy = LightSuit::energyMax();
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    ASSERT_GT(spec.energy_cost, 0) << "test setup: the lance must actually cost energy";
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_TRUE(next.melee_requested_this_tick);
+    EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
+    EXPECT_EQ(next.melee_cooldown_remaining, spec.cooldown);
+    EXPECT_EQ(next.energy, LightSuit::energyMax() - spec.energy_cost);
+}
+
+// Energy exactly at the cost: the gate ("prev.energy >= cost") must still let the swing commit.
+// Isolated from this same tick's own energy regen by overcharging the attacker first (overcharge
+// suppresses only the not-jetting regen line, per step()'s own \detail -- nothing there says melee
+// itself is affected, and the swing committing below confirms it is not), so the resulting pool
+// isn't blurred by a regen amount step()'s own \detail never orders against the cost.
+TEST(StepMeleeTest, MeleePressedWithExactlyTheCostBankedCommitsAndEmptiesThePool) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = shockLanceState();
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    state.energy = spec.energy_cost;
+    state.overcharge_remaining_ns = k_overcharge_ns;
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_TRUE(next.melee_requested_this_tick)
+        << "overcharge must not block the melee commit itself";
+    EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
+    EXPECT_EQ(next.energy, 0);
+}
+
+TEST(StepMeleeTest, MeleePressedWithLessThanTheCostBankedNeitherCommitsNorStartsACooldown) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = shockLanceState();
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    ASSERT_GT(spec.energy_cost, 0);
+    state.energy = spec.energy_cost - 1;
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+
+    PlayerState const next = step(state, input, map, LightSuit{});
+
+    EXPECT_FALSE(next.melee_requested_this_tick);
+    EXPECT_EQ(next.melee_swing_remaining_ns, 0 * ns);
+    EXPECT_EQ(next.melee_cooldown_remaining, 0 * ns);
+}
+
+// The cost, once paid at commit, is never refunded by a swing that goes on to miss --
+// resolveMeleeHits runs afterward and never writes to the attacker's own PlayerState at all.
+TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLaterMisses) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = shockLanceState();
+    state.energy = LightSuit::energyMax();
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+    PlayerState const next = step(state, input, map, LightSuit{});
+    ASSERT_EQ(next.energy, LightSuit::energyMax() - spec.energy_cost);
+
+    // A target well outside range: the swing must miss.
+    double const far_mm = spec.range_mm.numerical_value_in(mm) * 3.0;
+    std::vector<PlayerState> agents = {
+        next, meleeTargetAt(2, Vec3Point<ExactLength>{static_cast<Millimeters>(far_mm) * mm, 0 * mm,
+                                                      0 * mm})};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    EXPECT_TRUE(dmg.empty()) << "test setup: the swing must actually miss";
+    EXPECT_EQ(agents[0].energy, LightSuit::energyMax() - spec.energy_cost)
+        << "a miss must not refund the energy cost already paid at commit";
+}
+
+// End-to-end smoke test (PLAN-night8-shock-lance): the same entry points the app uses -- step()
+// commits the swing and pays its cost, then resolveMeleeHits lands the hit and overcharges the
+// target.
+TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOverchargingHit) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = shockLanceState();
+    state.energy = LightSuit::energyMax();
+    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+
+    PlayerInputState input;
+    input.melee_pressed = true;
+    input.view_yaw = 0;  // decodes to +x -- the same convention ResolveMeleeHitsTest's own section
+                         // comment establishes and verifies.
+    PlayerState const attacker = step(state, input, map, LightSuit{});
+    ASSERT_EQ(attacker.energy, LightSuit::energyMax() - spec.energy_cost);
+    ASSERT_TRUE(attacker.melee_requested_this_tick);
+
+    PlayerState const target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    std::int32_t const starting_energy = target.energy;
+    std::vector<PlayerState> agents = {attacker, target};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, tickFromNanos(0), &dmg, false);
+
+    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
+    ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
+    EXPECT_EQ(agents[1].armor, 500 - expected_damage);
+    EXPECT_EQ(agents[1].overcharge_remaining_ns, k_overcharge_ns);
 }
 
 // ---------------------------------------------------------------------------

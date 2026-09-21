@@ -50,9 +50,18 @@ namespace unbound {
 ///   describes the original bug in full). Melee commits on `input.melee_pressed` OR
 ///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
 ///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
-///   (`prev.melee_cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 -- a
-///   press while still on cooldown from an earlier commit is silently ignored, not queued. A
-///   commit resets `melee_swing_remaining_ns`/`melee_cooldown_remaining` to
+///   (`prev.melee_cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
+///   `prev.energy >= meleeSpec(...).energy_cost` (0 for the blade, always true there;
+///   PLAN-night8-shock-lance's shock lance carries a real cost) -- a press while still on cooldown,
+///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
+///   `prev.energy`, the START-of-tick pool, never this same tick's own regenerated/drained value;
+///   a commit that clears it instead pays `energy_cost` out of `new_energy` AFTER this tick's own
+///   regen/drain and its own `std::clamp(..., 0, suit.energyMax())` have already run (re-clamped
+///   the same way), whether or not the swing goes on to hit anything (0 for the blade, a no-op
+///   either way). Unlike the arm (PLAN-overcharge-state, `isOvercharged(prev)` below), an
+///   overcharged agent can still commit a melee swing and pay its cost -- overcharge suspends
+///   energy regen and freezes the arm only, never the melee gate. A commit resets
+///   `melee_swing_remaining_ns`/`melee_cooldown_remaining` to
 ///   `meleeSpec(...).swing`/`.cooldown` and LATCHES `melee_swing_yaw`/`melee_swing_pitch` from
 ///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
 ///   `prev`'s own values forward unchanged, so the swing (and the tilted plane `resolveMeleeHits`
@@ -374,16 +383,25 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents);
 ///   and `n` reduce to the old horizontal-fan heading and world up, so every pitch-0 case behaves
 ///   exactly as before. Every `t` that passes all four AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
-///   `applyArmorDamage(t, spec.armor_damage, now)` and a velocity impulse of `spec.knockback`
-///   along `f` (3D, so a downward-pitched swing knocks the target down as well as back). Whenever
-///   that removes armor (`removed > 0`), `recordDamageDirection` (this header) is also called on
-///   `t` with the horizontal vector from `t`'s own capsule centre toward `a`'s -- the attacker's
-///   position, not the swing's heading -- so the target's ring/HUD bearing points at whoever is
-///   swinging. A `DamageEvent{a.agent_id, t.agent_id, removed}` is appended to `*damage_out` only
-///   when `removed > 0` (skipped entirely when `damage_out` is null), mirroring
-///   `resolveProjectileCollisions`'s own gate -- an already-dead target gets neither the knockback,
-///   the event, nor the `last_damage` touch, so a second attacker finishing off a target another
-///   attacker already zeroed this tick never steals the kill's attribution. An agent is never
+///   `applyArmorDamage(t, damage, now)`, where `damage` is `spec.armor_damage` for an ordinary
+///   melee weapon or, when `spec.shock` (PLAN-night8-shock-lance, `physics/melee_table.hpp`),
+///   `shockHitpoints(t.energy, 1.0)` (`physics/shock.hpp`, a direct/fraction-1.0 hit) instead --
+///   ignores `t`'s shield either way, the melee slot's own defining rule. A `spec.shock` hit also
+///   raises `t.overcharge_remaining_ns` to at least `k_overcharge_ns` (never lowers it), EVEN WHEN
+///   `damage` computes to 0 (a zero-energy target is still grounded) -- the same rule the shock
+///   grenade payload follows; `t`'s own energy pool is never reduced (the grenade doesn't reduce it
+///   either -- the overcharge IS the denial). Every hit -- shock or not -- also takes a velocity
+///   impulse of `spec.knockback` along `f` (3D, so a downward-pitched swing knocks the target down
+///   as well as back). Whenever the armor removal is positive (`removed > 0`),
+///   `recordDamageDirection` (this header) is also called on `t` with the horizontal vector from
+///   `t`'s own capsule centre toward `a`'s -- the attacker's position, not the swing's heading --
+///   so the target's ring/HUD bearing points at whoever is swinging. A `DamageEvent{a.agent_id,
+///   t.agent_id, removed}` is appended to `*damage_out` only when `removed > 0` (skipped entirely
+///   when `damage_out` is null), mirroring `resolveProjectileCollisions`'s own gate -- an
+///   already-dead target gets neither the knockback, the event, nor the `last_damage` touch, so a
+///   second attacker finishing off a target another attacker already zeroed this tick never steals
+///   the kill's attribution. No branch ever appends a `FlagDropKind` -- unlike the two grenades,
+///   neither melee weapon ever forces a carried flag out of a target's arm. An agent is never
 ///   tested against itself. Pure over its arguments; deterministic order (attackers, then targets,
 ///   both in vector order).
 void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,

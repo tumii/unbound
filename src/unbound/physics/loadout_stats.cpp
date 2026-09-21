@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cstddef>
+#include <cstdio>
 #include <string>
 #include <string_view>
 
@@ -9,7 +10,9 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -24,6 +27,19 @@ std::string capitalized(std::string_view token) {
     std::string out(token);
     if (!out.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
     return out;
+}
+
+// One decimal place, trimmed to a bare integer when exact (e.g. "1" not "1.0") -- k_overcharge_ns
+// is a whole number of seconds today, and meleeStatLines reads more naturally without a trailing
+// ".0" while still tolerating a future fractional retune.
+std::string formatSecondsTrimmed(double seconds) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.1f", seconds);
+    std::string text(buf);
+    if (text.size() >= 2 && text[text.size() - 1] == '0' && text[text.size() - 2] == '.') {
+        text.resize(text.size() - 2);
+    }
+    return text;
 }
 
 }  // namespace
@@ -146,6 +162,18 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
     }
     stats.arm_line = "Arm: " + arm_body;
     return stats;
+}
+
+std::vector<std::string> meleeStatLines(WeaponType t) {
+    MeleeSpec const& spec = meleeSpec(t);
+    if (!spec.shock) return {};
+    double const overcharge_s = static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9;
+    return {
+        std::string(weaponSpec(t).name),
+        "Energy cost " + std::to_string(spec.energy_cost),
+        "Hit: " + std::to_string(k_shock_damage_percent_of_energy) +
+            " % of target energy, overcharge " + formatSecondsTrimmed(overcharge_s) + " s",
+    };
 }
 
 }  // namespace unbound

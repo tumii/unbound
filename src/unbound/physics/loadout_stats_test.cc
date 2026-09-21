@@ -8,7 +8,9 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/loadout.hpp"
+#include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -331,6 +333,27 @@ TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
 
 // arm_can_handle_flag reads armCanHandleFlag(loadout.arm_item) verbatim for every ArmItem, per
 // loadoutStats' own \detail -- true only for the plain grenade and the protector turret.
+// -- meleeStatLines (PLAN-night8-shock-lance) ----------------------------------------------------
+
+TEST(MeleeStatLinesTest, EmptyForTheDefaultBlade) {
+    EXPECT_TRUE(meleeStatLines(WeaponType::k_melee).empty());
+}
+
+// meleeStatLines' own \detail, verbatim: the weapon's display name, then "Energy cost <cost>", then
+// "Hit: <percent> % of target energy, overcharge <seconds> s" -- every number read off
+// meleeSpec/shock.hpp's own constants, never a literal here.
+TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
+    std::vector<std::string> const lines = meleeStatLines(WeaponType::k_shock_lance);
+    ASSERT_EQ(lines.size(), 3u);
+    EXPECT_EQ(lines[0], weaponSpec(WeaponType::k_shock_lance).name);
+    EXPECT_EQ(lines[1],
+              "Energy cost " + std::to_string(meleeSpec(WeaponType::k_shock_lance).energy_cost));
+    std::string const hit_prefix = "Hit: " + std::to_string(k_shock_damage_percent_of_energy) +
+                                   " % of target energy, overcharge ";
+    EXPECT_TRUE(lines[2].starts_with(hit_prefix)) << lines[2];
+    EXPECT_TRUE(lines[2].ends_with(" s")) << lines[2];
+}
+
 TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);  // >= 5 grenade slots: protector is valid
     for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_weapon,
