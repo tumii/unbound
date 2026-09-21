@@ -11,7 +11,8 @@ std::string launchGameProcess(std::string const& self_path, unbound::StartAction
     std::vector<std::string> args;
     switch (action.mode) {
         case unbound::StartAction::Mode::k_local:
-            break;  // no flags = local single-player
+            args.push_back("--play");
+            break;
         case unbound::StartAction::Mode::k_host:
             args.push_back("--host");
             break;

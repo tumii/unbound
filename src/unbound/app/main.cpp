@@ -243,7 +243,18 @@ int main(int argc, char** argv) {
     // (config dir/set, --configure): the real net-role parse (below) needs
     // config.net_port as its default, so parseNetConfig runs again once the
     // config is loaded.
-    NetConfig const early_net = parseNetConfig(argc, argv, 0);
+    NetConfig early_net = parseNetConfig(argc, argv, 0);
+    // Portable folder support (PLAN-win5-portable-zip): "unbound.portable" beside the
+    // executable marks an unzipped, no-installer run -- a launch that named no mode opens the
+    // browser panel first instead of starting local play silently. Applied through one lambda
+    // to both this bootstrap parse and the full parse further down (once config.net_port is
+    // known), rather than repeating the marker check at each call site.
+    bool const portable_launch =
+        std::filesystem::exists(unbound::platform::executableDir() + "/unbound.portable");
+    auto const apply_portable = [portable_launch](NetConfig config) {
+        return applyPortableDefaults(std::move(config), portable_launch);
+    };
+    early_net = apply_portable(early_net);
     // Config dir resolution: --config-dir > UNBOUND_CONFIG_DIR > "configs".
     std::string config_dir = early_net.config_dir;
     if (config_dir.empty()) {
@@ -454,7 +465,8 @@ int main(int argc, char** argv) {
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
     // in unbound.cfg is only the launch default; a swap never writes it back.
     bool render3d = config.render_mode == "3d";
-    NetConfig const net = parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port));
+    NetConfig const net =
+        apply_portable(parseNetConfig(argc, argv, static_cast<std::uint16_t>(config.net_port)));
     // A bad --connect value is caught here, before any window opens or a thread is spawned --
     // connectTo() would otherwise throw on the net thread, which main.cpp never catches (PLAN-
     // win1-net-connect-diagnostics).
