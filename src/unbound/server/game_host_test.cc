@@ -520,6 +520,33 @@ TEST(GameHostTest, ScoresTruncatesAnOverLongLocalIdentityNameToTheWireLimit) {
     EXPECT_TRUE(found_host);
 }
 
+// PLAN-prenet-identity-and-blast fix round 1: scores()'s own doc now states the pre-tick gap
+// explicitly -- a pre-composed agent (the host's own ego here) has NO row until the first
+// tick() runs, even though GameServer::nameOf/isPresent are already meaningful for it from
+// construction (see GameServer's own pre-composed-world constructor doc).
+TEST(GameHostTest, ScoresHasNoRowForAPreComposedAgentBeforeTheFirstTick) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    bool found_before = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == k_ego_agent_id) found_before = true;
+    }
+    EXPECT_FALSE(found_before) << "no row for a pre-composed agent before the first tick()";
+
+    host.tick();
+    bool found_after = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == k_ego_agent_id) found_after = true;
+    }
+    EXPECT_TRUE(found_after) << "the row must appear once the first tick() has run";
+}
+
 // The session clamp the joiner needs (snapshots omit it): the host announces
 // its world's constraint via k_session_info -- an unclamped session broadcasts
 // "free heading", a y0-clamped one broadcasts the plane. Reaches the joiner at

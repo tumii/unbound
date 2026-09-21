@@ -1650,6 +1650,80 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     EXPECT_TRUE(found_b) << "B's own row must be in scores()";
 }
 
+// PLAN-prenet-identity-and-blast fix round 1: a stale-uid takeover announces the SAME
+// k_player_left match event an ordinary timeout does, on the very next tick() after the
+// takeover (k_stale_takeover_ticks' own doc, and GameHost::releaseJoinerByPeer's).
+TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    LoopbackLink link;
+    Channel& a_link = link.client();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+
+    constexpr std::uint64_t k_uid = 42;
+
+    // A connects, announces uid k_uid, and spawns.
+    a_link.send(encodeHello());
+    link.advance();
+    host.poll();
+    host.tick();
+    (void)a_link.receive();
+    a_link.send(encodePlayerInfo(PlayerInfoData{.name = "A", .uid = k_uid}));
+    a_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    std::uint64_t a_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && a_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : a_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const welcomed = decodeWelcomeAgentId(dg);
+            if (welcomed != k_unspawned_agent_id) a_id = welcomed;
+        }
+    }
+    ASSERT_NE(a_id, k_unspawned_agent_id);
+
+    // A goes silent past k_stale_takeover_ticks.
+    for (int t = 0; t < k_stale_takeover_ticks + 50; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+
+    // B joins with the SAME uid; the poll()/tick() pair that pairs B's uid releases A, and the
+    // very next tick() must carry A's k_player_left.
+    Channel& b_link = link.addClient();
+    b_link.send(encodeHello());
+    link.advance();
+    host.poll();
+    host.tick();
+    (void)b_link.receive();
+    b_link.send(encodePlayerInfo(PlayerInfoData{.name = "B", .uid = k_uid}));
+    b_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    bool found_player_left_for_a = false;
+    std::uint64_t b_id = k_unspawned_agent_id;
+    for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        for (MatchEventData const& e : host.matchEvents()) {
+            if (e.kind == MatchEventKind::k_player_left && e.subject_agent == a_id) {
+                found_player_left_for_a = true;
+            }
+        }
+        for (auto const& [from, dg] : b_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const welcomed = decodeWelcomeAgentId(dg);
+            if (welcomed != k_unspawned_agent_id) b_id = welcomed;
+        }
+    }
+    ASSERT_NE(b_id, k_unspawned_agent_id);
+    EXPECT_TRUE(found_player_left_for_a)
+        << "a stale-uid takeover must announce k_player_left, like an ordinary timeout";
+}
+
 // GameHost::changeMap's own contract with two connected joiners: both keep their agent id across
 // the change but lose their body, the very next snapshot each receives afterwards is a FULL, no
 // reservation survives, a fresh spawn request still works on the new map, and serverInfo() is
