@@ -11,6 +11,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -262,6 +263,31 @@ struct BeamSegment {
     Vec3<double> const direction = normalized(velocity_mm_per_s);
     Length const distance = magnitude(position_at_despawn - prev_position);
     return {prev_position, prev_position + direction * distance};
+}
+
+/// \brief The muzzle a beam-kind round (`isBeamTrailProjectile`) was fired from, recovered from
+///   the round's own state in the snapshot where a renderer first sees it.
+/// \detail Returns `prev_position - velocity * (n * k_physics_tick_ns)` with
+///   `n = max(age_ns, 0) / k_physics_tick_ns` (integer division: whole ticks only). A fired round
+///   is stamped with the tick of the snapshot it first appears in and takes its first step in
+///   that same tick, so at age 0 `prev_position` IS the muzzle (n = 0, returned unchanged), and
+///   at age n ticks `prev_position` is `n` ticks of straight flight downrange of it. Independent
+///   of the firer's current pose, so it is equally right for the ego, a remote shooter and a
+///   firer who has since died. A negative `age_ns` is treated as 0. Pure.
+/// \pre The round's kind has no gravity and no drag (true for every `isBeamTrailProjectile`
+///   kind), so its velocity has been constant since the muzzle. `velocity` may be zero (the
+///   result is then `prev_position`).
+[[nodiscard]] inline Vec3<Length> beamMuzzleFromFlight(Vec3<Length> const& prev_position,
+                                                       Vec3<ExactSpeed> const& velocity,
+                                                       std::int64_t age_ns) {
+    std::int64_t const clamped_age_ns = age_ns < 0 ? 0 : age_ns;
+    std::int64_t const n = clamped_age_ns / k_physics_tick_ns;
+    double const elapsed_s = static_cast<double>(n) * static_cast<double>(k_physics_tick_ns) * 1e-9;
+    Vec3<Length> const travel{
+        static_cast<double>(velocity.x.numerical_value_in(mm / s)) * elapsed_s * mm,
+        static_cast<double>(velocity.y.numerical_value_in(mm / s)) * elapsed_s * mm,
+        static_cast<double>(velocity.z.numerical_value_in(mm / s)) * elapsed_s * mm};
+    return prev_position - travel;
 }
 
 /// \brief The path length a beam-kind round travels before its own hard lifetime ends, on a miss
