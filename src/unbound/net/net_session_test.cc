@@ -1298,10 +1298,10 @@ TEST(NetSessionTest, HostAnnouncesAJoinersConnectAndDisconnectToAnotherClient) {
     EXPECT_EQ(joined_count, 1)
         << "the observer never saw exactly one k_player_joined for the second joiner";
 
-    // Now the second joiner goes silent; past the host's liveness timeout (well under 510 ticks
-    // == 5.1s at the 100 Hz test tick) it is released, and the observer sees its k_player_left.
+    // Now the second joiner goes silent; past the host's liveness timeout it is released, and
+    // the observer sees its k_player_left.
     observed.clear();
-    for (int t = 0; t < 510; ++t) {
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
         observer_link.send(encodeInputs({PlayerInputState{}}));
         link.advance();
         host.poll();
@@ -1553,7 +1553,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
         host.tick();
         (void)d_link.receive();
     }
-    for (int t = 0; t < 510; ++t) {
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
         link.advance();
         host.poll();
         host.tick();

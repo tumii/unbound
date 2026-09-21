@@ -306,7 +306,7 @@ TEST(GameHostTest, DropsTimedOutClientAndAcceptsRejoin) {
     ASSERT_TRUE(hasAgent(host.state(), first_id));
 
     // Silence for just over the 5s timeout: the agent must be gone.
-    for (int t = 0; t < 510; ++t) {
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
         link.advance();
         host.poll();
         host.tick();
@@ -463,7 +463,7 @@ TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoi
     }
 
     // Silence past the 5s timeout: the joiner's body is gone but its row must stay, departed.
-    for (int t = 0; t < 510; ++t) {
+    for (int t = 0; t < k_client_timeout_ticks + 10; ++t) {
         link.advance();
         host.poll();
         host.tick();
