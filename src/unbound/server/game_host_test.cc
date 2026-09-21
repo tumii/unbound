@@ -494,6 +494,32 @@ TEST(GameHostTest, StatsCarryServerOwnedNamesAndPresenceForHostBotAndDepartedJoi
     EXPECT_TRUE(found_departed_joiner);
 }
 
+// PLAN-prenet-identity-and-blast: scores()'s own doc promises the name is truncated to
+// k_max_player_name_bytes, byte-wise -- exercised through a local identity, since a
+// k_player_info-sourced name is already sanitised to the limit before it ever reaches
+// GameServer::setAgentName.
+TEST(GameHostTest, ScoresTruncatesAnOverLongLocalIdentityNameToTheWireLimit) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    std::string const long_name(k_max_player_name_bytes + 20, 'z');
+    host.setLocalIdentity(PlayerInfoData{long_name, 10, 20, 30});
+    host.tick();
+
+    bool found_host = false;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id != k_ego_agent_id) continue;
+        found_host = true;
+        EXPECT_LE(e.name.size(), k_max_player_name_bytes);
+        EXPECT_EQ(e.name, long_name.substr(0, e.name.size()));
+    }
+    EXPECT_TRUE(found_host);
+}
+
 // The session clamp the joiner needs (snapshots omit it): the host announces
 // its world's constraint via k_session_info -- an unclamped session broadcasts
 // "free heading", a y0-clamped one broadcasts the plane. Reaches the joiner at
