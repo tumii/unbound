@@ -12,7 +12,7 @@
 namespace unbound::app {
 
 /// \brief Turns a panel start action into a child process (`self_path` re-spawned with the
-///   flags that match `action.mode`: none for k_local, `--host`, `--serve`, `--tutorial` for
+///   flags that match `action.mode`: `--play` for k_local, `--host`, `--serve`, `--tutorial` for
 ///   k_tutorial, or `--connect <ip> [--port <port>]` split from `action.address` at its last
 ///   colon for k_connect).
 /// \detail Returns a one-line status for the browser: "launch failed" if the spawn itself
