@@ -391,7 +391,11 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents);
 ///   `applyArmorDamage(t, damage, now)`, where `damage` is `spec.armor_damage` for an ordinary
 ///   melee weapon or, when `spec.shock` (PLAN-night8-shock-lance, `physics/melee_table.hpp`),
 ///   `shockHitpoints(t.energy, 1.0)` (`physics/shock.hpp`, a direct/fraction-1.0 hit) instead --
-///   ignores `t`'s shield either way, the melee slot's own defining rule. A `spec.shock` hit also
+///   ignores `t`'s shield either way, the melee slot's own defining rule; going through
+///   `applyArmorDamage` rather than `applyDamage` also means neither an ordinary melee hit nor a
+///   shock-lance hit ever sets `t.last_shield_block` (`render::shieldFlashAlpha`,
+///   render/shield_flash.hpp), so melee damage never triggers the world-space shield flash. A
+///   `spec.shock` hit also
 ///   raises `t.overcharge_remaining_ns` to at least `k_overcharge_ns` (never lowers it), EVEN WHEN
 ///   `damage` computes to 0 (a zero-energy target is still grounded) -- the same rule the shock
 ///   grenade payload follows; `t`'s own energy pool is never reduced (the grenade doesn't reduce it

@@ -77,7 +77,11 @@ struct PlayerState {
     // `last_damage`: see shieldRegenRateHpPerSecond (physics_world.hpp).
     std::int32_t shield = k_shield_max_hitpoints;
     // Timestamp of the last tick any damage (shield or armor) was taken,
-    // or nullopt if never -- gates shield regen.
+    // or nullopt if never -- gates shield regen. A fresh spawn's PlayerState is always
+    // default-constructed (GameServer::resetAgent, app/session.hpp's makeSpawnState/
+    // makeSpawnStateOnSurface never set this field themselves), so every respawned body starts at
+    // nullopt regardless of what its previous life last held -- a new life never inherits a stale
+    // regen gate from the one before it.
     std::optional<TickPoint> last_damage;
     // World yaw (core/angle.hpp convention: 0 = +x, increasing toward +y) of the horizontal
     // direction from this agent toward the source of the last damage it took -- meaningful only
@@ -92,7 +96,10 @@ struct PlayerState {
     // permanently drawn. Set only by applyDamage (physics_world.hpp) when the shield portion of
     // its removal is > 0; applyArmorDamage (melee) never touches it, since melee bypasses shield
     // entirely. Inert for the sim itself -- stepWorld never reads it, only overwrites it -- so a
-    // predicting client can never mispredict physics off it. Authoritative, rides the wire.
+    // predicting client can never mispredict physics off it. Authoritative, rides the wire. Same
+    // fresh-spawn guarantee as last_damage above: a respawned body's PlayerState is always
+    // default-constructed (nullopt), so a new life never flashes from a shield block its previous
+    // life took.
     std::optional<TickPoint> last_shield_block;
     // Which suit's tunables/dimensions this state belongs to -- the one
     // piece of "which entity is this" carried in the state itself: step()
