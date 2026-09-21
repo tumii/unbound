@@ -1,6 +1,6 @@
 # 2026-09-20 night series (night1 to night10), unattended
 
-Next: D11, O9
+Next: D12, O10
 
 ## Decisions (D)
 
@@ -14,6 +14,7 @@ Next: D11, O9
 - D8: night5 got no art critic: reviewer confirmed no renderer, minimap or HUD path reads a mine's `team_id`; nothing visible changed.
 - D9: night6 merged after round 1 without a second reviewer or critic pass: both had said mergeable before the round, the orchestrator re-shot the four committed scenes and looked at the two-mine frame itself.
 - D10: night8 (shock lance) was started although O1 (b), cyan against the core faction emissive, has no answer yet; the coder is told `k_shock_hue` is the one shock colour, so a later change stays a one-line edit.
+- D11: night8 merged without the critic's optional extra batch (needs a scratch config dir to put the lance on the loadout screen); the stat panel is PLAYTEST 566.
 
 ## Open points (O)
 
@@ -25,6 +26,7 @@ Next: D11, O9
 - O6: night5: a mine's own blast now hurts the placer's teammates with friendly fire off (by plan, reviewer confirmed); PLAYTEST 557 asks whether that is wanted.
 - O7: night6: an armed explosive hover mine is red on red, the flash and blink cannot be seen (ISSUES "Night6 leftovers" (a)); the critic would not let this sit long. Needs a design answer.
 - O8: night7: the level melee hit volume is smaller vertically than before (by the plan's formula), and steep downward swings are invisible half the time and pass through the floor; PLAYTEST 561-563.
+- O9: night8: with the default effect colour the lance's trail cannot be told from the blade's (ISSUES "Night8 leftovers" (a)); decide together with O1 (b), the cyan question.
 
 ## Plans
 
@@ -129,6 +131,21 @@ MERGED `9fb7af2`, 185/185 tests on main.
 - PLAYTEST: touched: §CY steps 561-563
 - KEYS: unchanged: no binding
 - MAP: unchanged: no header added, moved or deleted
+- Plan file: deleted (was untracked)
+- Worktree and branch: removed
+- Journals: unchanged: none written
+
+### night8-shock-lance
+
+A second melee weapon: a swing costs 250 energy, a hit takes a quarter of the target's energy and overcharges it, and the melee slot became a config field with a combo on the N screen and in the browser panel (format 36). One Doxygen-only round (the `melee_weapons` endpoint array, the cost ordering in `step()`, the `k_melee` filler-row warning) that does not count against the budget; reviewer found no defect, critic mergeable as is.
+
+MERGED `5995a7a`, 186/186 tests on main.
+
+- STATUS: touched: "Shock lance"
+- ISSUES: touched: "Night8 leftovers" under Weapons / gunplay; closes none
+- PLAYTEST: touched: §CZ steps 564-566
+- KEYS: unchanged: no binding; `bind_melee` swings whichever melee weapon is equipped
+- MAP: unchanged: no header added, moved or deleted (the coder's claim of a stale WeaponType order line in MAP was checked: MAP has no such line)
 - Plan file: deleted (was untracked)
 - Worktree and branch: removed
 - Journals: unchanged: none written

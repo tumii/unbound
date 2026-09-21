@@ -935,6 +935,20 @@ history of `docs/plans/PLAN-keymapping.md`)
   — reads as a flat white-blue disc head-on, separates from the blue disc at
   30–45 m, vanishes silently where the disc blasts; leftovers in ISSUES
   "Shuriken leftovers".
+- **Shock lance** (PLAN-night8-shock-lance, merged 2026-09-21 `5995a7a`;
+  design in the plan's git history; PLAYTEST §CZ; scene
+  `tools/scene_viewer/scenes/shock_lance_a.sh`). `WeaponType::k_shock_lance`
+  (before `k_arm_throw`; snapshot format 36) is a second melee-slot weapon:
+  `physics/melee_table.hpp` `MeleeSpec::shock` / `energy_cost` (250). A swing
+  commits only with start-of-tick energy at or above the cost and pays it after
+  the tick's regen, hit or miss; a hit takes 25 % of the TARGET's energy as
+  armor damage, overcharges it, pushes at half the blade's knockback, never
+  drops a flag. Blade unchanged. The melee slot is now a loadouts config field
+  (`loadout_N_melee`, N screen combo, browser panel select, `/loadout_tables`
+  `melee_weapons`). Blade box and trail draw `k_shock_hue` via
+  `render/visuals.hpp` `meleeBladeColor`; the HUD melee row dims below the
+  cost. `k_arm_throw` and `k_none` rows also carry `SlotCategory::k_melee`:
+  scan the melee slot by type. Bots and the tutorial keep the blade.
 - **Melee follows the view pitch** (PLAN-night7-melee-pitch, merged 2026-09-20
   `9fb7af2`; design in the plan's git history; PLAYTEST §CY; scenes
   `tools/scene_viewer/scenes/melee_pitch_{a,b}.sh`). A swing latches
