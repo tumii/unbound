@@ -2414,6 +2414,19 @@ history of `docs/plans/PLAN-keymapping.md`)
   also set `fire_held` and shot. The countdown is the subtle case: `app_mode`
   still reads `k_playing` there so the 3D spawn preview can own the frame, so
   the predicate takes it separately.
+- **Pre-net visual fixes** (PLAN-prenet-visual-fixes, merged 2026-09-21
+  `b3a4a56`; PLAYTEST §DF). The 3D spawn picker draws zones again: the entity
+  shaders' uniform blocks live once in `render/entity_shader_uniforms.hpp`
+  (mirrors `shaders/entity.vert` `VertParams`, size-asserted) for
+  `entity_renderer` and `spawn_zone_renderer`. Arm-row pips of the railgun take
+  the rail hue. A beam's cached muzzle is `beamMuzzleFromFlight`
+  (`render/visuals.hpp`), from the round's own flight; `beamMuzzlePoint` is
+  gone. `RemoteProjectileReconstructor::ingest` now gives a reconstructed round
+  the sim's spawn-tick step, so it matches the server tick for tick and the
+  same muzzle arithmetic holds for remote shooters (2D `seedTrail` benefits
+  untouched). A reloading magazine row keeps its pips and shows
+  `weaponRowReloadOverlay` as the arm row's white progress bar
+  (`drawProgressOverlay` in `hud.cpp`); the shotgun is unchanged.
 - **Portable start and Windows zip** (PLAN-win5-portable-zip, merged 2026-09-21
   `cb4e59d`; PLAYTEST §DE; supersedes the Windows half of PLAN-packaging Phase 3).
   A file `unbound.portable` beside the executable makes a bare start open the
