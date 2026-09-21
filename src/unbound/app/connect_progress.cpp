@@ -1,13 +1,17 @@
 #include "src/unbound/app/connect_progress.hpp"
 
+#include <algorithm>
+#include <cassert>
 #include <cmath>
 
 namespace unbound {
 
 std::vector<std::string> connectHintLines(ConnectProgress const& progress, std::uint16_t port) {
     if (progress.connected) return {};
+    assert(progress.seconds_waiting >= 0.0);
     constexpr double k_hint_after_seconds = 5.0;
-    auto const whole_seconds = static_cast<std::uint64_t>(std::floor(progress.seconds_waiting));
+    auto const whole_seconds =
+        static_cast<std::uint64_t>(std::floor(std::max(0.0, progress.seconds_waiting)));
     std::vector<std::string> lines;
     lines.push_back("waiting for the host (" + std::to_string(whole_seconds) + " s)");
     if (progress.seconds_waiting < k_hint_after_seconds) return lines;
