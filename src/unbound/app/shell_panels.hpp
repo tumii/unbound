@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 
+#include "src/unbound/app/connect_progress.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/types.hpp"
@@ -25,10 +26,11 @@ namespace unbound::app {
 void drawModalDim();
 
 /// \brief Submits the centred "Connecting to <host>:<port> ..." auto-sized box shown while
-///   `AppMode::k_connecting`.
+///   `AppMode::k_connecting`, followed by `connectHintLines(progress, port)` (one line per
+///   entry, empty once `progress.connected`).
 /// \pre window_width > 0 && window_height > 0.
 void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,
-                       int window_height);
+                       int window_height, ConnectProgress const& progress);
 
 /// \brief What the funnel panel's buttons do. Each may be empty (`std::function` unset) --
 ///   the button then draws but a click is a no-op (tools/scene_viewer).

@@ -82,6 +82,15 @@ class UdpChannel : public Channel {
     ///   receive() drops everyone else.
     void connectTo(std::string const& host, std::uint16_t port);
 
+    /// \brief True iff \p host is a dotted-quad IPv4 literal connectTo accepts ("10.0.0.2").
+    /// \detail False for "", hostnames, IPv6 literals, "1.2.3", "1.2.3.4:7777", leading/trailing
+    ///   spaces. Pure; opens no socket.
+    [[nodiscard]] static bool isIpv4Literal(std::string const& host);
+
+    /// \brief When on, receive() prints one "[net] first datagram from a.b.c.d:port" line per
+    ///   newly admitted peer. Default off.
+    void setLogNewPeers(bool on) { m_log_new_peers = on; }
+
     /// \brief Server side: only datagrams whose first byte equals `first_byte`
     ///   may admit a NEW peer; other datagrams from unknown senders are dropped.
     /// \detail The transport stays protocol-agnostic -- the app passes its own
@@ -107,6 +116,16 @@ class UdpChannel : public Channel {
 
     void sendTo(PeerId peer, std::vector<std::byte> payload) override;
     void broadcast(std::vector<std::byte> payload) override;
+
+    /// \brief Drains every datagram currently queued on the socket.
+    /// \detail A receive error that is interrupted (EINTR) or a connection-reset
+    ///   (`SocketError::k_connection_reset` -- the Windows ICMP-port-unreachable
+    ///   artefact described in the class comment) is skipped, not fatal: the drain keeps going,
+    ///   so datagrams from OTHER peers already queued behind the one that produced the error are
+    ///   still returned in this same call. Any other error ends the drain. The number of
+    ///   consecutive such skipped errors is bounded, so a socket that returns nothing but errors
+    ///   still returns control to the caller instead of spinning forever -- callers must not rely
+    ///   on the exact bound, only that draining terminates.
     std::vector<Datagram> receive() override;
     void disconnect(PeerId peer) override;
 
@@ -127,6 +146,7 @@ class UdpChannel : public Channel {
     bool m_peers_fixed = false;  // connectTo was called -> admit nobody else
     std::uint32_t m_next_peer_id = 1;
     std::optional<std::uint8_t> m_latch_first_byte;  // see setLatchFilter
+    bool m_log_new_peers = false;                    // see setLogNewPeers
     // See setQueryResponder: one responder per request first byte, keyed on it.
     std::unordered_map<std::uint8_t, std::function<std::vector<std::byte>()>> m_query_responders;
     // The per-session secret admission tokens are derived from (see the class

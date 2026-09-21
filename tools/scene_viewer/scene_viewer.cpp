@@ -664,7 +664,8 @@ int main(int argc, char** argv) {
         renderer->beginFrame();
         switch (script.menu) {
             case SceneMenu::k_connecting:
-                unbound::app::drawConnectingBox("scene_viewer", 0, script.width, script.height);
+                unbound::app::drawConnectingBox("scene_viewer", 0, script.width, script.height,
+                                                unbound::ConnectProgress{});
                 break;
             case SceneMenu::k_config: {
                 unbound::app::drawModalDim();
