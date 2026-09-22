@@ -1,6 +1,6 @@
 # 2026-09-22 night series (dash energy, HUD overcharge ring, loadout pips, scoreboard presence), unattended
 
-Next: D5, O4
+Next: D7, O4
 
 ## Decisions (D)
 
@@ -8,6 +8,8 @@ Next: D5, O4
 - D2: dash plan had no art critic: nothing a player sees changes except the existing HUD energy bar holding longer.
 - D3: HUD plan: the art critic's should-fix (the bearing arc can never show during an overcharge, 0.45 < 0.6 under `max`) is the plan's own constants implemented as specified, so no fix round; the choice of constant or rule is O3.
 - D4: HUD plan: I asked the coder for a `--fov <deg>` scene-viewer flag (tooling, not in the plan) so smoke (b)'s zoomed wedge could be photographed; reviewed as tooling.
+- D5: loadout plan: fix round 1 (pip column offset measured from the window edge; reviewer nit and critic should-fix agree) plus the tester tightening two weak tests. The critic's non-grenade-arm evidence gap I closed with a second batch from a corrected throwaway config (heavy protector, light grapple) and judged that reshoot and the spacing myself rather than a second critic pass.
+- D6: loadout plan: the "Ground_mine" / "Ground mine:" pair on one panel is the plan's own Out item (capitalisation), filed as ISSUES "Loadout-pips leftovers" (d), not a fix round.
 
 ## Open points (O)
 
@@ -43,6 +45,21 @@ MERGED `0f02577`, `bazel test //...` 194/194.
 - PLAYTEST touched: new §DJ 602-603.
 - KEYS unchanged: no binding added or changed.
 - MAP unchanged: five headers modified, none added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-loadout-capacity-pips-and-grenade-descriptions
+
+The loadout screen's capacity block is one pip row per suit capacity slot, labelled with the occupying weapon position (a medium riding the large slot reads "2 large ●●●○"), and a grenade arm shows one description line each for chassis and payload, in game and in the browser tab. Reviewer: mergeable, nits; the JS mirror matches the C++ rule. Art critic: no blockers; one fix round for the pip spacing (D5).
+
+MERGED `00a37b3`, `bazel test //...` 194/194.
+
+- STATUS touched: loadout screen v2 paragraph (capacity rows, grenade lines, `/loadout_tables` shape).
+- ISSUES touched: "Loadout-screen-v2 leftovers" (c) and the zero-capacity half of (e) closed; new "Loadout-pips leftovers".
+- PLAYTEST touched: new §DK 604-606.
+- KEYS unchanged: no binding.
+- MAP unchanged: four headers modified, none added, moved or deleted; the `loadout_stats.hpp` line still fits.
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.

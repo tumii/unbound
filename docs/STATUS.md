@@ -790,14 +790,18 @@ history of `docs/plans/PLAN-keymapping.md`)
   `81b3dc1`, PLAN-loadout-screen-v2; design in git history of
   `docs/plans/PLAN-loadout-screen-v2.md`; PLAYTEST §CF). `loadout_stats`
   moved to `physics/loadout_stats.hpp` (`:types`; `LoadoutStats` with the
-  full suit block, `ClassCount` used/capacity per class, `WeaponStats` incl.
+  full suit block, `capacity_rows` (`capacityPipRows`: one pip row per suit capacity slot with the weapon position that occupies it, since PLAN-loadout-capacity-pips-and-grenade-descriptions, merged 2026-09-23 `00a37b3`; replaced `ClassCount`), `WeaponStats` incl.
   magazine/reload/splash, `arm_line` always "Arm: …", `arm_can_handle_flag`,
   `k_arm_flag_warning`). `app/loadout_panel_model.hpp` builds the right
   column's lines (rate two decimals); `app/loadout_screen` draws rows and
   pickers left, suit / capacity / focused weapon / arm + red flag warning
   right; weapon combos sized to the longest name; grenade submenus hidden
-  for non-grenade arms. `serve` `GET /loadout_tables` feeds the browser's
-  loadouts tab (nine cards, same blocks, JS mirror of `capacityHolds`). The
+  for non-grenade arms; since `00a37b3` the capacity block is ImGui pip
+  circles ("1 medium ●●●", "2 large ●●●○") and a grenade arm shows
+  `grenadeChassisDescription` / `grenadePayloadDescription` lines and combo
+  tooltips. `serve` `GET /loadout_tables` feeds the browser's
+  loadouts tab (nine cards, same blocks, JS mirrors of `capacityHolds` and
+  `capacityPipRows`; `chassis`/`payloads` are `{token, description}` objects). The
   settings menu's loadouts section carries `loadoutHintText` + an "Open
   loadout screen" button. Viewer: `--menu-focus melee|weapon_1..4|arm`,
   scene `ui_f_loadout_screen_heavy_focus.sh`.
