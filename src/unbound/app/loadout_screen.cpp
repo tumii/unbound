@@ -377,7 +377,7 @@ void drawCapacityRows(std::vector<CapacityRowView> const& rows) {
     for (CapacityRowView const& cap_row : rows) {
         label_width = std::max(label_width, ImGui::CalcTextSize(cap_row.label.c_str()).x);
     }
-    float const pip_x = label_width + font_size;
+    float const pip_x = ImGui::GetCursorPosX() + label_width + font_size;
     float const radius = 0.3f * font_size;
     ImU32 const filled_colour = ImGui::GetColorU32(ImGuiCol_Text);
     ImU32 const hollow_colour = ImGui::GetColorU32(ImGuiCol_TextDisabled);
