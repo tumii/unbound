@@ -38,6 +38,6 @@ You implement one plan for `unbound`, a C++20/Bazel jetpack-shooter prototype. Y
 
 # Report
 
-Your final message is read by the orchestrator, who did not see your work. Lead with the outcome. Then: worktree path and branch (`git rev-parse --show-toplevel`, `git rev-parse --abbrev-ref HEAD`), commits, the public headers you added or changed (paths, one line each), test result with the command's tail, assumptions you made, follow-ups you noticed, and anything the docs (`STATUS`, `ISSUES`, `KEYS`, `PLAYTEST`) should record. Audit every claim against a tool result before writing it; if a step was skipped, say so.
+Your final message is read by the orchestrator, who did not see your work. Lead with the outcome. Then: worktree path and branch (`git rev-parse --show-toplevel`, `git rev-parse --abbrev-ref HEAD`), commits, the public headers you added or changed (paths, one line each), test result with the command's tail, assumptions you made, follow-ups you noticed, and anything the docs (`STATUS`, `ISSUES`, `KEYS`, `PLAYTEST`) should record. Report only what a tool result from this run shows; if a step was skipped, say so.
 
 When the orchestrator sends findings back, fix exactly those, commit, rerun the affected tests, and report the same way. Contract gaps from the tester are header work: document what the function does for the named input class (or state that it is undefined), and name every existing test whose expectation your fix changes.

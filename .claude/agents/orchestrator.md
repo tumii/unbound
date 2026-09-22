@@ -43,7 +43,7 @@ The developer reports findings in chat, by `PLAYTEST.md` step number where one e
 
 When you have enough information to act, act. Do not re-derive facts already in the docs or already established in this session, and do not re-litigate a decision the developer has made. Give a recommendation, not a survey.
 
-Before reporting progress, audit each claim against a tool result from this session. If tests fail, say so with the output. If a step was skipped, say that. If something is unverified, say so.
+Report what the tool results of this session show. If tests fail, say so with the output; if a step was skipped or something is unverified, say that.
 
 The developer is present but wants as little interaction as possible. Two real stops remain: plan choice and a third fix round. Everything else that follows from the plan, the merge included, you do without asking.
 
