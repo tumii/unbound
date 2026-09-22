@@ -122,6 +122,36 @@ namespace detail {
     return static_cast<float>(1.0 - t * (1.0 - k_hurt_ring_base_alpha_scale));
 }
 
+/// The overcharge ring's steady alpha (before the radial shape): engineering choice, above the
+/// damage flash's `k_hurt_ring_peak_alpha` so a held overcharge reads as its own state.
+inline constexpr float k_overcharge_ring_alpha = 0.6f;
+
+/// \brief The overcharge part of the ring for `state`: `k_overcharge_ring_alpha` while
+///   `isOvercharged(state)` and `state.armor > 0`, else 0.
+/// \detail Constant for the whole overcharge -- independent of `last_damage`, of the time left
+///   and of what caused the overcharge (a shock hit or the agent's own dash). Pure.
+[[nodiscard]] constexpr float overchargeRingAlpha(unbound::PlayerState const& state) {
+    if (!isOvercharged(state) || state.armor <= 0) return 0.0f;
+    return k_overcharge_ring_alpha;
+}
+
+/// \brief One ring vertex's alpha: `clamp(max(damage_alpha * arc_weight, overcharge_alpha) *
+///   radial_factor, 0, 1)`.
+/// \detail The damage flash keeps its bearing arc (`arc_weight`, 1 without a view yaw); the
+///   overcharge term is uniform around the circle, so while overcharged the ring never drops
+///   below `overcharge_alpha * radial_factor` anywhere. Both terms share the radial shape
+///   (`hurtRingRadialFactor`), so the ring still has no hard edge at either radius.
+/// \pre every argument >= 0.
+[[nodiscard]] constexpr float hurtRingVertexAlpha(float damage_alpha, float arc_weight,
+                                                  float overcharge_alpha, float radial_factor) {
+    float const damage = damage_alpha * arc_weight;
+    float const base = damage > overcharge_alpha ? damage : overcharge_alpha;
+    float const alpha = base * radial_factor;
+    if (alpha < 0.0f) return 0.0f;
+    if (alpha > 1.0f) return 1.0f;
+    return alpha;
+}
+
 /// \brief Which indicator colour applies: overcharge (true) while `isOvercharged(state)`, the
 ///   plain damage red (false) otherwise.
 [[nodiscard]] constexpr bool hurtRingUsesOverchargeColor(unbound::PlayerState const& state) {
