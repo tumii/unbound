@@ -552,7 +552,6 @@ Settings: `./play --host` with a second client, first person, 1080p.
 Settings: local for 543, `./play --host` CTF with a second client for 544.
 
 543. **Thumper and launcher feel.** Rate of fire doubled, damage per round halved; a hit pushes clearly but never launches a light further than a disc does. Wrong: push weaker than before. Over-corrected: mid-air juggling locks a player.
-544. **No flag drop from fired rounds.** A launcher or thumper hit on a carrier does not drop the flag; a thrown kinetic grenade still does.
 
 ## CT. Payload colour language (PLAN-night2-color-redesign, merged 2026-09-20 `924850c`; viewer: red, orange and cyan grenades with trails and blasts in one frame at 720p and 1080p, the launcher round orange, a flat payload plate on three mines from the side and from above, the red arm flash over it, arm-row pips per payload, a cyan overcharge rim from two cameras; the 2D slice view, a thumper round, a hover mine, minimap mine dots and the rail slug next to a mortar shell in one frame have no picture)
 
@@ -577,21 +576,10 @@ Settings: fresh `UNBOUND_CONFIG_DIR`, `./play`; Linux (Wayland and X11 if availa
 Settings: local; 553 with a second client or a bot.
 
 553. **Pistol duel at 20 m.** The burst feels snappy, the 1 s reload is a real window. Wrong: reload barely noticeable, or the pistol useless. Note that switching away from a part-spent pistol refills it off-hand.
-554. **Reading the pips.** Shotgun pips read as "two shells, both gone"; the impaler name no longer jitters as rounds change. Say whether a reloading row (pips sweeping) is told apart from a partly spent one (ISSUES "Night4 leftovers" (a)), and whether counting 12 pips beats reading "9/12".
 555. **HUD editor and loadout.** Move the weapons element in the HUD editor at 720p: no overlap with 12 pips. Loadout screen with the pistol focused: the new "magazine 12, reload 1.0 s" line fits. Look at empty pips over a bright sky.
 
-## CW. Neutral mines (PLAN-night5-mines-neutral, merged 2026-09-20 `b040e1a`; constructors unit tested, teammate shot and blast, turret immunity and owner credit tested through stepWorld with friendly fire off; nothing visible changed, never seen in play)
-
-Settings: `./play --host`, TDM, friendly fire off, two per team.
-
-556. **Teammate clears a mine.** Place a mine in your own doorway, a teammate shoots it: it goes off. Wrong: it survives, or the scoreboard credits the teammate for a resulting enemy kill (the owner gets it).
-557. **Blast on teammates.** Stand next to a teammate's mine when an enemy trips it: you take damage although friendly fire is off. That is the plan's no-friend-or-foe rule; say whether it feels right.
-
 ## CX. Hover-mine model (PLAN-night6-hover-mine-model, merged 2026-09-20 `8e1c290`; pose, `mine_hovers` and the wire byte unit tested; viewer: the same two-disc figure in flight and settled for all three payloads at 3 to 9 m, clean disc crossing, the arm flash on kinetic and shock, two mines out of phase, a ground mine unchanged beside it; the 2D view, 15 m and 40 m, near-coplanar poses and the settle instant have no picture)
-sssssss
-Settings: local, a long corridor map.
 
-558. **Same object throughout.** Throw a hover mine across a corridor at 15 m and at 40 m: it reads as the same object in flight and settled, the spin visible but calm. Wrong: strobing at distance, the blink lost in the motion, a visible pop in rotation when it settles (ISSUES "Night6 leftovers" (b)).
 559. **Armed explosive mine.** Arm an explosive hover mine and step into its alert range: say whether you can still see the flash and the blink, the payload red and the alert red are the same (ISSUES "Night6 leftovers" (a)). Compare with a kinetic one.
 560. **2D view.** A flying and a settled hover mine in the 2D slice view: same body size, a vertical line pulsing through the centre.
 
@@ -626,11 +614,6 @@ Settings: two machines, or two instances with DIFFERENT player configs (`UNBOUND
 
 Settings: move personal files out of `configs/` (keep `default.*.cfg`), then `./play --tutorial`. Run once at 1280×720 windowed and once at 1920×1080.
 
-590. **WELCOME dialog.** It is centred and fully visible at both sizes. The game behind it does not move while you type; WASD typed into the name field does not walk the suit. Start stays disabled for an empty or blank name; Enter confirms. Suit and effect colour show on your suit right after confirm; `configs/` now holds six `<yourname>.*.cfg` files and `active.cfg` names them. Wrong: clipped at 720p, chat opens, or the suit walks while typing. Note: Escape does nothing while the dialog is open (ISSUES "Tutorial-course-zones leftovers" (b)).
-591. **Move left, then right.** Each target shows as a translucent box in 2D (outlined rect) before you reach it, and the task ticks when you enter it. Correct: one box at a time. Wrong: no box, or a box that does not tick on entry. Over-corrected: every course zone drawn at once.
-592. **Old stations.** Jump, step, ski, bowl, building, gap play as before, each with its box visible (gap: the box sits past the shore edge). The start is about 2 m lower than before (ISSUES leftovers (g)); judge whether that reads as a drop. Die in the valley: you respawn at the building roof as before.
 593. **SHIELDS.** The pistol is in hand at the fire task; the 3 plain blocks at entrance 1 fall to it. The first hit on the shielded block at entrance 2 opens SHIELDS: you cannot move, and Enter or a click within the first second does nothing. "Got it" closes it and the disc launcher is in hand. The text says 3 s regen. Wrong: popup dismissable at once, or no disc launcher.
-594. **GRENADES.** Entrance 3: the first hit on any block opens GRENADES, whose count reads 3 for the light suit. After dismissing, hold F to charge and release to throw; the arm row is on the HUD.
 595. **Boss shotgun in 2D.** In the arena, stand in front of the boss for three of its cycles. You see the six-pellet volley as dots or short streaks after its disc and grenade shots. Wrong: no pellets. Over-corrected: pellets drawn as bars wider than the disc. (Closes the old shotgun reports.)
-596. **Config set.** Finish the key walkthrough with one custom key: `<yourname>.input.cfg` holds it and `git status configs/` shows no change to `default.input.cfg`. Complete the course: `tutorial_completed = 1` is in `<yourname>.player.cfg` only.
 597. **Map maker check.** In `./run_map_editor` open `tutorial`: a zone shows a kind select (capture/course) and z-span fields; a spawn zone has a span too. Move the `building` zone 10 m right and its linked spawn zone with it, save and bake, then play: the task ticks at the new place with no code change. Wrong: the editor errors, the span is lost after save and reload, or the task stays at the old place.

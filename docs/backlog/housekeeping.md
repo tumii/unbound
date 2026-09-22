@@ -23,3 +23,16 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * decide whether direct hit variant shall have higher rof or higher d per hit
   * increase melee range to (playtest this...) 2m (may scale with suite size?)
 
+* extend server chat commands
+  * \mode sets game mode
+  * \restart restarts the map and stats
+  * \bot spawn <team-number> <amount> <optional: l m h <- if not given, rotate through the three as before>
+  * \kick <unique substring of playername> -> disconnects player
+  * \spec <unique substring of playername> -> moves player to spec
+  * \team <team-number X> <unique substring of playername> -> move player to team X
+
+playtest findings:
+* tutorial:
+  * still does not switch to pistol when equipped first
+  * boss shotgun does still not draw pellets (at least not if within somewhat close distance) -> it is fired (even forwards, where it should not), but cannot be seen (starting point is the issue -> I guess the shot is fired and not drawn since the bullets already all have stopped existing at render time => maybe solvable with longer trail existance and check that all events where actually drawn that should?)
+  * parcour still REALLY bad => human pass shall follow pretty please.
