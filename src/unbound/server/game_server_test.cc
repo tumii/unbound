@@ -885,6 +885,84 @@ TEST(GameServerTest, TeamAssignmentIsValidatedAgainstTheModesTeamCount) {
     EXPECT_EQ(server.teamOf(id), 2);
 }
 
+// PLAN-scoreboard-reconnect-presence: only removeAgent departs. A team switch and spectating take
+// the body alone; presence, the stats row, the name and the uid association stay.
+TEST(GameServerTest, TeamSwitchTakesTheBodyButKeepsPresenceRowNameAndUid) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setAgentName(id, "Alice");
+    server.setAgentUid(id, 77);
+    std::uint8_t const last_team = rulesFor(ModeKind::k_tdm).team_count;
+    ASSERT_GE(last_team, 2) << "test setup: tdm must have a second team to switch to";
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    server.tick();  // stats rows are filled by tick()
+    std::size_t const rows_before = server.stats().size();
+    ASSERT_TRUE(server.stats().contains(id)) << "test setup: one tick must give the agent a row";
+
+    ASSERT_TRUE(server.assignTeam(id, last_team));  // a CHANGE: the body goes
+
+    EXPECT_FALSE(hasAgent(server.state(), id)) << "no body survives a team switch";
+    EXPECT_TRUE(server.isPresent(id));
+    EXPECT_EQ(server.nameOf(id), "Alice");
+    EXPECT_EQ(server.teamOf(id), last_team);
+    EXPECT_EQ(server.stats().size(), rows_before);
+    EXPECT_TRUE(server.stats().contains(id));
+
+    // The uid association survived: once the agent really leaves, a rejoin with the same uid
+    // folds the departed row away into the new id.
+    server.removeAgent(id);
+    ASSERT_FALSE(server.isPresent(id));
+    std::uint64_t const rejoin = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setAgentUid(rejoin, 77);
+    EXPECT_FALSE(server.stats().contains(id)) << "the uid association was lost by the team switch";
+    EXPECT_EQ(server.nameOf(id), "");
+}
+
+TEST(GameServerTest, SpectatingTakesTheBodyButKeepsPresenceRowNameAndUid) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setAgentName(id, "Bob");
+    server.setAgentUid(id, 88);
+    server.tick();  // stats rows are filled by tick()
+    std::size_t const rows_before = server.stats().size();
+    ASSERT_TRUE(server.stats().contains(id)) << "test setup: one tick must give the agent a row";
+
+    server.assignSpectator(id);
+
+    EXPECT_FALSE(hasAgent(server.state(), id)) << "a spectator has no body";
+    EXPECT_TRUE(server.isPresent(id));
+    EXPECT_EQ(server.nameOf(id), "Bob");
+    EXPECT_EQ(server.stats().size(), rows_before);
+    EXPECT_TRUE(server.stats().contains(id));
+
+    // Back on a real team: still present, still named.
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    EXPECT_TRUE(server.isPresent(id));
+    EXPECT_EQ(server.nameOf(id), "Bob");
+
+    server.removeAgent(id);
+    ASSERT_FALSE(server.isPresent(id));
+    std::uint64_t const rejoin = server.addAgent(makeAgent(0.0, 1000.0));
+    server.setAgentUid(rejoin, 88);
+    EXPECT_FALSE(server.stats().contains(id)) << "the uid association was lost by spectating";
+    EXPECT_EQ(server.nameOf(id), "");
+}
+
+TEST(GameServerTest, RemoveAgentAfterATeamSwitchStillDeparts) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 1000.0));
+    ASSERT_TRUE(server.assignTeam(id, 1));
+    ASSERT_TRUE(server.assignTeam(id, rulesFor(ModeKind::k_tdm).team_count));
+    server.assignSpectator(id);
+    ASSERT_TRUE(server.isPresent(id));
+
+    server.removeAgent(id);
+    EXPECT_FALSE(server.isPresent(id)) << "removeAgent is the one path that departs";
+}
+
 // PLAN-scoreboard-event-log: a successful assignTeam is drained into a k_team_joined match event
 // on the very next tick() (assignTeam itself runs between ticks and cannot announce anything on
 // its own) -- exactly one, naming the agent and the team it landed on.
@@ -2910,6 +2988,11 @@ TEST(GameServerTest, SliceWarsRoundHooksMoveTheFrontAndRebuildTheProtectorEachRo
     EXPECT_EQ(server.sliceWarsFront(), std::optional<std::uint8_t>{2});
     EXPECT_FALSE(hasAgent(server.state(), a)) << "the winner must lose its body too";
     EXPECT_FALSE(hasAgent(server.state(), b));
+    // The round-end reset takes the bodies alone: both duelists stay present with their rows.
+    EXPECT_TRUE(server.isPresent(a)) << "the round-end reset must not mark the winner departed";
+    EXPECT_TRUE(server.isPresent(b)) << "the round-end reset must not mark the loser departed";
+    EXPECT_TRUE(server.stats().contains(a));
+    EXPECT_TRUE(server.stats().contains(b));
     for (FlagState const& f : server.state().flags) EXPECT_EQ(f.phase, FlagPhase::k_home);
     EXPECT_TRUE(server.state().deployables.empty());
     EXPECT_EQ(server.state().phase, MatchPhase::k_intermission);

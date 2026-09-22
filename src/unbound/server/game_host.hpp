@@ -207,14 +207,25 @@ class GameHost {
     ///   the host itself) and current team alongside its marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
-    /// Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
-    ///   broadcast carries. Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for
-    ///   that row's own agent id (the name truncated to `k_max_player_name_bytes`, byte-wise).
+    /// \brief Scoreboard rows (per-agent stats) from the underlying GameServer, one per id
+    ///   `GameServer::stats()` has an entry for -- what the k_stats broadcast carries.
+    /// \detail Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for that row's own
+    ///   agent id (the name truncated to `k_max_player_name_bytes`, byte-wise).
+    ///   Every connected joiner that has spawned owns exactly one row, under its current agent id,
+    ///   with `present == true`. Two live connections announcing the same non-zero uid each own
+    ///   their own present row. Once every earlier connection with that uid has been released
+    ///   (timeout or stale-uid takeover), the uid has exactly one row: the live connection's,
+    ///   present, carrying the released rows' folded stats -- in whichever order the new
+    ///   connection's identity and first spawn arrive.
+    ///   A row stays present through a team switch, spectating and a ladder promotion; it departs
+    ///   only when its joiner is released with no present twin to fold into. The host's own ego
+    ///   (listen host) follows the same rule: `requestLocalSpectate` and a team change never make
+    ///   its row depart.
     ///   When a joiner's uid becomes known (a k_spawn_request first spawn or a k_player_info) and
     ///   another joiner with the same non-zero uid has sent nothing for `k_stale_takeover_ticks`,
     ///   that other joiner is released at once, as if timed out -- see `k_stale_takeover_ticks`'s
     ///   own doc.
-    /// \detail One row per id `GameServer::stats()` already has an entry for -- an agent already
+    ///   One row per id `GameServer::stats()` already has an entry for -- an agent already
     ///   in the pre-composed world (the host's own ego, a seeded bot) has NO row here until the
     ///   first `tick()` runs (`GameServer`'s own constructor never touches `stats()`; only a
     ///   `tick()`'s per-agent top-speed sampling or an event does), even though `nameOf`/
