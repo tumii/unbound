@@ -14,6 +14,12 @@ std::optional<std::string> sliceWarsLayoutError(GameMap const& map) {
     if (n < 3 || n % 2 == 0) {
         return "slice wars needs an odd number of zones, at least 3";
     }
+    for (MapZone const& zone : map.zones) {
+        if (zone.kind != MapZoneKind::k_capture) {
+            return "slice wars needs every zone to be a capture zone (\"" + zone.name +
+                   "\" is not)";
+        }
+    }
 
     MapObjective const* team1_stand = nullptr;
     MapObjective const* team2_stand = nullptr;

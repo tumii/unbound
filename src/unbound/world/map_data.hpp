@@ -166,14 +166,14 @@ void saveMap(GameMap const& map, std::string const& path);
 /// smooth bilinear blend of all four, and never a single flat cell height.
 GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
-/// \brief Highest surface a spawn at world (x, y) should stand on: layer-0
-/// terrain or the top of any structure covering that point, whichever is
-/// higher.
-/// \detail The highest surface always wins -- a spot under a roof cannot be
-/// spawned on, pick an uncovered one. Box/wedge tops are exact; an arc uses
-/// its outer shell as a full ring (sweep ignored -- a spawn over a missing
-/// top quarter starts at ring height and drops in). Spawn-time only, never
-/// the hot path.
+/// \brief Highest surface a spawn at world (x, y) should stand on.
+/// \detail Candidates are layer-0 terrain and the top of every structure covering (x, y). When
+///   (x, y) lies inside a spawn zone that carries a `z_span` (the first such zone in map order,
+///   pointInPlanShape, boundary included), the result is the highest candidate whose height lies
+///   within that span (inclusive); if no candidate does, or no such zone covers (x, y), the
+///   highest candidate overall. Box/wedge tops are exact; an arc uses its outer shell as a full
+///   ring (sweep ignored -- a spawn over a missing top quarter starts at ring height and drops
+///   in). Spawn-time only, never the hot path.
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 }  // namespace unbound

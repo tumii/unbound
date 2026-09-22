@@ -1,6 +1,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 
@@ -15,6 +16,13 @@ std::uint8_t effectiveSpawnZoneTeam(GameMap const& map, std::span<std::uint8_t c
     if (owner == k_zone_closed) return k_zone_closed;
     if (spawn_zone.team_id != 0) return spawn_zone.team_id;
     return owner;
+}
+
+bool mapZoneContains(GameMap const& map, MapZone const& zone, double x_mm, double y_mm,
+                     double z_mm) {
+    if (!pointInPlanShape(map, zone.footprint, x_mm, y_mm)) return false;
+    if (!zone.z_span.has_value()) return true;
+    return zone.z_span->min_mm <= z_mm && z_mm <= zone.z_span->max_mm;
 }
 
 }  // namespace unbound

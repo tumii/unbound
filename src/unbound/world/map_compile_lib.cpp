@@ -283,6 +283,16 @@ std::uint8_t parseTeamId(json const& owner, char const* ctx) {
     return parseBoundedTeamField(owner, "team", ctx);
 }
 
+/// \brief Parses an optional "z_span_mm": [min, max] member of a zone or spawn-zone record;
+///   absent -> nullopt. Ordering is checked at bake (validateZSpan), not here.
+std::optional<ZSpanMm> parseZSpan(json const& obj, char const* ctx) {
+    if (!obj.contains("z_span_mm")) return std::nullopt;
+    std::string const field_ctx = std::string(ctx) + ".z_span_mm";
+    json const& span = obj.at("z_span_mm");
+    if (!span.is_array() || span.size() != 2) fail(field_ctx + ": expected [min, max]");
+    return ZSpanMm{readNumber(span[0], field_ctx.c_str()), readNumber(span[1], field_ctx.c_str())};
+}
+
 SpawnZone parseSpawnZone(json const& z, std::vector<RegionPoint>* points) {
     SpawnZone out;
     out.footprint = parsePlanShape(z, "spawn_zone", points);
@@ -292,25 +302,27 @@ SpawnZone parseSpawnZone(json const& z, std::vector<RegionPoint>* points) {
         if (zone_index < 0) fail("spawn_zone.zone: must be >= 0");
         out.zone_index = static_cast<std::int32_t>(zone_index);
     }
+    out.z_span = parseZSpan(z, "spawn_zone");
     return out;
 }
 
-/// \brief Parses a zone's "kind" value. Only "capture" exists.
+/// \brief Parses a zone's "kind" value: "capture" or "course".
 /// \throws via fail() on any other value.
 MapZoneKind parseMapZoneKind(std::string const& text) {
     if (text == "capture") return MapZoneKind::k_capture;
-    fail("zone.kind: unknown value \"" + text + "\" (expected capture)");
+    if (text == "course") return MapZoneKind::k_course;
+    fail("zone.kind: unknown value \"" + text + "\" (expected capture|course)");
 }
 
 /// \brief Parses one "zones" entry: the footprint keys parsePlanShape reads for its own "shape"
 ///   (checked against an allow-list computed from that shape, since the set of legal keys depends
-///   on it) plus "kind", "owner" and "name" -- any other key fails, so "mirror" (zones are never
-///   mirror-expanded) is rejected too.
+///   on it) plus "kind", "owner", "name" and "z_span_mm" -- any other key fails, so "mirror" (zones
+///   are never mirror-expanded) is rejected too.
 MapZone parseZone(json const& z, std::vector<RegionPoint>* points) {
     MapZone out;
     out.footprint = parsePlanShape(z, "zone", points);
 
-    std::vector<std::string> allowed{"kind", "owner", "name"};
+    std::vector<std::string> allowed{"kind", "owner", "name", "z_span_mm"};
     switch (out.footprint.shape) {
         case RegionShape::k_circle:
             allowed.insert(allowed.end(), {"shape", "center_mm", "radius_mm"});
@@ -333,6 +345,7 @@ MapZone parseZone(json const& z, std::vector<RegionPoint>* points) {
     out.owner_team = parseBoundedTeamField(z, "owner", "zone");
     out.name = readString(requireMember(z, "name", "zone"), "zone.name");
     if (out.name.empty()) fail("zone.name must not be empty");
+    out.z_span = parseZSpan(z, "zone");
     return out;
 }
 
@@ -832,6 +845,14 @@ void validateRegions(GameMap const& map) {
 // Zones: a real owner binding, a well-formed footprint that reaches the map, an anchor that
 // actually lands inside it, and a name unique among the map's own zones (a mode and the editor
 // both address a zone by name).
+/// \brief Fails the bake with "bake: <where> z_span_mm needs min < max" when `span` is set and
+///   not strictly ordered.
+void validateZSpan(std::optional<ZSpanMm> const& span, std::string const& where) {
+    if (span.has_value() && !(span->min_mm < span->max_mm)) {
+        fail("bake: " + where + " z_span_mm needs min < max");
+    }
+}
+
 void validateZones(GameMap const& map) {
     for (std::size_t i = 0; i < map.zones.size(); ++i) {
         MapZone const& z = map.zones[i];
@@ -847,6 +868,7 @@ void validateZones(GameMap const& map) {
             fail("bake: " + where + " has its anchor outside its own footprint");
         }
         if (z.name.empty()) fail("bake: " + where + " has an empty name");
+        validateZSpan(z.z_span, where);
         for (std::size_t j = 0; j < i; ++j) {
             if (map.zones[j].name == z.name) {
                 fail("bake: " + where + " duplicates the name \"" + z.name + "\"");
@@ -868,6 +890,7 @@ void validateSpawnZones(GameMap const& map) {
                  ", outside [0, " + std::to_string(static_cast<int>(k_max_teams)) + "]");
         }
         validatePlanShape(map, z.footprint, where);
+        validateZSpan(z.z_span, where);
         RegionPoint const anchor = planShapeAnchorMm(z.footprint, map.region_points);
         if (!pointInPlanShape(map, z.footprint, anchor.x_mm, anchor.y_mm)) {
             fail("bake: " + where + " has its anchor outside its own footprint");
@@ -1122,6 +1145,7 @@ json spawnZoneToJson(SpawnZone const& z, std::vector<RegionPoint> const& points,
     if (z.zone_index != k_spawn_zone_unlinked) {
         j["zone"] = static_cast<std::int64_t>(z.zone_index);
     }
+    if (z.z_span.has_value()) j["z_span_mm"] = {z.z_span->min_mm, z.z_span->max_mm};
     if (placement.mirror) j["mirror"] = true;
     return j;
 }
@@ -1133,9 +1157,13 @@ json zoneToJson(MapZone const& z, std::vector<RegionPoint> const& points) {
         case MapZoneKind::k_capture:
             j["kind"] = "capture";
             break;
+        case MapZoneKind::k_course:
+            j["kind"] = "course";
+            break;
     }
     if (z.owner_team != 0) j["owner"] = static_cast<std::int64_t>(z.owner_team);
     j["name"] = z.name;
+    if (z.z_span.has_value()) j["z_span_mm"] = {z.z_span->min_mm, z.z_span->max_mm};
     return j;
 }
 

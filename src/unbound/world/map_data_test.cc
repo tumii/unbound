@@ -248,7 +248,7 @@ TEST(MapDataTest, LoadRejectsUnknownZoneKindByte) {
     GameMap map = makeMap();
     MapZone bad;
     bad.name = "bad";
-    bad.kind = static_cast<MapZoneKind>(1);  // >= k_map_zone_kind_count (1)
+    bad.kind = static_cast<MapZoneKind>(2);  // >= k_map_zone_kind_count (2)
     map.zones.push_back(bad);
 
     std::string const path = tempPath("bad_zone_kind.fpsmap");

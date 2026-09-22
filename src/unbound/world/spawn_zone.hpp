@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -17,9 +18,18 @@ namespace unbound {
 // Otherwise it is a real team id in [1, k_max_teams] (world/game_mode.hpp),
 // which the bake validates -- k_spectator_team is never a valid binding.
 
-/// \brief What a zone is for. Only `k_capture` exists: an area a mode can hand to a team.
-enum class MapZoneKind : std::uint8_t { k_capture = 0 };
-inline constexpr std::size_t k_map_zone_kind_count = 1;
+/// \brief What a zone is for: `k_capture` is an area a mode can hand to a team (JSON "capture");
+///   `k_course` is a named place the tutorial reacts to (JSON "course") and no mode reads.
+enum class MapZoneKind : std::uint8_t { k_capture = 0, k_course = 1 };
+inline constexpr std::size_t k_map_zone_kind_count = 2;
+
+/// \brief A vertical extent in world millimetres, inclusive on both ends (JSON "z_span_mm":
+///   [min, max]).
+/// \pre min_mm < max_mm (the bake rejects anything else).
+struct ZSpanMm {
+    double min_mm = 0.0;
+    double max_mm = 0.0;
+};
 
 /// \brief `SpawnZone::zone_index` for a spawn zone that belongs to the play field (no zone).
 inline constexpr std::int32_t k_spawn_zone_unlinked = -1;
@@ -29,12 +39,16 @@ inline constexpr std::int32_t k_spawn_zone_unlinked = -1;
 inline constexpr std::uint8_t k_zone_closed = 255;
 
 /// \brief One authored zone: a plan-view footprint, its kind, the team that owns it at map load
-///   (0 = neutral) and a name unique within the map (what a mode and the editor call it).
+///   (0 = neutral), a name unique within the map (what a mode and the editor call it) and an
+///   optional vertical span.
+/// \detail `k_course` zones are read by the tutorial alone; no mode reads them (the slice-wars
+///   contract rejects a map carrying one). `z_span` absent = unbounded in z.
 struct MapZone {
     PlanShape footprint;
     MapZoneKind kind = MapZoneKind::k_capture;
     std::uint8_t owner_team = 0;
     std::string name;
+    std::optional<ZSpanMm> z_span;
 };
 
 /// \brief One authored spawn area: a plan-view footprint in the map's own
@@ -43,11 +57,14 @@ struct MapZone {
 /// picked point alone. `zone_index >= 0` links it to `GameMap::zones[zone_index]`: the zone gates
 ///   it (a closed zone serves nobody) and, when `team_id == 0`, the zone's owner is the team it
 ///   serves; a numbered `team_id` serves that team while the zone is open (effectiveSpawnZoneTeam).
-///   `k_spawn_zone_unlinked` keeps today's meaning of `team_id` alone.
+///   `k_spawn_zone_unlinked` keeps today's meaning of `team_id` alone. `z_span` present: a spawn
+///   standing anywhere in this footprint stands on the highest surface whose top lies in the span
+///   (spawnSurfaceHeight). Absent: the highest surface, as before.
 struct SpawnZone {
     PlanShape footprint;
     std::uint8_t team_id = 0;
     std::int32_t zone_index = k_spawn_zone_unlinked;
+    std::optional<ZSpanMm> z_span;
 };
 
 /// \brief Whether `team_id` may spawn in a zone bound to `zone_team`.
@@ -79,6 +96,13 @@ struct GameMap;
 [[nodiscard]] std::uint8_t effectiveSpawnZoneTeam(GameMap const& map,
                                                   std::span<std::uint8_t const> zone_owners,
                                                   std::size_t spawn_zone_index);
+
+/// \brief Whether world point (x, y, z) lies inside `zone`: inside its footprint
+///   (pointInPlanShape, boundary included) and, when `zone.z_span` is set, min_mm <= z <= max_mm.
+/// \detail No span: any z inside the footprint counts. Pure.
+/// \pre `zone` is one of `map.zones` (a polygon footprint indexes `map.region_points`).
+[[nodiscard]] bool mapZoneContains(GameMap const& map, MapZone const& zone, double x_mm,
+                                   double y_mm, double z_mm);
 
 /// \brief Why a spawn-screen pick was refused, for the on-screen prompt.
 /// \detail Lives here (not server/spawn_select.hpp, which computes it, or ui/join_prompt.hpp,
