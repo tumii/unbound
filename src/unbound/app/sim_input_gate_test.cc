@@ -47,6 +47,12 @@ TEST(SimInputLiveTest, MapScreenWithEveryModalStillNotLive) {
                               /*key_picker_open=*/true, /*tutorial_dialog_open=*/false));
 }
 
+TEST(SimInputLiveTest, OnlyATutorialDialogOpenIsNotLive) {
+    EXPECT_FALSE(simInputLive(AppMode::k_playing, /*config_menu_open=*/false,
+                              /*chat_input_open=*/false, /*loadout_screen_open=*/false,
+                              /*key_picker_open=*/false, /*tutorial_dialog_open=*/true));
+}
+
 TEST(SimInputLiveTest, KeyPickerOpenIsNotLiveRegardlessOfEverythingElse) {
     EXPECT_FALSE(simInputLive(AppMode::k_playing, /*config_menu_open=*/false,
                               /*chat_input_open=*/false, /*loadout_screen_open=*/false,
