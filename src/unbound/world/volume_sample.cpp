@@ -1008,6 +1008,23 @@ bool pointInRegionFootprint(GameMap const& map, Region const& region, double x_m
     return pointInPlanShape(map, planShapeOf(region), x_mm, y_mm);
 }
 
+bool pointInOrOnPlanShape(GameMap const& map, PlanShape const& shape, double x_mm, double y_mm) {
+    if (pointInPlanShape(map, shape, x_mm, y_mm)) return true;
+    if (shape.shape != RegionShape::k_polygon || shape.point_count < 2) return false;
+    constexpr double k_on_edge_tolerance_mm = 1e-6;
+    std::size_t const n = shape.point_count;
+    for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
+        RegionPoint const& a = map.region_points[shape.first_point + i];
+        RegionPoint const& b = map.region_points[shape.first_point + j];
+        double nx = 0.0, ny = 0.0;
+        if (distancePointToSegment(x_mm, y_mm, a.x_mm, a.y_mm, b.x_mm, b.y_mm, &nx, &ny) <=
+            k_on_edge_tolerance_mm) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm, double y_mm) {
     switch (shape.shape) {
         case RegionShape::k_circle:

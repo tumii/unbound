@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/physics/loadout.hpp"
@@ -13,118 +17,27 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 
-// physics/tutorial_course.hpp's own contract: the phase table's data (spawn points, loadouts,
-// slot selection, the boss loadout, the placed deployables) plus the acceptance criteria's
-// physics checks (a)-(d), driven against the real baked maps/tutorial.fpsmap the way the plan's
-// test contract asks: step<LightSuit>/stepWorld directly, scripted inputs, no director involved.
+// physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
+// checklist groups, the boss loadout) plus physics checks driven against the real baked
+// maps/tutorial.fpsmap and its course zones: step<LightSuit>/stepWorld directly, scripted inputs,
+// no director involved.
 namespace unbound::tutorial {
 namespace {
 
-// -- sectionSpawn: the plan's \detail collapses the 2D phases into 6 classes --------------------
+// -- taskGroup/taskGroupStart: the checklist groups -------------------------------------------
 
-TEST(SectionSpawnTest, NameMoveJumpStepShareTheStartOfCourse) {
-    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
-        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, -190000.0) << static_cast<int>(p);
-        EXPECT_FALSE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
-    }
-}
-
-TEST(SectionSpawnTest, SkiAndBowlExitShareTheSlopeTop) {
-    for (Phase const p : {Phase::k_ski, Phase::k_bowl_exit}) {
-        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, -150000.0) << static_cast<int>(p);
-    }
-}
-
-TEST(SectionSpawnTest, BuildingIsItsOwnSection) {
-    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_building).x_mm, -70000.0);
-}
-
-TEST(SectionSpawnTest, GapIsItsOwnSection) {
-    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_gap).x_mm, -40000.0);
-}
-
-TEST(SectionSpawnTest, FireThroughLessonsShareTheFarShore) {
-    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded,
-                          Phase::k_disc, Phase::k_grenades, Phase::k_lessons}) {
-        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, 70000.0) << static_cast<int>(p);
-    }
-}
-
-TEST(SectionSpawnTest, BossThroughKeysShareTheArena) {
-    for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_keys}) {
-        EXPECT_DOUBLE_EQ(sectionSpawn(p).x_mm, 174000.0) << static_cast<int>(p);
-        EXPECT_FALSE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
-    }
-}
-
-// Every parcours station uses the map's own surface (PLAN-tutorial-3d-parcours), and shares its
-// own point with the PREVIOUS station's checkpoint; k_done shares k_p_exit's own point.
-TEST(SectionSpawnTest, EveryParcoursStationAndKDoneUseTheMapSurface) {
-    for (Phase const p :
-         {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind, Phase::k_p_pipe,
-          Phase::k_p_speed, Phase::k_p_height, Phase::k_p_exit, Phase::k_done}) {
-        EXPECT_TRUE(sectionSpawnUsesMapSurface(p)) << static_cast<int>(p);
-    }
-    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_leave).x_mm, 250000.0);
-    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_leave).y_mm, 50000.0);
-    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_exit).x_mm, sectionSpawn(Phase::k_done).x_mm);
-    EXPECT_DOUBLE_EQ(sectionSpawn(Phase::k_p_exit).y_mm, sectionSpawn(Phase::k_done).y_mm);
-}
-
-// -- zoneStartPhase/zoneEndPhase/zoneIndex: the section-spawn groups finding 2's checklist scopes
-// to -------------------------------------------------------------------------------------------
-
-TEST(ZonePhaseTest, ZoneIndexNonDecreasingAcrossTheEnum) {
+TEST(TaskGroupTest, GroupsAreNonDecreasingAcrossTheEnum) {
     for (std::uint8_t i = 1; i < k_phase_count; ++i) {
-        EXPECT_GE(zoneIndex(static_cast<Phase>(i)), zoneIndex(static_cast<Phase>(i - 1))) << +i;
+        EXPECT_LE(taskGroup(static_cast<Phase>(i - 1)), taskGroup(static_cast<Phase>(i))) << +i;
     }
 }
 
-TEST(ZonePhaseTest, StartAndEndAgreeOnTheStartOfCourseZone) {
-    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step}) {
-        EXPECT_EQ(zoneStartPhase(p), Phase::k_name) << static_cast<int>(p);
-        EXPECT_EQ(zoneEndPhase(p), Phase::k_step) << static_cast<int>(p);
-    }
-}
-
-TEST(ZonePhaseTest, SingletonZonesStartAndEndOnThemselves) {
-    EXPECT_EQ(zoneStartPhase(Phase::k_building), Phase::k_building);
-    EXPECT_EQ(zoneEndPhase(Phase::k_building), Phase::k_building);
-    EXPECT_EQ(zoneStartPhase(Phase::k_gap), Phase::k_gap);
-    EXPECT_EQ(zoneEndPhase(Phase::k_gap), Phase::k_gap);
-}
-
-TEST(ZonePhaseTest, FireThroughLessonsFormOneZone) {
-    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room, Phase::k_shielded,
-                          Phase::k_disc, Phase::k_grenades, Phase::k_lessons}) {
-        EXPECT_EQ(zoneStartPhase(p), Phase::k_fire) << static_cast<int>(p);
-        EXPECT_EQ(zoneEndPhase(p), Phase::k_lessons) << static_cast<int>(p);
-    }
-}
-
-TEST(ZonePhaseTest, BossThroughKeysFormOneZoneNotIncludingTheParcours) {
-    for (Phase const p : {Phase::k_boss, Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first,
-                          Phase::k_keys}) {
-        EXPECT_EQ(zoneStartPhase(p), Phase::k_boss) << static_cast<int>(p);
-        EXPECT_EQ(zoneEndPhase(p), Phase::k_keys) << static_cast<int>(p);
-    }
-}
-
-// PLAN-tutorial-3d-parcours: k_done shares k_p_exit's own zone (the course's own last one), each
-// parcours station otherwise a singleton zone of its own.
-TEST(ZonePhaseTest, KDoneSharesKPExitsZoneEveryOtherParcoursStationIsASingleton) {
-    for (Phase const p : {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind,
-                          Phase::k_p_pipe, Phase::k_p_speed, Phase::k_p_height}) {
-        EXPECT_EQ(zoneStartPhase(p), p) << static_cast<int>(p);
-        EXPECT_EQ(zoneEndPhase(p), p) << static_cast<int>(p);
-    }
-    EXPECT_EQ(zoneStartPhase(Phase::k_p_exit), Phase::k_p_exit);
-    EXPECT_EQ(zoneEndPhase(Phase::k_p_exit), Phase::k_done);
-    EXPECT_EQ(zoneStartPhase(Phase::k_done), Phase::k_p_exit);
-    EXPECT_EQ(zoneEndPhase(Phase::k_done), Phase::k_done);
+TEST(TaskGroupTest, KDoneSharesKPExitsGroup) {
+    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_p_exit));
+    EXPECT_EQ(taskGroupStart(Phase::k_done), Phase::k_p_exit);
 }
 
 // -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
@@ -141,101 +54,69 @@ TEST(HealthBarsVisibleForPhaseTest, FalseBeforeFireTrueFromFireOn) {
     EXPECT_TRUE(healthBarsVisibleForPhase(Phase::k_done));
 }
 
-// -- weaponsForPhase / spawnSlotForPhase: same 6 classes, plus validateLoadout ----------------
+// -- weaponsForPhase / spawnSlotForPhase, plus validateLoadout ---------------------------------
 
 TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
-    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
-                          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap}) {
+    for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(Phase::k_fire); ++i) {
+        Phase const p = static_cast<Phase>(i);
         std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
-        EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
-        for (std::size_t i = 1; i < weapons.size(); ++i) {
-            EXPECT_EQ(weapons[i], WeaponType::k_none) << static_cast<int>(p) << " slot " << i;
+        EXPECT_EQ(weapons[0], WeaponType::k_melee) << +i;
+        for (std::size_t s = 1; s < weapons.size(); ++s) {
+            EXPECT_EQ(weapons[s], WeaponType::k_none) << +i << " slot " << s;
         }
-        EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << static_cast<int>(p);
-        EXPECT_EQ(spawnSlotForPhase(p), 0) << static_cast<int>(p);
+        EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << +i;
+        EXPECT_EQ(spawnSlotForPhase(p), 0) << +i;
     }
 }
 
-TEST(WeaponsForPhaseTest, BallLauncherGrantedFireThroughRoomSelectsSidearmSlot) {
-    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_room}) {
+TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
+    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_shielded}) {
         std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
-        EXPECT_EQ(weapons[1], WeaponType::k_ball_launcher) << static_cast<int>(p);
+        EXPECT_EQ(weapons[1], WeaponType::k_pistol) << static_cast<int>(p);
         EXPECT_EQ(weapons[2], WeaponType::k_none) << static_cast<int>(p);
-        EXPECT_EQ(weapons[3], WeaponType::k_none) << static_cast<int>(p);
-        EXPECT_EQ(weapons[4], WeaponType::k_none) << static_cast<int>(p);
         EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << static_cast<int>(p);
         EXPECT_EQ(spawnSlotForPhase(p), 1) << static_cast<int>(p);
     }
 }
 
-TEST(WeaponsForPhaseTest, PistolOnlyGrantedAtShieldedSelectsSidearmSlot) {
-    std::array<WeaponType, k_inventory_slot_count> const weapons =
-        weaponsForPhase(Phase::k_shielded);
-    EXPECT_EQ(weapons[0], WeaponType::k_melee);
-    EXPECT_EQ(weapons[1], WeaponType::k_pistol);
-    EXPECT_EQ(weapons[2], WeaponType::k_none);
-    EXPECT_EQ(weapons[3], WeaponType::k_none);
-    EXPECT_EQ(weapons[4], WeaponType::k_none);
-    EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons}));
-    EXPECT_EQ(spawnSlotForPhase(Phase::k_shielded), 1);
-}
-
-// Finding 4: pistol + disc launcher S from k_disc on, never a chaingun anywhere in the course.
-TEST(WeaponsForPhaseTest, PistolAndDiscLauncherGrantedDiscThroughDoneNeverAChaingun) {
-    for (Phase const p :
-         {Phase::k_disc, Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d,
-          Phase::k_view_third, Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
-        std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
-        EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
-        EXPECT_EQ(weapons[1], WeaponType::k_pistol) << static_cast<int>(p);
-        EXPECT_EQ(weapons[2], WeaponType::k_disc_launcher_s) << static_cast<int>(p);
-        EXPECT_EQ(weapons[3], WeaponType::k_none) << static_cast<int>(p);
-        EXPECT_EQ(weapons[4], WeaponType::k_none) << static_cast<int>(p);
-        for (WeaponType const w : weapons) EXPECT_NE(w, WeaponType::k_chaingun_s);
-        EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << static_cast<int>(p);
+TEST(WeaponsForPhaseTest, PistolAndDiscLauncherFromDiscOnNeverABallLauncher) {
+    for (std::uint8_t i = static_cast<std::uint8_t>(Phase::k_disc); i < k_phase_count; ++i) {
+        std::array<WeaponType, k_inventory_slot_count> const weapons =
+            weaponsForPhase(static_cast<Phase>(i));
+        EXPECT_EQ(weapons[1], WeaponType::k_pistol) << +i;
+        EXPECT_EQ(weapons[2], WeaponType::k_disc_launcher_s) << +i;
+        EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << +i;
+    }
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        for (WeaponType const w : weaponsForPhase(static_cast<Phase>(i))) {
+            EXPECT_NE(w, WeaponType::k_ball_launcher) << +i;
+        }
     }
     EXPECT_EQ(spawnSlotForPhase(Phase::k_disc), 2);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_grenades), 1);
-    EXPECT_EQ(spawnSlotForPhase(Phase::k_keys), 1);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 1);
 }
 
-// Acceptance criterion: weaponsForPhase(k_keys) equals weaponsForPhase(k_view_first) exactly (the
-// PLAN-tutorial-key-setup design table's own "same as k_view_first" row for k_keys).
 TEST(WeaponsForPhaseTest, KKeysEqualsKViewFirst) {
     EXPECT_EQ(weaponsForPhase(Phase::k_keys), weaponsForPhase(Phase::k_view_first));
 }
 
-// -- meleeVisibleForPhase: hidden for every 2D phase, shown once the course hands off to 3D --
+// -- meleeVisibleForPhase / armVisibleForPhase ---------------------------------------------------
 
-TEST(MeleeVisibleForPhaseTest, FalseForEvery2DPhaseThroughBoss) {
-    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
-                          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap, Phase::k_fire,
-                          Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc,
-                          Phase::k_grenades, Phase::k_lessons, Phase::k_boss}) {
-        EXPECT_FALSE(meleeVisibleForPhase(p)) << static_cast<int>(p);
+TEST(MeleeVisibleForPhaseTest, FalseBeforeView3dTrueFromView3dOn) {
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        EXPECT_EQ(meleeVisibleForPhase(static_cast<Phase>(i)),
+                  i >= static_cast<std::uint8_t>(Phase::k_view_3d))
+            << +i;
     }
 }
-
-TEST(MeleeVisibleForPhaseTest, TrueFromView3dOnceTheCourseHandsOffTo3D) {
-    for (Phase const p : {Phase::k_view_3d, Phase::k_view_third, Phase::k_view_first, Phase::k_keys,
-                          Phase::k_done}) {
-        EXPECT_TRUE(meleeVisibleForPhase(p)) << static_cast<int>(p);
-    }
-}
-
-// -- armVisibleForPhase: hidden until k_grenades teaches the bouncy explosive grenades ---------
 
 TEST(ArmVisibleForPhaseTest, FalseBeforeGrenadesTrueFromGrenadesOn) {
-    for (Phase const p : {Phase::k_name, Phase::k_move, Phase::k_jump, Phase::k_step, Phase::k_ski,
-                          Phase::k_bowl_exit, Phase::k_building, Phase::k_gap, Phase::k_fire,
-                          Phase::k_blocks, Phase::k_room, Phase::k_shielded, Phase::k_disc}) {
-        EXPECT_FALSE(armVisibleForPhase(p)) << static_cast<int>(p);
-    }
-    for (Phase const p : {Phase::k_grenades, Phase::k_lessons, Phase::k_boss, Phase::k_view_3d,
-                          Phase::k_view_third, Phase::k_view_first, Phase::k_keys, Phase::k_done}) {
-        EXPECT_TRUE(armVisibleForPhase(p)) << static_cast<int>(p);
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        EXPECT_EQ(armVisibleForPhase(static_cast<Phase>(i)),
+                  i >= static_cast<std::uint8_t>(Phase::k_grenades))
+            << +i;
     }
 }
 
@@ -245,8 +126,8 @@ TEST(BossLoadoutTest, IsAValidHeavyLoadout) {
     EXPECT_TRUE(validateLoadout(boss));
 }
 
-// Finding 6: the behind-the-player branch alternates sticky kinetic grenades with the shotgun --
-// the boss's arm grenade is sticky/kinetic, not the default bouncy/explosive.
+// The behind-the-player branch alternates sticky kinetic grenades with the shotgun -- the boss's
+// arm grenade is sticky/kinetic, not the default bouncy/explosive.
 TEST(BossLoadoutTest, ArmGrenadeIsStickyKinetic) {
     Loadout const boss = bossLoadout();
     EXPECT_EQ(boss.grenade.chassis, GrenadeChassis::k_sticky);
@@ -255,28 +136,18 @@ TEST(BossLoadoutTest, ArmGrenadeIsStickyKinetic) {
 
 TEST(BossNameTest, IsBoss2d) { EXPECT_EQ(k_boss_name, "BOSS_2D"); }
 
-// k_tutor_agent_id's own doc: "above the boss (100) and any bot id" -- the boss id itself is
-// documented as "above any bot id spawnBots mints (1..N)", so this is the one relation both
-// docstrings actually commit to without knowing spawnBots' own N.
+// k_tutor_agent_id's own doc: "above the boss (100) and any bot id".
 TEST(AgentIdTest, TutorAgentIdIsAboveTheBossAgentId) {
     EXPECT_GT(k_tutor_agent_id, k_boss_agent_id);
     EXPECT_GT(k_boss_agent_id, 0u);
 }
 
-// phaseAdvanceXMm(k_room)'s own doc: between the ball-launcher blocks' own near face (91000) and
-// the shielded blocks' own near face (97000).
-TEST(PhaseAdvanceXMmTest, KRoomLiesBetweenTheBallLauncherBlocksAndTheShieldedBlocks) {
-    ASSERT_TRUE(phaseAdvanceXMm(Phase::k_room).has_value());
-    EXPECT_GT(*phaseAdvanceXMm(Phase::k_room), 91000.0);
-    EXPECT_LT(*phaseAdvanceXMm(Phase::k_room), 97000.0);
+TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
+    EXPECT_EQ(k_phase_count, static_cast<std::size_t>(Phase::k_done) + 1);
 }
 
-// k_phase_count == 29 pins the enum's own size (PLAN-tutorial-3d-parcours's acceptance criteria:
-// 21 pre-existing phases + the eight parcours stations).
-TEST(PhaseCountTest, Is29) { EXPECT_EQ(k_phase_count, 29u); }
-
 // k_keys sits right after k_view_first, and the eight parcours stations sit between k_keys and
-// k_done, in order (PLAN-tutorial-3d-parcours's own placement).
+// k_done, in order.
 TEST(PhaseOrderTest, KKeysThenTheEightParcoursStationsThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
@@ -290,155 +161,317 @@ TEST(PhaseOrderTest, KKeysThenTheEightParcoursStationsThenKDone) {
     }
 }
 
-TEST(PhaseAdvanceXMmTest, HasAValueForExactlyTheSixPositionTriggerPhasesNulloptForEveryOther) {
-    std::array<Phase, 6> const with_value = {Phase::k_step, Phase::k_bowl_exit, Phase::k_building,
-                                             Phase::k_gap,  Phase::k_room,      Phase::k_lessons};
-    for (Phase const p : with_value) {
-        EXPECT_TRUE(phaseAdvanceXMm(p).has_value()) << static_cast<int>(p);
-    }
+// -- taskGroupStart: the first phase of a group ---------------------------------------------------
+
+TEST(TaskGroupTest, TaskGroupStartIsTheEarliestPhaseOfTheSameGroup) {
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         Phase const p = static_cast<Phase>(i);
-        bool const expects_value =
-            std::find(with_value.begin(), with_value.end(), p) != with_value.end();
-        EXPECT_EQ(phaseAdvanceXMm(p).has_value(), expects_value) << "phase " << static_cast<int>(p);
+        Phase const start = taskGroupStart(p);
+        auto const s = static_cast<std::uint8_t>(start);
+        EXPECT_LE(s, i) << +i;
+        EXPECT_EQ(taskGroup(start), taskGroup(p)) << +i;
+        if (s > 0) {
+            EXPECT_NE(taskGroup(static_cast<Phase>(s - 1)), taskGroup(p)) << +i;
+        }
     }
 }
 
-// The six position triggers are the course's own landmarks in play order: the course runs west
-// to east, so each successive trigger this table names must lie strictly east of the previous
-// one. A relation, not a pinned literal -- the tuning numbers themselves are not tested here (see
-// the plan's own test contract).
-TEST(PhaseAdvanceXMmTest, TheSixValuesIncreaseMonotonicallyInPhaseOrder) {
-    std::array<Phase, 6> const in_order = {Phase::k_step, Phase::k_bowl_exit, Phase::k_building,
-                                           Phase::k_gap,  Phase::k_room,      Phase::k_lessons};
-    for (std::size_t i = 1; i < in_order.size(); ++i) {
-        EXPECT_LT(*phaseAdvanceXMm(in_order[i - 1]), *phaseAdvanceXMm(in_order[i]))
-            << static_cast<int>(in_order[i - 1]) << " -> " << static_cast<int>(in_order[i]);
-    }
-}
+// -- targetZoneName / blockerZoneName / blockerSet: names and group shapes
+// -------------------------
 
-// -- courseDeployables: count/order/ids-zero/values -------------------------------------------
-
-TEST(CourseDeployablesTest, FiveInPlacementOrderWithIdZeroAndTheTablesValues) {
-    std::array<DeployableState, 5> const d = courseDeployables();
-    std::array<double, 5> const expected_x_mm = {82000.0, 86000.0, 90000.0, 98000.0, 120000.0};
-    for (std::size_t i = 0; i < d.size(); ++i) {
-        EXPECT_EQ(d[i].id, 0u) << i;
-        EXPECT_EQ(d[i].yaw, 0u) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.x)), expected_x_mm[i], 1.0) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.y)), 0.0, 1.0) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].center.z)), 8000.0, 1.0) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.x)), 1000.0, 1.0) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.y)), 40000.0, 1.0) << i;
-        EXPECT_NEAR(static_cast<double>(toMillimeters(d[i].half_extents.z)), 1000.0, 1.0) << i;
-    }
-    for (std::size_t i = 0; i < 3; ++i) {
-        EXPECT_EQ(d[i].hitpoints, 1) << i;
-        EXPECT_EQ(d[i].hitpoints_max, 1) << i;
-        EXPECT_EQ(d[i].shield, 0) << i;
-        EXPECT_EQ(d[i].shield_max, 0) << i;
-    }
-    for (std::size_t i = 3; i < 5; ++i) {
-        EXPECT_EQ(d[i].hitpoints, 60) << i;
-        EXPECT_EQ(d[i].hitpoints_max, 60) << i;
-        EXPECT_EQ(d[i].shield, 500) << i;
-        EXPECT_EQ(d[i].shield_max, 500) << i;
-    }
-}
-
-// -- checkpointForPhase / checkpointContains: PLAN-tutorial-3d-parcours' own checkpoint contract,
-// exercised as pure data/geometry (no map, no stepWorld) --------------------------------------
-
-TEST(CheckpointForPhaseTest, HasAValueForExactlyTheEightParcoursStationsNulloptForEveryOther) {
-    std::array<Phase, 8> const with_value = {Phase::k_p_leave,  Phase::k_p_ski,  Phase::k_p_dash,
-                                             Phase::k_p_grind,  Phase::k_p_pipe, Phase::k_p_speed,
-                                             Phase::k_p_height, Phase::k_p_exit};
-    for (Phase const p : with_value) {
-        EXPECT_TRUE(checkpointForPhase(p).has_value()) << static_cast<int>(p);
-    }
+TEST(CourseZoneNamesTest, ExactlyTheMovementArenaAndParcoursPhasesHaveATargetZone) {
+    std::vector<Phase> const expected = {Phase::k_move_left, Phase::k_move_right, Phase::k_step,
+                                         Phase::k_bowl_exit, Phase::k_building,   Phase::k_gap,
+                                         Phase::k_arena,     Phase::k_p_leave,    Phase::k_p_ski,
+                                         Phase::k_p_dash,    Phase::k_p_grind,    Phase::k_p_pipe,
+                                         Phase::k_p_speed,   Phase::k_p_height,   Phase::k_p_exit};
+    std::vector<Phase> with_zone;
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
-        Phase const p = static_cast<Phase>(i);
-        bool const expects_value =
-            std::find(with_value.begin(), with_value.end(), p) != with_value.end();
-        EXPECT_EQ(checkpointForPhase(p).has_value(), expects_value)
-            << "phase " << static_cast<int>(p);
+        if (targetZoneName(static_cast<Phase>(i)).has_value()) {
+            with_zone.push_back(static_cast<Phase>(i));
+        }
+    }
+    EXPECT_EQ(with_zone, expected);
+}
+
+TEST(CourseZoneNamesTest, EveryCourseNameIsUniqueAndNonEmpty) {
+    std::vector<std::string_view> names;
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        if (auto const name = targetZoneName(static_cast<Phase>(i))) names.push_back(*name);
+    }
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) names.push_back(blockerZoneName(g));
+    names.push_back(k_start_zone_name);
+    names.push_back(k_boss_zone_name);
+    names.push_back(k_valley_zone_name);
+    for (std::string_view const name : names) EXPECT_FALSE(name.empty());
+    std::vector<std::string_view> sorted = names;
+    std::sort(sorted.begin(), sorted.end());
+    EXPECT_EQ(std::adjacent_find(sorted.begin(), sorted.end()), sorted.end());
+}
+
+std::size_t countKind(std::span<BlockKind const> set, BlockKind kind) {
+    return static_cast<std::size_t>(std::count(set.begin(), set.end(), kind));
+}
+
+TEST(BlockerSetTest, GroupZeroIsThreePlainBlocks) {
+    std::span<BlockKind const> const set = blockerSet(0);
+    EXPECT_EQ(set.size(), 3u);
+    EXPECT_EQ(countKind(set, BlockKind::k_plain), set.size());
+}
+
+TEST(BlockerSetTest, GroupOneHasExactlyOneShieldedBlock) {
+    EXPECT_EQ(countKind(blockerSet(1), BlockKind::k_shielded), 1u);
+}
+
+TEST(BlockerSetTest, GroupTwoMixesBothKinds) {
+    std::span<BlockKind const> const set = blockerSet(2);
+    EXPECT_GE(countKind(set, BlockKind::k_plain), 1u);
+    EXPECT_GE(countKind(set, BlockKind::k_shielded), 1u);
+}
+
+// -- blockerDeployables: blocks laid out inside a box and span
+// ---------------------------------------
+
+double mmOf(ExactLength v) { return static_cast<double>(toMillimeters(v)); }
+
+struct BlockExtent {
+    double min_x, max_x, min_y, max_y, min_z, max_z, centre_x;
+};
+
+BlockExtent extentOf(DeployableState const& d) {
+    return BlockExtent{mmOf(d.center.x) - mmOf(d.half_extents.x),
+                       mmOf(d.center.x) + mmOf(d.half_extents.x),
+                       mmOf(d.center.y) - mmOf(d.half_extents.y),
+                       mmOf(d.center.y) + mmOf(d.half_extents.y),
+                       mmOf(d.center.z) - mmOf(d.half_extents.z),
+                       mmOf(d.center.z) + mmOf(d.half_extents.z),
+                       mmOf(d.center.x)};
+}
+
+// Three block widths per block: room between them, whole-millimetre centres.
+RegionAabbMm wideBox(std::size_t group) {
+    double const width =
+        static_cast<double>(blockerSet(group).size()) * 6.0 * k_block_half_thickness_mm;
+    return RegionAabbMm{.min_x_mm = 40'000.0,
+                        .max_x_mm = 40'000.0 + width,
+                        .min_y_mm = -1500.0,
+                        .max_y_mm = 2500.0};
+}
+
+constexpr ZSpanMm k_block_span{.min_mm = 500.0, .max_mm = 3500.0};
+
+TEST(BlockerDeployablesTest, OneBlockPerBlockerSetEntryInsideTheBoxAndSpan) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        RegionAabbMm const box = wideBox(g);
+        std::vector<DeployableState> const blocks = blockerDeployables(g, box, k_block_span);
+        ASSERT_EQ(blocks.size(), blockerSet(g).size()) << g;
+        for (DeployableState const& d : blocks) {
+            BlockExtent const e = extentOf(d);
+            EXPECT_GE(e.min_x, box.min_x_mm) << g;
+            EXPECT_LE(e.max_x, box.max_x_mm) << g;
+            EXPECT_GE(e.min_y, box.min_y_mm) << g;
+            EXPECT_LE(e.max_y, box.max_y_mm) << g;
+            EXPECT_GE(e.min_z, k_block_span.min_mm) << g;
+            EXPECT_LE(e.max_z, k_block_span.max_mm) << g;
+        }
     }
 }
 
-TEST(CheckpointForPhaseTest, OnlyKPSpeedCarriesTheNonZeroMinSpeed) {
-    for (Phase const p : {Phase::k_p_leave, Phase::k_p_ski, Phase::k_p_dash, Phase::k_p_grind,
-                          Phase::k_p_pipe, Phase::k_p_height, Phase::k_p_exit}) {
-        CourseCheckpoint const box = *checkpointForPhase(p);
-        EXPECT_DOUBLE_EQ(box.min_speed_mm_s, 0.0) << static_cast<int>(p);
+TEST(BlockerDeployablesTest, BlocksRunWestToEastEvenlySpacedWithoutOverlap) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        std::vector<DeployableState> const blocks = blockerDeployables(g, wideBox(g), k_block_span);
+        for (std::size_t i = 1; i < blocks.size(); ++i) {
+            BlockExtent const prev = extentOf(blocks[i - 1]);
+            BlockExtent const cur = extentOf(blocks[i]);
+            EXPECT_LE(prev.max_x, cur.min_x) << g << " block " << i;
+            if (i >= 2) {
+                BlockExtent const before = extentOf(blocks[i - 2]);
+                EXPECT_EQ(cur.centre_x - prev.centre_x, prev.centre_x - before.centre_x)
+                    << g << " block " << i;
+            }
+        }
     }
-    CourseCheckpoint const speed_box = *checkpointForPhase(Phase::k_p_speed);
-    EXPECT_DOUBLE_EQ(speed_box.min_speed_mm_s, k_speed_gate_min_mm_s);
 }
 
-TEST(CheckpointContainsTest, InclusiveAtCentreEveryFaceCentreAndACorner) {
-    CourseCheckpoint box;
-    box.center = {1000.0, 2000.0, 3000.0};
-    box.half_extents = {100.0, 200.0, 300.0};
-
-    EXPECT_TRUE(checkpointContains(box, box.center));
-    EXPECT_TRUE(checkpointContains(
-        box, {box.center.x_mm + box.half_extents.x_mm, box.center.y_mm, box.center.z_mm}));
-    EXPECT_TRUE(checkpointContains(
-        box, {box.center.x_mm - box.half_extents.x_mm, box.center.y_mm, box.center.z_mm}));
-    EXPECT_TRUE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm + box.half_extents.y_mm, box.center.z_mm}));
-    EXPECT_TRUE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm - box.half_extents.y_mm, box.center.z_mm}));
-    EXPECT_TRUE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + box.half_extents.z_mm}));
-    EXPECT_TRUE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm - box.half_extents.z_mm}));
-    EXPECT_TRUE(checkpointContains(
-        box, {box.center.x_mm + box.half_extents.x_mm, box.center.y_mm + box.half_extents.y_mm,
-              box.center.z_mm + box.half_extents.z_mm}));
+TEST(BlockerDeployablesTest, KindsFollowBlockerSetOrderWithTheirDocumentedHealth) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        std::span<BlockKind const> const set = blockerSet(g);
+        std::vector<DeployableState> const blocks = blockerDeployables(g, wideBox(g), k_block_span);
+        ASSERT_EQ(blocks.size(), set.size());
+        for (std::size_t i = 0; i < set.size(); ++i) {
+            DeployableState const& d = blocks[i];
+            if (set[i] == BlockKind::k_plain) {
+                EXPECT_EQ(d.shield, 0) << g << " block " << i;
+                EXPECT_EQ(d.shield_max, 0) << g << " block " << i;
+                EXPECT_EQ(d.hitpoints, d.hitpoints_max) << g << " block " << i;
+            } else {
+                EXPECT_EQ(d.hitpoints, k_shielded_block_hitpoints) << g << " block " << i;
+                EXPECT_EQ(d.hitpoints_max, k_shielded_block_hitpoints) << g << " block " << i;
+                EXPECT_EQ(d.shield, k_shielded_block_shield) << g << " block " << i;
+                EXPECT_EQ(d.shield_max, k_shielded_block_shield) << g << " block " << i;
+            }
+        }
+    }
 }
 
-TEST(CheckpointContainsTest, OneMillimetreOutsideEachFaceIsOutside) {
-    CourseCheckpoint box;
-    box.center = {1000.0, 2000.0, 3000.0};
-    box.half_extents = {100.0, 200.0, 300.0};
-
-    EXPECT_FALSE(checkpointContains(
-        box, {box.center.x_mm + box.half_extents.x_mm + 1.0, box.center.y_mm, box.center.z_mm}));
-    EXPECT_FALSE(checkpointContains(
-        box, {box.center.x_mm - box.half_extents.x_mm - 1.0, box.center.y_mm, box.center.z_mm}));
-    EXPECT_FALSE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm + box.half_extents.y_mm + 1.0, box.center.z_mm}));
-    EXPECT_FALSE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm - box.half_extents.y_mm - 1.0, box.center.z_mm}));
-    EXPECT_FALSE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + box.half_extents.z_mm + 1.0}));
-    EXPECT_FALSE(checkpointContains(
-        box, {box.center.x_mm, box.center.y_mm, box.center.z_mm - box.half_extents.z_mm - 1.0}));
-}
-
-TEST(CheckpointContainsTest, ZeroHalfExtentBoxContainsOnlyItsOwnCentre) {
-    CourseCheckpoint box;
-    box.center = {5000.0, -2000.0, 8000.0};
-    box.half_extents = {0.0, 0.0, 0.0};
-
-    EXPECT_TRUE(checkpointContains(box, box.center));
-    EXPECT_FALSE(
-        checkpointContains(box, {box.center.x_mm + 1.0, box.center.y_mm, box.center.z_mm}));
-    EXPECT_FALSE(
-        checkpointContains(box, {box.center.x_mm, box.center.y_mm + 1.0, box.center.z_mm}));
-    EXPECT_FALSE(
-        checkpointContains(box, {box.center.x_mm, box.center.y_mm, box.center.z_mm + 1.0}));
+TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        double const width =
+            static_cast<double>(blockerSet(g).size()) * 2.0 * k_block_half_thickness_mm;
+        RegionAabbMm const box{
+            .min_x_mm = -3000.0, .max_x_mm = -3000.0 + width, .min_y_mm = 0.0, .max_y_mm = 2000.0};
+        std::vector<DeployableState> const blocks = blockerDeployables(g, box, k_block_span);
+        ASSERT_EQ(blocks.size(), blockerSet(g).size()) << g;
+        EXPECT_EQ(extentOf(blocks.front()).min_x, box.min_x_mm) << g;
+        EXPECT_EQ(extentOf(blocks.back()).max_x, box.max_x_mm) << g;
+        for (std::size_t i = 1; i < blocks.size(); ++i) {
+            EXPECT_EQ(extentOf(blocks[i - 1]).max_x, extentOf(blocks[i]).min_x) << g << " " << i;
+        }
+    }
 }
 
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
-// The plan's own test contract: "the sim tests build agents with testing/net_test_util.hpp's
-// factories, WorldState::deployables from courseDeployables() with ids 1..5, and step with
-// stepWorld on the loaded map; inputs are scripted per tick."
+// The deployables come from the map's own blocker zones (blockerDeployables), the stations from
+// its course zones.
 
 GameMap const& tutorialMap() {
     static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
     return k_map;
+}
+
+CourseMap const& tutorialCourse() {
+    static CourseMap const k_course = resolveCourseMap(tutorialMap());
+    return k_course;
+}
+
+// -- resolveCourseMap: problems on doctored copies of the baked map
+// ---------------------------------
+
+std::size_t zoneIndexNamed(GameMap const& map, std::string_view name) {
+    for (std::size_t i = 0; i < map.zones.size(); ++i) {
+        if (map.zones[i].name == name) return i;
+    }
+    ADD_FAILURE() << "baked tutorial map has no zone named " << name;
+    return 0;
+}
+
+std::string quoted(std::string_view name) { return "\"" + std::string(name) + "\""; }
+
+TEST(ResolveCourseMapTest, TheBakedMapHasNoProblems) {
+    EXPECT_TRUE(tutorialCourse().problems.empty())
+        << (tutorialCourse().problems.empty() ? "" : tutorialCourse().problems[0]);
+}
+
+TEST(ResolveCourseMapTest, AMissingRequiredZoneReportsExactlyThatName) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "gap")].name = "renamed_away";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted("gap") + " missing"});
+}
+
+TEST(ResolveCourseMapTest, ACaptureKindZoneIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "step")].kind = MapZoneKind::k_capture;
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"zone " + quoted("step") + " is not a course zone"});
+}
+
+TEST(ResolveCourseMapTest, ATargetWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "arena")].z_span.reset();
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted("arena") + " needs a z span"});
+}
+
+TEST(ResolveCourseMapTest, ABlockerZoneTooNarrowForItsBlocksIsReported) {
+    GameMap map = tutorialMap();
+    MapZone& zone = map.zones[zoneIndexNamed(map, blockerZoneName(0))];
+    RegionAabbMm const box = planShapeAabbMm(zone.footprint, map.region_points);
+    double const n = static_cast<double>(blockerSet(0).size());
+    PlanShape narrow;
+    narrow.shape = RegionShape::k_circle;
+    narrow.center_x_mm = (box.min_x_mm + box.max_x_mm) / 2.0;
+    narrow.center_y_mm = (box.min_y_mm + box.max_y_mm) / 2.0;
+    narrow.radius_mm = n * k_block_half_thickness_mm - 10.0;  // diameter just under n blocks
+    zone.footprint = narrow;
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(blockerZoneName(0)) +
+                                       " is too narrow for its " +
+                                       std::to_string(blockerSet(0).size()) + " blocks"});
+}
+
+void unlinkSpawnZonesOf(GameMap* map, std::string_view zone_name) {
+    auto const index = static_cast<std::int32_t>(zoneIndexNamed(*map, zone_name));
+    for (SpawnZone& spawn : map->spawn_zones) {
+        if (spawn.zone_index == index) spawn.zone_index = k_spawn_zone_unlinked;
+    }
+}
+
+TEST(ResolveCourseMapTest, AMissingStartLinkIsReported) {
+    GameMap map = tutorialMap();
+    unlinkSpawnZonesOf(&map, k_start_zone_name);
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"no spawn zone linked to " + quoted(k_start_zone_name)});
+}
+
+TEST(ResolveCourseMapTest, AMissingBossLinkIsReported) {
+    GameMap map = tutorialMap();
+    unlinkSpawnZonesOf(&map, k_boss_zone_name);
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"no spawn zone linked to " + quoted(k_boss_zone_name)});
+}
+
+TEST(ResolveCourseMapTest, RespawnAfterIsTheFirstLinkedSpawnZoneInMapOrder) {
+    auto const step = static_cast<std::size_t>(Phase::k_step);
+    GameMap const& map = tutorialMap();
+    SpawnZone extra;
+    extra.footprint = map.zones[zoneIndexNamed(map, "step")].footprint;
+    extra.zone_index = static_cast<std::int32_t>(zoneIndexNamed(map, "step"));
+
+    GameMap appended = map;
+    appended.spawn_zones.push_back(extra);
+    CourseMap const after_append = resolveCourseMap(appended);
+    ASSERT_TRUE(after_append.problems.empty());
+    EXPECT_EQ(after_append.respawn_after[step], tutorialCourse().respawn_after[step]);
+
+    GameMap prepended = map;
+    prepended.spawn_zones.insert(prepended.spawn_zones.begin(), extra);
+    CourseMap const after_prepend = resolveCourseMap(prepended);
+    ASSERT_TRUE(after_prepend.problems.empty());
+    EXPECT_EQ(after_prepend.respawn_after[step], std::optional<std::size_t>{0});
+}
+
+TEST(ResolveCourseMapTest, EveryTargetPhaseResolvesToTheZoneOfItsName) {
+    CourseMap const& course = tutorialCourse();
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        auto const name = targetZoneName(static_cast<Phase>(i));
+        ASSERT_EQ(course.target_zone[i].has_value(), name.has_value()) << +i;
+        if (name) EXPECT_EQ(tutorialMap().zones[*course.target_zone[i]].name, *name) << +i;
+    }
+}
+
+MapZone const& targetZone(Phase phase) {
+    return tutorialMap().zones[*tutorialCourse().target_zone[static_cast<std::size_t>(phase)]];
+}
+
+std::vector<DeployableState> blockerGroup(std::size_t group) {
+    MapZone const& zone = tutorialMap().zones[tutorialCourse().blocker_zone[group]];
+    return blockerDeployables(group, planShapeAabbMm(zone.footprint, tutorialMap().region_points),
+                              *zone.z_span);
+}
+
+double nearFaceMm(std::vector<DeployableState> const& blocks) {
+    double near_mm = 1e300;
+    for (DeployableState const& d : blocks) {
+        near_mm = std::min(near_mm, static_cast<double>(toMillimeters(d.center.x)) -
+                                        static_cast<double>(toMillimeters(d.half_extents.x)));
+    }
+    return near_mm;
+}
+
+double gapZoneWestEdgeMm() {
+    return planShapeAabbMm(targetZone(Phase::k_gap).footprint, tutorialMap().region_points)
+        .min_x_mm;
 }
 
 PlayerState makeEgo(double x_mm, double z_mm) {
@@ -479,22 +512,23 @@ PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
     return state;
 }
 
-CoursePoint pointOf(PlayerState const& s) {
-    return {static_cast<double>(toMillimeters(s.position.x)),
-            static_cast<double>(toMillimeters(s.position.y)),
-            static_cast<double>(toMillimeters(s.position.z))};
+bool insideZone(MapZone const& zone, PlayerState const& s) {
+    return mapZoneContains(tutorialMap(), zone, static_cast<double>(toMillimeters(s.position.x)),
+                           static_cast<double>(toMillimeters(s.position.y)),
+                           static_cast<double>(toMillimeters(s.position.z)));
 }
 
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
 // z 24.1 m) reaches the kicker's lip (x >= 16 m), and at least once lands grounded below the
 // shore/ledge height (x >= 18 m, z < 6 m -- the open valley floor, more than 50 m deep, is what
-// actually catches an unpowered launch), and never reaches x >= 68 000 --
-// phaseAdvanceXMm(k_gap), the k_gap task's own completion trigger -- because skiing alone cannot
+// actually catches an unpowered launch), and never reaches the gap zone's west edge -- the k_gap
+// task's own completion zone -- because skiing alone cannot
 // clear the (now 50 m) gap: the shore bank's own west face (x = 66 000) is what now stops an
 // unpowered launch, rather than it settling on open valley floor further east. (The run keeps
 // bouncing rather than coming to rest, so this checks the invariant over the whole run rather
 // than the state at one arbitrary cutoff tick.)
-TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap) {
+TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheGapZone) {
+    double const gap_west_mm = gapZoneWestEdgeMm();
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
     bool landed_in_valley = false;
@@ -507,9 +541,8 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesPhaseAdvanceXMmOfKGap)
         if (state.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
             landed_in_valley = true;
         }
-        ASSERT_LT(xMm(state), 68000.0)
-            << "ski-only run reached phaseAdvanceXMm(k_gap) (x >= 68000) at tick " << t
-            << ", x=" << xMm(state);
+        ASSERT_LT(xMm(state), gap_west_mm)
+            << "ski-only run reached the gap zone at tick " << t << ", x=" << xMm(state);
     }
     EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 16 m)";
     EXPECT_TRUE(landed_in_valley) << "never grounded below the shore/ledge height in the valley";
@@ -562,10 +595,10 @@ TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUndersi
         << "3 m underside (max z=" << max_z_mm << " mm)";
 }
 
-// (d) With the five course deployables in the world, walking right along the shore from x 60 m
-// never passes the first (1-hp) block's near face at x 81 m, and stays well under room 1's own
-// ceiling (bottom z 9.2 m over x 78..106 m, the room the block groups sit in); with the three
-// 1-hp blocks removed, the same walk never passes the first shielded block's near face at x 97 m.
+// (d) With every course block in the world, walking right along the shore from x 60 m never
+// passes the first blocker group's near face, and stays well under room 1's own ceiling (bottom
+// z 9.2 m over x 78..106 m); with the first group removed, the same walk never passes the second
+// group's near face.
 std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> chosen) {
     std::uint64_t next_id = 1;
     for (DeployableState& d : chosen) d.id = next_id++;
@@ -573,10 +606,15 @@ std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> cho
 }
 
 TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorridorRoof) {
-    std::array<DeployableState, 5> const course = courseDeployables();
+    std::vector<DeployableState> course;
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        std::vector<DeployableState> const group = blockerGroup(g);
+        course.insert(course.end(), group.begin(), group.end());
+    }
+    double const near_face_mm = nearFaceMm(blockerGroup(0));
     WorldState world;
     world.agents = {makeEgo(60000.0, 7000.0)};
-    world.deployables = deployablesWithIds({course.begin(), course.end()});
+    world.deployables = deployablesWithIds(course);
 
     for (int t = 0; t < 500; ++t) {
         WorldInput input;
@@ -586,7 +624,7 @@ TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorr
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
         double const x_mm = xMm(world.agents[0]);
-        EXPECT_LE(x_mm, 81000.0) << "walked past the first block's near face at tick " << t;
+        EXPECT_LE(x_mm, near_face_mm) << "walked past the first block's near face at tick " << t;
         if (x_mm >= 78000.0 && x_mm <= 106000.0) {
             EXPECT_LE(zMm(world.agents[0]), 9200.0)
                 << "rose above room 1's own ceiling at tick " << t;
@@ -594,9 +632,9 @@ TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorr
     }
 }
 
-TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirstShieldedBlock) {
-    std::array<DeployableState, 5> const course = courseDeployables();
-    std::vector<DeployableState> only_shielded(course.begin() + 3, course.end());
+TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheShieldedBlock) {
+    std::vector<DeployableState> only_shielded = blockerGroup(1);
+    double const near_face_mm = nearFaceMm(only_shielded);
     WorldState world;
     world.agents = {makeEgo(60000.0, 7000.0)};
     world.deployables = deployablesWithIds(only_shielded);
@@ -608,29 +646,29 @@ TEST(TutorialCourseSimTest, WithoutTheThreeOneHpBlocksWalkingRightStopsAtTheFirs
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
-        EXPECT_LE(xMm(world.agents[0]), 97000.0)
+        EXPECT_LE(xMm(world.agents[0]), near_face_mm)
             << "walked past the first shielded block's near face at tick " << t;
     }
 }
 
 // (e) A light suit standing at rest on the ground directly under the beacon and jetting straight
-// up enters checkpointForPhase(k_p_height) within 3 s (300 ticks) -- the ground-effect-boosted
+// up enters the p_height zone within 3 s (300 ticks) -- the ground-effect-boosted
 // straight-up peak (~18.6 m, PLAN-tutorial-3d-parcours's own Numbers table) comfortably reaches
 // the beacon's lower face (6 m up) with room to spare.
 TEST(TutorialCourseSimTest,
      JettingStraightUpFromRestUnderTheBeaconEntersItsCheckpointWithinThreeSeconds) {
-    CourseCheckpoint const beacon = *checkpointForPhase(Phase::k_p_height);
-    double const ground_mm =
-        layerSurfaceAt(tutorialMap(), 0, beacon.center.x_mm * mm, beacon.center.y_mm * mm)
-            .height_mm.numerical_value_in(mm);
-    PlayerState state = makeEgo3d(beacon.center.x_mm, beacon.center.y_mm, ground_mm + 100.0);
+    MapZone const& beacon = targetZone(Phase::k_p_height);
+    RegionPoint const anchor = planShapeAnchorMm(beacon.footprint, tutorialMap().region_points);
+    double const ground_mm = layerSurfaceAt(tutorialMap(), 0, anchor.x_mm * mm, anchor.y_mm * mm)
+                                 .height_mm.numerical_value_in(mm);
+    PlayerState state = makeEgo3d(anchor.x_mm, anchor.y_mm, ground_mm + 100.0);
     bool entered = false;
     for (int t = 0; t < 300 && !entered; ++t) {
         PlayerInputState input;
         input.jet_held = true;
         input.thrust_z = 1;
         state = stepEgoFreeHeading(state, input);
-        entered = checkpointContains(beacon, pointOf(state));
+        entered = insideZone(beacon, state);
     }
     EXPECT_TRUE(entered)
         << "jetting straight up from rest under the beacon never entered its checkpoint";
@@ -639,17 +677,17 @@ TEST(TutorialCourseSimTest,
 // (f) The same suit jumping (no jet) from the same spot never enters the beacon's checkpoint --
 // the lower face is 6 m up, well past a light suit's ~1 m jump.
 TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpoint) {
-    CourseCheckpoint const beacon = *checkpointForPhase(Phase::k_p_height);
-    double const ground_mm =
-        layerSurfaceAt(tutorialMap(), 0, beacon.center.x_mm * mm, beacon.center.y_mm * mm)
-            .height_mm.numerical_value_in(mm);
-    PlayerState state = makeEgo3d(beacon.center.x_mm, beacon.center.y_mm, ground_mm + 50.0);
+    MapZone const& beacon = targetZone(Phase::k_p_height);
+    RegionPoint const anchor = planShapeAnchorMm(beacon.footprint, tutorialMap().region_points);
+    double const ground_mm = layerSurfaceAt(tutorialMap(), 0, anchor.x_mm * mm, anchor.y_mm * mm)
+                                 .height_mm.numerical_value_in(mm);
+    PlayerState state = makeEgo3d(anchor.x_mm, anchor.y_mm, ground_mm + 50.0);
     state.grounded = true;
     for (int t = 0; t < 300; ++t) {
         PlayerInputState input;
         input.jump_pressed = (t == 0);
         state = stepEgoFreeHeading(state, input);
-        ASSERT_FALSE(checkpointContains(beacon, pointOf(state)))
+        ASSERT_FALSE(insideZone(beacon, state))
             << "a jump alone entered the beacon's checkpoint at tick " << t;
     }
 }

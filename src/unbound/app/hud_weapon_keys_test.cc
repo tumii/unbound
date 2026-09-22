@@ -284,5 +284,13 @@ TEST(TutorialKeyNamesTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
     EXPECT_TRUE(names.chat.empty());
 }
 
+TEST(TutorialKeyNamesTest, ThrowGrenadeTakesBindThrowPrimaryThenSecondary) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_throw = {"G", "H"};
+    EXPECT_EQ(tutorialKeyNames(config).throw_grenade, "G");
+    config.bind_throw = {"", "H"};
+    EXPECT_EQ(tutorialKeyNames(config).throw_grenade, "H");
+}
+
 }  // namespace
 }  // namespace unbound::app

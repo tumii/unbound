@@ -483,4 +483,25 @@ TEST(WeaponAimDirFromWorldPointTest, SuitHeightSetsHowFarTheCapsuleCenterSitsAbo
                                    "at the light suit's own level aim point";
 }
 
+// sliceProjectileDrawRadiusMm (PLAN-tutorial-course-zones): max(radius, floor_px / scale).
+TEST(SliceProjectileDrawRadiusTest, ARadiusAboveTheFloorIsReturnedUnchanged) {
+    double const pixels_per_mm = 0.05;
+    double const floor_mm = k_min_slice_projectile_radius_px / pixels_per_mm;
+    EXPECT_DOUBLE_EQ(sliceProjectileDrawRadiusMm(floor_mm * 3.0, pixels_per_mm), floor_mm * 3.0);
+}
+
+TEST(SliceProjectileDrawRadiusTest, ARadiusBelowTheFloorIsRaisedToTheFloorForThatScale) {
+    for (double const pixels_per_mm : {0.01, 0.05, 0.4}) {
+        double const floor_mm = k_min_slice_projectile_radius_px / pixels_per_mm;
+        EXPECT_DOUBLE_EQ(sliceProjectileDrawRadiusMm(floor_mm / 4.0, pixels_per_mm), floor_mm);
+        EXPECT_DOUBLE_EQ(sliceProjectileDrawRadiusMm(0.0, pixels_per_mm), floor_mm);
+    }
+}
+
+TEST(SliceProjectileDrawRadiusTest, ARadiusExactlyAtTheFloorIsTheFloor) {
+    double const pixels_per_mm = 0.25;
+    double const floor_mm = k_min_slice_projectile_radius_px / pixels_per_mm;
+    EXPECT_DOUBLE_EQ(sliceProjectileDrawRadiusMm(floor_mm, pixels_per_mm), floor_mm);
+}
+
 }  // namespace unbound

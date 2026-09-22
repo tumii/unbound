@@ -27,7 +27,8 @@ namespace unbound {
 inline constexpr double k_slice_wars_turret_offset_mm = 3000.0;
 
 /// \brief Why `map` cannot host slice wars, or std::nullopt when it can.
-/// \detail Checked in order: (1) `map.zones.size()` is odd and >= 3; (2) exactly one
+/// \detail Checked in order: (1) `map.zones.size()` is odd and >= 3; (1b) every zone is
+///   `MapZoneKind::k_capture` (a course zone is for the tutorial only); (2) exactly one
 ///   `k_flag_stand` objective with team 1 and one with team 2; (3) team 1's stand lies inside
 ///   `zones[0]` and team 2's inside `zones[n-1]` (`pointInPlanShape`); (4) every zone has a linked
 ///   spawn zone (`SpawnZone::zone_index`) with `team_id == 1` and one with `team_id == 2`. The

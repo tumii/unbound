@@ -68,6 +68,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/render/fov.hpp"
@@ -718,16 +719,39 @@ int main(int argc, char** argv) {
     // only through the published SessionView's `tutorial` field.
     std::optional<unbound::app::TutorialDirector> tutorial_director;
     unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
-    if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s, &map);
+    if (tutorial_active) {
+        std::vector<std::string> const course_problems =
+            unbound::tutorial::resolveCourseMap(map).problems;
+        if (!course_problems.empty()) {
+            for (std::string const& problem : course_problems) {
+                std::fprintf(stderr, "[tutorial] map has no complete course: %s\n",
+                             problem.c_str());
+            }
+            return 1;
+        }
+        tutorial_director.emplace(config.respawn_delay_s, &map);
+    }
     unbound::app::TutorialChannels const tutorial_channels =
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer}
                         : unbound::app::TutorialChannels{};
     // The key walkthrough's own state (PLAN-tutorial-key-setup); opened by the shell on the
     // rising edge of tutorial_view.awaiting_keys (see TutorialShellActions::open_key_picker).
     unbound::app::KeyPickerState key_picker;
-    // The tutorial's shell-side state machine (PLAN-session-view): name capture, the key
-    // walkthrough's open/finish latch, and the completion write, each firing at most once.
+    // The tutorial's shell-side state machine (PLAN-session-view, PLAN-tutorial-course-zones):
+    // the name dialog, the teaching popups, the key walkthrough's open/finish latch and the
+    // completion write, each firing at most once.
     unbound::app::TutorialShell tutorial_shell;
+    // The name dialog's edit buffer and colours (seeded from the running config the first frame
+    // the dialog shows), and the dialog/popup results a frame's draw hands to the next frame's
+    // TutorialShell::update.
+    unbound::app::NameDialogState tutorial_name_dialog;
+    bool tutorial_name_dialog_seeded = false;
+    std::optional<unbound::app::NameDialogResult> tutorial_name_confirmed;
+    bool tutorial_popup_dismissed = false;
+    bool tutorial_dialog_was_open = false;
+    // The config set the name dialog installed (its slug), where the key walkthrough and the
+    // completion write save; unset until the install succeeds.
+    std::optional<std::string> tutorial_config_name;
 
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
@@ -1032,7 +1056,8 @@ int main(int argc, char** argv) {
         // left running when it opened the picker to rejoin.
         bool const want_relative =
             !config_menu.open && !loadout_screen.open && !chat_input_open &&
-            !unbound::app::keyPickerOpen(key_picker) && app_mode == unbound::AppMode::k_playing &&
+            !unbound::app::keyPickerOpen(key_picker) && !tutorial_shell.dialogOpen() &&
+            app_mode == unbound::AppMode::k_playing &&
             (fly_active || view_mode != unbound::ViewMode::k_side || spectate.following);
         SDL_SetWindowRelativeMouseMode(window, want_relative);
         SDL_GetRelativeMouseState(nullptr, nullptr);
@@ -1155,17 +1180,11 @@ int main(int argc, char** argv) {
         chat_draft.fill('\0');
         apply_mouse_mode();
     };
-    // Set for the rest of this frame when a line is sent -- consumed once, right before the
-    // tutorial shell's own `update()` call below, as its ShellEvents::chat_line_sent (the
-    // tutorial's name prompt used to capture the typed name inline here; TutorialShell now owns
-    // that latch, so this lambda only ever records the raw text).
-    std::optional<std::string> tutorial_chat_line_sent;
     auto const send_chat_line = [&] {
         std::string_view const text(chat_draft.data(), std::strlen(chat_draft.data()));
         if (!text.empty()) {
             chat_buffer.publish(
                 unbound::ChatRequest{next_chat_request_id++, chat_scope, std::string(text)});
-            if (tutorial_active) tutorial_chat_line_sent = std::string(text);
         }
         close_chat_input();
     };
@@ -1502,55 +1521,81 @@ int main(int argc, char** argv) {
         unbound::ui::TutorialView const tutorial_view =
             view->tutorial.value_or(unbound::ui::TutorialView{});
 
-        // The tutorial's shell-side one-shot latches (PLAN-session-view): name capture from the
-        // last chat line sent (below, consumed once), the key walkthrough's open/finish latch,
-        // and the completion write. `tutorial_chat_line_sent` is reset once consumed so a later
-        // frame's stale value never re-fires it (TutorialShell itself also latches, so this reset
-        // is defense in depth, not load-bearing).
+        // The tutorial's shell-side one-shot latches (PLAN-session-view, PLAN-tutorial-course-
+        // zones): the name dialog's confirm and the popup's dismiss from the previous frame's
+        // draw (consumed once here), the key walkthrough's open/finish latch, and the completion
+        // write.
         {
+            std::int64_t const now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                            std::chrono::steady_clock::now() - start_time)
+                                            .count();
             unbound::app::ShellEvents const shell_events{
-                tutorial_chat_line_sent, key_picker.stage == unbound::app::KeyPickerStage::k_done,
+                tutorial_name_confirmed,
+                tutorial_popup_dismissed,
+                key_picker.stage == unbound::app::KeyPickerStage::k_done,
                 !render3d                                ? unbound::app::TutorialViewKind::k_side_2d
                 : view_mode == unbound::ViewMode::k_side ? unbound::app::TutorialViewKind::k_side_3d
                 : view_mode == unbound::ViewMode::k_third ? unbound::app::TutorialViewKind::k_third
                                                           : unbound::app::TutorialViewKind::k_first,
-                tutorial_key_names};
-            tutorial_chat_line_sent.reset();
+                tutorial_key_names,
+                now_ns};
+            tutorial_name_confirmed.reset();
+            tutorial_popup_dismissed = false;
             unbound::app::TutorialShellActions const actions =
                 tutorial_shell.update(*view, shell_events);
-            if (actions.write_player_name) {
-                std::map<unbound::ConfigSection, std::string> const active =
-                    unbound::readActiveSelection(config_dir);
-                auto const it = active.find(unbound::ConfigSection::k_player);
-                std::string const player_config_name = it != active.end() ? it->second : "default";
-                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
-                                               player_config_name, config);
+            if (actions.install_player_config.has_value()) {
+                unbound::app::NameDialogResult const& chosen = *actions.install_player_config;
+                unbound::GameConfig fresh = unbound::loadGameConfigNamedSet(config_dir, "default");
+                fresh.player_name = chosen.name;
+                fresh.player_color_r = chosen.suit_rgb[0];
+                fresh.player_color_g = chosen.suit_rgb[1];
+                fresh.player_color_b = chosen.suit_rgb[2];
+                fresh.effect_color_r = chosen.effect_rgb[0];
+                fresh.effect_color_g = chosen.effect_rgb[1];
+                fresh.effect_color_b = chosen.effect_rgb[2];
+                fresh.player_uid = unbound::generatePlayerUid();
+                std::string const slug = unbound::app::uniqueConfigName(
+                    config_dir, unbound::app::configNameFromPlayerName(chosen.name));
+                if (unbound::app::installPlayerConfig(config_dir, slug, fresh)) {
+                    tutorial_config_name = slug;
+                    std::printf("[tutorial] config '%s' is now active\n", slug.c_str());
+                } else {
+                    std::printf("[tutorial] could not write config '%s' -- this session only\n",
+                                slug.c_str());
+                }
+                config = fresh;
+                apply_bindings();
             }
             if (actions.open_key_picker) {
                 unbound::app::keyPickerBegin(&key_picker);
                 apply_mouse_mode();
             }
-            if (actions.write_player_config) {
-                apply_bindings();  // the new keys go live, panel labels too
-                config.player_uid = unbound::generatePlayerUid();  // identity is minted HERE
-                std::string const slug = unbound::app::uniqueConfigName(
-                    config_dir, unbound::app::configNameFromPlayerName(config.player_name));
-                bool const ok = unbound::app::installPlayerConfig(config_dir, slug, config);
-                std::printf(ok ? "[tutorial] keys saved -- config '%s' is now active\n"
-                               : "[tutorial] could not write config '%s' -- keys apply for this "
-                                 "session only\n",
-                            slug.c_str());
-                apply_mouse_mode();  // the picker released the cursor
+            if (actions.save_keys) {
+                apply_bindings();
+                if (tutorial_config_name.has_value()) {
+                    unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_input,
+                                                   *tutorial_config_name, config);
+                    std::printf("[tutorial] keys saved into config '%s'\n",
+                                tutorial_config_name->c_str());
+                } else {
+                    std::printf(
+                        "[tutorial] no config of your own -- keys apply for this session "
+                        "only\n");
+                }
+                apply_mouse_mode();
             }
             if (actions.write_completion) {
                 config.tutorial_completed = 1;
-                std::map<unbound::ConfigSection, std::string> const active =
-                    unbound::readActiveSelection(config_dir);
-                auto const it = active.find(unbound::ConfigSection::k_player);
-                std::string const player_name = it != active.end() ? it->second : "default";
-                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
-                                               player_name, config);
+                if (tutorial_config_name.has_value()) {
+                    unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
+                                                   *tutorial_config_name, config);
+                }
                 std::printf("[tutorial] complete -- free play unlocked\n");
+            }
+            bool const dialog_open = tutorial_shell.dialogOpen();
+            if (dialog_open != tutorial_dialog_was_open) {
+                tutorial_dialog_was_open = dialog_open;
+                apply_mouse_mode();
             }
         }
 
@@ -1584,6 +1629,13 @@ int main(int argc, char** argv) {
                 if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_ESCAPE) {
                     close_chat_input();  // cancelled: nothing is sent
                 }
+                continue;
+            }
+            // A tutorial dialog (the name dialog or a teaching popup) owns the keyboard and mouse
+            // the same way: ImGui above has had the event, nothing further may see it.
+            if (tutorial_shell.dialogOpen() &&
+                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                 event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
                 continue;
             }
             // bind_chat / bind_chat_team open that field (all-chat and
@@ -2063,9 +2115,9 @@ int main(int argc, char** argv) {
         prev_ego_has_body = local_view.has_body;
         if (local_view.has_body) local_agent_id = snapshot.agent_id;
 
-        bool const input_live = unbound::app::simInputLive(app_mode, config_menu.open,
-                                                           chat_input_open, loadout_screen.open,
-                                                           unbound::app::keyPickerOpen(key_picker));
+        bool const input_live = unbound::app::simInputLive(
+            app_mode, config_menu.open, chat_input_open, loadout_screen.open,
+            unbound::app::keyPickerOpen(key_picker), tutorial_shell.dialogOpen());
         unbound::ActionLevels levels =
             input_live ? unbound::sampleActions(bindings, wheel_notches) : unbound::ActionLevels{};
         wheel_notches = unbound::WheelNotches{};
@@ -2547,6 +2599,35 @@ int main(int argc, char** argv) {
                 }};
             unbound::app::drawKeyPickerPanel(key_picker, config, window_width, window_height,
                                              key_picker_actions);
+        }
+
+        // The tutorial's WELCOME dialog and teaching popups (PLAN-tutorial-course-zones), over the
+        // modal dim; their results reach TutorialShell::update on the next frame.
+        if (tutorial_shell.nameDialogOpen()) {
+            if (!tutorial_name_dialog_seeded) {
+                tutorial_name_dialog_seeded = true;
+                tutorial_name_dialog.suit_rgb = {
+                    static_cast<float>(config.player_color_r) / 255.0f,
+                    static_cast<float>(config.player_color_g) / 255.0f,
+                    static_cast<float>(config.player_color_b) / 255.0f};
+                tutorial_name_dialog.effect_rgb = {
+                    static_cast<float>(config.effect_color_r) / 255.0f,
+                    static_cast<float>(config.effect_color_g) / 255.0f,
+                    static_cast<float>(config.effect_color_b) / 255.0f};
+            }
+            if (!config_menu.open && !loadout_screen.open) unbound::app::drawModalDim();
+            if (std::optional<unbound::app::NameDialogResult> result =
+                    unbound::app::drawTutorialNameDialog(&tutorial_name_dialog, window_width,
+                                                         window_height)) {
+                tutorial_name_confirmed = std::move(result);
+            }
+        } else if (std::optional<unbound::ui::TutorialPopup> const popup =
+                       tutorial_shell.currentPopup()) {
+            if (!config_menu.open && !loadout_screen.open) unbound::app::drawModalDim();
+            if (unbound::app::drawTutorialPopup(*popup, tutorial_shell.popupDismissible(),
+                                                window_width, window_height)) {
+                tutorial_popup_dismissed = true;
+            }
         }
 
         // Spawn-hold countdown: the authoritative hold read straight off the snapshot (no local

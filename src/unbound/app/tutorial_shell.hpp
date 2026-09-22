@@ -1,8 +1,9 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
-#include <string_view>
 
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
@@ -11,16 +12,26 @@
 // PLAN-session-view: the tutorial's SHELL half, split out of main.cpp -- a pure state machine
 // over the published SessionView and the shell's own one-shot events. The director (physics
 // thread, app/tutorial_director.hpp) stays exactly where it is; this class only decides WHEN the
-// shell must act (open the key walkthrough, write config) from what the director's TutorialView
-// reports each frame.
+// shell must act (install the config set, show a popup, open the key walkthrough, write config)
+// from what the director's TutorialView reports each frame.
 namespace unbound::app {
+
+/// \brief What the name dialog returned: the typed name and two colours, each channel 0..255.
+struct NameDialogResult {
+    std::string name;
+    std::array<int, 3> suit_rgb{};
+    std::array<int, 3> effect_rgb{};
+};
 
 /// \brief What the shell tells `TutorialShell::update` happened this frame, on top of the
 ///   published `SessionView`.
 struct ShellEvents {
-    /// The chat line the player just sent (raw typed text), if any this frame; `nullopt` when
-    /// none was sent. Ignored once the name has already been answered.
-    std::optional<std::string_view> chat_line_sent;
+    /// The name dialog's confirm this frame, if any. Ignored unless the view is awaiting a name,
+    /// no confirm was accepted yet and tutorialNameFromInput(name) has a value; channels are
+    /// clamped to 0..255.
+    std::optional<NameDialogResult> name_confirmed;
+    /// The player pressed Enter or "Got it" on the popup this frame.
+    bool popup_dismissed = false;
     /// True the frame the shell's own key walkthrough (app/key_picker.hpp's `KeyPickerState`)
     /// reaches `KeyPickerStage::k_done` -- `TutorialShell` does not own that state machine itself
     /// (it is SDL event-driven), only the decision of when to start/finish reacting to it.
@@ -30,58 +41,82 @@ struct ShellEvents {
     TutorialViewKind view = TutorialViewKind::k_side_2d;
     /// This frame's bound-key names, mirrored into `appState()`'s `TutorialAppState::key_names`.
     ui::TutorialKeyNames key_names;
+    /// Monotonic frame time, ns (any epoch, non-decreasing across calls).
+    std::int64_t now_ns = 0;
 };
 
 /// \brief One-shot actions `main.cpp` must apply after a call to `TutorialShell::update`; every
-///   field is false on every call that does not cross the latch it names.
+///   field is empty/false on every call that does not cross the latch it names.
 struct TutorialShellActions {
-    /// Write the player's name (alone) into the active player config domain -- the frame a chat
-    /// line first yields a usable name.
-    bool write_player_name = false;
+    /// Set on the one frame an accepted name_confirmed arrives: the sanitized name
+    /// (tutorialNameFromInput) and the clamped colours to install as a fresh config set.
+    std::optional<NameDialogResult> install_player_config;
     /// Open the key walkthrough (`app::keyPickerBegin`) -- the rising edge of the tutorial's
-    /// `awaiting_keys` phase.
+    /// `awaiting_keys` phase, once.
     bool open_key_picker = false;
-    /// Mint a fresh identity and install all six config domains under a name-derived slug (then
-    /// re-apply the new bindings live) -- the frame the key walkthrough finishes.
-    bool write_player_config = false;
-    /// Write `tutorial_completed = 1` into the active player config -- the frame the director's
-    /// view first reports `completed`.
+    /// Save the input domain into the tutorial's config set -- the frame the key walkthrough
+    /// finishes, once.
+    bool save_keys = false;
+    /// Write `tutorial_completed = 1` into the tutorial's config set -- the frame the director's
+    /// view first reports `completed`, once.
     bool write_completion = false;
 };
 
-/// \brief The tutorial's shell-side state machine: name capture from chat, the key walkthrough's
-///   open/finish latch, and the completion write, each firing at most once per run. Tested
-///   without SDL.
-/// \detail Holds exactly the state a fresh run starts without: `name_answered`/`player_name` (set
-///   once `update` sees an accepted chat line), whether the key walkthrough has already been
-///   opened and whether it has already been latched configured, and whether completion has
-///   already been written -- plus a mirror of the last `view`/`key_names` `update` saw, so
-///   `appState()` can stay a plain accessor with no parameters of its own.
+/// \brief The tutorial's shell-side state machine: the name dialog, the teaching popups, the key
+///   walkthrough's open/finish latch and the completion write, each action firing at most once
+///   per run. Tested without SDL.
+/// \detail Outside the tutorial (`view.tutorial` nullopt) every action is empty/false and no
+///   dialog is open. Popups: the view's popup becomes the current popup unless a popup of the
+///   same kind was already dismissed this run; it is first seen at the `now_ns` of the first
+///   update that reports it, and a `popup_dismissed` is taken only when that update's `now_ns` is
+///   at least `ui::k_tutorial_popup_min_open_ns` past first sight (an earlier dismiss is ignored
+///   and the popup stays). A dismissed kind never returns, even if the view keeps reporting it.
 class TutorialShell {
    public:
     /// \brief Advances the state machine one frame and returns what `main.cpp` must do about it.
-    /// \detail Returns a default (all-false) `TutorialShellActions` whenever `view.tutorial` is
-    ///   `nullopt` (outside the tutorial, no action ever fires). Otherwise: `write_player_name`
-    ///   fires once, the first call whose `events.chat_line_sent` is accepted by
-    ///   `ui::tutorialNameFromChat` (name not yet answered); `open_key_picker` fires once, the
-    ///   first call where `view.tutorial->awaiting_keys` is true (regardless of how the walkthrough
-    ///   later finishes); `write_player_config` fires once, the first call where
-    ///   `events.key_walkthrough_finished` is true; `write_completion` fires once, the first call
-    ///   where `view.tutorial->completed` is true. Every one of the four latches is independent and
-    ///   monotonic (never re-fires once tripped, regardless of what the view reports afterward).
+    /// \detail Outside the tutorial: all actions empty/false, nothing latched. Inside:
+    ///   `install_player_config` fires on the first accepted `name_confirmed` (the view awaits a
+    ///   name, none accepted yet, the name sanitizes to a value) and latches `name_answered`;
+    ///   `open_key_picker` fires once, the first call where `view.tutorial->awaiting_keys` is
+    ///   true; `save_keys` fires once, the first call where `events.key_walkthrough_finished` is
+    ///   true, and latches `keys_configured`; `write_completion` fires once, the first call where
+    ///   `view.tutorial->completed` is true. `popup_dismissed` is handled per the class detail,
+    ///   against this call's `now_ns` and the popup this call's view reports.
     TutorialShellActions update(SessionView const& view, ShellEvents const& events);
 
-    /// \brief The `TutorialAppState` to publish to the director this frame: this call's own
-    ///   latched `name_answered`/`player_name`/`keys_configured` plus the last `update` call's
-    ///   `view`/`key_names`.
+    /// \brief TutorialAppState for the director: name_answered/player_name latched from the
+    ///   accepted confirm; keys_configured latched from key_walkthrough_finished; view/key_names
+    ///   from the last update.
     [[nodiscard]] TutorialAppState appState() const;
 
+    /// \brief True while the last update's view (inside the tutorial) awaited a name and no
+    ///   confirm was accepted yet.
+    [[nodiscard]] bool nameDialogOpen() const;
+
+    /// \brief The last update's view popup, unless one of that kind was already dismissed this
+    ///   run (nullopt outside the tutorial).
+    [[nodiscard]] std::optional<ui::TutorialPopup> currentPopup() const;
+
+    /// \brief Whether a popup_dismissed now would be taken: the current popup has been shown
+    ///   (first seen by update) for at least ui::k_tutorial_popup_min_open_ns as of the last
+    ///   update's now_ns. False when there is no current popup.
+    [[nodiscard]] bool popupDismissible() const;
+
+    /// \brief nameDialogOpen() || currentPopup().has_value() -- the sim input gate's operand.
+    [[nodiscard]] bool dialogOpen() const;
+
    private:
+    bool m_in_tutorial = false;
+    bool m_awaiting_name = false;
     bool m_name_answered = false;
     std::string m_player_name;
     bool m_key_picker_opened = false;
     bool m_keys_configured = false;
     bool m_completion_written = false;
+    std::optional<ui::TutorialPopup> m_view_popup;
+    std::optional<std::int64_t> m_popup_first_seen_ns;
+    std::array<bool, 2> m_popup_dismissed{};
+    std::int64_t m_now_ns = 0;
     TutorialViewKind m_view = TutorialViewKind::k_side_2d;
     ui::TutorialKeyNames m_key_names;
 };

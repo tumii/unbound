@@ -162,9 +162,10 @@ cc_test(
     ],
 )
 
-# The tutorial course's phase machine (PLAN-tutorial-map): spawns the ego and the course
-# deployables, grants weapons, respawns a dead ego at its section, spawns and drives the boss,
-# publishes the checklist view. Run from the local physics thread between ticks.
+# The tutorial course's phase machine (PLAN-tutorial-course-zones): reads its course from the
+# map's course zones, spawns the ego and the blocker groups, grants weapons, respawns a dead ego
+# at its anchor, spawns and drives the boss, publishes the checklist view and popups. Run from the
+# local physics thread between ticks.
 cc_library(
     name = "tutorial",
     srcs = ["tutorial_director.cpp"],
@@ -182,24 +183,20 @@ cc_library(
     ],
 )
 
-# TutorialDirector driven against the real baked maps/tutorial.fpsmap: spawn/deployables, the
-# checklist view shape, death-respawn timing, and the full phase progression through the boss and
-# view phases to completion (also the plan's smoke test -- the course is playable by the numbers).
+# TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones: spawn
+# and blockers, the checklist view shape, respawn anchors, target zones, popups, the boss's shotgun
+# and the full phase progression to completion.
 cc_test(
     name = "tutorial_director_test",
     srcs = ["tutorial_director_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
-        ":key_picker",
-        ":player_config",
         ":session",
         ":tutorial",
-        "//src/unbound/config",
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/server:game_server",
         "//src/unbound/world",
-        "//third_party/sdl3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -507,12 +504,14 @@ cc_library(
         ":connect_progress",
         ":key_picker",
         ":loadout_config",
+        ":tutorial_shell",
         "//src/unbound/config",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/render:view_tuning",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
+        "//src/unbound/ui:tutorial_view",
         "@imgui",
     ],
 )

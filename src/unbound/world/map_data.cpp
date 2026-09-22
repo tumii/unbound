@@ -9,6 +9,7 @@
 #include <stdexcept>
 
 #include "src/unbound/world/terrain_square.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 
 namespace unbound {
 
@@ -61,12 +62,14 @@ namespace {
 //     int32   zone_index (k_spawn_zone_unlinked == -1 when not linked to a zone)
 //     8x double  center_x/y_mm, radius_mm, ax/ay/bx/by_mm, half_width_mm
 //     uint32  first_point, point_count   (into the region point pool)
+//     uint8   has_z_span; when 1: 2x double z_span min_mm, max_mm
 //   uint32    zone_count
 //   per zone:
 //     uint8   shape, uint8 kind, uint8 owner_team
 //     uint32  name_len; name_len bytes of name (not NUL-terminated)
 //     8x double  center_x/y_mm, radius_mm, ax/ay/bx/by_mm, half_width_mm
 //     uint32  first_point, point_count   (into the region point pool)
+//     uint8   has_z_span; when 1: 2x double z_span min_mm, max_mm
 //   uint32    objective_count
 //   per objective:
 //     uint8   kind, uint8 team_id
@@ -90,6 +93,25 @@ void writeRaw(std::ofstream& out, T const& value) {
 template <typename T>
 void readRaw(std::ifstream& in, T& value) {
     in.read(reinterpret_cast<char*>(&value), sizeof(T));
+}
+
+/// \brief Writes an optional vertical span as a uint8 presence flag and, when present, min/max.
+void writeZSpan(std::ofstream& out, std::optional<ZSpanMm> const& span) {
+    writeRaw(out, static_cast<std::uint8_t>(span.has_value() ? 1 : 0));
+    if (!span.has_value()) return;
+    writeRaw(out, span->min_mm);
+    writeRaw(out, span->max_mm);
+}
+
+/// \brief Reads what writeZSpan wrote.
+std::optional<ZSpanMm> readZSpan(std::ifstream& in) {
+    std::uint8_t present = 0;
+    readRaw(in, present);
+    if (present == 0) return std::nullopt;
+    ZSpanMm span;
+    readRaw(in, span.min_mm);
+    readRaw(in, span.max_mm);
+    return span;
 }
 
 // Clamping fractional-cell lookup for one grid axis: which two lattice
@@ -255,6 +277,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.half_width_mm);
         writeRaw(out, s.first_point);
         writeRaw(out, s.point_count);
+        writeZSpan(out, z.z_span);
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.zones.size()));
@@ -275,6 +298,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.half_width_mm);
         writeRaw(out, s.first_point);
         writeRaw(out, s.point_count);
+        writeZSpan(out, z.z_span);
     }
 
     writeRaw(out, static_cast<std::uint32_t>(map.objectives.size()));
@@ -476,6 +500,7 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, s.half_width_mm);
         readRaw(in, s.first_point);
         readRaw(in, s.point_count);
+        z.z_span = readZSpan(in);
     }
 
     std::uint32_t zone_count = 0;
@@ -508,6 +533,7 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, s.half_width_mm);
         readRaw(in, s.first_point);
         readRaw(in, s.point_count);
+        z.z_span = readZSpan(in);
     }
 
     std::uint32_t objective_count = 0;
@@ -634,15 +660,29 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
 }  // namespace
 
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm) {
-    double best_mm = sampleGround(map, x_mm, y_mm).height_mm.numerical_value_in(mm);
     double const x = x_mm.numerical_value_in(mm);
     double const y = y_mm.numerical_value_in(mm);
-    for (StructurePrimitive const& s : map.structures) {
-        if (std::optional<double> const top = structureTopMm(s, x, y)) {
-            best_mm = std::max(best_mm, *top);
+    std::optional<ZSpanMm> band;
+    for (SpawnZone const& zone : map.spawn_zones) {
+        if (zone.z_span.has_value() && pointInOrOnPlanShape(map, zone.footprint, x, y)) {
+            band = zone.z_span;
+            break;
         }
     }
-    return best_mm * mm;
+    double const ground_mm = sampleGround(map, x_mm, y_mm).height_mm.numerical_value_in(mm);
+    double best_mm = ground_mm;
+    std::optional<double> best_in_band;
+    auto const consider = [&](double candidate_mm) {
+        best_mm = std::max(best_mm, candidate_mm);
+        if (band.has_value() && band->min_mm <= candidate_mm && candidate_mm <= band->max_mm) {
+            best_in_band = std::max(best_in_band.value_or(candidate_mm), candidate_mm);
+        }
+    };
+    consider(ground_mm);
+    for (StructurePrimitive const& s : map.structures) {
+        if (std::optional<double> const top = structureTopMm(s, x, y)) consider(*top);
+    }
+    return best_in_band.value_or(best_mm) * mm;
 }
 
 PlayBoundsMm effectivePlayBounds(GameMap const& map) {

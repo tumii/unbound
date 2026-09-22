@@ -2,6 +2,8 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <variant>
 
@@ -219,6 +221,77 @@ void drawKeyPickerPanel(KeyPickerState const& state, GameConfig const& config, i
     }
 
     ImGui::End();
+}
+
+namespace {
+
+/// \brief The body wrap width of a tutorial popup, px.
+constexpr float k_tutorial_popup_wrap_px = 520.0f;
+
+/// \brief `channel` (0..1) as a 0..255 integer, rounded.
+int byteChannel(float channel) {
+    return static_cast<int>(std::lround(std::clamp(channel, 0.0f, 1.0f) * 255.0f));
+}
+
+/// \brief Whether Enter (either Enter key) was pressed this frame.
+bool enterPressed() {
+    return ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+           ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+}
+
+/// \brief Positions the next window at the centre of the viewport, pivot at its own centre.
+void centreNextWindow(int window_width, int window_height) {
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) * 0.5f, static_cast<float>(window_height) * 0.5f),
+        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+}
+
+}  // namespace
+
+std::optional<NameDialogResult> drawTutorialNameDialog(NameDialogState* state, int window_width,
+                                                       int window_height) {
+    centreNextWindow(window_width, window_height);
+    ImGui::Begin("WELCOME", nullptr,
+                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
+                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+    ImGui::TextUnformatted("WELCOME");
+    ImGui::Separator();
+    ImGui::TextUnformatted("What should we call you?");
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::InputText("##tutorial_name", state->name.data(), state->name.size());
+    ImGui::ColorEdit3("Suit colour", state->suit_rgb.data());
+    ImGui::ColorEdit3("Effect colour", state->effect_rgb.data());
+    bool const valid = ui::tutorialNameFromInput(state->name.data()).has_value();
+    ImGui::BeginDisabled(!valid);
+    bool const start_clicked = ImGui::Button("Start");
+    ImGui::EndDisabled();
+    bool const confirmed = valid && (start_clicked || enterPressed());
+    ImGui::End();
+    if (!confirmed) return std::nullopt;
+    return NameDialogResult{std::string(state->name.data()),
+                            {byteChannel(state->suit_rgb[0]), byteChannel(state->suit_rgb[1]),
+                             byteChannel(state->suit_rgb[2])},
+                            {byteChannel(state->effect_rgb[0]), byteChannel(state->effect_rgb[1]),
+                             byteChannel(state->effect_rgb[2])}};
+}
+
+bool drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible, int window_width,
+                       int window_height) {
+    centreNextWindow(window_width, window_height);
+    ImGui::Begin("##tutorial_popup", nullptr,
+                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
+                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+    ImGui::TextUnformatted(popup.title.c_str());
+    ImGui::Separator();
+    ImGui::PushTextWrapPos(k_tutorial_popup_wrap_px);
+    ImGui::TextUnformatted(popup.body.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::BeginDisabled(!dismissible);
+    bool const clicked = ImGui::Button("Got it");
+    ImGui::EndDisabled();
+    bool const dismissed = dismissible && (clicked || enterPressed());
+    ImGui::End();
+    return dismissed;
 }
 
 }  // namespace unbound::app

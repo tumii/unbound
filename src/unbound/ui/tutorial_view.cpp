@@ -18,6 +18,7 @@ std::optional<std::string_view> placeholderValue(std::string_view token,
     if (token == "side_view") return names.side_view;
     if (token == "toggle_view") return names.toggle_view;
     if (token == "chat") return names.chat;
+    if (token == "throw") return names.throw_grenade;
     return std::nullopt;
 }
 
@@ -54,7 +55,7 @@ std::string substituteKeyNames(std::string_view text, TutorialKeyNames const& na
     return out;
 }
 
-std::optional<std::string> tutorialNameFromChat(std::string_view typed) {
+std::optional<std::string> tutorialNameFromInput(std::string_view typed) {
     std::string filtered;
     filtered.reserve(typed.size());
     for (char c : typed) {
