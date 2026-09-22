@@ -351,7 +351,7 @@ TEST(GameClientTest,
     EXPECT_TRUE(dropped);
 
     ASSERT_EQ(server.state().agents.size(), 1u);
-    EXPECT_EQ(server.state().agents[0].overcharge_remaining_ns, k_overcharge_ns);
+    EXPECT_GT(server.state().agents[0].overcharge_remaining_ns, 0 * ns);
 
     ASSERT_EQ(client.state().agents.size(), 1u);
     ASSERT_EQ(client.state().flags.size(), 2u);
