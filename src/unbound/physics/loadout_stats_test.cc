@@ -214,10 +214,9 @@ TEST(LoadoutStatsTest, SuitBlockRemainingFieldsMatchTheConcreteSuitForEverySuit)
     }
 }
 
-// Acceptance criteria's own worked example: a heavy loadout carrying exactly one weapon of each
-// class reads every class_counts entry as used == capacity == 1, in sidearm/small/medium/large
-// order.
-TEST(LoadoutStatsTest, ClassCountsReadOneOfEachClassAtFullCapacityForAHeavyLoadout) {
+// A heavy loadout carrying exactly one weapon of each class: every capacity row, in
+// sidearm/small/medium/large order, holds the weapon of its own class, fully filled.
+TEST(LoadoutStatsTest, CapacityRowsHoldOneOfEachClassInItsOwnRowForAHeavyLoadout) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
@@ -229,19 +228,23 @@ TEST(LoadoutStatsTest, ClassCountsReadOneOfEachClassAtFullCapacityForAHeavyLoado
     LoadoutStats const stats = loadoutStats(loadout);
     SlotCategory const expected_order[] = {SlotCategory::k_sidearm, SlotCategory::k_small,
                                            SlotCategory::k_medium, SlotCategory::k_large};
-    ASSERT_EQ(stats.class_counts.size(), 4u);
+    ASSERT_EQ(stats.capacity_rows.size(), 4u);
     for (std::size_t i = 0; i < 4; ++i) {
-        EXPECT_EQ(stats.class_counts[i].category, expected_order[i]) << i;
-        EXPECT_EQ(stats.class_counts[i].used, 1) << i;
-        EXPECT_EQ(stats.class_counts[i].capacity, 1) << i;
+        CapacityPipRow const& row = stats.capacity_rows[i];
+        EXPECT_EQ(row.category, expected_order[i]) << i;
+        ASSERT_TRUE(row.position.has_value()) << i;
+        EXPECT_EQ(weaponSpec(loadout.weapons[static_cast<std::size_t>(*row.position)]).slot,
+                  row.category)
+            << i;
+        EXPECT_EQ(row.filled, row.pips) << i;
+        EXPECT_EQ(row.pips, capacityPipCount(row.category)) << i;
     }
 }
 
-// Acceptance criteria's own cumulative-ladder example: two mediums and no large weapon still
-// forms a VALID heavy loadout (one medium rides the large class's own spare capacity share,
-// capacityHolds) -- class_counts must report medium `used` strictly by category (2, not folded
-// into large) while `capacity` stays each class's own suit count.
-TEST(LoadoutStatsTest, ClassCountsCountUsedStrictlyByCategoryEvenWhenAMediumRidesTheLargeShare) {
+// Two mediums and no large weapon still form a VALID heavy loadout (one medium rides the large
+// class's spare capacity, capacityHolds): the pip view puts position 1 in the medium row, fully
+// filled, and position 2 in the large row, filling only a medium's pips of it.
+TEST(LoadoutStatsTest, CapacityRowsLetASecondMediumRideTheLargeRow) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         WeaponType::k_disc_launcher_m;
@@ -249,33 +252,31 @@ TEST(LoadoutStatsTest, ClassCountsCountUsedStrictlyByCategoryEvenWhenAMediumRide
         WeaponType::k_disc_launcher_m;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_pistol;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_none;
-    ASSERT_TRUE(validateLoadout(loadout)) << "the plan's own worked example must stay a valid "
-                                             "loadout (capacityHolds: 2 mediums+larges <= 1+1)";
+    ASSERT_TRUE(validateLoadout(loadout));
 
     LoadoutStats const stats = loadoutStats(loadout);
-    for (ClassCount const& c : stats.class_counts) {
-        switch (c.category) {
-            case SlotCategory::k_sidearm:
-                EXPECT_EQ(c.used, 1);
-                EXPECT_EQ(c.capacity, 1);
-                break;
-            case SlotCategory::k_small:
-                EXPECT_EQ(c.used, 0);
-                EXPECT_EQ(c.capacity, 1);
-                break;
-            case SlotCategory::k_medium:
-                EXPECT_EQ(c.used, 2);
-                EXPECT_EQ(c.capacity, 1);
-                break;
-            case SlotCategory::k_large:
-                EXPECT_EQ(c.used, 0);
-                EXPECT_EQ(c.capacity, 1);
-                break;
-            case SlotCategory::k_melee:
-                FAIL() << "class_counts must never carry a melee entry";
-                break;
+    std::uint8_t const medium_pips = capacityPipCount(SlotCategory::k_medium);
+    bool saw_medium = false;
+    bool saw_large = false;
+    for (CapacityPipRow const& row : stats.capacity_rows) {
+        EXPECT_LE(row.filled, row.pips);
+        if (row.category == SlotCategory::k_medium) {
+            saw_medium = true;
+            EXPECT_EQ(row.position, InventorySlot::k_weapon_1);
+            EXPECT_EQ(row.filled, medium_pips);
+        } else if (row.category == SlotCategory::k_large) {
+            saw_large = true;
+            EXPECT_EQ(row.position, InventorySlot::k_weapon_2);
+            EXPECT_EQ(row.filled, medium_pips);
+            EXPECT_LT(row.filled, row.pips);
+        } else if (row.category == SlotCategory::k_small) {
+            EXPECT_FALSE(row.position.has_value());
+        } else if (row.category == SlotCategory::k_sidearm) {
+            EXPECT_EQ(row.position, InventorySlot::k_weapon_3);
         }
     }
+    EXPECT_TRUE(saw_medium);
+    EXPECT_TRUE(saw_large);
 }
 
 // The plan's own acceptance criterion, verbatim: weaponStats(k_disc_launcher_l).dps ==

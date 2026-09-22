@@ -178,41 +178,6 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
     stats.shield_max = k_shield_max_hitpoints;
     stats.weapon_slot_count = suitWeaponSlotCount(loadout.suit);
 
-    SuitCapacity const cap = suitCapacity(loadout.suit);
-    // Tally each of the four numbered positions' weapon by its own class:
-    // used[0] sidearm, used[1] small, used[2] medium, used[3] large.
-    std::array<std::uint8_t, 4> used{};
-    std::size_t const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
-    std::size_t const last = static_cast<std::size_t>(InventorySlot::k_weapon_4);
-    for (std::size_t i = first; i <= last; ++i) {
-        WeaponType const w = loadout.weapons[i];
-        if (w == WeaponType::k_none) continue;
-        switch (weaponSpec(w).slot) {
-            case SlotCategory::k_sidearm:
-                ++used[0];
-                break;
-            case SlotCategory::k_small:
-                ++used[1];
-                break;
-            case SlotCategory::k_medium:
-                ++used[2];
-                break;
-            case SlotCategory::k_large:
-                ++used[3];
-                break;
-            case SlotCategory::k_melee:
-                // A melee-category weapon in a numbered position never happens for a valid
-                // loadout row.
-                break;
-        }
-    }
-    stats.class_counts = {
-        ClassCount{SlotCategory::k_sidearm, used[0], cap.sidearm},
-        ClassCount{SlotCategory::k_small, used[1], cap.small},
-        ClassCount{SlotCategory::k_medium, used[2], cap.medium},
-        ClassCount{SlotCategory::k_large, used[3], cap.large},
-    };
-
     stats.capacity_rows = capacityPipRows(loadout);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
