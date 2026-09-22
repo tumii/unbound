@@ -643,5 +643,22 @@ TEST(SpawnSurfaceHeightBandTest, AnUnspannedSpawnZoneKeepsTheHighestSurface) {
     EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_roof_top_mm);
 }
 
+TEST(SpawnSurfaceHeightBandTest, APolygonSpawnZonesEastAndNorthEdgesCountAsInside) {
+    GameMap map = floorUnderRoof();
+    map.region_points = {{.x_mm = -1000.0, .y_mm = -1000.0},
+                         {.x_mm = 1000.0, .y_mm = -1000.0},
+                         {.x_mm = 1000.0, .y_mm = 1000.0},
+                         {.x_mm = -1000.0, .y_mm = 1000.0}};
+    SpawnZone zone;
+    zone.footprint.shape = RegionShape::k_polygon;
+    zone.footprint.first_point = 0;
+    zone.footprint.point_count = 4;
+    zone.z_span = ZSpanMm{.min_mm = k_floor_top_mm - 500.0, .max_mm = k_floor_top_mm + 500.0};
+    map.spawn_zones.push_back(zone);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 1000.0, 0.0), k_floor_top_mm);  // east edge
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 1000.0), k_floor_top_mm);  // north edge
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 1100.0, 0.0), k_roof_top_mm);   // just outside
+}
+
 }  // namespace
 }  // namespace unbound
