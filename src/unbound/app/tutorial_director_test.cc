@@ -580,6 +580,95 @@ TEST(TutorialDirectorTest, ShieldedCompletesOnDamageToGroupOneOnlyWhileActive) {
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_disc);
 }
 
+// Destroys every block of `group` while k_fire is active, then drives the course until `phase`
+// has been passed.
+void clearGroupEarlyThenPass(Harness& h, std::size_t group, tutorial::Phase phase) {
+    advanceTo(h, tutorial::Phase::k_fire);
+    if (::testing::Test::HasFatalFailure()) return;
+    std::vector<std::uint64_t> const ids(h.director.blockerIds(group).begin(),
+                                         h.director.blockerIds(group).end());
+    for (std::uint64_t const id : ids) {
+        h.tickWithEvents(
+            WorldStepEvents{.deployable_destroyed = {DeployableDestroyedEvent{0, id}}});
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
+    for (int guard = 0; guard < 16 && h.director.phase() < phase; ++guard) {
+        completeActivePhase(h);
+    }
+    for (int t = 0; t < 5 && h.director.phase() == phase; ++t) h.tick();
+}
+
+TEST(TutorialDirectorTest, ShieldedCompletesWhenItsGroupWasAlreadyCleared) {
+    Harness h;
+    clearGroupEarlyThenPass(h, 1, tutorial::Phase::k_shielded);
+    if (HasFatalFailure()) return;
+    EXPECT_GT(h.director.phase(), tutorial::Phase::k_shielded) << "k_shielded stalled";
+    EXPECT_NE(std::ranges::find(h.visited, tutorial::Phase::k_shielded), h.visited.end());
+    h.tick();  // entry effects apply in the next beforeTick
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->weapons[2], WeaponType::k_disc_launcher_s) << "k_disc's grant still follows";
+}
+
+TEST(TutorialDirectorTest, MixedCompletesWhenItsGroupWasAlreadyCleared) {
+    Harness h;
+    clearGroupEarlyThenPass(h, 2, tutorial::Phase::k_mixed);
+    if (HasFatalFailure()) return;
+    EXPECT_GT(h.director.phase(), tutorial::Phase::k_mixed) << "k_mixed stalled";
+    EXPECT_NE(std::ranges::find(h.visited, tutorial::Phase::k_mixed), h.visited.end());
+}
+
+TEST(TutorialDirectorTest, AnEmptyNameIsGreetedAsFriend) {
+    Harness h;
+    h.tick();
+    (void)h.director.takeTutorLines();
+    h.answerName("");
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_move_left);
+    std::vector<std::string> const lines = h.director.takeTutorLines();
+    EXPECT_TRUE(std::ranges::any_of(
+        lines, [](std::string const& line) { return line.find("friend") != std::string::npos; }));
+}
+
+// -- Gates and widget rows across the whole course
+// -------------------------------------------------
+
+TEST(TutorialDirectorTest, GatesOnlyOpenInPhaseOrderExceptSideView) {
+    Harness h;
+    h.tick();
+    ui::TutorialGates prev = h.director.view().gates;
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        completeActivePhase(h);
+        ui::TutorialGates const& g = h.director.view().gates;
+        int const p = static_cast<int>(h.director.phase());
+        EXPECT_TRUE(!prev.move || g.move) << p;
+        EXPECT_TRUE(!prev.jump || g.jump) << p;
+        EXPECT_TRUE(!prev.ski || g.ski) << p;
+        EXPECT_TRUE(!prev.jet || g.jet) << p;
+        EXPECT_TRUE(!prev.fire || g.fire) << p;
+        EXPECT_TRUE(!prev.weapon_slot_1 || g.weapon_slot_1) << p;
+        EXPECT_TRUE(!prev.weapon_select || g.weapon_select) << p;
+        EXPECT_TRUE(!prev.view_toggle || g.view_toggle) << p;
+        EXPECT_TRUE(!prev.throw_grenade || g.throw_grenade) << p;
+        EXPECT_TRUE(!prev.attach || g.attach) << p;
+        prev = g;
+    }
+    EXPECT_TRUE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorTest, ThrowGateAndArmRowOpenTogetherAtKGrenades) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const phase = h.director.phase();
+        ui::TutorialView const& view = h.director.view();
+        bool const from_grenades = phase >= tutorial::Phase::k_grenades;
+        EXPECT_EQ(view.gates.throw_grenade, from_grenades) << static_cast<int>(phase);
+        EXPECT_EQ(!view.hide_arm, from_grenades) << static_cast<int>(phase);
+        completeActivePhase(h);
+    }
+}
+
 TEST(TutorialDirectorTest, ThePistolArrivesAtKFire) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_fire);
