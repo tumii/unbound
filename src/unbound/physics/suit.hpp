@@ -141,7 +141,7 @@ class SuitEntity : public PhysicsEntity<Derived> {
     ///   Strictly increasing in `dashEnergyCost()` and in `thrustAccel()`.
     static constexpr Speed dashImpulse() {
         return thrustAccel() * (k_dash_jet_efficiency * Derived::dashEnergyCost() /
-                                static_cast<double>(k_shared_energy_drain_per_second) * s);
+                                static_cast<double>(energyDrainPerSecond()) * s);
     }
     /// \brief How long a dash overcharges its own agent: the time `energyRegenPerSecond()` needs
     ///   to regenerate `dashEnergyCost()`, `dashEnergyCost() * 1e9 / energyRegenPerSecond()` ns,
