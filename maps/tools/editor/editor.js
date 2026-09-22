@@ -1119,11 +1119,32 @@
     var teamLabel = record.zone === null || record.zone === undefined ? "team" : "team (0 = zone owner)";
     addNumberField(teamLabel, record.team, function (v) { updateSelectedRecord(function (r) { r.team = Math.round(v); return r; }); });
     addCheckboxField("mirror", record.mirror, function (v) { updateSelectedRecord(function (r) { r.mirror = v; return r; }); });
+    renderZSpanFields(record);
     renderShapeFields(record);
   }
 
-  /** \brief The property panel for a capture zone (world/spawn_zone.hpp's MapZone): name, owner,
-   *   a polygon<->circle shape toggle (Editor.geometry.circleFromPolygon/polygonFromCircle), then
+  /** \brief The optional vertical span of a zone or spawn zone: a "z span" checkbox (checking it
+   *   seeds [0, 10000] mm; unchecking clears `z_span_mm` to null) and, while set, its `min` and
+   *   `max` number fields in mm. */
+  function renderZSpanFields(record) {
+    addCheckboxField("z span", !!record.z_span_mm, function (v) {
+      updateSelectedRecord(function (r) { r.z_span_mm = v ? [0, 10000] : null; return r; });
+    });
+    if (!record.z_span_mm) return;
+    ["min", "max"].forEach(function (label, i) {
+      addNumberField(label, record.z_span_mm[i], function (v) {
+        updateSelectedRecord(function (r) {
+          var span = r.z_span_mm.slice();
+          span[i] = v;
+          r.z_span_mm = span;
+          return r;
+        });
+      });
+    });
+  }
+
+  /** \brief The property panel for a zone (world/spawn_zone.hpp's MapZone): name, kind
+   *   (capture/course), owner, the optional z span, a polygon<->circle shape toggle (Editor.geometry.circleFromPolygon/polygonFromCircle), then
    *   the shape's own fields. */
   function renderCaptureZonePanel(record) {
     var nameInput = document.createElement("input");
@@ -1133,7 +1154,11 @@
       updateSelectedRecord(function (r) { r.name = nameInput.value; return r; });
     });
     addField("name", nameInput);
+    addSelectField("kind", ["capture", "course"], record.kind === "course" ? "course" : "capture", function (v) {
+      updateSelectedRecord(function (r) { r.kind = v; return r; });
+    });
     addNumberField("owner", record.owner, function (v) { updateSelectedRecord(function (r) { r.owner = Math.round(v); return r; }); });
+    renderZSpanFields(record);
     addSelectField("shape", ["polygon", "circle"], record.shape === "circle" ? "circle" : "polygon", function (v) {
       updateSelectedRecord(function (r) {
         if (v === "circle" && r.shape !== "circle") return Editor.geometry.circleFromPolygon(r);
