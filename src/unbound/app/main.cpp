@@ -68,6 +68,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
 #include "src/unbound/render/fov.hpp"
@@ -718,7 +719,18 @@ int main(int argc, char** argv) {
     // only through the published SessionView's `tutorial` field.
     std::optional<unbound::app::TutorialDirector> tutorial_director;
     unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
-    if (tutorial_active) tutorial_director.emplace(config.respawn_delay_s, &map);
+    if (tutorial_active) {
+        std::vector<std::string> const course_problems =
+            unbound::tutorial::resolveCourseMap(map).problems;
+        if (!course_problems.empty()) {
+            for (std::string const& problem : course_problems) {
+                std::fprintf(stderr, "[tutorial] map has no complete course: %s\n",
+                             problem.c_str());
+            }
+            return 1;
+        }
+        tutorial_director.emplace(config.respawn_delay_s, &map);
+    }
     unbound::app::TutorialChannels const tutorial_channels =
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer}
                         : unbound::app::TutorialChannels{};

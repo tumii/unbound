@@ -1,76 +1,168 @@
 #include "src/unbound/physics/tutorial_course.hpp"
 
+#include <cmath>
+
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 
 namespace unbound::tutorial {
 
 namespace {
-DeployableState block(double x_mm, std::int32_t hitpoints, std::int32_t shield_max) {
-    DeployableState state;
-    state.center = Vec3Point<ExactLength>{exactLengthFromMm(static_cast<std::int64_t>(x_mm)),
-                                          exactLengthFromMm(0), exactLengthFromMm(8000)};
-    state.half_extents = Vec3<ExactLength>{exactLengthFromMm(1000), exactLengthFromMm(40000),
-                                           exactLengthFromMm(1000)};
-    state.yaw = 0;
-    state.team_id = 0;
-    state.owner = 0;
-    state.hitpoints = hitpoints;
-    state.hitpoints_max = hitpoints;
-    state.shield = shield_max;
-    state.shield_max = shield_max;
-    return state;
-}
-}  // namespace
 
-std::array<DeployableState, 5> courseDeployables() {
-    return {
-        block(k_block_x_mm[0], 1, 0),
-        block(k_block_x_mm[1], 1, 0),
-        block(k_block_x_mm[2], 1, 0),
-        block(k_shielded_block_x_mm[0], k_shielded_block_hitpoints, 500),
-        block(k_shielded_block_x_mm[1], k_shielded_block_hitpoints, 500),
-    };
-}
+constexpr std::array<BlockKind, 3> k_blockers_1 = {BlockKind::k_plain, BlockKind::k_plain,
+                                                   BlockKind::k_plain};
+constexpr std::array<BlockKind, 1> k_blockers_2 = {BlockKind::k_shielded};
+constexpr std::array<BlockKind, 4> k_blockers_3 = {BlockKind::k_plain, BlockKind::k_shielded,
+                                                   BlockKind::k_plain, BlockKind::k_shielded};
 
-namespace {
+/// \brief `value_mm` rounded to the nearest whole millimetre as an ExactLength.
+ExactLength roundedMm(double value_mm) { return exactLengthFromMm(std::llround(value_mm)); }
 
-/// \brief A `CourseCheckpoint` centred at (`x_mm`, `y_mm`, `z_mm`) with the parcours stations' own
-///   16 m cube `half_extents` (8000, 8000, 8000) and the given `min_speed_mm_s` (0 by default).
-CourseCheckpoint checkpointBox(double x_mm, double y_mm, double z_mm, double min_speed_mm_s = 0.0) {
-    CourseCheckpoint checkpoint;
-    checkpoint.center = CoursePoint{x_mm, y_mm, z_mm};
-    checkpoint.half_extents = CoursePoint{8000.0, 8000.0, 8000.0};
-    checkpoint.min_speed_mm_s = min_speed_mm_s;
-    return checkpoint;
-}
-
-}  // namespace
-
-std::optional<CourseCheckpoint> checkpointForPhase(Phase phase) {
-    // `terrain` (maps/tutorial_source/gen_tutorial.py's terrain_z_m, sampled at each station's own
-    // (x, y) and rounded to the baked heightmap's own grid) baked in verbatim, pinned within 1 mm
-    // by world/tutorial_map_test.cc -- see checkpointForPhase's own \detail for the source values.
-    switch (phase) {
-        case Phase::k_p_leave:
-            return checkpointBox(246000.0, 46000.0, 7000.0 + 8000.0);
-        case Phase::k_p_ski:
-            return checkpointBox(216000.0, 116000.0, 2978.0 + 8000.0);
-        case Phase::k_p_dash:
-            return checkpointBox(156000.0, 180000.0, -2001.0 + 8000.0);
-        case Phase::k_p_grind:
-            return checkpointBox(53000.0, 220000.0, -5871.0 + 8000.0);
-        case Phase::k_p_pipe:
-            return checkpointBox(-59000.0, 201000.0, -12543.0 + 8000.0);
-        case Phase::k_p_speed:
-            return checkpointBox(-126000.0, 156000.0, -38755.0 + 8000.0, k_speed_gate_min_mm_s);
-        case Phase::k_p_height:
-            return checkpointBox(-180000.0, 68000.0, 4051.0 + 14000.0);
-        case Phase::k_p_exit:
-            return checkpointBox(-190000.0, 8000.0, 18581.0 + 8000.0);
-        default:
-            return std::nullopt;
+/// \brief The index of the first zone in `map.zones` named `name`, or nullopt.
+std::optional<std::size_t> findZone(GameMap const& map, std::string_view name) {
+    for (std::size_t i = 0; i < map.zones.size(); ++i) {
+        if (map.zones[i].name == name) return i;
     }
+    return std::nullopt;
+}
+
+/// \brief The index of the first spawn zone in `map.spawn_zones` linked to zone `zone_index`.
+std::optional<std::size_t> firstLinkedSpawn(GameMap const& map, std::size_t zone_index) {
+    for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
+        if (map.spawn_zones[i].zone_index == static_cast<std::int32_t>(zone_index)) return i;
+    }
+    return std::nullopt;
+}
+
+/// \brief One name the course needs, and whether that zone must carry a z span.
+struct RequiredZone {
+    std::string name;
+    bool needs_span = false;
+    std::optional<std::size_t> blocker_group;
+};
+
+/// \brief Every required course zone name in resolveCourseMap's documented order.
+std::vector<RequiredZone> requiredZones() {
+    std::vector<RequiredZone> out;
+    for (std::size_t p = 0; p < k_phase_count; ++p) {
+        if (auto const name = targetZoneName(static_cast<Phase>(p))) {
+            out.push_back(RequiredZone{std::string(*name), true, std::nullopt});
+        }
+    }
+    out.push_back(RequiredZone{std::string(k_start_zone_name), false, std::nullopt});
+    out.push_back(RequiredZone{std::string(k_boss_zone_name), false, std::nullopt});
+    out.push_back(RequiredZone{std::string(k_valley_zone_name), true, std::nullopt});
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        out.push_back(RequiredZone{std::string(blockerZoneName(g)), true, g});
+    }
+    return out;
+}
+
+}  // namespace
+
+std::span<BlockKind const> blockerSet(std::size_t group) {
+    switch (group) {
+        case 0:
+            return k_blockers_1;
+        case 1:
+            return k_blockers_2;
+        default:
+            return k_blockers_3;
+    }
+}
+
+std::vector<DeployableState> blockerDeployables(std::size_t group, RegionAabbMm const& box,
+                                                ZSpanMm const& span) {
+    std::span<BlockKind const> const kinds = blockerSet(group);
+    double const n = static_cast<double>(kinds.size());
+    double const pitch_mm = (box.max_x_mm - box.min_x_mm) / n;
+    double const center_y_mm = 0.5 * (box.min_y_mm + box.max_y_mm);
+    double const center_z_mm = 0.5 * (span.min_mm + span.max_mm);
+    double const half_y_mm = 0.5 * (box.max_y_mm - box.min_y_mm);
+    double const half_z_mm = 0.5 * (span.max_mm - span.min_mm);
+    std::vector<DeployableState> out;
+    out.reserve(kinds.size());
+    for (std::size_t i = 0; i < kinds.size(); ++i) {
+        DeployableState state;
+        double const center_x_mm = box.min_x_mm + (static_cast<double>(i) + 0.5) * pitch_mm;
+        state.center = Vec3Point<ExactLength>{roundedMm(center_x_mm), roundedMm(center_y_mm),
+                                              roundedMm(center_z_mm)};
+        state.half_extents = Vec3<ExactLength>{roundedMm(k_block_half_thickness_mm),
+                                               roundedMm(half_y_mm), roundedMm(half_z_mm)};
+        state.yaw = 0;
+        state.team_id = 0;
+        state.owner = 0;
+        bool const shielded = kinds[i] == BlockKind::k_shielded;
+        state.hitpoints = shielded ? k_shielded_block_hitpoints : 1;
+        state.hitpoints_max = state.hitpoints;
+        state.shield = shielded ? k_shielded_block_shield : 0;
+        state.shield_max = state.shield;
+        out.push_back(state);
+    }
+    return out;
+}
+
+CourseMap resolveCourseMap(GameMap const& map) {
+    CourseMap course;
+    std::vector<RequiredZone> const required = requiredZones();
+    std::vector<std::optional<std::size_t>> found;
+    found.reserve(required.size());
+    for (RequiredZone const& r : required) {
+        found.push_back(findZone(map, r.name));
+        if (!found.back().has_value()) {
+            course.problems.push_back("course zone \"" + r.name + "\" missing");
+        }
+    }
+    for (std::size_t i = 0; i < required.size(); ++i) {
+        if (found[i].has_value() && map.zones[*found[i]].kind != MapZoneKind::k_course) {
+            course.problems.push_back("zone \"" + required[i].name + "\" is not a course zone");
+        }
+    }
+    for (std::size_t i = 0; i < required.size(); ++i) {
+        if (found[i].has_value() && required[i].needs_span &&
+            !map.zones[*found[i]].z_span.has_value()) {
+            course.problems.push_back("course zone \"" + required[i].name + "\" needs a z span");
+        }
+    }
+    for (std::size_t i = 0; i < required.size(); ++i) {
+        if (!found[i].has_value() || !required[i].blocker_group.has_value()) continue;
+        std::size_t const n = blockerSet(*required[i].blocker_group).size();
+        RegionAabbMm const box = planShapeAabbMm(map.zones[*found[i]].footprint, map.region_points);
+        if (box.max_x_mm - box.min_x_mm <
+            static_cast<double>(n) * 2.0 * k_block_half_thickness_mm) {
+            course.problems.push_back("course zone \"" + required[i].name +
+                                      "\" is too narrow for its " + std::to_string(n) + " blocks");
+        }
+    }
+
+    for (std::size_t p = 0; p < k_phase_count; ++p) {
+        if (auto const name = targetZoneName(static_cast<Phase>(p))) {
+            course.target_zone[p] = findZone(map, *name);
+            if (course.target_zone[p].has_value()) {
+                course.respawn_after[p] = firstLinkedSpawn(map, *course.target_zone[p]);
+            }
+        }
+    }
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        course.blocker_zone[g] = findZone(map, blockerZoneName(g)).value_or(0);
+    }
+    course.valley_zone = findZone(map, k_valley_zone_name).value_or(0);
+
+    for (std::string_view const name : {k_start_zone_name, k_boss_zone_name}) {
+        std::optional<std::size_t> const zone = findZone(map, name);
+        if (!zone.has_value()) continue;
+        std::optional<std::size_t> const spawn = firstLinkedSpawn(map, *zone);
+        if (!spawn.has_value()) {
+            course.problems.push_back("no spawn zone linked to \"" + std::string(name) + "\"");
+            continue;
+        }
+        if (name == k_start_zone_name) {
+            course.start_spawn = *spawn;
+        } else {
+            course.boss_spawn = *spawn;
+        }
+    }
+    return course;
 }
 
 }  // namespace unbound::tutorial

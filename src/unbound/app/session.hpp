@@ -266,9 +266,8 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   defaultSpawnSlot, cooldowns 0, magazines stamped full per weapon, grenades per suit,
 ///   `spawn_hold`. No map lookup.
 /// \detail `makeSpawnState(map, x, y, loadout, hold)` delegates to this with `surface_z =
-///   spawnSurfaceHeight(map, x, y)` -- callers that already know the exact walkable surface (the
-///   tutorial director, whose sections sometimes sit under a roof `spawnSurfaceHeight` would
-///   otherwise resolve to) pass it directly instead. Builds the returned `PlayerState` by default-
+///   spawnSurfaceHeight(map, x, y)` -- callers that already know the exact walkable surface pass
+///   it directly instead. Builds the returned `PlayerState` by default-
 ///   constructing then filling only the fields this doc names -- so every field it does NOT name,
 ///   including `last_damage` and `last_shield_block` (physics/state.hpp), starts at its
 ///   default-constructed `nullopt`: a respawned body never carries a shield-regen gate or a

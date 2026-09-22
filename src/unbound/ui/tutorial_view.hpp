@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -51,13 +52,28 @@ struct TutorialTask {
 
 /// \brief The bound key names the placeholders resolve to (filled by the app from GameConfig:
 ///   primary, else secondary, else the empty string). `chat` = bind_chat, `slot1` =
-///   bind_weapon_slot_1 (new); the rest as before. `slot3` is removed (no phase names it).
+///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`); the rest as their
+///   names say.
 struct TutorialKeyNames {
     std::string left, right, up, down, jet, fire, slot1, slot2, respawn, side_view, toggle_view,
-        chat;
+        chat, throw_grenade;
 };
 
-/// \brief A checkpoint cube the shell draws (render/renderer_api.hpp's FrameScene::course_markers).
+/// \brief Which teaching popup the tutorial shows.
+enum class TutorialPopupKind : std::uint8_t { k_shield, k_grenades };
+
+/// \brief A teaching popup: shown by the shell until dismissed, once per kind per run.
+struct TutorialPopup {
+    TutorialPopupKind kind = TutorialPopupKind::k_shield;
+    std::string title;
+    std::string body;
+};
+
+/// \brief How long a popup must have been shown before it can be dismissed, ns (engineering
+///   choice: a player holding fire when the popup appears cannot click it away unread).
+inline constexpr std::int64_t k_tutorial_popup_min_open_ns = 1'000'000'000;
+
+/// \brief A target box the shell draws (render/renderer_api.hpp's FrameScene::course_markers).
 /// \detail Plain doubles rather than a render or physics type, so this header stays
 ///   dependency-free. Millimetres, world frame, axis-aligned.
 struct TutorialMarker {
@@ -68,21 +84,15 @@ struct TutorialMarker {
 /// \brief Everything the shell shows for the tutorial this frame. Published by the director,
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
-///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` placeholders
-///   for substituteKeyNames.
+///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` `{throw}`
+///   placeholders for substituteKeyNames.
 ///
-///   `tasks` is ZONE-scoped (PLAN-tutorial-playtest-findings finding 2): a zone is a
-///   section-spawn group, the phases sharing one physics/tutorial_course.hpp `sectionSpawn`
-///   (`zoneStartPhase`/`zoneEndPhase`, `zoneIndex`). While the active phase's own zone is the one
-///   on screen, `tasks` holds one row per phase from that zone's first phase up to and including
-///   the ACTIVE phase -- upcoming phases (in this zone or any other) are absent, not just
-///   unmarked -- so `tasks.size() == index(active) - index(zoneStart(active)) + 1`. Once a zone's
-///   own last task completes, the director keeps showing that FINISHED zone (every task in it
-///   `done`, `hint` reading "You may proceed to the next task (move right)") until the ego comes
-///   within `tutorial::k_zone_arrival_radius_mm` of the next zone's own `sectionSpawn`; only then
-///   does `tasks` switch to the new zone (starting with just its first task active). Once
-///   `completed`, every phase except k_done is listed and done regardless of zone, and `gates`
-///   are all true.
+///   `tasks` is scoped to the active phase's checklist group (physics/tutorial_course.hpp's
+///   `taskGroup`/`taskGroupStart`): one row per phase from taskGroupStart(active) up to and
+///   including the ACTIVE phase, the active one `active`, earlier ones `done` -- upcoming phases
+///   are absent, not just unmarked -- so `tasks.size() == index(active) -
+///   index(taskGroupStart(active)) + 1`. Once `completed`, every phase except k_done is listed
+///   and done, and `gates` are all true.
 ///
 ///   `awaiting_name` is true exactly while the active phase is k_name. `show_energy_bar`/
 ///   `show_health_bars` mirror physics/tutorial_course.hpp's
@@ -95,9 +105,13 @@ struct TutorialMarker {
 ///   the arm/grenade row should stay hidden before that even though `PlayerState::arm_item`
 ///   defaults to a live grenade regardless of phase.
 ///
-///   `marker` (PLAN-tutorial-3d-parcours) is the ACTIVE phase's own checkpoint
-///   (physics/tutorial_course.hpp's `checkpointForPhase`), or empty when it has none (every 2D
-///   phase, and `k_done`) -- one target on screen at a time, on purpose.
+///   `marker` is set exactly while the active phase has a target zone
+///   (physics/tutorial_course.hpp's `targetZoneName`): x/y = that zone's footprint AABB, z = its
+///   z_span (centre and half extents of that box); empty otherwise, and once `completed` -- one
+///   target on screen at a time, on purpose.
+///
+///   `popup` is set exactly while the active phase is k_disc (kind k_shield) or k_grenades (kind
+///   k_grenades), its body already key-substituted and free of `{`.
 struct TutorialView {
     bool active = false;
     std::vector<TutorialTask> tasks;
@@ -111,6 +125,7 @@ struct TutorialView {
     bool show_energy_bar = false;
     bool show_health_bars = false;
     std::optional<TutorialMarker> marker;
+    std::optional<TutorialPopup> popup;
     /// \brief True exactly while the active phase is k_keys: the shell opens the key
     ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it
     ///   finishes. Mirrors `awaiting_name`'s contract for the chat name prompt.
@@ -121,16 +136,16 @@ struct TutorialView {
 ///   substitutes "(unbound)"; an unknown placeholder is left verbatim. Pure.
 [[nodiscard]] std::string substituteKeyNames(std::string_view text, TutorialKeyNames const& names);
 
-/// \brief Upper bound on a player name taken from the name prompt, bytes (engineering choice:
+/// \brief Upper bound on a player name taken from the name dialog, bytes (engineering choice:
 ///   fits a scoreboard column and the chat speaker field at the default font).
 inline constexpr std::size_t k_tutorial_name_max_bytes = 32;
 
-/// \brief The player name a typed chat line yields, or nullopt when nothing usable was typed.
+/// \brief The player name a typed line yields, or nullopt when nothing usable was typed.
 /// \detail Drops every byte < 0x20 and 0x7F, trims leading/trailing ASCII whitespace (space,
 ///   tab), truncates the remainder to k_tutorial_name_max_bytes bytes (then trims trailing
 ///   whitespace again), and returns nullopt when the result is empty. Pure. Bytes >= 0x80 pass
 ///   through untouched (a UTF-8 name may be cut mid-sequence at the cap; the config layer
 ///   stores bytes, so that is accepted).
-[[nodiscard]] std::optional<std::string> tutorialNameFromChat(std::string_view typed);
+[[nodiscard]] std::optional<std::string> tutorialNameFromInput(std::string_view typed);
 
 }  // namespace unbound::ui

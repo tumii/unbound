@@ -349,9 +349,8 @@ cc_test(
 )
 
 # maps/tutorial.fpsmap checked against PLAN-tutorial-map's Design section numbers: terrain
-# profile knots, the seven documented structures (plus the count including the coder's extra
-# shore_wall), sectionSpawnXmm's surfaces, the valley floor, and courseDeployables' resting
-# height.
+# profile knots, the documented structures, the valley floor, plus the course zones
+# (resolveCourseMap clean, respawn anchors on their surfaces, placed blocks resting on the shore).
 cc_test(
     name = "tutorial_map_test",
     srcs = ["tutorial_map_test.cc"],

@@ -12,7 +12,7 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
 
     if (!m_name_answered && events.chat_line_sent.has_value()) {
         if (std::optional<std::string> const name =
-                ui::tutorialNameFromChat(*events.chat_line_sent)) {
+                ui::tutorialNameFromInput(*events.chat_line_sent)) {
             m_name_answered = true;
             m_player_name = *name;
             actions.write_player_name = true;

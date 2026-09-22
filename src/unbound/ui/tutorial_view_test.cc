@@ -105,41 +105,41 @@ TEST(TutorialViewTest, DefaultConstructionIsNotAwaitingKeys) {
     EXPECT_FALSE(view.awaiting_keys);
 }
 
-// -- tutorialNameFromChat -----------------------------------------------------------------------
+// -- tutorialNameFromInput -----------------------------------------------------------------------
 
 TEST(TutorialNameFromChatTest, TrimsSurroundingWhitespace) {
-    EXPECT_EQ(tutorialNameFromChat("  Ben "), "Ben");
+    EXPECT_EQ(tutorialNameFromInput("  Ben "), "Ben");
 }
 
 TEST(TutorialNameFromChatTest, DropsControlBytes) {
     // Split into adjacent string literals so `\x01` does not greedily swallow the following
     // hex-digit-looking `e` (a classic C++ escape-sequence gotcha).
-    EXPECT_EQ(tutorialNameFromChat("B\x01"
-                                   "en\n"),
+    EXPECT_EQ(tutorialNameFromInput("B\x01"
+                                    "en\n"),
               "Ben");
 }
 
-TEST(TutorialNameFromChatTest, EmptyYieldsNullopt) { EXPECT_FALSE(tutorialNameFromChat("")); }
+TEST(TutorialNameFromChatTest, EmptyYieldsNullopt) { EXPECT_FALSE(tutorialNameFromInput("")); }
 
 TEST(TutorialNameFromChatTest, WhitespaceOnlyYieldsNullopt) {
-    EXPECT_FALSE(tutorialNameFromChat("   \t  "));
+    EXPECT_FALSE(tutorialNameFromInput("   \t  "));
 }
 
 TEST(TutorialNameFromChatTest, ControlOnlyYieldsNullopt) {
-    EXPECT_FALSE(tutorialNameFromChat("\x01\x02\x1F\x7F"));
+    EXPECT_FALSE(tutorialNameFromInput("\x01\x02\x1F\x7F"));
 }
 
 TEST(TutorialNameFromChatTest, TruncatesToMaxBytes) {
     std::string const forty(40, 'a');
     std::string const expected(32, 'a');
-    std::optional<std::string> const name = tutorialNameFromChat(forty);
+    std::optional<std::string> const name = tutorialNameFromInput(forty);
     ASSERT_TRUE(name.has_value());
     EXPECT_EQ(*name, expected);
 }
 
 TEST(TutorialNameFromChatTest, TrailingSpaceAtTheCutIsTrimmedAgain) {
     std::string const input = std::string(31, 'a') + " " + std::string(10, 'b');
-    std::optional<std::string> const name = tutorialNameFromChat(input);
+    std::optional<std::string> const name = tutorialNameFromInput(input);
     ASSERT_TRUE(name.has_value());
     EXPECT_EQ(*name, std::string(31, 'a'));
 }
@@ -147,7 +147,7 @@ TEST(TutorialNameFromChatTest, TrailingSpaceAtTheCutIsTrimmedAgain) {
 TEST(TutorialNameFromChatTest, HighBytesPassThroughUntouched) {
     std::string input = "Beno";
     input.push_back(static_cast<char>(0xE9));
-    std::optional<std::string> const name = tutorialNameFromChat(input);
+    std::optional<std::string> const name = tutorialNameFromInput(input);
     ASSERT_TRUE(name.has_value());
     EXPECT_EQ(*name, input);
 }
