@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -10,20 +12,21 @@
 #include "src/unbound/ui/tutorial_view.hpp"
 
 // tutorial_shell.hpp's own Doxygen: TutorialShell::update's four independent, monotonic one-shot
-// latches (name capture, key-picker open, key-walkthrough-finished config write, completion
+// latches (name dialog confirm, key-picker open, key-walkthrough-finished save, completion
 // write), the "no action ever fires outside the tutorial" rule, and appState()'s own mirror of the
 // latched name/keys-configured state plus the last update call's view/key_names.
 namespace unbound::app {
 namespace {
 
 bool allFalse(TutorialShellActions const& actions) {
-    return !actions.write_player_name && !actions.open_key_picker && !actions.write_player_config &&
-           !actions.write_completion;
+    return !actions.install_player_config.has_value() && !actions.open_key_picker &&
+           !actions.save_keys && !actions.write_completion;
 }
 
 SessionView activeTutorialView() {
     SessionView view;
-    view.tutorial = ui::TutorialView{};  // active, not yet awaiting keys/completed
+    view.tutorial = ui::TutorialView{};  // active, awaiting the name, not yet keys/completed
+    view.tutorial->awaiting_name = true;
     return view;
 }
 
@@ -36,31 +39,31 @@ TEST(TutorialShellTest, NoActionEverFiresWhenTheViewHasNoTutorial) {
     view.tutorial = std::nullopt;
 
     ShellEvents events;
-    events.chat_line_sent = "Alice";
+    events.name_confirmed = NameDialogResult{"Alice", {}, {}};
     events.key_walkthrough_finished = true;
 
     EXPECT_TRUE(allFalse(shell.update(view, events)));
 }
 
-TEST(TutorialShellTest, NameIsCapturedOnceFromTheFirstAcceptedChatLineAndNeverAgain) {
+TEST(TutorialShellTest, NameIsCapturedOnceFromTheFirstAcceptedConfirmAndNeverAgain) {
     TutorialShell shell;
     SessionView const view = activeTutorialView();
 
-    // No chat line yet -- the latch must not fire.
-    EXPECT_FALSE(shell.update(view, ShellEvents{}).write_player_name);
+    // No confirm yet -- the latch must not fire.
+    EXPECT_FALSE(shell.update(view, ShellEvents{}).install_player_config.has_value());
 
     ShellEvents named;
-    named.chat_line_sent = "Alice";
+    named.name_confirmed = NameDialogResult{"Alice", {}, {}};
     TutorialShellActions const captured = shell.update(view, named);
-    EXPECT_TRUE(captured.write_player_name);
+    EXPECT_TRUE(captured.install_player_config.has_value());
     EXPECT_EQ(shell.appState().player_name, "Alice");
     EXPECT_TRUE(shell.appState().name_answered);
 
     // A second, different accepted name must not re-fire the latch nor change the captured name.
     ShellEvents other_named;
-    other_named.chat_line_sent = "Bob";
+    other_named.name_confirmed = NameDialogResult{"Bob", {}, {}};
     TutorialShellActions const second = shell.update(view, other_named);
-    EXPECT_FALSE(second.write_player_name);
+    EXPECT_FALSE(second.install_player_config.has_value());
     EXPECT_EQ(shell.appState().player_name, "Alice");
 }
 
@@ -81,18 +84,18 @@ TEST(TutorialShellTest, OpenKeyPickerFiresOnceOnTheRisingEdgeOfAwaitingKeys) {
     EXPECT_FALSE(shell.update(view, ShellEvents{}).open_key_picker);
 }
 
-TEST(TutorialShellTest, WritePlayerConfigFiresOnceWhenTheKeyWalkthroughFinishes) {
+TEST(TutorialShellTest, SaveKeysFiresOnceWhenTheKeyWalkthroughFinishes) {
     TutorialShell shell;
     SessionView const view = activeTutorialView();
 
     ShellEvents finished;
     finished.key_walkthrough_finished = true;
     TutorialShellActions const first = shell.update(view, finished);
-    EXPECT_TRUE(first.write_player_config);
+    EXPECT_TRUE(first.save_keys);
     EXPECT_TRUE(shell.appState().keys_configured);
 
     TutorialShellActions const second = shell.update(view, finished);
-    EXPECT_FALSE(second.write_player_config) << "the latch must not re-fire on a later frame";
+    EXPECT_FALSE(second.save_keys) << "the latch must not re-fire on a later frame";
 }
 
 TEST(TutorialShellTest, WriteCompletionFiresOnceWhenTheDirectorsViewReportsCompleted) {
@@ -113,11 +116,11 @@ TEST(TutorialShellTest, TheFourLatchesFireIndependently) {
     SessionView view = activeTutorialView();
 
     ShellEvents named;
-    named.chat_line_sent = "Alice";
+    named.name_confirmed = NameDialogResult{"Alice", {}, {}};
     TutorialShellActions const name_only = shell.update(view, named);
-    EXPECT_TRUE(name_only.write_player_name);
+    EXPECT_TRUE(name_only.install_player_config.has_value());
     EXPECT_FALSE(name_only.open_key_picker);
-    EXPECT_FALSE(name_only.write_player_config);
+    EXPECT_FALSE(name_only.save_keys);
     EXPECT_FALSE(name_only.write_completion);
 
     view.tutorial->awaiting_keys = true;
@@ -125,10 +128,172 @@ TEST(TutorialShellTest, TheFourLatchesFireIndependently) {
     ShellEvents finished;
     finished.key_walkthrough_finished = true;
     TutorialShellActions const rest = shell.update(view, finished);
-    EXPECT_FALSE(rest.write_player_name) << "already latched, must not re-fire alongside the rest";
+    EXPECT_FALSE(rest.install_player_config.has_value())
+        << "already latched, must not re-fire alongside the rest";
     EXPECT_TRUE(rest.open_key_picker);
-    EXPECT_TRUE(rest.write_player_config);
+    EXPECT_TRUE(rest.save_keys);
     EXPECT_TRUE(rest.write_completion);
+}
+
+// -- name dialog (PLAN-tutorial-course-zones) ---------------------------------------------------
+
+TEST(TutorialShellNameDialogTest, AnEmptyOrWhitespaceNameIsIgnored) {
+    TutorialShell shell;
+    SessionView const view = activeTutorialView();
+    for (char const* typed : {"", "   ", " \t "}) {
+        ShellEvents events;
+        events.name_confirmed = NameDialogResult{typed, {1, 2, 3}, {4, 5, 6}};
+        EXPECT_TRUE(allFalse(shell.update(view, events))) << '"' << typed << '"';
+        EXPECT_FALSE(shell.appState().name_answered) << '"' << typed << '"';
+        EXPECT_TRUE(shell.nameDialogOpen()) << '"' << typed << '"';
+    }
+}
+
+TEST(TutorialShellNameDialogTest, AValidConfirmInstallsTheSanitizedNameAndClampedColoursOnce) {
+    TutorialShell shell;
+    SessionView const view = activeTutorialView();
+    ShellEvents events;
+    events.name_confirmed = NameDialogResult{"  Ada \t", {-5, 300, 128}, {256, 0, -1}};
+
+    TutorialShellActions const actions = shell.update(view, events);
+    ASSERT_TRUE(actions.install_player_config.has_value());
+    EXPECT_EQ(actions.install_player_config->name, *ui::tutorialNameFromInput("  Ada \t"));
+    EXPECT_EQ(actions.install_player_config->suit_rgb, (std::array<int, 3>{0, 255, 128}));
+    EXPECT_EQ(actions.install_player_config->effect_rgb, (std::array<int, 3>{255, 0, 0}));
+    EXPECT_TRUE(shell.appState().name_answered);
+
+    EXPECT_FALSE(shell.update(view, events).install_player_config.has_value());
+}
+
+TEST(TutorialShellNameDialogTest, AConfirmWhileNotAwaitingANameIsIgnored) {
+    TutorialShell shell;
+    SessionView view = activeTutorialView();
+    view.tutorial->awaiting_name = false;
+    ShellEvents events;
+    events.name_confirmed = NameDialogResult{"Ada", {}, {}};
+    EXPECT_FALSE(shell.update(view, events).install_player_config.has_value());
+    EXPECT_FALSE(shell.appState().name_answered);
+}
+
+TEST(TutorialShellNameDialogTest, NameDialogOpenFollowsAwaitingNameUntilAConfirmIsAccepted) {
+    TutorialShell shell;
+    SessionView view = activeTutorialView();
+    shell.update(view, ShellEvents{});
+    EXPECT_TRUE(shell.nameDialogOpen());
+
+    view.tutorial->awaiting_name = false;
+    shell.update(view, ShellEvents{});
+    EXPECT_FALSE(shell.nameDialogOpen());
+
+    view.tutorial->awaiting_name = true;
+    shell.update(view, ShellEvents{});
+    EXPECT_TRUE(shell.nameDialogOpen());
+
+    // Accepted: closed even though the director has not yet left k_name.
+    ShellEvents named;
+    named.name_confirmed = NameDialogResult{"Ada", {}, {}};
+    shell.update(view, named);
+    EXPECT_FALSE(shell.nameDialogOpen());
+    shell.update(view, ShellEvents{});
+    EXPECT_FALSE(shell.nameDialogOpen());
+}
+
+TEST(TutorialShellNameDialogTest, OutsideTheTutorialNoDialogIsOpen) {
+    TutorialShell shell;
+    SessionView view;
+    shell.update(view, ShellEvents{});
+    EXPECT_FALSE(shell.nameDialogOpen());
+    EXPECT_FALSE(shell.currentPopup().has_value());
+    EXPECT_FALSE(shell.dialogOpen());
+}
+
+// -- teaching popups ---------------------------------------------------------------------------
+
+SessionView popupView(ui::TutorialPopupKind kind) {
+    SessionView view;
+    view.tutorial = ui::TutorialView{};
+    view.tutorial->popup = ui::TutorialPopup{kind, "title", "body"};
+    return view;
+}
+
+ShellEvents at(std::int64_t now_ns, bool dismissed = false) {
+    ShellEvents events;
+    events.now_ns = now_ns;
+    events.popup_dismissed = dismissed;
+    return events;
+}
+
+TEST(TutorialShellPopupTest, APopupIsShownUntilDismissed) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_shield);
+    std::int64_t const t0 = 5'000'000'000;
+    shell.update(view, at(t0));
+    ASSERT_TRUE(shell.currentPopup().has_value());
+    EXPECT_EQ(shell.currentPopup()->kind, ui::TutorialPopupKind::k_shield);
+
+    std::int64_t const later = t0 + 3 * ui::k_tutorial_popup_min_open_ns;
+    shell.update(view, at(later));
+    EXPECT_TRUE(shell.currentPopup().has_value());
+
+    shell.update(view, at(later, /*dismissed=*/true));
+    EXPECT_FALSE(shell.currentPopup().has_value());
+}
+
+TEST(TutorialShellPopupTest, ADismissBeforeTheMinimumOpenTimeIsIgnored) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_grenades);
+    std::int64_t const t0 = 1'000;
+    shell.update(view, at(t0));
+    EXPECT_FALSE(shell.popupDismissible());
+
+    shell.update(view, at(t0 + ui::k_tutorial_popup_min_open_ns - 1, /*dismissed=*/true));
+    EXPECT_TRUE(shell.currentPopup().has_value());
+    EXPECT_FALSE(shell.popupDismissible());
+
+    shell.update(view, at(t0 + ui::k_tutorial_popup_min_open_ns));
+    EXPECT_TRUE(shell.popupDismissible());
+    shell.update(view, at(t0 + ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    EXPECT_FALSE(shell.currentPopup().has_value());
+    EXPECT_FALSE(shell.popupDismissible());
+}
+
+TEST(TutorialShellPopupTest, ADismissedKindNeverReturnsButTheOtherKindStillShows) {
+    TutorialShell shell;
+    SessionView const shield = popupView(ui::TutorialPopupKind::k_shield);
+    std::int64_t const t0 = 0;
+    shell.update(shield, at(t0));
+    shell.update(shield, at(t0 + ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    ASSERT_FALSE(shell.currentPopup().has_value());
+
+    for (int i = 2; i < 6; ++i) {
+        shell.update(shield, at(t0 + i * ui::k_tutorial_popup_min_open_ns));
+        EXPECT_FALSE(shell.currentPopup().has_value()) << i;
+        EXPECT_FALSE(shell.dialogOpen()) << i;
+    }
+
+    SessionView const grenades = popupView(ui::TutorialPopupKind::k_grenades);
+    shell.update(grenades, at(t0 + 10 * ui::k_tutorial_popup_min_open_ns));
+    ASSERT_TRUE(shell.currentPopup().has_value());
+    EXPECT_EQ(shell.currentPopup()->kind, ui::TutorialPopupKind::k_grenades);
+}
+
+TEST(TutorialShellPopupTest, DialogOpenIsTheOrOfTheNameDialogAndThePopup) {
+    TutorialShell shell;
+    SessionView view = activeTutorialView();  // awaiting a name, no popup
+    shell.update(view, at(0));
+    EXPECT_TRUE(shell.dialogOpen());
+
+    view.tutorial->popup = ui::TutorialPopup{ui::TutorialPopupKind::k_shield, "t", "b"};
+    shell.update(view, at(0));
+    EXPECT_TRUE(shell.dialogOpen());
+
+    view.tutorial->awaiting_name = false;
+    shell.update(view, at(0));
+    EXPECT_TRUE(shell.dialogOpen());
+
+    view.tutorial->popup.reset();
+    shell.update(view, at(0));
+    EXPECT_FALSE(shell.dialogOpen());
 }
 
 // appState()'s own doc: mirrors the last update() call's view/key_names verbatim.

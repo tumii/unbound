@@ -138,6 +138,12 @@ TEST(SliceWarsTest, LayoutErrorRejectsAnEvenZoneCount) {
     EXPECT_TRUE(sliceWarsLayoutError(four_zones).has_value());
 }
 
+TEST(SliceWarsTest, LayoutErrorRejectsAnOtherwiseValidMapCarryingACourseZone) {
+    GameMap map = sliceWarsValidMap();
+    map.zones[1].kind = MapZoneKind::k_course;
+    EXPECT_TRUE(sliceWarsLayoutError(map).has_value());
+}
+
 TEST(SliceWarsTest, LayoutErrorRejectsAMissingTeamTwoStand) {
     GameMap map = sliceWarsValidMap();
     map.objectives.resize(1);  // only team 1's stand survives

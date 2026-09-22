@@ -157,15 +157,19 @@ struct LayerImage {
 /// > 0, else `manifest.play_bounds.grid_spacing_mm must be > 0`). An absent object leaves
 /// `spec.play_bounds` nullopt and `spec.bounds_style` at its default. A top-level "zones" array
 /// (optional; absent leaves `spec.zones` empty) holds objects of the plan-shape keys
-/// (`parsePlanShape`'s "shape" vocabulary) plus a required `"kind"` (must be `"capture"`;
-/// `zone.kind: missing required field "kind"` when absent, `zone.kind: unknown value "..."
-/// (expected capture)` when present but wrong), an optional `"owner"` (a team
+/// (`parsePlanShape`'s "shape" vocabulary) plus a required `"kind"` (`"capture"` ->
+/// MapZoneKind::k_capture or `"course"` -> k_course; `zone.kind: missing required field "kind"`
+/// when absent, `zone.kind: unknown value "..." (expected capture|course)` when present but
+/// wrong), an optional `"z_span_mm"` (`[min, max]`, two numbers -> MapZone::z_span; absent ->
+/// nullopt; `zone.z_span_mm: expected [min, max]` when not a two-element array; ordering is NOT
+/// checked here, see bakeMap), an optional `"owner"` (a team
 /// id in [0, k_max_teams], default 0, `zone.owner: ... is not a team id in [0, N]` otherwise) and
 /// a required non-empty `"name"` (`zone.name must not be empty`); any other key fails
 /// (`zone: unknown field "..."`, so `"mirror"` is rejected -- zones are never mirror-expanded).
 /// Each `spawn_zones[i]` object may also carry an integer `"zone"` (the index of the `"zones"`
 /// entry it links to, `>= 0`, `spawn_zone.zone: must be >= 0` otherwise; absent leaves it
-/// unlinked) alongside its existing `"team"`.
+/// unlinked) alongside its existing `"team"`, and an optional `"z_span_mm"` (`[min, max]` ->
+/// SpawnZone::z_span, same shape rule, message `spawn_zone.z_span_mm: expected [min, max]`).
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -271,7 +275,10 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// validated (`validateZones`): `owner` in [0, k_max_teams] (else "bake: zone N names team M,
 /// outside [0, k_max_teams]"), a well-formed footprint reaching the map (validatePlanShape), its
 /// anchor inside its own footprint (else "bake: zone N has its anchor outside its own footprint"),
-/// and a name unique among `spec.zones` (else "bake: zone N duplicates the name \"...\""). Each
+/// a name unique among `spec.zones` (else "bake: zone N duplicates the name \"...\""), and a set
+/// z_span with min < max (else "bake: zone N z_span_mm needs min < max"; spawn zones likewise,
+/// "bake: spawn_zone N z_span_mm needs min < max", checked in validateSpawnZones; a mirrored
+/// spawn-zone copy keeps its span). Each
 /// spawn zone's `zone_index` is then checked against `map.zones.size()` (unlinked
 /// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
 /// declares K zones" when out of range) alongside its existing team/footprint/anchor checks.
@@ -321,8 +328,9 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
 ///   `grid_color`/`outline_color` key is emitted only when its `StructurePlacement` optional is
 ///   present. Each `spec.zones[i]` emits its footprint keys, `"kind"`, `"name"`, and `"owner"`
-///   only when non-zero; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
-///   `"team"`.
+///   only when non-zero, `"kind"` as `"capture"` or `"course"`, and `"z_span_mm"` `[min, max]`
+///   only when set; each linked spawn zone emits `"zone"` (its `zone_index`) alongside its
+///   `"team"`, and every spawn zone emits `"z_span_mm"` only when set.
 std::string serializeManifest(ManifestSpec const& spec);
 
 /// \brief Write a 16-bit grayscale PNG from a layer image -- the inverse
@@ -339,7 +347,10 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// mirror none). `map.play_bounds`/`map.bounds_style` round-trip through the manifest's
 /// "play_bounds" (see serializeManifest). `spec.structure_style = map.structure_style`; a
 /// structure's placement optional (`fill_color`/`grid_color`/`outline_color`) is set only where
-/// that component of `map.structures[i].style` differs from `map.structure_style`'s.
+/// that component of `map.structures[i].style` differs from `map.structure_style`'s. Zones,
+/// spawn zones and objectives also export 1:1 in map order: each zone with its footprint, kind
+/// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
+/// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 

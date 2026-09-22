@@ -1168,5 +1168,77 @@ TEST(PointInRegionFootprintTest, MatchesCircleMembership) {
     EXPECT_FALSE(pointInRegionFootprint(map, r, r.center_x_mm + r.radius_mm * 2.0, r.center_y_mm));
 }
 
+// -- pointInPlanShape / pointInOrOnPlanShape boundary rules (PLAN-tutorial-course-zones)
+// -----------
+
+GameMap rectanglePolygonMap() {
+    GameMap map;
+    map.region_points = {{.x_mm = 0.0, .y_mm = 0.0},
+                         {.x_mm = 4000.0, .y_mm = 0.0},
+                         {.x_mm = 4000.0, .y_mm = 2000.0},
+                         {.x_mm = 0.0, .y_mm = 2000.0}};
+    return map;
+}
+
+PlanShape rectanglePolygon() {
+    PlanShape shape;
+    shape.shape = RegionShape::k_polygon;
+    shape.first_point = 0;
+    shape.point_count = 4;
+    return shape;
+}
+
+TEST(PlanShapeBoundary, CircleAndWallAreClosedInBothPredicates) {
+    GameMap const map;
+    PlanShape circle;
+    circle.shape = RegionShape::k_circle;
+    circle.radius_mm = 1000.0;
+    PlanShape wall;
+    wall.shape = RegionShape::k_wall;
+    wall.bx_mm = 5000.0;
+    wall.half_width_mm = 300.0;
+    for (auto const pred : {&pointInPlanShape, &pointInOrOnPlanShape}) {
+        EXPECT_TRUE(pred(map, circle, 1000.0, 0.0));
+        EXPECT_FALSE(pred(map, circle, 1001.0, 0.0));
+        EXPECT_TRUE(pred(map, wall, 2500.0, 300.0));
+        EXPECT_FALSE(pred(map, wall, 2500.0, 301.0));
+    }
+}
+
+TEST(PlanShapeBoundary, PolygonInteriorAndExteriorAgreeInBothPredicates) {
+    GameMap const map = rectanglePolygonMap();
+    PlanShape const poly = rectanglePolygon();
+    for (auto const pred : {&pointInPlanShape, &pointInOrOnPlanShape}) {
+        EXPECT_TRUE(pred(map, poly, 2000.0, 1000.0));
+        EXPECT_FALSE(pred(map, poly, 4001.0, 1000.0));
+        EXPECT_FALSE(pred(map, poly, 2000.0, 2001.0));
+        EXPECT_FALSE(pred(map, poly, -1.0, 1000.0));
+    }
+}
+
+TEST(PlanShapeBoundary, PointInOrOnIncludesEveryPolygonEdgeAndVertex) {
+    GameMap const map = rectanglePolygonMap();
+    PlanShape const poly = rectanglePolygon();
+    EXPECT_TRUE(pointInOrOnPlanShape(map, poly, 0.0, 1000.0));     // west
+    EXPECT_TRUE(pointInOrOnPlanShape(map, poly, 4000.0, 1000.0));  // east
+    EXPECT_TRUE(pointInOrOnPlanShape(map, poly, 2000.0, 0.0));     // south
+    EXPECT_TRUE(pointInOrOnPlanShape(map, poly, 2000.0, 2000.0));  // north
+    for (RegionPoint const& v : map.region_points) {
+        EXPECT_TRUE(pointInOrOnPlanShape(map, poly, v.x_mm, v.y_mm)) << v.x_mm << "," << v.y_mm;
+    }
+}
+
+TEST(PlanShapeBoundary, PointInOrOnIsASupersetOfPointIn) {
+    GameMap const map = rectanglePolygonMap();
+    PlanShape const poly = rectanglePolygon();
+    for (double x = -500.0; x <= 4500.0; x += 250.0) {
+        for (double y = -500.0; y <= 2500.0; y += 250.0) {
+            if (pointInPlanShape(map, poly, x, y)) {
+                EXPECT_TRUE(pointInOrOnPlanShape(map, poly, x, y)) << x << "," << y;
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

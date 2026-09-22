@@ -123,10 +123,10 @@ cc_library(
     ],
 )
 
-# The 2D tutorial course's one table of coordinates (PLAN-tutorial-map): terrain profile knots,
-# structure/deployable placements, per-phase spawn/loadout data. Depends on :types only (needs
-# WeaponType/Loadout/DeployableState) so world's baked-map test can depend on it without world
-# depending on physics:sim.
+# The tutorial course's phase table and the names of the map zones it reacts to
+# (PLAN-tutorial-course-zones): no coordinates, resolveCourseMap finds the zones in a map. Depends
+# on :types (WeaponType/Loadout/DeployableState) and world (GameMap, zones) only, so world's
+# baked-map test can depend on it without depending on physics:sim.
 cc_library(
     name = "tutorial_course",
     srcs = ["tutorial_course.cpp"],
@@ -135,6 +135,7 @@ cc_library(
     deps = [
         ":types",
         "//src/unbound/core",
+        "//src/unbound/world",
     ],
 )
 

@@ -345,6 +345,541 @@
       "edge": "rounded"
     }
   ],
+  "zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -190000,
+        0
+      ],
+      "radius_mm": 6000,
+      "kind": "course",
+      "name": "start"
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -205000,
+          -40000
+        ],
+        [
+          -195000,
+          -40000
+        ],
+        [
+          -195000,
+          40000
+        ],
+        [
+          -205000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "move_left",
+      "z_span_mm": [
+        15000,
+        50000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -185000,
+          -40000
+        ],
+        [
+          -175000,
+          -40000
+        ],
+        [
+          -175000,
+          40000
+        ],
+        [
+          -185000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "move_right",
+      "z_span_mm": [
+        12000,
+        47000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -150000,
+          -40000
+        ],
+        [
+          -140000,
+          -40000
+        ],
+        [
+          -140000,
+          40000
+        ],
+        [
+          -150000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "step",
+      "z_span_mm": [
+        16470,
+        51470
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -70000,
+          -40000
+        ],
+        [
+          -60000,
+          -40000
+        ],
+        [
+          -60000,
+          40000
+        ],
+        [
+          -70000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "bowl_exit",
+      "z_span_mm": [
+        15808,
+        50808
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -40000,
+          -40000
+        ],
+        [
+          -30000,
+          -40000
+        ],
+        [
+          -30000,
+          40000
+        ],
+        [
+          -40000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "building",
+      "z_span_mm": [
+        19000,
+        54000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          68000,
+          -40000
+        ],
+        [
+          78000,
+          -40000
+        ],
+        [
+          78000,
+          40000
+        ],
+        [
+          68000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "gap",
+      "z_span_mm": [
+        2000,
+        37000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          18000,
+          -40000
+        ],
+        [
+          66000,
+          -40000
+        ],
+        [
+          66000,
+          40000
+        ],
+        [
+          18000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "valley",
+      "z_span_mm": [
+        -60000,
+        7000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          80000,
+          -40000
+        ],
+        [
+          92000,
+          -40000
+        ],
+        [
+          92000,
+          40000
+        ],
+        [
+          80000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "blockers_1",
+      "z_span_mm": [
+        7000,
+        9000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          106000,
+          -40000
+        ],
+        [
+          108000,
+          -40000
+        ],
+        [
+          108000,
+          40000
+        ],
+        [
+          106000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "blockers_2",
+      "z_span_mm": [
+        7000,
+        9000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          127000,
+          -40000
+        ],
+        [
+          135000,
+          -40000
+        ],
+        [
+          135000,
+          40000
+        ],
+        [
+          127000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "blockers_3",
+      "z_span_mm": [
+        7000,
+        10800
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          178000,
+          -40000
+        ],
+        [
+          188000,
+          -40000
+        ],
+        [
+          188000,
+          40000
+        ],
+        [
+          178000,
+          40000
+        ]
+      ],
+      "kind": "course",
+      "name": "arena",
+      "z_span_mm": [
+        7000,
+        27000
+      ]
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        244000,
+        0
+      ],
+      "radius_mm": 4000,
+      "kind": "course",
+      "name": "boss"
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          238000,
+          38000
+        ],
+        [
+          254000,
+          38000
+        ],
+        [
+          254000,
+          54000
+        ],
+        [
+          238000,
+          54000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_leave",
+      "z_span_mm": [
+        7000,
+        23000
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          208000,
+          108000
+        ],
+        [
+          224000,
+          108000
+        ],
+        [
+          224000,
+          124000
+        ],
+        [
+          208000,
+          124000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_ski",
+      "z_span_mm": [
+        2978,
+        18978
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          148000,
+          172000
+        ],
+        [
+          164000,
+          172000
+        ],
+        [
+          164000,
+          188000
+        ],
+        [
+          148000,
+          188000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_dash",
+      "z_span_mm": [
+        -2001,
+        13999
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          45000,
+          212000
+        ],
+        [
+          61000,
+          212000
+        ],
+        [
+          61000,
+          228000
+        ],
+        [
+          45000,
+          228000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_grind",
+      "z_span_mm": [
+        -5871,
+        10129
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -67000,
+          193000
+        ],
+        [
+          -51000,
+          193000
+        ],
+        [
+          -51000,
+          209000
+        ],
+        [
+          -67000,
+          209000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_pipe",
+      "z_span_mm": [
+        -12543,
+        3457
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -134000,
+          148000
+        ],
+        [
+          -118000,
+          148000
+        ],
+        [
+          -118000,
+          164000
+        ],
+        [
+          -134000,
+          164000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_speed",
+      "z_span_mm": [
+        -38755,
+        -22755
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -188000,
+          60000
+        ],
+        [
+          -172000,
+          60000
+        ],
+        [
+          -172000,
+          76000
+        ],
+        [
+          -188000,
+          76000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_height",
+      "z_span_mm": [
+        10051,
+        26051
+      ]
+    },
+    {
+      "shape": "polygon",
+      "points_mm": [
+        [
+          -198000,
+          0
+        ],
+        [
+          -182000,
+          0
+        ],
+        [
+          -182000,
+          16000
+        ],
+        [
+          -198000,
+          16000
+        ]
+      ],
+      "kind": "course",
+      "name": "p_exit",
+      "z_span_mm": [
+        18581,
+        34581
+      ]
+    }
+  ],
   "spawn_zones": [
     {
       "shape": "circle",
@@ -353,7 +888,158 @@
         0
       ],
       "radius_mm": 6000,
+      "zone": 0,
+      "z_span_mm": [
+        19000,
+        21000
+      ],
       "team": 0
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -150000,
+        0
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 3,
+      "z_span_mm": [
+        19000,
+        21000
+      ]
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -70000,
+        0
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 4,
+      "z_span_mm": [
+        17000,
+        19000
+      ]
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -40000,
+        0
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 5
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        70000,
+        0
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 6
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        174000,
+        0
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 11,
+      "z_span_mm": [
+        6000,
+        8000
+      ]
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        244000,
+        0
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 12,
+      "z_span_mm": [
+        6000,
+        8000
+      ]
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        246000,
+        46000
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 13
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        216000,
+        116000
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 14
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        156000,
+        180000
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 15
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        53000,
+        220000
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 16
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -59000,
+        201000
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 17
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -126000,
+        156000
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 18
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -180000,
+        68000
+      ],
+      "radius_mm": 2000,
+      "team": 0,
+      "zone": 19
     }
   ],
   "objectives": []
