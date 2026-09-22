@@ -2610,7 +2610,8 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
         ASSERT_EQ(state.magazine_rounds[slot], partial);
         ASSERT_FALSE(state.fire_requested_this_tick);
     }
-    PlayerInputState no_fire;  // the refill tick may fire at once; keep the count readable
+    // The refill tick may fire at once; no fire input keeps the round count readable.
+    PlayerInputState no_fire;
     no_fire.desired_slot = state.current_slot;
     state = step(state, no_fire, map, LightSuit{});
     EXPECT_EQ(state.magazine_reload_remaining[slot], 0 * ns);
@@ -3195,9 +3196,9 @@ void expectDashFromRestMatchesTheSuit() {
 
     EXPECT_GT(next.velocity.x, Suit::dashImpulse() * 0.9) << Suit::name();
     EXPECT_LE(next.velocity.x, Suit::dashImpulse() * 1.0) << Suit::name();
-    // The dash tick's own prev is not overcharged, so it regenerates like an idle tick; the dash's
-    // price is the difference from that idle tick, taken a little below full so the cap on the
-    // idle tick's regen does not hide it.
+    // step() doc: the dash deducts exactly dashEnergyCost() and its own tick still regenerates like
+    // any tick whose prev is not overcharged, so the price is the difference from an idle tick,
+    // taken a little below full so the cap on the idle tick's regen does not hide it.
     PlayerState below_full = state;
     below_full.energy = Suit::energyMax() - Suit::energyRegenPerSecond() / 10;
     ASSERT_GE(below_full.energy, Suit::dashEnergyCost()) << "test setup: " << Suit::name();
@@ -3265,12 +3266,14 @@ TEST(StepDashEnergyTest, LightSuitDashesThreeTimesThenIsRefusedThenRegenerates) 
     ASSERT_GE(LightSuit::energyMax(), 3 * LightSuit::dashEnergyCost())
         << "test setup: three dashes must be affordable";
     ASSERT_LT(LightSuit::energyMax() - 3 * LightSuit::dashEnergyCost() +
-                  LightSuit::energyRegenPerSecond() / 100,
+                  static_cast<std::int32_t>(LightSuit::energyRegenPerSecond() * k_physics_tick_ns /
+                                            1'000'000'000LL),
               LightSuit::dashEnergyCost())
         << "test setup: a fourth must not be, even with the first dash tick's own regen";
     PlayerState state = airborneAtRestWithFullEnergy<LightSuit>();
     PlayerInputState const idle;
-    int const gap_ticks = 3;  // edges apart, far inside one overcharge
+    // Enough idle ticks to separate the dash edges, far inside one overcharge.
+    int const gap_ticks = 3;
 
     for (int dash = 1; dash <= 3; ++dash) {
         std::int32_t const before = state.energy;
