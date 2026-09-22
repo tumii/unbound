@@ -162,6 +162,73 @@ TEST(LoadoutPanelModelTest, WeaponRateLinePrintsShotsPerSecondToTwoDecimalPlaces
         << expected;
 }
 
+// Acceptance criterion 2: a heavy with mediums in positions 1 and 2 reads "1 medium" fully filled
+// and "2 large" filled with a medium's pips.
+TEST(LoadoutPanelModelTest, HeavyWithTwoMediumsLabelsMediumAndLargeRowsByPosition) {
+    Loadout loadout = defaultLoadout(SuitType::k_heavy);
+    for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                  InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
+    }
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        WeaponType::k_disc_launcher_m;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        WeaponType::k_disc_launcher_m;
+    LoadoutPanelModel const model = loadoutPanelModel({"Heavy", loadout}, std::nullopt);
+
+    std::uint8_t const medium = capacityPipCount(SlotCategory::k_medium);
+    std::uint8_t const large = capacityPipCount(SlotCategory::k_large);
+    auto const find = [&](std::string const& label) {
+        return std::find_if(model.capacity_rows.begin(), model.capacity_rows.end(),
+                            [&](CapacityRowView const& r) { return r.label == label; });
+    };
+    auto const m = find("1 medium");
+    ASSERT_NE(m, model.capacity_rows.end());
+    EXPECT_EQ(m->pips, medium);
+    EXPECT_EQ(m->filled, medium);
+    auto const l = find("2 large");
+    ASSERT_NE(l, model.capacity_rows.end());
+    EXPECT_EQ(l->pips, large);
+    EXPECT_EQ(l->filled, medium);
+    EXPECT_NE(find("- sidearm"), model.capacity_rows.end());
+    EXPECT_NE(find("- small"), model.capacity_rows.end());
+}
+
+// -- grenade_lines --------------------------------------------------------------------------------
+
+TEST(LoadoutPanelModelTest, GrenadeLinesAreTheChassisThenPayloadDescriptionForTheGrenadeArm) {
+    Loadout loadout = defaultLoadout(SuitType::k_medium);
+    loadout.arm_item = ArmItem::k_grenade;
+    loadout.grenade = {GrenadeChassis::k_sticky, GrenadePayload::k_shock};
+    LoadoutPanelModel const model = loadoutPanelModel({"Medium", loadout}, std::nullopt);
+    ASSERT_EQ(model.grenade_lines.size(), 2u);
+    EXPECT_EQ(model.grenade_lines[0], grenadeChassisDescription(GrenadeChassis::k_sticky));
+    EXPECT_EQ(model.grenade_lines[1], grenadePayloadDescription(GrenadePayload::k_shock));
+}
+
+TEST(LoadoutPanelModelTest, GrenadeLinesFollowTheRowsOwnGrenade) {
+    Loadout loadout = defaultLoadout(SuitType::k_light);
+    loadout.arm_item = ArmItem::k_grenade;
+    loadout.grenade = {GrenadeChassis::k_impact, GrenadePayload::k_kinetic};
+    LoadoutPanelModel const model = loadoutPanelModel({"Light", loadout}, std::nullopt);
+    ASSERT_EQ(model.grenade_lines.size(), 2u);
+    EXPECT_EQ(model.grenade_lines[0], grenadeChassisDescription(GrenadeChassis::k_impact));
+    EXPECT_EQ(model.grenade_lines[1], grenadePayloadDescription(GrenadePayload::k_kinetic));
+}
+
+TEST(LoadoutPanelModelTest, GrenadeLinesAreEmptyForEveryOtherArmItem) {
+    for (ArmItem const item :
+         {ArmItem::k_protector_turret, ArmItem::k_weapon, ArmItem::k_grapple, ArmItem::k_flag}) {
+        Loadout loadout = defaultLoadout(SuitType::k_heavy);
+        loadout.arm_item = item;
+        if (item == ArmItem::k_weapon) {
+            loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+        }
+        LoadoutPanelModel const model = loadoutPanelModel({"Heavy", loadout}, std::nullopt);
+        EXPECT_TRUE(model.grenade_lines.empty()) << static_cast<int>(item);
+    }
+}
+
 // -- warning ----------------------------------------------------------------------------------
 
 TEST(LoadoutPanelModelTest, WarningAbsentWhenArmItemIsTheUtilityGrenade) {
