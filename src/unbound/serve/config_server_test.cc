@@ -832,6 +832,60 @@ TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem
     });
 }
 
+// A JSON string literal for `s` (quotes and backslashes escaped).
+std::string jsonString(std::string const& s) {
+    std::string out = "\"";
+    for (char const c : s) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+
+// The array under `key`, from its "[" to the first "]" after it.
+std::string jsonArray(std::string const& json, std::string const& key) {
+    std::size_t const start = json.find("\"" + key + "\":[");
+    if (start == std::string::npos) return {};
+    std::size_t const end = json.find(']', start);
+    return end == std::string::npos ? std::string{} : json.substr(start, end - start + 1);
+}
+
+// "chassis" and "payloads": one {"token","description"} object per enum value in enum order,
+// the description being the C++ function's own line verbatim.
+TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescriptions) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_grenades");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+
+        std::string const chassis = jsonArray(*response, "chassis");
+        ASSERT_FALSE(chassis.empty()) << *response;
+        std::size_t pos = 0;
+        for (std::size_t i = 0; i < k_grenade_chassis_count; ++i) {
+            auto const c = static_cast<GrenadeChassis>(i);
+            std::string const object =
+                "{\"token\":" + jsonString(std::string(grenadeChassisToken(c))) +
+                ",\"description\":" + jsonString(grenadeChassisDescription(c)) + "}";
+            std::size_t const found = chassis.find(object, pos);
+            ASSERT_NE(found, std::string::npos) << object << "\nin " << chassis;
+            pos = found + object.size();
+        }
+
+        std::string const payloads = jsonArray(*response, "payloads");
+        ASSERT_FALSE(payloads.empty()) << *response;
+        pos = 0;
+        for (std::size_t i = 0; i < k_grenade_payload_count; ++i) {
+            auto const p = static_cast<GrenadePayload>(i);
+            std::string const object =
+                "{\"token\":" + jsonString(std::string(grenadePayloadToken(p))) +
+                ",\"description\":" + jsonString(grenadePayloadDescription(p)) + "}";
+            std::size_t const found = payloads.find(object, pos);
+            ASSERT_NE(found, std::string::npos) << object << "\nin " << payloads;
+            pos = found + object.size();
+        }
+    });
+}
+
 // The plan's own contract for this endpoint: every number it serves for a suit is read from
 // physics/loadout_stats.hpp, never re-derived -- so each suit's own loadoutStats() readout must
 // appear verbatim in the response.

@@ -84,8 +84,9 @@ void noteLoadoutEdit(LoadoutScreen* screen, int row, InventorySlot slot);
 ///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`.
 ///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Right:
 ///   `loadoutPanelModel(screen->rows[selected_row - 1], screen->focused_slot)`'s four blocks
-///   (suit, capacity counters, the focused weapon or the melee slot's own stat lines, the arm
-///   line), the warning line in red when present. No-op while `screen->open` is false.
+///   (suit, capacity pip rows, the focused weapon or the melee slot's own stat lines, the arm
+///   line, then the chassis/payload description lines under the grenade arm), the warning line in
+///   red when present. No-op while `screen->open` is false.
 void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir,
                        LoadoutSelectCallback const& on_select);
 

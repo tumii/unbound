@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,15 +14,23 @@
 // screen-v2.
 namespace unbound::app {
 
+/// \brief One capacity pip row as the right column draws it.
+struct CapacityRowView {
+    /// "<n> <category>": `n` the occupant's position number (1-4) or "-" when free; `category`
+    /// "sidearm"/"small"/"medium"/"large". E.g. "1 medium", "- large".
+    std::string label;
+    std::uint8_t pips = 0;    ///< `CapacityPipRow::pips`.
+    std::uint8_t filled = 0;  ///< `CapacityPipRow::filled`.
+};
+
 /// \brief The right column as text lines, one vector per block.
 struct LoadoutPanelModel {
     /// Suit name, then "Hitpoints <armor_max>", "Shield <shield_max>", "Energy <energy_max>
     /// (+<energy_regen_per_s>/s)", "Mass <mass_kg> kg", "Thrusters <thruster_count>", "Weapon
     /// slots <weapon_slot_count>" -- `LoadoutStats`' suit block, in that order.
     std::vector<std::string> suit_lines;
-    /// One line per `LoadoutStats::class_counts` entry, in sidearm/small/medium/large order:
-    /// "<category> <used>/<capacity>", e.g. "medium 0/1".
-    std::vector<std::string> capacity_lines;
+    /// One entry per `LoadoutStats::capacity_rows` entry, same order.
+    std::vector<CapacityRowView> capacity_rows;
     /// Empty when `focused_slot` is unset or that slot's own `LoadoutStats::weapons` entry is
     /// `nullopt` (an empty slot). Otherwise, for the focused weapon: its name; "dps <dps>"; "per
     /// hit <shot_damage>"; "rate <shots_per_second>/s"; "speed <muzzle_speed_kph> km/h"; "splash
@@ -40,6 +49,9 @@ struct LoadoutPanelModel {
     /// "Arm: 1 x Protector turret", "Arm: 5 x Grapple" depending on `arm_item` -- see that
     /// field's own doc for the exact per-item text).
     std::vector<std::string> arm_lines;
+    /// `{grenadeChassisDescription(chassis), grenadePayloadDescription(payload)}` of the row's own
+    /// grenade while `row.loadout.arm_item == ArmItem::k_grenade`; empty for every other arm item.
+    std::vector<std::string> grenade_lines;
     /// `unbound::k_arm_flag_warning` when `!LoadoutStats::arm_can_handle_flag`, else unset.
     std::optional<std::string> warning;
 };
