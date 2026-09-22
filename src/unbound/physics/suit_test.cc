@@ -108,13 +108,21 @@ TEST(SuitTest, GroundFrictionCoeffStaysCloseAcrossSuitsDespiteDifferingDrag) {
     EXPECT_QUANTITY_NEAR(medium, heavy, 0.1 / s);
 }
 
-// PLAN-overcharge-state Test contract: "dashImpulse: equals thrustAccel() * 1 s for the three
-// suits (relation only)" -- never a literal speed, which would just restate today's tuning
-// instead of the documented formula.
-TEST(SuitTest, DashImpulseEqualsOneSecondOfThrustAccelForEverySuit) {
-    EXPECT_QUANTITY_EQ(LightSuit::thrustAccel() * (1.0 * s), LightSuit::dashImpulse());
-    EXPECT_QUANTITY_EQ(MediumSuit::thrustAccel() * (1.0 * s), MediumSuit::dashImpulse());
-    EXPECT_QUANTITY_EQ(HeavySuit::thrustAccel() * (1.0 * s), HeavySuit::dashImpulse());
+// PLAN-dash-energy-and-magazine-swap: dashImpulse is k_dash_jet_efficiency times the velocity
+// change jetting dashEnergyCost() energy adds (relation only, never a literal speed).
+TEST(SuitTest, DashImpulseIsEfficiencyTimesJetEquivalentForEverySuit) {
+    EXPECT_QUANTITY_EQ(
+        LightSuit::thrustAccel() * (k_dash_jet_efficiency * LightSuit::dashEnergyCost() /
+                                    static_cast<double>(LightSuit::energyDrainPerSecond()) * s),
+        LightSuit::dashImpulse());
+    EXPECT_QUANTITY_EQ(
+        MediumSuit::thrustAccel() * (k_dash_jet_efficiency * MediumSuit::dashEnergyCost() /
+                                     static_cast<double>(MediumSuit::energyDrainPerSecond()) * s),
+        MediumSuit::dashImpulse());
+    EXPECT_QUANTITY_EQ(
+        HeavySuit::thrustAccel() * (k_dash_jet_efficiency * HeavySuit::dashEnergyCost() /
+                                    static_cast<double>(HeavySuit::energyDrainPerSecond()) * s),
+        HeavySuit::dashImpulse());
 }
 
 // --- name(): the one piece of per-suit data with no formula behind it.
