@@ -60,10 +60,13 @@ unlocked by the view phases at the end (during the parcours part 2 the
 side-view key X is inert again so the free heading is never re-clamped; Z
 still works; X returns once the course completes); the weapon keys are taught in order
 (LMB fire and slot 1 at the fire step, then the pistol in the room, the disc
-launcher S after the first shielded hit, the grenade throw after the first
-shielded kill; slots 2/3 open with the disc launcher). The first
-phase asks your name: press the chat key (Y), type it, Enter — the line is
-also sent as chat and becomes `player_name`. F3 shows the force arrows in 2D
+launcher S after the first hit on the shielded block, the grenade throw after
+the first hit on the mixed blocks; slots 2/3 open with the disc launcher). The first
+phase asks your name in a WELCOME dialog (name, suit and effect colour):
+**Enter confirms the dialog** (same as "Start", only with a non-blank name).
+The SHIELDS and GRENADES popups close with **Enter** or "Got it", not during
+their first second. While a dialog or popup is open the game gets no input,
+Escape included. F3 shows the force arrows in 2D
 too. **Key setup** (PLAN-tutorial-key-setup, 2026-09-10): after the three view
 steps a CONTROLS panel opens (cursor released, sim input gated). "Keep the
 recommended keys" keeps the shipped defaults; "Choose my own keys" asks the
