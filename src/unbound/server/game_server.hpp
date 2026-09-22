@@ -99,8 +99,9 @@ class GameServer {
     /// \brief `agent_id` leaves the match: its body is removed from the world and its scoreboard
     ///   row departs (or folds into a present twin, below).
     /// \detail Only a leaving player takes this path: a team change (`assignTeam`), spectating
-    ///   (`assignSpectator`), a ladder promotion/demotion and a slice-wars round reset take the
-    ///   body alone and leave the agent present, its row, name, team and uid association untouched.
+    ///   (`assignSpectator`), a ladder promotion/demotion, and the round-end reset `tick()` runs
+    ///   under `k_slice_wars` rules take the body alone and leave the agent present, its row,
+    ///   name, team and uid association untouched.
     ///   With a uid that one or more other PRESENT agents also carry: this agent's stats
     ///   fold (`foldStats`) into the PRESENT claimant with the LOWEST agent id (deterministic on
     ///   the rare case that more than one live twin shares the uid) and this id vanishes from
@@ -459,7 +460,9 @@ class GameServer {
     /// \brief Takes `agent_id`'s body out of the world with its buffered inputs and pending slot
     ///   grant; presence, stats row, name, team and uid association stay as they are.
     /// \detail The shared tail of `removeAgent` and the whole of every body-only removal (team
-    ///   switch, spectating, slice-wars round reset). No body is a no-op.
+    ///   switch, spectating, slice-wars round reset). No body is a no-op. The body's in-flight
+    ///   projectiles keep its stable id as their owner, so none is invalidated; with no body
+    ///   behind that id they hit everyone, with no self-grace.
     void removeBody(std::uint64_t agent_id);
     // Round-robin cursor for chooseAutoTeam's alternating tie-break: the index
     // (mod the tied set's size) picked on the next full tie, advanced after

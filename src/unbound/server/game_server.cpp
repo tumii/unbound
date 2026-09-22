@@ -448,9 +448,6 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
 }
 
 void GameServer::removeBody(std::uint64_t agent_id) {
-    // Safe mid-round: owner is a stable id (not a vector index), so removing a
-    // body never invalidates any in-flight projectile's owner -- its shots
-    // simply become ownerless (hit everyone, no self-grace).
     std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
     m_inputs.erase(agent_id);
     m_queued.erase(agent_id);
