@@ -484,70 +484,12 @@ Settings: `./play --host` + a joiner or bots; loadout grenade chassis = ground m
 482. **Hover mine.** Throw it upward: it flies without dropping, slows hard within about a second, stops in mid-air 3–5 m out (it may bounce off a wall first) and stays there; then it arms and behaves like the ground mine. Wrong: it arcs down like a grenade, or drifts.
 483. **Findability.** Say whether you can find your own dark brown mine on real terrain at 10–20 m, and whether an enemy could ((a)).
 
-## CE. Loadout free slots (PLAN-loadout-free-slots, merged 2026-09-19 `9fd9a93`; viewer: the "slot n" labels and a heavy with the mortar in slot 1 / pistol in slot 4 on keys 1 and 4 seen; the config aliases unit-pinned; feel and the browser panel need a human)
-
-Settings: `./play` local, loadout screen (N), heavy row.
-
-484. **Free placement.** Put the mortar in slot 1 and a pistol in slot 4: key 1 draws the mortar, key 4 the pistol; in third person the mortar mounts like a large weapon (stowed behind the left shoulder when idle), the pistol like a sidearm. Wrong: mounts following the slot number.
-485. **Capacity.** On a heavy, two medium weapons are allowed (one rides the large share) but two mortars are not — the second slot's list simply does not offer it. On a medium, a large weapon is offered nowhere; three pistols are allowed. On a light, a medium weapon is offered nowhere.
-486. **Old config.** Start with a personal `.loadouts.cfg` that still uses `loadout_3_sidearm = …` style keys: your picks are kept (no "unknown key" warnings in the console), and after Save the file contains only `loadout_3_weapon_1..4`.
-487. **Browser panel.** `./play --configure`: the loadouts group shows `loadout_N_weapon_1..4`, grouped as before.
-
-
-## CF. Loadout screen v2 (PLAN-loadout-screen-v2, merged 2026-09-19 `81b3dc1`; viewer: both columns, the focused weapon block, full long weapon names, the wrapped red flag warning and "Arm: …" lines seen at 720p/1080p; the settings hint and the browser tab have no picture)
-
-Settings: `./play` local, default loadouts.
-
-488. **Two columns.** Press N, click row 3 (heavy): the right column shows Hitpoints 3500, Shield 500, Energy 4000, Mass 700 kg, Thrusters 8, Weapon slots 4, counters all 1/1.
-489. **Counters.** Set slot 4 to "none": "large 0/1". Set slot 1 to Disc Launcher L: "large 1/1", "sidearm 0/1". Put two mediums on a heavy: "medium 2/1" on a valid row — say whether that reads as an error (ISSUES "Loadout-screen-v2 leftovers" (c)).
-490. **Weapon block.** Click the slot-2 combo (Chaingun S): the block shows its dps / per hit / rate / speed, and rate x per hit gives dps (mortar: 0.48/s x 1200 = 571). Say whether you miss a highlight on the slot being read out ((a)).
-491. **Arm.** Set Arm to Weapon: the grenade submenus disappear (hidden, not greyed) and a red two-line warning about the flag appears; back to Utility: they return. Wrong: warning cut off at the panel edge.
-492. **Settings hint.** Esc menu, scroll to the loadouts section at the very bottom: the hint names your loadout key (N) and the button opens the screen. Say whether the hint should move to the top ((d)).
-493. **Browser.** `./play --configure`, loadouts tab: nine cards with the same four blocks and the same numbers as in game; slots hide per suit, grenade pickers hide per arm; save, reopen in game: identical. Wrong: any number differing between game and browser; over-corrected: pickers disabled instead of hidden.
-
-## CG. Rail beam visibility (PLAN-rail-beam-visibility, merged 2026-09-19 `dcd00ad`; viewer: a local shot's beam holds byte-identical 200-1450 ms, measures alpha 0.50 at 1600 ms, is gone at 1750 ms, leaves the muzzle without a gap; a remote shooter, the 2D view and any real map have no picture)
-
-Settings: `./play --host` on machine A, `./play --connect <A>` on B, both with arm = weapon / railgun.
-
-494. **Remote beam.** B watches A fire across open ground: a bright cyan beam from A's muzzle, solid for a bit over a second, then gone within a blink. Wrong: nothing (the state before this plan), or a beam that starts fading at once. Over-corrected: beams stacking into a permanent lattice when A fires at the 1.5 s cadence (at most one full and one fading beam per shooter is correct).
-495. **Both seats.** The same from A's seat watching B, and B watching its own shot: identical look.
-496. **2D view.** F1 to the 2D view: the beam holds, then fades. Wrong: a beam fading from the first frame.
-497. **Terrain.** Fire along the ground on `rolling_hills`: say whether grid or height lines cut the beam into dashes (ISSUES "Rail-beam-visibility leftovers" (a)) and whether the faded tail is visible over light ground.
-
-## CH. Rail idle pose and crosshair (PLAN-rail-idle-and-crosshair, merged 2026-09-19 `bf75a48`; viewer: the stowed rail on light/medium/heavy from back, side and front, the ring-and-dot crosshair at 720p seen; no picture at range, at 1080p over bright ground, or of the swing to the firing position)
-
-Settings: `./play` local, arm = weapon / railgun, third person where a step says so.
-
-498. **Idle height.** Third person, another slot selected, each suit: the rail sits behind the right shoulder with its tip about level with the held pose's top. Expect it slightly above the head (about 0.1 m light, 0.4 m heavy). Decide: acceptable, or must it stay below the helmet (ISSUES "Rail-idle-and-crosshair leftovers" (a)). Wrong: towering as before (twice that). Over-corrected: buried in the back stack or invisible from the front.
-499. **Swing.** Select the arm slot: the rail swings to the firing position exactly as before, no jump at the start of the swing.
-500. **Heavy back stack.** Heavy, default loadout, look at a bot or a second client in profile: say whether the idle arm cuts through the stowed disc launcher ((b)).
-501. **Crosshair.** Railgun selected at your usual resolution, aim at bright ground and at sky: a thin ring with a centre dot; other weapons keep their crosshair. Say whether the dot reads as a dot and survives a bright background ((e)).
-502. **At range.** A bot with an idle arm railgun at 20 m and 60 m: say whether the cyan bar reads as a weapon or as a beam fragment ((d)).
-
-## CI. Chaingun tracer (PLAN-chaingun-tracer, merged 2026-09-19 `89c1d98`; viewer: a continuous tapered line in first person at 1080p, a dotted 1 px hairline from the side at 15 m, other draws byte-identical to before; no picture of a stream, of sky or terrain, or of the protector turret)
-
-Settings: `./play` local, chaingun M.
-
-503. **Stream.** Fire a long burst across a dark hillside and against the sky, third person and first person: bright tapered lines from the muzzle. Wrong: dots or beads, or invisible against the sky (the viewer suggests this at 15 m and beyond, ISSUES "Chaingun-tracer leftovers" (a)). Over-corrected: a solid laser wall hiding the target, or your own stream filling the first-person view.
-504. **Shotgun and turret.** Shotgun: six short needles. Protector turret volleys: the same look.
-505. **Aim.** First person, level aim at a wall 15 m away: say whether the stream lands at the crosshair or clearly below it ((d)).
-
 ## CJ. Mine distance to the suit's surface (PLAN-mine-nearest-surface, merged 2026-09-19 `c381f1c`; unit and stepWorld tested, the existing mine scene trace is tick-identical; nothing visible changed, never seen in play)
 
 Settings: `./play --host`, second client as heavy.
 
 506. **Masking.** Place a mine, stand 3 m from it (alert blinking). The second player jets past at 4.5 m: no detonation. You step back: detonation.
 507. **Suit parity.** A heavy and a light approach the same mine from opposite sides: the alert starts at the same visible gap for both. Wrong: the heavy has to come visibly closer.
-
-## CK. Flag physics 2 (PLAN-flag-physics-2, merged 2026-09-19 `4a49cf5`; unit and stepWorld tested incl. 100 rounds on a planted flag and the unearth threshold; no picture, never seen in play)
-
-Settings: `./play`, ctf on `dangerous_crossing_t2`.
-
-508. **Throw.** Grab and throw at 45 degrees from standing: lands about 15 m away, thuds, no slide even on a slope. Wrong: skates or bounces (the state before). Over-corrected: drops at your feet (under 5 m).
-509. **Bullets.** Chaingun a planted flag: tracers vanish into it, it does not move. Shoot it in mid-air: a slight nudge.
-510. **Blasts.** Disc at its base: it hops a few metres and plants again. Grenade 3 m away: nothing.
-511. **Ski throw.** Throw while skiing at 40 m/s: it carries forward with you, then brakes hard in the air.
-512. **Shock on a standing carrier.** Shock-hit a carrier who stands still: expect the drop message and the flag straight back in their hands (known, ISSUES "Shock-payload leftovers" (d)); say how much that matters.
 
 ## CL. Flag carrier load (PLAN-flag-carrier-load, merged 2026-09-20 `31628ca`; unit and step tested against an uncarried twin; nothing visible changed, never felt in play)
 
@@ -605,15 +547,6 @@ Settings: `./play --host` with a second client, first person, 1080p.
 537. **Bright ground.** Take a hit while looking down at sunlit sand or snow: say whether the salmon flash is enough ((b)).
 538. **Third person and 2D.** Third person: the same behaviour, centred on the crosshair. 2D slice view: a plain ring without an arc.
 
-## CR. Lighter chaingun round, unrated mortar (PLAN-chaingun-mass-mortar-unique, merged 2026-09-20 `20f028b`; tables and the fire path unit tested, the loadout screen reads dps 667 / rate 0.56/s at 720p and 1080p, two shells 1.8 s apart seen in the viewer; time-to-kill and feel need a human)
-
-Settings: `./play --host` with a second client for 539-540, local for 541-542.
-
-539. **Chaingun.** Chaingun M on a standing light suit at 20 m: time-to-kill unchanged from before.
-540. **Flag nudge.** Chaingun a flag in mid-air after a throw: a slight nudge only, smaller than before.
-541. **Mortar.** Heavy with mortar: fires every 1.8 s; the loadout screen shows its dps (about 667) without a rating target or deviation. Wrong: a "+18 %" warning. Over-corrected: the mortar row missing from the screen. While there, look at your shield after firing it in a small room (ISSUES "Chaingun-mass-mortar-unique leftovers" (d)).
-542. **Shotgun and turret.** Damage per volley unchanged.
-
 ## CS. Fired grenades kinetic (PLAN-night1-launcher-kinetic, merged 2026-09-20 `ca30532`; tables, push cap and the thrown-only flag-drop gate unit and stepWorld tested; nothing visible changed, never felt in play)
 
 Settings: local for 543, `./play --host` CTF with a second client for 544.
@@ -655,7 +588,7 @@ Settings: `./play --host`, TDM, friendly fire off, two per team.
 557. **Blast on teammates.** Stand next to a teammate's mine when an enemy trips it: you take damage although friendly fire is off. That is the plan's no-friend-or-foe rule; say whether it feels right.
 
 ## CX. Hover-mine model (PLAN-night6-hover-mine-model, merged 2026-09-20 `8e1c290`; pose, `mine_hovers` and the wire byte unit tested; viewer: the same two-disc figure in flight and settled for all three payloads at 3 to 9 m, clean disc crossing, the arm flash on kinetic and shock, two mines out of phase, a ground mine unchanged beside it; the 2D view, 15 m and 40 m, near-coplanar poses and the settle instant have no picture)
-
+sssssss
 Settings: local, a long corridor map.
 
 558. **Same object throughout.** Throw a hover mine across a corridor at 15 m and at 40 m: it reads as the same object in flight and settled, the spin visible but calm. Wrong: strobing at distance, the blink lost in the motion, a visible pop in rotation when it settles (ISSUES "Night6 leftovers" (b)).
@@ -670,30 +603,6 @@ Settings: `./play --host`, duel, light against light.
 562. **Knockback.** A downward hit on a grounded target: say whether most of the push vanishing into the floor feels right; an upward hit lifts the target.
 563. **Reading the swing.** Look at a steep downward swing from outside (invisible for its first half, then through the floor) and at your own steep swing in first person (almost nothing on screen).
 
-## CZ. Shock lance (PLAN-night8-shock-lance, merged 2026-09-21 `5995a7a`; table, energy gate, shock hit, config field, option lists and the wire byte tested; viewer: the cyan blade against the white one on a target from the side and the front, the overcharge rim on the target with the lance only, the melee row dimmed at 155 energy with no swing starting, the N screen's Melee combo at 720p and 1080p; the stat panel with the lance focused, the browser panel's melee select, the row at the 250 threshold and a joined client's view have no picture)
-
-Settings: `./play --host` with a second client; N screen, Melee: Shock Lance.
-
-564. **The price and the payoff.** Chase a skiing light with the lance: a hit visibly grounds them (no regen for 1 s) and you feel the energy price when you miss twice. Wrong: strictly better than the blade (then raise the cost), or never worth the slot.
-565. **Telling it apart.** Watch an opponent swing the lance and the blade: the blade box is cyan against white, but the fading trail is the same cyan for both with the default effect colour (ISSUES "Night8 leftovers" (a)); say whether that matters.
-566. **Screens.** N screen with the melee slot focused and the lance selected: "Shock Lance", "Energy cost 250", "Hit: 25 % of target energy, overcharge 1 s" on the right; with the blade selected the panel is blank (ISSUES (c)). Browser config panel, loadouts tab: a melee select ahead of the numbered positions; save, restart, the lance is still chosen.
-
-## DA. Shield flash (PLAN-night9-shield-flash, merged 2026-09-21 `00de0ab`; the stamp's set and no-set classes, the fade curve, respawn, the wire field tested; viewer: no shell on an undamaged or regenerating suit, a fade measured to exactly zero by 1100 ms on three suits and both teams, a held shell under sustained fire that goes out when the shield is empty, the turret's permanent shell unchanged; the 2D view, a blast absorbed by the shield and real terrain at range have no picture)
-
-Settings: `./play --host` with a second client, duel with chainguns and discs.
-
-567. **Shield hits against armor hits at 30 m.** You can tell them apart on the enemy by the blue flash; between hits the suit is fully visible in its team colour. Wrong: the flash too faint to see at 30 m (the critic measured it as a faint darkening at 25 m, weaker still on a blue suit, ISSUES "Night9 leftovers" (a)); then the peak has to go up or the cue has to brighten. Flicker under chaingun fire reading as a permanent shell is acceptable.
-568. **2D view.** Take a chaingun hit in the 2D slice view: the blue capsule border flashes once and is absent before and after, also while the shield regenerates. A turret's border is still permanent.
-569. **Respawn.** Die with the shell lit and respawn: no flash on the new body.
-
-## DB. Ski-jump exploit, jump rate limit (PLAN-night10-ski-jump-exploit, merged 2026-09-21 `e846042`; the capped boost's classes, the cooldown's set, decay, gate and wire field, and 30 s of jump spam on flat ground and 5 s on a 20 degree slope through step() tested; nothing visible changed, never felt in play)
-
-Settings: local, any open map, light suit first, then medium and heavy.
-
-570. **The exploit.** Hold ski + W and hammer jump along a flat stretch: speed climbs only a little above plain skiing (about 12 m/s against 10) and stops. Wrong: it keeps climbing.
-571. **Ordinary jumps.** Standing forward jump, walking jump, ski-jump off a lip all feel as before. Wrong: forward jumps from a walk feel shorter.
-572. **The cost of the rate limit.** Hop, land, press jump at once: the press is refused for about half a second (the 1.4 s interval against a 0.93 s hop). Try a wall-to-wall chain in a narrow corridor. Say whether that is tolerable until the charged jump exists; the one number is `k_shared_jump_min_interval_ns` in `physics/suit.hpp`, and below about 1.3 s the light suit's exploit is back over the old bound (1300 ms passes by 2 mm/s, 900 ms does nothing).
-
 
 ## DD. UPnP port mapping (PLAN-win3-upnp-port-mapping, merged 2026-09-21 `b5c82be`; address classes, the message per status, the disabled no-op and the no-gateway path tested; run live on the developer's LAN: refused with 403 before the Fritz!Box allowed 192.168.178.7 to share ports, mapped and released by the manual test after (developer, 2026-09-21, who also connected to himself over the public address); the host's own line, the router entry going away on a window close, renewal, double NAT and every Windows arm have not been seen; the Windows rows are PLAN-win6)
 
@@ -701,22 +610,6 @@ Settings: Linux box on the home LAN; the router lets 192.168.178.7 open ports it
 
 577. **Host line.** `./play --serve`: within about 3 s one `[net] UPnP: ...` line with the public address; the router's port list shows udp/<port> to this machine; after closing a `./play --host` window the entry is gone (Ctrl-C on `--serve` leaves it until the lease ends, by plan). Wrong: start-up waits for the line, two lines, entry left after a window close.
 578. **Off and refused.** `upnp = 0` in the server config: no UPnP line at all, no router entry. With the router permission taken away again: one line that says to forward udp/<port> by hand, with `403` in it.
-
-## DE. Portable start and the zip (PLAN-win5-portable-zip, merged 2026-09-21 `cb4e59d`; the six mode flags, the four marker-and-flag classes, `--play` on the panel's local start and the data half of the zip's layout tested on Linux; the Windows zip has never been built, the static runtime never linked, `build.ps1 -Package` never parsed or run; all of that is PLAN-win6)
-
-Settings: Linux box, a scratch copy so the repo stays clean: `mkdir /tmp/ub && cp bazel-bin/src/unbound/app/main /tmp/ub/ && cp -r maps configs /tmp/ub/ && touch /tmp/ub/unbound.portable`.
-
-579. **Bare start is the panel.** `/tmp/ub/main` with no flags: the browser panel opens instead of a local game. Its local start button starts a game and does not open a second panel. Wrong: a game at once, or a panel loop.
-580. **Flags win.** `/tmp/ub/main --play` starts a local game; `--host`, `--connect <ip>` and `--tutorial` behave as without the marker. Delete `unbound.portable`: the bare start is a local game again, as `./play` is.
-
-## DF. Pre-net visual fixes (PLAN-prenet-visual-fixes, merged 2026-09-21 `b3a4a56`; `beamMuzzleFromFlight`, the pip fills, the reload overlay and the reconstructed round's parity with the sim tested; viewer: zones in the picker on `cave` and `rolling_hills` at 720p and 1080p, rail pips on all three suits with the grenade row unchanged, the beam anchored at the muzzle of a jetting firer from the side and the top, the pistol's empty-magazine reload, the shotgun unchanged; the host's and a joined client's picker, a remote shooter's beam and the ego's beam in first person have no picture)
-
-Settings: 3D backend, 1280x720 and 1920x1080, map `cave` unless stated.
-
-581. **Spawn zones.** `./play`, pick a team, reach the spawn picker: team-coloured zone fills on the terrain, own team bright, the other dimmed. Wrong: bare terrain. Repeat with `./play --host` and a second client `./play --connect 127.0.0.1`, and on `rolling_hills_1600x1600`. Then fire the chaingun in play: the cone tracer must still taper (it shares the uniform struct).
-582. **Rail pips.** Railgun in the arm slot, each of the three suits: pips bright yellow-green like the beam, a white sweep while cycling, grey while overcharged. Wrong: orange pips. Over-corrected: grenade, protector or grapple pips changed colour.
-583. **Beam origin.** Ski fast across `rolling_hills_1600x1600` and fire the railgun 20 times, third and first person; then stand still and watch a second client do the same. Correct: every beam starts at the gun, own and remote alike. Wrong: the beam starts metres ahead of the muzzle. Over-corrected: it starts behind the shooter. Also watch remote discs and grenades for a moment: reconstructed rounds now run one tick further along, matching the server; wrong would be a visible jump when a remote round explodes or despawns.
-584. **Reload overlay.** Empty the pistol and the impaler: pips stay as they were, a white translucent bar grows left to right over the whole row, then all pips are full at once; the shotgun still fills two pips in parallel. Wrong: pips sweep one by one. Judge while at it (ISSUES "Prenet-visual-fixes leftovers" (a)): reload the pistol with half a magazine left and the impaler with two rounds left; if you cannot see the bar over the filled pips, say so and the overlay gets a stronger look.
 
 ## DG. Rejoin, scoreboard names, remote blast colour (PLAN-prenet-identity-and-blast, merged 2026-09-21 `101b51a`; the fold rules including quit-rejoin-quit-rejoin, names and presence, both codecs, the row order and layout, the payload from the sim to `RemoteExplosionFeed`, and a loopback smoke of the stale takeover with its `k_player_left` tested; nothing here has a picture, the viewer cannot show a scoreboard or a joined client)
 
