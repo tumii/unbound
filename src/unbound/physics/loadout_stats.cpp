@@ -1,5 +1,6 @@
 #include "src/unbound/physics/loadout_stats.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstdio>
@@ -42,7 +43,82 @@ std::string formatSecondsTrimmed(double seconds) {
     return text;
 }
 
+double overchargeSeconds() { return static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9; }
+
+std::size_t classRank(SlotCategory category) { return capacityPipCount(category); }
+
 }  // namespace
+
+std::vector<CapacityPipRow> capacityPipRows(Loadout const& loadout) {
+    SuitCapacity const cap = suitCapacity(loadout.suit);
+    std::vector<CapacityPipRow> rows;
+    auto add_rows = [&rows](SlotCategory category, std::uint8_t count) {
+        for (std::uint8_t i = 0; i < count; ++i) {
+            rows.push_back(CapacityPipRow{category, capacityPipCount(category), 0, std::nullopt});
+        }
+    };
+    add_rows(SlotCategory::k_sidearm, cap.sidearm);
+    add_rows(SlotCategory::k_small, cap.small);
+    add_rows(SlotCategory::k_medium, cap.medium);
+    add_rows(SlotCategory::k_large, cap.large);
+
+    std::vector<InventorySlot> carried;
+    for (InventorySlot slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                               InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        WeaponType const w = loadout.weapons[static_cast<std::size_t>(slot)];
+        if (w == WeaponType::k_none || weaponSpec(w).slot == SlotCategory::k_melee) continue;
+        carried.push_back(slot);
+    }
+    std::stable_sort(carried.begin(), carried.end(), [&loadout](InventorySlot a, InventorySlot b) {
+        return classRank(weaponSpec(loadout.weapons[static_cast<std::size_t>(a)]).slot) >
+               classRank(weaponSpec(loadout.weapons[static_cast<std::size_t>(b)]).slot);
+    });
+    for (InventorySlot slot : carried) {
+        SlotCategory const own = weaponSpec(loadout.weapons[static_cast<std::size_t>(slot)]).slot;
+        for (CapacityPipRow& row : rows) {
+            if (row.position || classRank(row.category) < classRank(own)) continue;
+            row.position = slot;
+            row.filled = capacityPipCount(own);
+            break;
+        }
+    }
+    return rows;
+}
+
+std::string grenadeChassisDescription(GrenadeChassis chassis) {
+    switch (chassis) {
+        case GrenadeChassis::k_impact:
+            return "Impact: explodes on its first contact with a surface or a player.";
+        case GrenadeChassis::k_bouncy:
+            return "Bouncy: bounces off surfaces at first, then explodes on its next contact, when "
+                   "a player comes close, or when its fuse runs out.";
+        case GrenadeChassis::k_sticky:
+            return "Sticky: sticks to the first surface it hits and explodes shortly after.";
+        case GrenadeChassis::k_mine:
+            return "Mine: thrown; stops and hovers where it comes to rest (also mid-air), arms "
+                   "after a moment and explodes when anyone comes close, friend or foe.";
+        case GrenadeChassis::k_ground_mine:
+            return "Ground mine: placed within the arm's reach instead of thrown; arms after a "
+                   "moment and explodes when anyone comes close, friend or foe.";
+    }
+    return {};
+}
+
+std::string grenadePayloadDescription(GrenadePayload payload) {
+    switch (payload) {
+        case GrenadePayload::k_explosive:
+            return "Explosive: pure damage.";
+        case GrenadePayload::k_kinetic:
+            return "Kinetic: half damage, stronger knockback; a direct hit knocks a carried flag "
+                   "away.";
+        case GrenadePayload::k_shock:
+            return "Shock: damage equal to " + std::to_string(k_shock_damage_percent_of_energy) +
+                   " % of the target's current energy; overcharges it for " +
+                   formatSecondsTrimmed(overchargeSeconds()) +
+                   " s (no energy regen, arm disabled); a direct hit drops a carried flag.";
+    }
+    return {};
+}
 
 WeaponStats weaponStats(WeaponType t) {
     WeaponSpec const& spec = weaponSpec(t);
@@ -137,6 +213,8 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
         ClassCount{SlotCategory::k_large, used[3], cap.large},
     };
 
+    stats.capacity_rows = capacityPipRows(loadout);
+
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         WeaponType const w = loadout.weapons[i];
         stats.weapons[i] =
@@ -167,7 +245,7 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
 std::vector<std::string> meleeStatLines(WeaponType t) {
     MeleeSpec const& spec = meleeSpec(t);
     if (!spec.shock) return {};
-    double const overcharge_s = static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9;
+    double const overcharge_s = overchargeSeconds();
     return {
         std::string(weaponSpec(t).name),
         "Energy cost " + std::to_string(spec.energy_cost),
