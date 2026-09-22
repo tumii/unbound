@@ -1550,5 +1550,124 @@ TEST(GameConfigTest, DiscoverCrosshairNamesFindsOnlyGrammarValidCrosshairFiles) 
     EXPECT_EQ(discoverCrosshairNames(dir), (std::vector<std::string>{"a", "default"}));
 }
 
+// -- loadGameConfigNamedSet (PLAN-tutorial-course-zones) ---------------
+
+GameConfig namedSetCustomConfig() {
+    GameConfig custom;
+    custom.window_width = 1600;
+    custom.player_name = "Ada";
+    custom.player_color_r = 11;
+    custom.player_uid = "0123456789abcdef";
+    custom.net_port = 4321;
+    custom.mouse_dpi = 1600;
+    custom.bind_move_left = {"J", "H"};
+    return custom;
+}
+
+void writeText(std::string const& path, std::string const& text) {
+    std::ofstream out(path, std::ios::binary);
+    out << text;
+}
+
+std::string freshNamedSetDir(char const* leaf) {
+    std::string const dir = tempPath(leaf);
+    removeAllIfExists(dir);
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
+void writeNamedSet(std::string const& dir, std::string const& name, GameConfig const& config) {
+    for (ConfigSection const domain : allConfigSections()) {
+        writeText(dir + "/" + domainFileName(name, domain),
+                  serializeGameConfigDomain(domain, config));
+    }
+}
+
+std::map<std::string, std::string> snapshotDir(std::string const& dir) {
+    std::map<std::string, std::string> files;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        files[entry.path().filename().string()] = text.str();
+    }
+    return files;
+}
+
+TEST(LoadGameConfigNamedSetTest, AllSixFilesPresentLoadsEveryFieldAsWritten) {
+    std::string const dir = freshNamedSetDir("named_set_all");
+    GameConfig const custom = namedSetCustomConfig();
+    writeNamedSet(dir, "ada", custom);
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigNamedSet(dir, "ada", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings[0]);
+    EXPECT_EQ(serializeGameConfig(loaded), serializeGameConfig(custom));
+}
+
+TEST(LoadGameConfigNamedSetTest, AMissingDomainFileYieldsSchemaDefaultsNotTheDefaultSet) {
+    std::string const dir = freshNamedSetDir("named_set_missing");
+    GameConfig const custom = namedSetCustomConfig();
+    writeNamedSet(dir, "ada", custom);
+    std::filesystem::remove(dir + "/" + domainFileName("ada", ConfigSection::k_graphics));
+    // A default set with a different graphics value must not be used as the fallback.
+    GameConfig default_set;
+    default_set.window_width = 1920;
+    writeNamedSet(dir, "default", default_set);
+
+    GameConfig const loaded = loadGameConfigNamedSet(dir, "ada");
+    GameConfig const schema;
+    EXPECT_EQ(loaded.window_width, schema.window_width);
+    EXPECT_EQ(loaded.player_name, "Ada");
+    EXPECT_EQ(loaded.net_port, 4321);
+    EXPECT_EQ(loaded.mouse_dpi, 1600);
+}
+
+TEST(LoadGameConfigNamedSetTest, ACrossDomainFileWarnsAndKeepsThatWholeDomainsDefaults) {
+    std::string const dir = freshNamedSetDir("named_set_malformed");
+    GameConfig const custom = namedSetCustomConfig();
+    writeNamedSet(dir, "ada", custom);
+    writeText(dir + "/" + domainFileName("ada", ConfigSection::k_input),
+              "mouse_dpi = 1600\nwindow_width = 999\n");
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigNamedSet(dir, "ada", &warnings);
+    GameConfig const schema;
+    EXPECT_FALSE(warnings.empty());
+    EXPECT_EQ(loaded.mouse_dpi, schema.mouse_dpi);
+    EXPECT_EQ(loaded.window_width, 1600);  // the graphics domain is untouched
+    EXPECT_EQ(loaded.player_name, "Ada");
+}
+
+TEST(LoadGameConfigNamedSetTest, AnUnknownKeyWarnsAndKeepsOnlyThatFieldsDefault) {
+    std::string const dir = freshNamedSetDir("named_set_unknown_key");
+    GameConfig const custom = namedSetCustomConfig();
+    writeNamedSet(dir, "ada", custom);
+    writeText(dir + "/" + domainFileName("ada", ConfigSection::k_input),
+              serializeGameConfigDomain(ConfigSection::k_input, custom) + "mystery_knob = 42\n");
+
+    std::vector<std::string> warnings;
+    GameConfig const loaded = loadGameConfigNamedSet(dir, "ada", &warnings);
+    EXPECT_FALSE(warnings.empty());
+    EXPECT_EQ(loaded.mouse_dpi, 1600);
+}
+
+TEST(LoadGameConfigNamedSetTest, WritesNothingAndIgnoresActiveCfg) {
+    std::string const dir = freshNamedSetDir("named_set_readonly");
+    GameConfig custom = namedSetCustomConfig();
+    custom.player_uid.clear();  // an empty uid must not be minted or persisted
+    writeNamedSet(dir, "ada", custom);
+    GameConfig other;
+    other.player_name = "Other";
+    writeNamedSet(dir, "other", other);
+    ASSERT_TRUE(writeActiveSelectionForName(dir, "other"));
+    std::map<std::string, std::string> const before = snapshotDir(dir);
+
+    GameConfig const loaded = loadGameConfigNamedSet(dir, "ada");
+    EXPECT_EQ(loaded.player_name, "Ada");
+    EXPECT_TRUE(loaded.player_uid.empty());
+    EXPECT_EQ(snapshotDir(dir), before);
+}
+
 }  // namespace
 }  // namespace unbound
