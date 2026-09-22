@@ -16,16 +16,28 @@
 namespace unbound::ui {
 
 /// \brief Which actions the tutorial lets through right now (app/tutorial_input.hpp applies it).
+/// \detail Each gate opens at a phase (physics/tutorial_course.hpp's Phase order) and, except
+///   `side_view`, never closes again: move >= k_move_left, jump >= k_jump, ski >= k_ski, jet >=
+///   k_building, fire and weapon_slot_1 >= k_fire, weapon_select >= k_disc, throw_grenade >=
+///   k_grenades, view_toggle >= k_view_3d, attach >= k_p_grind; side_view is open for
+///   [k_view_3d, k_p_leave). Once the course is completed every gate is open.
 struct TutorialGates {
+    /// \brief Movement left/right: open from k_move_left on.
     bool move = false;
+    /// \brief Jump: open from k_jump on.
     bool jump = false;
+    /// \brief Ski: open from k_ski on.
     bool ski = false;
+    /// \brief Jet: open from k_building on.
     bool jet = false;
+    /// \brief Fire: open from k_fire on.
     bool fire = false;
     /// \brief Lets k_weapon_slot_1 through on its own (from k_fire), before weapon_select opens
     ///   every selection action (from k_disc, PLAN-tutorial-playtest-findings finding 4).
     bool weapon_slot_1 = false;
+    /// \brief Every weapon-selection action: open from k_disc on.
     bool weapon_select = false;
+    /// \brief Third <-> first person toggle: open from k_view_3d on.
     bool view_toggle = false;
     /// \brief Lets k_throw through: true from k_grenades on (PLAN-tutorial-playtest-findings
     ///   finding 4 -- "give him the grenades" means the player can actually throw them once

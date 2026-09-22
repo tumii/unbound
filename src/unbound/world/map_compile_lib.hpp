@@ -347,7 +347,10 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// mirror none). `map.play_bounds`/`map.bounds_style` round-trip through the manifest's
 /// "play_bounds" (see serializeManifest). `spec.structure_style = map.structure_style`; a
 /// structure's placement optional (`fill_color`/`grid_color`/`outline_color`) is set only where
-/// that component of `map.structures[i].style` differs from `map.structure_style`'s.
+/// that component of `map.structures[i].style` differs from `map.structure_style`'s. Zones,
+/// spawn zones and objectives also export 1:1 in map order: each zone with its footprint, kind
+/// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
+/// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 
