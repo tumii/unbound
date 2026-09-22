@@ -63,7 +63,7 @@ class TutorialShell {
     /// \detail Returns a default (all-false) `TutorialShellActions` whenever `view.tutorial` is
     ///   `nullopt` (outside the tutorial, no action ever fires). Otherwise: `write_player_name`
     ///   fires once, the first call whose `events.chat_line_sent` is accepted by
-    ///   `ui::tutorialNameFromChat` (name not yet answered); `open_key_picker` fires once, the
+    ///   `ui::tutorialNameFromInput` (name not yet answered); `open_key_picker` fires once, the
     ///   first call where `view.tutorial->awaiting_keys` is true (regardless of how the walkthrough
     ///   later finishes); `write_player_config` fires once, the first call where
     ///   `events.key_walkthrough_finished` is true; `write_completion` fires once, the first call
