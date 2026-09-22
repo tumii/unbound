@@ -571,6 +571,8 @@ int main(int argc, char** argv) {
         scene_input.debug_overlay = script.debug_overlay;
         scene_input.look_heading_yaw = look_yaw;
         scene_input.look_view_pitch = look_pitch;
+        scene_input.fov_target_deg = script.fov_deg;
+        scene_input.fov_transition_ms = 0.0;
         scene_input.third_person_camera_yaw =
             camera_plan.scripted_look ? std::nullopt
                                       : std::optional<double>(camera_plan.fixed_yaw +

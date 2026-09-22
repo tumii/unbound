@@ -425,6 +425,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --distance '" + std::string(value) + "'";
             script.distance_mm = *d;
+        } else if (flag == "--fov") {
+            auto const d = parseF64(std::string(value));
+            if (!d || *d <= 0.0 || *d >= 180.0) return "invalid --fov '" + std::string(value) + "'";
+            script.fov_deg = *d;
         } else if (flag == "--size") {
             std::size_t const x_pos = value.find('x');
             if (x_pos == std::string_view::npos)
