@@ -62,7 +62,7 @@ projectile hue table — `render/visuals.hpp` and the browser JS derive from it)
 screen);
 The map and everything derived from it, physics-free. `map_data.hpp`
 (`GameMap`, layers, structures, regions, spawn zones, objectives; `.fpsmap` I/O),
-`region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp` (+ `spawn_zone.cpp`: `MapZone`, `SpawnZone::zone_index`, `effectiveSpawnZoneTeam` — the zone-ownership resolver, pure),
+`region.hpp` (plan-view shapes, the only vertical faces), `spawn_zone.hpp` (+ `spawn_zone.cpp`: `MapZone` with `MapZoneKind` capture|course and optional `ZSpanMm`, `SpawnZone::zone_index` and `z_span`, `mapZoneContains` (edges included), `effectiveSpawnZoneTeam` — the zone-ownership resolver, pure; `volume_sample.hpp` `pointInOrOnPlanShape` is the edge-inclusive twin of `pointInPlanShape`),
 `play_bounds.hpp` (`PlayBoundsMm`, `BoundsStyle`, `boundsContain`; the optional
 inset play area, `effectivePlayBounds` in `map_data.hpp`),
 `structure_primitive.hpp` (box / wedge / pipe, each with a `StructureStyle`), `structure_footprint.hpp` (plan-view footprint + top z of a primitive, for the overviews), `structure_style.hpp` (fill/grid/outline RGBA data leaf; `GameMap::structure_style` is the map default), `volume_sample.hpp`
@@ -104,8 +104,10 @@ what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 `jet_ground_effect.hpp` (the jet ground-effect gain + its constants),
 `weapon_shape.hpp` (mounts, silhouettes, weapon parts incl. rolled crossbow limbs / `crossbowLimbCount`, arm constants, eye-frame offsets; data leaf), `weapon_pose.hpp` (held/idle/blade poses, `weaponPartPoses`, `chaingunSpinAngle`, `muzzlePoint`, `throwOrigin`; header-only), `thruster_layout.hpp` (thruster placement per suit; header-only, moved down from render 2026-09-07), `arm_chain.hpp` (`:arm_chain`, deps `core` only: `ArmChainSpec`/`ArmPosture`, `solvePosture` FABRIK, `advancePosture`, `posturePath`; pure), `arm_pose.hpp` (the utility arm's three-segment pose on the chain from `PlayerState`, per-item suit-scaled keyframes, `armWeaponBoxPose` for the arm-slot weapon/launcher box; pure),
 `suit.hpp` (`suitRadiusMm`, `suitHeightMm`, `eyeHeightMm` — the one source),
-`tutorial_course.hpp` (`:tutorial_course`, data leaf: the tutorial's phases,
-section spawns, zones, per-phase loadouts/visibility, course constants).
+`tutorial_course.hpp` (`:tutorial_course`, deps `world`: the tutorial's phases,
+zone-name constants, `resolveCourseMap` — every target, blocker and respawn anchor
+comes from the map's `k_course` zones and linked spawn zones, no world coordinate
+in code — blocker sets, per-phase loadouts/visibility, course constants).
 Invariants: `stepWorld(WorldState, WorldInput, map) -> WorldState` is pure, fixed
 point (int mm, mm/s), time is the affine `TickPoint` at 100 Hz. Suits are CRTP,
 no vtables. 13 test targets, `replay_test` pins determinism.
@@ -233,7 +235,7 @@ Pure, tested leaves that shape what the shell shows, split out of `app`
 lives in `render/view_state.hpp` because `render:hud` may not depend on `ui`),
 `flag_highlight` (`flagHighlights`: which off-stand flags and stands get a
 CAPTURE/RETURN marker; `physics:types` only), `tutorial_view` (the
-tutorial checklist/gates/key-name substitution, `tutorialNameFromChat`;
+tutorial checklist/gates/key-name substitution, popups, `tutorialNameFromInput`;
 dependency-free). Depends on `render:api`
 (and, for now, `render:camera3d` — see the leftovers above), never on `app`.
 
@@ -267,7 +269,10 @@ the HUD builder both `main.cpp` and the scene viewer use). The tutorial lives
 in `app:tutorial`: `tutorial_channels.hpp` (the director's virtual seam and the
 main↔physics channels), `tutorial_director` (phase machine on the physics
 thread), `tutorial_input.hpp` (per-phase action gating), `tutorial_boss.hpp`
-(the scripted boss's input). The presentation
+(the scripted boss's input). `app:shell_panels` draws the WELCOME name dialog and
+the tutorial popups and depends on `app:tutorial_shell` (which pulls in
+`app:session`, also reaching `tools/scene_viewer`). `maps/tutorial_source/tutorial.json`
+is edited in the map editor; `gen_tutorial.py` is gone (2026-09-22). The presentation
 leaves moved to `ui/` and the tuning leaves to `render:common` on 2026-09-03;
 `app` exports no tuning leaf any more. Binaries: `//src/unbound/app:main`
 (client; selects the backends by the `render:backend_*` labels) and

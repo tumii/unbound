@@ -670,10 +670,31 @@ history of `docs/plans/PLAN-keymapping.md`)
 - Suits (light/medium/heavy, CRTP `step<Suit>`, no vtables) and weapons (melee,
   chaingun, disc, grenade, mortar). Shield + armor + damage (shield-first),
   death = agent removed from the world.
+- **Tutorial course from map zones, name dialog, teaching popups** (landed
+  2026-09-22 `b1a105a`, PLAN-tutorial-course-zones; design in git history of
+  `docs/plans/PLAN-tutorial-course-zones.md`; PLAYTEST §DH). Zones gain
+  `MapZoneKind::k_course` and an optional `z_span_mm` (zones and spawn zones;
+  editor, compiler, `.fpsmap`, export); `spawnSurfaceHeight` picks the surface
+  inside a spanned spawn zone's band; slice wars refuses course zones. The
+  tutorial reads every target, blocker group and respawn anchor from
+  `maps/tutorial_source/tutorial.json` (`resolveCourseMap`), so moving a zone in
+  the map editor moves the task; `gen_tutorial.py` is deleted. Course: move
+  left, move right, then the old stations; pistol first, 3 plain blocks, one
+  shielded block (first hit → SHIELDS popup, disc launcher), mixed blocks (first
+  hit → GRENADES popup, throw and arm row), boss. A hit phase also completes
+  when its group is already destroyed. The name is asked in a WELCOME dialog
+  (name, suit and effect colour), which installs `<slug>.*.cfg` from the
+  `default` set (`loadGameConfigNamedSet`) and makes it active; keys and
+  completion go to that set only. Sim input is gated while a dialog or popup is
+  open; popups ignore dismissal for their first second. 2D projectiles draw at
+  least 1.5 px in radius (`sliceProjectileDrawRadiusMm`): the "boss never fires
+  the shotgun" reports were sub-pixel pellets, the sim fired all along
+  (`BossFiresAShotgunVolleyAtAnEgoInFront`). Leftovers: ISSUES
+  "Tutorial-course-zones leftovers".
 - **Tutorial part 2: the bigger base and the half-circle parcours** (landed
   2026-09-12 `b4bbcc3`, PLAN-tutorial-3d-parcours; design in git history of
   `docs/plans/PLAN-tutorial-3d-parcours.md`; PLAYTEST §BG). `gen_tutorial.py`
-  grows the map to 271×241 cells, retunes the 2D ramp/kicker chain (32 m ramp,
+  (deleted 2026-09-22; the map is now edited in the map editor) grows the map to 271×241 cells, retunes the 2D ramp/kicker chain (32 m ramp,
   C¹ fillets at every knot except the lip, cliff foot and shore) and adds a
   three-room base, then a half-circle track of radius 220 m about (30, 0) with
   an 80 m flat corridor, rising shoulders (`bowlRise`), rollers that are a
