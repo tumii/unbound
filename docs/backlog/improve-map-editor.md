@@ -1,7 +1,0 @@
-- the open/save/new/load bar shall move to the top (above the 4 quarter views)
-- in the side views, it would be good to be able to select objects, or at least, highlight the selected objects and then be able to move/transform them in the respective view, in the seen dimensions.
-- you should be able to move objects around with arrow keys, raise the size in a dimension with shift arrow key
-- all the fields in the lower right tool quadrant shall be editable (put in numbers, that is currently not possible, only some arrow up/down fields)
-- zone polygon does not work, preview of the shape when drawing other zones also not
-- zones are not only spawn zones and do not always belong to a team (see tutorial map where there are different segments that have different spawn zones)
-  -> there shall be a link from a zone to its spawn zone. By default the zone is the playable field (and by default it has a grid boundary on all faces) with n team spawn zones. But, there could be multiple zones (e.g., to capture), that have a related spawn zone, and whichever team captures a zone, now has the spawnzone there; this might need some refactoring in the map code, not only the editor, but it is worth while to have it directly in this plan!

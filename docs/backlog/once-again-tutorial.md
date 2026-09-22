@@ -1,0 +1,7 @@
+• tutorial: major rework (once again):
+  • map shall model all zones (and their respective spawn zones) directly, tutor only uses these zones
+  • target zones are also visible in 2d
+  • use a pop-up dialog to set name rather than chat (user where overwhelmed by too much happening and missed the chat)
+  • once the name is set (and colors, plus maybe some more in initial settings) write down the names configs (all copies from default) and set it s the active set
+  • split first left, then right as tasks (with visible target zones), then jump (as is), ski (as is), jet (as is), then jump over valley (as is, geometry might change and zone, but if it is editable from the map editor, the tutor shall not require any change)
+  • ego shall get the pistol as first weapon, first entrance shall be blocked by 3 boxes w/o shield, then a hall; second entrance is blocked by a shielded box, after first damage: popup with explanation regarding shield regeneration -> player gets disc launcher; through the cleared next entrance, next empty hall, next entry is blocked with multiple non-shielded and shielded boxes, after first damage to those: popup with grenade arm explanation (hold to charge, release to throw, n carried), player gets their grenades; boss is then in next room (fix shotgun not firing bug that persists still)
