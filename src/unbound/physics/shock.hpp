@@ -19,8 +19,8 @@ namespace unbound {
 ///   (1000 energy) takes 250 hp, a full heavy (4000) takes 1000.
 inline constexpr int k_shock_damage_percent_of_energy = 25;
 
-/// \brief How long overcharge lasts from any source (a landing shock hit, or the dasher's own
-///   dash) -- developer decision 2026-09-19 (PLAN-overcharge-state, replacing the earlier 2 s
+/// \brief How long a shock hit (grenade payload or shock lance) overcharges its target --
+///   developer decision 2026-09-19 (PLAN-overcharge-state, replacing the earlier 2 s
 ///   shock-only constant of the same shape). See `PlayerState::overcharge_remaining_ns`.
 inline constexpr NanosecondI64 k_overcharge_ns = 1'000'000'000 * ns;
 

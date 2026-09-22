@@ -125,9 +125,8 @@ namespace unbound {
 ///   cooldown keeps counting down on its own schedule regardless, so the reload still completes on
 ///   time, but no projectile/deployable/flag-throw ever spawns for that missed release). A
 ///   triggered dash (`dash_triggered`, from `input.dash_pressed` and a held direction) sets this
-///   tick's own `out.overcharge_remaining_ns` to `k_overcharge_ns` (shock.hpp) regardless of
-///   `prev`'s value -- even when `prev` was already overcharged, restarting the full second --
-///   winning over the ordinary per-tick decay.
+///   tick's own `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
+///   `suit.dashOverchargeNs()` -- a dash never shortens a longer overcharge already running.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});

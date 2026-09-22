@@ -2917,7 +2917,8 @@ TEST(StepTest, OverchargeReachesExactlyZeroOnTheTickItsOwnDurationDivides) {
     EXPECT_EQ(state.overcharge_remaining_ns, 0 * ns) << "the exact expiry tick";
 }
 
-// Design: "a triggered dash sets the dasher's overcharge to 1 s" -- the dash tick's own output.
+// Design: "a triggered dash sets the dasher's overcharge to the suit's dashOverchargeNs()" -- the
+// dash tick's own output.
 TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
@@ -2931,7 +2932,7 @@ TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     PlayerState const next = step(state, input, map, LightSuit{});
 
     EXPECT_GT(next.velocity.x, LightSuit::dashImpulse() * 0.9) << "test setup: the dash must fire";
-    EXPECT_EQ(next.overcharge_remaining_ns, k_overcharge_ns);
+    EXPECT_EQ(next.overcharge_remaining_ns, LightSuit::dashOverchargeNs());
 }
 
 // Test contract (d): a dash refused for lack of energy neither moves the agent nor overcharges it.
@@ -2952,9 +2953,9 @@ TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     EXPECT_EQ(next.overcharge_remaining_ns, 0 * ns);
 }
 
-// Test contract (e): dashing while already overcharged restarts the full duration, however little
-// was left.
-TEST(StepTest, DashingWhileAlreadyOverchargedRestartsTheFullDuration) {
+// Dashing while a shorter overcharge is running raises it to the dash's full duration, however
+// little was left.
+TEST(StepTest, DashingWhileBrieflyOverchargedRaisesToTheDashDuration) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -2966,8 +2967,8 @@ TEST(StepTest, DashingWhileAlreadyOverchargedRestartsTheFullDuration) {
     input.move_right = true;
     PlayerState const next = step(state, input, map, LightSuit{});
 
-    EXPECT_EQ(next.overcharge_remaining_ns, k_overcharge_ns)
-        << "a fresh dash must restart the full second even a tick from expiry";
+    EXPECT_EQ(next.overcharge_remaining_ns, LightSuit::dashOverchargeNs())
+        << "a fresh dash must raise the overcharge to its full duration even a tick from expiry";
 }
 
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
@@ -8019,7 +8020,7 @@ TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated
 
     PlayerState const next = step(state, in, map, LightSuit{});
 
-    ASSERT_EQ(next.overcharge_remaining_ns, k_overcharge_ns)
+    ASSERT_EQ(next.overcharge_remaining_ns, LightSuit::dashOverchargeNs())
         << "test setup: the dash must overcharge this same tick";
     EXPECT_GT(next.arm_charge_ns, 0 * ns)
         << "the gate reads prev (not yet overcharged), so this tick's own press still commits";
