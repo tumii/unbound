@@ -140,6 +140,7 @@
     out.team = z.team || 0;
     out.mirror = !!z.mirror;
     out.zone = z.zone === undefined ? null : z.zone;
+    out.z_span_mm = z.z_span_mm ? z.z_span_mm.slice() : null;
     return out;
   }
 
@@ -151,26 +152,30 @@
     out.team = z.team || 0;
     if (z.mirror) out.mirror = true;
     if (z.zone !== null && z.zone !== undefined) out.zone = z.zone;
+    if (z.z_span_mm) out.z_span_mm = z.z_span_mm.slice();
     return out;
   }
 
-  /** \brief A capture-zone record ({...planShape, kind, owner, name}, manifest keys, defaults
-   *   filled in) from a parsed manifest "zones" entry; `owner` defaults to 0. Pure. */
+  /** \brief A zone record ({...planShape, kind, owner, name, z_span_mm}, manifest keys, defaults
+   *   filled in) from a parsed manifest "zones" entry; `owner` defaults to 0, `z_span_mm` to
+   *   `null` (no span). `kind` is "capture" or "course". Pure. */
   function captureZoneRecordFromManifest(z) {
     var out = planShapeFromManifest(z);
     out.kind = z.kind;
     out.owner = z.owner || 0;
     out.name = z.name;
+    out.z_span_mm = z.z_span_mm ? z.z_span_mm.slice() : null;
     return out;
   }
 
   /** \brief The inverse of captureZoneRecordFromManifest: manifest keys with defaults omitted
-   *   (`owner` emitted only when non-zero). Pure. */
+   *   (`owner` emitted only when non-zero, `z_span_mm` only when set). Pure. */
   function captureZoneRecordToManifest(z) {
     var out = planShapeToManifest(z);
     out.kind = z.kind;
     if (z.owner) out.owner = z.owner;
     out.name = z.name;
+    if (z.z_span_mm) out.z_span_mm = z.z_span_mm.slice();
     return out;
   }
 
@@ -551,6 +556,9 @@
       for (var j = 0; j < i; j += 1) {
         if (model.zones[j].name === z.name) findings.push("zone " + i + ": duplicate name \"" + z.name + "\"");
       }
+      if (z.z_span_mm && !(z.z_span_mm[0] < z.z_span_mm[1])) {
+        findings.push("zone " + i + ": z span min must be below max");
+      }
     });
 
     model.spawnZones.forEach(function (z, i) {
@@ -558,6 +566,9 @@
       if (z.team < 0 || z.team > 4) findings.push("spawn_zone " + i + ": team must be in [0, 4]");
       if (z.zone !== null && z.zone !== undefined && (z.zone < 0 || z.zone >= model.zones.length)) {
         findings.push("spawn_zone " + i + ": zone " + z.zone + " does not exist");
+      }
+      if (z.z_span_mm && !(z.z_span_mm[0] < z.z_span_mm[1])) {
+        findings.push("spawn zone " + i + ": z span min must be below max");
       }
     });
 

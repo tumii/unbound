@@ -24,6 +24,10 @@
 
   var terrainImageCache = new WeakMap();
 
+  /** \brief Outline colour of a course zone: #59D9FF, the course-marker colour, as "rgb(...)" so
+   *   drawZones derives its 20% fill the same way as for a team colour. */
+  var COURSE_ZONE_COLOR = "rgb(89,217,255)";
+
   /** \brief The editor's team colour (a CSS colour string); team 0 is white, others follow
    *   world/team_palette.hpp's teamHue. */
   function teamColor(teamId) {
@@ -138,11 +142,12 @@
     });
   }
 
-  /** \brief The named capturable areas (world/spawn_zone.hpp's MapZone): a dashed outline in
-   *   teamColor(owner), a 20% fill of the same colour, and the zone's name at its anchor. */
+  /** \brief The named areas (world/spawn_zone.hpp's MapZone): a dashed outline in
+   *   teamColor(owner) for a capture zone or COURSE_ZONE_COLOR (the game's course-marker colour)
+   *   for a course zone, a 20% fill of the same colour, and the zone's name at its anchor. */
   function drawZones(ctx, view, model) {
     model.zones.forEach(function (z) {
-      var color = teamColor(z.owner);
+      var color = z.kind === "course" ? COURSE_ZONE_COLOR : teamColor(z.owner);
       ctx.save();
       tracePlanShape(ctx, view, z);
       ctx.setLineDash([6, 4]);
