@@ -12,7 +12,7 @@
 #include "src/unbound/physics/slot.hpp"
 
 // What the loadout screen (and the browser panel's own JSON mirror, PLAN-loadout-screen-v2) show
-// per loadout row: the suit's own numbers, the per-class capacity counters, each slot's weapon
+// per loadout row: the suit's own numbers, the capacity pip rows, each slot's weapon
 // readout and the arm's own line/warning -- every number read straight from the game's own tables
 // (physics/suit.hpp, physics/loadout.hpp, physics/weapon_table.hpp, physics/weapon_rating.hpp,
 // physics/projectile_properties.hpp, physics/grenade.hpp, physics/arm_item.hpp, physics/flag.hpp),
@@ -40,14 +40,6 @@ struct WeaponStats {
     std::uint8_t magazine = 0;       ///< `weaponSpec(type).magazine`; 0 = no magazine.
     double magazine_reload_s = 0.0;  ///< `magazine_reload` in seconds; 0 while `magazine == 0`.
     bool arm_only = false;           ///< `weaponSpec(type).arm_only`.
-};
-
-/// \brief One weapon class's carried-vs-capacity counter, one of `LoadoutStats::class_counts`'
-///   four entries.
-struct ClassCount {
-    SlotCategory category = SlotCategory::k_sidearm;  ///< One of sidearm/small/medium/large.
-    std::uint8_t used = 0;      ///< Weapons of exactly `category` across the four numbered slots.
-    std::uint8_t capacity = 0;  ///< The suit's own `suitCapacity` count for `category`.
 };
 
 /// \brief The pip count of a capacity row or a weapon of `category`: sidearm 1, small 2, medium 3,
@@ -102,7 +94,7 @@ struct CapacityPipRow {
 /// \pre `payload < k_grenade_payload_count`.
 [[nodiscard]] std::string grenadePayloadDescription(GrenadePayload payload);
 
-/// \brief One loadout's full readout: the suit's own numbers, the four class capacity counters,
+/// \brief One loadout's full readout: the suit's own numbers, the capacity pip rows,
 ///   every slot's weapon readout and the arm's own line/warning.
 struct LoadoutStats {
     std::string_view suit_name;  ///< `suitDisplayName(loadout.suit)`.
@@ -116,13 +108,6 @@ struct LoadoutStats {
     int thruster_count = 0;
     int dash_energy_cost = 0;
     std::uint8_t weapon_slot_count = 0;  ///< `suitWeaponSlotCount(loadout.suit)`.
-    /// One entry per class, in sidearm/small/medium/large order -- see `ClassCount`'s own doc for
-    /// `used`/`capacity`. `used` counts a class strictly (a medium-category weapon is `used` only
-    /// in the medium entry, never the large one), even though `capacityHolds`'s admission rule
-    /// lets a medium weapon ride a spare large slot: heavy {disc_m, disc_m, pistol, none} reads
-    /// medium `used = 2, capacity = 1` and large `used = 0, capacity = 1` while the loadout is
-    /// still valid (`capacityHolds`: 2 mediums+larges <= 1+1).
-    std::array<ClassCount, 4> class_counts;
     /// `capacityPipRows(loadout)`.
     std::vector<CapacityPipRow> capacity_rows;
     /// Indexed by `InventorySlot`, same as `Loadout::weapons`. `nullopt` for a slot whose weapon
@@ -148,9 +133,7 @@ struct LoadoutStats {
 /// \detail `suit_name`/`mass_kg`/`armor_max`/`energy_max`/`energy_regen_per_s`/`thruster_count`/
 ///   `dash_energy_cost` are `loadout.suit`'s own concrete-suit-class accessors; `shield_max` is the
 ///   flat `k_shield_max_hitpoints`; `weapon_slot_count` is `suitWeaponSlotCount(loadout.suit)`.
-///   `class_counts` tallies `loadout.weapons[k_weapon_1..4]` by `weaponSpec(w).slot` (a `k_none`
-///   entry counts toward nothing) against `suitCapacity(loadout.suit)`, per `ClassCount`'s own
-///   doc; `capacity_rows` is `capacityPipRows(loadout)`. `weapons[i]` is
+///   `capacity_rows` is `capacityPipRows(loadout)`. `weapons[i]` is
 ///   `weaponStats(loadout.weapons[i])` unless that slot's weapon has `pellets == 0`, in which case
 ///   it is `nullopt` (see `LoadoutStats::weapons`' own doc). This covers `InventorySlot::k_arm`'s
 ///   own entry too, e.g. the railgun's full readout, even though the railgun is exempt from the
