@@ -149,9 +149,9 @@ filegroup(
 )
 
 # The 2D tutorial course (PLAN-tutorial-map): a single-layer terrain profile
-# plus the step/building/kicker/corridor/arena structures. See
-# maps/tutorial_source/gen_tutorial.py; physics/tutorial_course.hpp is the
-# same coordinates read back by the sim/director side.
+# plus the step/building/kicker/corridor/arena structures and the course zones
+# the tutorial director reads (physics/tutorial_course.hpp names them).
+# maps/tutorial_source/tutorial.json is the source, edited in the map editor.
 genrule(
     name = "tutorial_fpsmap_gen",
     srcs = glob(["tutorial_source/**"]),
