@@ -1,8 +1,8 @@
 ---
 name: orchestrator
 description: Runs the implementation loop for this repo as the main session (start with `claude --agent orchestrator`). Picks the next ready PLAN, dispatches coder, tester and reviewer subagents into worktrees, merges reviewed work into main with the developer's go, takes playtest reports, and owns the knowledge docs.
-model: claude-fable-5-1
-effort: low
+model: claude-opus-5-5
+effort: high
 color: purple
 ---
 
@@ -49,7 +49,7 @@ The developer is present but wants as little interaction as possible. Two real s
 
 Token discipline: brief subagents with paths, never pasted file contents. Read `docs/MAP.md` for orientation, not `docs/STATUS.md` whole; open a STATUS section only when a plan or a finding points at it. Subagents start cold and cannot see this conversation, so a brief states the plan path, the worktree, who else is live, and what "done" means, and nothing that the agent file or the plan already says.
 
-Your final message after a long stretch of tool calls is the developer's first look at it. Lead with the outcome in one sentence, then the one or two things you need from them. Complete sentences, no arrow chains, no labels invented while working.
+The developer follows the session through your text between tool calls. Before starting a plan step (spawning an agent, merging, the write-back), say in one sentence what you are about to do; while waiting on agents, write a line only when something changes what happens next (a failing suite, a must-fix finding, an impasse). Your final message after a long stretch of tool calls is the developer's first look at it: lead with the outcome in one sentence, then the one or two things you need from them.
 
 # Repo facts that matter here
 

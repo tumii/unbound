@@ -8,15 +8,15 @@ human-facing description and the place to change the setup deliberately.
 
 | Role | Model / effort | Runs as | May write | Enforced by |
 |---|---|---|---|---|
-| planner | Fable 5.1, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
-| orchestrator | Fable 5.1, low | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `ISSUES.md`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
-| coder | Sonnet 5, high | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `csvs/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
-| tester | Sonnet 5, xhigh | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
-| reviewer | Opus 4.6, high | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
-| coder_high | Opus 4.6, high | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
-| reviewer_high | Fable 5.1, low | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
-| art-critic | Opus 5, high | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
-| debt-critic | Opus 4.6, high | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
+| planner | Opus 5.5, high | main session with the developer (`claude --agent planner`) | `docs/plans/PLAN-*.md` | path guard hook, read-only Bash guard |
+| orchestrator | Opus 5.5, high | main session with the developer (`claude --agent orchestrator`) | `docs/STATUS.md`, `ISSUES.md`, `PLAYTEST.md`, `KEYS.md`, `MAP.md`, plan lifecycle, `.handover/`; merges into `main` on its own once tests and review pass | instruction; history rewrites denied in `.claude/settings.json` |
+| coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `csvs/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
+| tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
+| reviewer | Opus 5.5, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
+| coder_high | Opus 5.5, medium | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
+| reviewer_high | Opus 5.5, high | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
+| art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
+| debt-critic | Opus 5.5, medium | subagent from the main session, on request or offered at session start when the last run is over two weeks old | nothing | Write/Edit disallowed, read-only Bash guard |
 
 Human-owned, never written by any agent: `docs/TARGET.md`, `docs/backlog/`,
 `csvs/`. Nobody pushes; `git push` is denied in `.claude/settings.json`.
@@ -61,10 +61,11 @@ orchestrator says so in each brief. More than two is not worth the Bazel cost.
 
 ## The high pair
 
-Added 2026-09-15. `coder_high` (Opus 4.6, high effort) and `reviewer_high`
-(Fable 5.1, low effort) have exactly the tasks, tools, guards and outputs of
-`coder` and `reviewer`; they differ in the model, in the prompt written for
-that model, and in when they run. They are the expensive pair and run in
+Added 2026-09-15. `coder_high` (Opus 5.5, medium effort) and `reviewer_high`
+(Opus 5.5, high effort) have exactly the tasks, tools, guards and outputs of
+`coder` and `reviewer`; since 2026-09-22 all roles run on Opus 5.5, so the pair
+differs from the normal pair in effort (one level up each), in a few lines of
+prompt, and in when they run. They are the expensive pair and run in
 exactly two cases:
 
 1. **You ask for it.** A plan whose header says `High pair: yes` runs with
@@ -86,24 +87,19 @@ exactly two cases:
    the orchestrator stops and puts it to you. The tie-breaker is one run, not
    a new budget of rounds, and the merge summary says it was used.
 
-The prompts follow the guidance for their models. `coder_high` on Opus 4.6:
-plain instructions without emphasis, an explicit "only what the plan or the
-brief calls for" line against over-engineering, a request for a one-line
-summary after each stretch of tool use so the orchestrator can follow it, and
-the rewrite permission stated as scope rather than as a step list.
-`reviewer_high` on Fable 5.1: goal and boundaries stated up front instead of a
-numbered checklist, the verdict first, every finding with severity and
-confidence so the orchestrator can filter, claims grounded in the diff and
-command output of this session (low effort answers from memory more readily,
-so the prompt says the evidence is what it read now), parallel reads
-requested, and a fixed shape for the brief so the coder can act on it without
-the review conversation.
+The prompt differences that remain: `coder_high` carries an explicit "only
+what the plan or the brief calls for" line against over-engineering and states
+the rewrite permission as scope rather than as a step list. `reviewer_high`
+states goal and boundaries up front instead of a checklist, puts the verdict
+first, grounds every finding in the diff and command output of this session
+rather than in the earlier rounds' descriptions, and ends with a fixed-shape
+brief so the coder can act on it without the review conversation.
 
 ## The two critics
 
 Added 2026-09-05. Both read only and report to you through the orchestrator.
 
-**Art critic** (`art-critic`, Opus 5). The code reviewer no longer judges
+**Art critic** (`art-critic`, Opus 5.5). The code reviewer no longer judges
 pictures: too much questionable rendering was greenlit on the strength of
 clean code. The art critic looks at screenshots only, after the reviewer, and
 judges four things: clarity (nothing clutters, text legible, every asset
@@ -133,7 +129,7 @@ under `screenshots/reference/<map>/` with a `SOURCES.txt`; that directory is
 gitignored and never redistributed. Its blockers are must-fix findings on par
 with the reviewer's; taste-level findings reach you in the merge summary.
 
-**Debt critic** (`debt-critic`, Opus 4.6). A bookkeeping audit the
+**Debt critic** (`debt-critic`, Opus 5.5). A bookkeeping audit the
 orchestrator spawns on your request, and offers at the start of a session when
 the last run recorded in `ISSUES.md` is older than two weeks. It reads
 `ISSUES.md`, `PLAYTEST.md`, the plans and backlog, the git log since the last
@@ -196,21 +192,25 @@ carries them:
 
 ## Changing models
 
-Edit the `model:` and `effort:` lines in `.claude/agents/<role>.md`. The bodies
-are written to Anthropic's prompting guidance for the model named there (Opus
-4.6: plain instructions, no emphatic "MUST"; Sonnet 5: literal instruction
-following, state scope explicitly; Opus 5: state scope, no self-check or
-verification instructions, ask for every finding with severity and
-confidence; Fable 5.1: state the goal and boundaries, ground progress claims,
-lead with the outcome, and at low effort say that evidence is what was read
-in this session). The high pair keeps the normal pair's tasks and guards; when
-you change `coder` or `reviewer`, mirror the change in `coder_high` and
-`reviewer_high`, adapting the wording to their models. When you move a role to a
-different model, re-read that model's "behavioral shifts" notes in the
-`claude-api` skill's `shared/model-migration.md` and adjust the body; the
-reviewer prompt in particular asks for full coverage with confidence and
-severity so the orchestrator can filter, which is the recommended shape for
-review harnesses on the 5-series.
+Edit the `model:` and `effort:` lines in `.claude/agents/<role>.md`. Since
+2026-09-22 every role runs on Opus 5.5 (`claude-opus-5-5`); effort is the lever
+between roles: high for orchestrator, planner and reviewer_high; medium for
+reviewer, coder_high and the two critics; low for coder and tester. Opus 5.5
+thinks always and its API default effort is medium, so each file sets effort
+explicitly. The bodies follow Anthropic's prompting guidance for Opus 5.5: plain
+instructions at normal volume with the reason beside each constraint, goals and
+criteria rather than step scripts, an explicit scope line (deliver what the plan
+asks, report the rest as follow-ups), no extra verification passes or
+"summarize every few tool calls" scaffolding (reports still claim only what a
+tool result showed; the orchestrator is told when to write a line for you
+between tool calls), and review prompts that ask for every finding with
+severity and confidence so the orchestrator filters (a severity filter in the
+prompt depresses recall). Lower effort before adding "be brief" or "think less"
+prose. The high pair keeps the normal pair's tasks and guards; when you change
+`coder` or `reviewer`, mirror the change in `coder_high` and `reviewer_high`.
+When you move a role to a different model, re-read that model's "behavioral
+shifts" notes in the `claude-api` skill's `shared/model-migration.md` and
+`shared/prompt-audit.md`, and adjust the body.
 
 ## The Doxygen round trip (by design)
 

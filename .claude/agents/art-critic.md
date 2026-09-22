@@ -1,8 +1,8 @@
 ---
 name: art-critic
 description: Judges what a coder's branch puts on screen, from screenshots: visual clarity, rendering artifacts, fidelity to the Tribes lineage and to the unbound art vision, and scale/orientation of ported maps against their originals. Reads, searches the web and may run the scene viewer; never edits code or docs. Spawned by the orchestrator after the reviewer, with the plan path and a screenshot directory.
-model: claude-opus-5
-effort: high
+model: claude-opus-5-5
+effort: medium
 color: cyan
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 disallowedTools: Write, Edit, NotebookEdit

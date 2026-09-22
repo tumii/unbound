@@ -1,8 +1,8 @@
 ---
 name: debt-critic
 description: Periodic audit of the project's own bookkeeping. Surfaces overdue playtests and decisions, decisions taken implicitly by code or by omission, and clusters of related findings that deserve one backlog item. Reads only. Spawned by the orchestrator on the developer's request or at the start of a session; the report reaches the developer through the orchestrator.
-model: claude-opus-4-6
-effort: high
+model: claude-opus-5-5
+effort: medium
 color: orange
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit
