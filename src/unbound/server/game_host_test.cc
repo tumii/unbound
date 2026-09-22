@@ -547,6 +547,43 @@ TEST(GameHostTest, ScoresHasNoRowForAPreComposedAgentBeforeTheFirstTick) {
     EXPECT_TRUE(found_after) << "the row must appear once the first tick() has run";
 }
 
+// PLAN-scoreboard-reconnect-presence: the listen host's own ego keeps a present row through
+// spectating and a team change (scores()'s own doc).
+TEST(GameHostTest, EgoRowStaysPresentThroughSpectatingAndATeamChange) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    host.tick();
+
+    auto const ego_rows = [&](bool& present) {
+        int rows = 0;
+        for (ScoreEntryData const& e : host.scores()) {
+            if (e.agent_id != k_ego_agent_id) continue;
+            ++rows;
+            present = e.present;
+        }
+        return rows;
+    };
+
+    host.requestLocalSpectate();
+    host.tick();
+    bool present = false;
+    EXPECT_EQ(ego_rows(present), 1);
+    EXPECT_TRUE(present) << "spectating must not make the ego's row depart";
+
+    ASSERT_TRUE(host.requestLocalTeam(rulesFor(ModeKind::k_tdm).team_count));
+    host.tick();
+    present = false;
+    EXPECT_EQ(ego_rows(present), 1);
+    EXPECT_TRUE(present) << "a team change must not make the ego's row depart";
+}
+
 // The session clamp the joiner needs (snapshots omit it): the host announces
 // its world's constraint via k_session_info -- an unclamped session broadcasts
 // "free heading", a y0-clamped one broadcasts the plane. Reaches the joiner at

@@ -1930,6 +1930,18 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
         ASSERT_LT(silent_ticks, k_stale_takeover_ticks)
             << "test setup: the restart must complete before the old joiner looks stale";
     }
+    if (cell.timing == RestartTiming::k_takeover) {
+        // The uid is known by now in either order (the identity was just re-announced): one poll
+        // later the stale twin must be gone -- by the takeover, long before the timeout could.
+        step();
+        ++silent_ticks;
+        drain_new_client(nullptr);
+        ASSERT_LT(silent_ticks, k_client_timeout_ticks)
+            << "test setup: this check must run before the ordinary timeout could release it";
+        std::vector<std::uint64_t> const ids = host.clientIds();
+        EXPECT_EQ(std::count(ids.begin(), ids.end(), old_id), 0)
+            << "the stale-uid takeover did not release the old joiner";
+    }
 
     // Until the old slot is certainly gone, then until each view has received a fresh k_stats.
     for (; silent_ticks <= k_client_timeout_ticks + 1; ++silent_ticks) {
