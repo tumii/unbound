@@ -925,7 +925,8 @@ history of `docs/plans/PLAN-keymapping.md`)
   `PlayerInputState::reload_pressed` (wire format 28), `stepMagazine`
   (`physics_world.hpp`: fire decrements; empty or off-hand auto-reloads,
   off-hand at half rate; manual reload only on a non-full magazine; a reload
-  that starts this tick blocks the same tick's fire), stamped at spawn/reset/
+  that starts this tick blocks the same tick's fire; a swap-in with rounds
+  left cancels a running reload, PLAN-dash-energy-and-magazine-swap), stamped at spawn/reset/
   `setAgentWeapons`. Key: `InputAction::k_reload`, `bind_reload = R` (out of
   the tutorial walkthrough; masked by the tutorial gates). HUD:
   `weaponRowFill` (reload fraction) and `weaponRowMagazineText` ("n/m").
@@ -1076,14 +1077,19 @@ history of `docs/plans/PLAN-keymapping.md`)
   (merged 2026-09-20 `d9a206f`, PLAYTEST §CO) overcharge is ONE state of
   `k_overcharge_ns` = 1 s (`physics/shock.hpp`; was 2 s and shock-only),
   `isOvercharged(state)` in `physics/state.hpp`, started by a shock or by the
-  agent's own dash (restarts if already running). While it lasts: no energy
+  agent's own dash (a dash raises it to at least the suit's
+  `dashOverchargeNs()`, never lowering it; a shock to at least 1 s). While it lasts: no energy
   regen, no arm action (charge cancelled, a committed throw's release
   suppressed with its consumable not refunded, arm-slot fire refused with the
   cooldown untouched, an attached grapple cut; these gates read the tick-start
   state), no flag grab/return/capture and a carried flag drops at the carrier's
   velocity (`dropFlagsOfOverchargedCarriers`; the flag rules read the post-step
-  state, one tick earlier). `SuitEntity::dashImpulse()` = `thrustAccel()` x 1 s
-  (19.5 / 13 / 11.1 m/s, was 4.5). Input: `dash_while_carrying` (default false)
+  state, one tick earlier). Dash balance since
+  PLAN-dash-energy-and-magazine-swap (merged 2026-09-22 `46fffd6`): `dashImpulse()`
+  = `k_dash_jet_efficiency` (0.9, the one tuning knob) x the velocity jetting
+  `dashEnergyCost()` would add (~5.3 / 9.4 / 32 m/s), and the dash overcharges
+  for `dashOverchargeNs()`, the regen time of its cost (0.6 / 1.07 / 3.2 s);
+  the dash tick itself still regenerates. Input: `dash_while_carrying` (default false)
   swallows the dash while the arm holds the flag; the sim has no such rule.
   Seen since PLAN-overcharge-visuals (merged 2026-09-20 `d567eee`, PLAYTEST
   §CP): `render/overcharge_visual.hpp` `k_overcharge_color` and

@@ -50,7 +50,7 @@ Two mechanisms exist:
 | Chat (team) | `bind_chat_team` | U |
 | Screenshot | `bind_screenshot` | PrintScreen |
 
-Dash is a double-tap of jet with a direction held, not a binding. Input setting `dash_while_carrying` (`true`/`false`, default `false`, input domain): while you carry the flag the double-tap is swallowed, because a dash overcharges you for one second and an overcharged carrier drops the flag (PLAN-overcharge-state).
+Dash is a double-tap of jet with a direction held, not a binding. Input setting `dash_while_carrying` (`true`/`false`, default `false`, input domain): while you carry the flag the double-tap is swallowed, because a dash overcharges you (0.6 / 1.1 / 3.2 s for light / medium / heavy) and an overcharged carrier drops the flag (PLAN-overcharge-state).
 
 ## Tutorial (`./play --tutorial`, or the first launch while `tutorial_completed = 0`)
 
