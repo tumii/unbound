@@ -230,7 +230,7 @@ void advanceToGapPhase(Harness& h) {
 // parcours-only tests can reach the parcours cheaply without re-deriving this whole sequence.
 // Also exercises `gates.side_view`'s own contract for the three view phases and k_keys (true
 // throughout, false the instant k_p_leave starts) since every caller passes through them anyway.
-void advanceToPLeavePhase(Harness& h) {
+void advanceToBossPhase(Harness& h) {
     advanceToGapPhase(h);
     h.server.resetAgent(
         k_ego_agent_id,
@@ -321,6 +321,12 @@ void advanceToPLeavePhase(Harness& h) {
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_boss);
     h.tick();  // spawns the boss
+}
+
+// advanceToBossPhase, then kills the boss, walks the view phases and answers k_keys.
+void advanceToPLeavePhase(Harness& h) {
+    advanceToBossPhase(h);
+    if (::testing::Test::HasFatalFailure()) return;
 
     ASSERT_TRUE(h.server.killAgent(tutorial::k_boss_agent_id));
     for (int t = 0; t < 10 && h.director.phase() == tutorial::Phase::k_boss; ++t) h.tick();
@@ -392,6 +398,44 @@ TEST(TutorialDirectorTest, ZoneStaysOnTheFinishedZoneUntilEgoArrivesAtTheNextZon
     EXPECT_TRUE(switched.tasks[0].active);
     EXPECT_FALSE(switched.tasks[0].done);
     EXPECT_NE(switched.hint, "You may proceed to the next task (move right).");
+}
+
+// -- The boss's in-front branch fires its shotgun through the real sim ---------------------------
+
+// The player stands in front of the boss (smaller x, same y) -- the in-front volley runs slots
+// {4, 3, 2, 1}, the shotgun last. Over three full boss cycles, some tick must carry a whole
+// shotgun volley: weaponSpec(k_shotgun).pellets FireEvents from the boss, all k_chaingun_round.
+TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
+    Harness h;
+    advanceToBossPhase(h);
+    if (HasFatalFailure()) return;
+
+    std::optional<double> boss_x_mm;
+    for (PlayerState const& a : h.server.state().agents) {
+        if (a.agent_id == tutorial::k_boss_agent_id) boss_x_mm = xMm(a);
+    }
+    ASSERT_TRUE(boss_x_mm.has_value()) << "test setup: the boss never spawned";
+
+    std::size_t const pellets = weaponSpec(WeaponType::k_shotgun).pellets;
+    std::int32_t const cycle_ticks = k_boss_launch_ticks + 1000;
+    bool volley_seen = false;
+    for (std::int32_t t = 0; t < 3 * cycle_ticks && !volley_seen; ++t) {
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && xMm(*ego) >= *boss_x_mm) {
+            ADD_FAILURE() << "the ego drifted behind the boss";
+            break;
+        }
+        h.tick();
+        std::size_t boss_rounds = 0;
+        for (FireEvent const& f : h.server.events().fires) {
+            if (f.owner == tutorial::k_boss_agent_id &&
+                f.kind == ProjectileKind::k_chaingun_round) {
+                ++boss_rounds;
+            }
+        }
+        if (boss_rounds == pellets) volley_seen = true;
+    }
+    EXPECT_TRUE(volley_seen) << "the boss never fired a shotgun volley at an ego in front of it";
 }
 
 // -- bossName(): the roster name the director hands to whoever builds the boss's PlayerTag ------
