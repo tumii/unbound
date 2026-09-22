@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -20,6 +21,7 @@
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout_stats.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
@@ -190,6 +192,7 @@ bool drawGrenadeChassisCombo(GrenadeChassis* chassis) {
                 *chassis = option;
                 changed = true;
             }
+            ImGui::SetItemTooltip("%s", grenadeChassisDescription(option).c_str());
             if (selected) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
@@ -213,6 +216,7 @@ bool drawGrenadePayloadCombo(GrenadePayload* payload) {
                 *payload = option;
                 changed = true;
             }
+            ImGui::SetItemTooltip("%s", grenadePayloadDescription(option).c_str());
             if (selected) ImGui::SetItemDefaultFocus();
         }
         ImGui::EndCombo();
@@ -365,18 +369,50 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     ImGui::PopID();
 }
 
-// The right column: the four LoadoutPanelModel blocks, the warning line in red.
+// The capacity block: each row's label, then its pips in one aligned column -- the first `filled`
+// drawn solid in the text colour, the rest as hollow outlines in the disabled-text colour.
+void drawCapacityRows(std::vector<CapacityRowView> const& rows) {
+    float const font_size = ImGui::GetFontSize();
+    float label_width = 0.0f;
+    for (CapacityRowView const& cap_row : rows) {
+        label_width = std::max(label_width, ImGui::CalcTextSize(cap_row.label.c_str()).x);
+    }
+    float const pip_x = label_width + font_size;
+    float const radius = 0.3f * font_size;
+    ImU32 const filled_colour = ImGui::GetColorU32(ImGuiCol_Text);
+    ImU32 const hollow_colour = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    for (CapacityRowView const& cap_row : rows) {
+        ImGui::TextUnformatted(cap_row.label.c_str());
+        ImGui::SameLine(pip_x);
+        ImVec2 const origin = ImGui::GetCursorScreenPos();
+        float const line_height = ImGui::GetTextLineHeight();
+        ImGui::Dummy(ImVec2(static_cast<float>(cap_row.pips) * font_size, line_height));
+        for (std::uint8_t p = 0; p < cap_row.pips; ++p) {
+            ImVec2 const centre(origin.x + (static_cast<float>(p) + 0.5f) * font_size,
+                                origin.y + 0.5f * line_height);
+            if (p < cap_row.filled) {
+                draw_list->AddCircleFilled(centre, radius, filled_colour);
+            } else {
+                draw_list->AddCircle(centre, radius, hollow_colour, 0, 1.5f);
+            }
+        }
+    }
+}
+
+// The right column: the LoadoutPanelModel blocks, the warning line in red.
 void drawRightColumn(LoadoutScreenRow const& row, std::optional<InventorySlot> focused_slot) {
     LoadoutPanelModel const model = loadoutPanelModel(row, focused_slot);
     for (std::string const& line : model.suit_lines) ImGui::TextUnformatted(line.c_str());
     ImGui::Separator();
-    for (std::string const& line : model.capacity_lines) ImGui::TextUnformatted(line.c_str());
+    drawCapacityRows(model.capacity_rows);
     if (!model.weapon_lines.empty()) {
         ImGui::Separator();
         for (std::string const& line : model.weapon_lines) ImGui::TextUnformatted(line.c_str());
     }
     ImGui::Separator();
     for (std::string const& line : model.arm_lines) ImGui::TextUnformatted(line.c_str());
+    for (std::string const& line : model.grenade_lines) ImGui::TextWrapped("%s", line.c_str());
     if (model.warning.has_value()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.3f, 0.3f, 1.0f));
         ImGui::TextWrapped("%s", model.warning->c_str());
