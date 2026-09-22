@@ -1310,18 +1310,48 @@ function loadoutArmWeaponOptions() {
   return options;
 }
 
-// Per-class carried-vs-capacity counters, in sidearm/small/medium/large order -- mirrors
-// physics/loadout_stats.hpp's `LoadoutStats::class_counts`.
-function loadoutClassCounts(suit, tokens) {
+// The capacity pip rows -- mirrors physics/loadout_stats.hpp's `capacityPipRows`: one row per
+// unit of the suit's capacity in sidearm/small/medium/large order; the carried weapons (positions
+// 1-4, not "none", not melee), class descending and ties by position ascending, each take the
+// smallest-class free row whose class is at least their own; a weapon left without a row is absent.
+// `tokens[i]` is position i + 1's weapon token.
+function loadoutCapacityPipRows(suit, tokens) {
   const categories = ['sidearm', 'small', 'medium', 'large'];
-  const used = { sidearm: 0, small: 0, medium: 0, large: 0 };
-  for (const token of tokens) {
-    if (token === 'none') continue;
-    const weapon = loadoutWeaponInfo(token);
-    if (weapon && weapon.category in used) used[weapon.category]++;
+  const pipCount = { sidearm: 1, small: 2, medium: 3, large: 4 };
+  const rows = [];
+  for (const category of categories) {
+    for (let n = 0; n < suit.capacity[category]; n++) {
+      rows.push({ category, pips: pipCount[category], filled: 0, position: null });
+    }
   }
-  return categories.map(category => ({ category, used: used[category],
-                                       capacity: suit.capacity[category] }));
+  const carried = [];
+  tokens.forEach((token, index) => {
+    if (token === 'none') return;
+    const weapon = loadoutWeaponInfo(token);
+    if (weapon && weapon.category in pipCount) {
+      carried.push({ position: index + 1, category: weapon.category });
+    }
+  });
+  carried.sort((a, b) => pipCount[b.category] - pipCount[a.category] || a.position - b.position);
+  for (const weapon of carried) {
+    const row = rows.find(r => r.position === null &&
+                               pipCount[r.category] >= pipCount[weapon.category]);
+    if (!row) continue;
+    row.position = weapon.position;
+    row.filled = pipCount[weapon.category];
+  }
+  return rows.map(row => ({ label: (row.position === null ? '-' : String(row.position)) + ' ' +
+                                   row.category,
+                            pips: row.pips, filled: row.filled }));
+}
+
+// The grenade chassis/payload description lines -- mirrors app/loadout_panel_model.hpp's
+// `LoadoutPanelModel::grenade_lines`: both descriptions while the arm is the grenade arm, else none.
+function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
+  if (armItemToken !== 'grenade') return [];
+  const chassis = loadoutTables.chassis.find(c => c.token === chassisToken);
+  const payload = loadoutTables.payloads.find(p => p.token === payloadToken);
+  return [chassis ? chassis.description : '', payload ? payload.description : ''];
 }
 
 // The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
@@ -1414,8 +1444,9 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
     'Weapon slots ' + suit.slots,
   ];
 
-  const capacityLines = loadoutClassCounts(suit, currentTokens).map(
-      count => count.category + ' ' + count.used + '/' + count.capacity);
+  const capacityLines = loadoutCapacityPipRows(suit, currentTokens).map(
+      row => row.label + ' ' + '\u25CF'.repeat(row.filled) +
+             '\u25CB'.repeat(row.pips - row.filled));
 
   // PLAN-night8-shock-lance: focusSlot === 'melee' shows the melee slot's own stat lines --
   // mirrors physics/loadout_stats.hpp's meleeStatLines (name, "Energy cost <n>", "Hit: <pct> %
@@ -1453,7 +1484,8 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
   appendLoadoutBlock(right, suitLines);
   appendLoadoutBlock(right, capacityLines);
   appendLoadoutBlock(right, weaponLines);
-  appendLoadoutBlock(right, armLines);
+  appendLoadoutBlock(right, armLines.concat(
+      loadoutGrenadeLines(armItemToken, chassisToken, payloadToken)));
 
   const armInfo = loadoutArmItemInfo(armItemToken);
   if (armInfo && !armInfo.flag_capable) {
@@ -1524,10 +1556,10 @@ function renderLoadoutCard(i) {
   }
   if (armItemToken === 'grenade') {
     loadoutSelectRow(left, 'chassis', chassisKey,
-                     loadoutTables.chassis.map(c => ({ value: c, label: titleCaseToken(c) })),
+                     loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) })),
                      renderLoadoutsTab);
     loadoutSelectRow(left, 'payload', payloadKey,
-                     loadoutTables.payloads.map(p => ({ value: p, label: titleCaseToken(p) })),
+                     loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
                      renderLoadoutsTab);
   }
 
@@ -2109,7 +2141,8 @@ std::string loadoutTablesJson() {
           GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine}) {
         if (!first_chassis) out << ",";
         first_chassis = false;
-        out << jsonString(std::string(grenadeChassisToken(chassis)));
+        out << "{\"token\":" << jsonString(std::string(grenadeChassisToken(chassis)))
+            << ",\"description\":" << jsonString(grenadeChassisDescription(chassis)) << "}";
     }
     out << "],\"payloads\":[";
     bool first_payload = true;
@@ -2117,7 +2150,8 @@ std::string loadoutTablesJson() {
          {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
         if (!first_payload) out << ",";
         first_payload = false;
-        out << jsonString(std::string(grenadePayloadToken(payload)));
+        out << "{\"token\":" << jsonString(std::string(grenadePayloadToken(payload)))
+            << ",\"description\":" << jsonString(grenadePayloadDescription(payload)) << "}";
     }
     out << "],\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
     return out.str();
