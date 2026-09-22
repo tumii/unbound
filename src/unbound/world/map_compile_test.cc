@@ -2941,6 +2941,201 @@ TEST(MapCompileMapZone, RejectsUnknownFieldIncludingMirror) {
     }
 }
 
+// -- Course zones and z spans (PLAN-tutorial-course-zones) ------------------------------------
+
+std::string parseError(char const* text) {
+    try {
+        parseManifest(text);
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return "";
+}
+
+std::string bakeError(ManifestSpec const& spec) {
+    try {
+        (void)bakeMap(spec, flatSlabImages());
+    } catch (std::runtime_error const& e) {
+        return e.what();
+    }
+    return "";
+}
+
+TEST(MapCompileCourseZone, CourseKindAndZSpansParseOnZonesAndSpawnZones) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 1000, "kind": "course",
+                   "name": "step", "z_span_mm": [-500, 2500] },
+                 { "shape": "circle", "center_mm": [0, 0], "radius_mm": 1000, "kind": "capture",
+                   "name": "plain" } ],
+      "spawn_zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "zone": 0,
+                         "z_span_mm": [100, 900] },
+                       { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500 } ] })json";
+    ManifestSpec const spec = parseManifest(k_text);
+    ASSERT_EQ(spec.zones.size(), 2u);
+    EXPECT_EQ(spec.zones[0].kind, MapZoneKind::k_course);
+    ASSERT_TRUE(spec.zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(spec.zones[0].z_span->min_mm, -500.0);
+    EXPECT_DOUBLE_EQ(spec.zones[0].z_span->max_mm, 2500.0);
+    EXPECT_EQ(spec.zones[1].kind, MapZoneKind::k_capture);
+    EXPECT_FALSE(spec.zones[1].z_span.has_value());
+    ASSERT_EQ(spec.spawn_zones.size(), 2u);
+    ASSERT_TRUE(spec.spawn_zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(spec.spawn_zones[0].z_span->min_mm, 100.0);
+    EXPECT_DOUBLE_EQ(spec.spawn_zones[0].z_span->max_mm, 900.0);
+    EXPECT_FALSE(spec.spawn_zones[1].z_span.has_value());
+}
+
+TEST(MapCompileCourseZone, AnUnknownKindIsRejectedNamingBothKinds) {
+    std::string const error = parseError(R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "tutorial",
+                   "name": "a" } ] })json");
+    EXPECT_NE(error.find("zone.kind: unknown value"), std::string::npos) << error;
+    EXPECT_NE(error.find("(expected capture|course)"), std::string::npos) << error;
+}
+
+TEST(MapCompileCourseZone, AMalformedZSpanIsRejectedOnZonesAndSpawnZones) {
+    std::string const zone_error = parseError(R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "course",
+                   "name": "a", "z_span_mm": [1, 2, 3] } ] })json");
+    EXPECT_NE(zone_error.find("zone.z_span_mm: expected [min, max]"), std::string::npos)
+        << zone_error;
+    std::string const spawn_error = parseError(R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "spawn_zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500,
+                         "z_span_mm": 7 } ] })json");
+    EXPECT_NE(spawn_error.find("spawn_zone.z_span_mm: expected [min, max]"), std::string::npos)
+        << spawn_error;
+}
+
+TEST(MapCompileCourseZone, AnUnknownKeyOnACourseZoneIsStillRejected) {
+    std::string const error = parseError(R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "zones": [ { "shape": "circle", "center_mm": [0, 0], "radius_mm": 500, "kind": "course",
+                   "name": "a", "z_span": [0, 1] } ] })json");
+    EXPECT_NE(error.find("unknown field"), std::string::npos) << error;
+}
+
+TEST(MapCompileCourseZone, BakeRejectsAZoneSpanWithMinNotBelowMax) {
+    for (ZSpanMm const bad : {ZSpanMm{1000.0, 1000.0}, ZSpanMm{2000.0, 1000.0}}) {
+        ManifestSpec spec = flatSlabSpec();
+        spec.zones.push_back(makeMapZone("ok", 0, 0.0, 2000.0, 1000.0));
+        MapZone zone = makeMapZone("bad", 0, 0.0, -2000.0, 1000.0);
+        zone.kind = MapZoneKind::k_course;
+        zone.z_span = bad;
+        spec.zones.push_back(zone);
+        std::string const error = bakeError(spec);
+        EXPECT_NE(error.find("bake: zone 1 z_span_mm needs min < max"), std::string::npos)
+            << bad.min_mm << " " << bad.max_mm << ": " << error;
+    }
+}
+
+TEST(MapCompileCourseZone, BakeRejectsASpawnZoneSpanWithMinNotBelowMax) {
+    for (ZSpanMm const bad : {ZSpanMm{1000.0, 1000.0}, ZSpanMm{2000.0, 1000.0}}) {
+        ManifestSpec spec = flatSlabSpec();
+        addZone(&spec, makeCircleZone(-2000.0, 0.0, 800.0, 0));
+        SpawnZone zone = makeCircleZone(2000.0, 0.0, 800.0, 0);
+        zone.z_span = bad;
+        addZone(&spec, zone);
+        std::string const error = bakeError(spec);
+        EXPECT_NE(error.find("bake: spawn_zone 1 z_span_mm needs min < max"), std::string::npos)
+            << bad.min_mm << " " << bad.max_mm << ": " << error;
+    }
+}
+
+TEST(MapCompileCourseZone, AValidSpanBakesAndAMirroredSpawnZoneKeepsIt) {
+    ManifestSpec spec = flatSlabSpec();
+    spec.mirror = MirrorMode::k_e;
+    SpawnZone zone = makeCircleZone(-5000.0, -1000.0, 1500.0, 0);
+    zone.z_span = ZSpanMm{250.0, 3250.0};
+    ZonePlacement mirrored;
+    mirrored.mirror = true;
+    addZone(&spec, zone, mirrored);
+
+    GameMap const map = bakeMap(spec, flatSlabImages());
+    ASSERT_EQ(map.spawn_zones.size(), 2u);
+    for (SpawnZone const& baked : map.spawn_zones) {
+        ASSERT_TRUE(baked.z_span.has_value());
+        EXPECT_DOUBLE_EQ(baked.z_span->min_mm, 250.0);
+        EXPECT_DOUBLE_EQ(baked.z_span->max_mm, 3250.0);
+    }
+}
+
+TEST(MapCompileCourseZone, SerializeEmitsKindAndSpansOnlyWhenSetAndParsesBackUnchanged) {
+    ManifestSpec spec = flatSlabSpec();
+    MapZone course = makeMapZone("gap", 0, 0.0, 2000.0, 1000.0);
+    course.kind = MapZoneKind::k_course;
+    course.z_span = ZSpanMm{-1000.0, 4000.5};
+    spec.zones.push_back(course);
+    spec.zones.push_back(makeMapZone("plain", 0, 0.0, -2000.0, 1000.0));
+    SpawnZone linked = makeCircleZone(0.0, 2000.0, 500.0, 0);
+    linked.zone_index = 0;
+    linked.z_span = ZSpanMm{0.0, 3000.0};
+    addZone(&spec, linked);
+    addZone(&spec, makeCircleZone(0.0, -2000.0, 500.0, 1));
+
+    std::string const json = serializeManifest(spec);
+    EXPECT_NE(json.find("\"course\""), std::string::npos);
+    std::size_t const first = json.find("\"z_span_mm\"");
+    ASSERT_NE(first, std::string::npos);
+    std::size_t const second = json.find("\"z_span_mm\"", first + 1);
+    ASSERT_NE(second, std::string::npos);
+    EXPECT_EQ(json.find("\"z_span_mm\"", second + 1), std::string::npos)
+        << "only the two set spans are emitted";
+
+    ManifestSpec const p = parseManifest(json);
+    ASSERT_EQ(p.zones.size(), 2u);
+    EXPECT_EQ(p.zones[0].kind, MapZoneKind::k_course);
+    ASSERT_TRUE(p.zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(p.zones[0].z_span->min_mm, -1000.0);
+    EXPECT_DOUBLE_EQ(p.zones[0].z_span->max_mm, 4000.5);
+    EXPECT_EQ(p.zones[1].kind, MapZoneKind::k_capture);
+    EXPECT_FALSE(p.zones[1].z_span.has_value());
+    ASSERT_EQ(p.spawn_zones.size(), 2u);
+    ASSERT_TRUE(p.spawn_zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(p.spawn_zones[0].z_span->max_mm, 3000.0);
+    EXPECT_FALSE(p.spawn_zones[1].z_span.has_value());
+}
+
+// Criterion 2: manifest -> bake -> .fpsmap -> export -> compile keeps kind and spans unchanged.
+TEST(MapCompileCourseZone, CourseZonesAndSpansSurviveBakeFpsmapExportAndRecompile) {
+    ManifestSpec spec = flatSlabSpec();
+    MapZone course = makeMapZone("gap", 0, 0.0, 2000.0, 1000.0);
+    course.kind = MapZoneKind::k_course;
+    course.z_span = ZSpanMm{-1000.0, 4000.0};
+    spec.zones.push_back(course);
+    SpawnZone linked = makeCircleZone(0.0, 2000.0, 500.0, 0);
+    linked.zone_index = 0;
+    linked.z_span = ZSpanMm{0.0, 3000.0};
+    addZone(&spec, linked);
+
+    std::string const dir = tempDir() + "/course_zone_round_trip";
+    std::filesystem::create_directories(dir);
+    saveMap(bakeMap(spec, flatSlabImages()), dir + "/baked.fpsmap");
+    GameMap const loaded = loadMap(dir + "/baked.fpsmap");
+    exportMap(loaded, dir, "c");
+    GameMap const re = compileMap(dir + "/c.json");
+
+    ASSERT_EQ(re.zones.size(), 1u);
+    EXPECT_EQ(re.zones[0].name, "gap");
+    EXPECT_EQ(re.zones[0].kind, MapZoneKind::k_course);
+    ASSERT_TRUE(re.zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(re.zones[0].z_span->min_mm, -1000.0);
+    EXPECT_DOUBLE_EQ(re.zones[0].z_span->max_mm, 4000.0);
+    ASSERT_EQ(re.spawn_zones.size(), 1u);
+    EXPECT_EQ(re.spawn_zones[0].zone_index, 0);
+    ASSERT_TRUE(re.spawn_zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(re.spawn_zones[0].z_span->min_mm, 0.0);
+    EXPECT_DOUBLE_EQ(re.spawn_zones[0].z_span->max_mm, 3000.0);
+}
+
 TEST(MapCompileMapZone, BakeRejectsDuplicateZoneNames) {
     ManifestSpec spec = flatSlabSpec();
     spec.zones.push_back(makeMapZone("north", 1, 0.0, 2000.0, 1000.0));
