@@ -126,8 +126,11 @@ namespace unbound {
 ///   earlier commit tick and is never refunded; the cooldown keeps counting down on its own
 ///   schedule regardless, so the reload still completes on time, but no
 ///   projectile/deployable/flag-throw ever spawns for that missed release). A triggered dash
-///   (`dash_triggered`, from `input.dash_pressed` and a held direction) sets this tick's own
-///   `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
+///   (`dash_triggered`, from `input.dash_pressed`, a held direction and `prev.energy >=
+///   suit.dashEnergyCost()`) deducts exactly `suit.dashEnergyCost()` from this tick's energy. The
+///   dash tick itself still regenerates exactly as any tick whose `prev` is not overcharged would,
+///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
+///   tick's own `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
 ///   `suit.dashOverchargeNs()` -- a dash never shortens a longer overcharge already running.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
