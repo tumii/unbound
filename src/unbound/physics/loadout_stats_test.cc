@@ -231,10 +231,14 @@ TEST(LoadoutStatsTest, CapacityRowsHoldOneOfEachClassInItsOwnRowForAHeavyLoadout
     ASSERT_TRUE(validateLoadout(loadout));
 
     LoadoutStats const stats = loadoutStats(loadout);
-    SlotCategory const expected_order[] = {SlotCategory::k_sidearm, SlotCategory::k_small,
-                                           SlotCategory::k_medium, SlotCategory::k_large};
-    ASSERT_EQ(stats.capacity_rows.size(), 4u);
-    for (std::size_t i = 0; i < 4; ++i) {
+    SuitCapacity const cap = suitCapacity(SuitType::k_heavy);
+    std::vector<SlotCategory> expected_order;
+    expected_order.insert(expected_order.end(), cap.sidearm, SlotCategory::k_sidearm);
+    expected_order.insert(expected_order.end(), cap.small, SlotCategory::k_small);
+    expected_order.insert(expected_order.end(), cap.medium, SlotCategory::k_medium);
+    expected_order.insert(expected_order.end(), cap.large, SlotCategory::k_large);
+    ASSERT_EQ(stats.capacity_rows.size(), expected_order.size());
+    for (std::size_t i = 0; i < expected_order.size(); ++i) {
         CapacityPipRow const& row = stats.capacity_rows[i];
         EXPECT_EQ(row.category, expected_order[i]) << i;
         ASSERT_TRUE(row.position.has_value()) << i;
@@ -599,11 +603,24 @@ TEST(GrenadeDescriptionTest, EveryPayloadLineStartsWithItsName) {
     }
 }
 
-// The shock line carries shock.hpp's percent and the overcharge seconds formatted the way
-// meleeStatLines formats them (its "... overcharge <seconds> s" line).
+// True when `line` contains `token` not directly preceded by a digit or '.', so "1 s" does not
+// match inside "21 s" or "0.1 s".
+bool containsNumberToken(std::string const& line, std::string const& token) {
+    for (std::size_t pos = line.find(token); pos != std::string::npos;
+         pos = line.find(token, pos + 1)) {
+        if (pos == 0) return true;
+        char const before = line[pos - 1];
+        if (!(before >= '0' && before <= '9') && before != '.') return true;
+    }
+    return false;
+}
+
+// The shock line carries shock.hpp's percent as "<pct> %" and the overcharge seconds as
+// "<seconds> s", formatted the way meleeStatLines formats them (its "... <pct> % of target energy,
+// overcharge <seconds> s" line).
 TEST(GrenadeDescriptionTest, ShockLineCarriesTheShockConstants) {
     std::string const line = grenadePayloadDescription(GrenadePayload::k_shock);
-    EXPECT_NE(line.find(std::to_string(k_shock_damage_percent_of_energy)), std::string::npos)
+    EXPECT_TRUE(containsNumberToken(line, std::to_string(k_shock_damage_percent_of_energy) + " %"))
         << line;
     std::vector<std::string> const melee = meleeStatLines(WeaponType::k_shock_lance);
     ASSERT_EQ(melee.size(), 3u);
@@ -613,7 +630,7 @@ TEST(GrenadeDescriptionTest, ShockLineCarriesTheShockConstants) {
     std::size_t const from = start + marker.size();
     ASSERT_GT(melee[2].size(), from + 2);
     std::string const seconds = melee[2].substr(from, melee[2].size() - 2 - from);
-    EXPECT_NE(line.find(seconds), std::string::npos) << line << " / '" << seconds << "'";
+    EXPECT_TRUE(containsNumberToken(line, seconds + " s")) << line << " / '" << seconds << "'";
 }
 
 }  // namespace
