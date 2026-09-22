@@ -1,5 +1,9 @@
+#include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <set>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1722,6 +1726,443 @@ TEST(NetSessionTest, StaleUidTakeoverAnnouncesAPlayerLeftLikeAnOrdinaryTimeout) 
     ASSERT_NE(b_id, k_unspawned_agent_id);
     EXPECT_TRUE(found_player_left_for_a)
         << "a stale-uid takeover must announce k_player_left, like an ordinary timeout";
+}
+
+// -- PLAN-scoreboard-reconnect-presence: the restart matrix ------------------------------------
+
+// When the restarted client's traffic first reaches the host, measured in ticks since the old
+// client's last datagram.
+enum class RestartTiming : std::uint8_t {
+    k_after_timeout,    // R1: the old joiner already timed out (k_client_timeout_ticks + 1)
+    k_takeover,         // R2: exactly k_stale_takeover_ticks -- the stale-uid takeover
+    k_before_takeover,  // R3: both live for a while, then the old one times out
+};
+
+// The order in which the restarted client announces its identity and its first spawn.
+enum class IdentityOrder : std::uint8_t {
+    k_identity_first,  // C1: k_player_info before the first k_spawn_request (app/session.cpp)
+    k_spawn_first,     // C2: first spawn, then k_player_info
+};
+
+// The old client's body when it quit.
+enum class OldBody : std::uint8_t {
+    k_alive,  // S1
+    k_dead,   // S2: pruned from the world, waiting to respawn
+};
+
+struct RestartCell {
+    RestartTiming timing;
+    IdentityOrder order;
+    OldBody old_body;
+    ModeKind mode;
+};
+
+std::string restartCellName(testing::TestParamInfo<RestartCell> const& info) {
+    RestartCell const& cell = info.param;
+    std::string name;
+    switch (cell.timing) {
+        case RestartTiming::k_after_timeout:
+            name += "AfterTimeout";
+            break;
+        case RestartTiming::k_takeover:
+            name += "AtTakeover";
+            break;
+        case RestartTiming::k_before_takeover:
+            name += "BeforeTakeover";
+            break;
+    }
+    name += cell.order == IdentityOrder::k_identity_first ? "_IdentityFirst" : "_SpawnFirst";
+    name += cell.old_body == OldBody::k_alive ? "_OldAlive" : "_OldDead";
+    name += cell.mode == ModeKind::k_tdm ? "_Tdm" : "_Roam";
+    return name;
+}
+
+class NetSessionRestartMatrixTest : public testing::TestWithParam<RestartCell> {};
+
+// A player (uid U, "Alice") joins, earns a top speed, and quits -- alive or dead -- and the same
+// config restarts and rejoins at the cell's timing and in the cell's identity/spawn order. Once
+// the old slot is certainly gone, the host's own scores(), an observer's decoded k_stats and the
+// restarted client's own decoded k_stats each hold exactly one row for that player: under the
+// restarted client's welcomed id, present, carrying at least the old top speed.
+TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithItsOldStats) {
+    RestartCell const cell = GetParam();
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    LoopbackLink link;
+    Channel& old_link = link.client();
+    Channel& observer_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    if (cell.mode != ModeKind::k_roam) host.setModeRules(rulesFor(cell.mode));
+    bool const teams = rulesFor(cell.mode).team_count > 0;
+
+    constexpr std::uint64_t k_uid = 4242;
+    PlayerInfoData const identity{.name = "Alice", .uid = k_uid};
+
+    Channel* new_link = nullptr;
+    std::vector<ScoreEntryData> observer_rows;
+    std::vector<ScoreEntryData> new_client_rows;
+    bool observer_rows_fresh = false;
+    bool new_client_rows_fresh = false;
+    // One host tick: the observer (and the restarted client once it exists) stay alive, the
+    // newest k_stats each of them receives is kept.
+    auto const step = [&]() {
+        observer_link.send(encodeInputs({PlayerInputState{}}));
+        if (new_link != nullptr) new_link->send(encodeInputs({PlayerInputState{}}));
+        link.advance();
+        host.poll();
+        host.tick();
+        for (auto const& [from, dg] : observer_link.receive()) {
+            if (messageType(dg) != MessageType::k_stats) continue;
+            observer_rows = decodeStats(dg);
+            observer_rows_fresh = true;
+        }
+    };
+    auto const drain_new_client = [&](std::uint64_t* welcomed_id) {
+        for (auto const& [from, dg] : new_link->receive()) {
+            if (messageType(dg) == MessageType::k_stats) {
+                new_client_rows = decodeStats(dg);
+                new_client_rows_fresh = true;
+            }
+            if (welcomed_id == nullptr || messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id != k_unspawned_agent_id) *welcomed_id = id;
+        }
+    };
+
+    observer_link.send(encodeHello());
+    step();
+
+    // The old client joins in the real client's order and earns an unmistakable top speed.
+    old_link.send(encodeHello());
+    step();
+    (void)old_link.receive();
+    if (teams) old_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    old_link.send(encodePlayerInfo(identity));
+    old_link.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    std::uint64_t old_id = k_unspawned_agent_id;
+    for (int t = 0; t < k_stale_takeover_ticks && old_id == k_unspawned_agent_id; ++t) {
+        step();
+        for (auto const& [from, dg] : old_link.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id != k_unspawned_agent_id) old_id = id;
+        }
+    }
+    ASSERT_NE(old_id, k_unspawned_agent_id);
+    old_link.send(encodePlayerInfo(identity));
+    PlayerInputState move_in;
+    move_in.move_right = true;
+    move_in.jet_held = true;
+    move_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    old_link.send(encodeInputs({move_in}));
+    for (int t = 0; t < 60; ++t) {
+        step();
+        (void)old_link.receive();
+    }
+    PlayerInputState stop_in;
+    stop_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    old_link.send(encodeInputs({stop_in}));
+    for (int t = 0; t < 40; ++t) {
+        step();
+        (void)old_link.receive();
+    }
+    std::int32_t old_top_speed = -1;
+    for (ScoreEntryData const& e : host.scores()) {
+        if (e.agent_id == old_id) old_top_speed = e.top_speed_mm_s;
+    }
+    ASSERT_GT(old_top_speed, 0) << "test setup: the old client must have visibly moved";
+
+    // The old client's last datagram: a ping while alive, or its own suicide.
+    old_link.send(cell.old_body == OldBody::k_dead ? encodeSuicideRequest() : encodePing(0));
+    step();
+    int silent_ticks = 1;
+    auto const old_has_body = [&]() {
+        return std::any_of(host.state().agents.begin(), host.state().agents.end(),
+                           [&](PlayerState const& a) { return a.agent_id == old_id; });
+    };
+    if (cell.old_body == OldBody::k_dead) {
+        ASSERT_FALSE(old_has_body()) << "test setup: the old body must be pruned";
+    } else {
+        ASSERT_TRUE(old_has_body());
+    }
+
+    int restart_at = 1;
+    switch (cell.timing) {
+        case RestartTiming::k_after_timeout:
+            restart_at = k_client_timeout_ticks + 1;
+            break;
+        case RestartTiming::k_takeover:
+            restart_at = k_stale_takeover_ticks;
+            break;
+        case RestartTiming::k_before_takeover:
+            restart_at = 1;
+            break;
+    }
+    for (; silent_ticks < restart_at; ++silent_ticks) step();
+    if (cell.timing == RestartTiming::k_after_timeout) {
+        std::vector<std::uint64_t> const ids = host.clientIds();
+        ASSERT_EQ(std::count(ids.begin(), ids.end(), old_id), 0)
+            << "test setup: the old joiner must have timed out before the restart";
+    }
+
+    // The restarted client: same config, so the same uid and name.
+    new_link = &link.addClient();
+    new_link->send(encodeHello());
+    step();
+    ++silent_ticks;
+    drain_new_client(nullptr);
+    if (teams) new_link->send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 1}));
+    if (cell.order == IdentityOrder::k_identity_first) new_link->send(encodePlayerInfo(identity));
+    new_link->send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 0, 0}));
+    std::uint64_t new_id = k_unspawned_agent_id;
+    for (int t = 0; t < k_stale_takeover_ticks && new_id == k_unspawned_agent_id; ++t) {
+        step();
+        ++silent_ticks;
+        drain_new_client(&new_id);
+    }
+    ASSERT_NE(new_id, k_unspawned_agent_id);
+    // Every adopted Welcome re-announces the identity (app/session.cpp); in the spawn-first order
+    // this is the first announcement.
+    new_link->send(encodePlayerInfo(identity));
+    if (cell.timing == RestartTiming::k_before_takeover) {
+        ASSERT_LT(silent_ticks, k_stale_takeover_ticks)
+            << "test setup: the restart must complete before the old joiner looks stale";
+    }
+    if (cell.timing == RestartTiming::k_takeover) {
+        // The uid is known by now in either order (the identity was just re-announced): one poll
+        // later the stale twin must be gone -- by the takeover, long before the timeout could.
+        step();
+        ++silent_ticks;
+        drain_new_client(nullptr);
+        ASSERT_LT(silent_ticks, k_client_timeout_ticks)
+            << "test setup: this check must run before the ordinary timeout could release it";
+        std::vector<std::uint64_t> const ids = host.clientIds();
+        EXPECT_EQ(std::count(ids.begin(), ids.end(), old_id), 0)
+            << "the stale-uid takeover did not release the old joiner";
+    }
+
+    // Until the old slot is certainly gone, then until each view has received a fresh k_stats.
+    for (; silent_ticks <= k_client_timeout_ticks + 1; ++silent_ticks) {
+        step();
+        drain_new_client(nullptr);
+    }
+    observer_rows_fresh = false;
+    new_client_rows_fresh = false;
+    for (int t = 0; t < k_client_timeout_ticks && !(observer_rows_fresh && new_client_rows_fresh);
+         ++t) {
+        step();
+        drain_new_client(nullptr);
+    }
+    ASSERT_TRUE(observer_rows_fresh) << "the observer never received a k_stats";
+    ASSERT_TRUE(new_client_rows_fresh) << "the restarted client never received a k_stats";
+
+    auto const expect_one_present_row = [&](std::vector<ScoreEntryData> const& rows,
+                                            char const* view) {
+        int player_rows = 0;
+        for (ScoreEntryData const& e : rows) {
+            bool const belongs = e.agent_id == old_id || e.agent_id == new_id || e.name == "Alice";
+            if (!belongs) continue;
+            ++player_rows;
+            EXPECT_EQ(e.agent_id, new_id) << view << ": the row must sit under the welcomed id";
+            EXPECT_TRUE(e.present) << view << ": the restarted player's row reads departed";
+            EXPECT_EQ(e.name, "Alice") << view;
+            EXPECT_GE(e.top_speed_mm_s, old_top_speed) << view << ": the old stats were lost";
+        }
+        EXPECT_EQ(player_rows, 1) << view << ": the restarted player must own exactly one row";
+    };
+    expect_one_present_row(host.scores(), "host.scores()");
+    expect_one_present_row(observer_rows, "observer k_stats");
+    expect_one_present_row(new_client_rows, "restarted client k_stats");
+}
+
+using RestartCellTuple = std::tuple<RestartTiming, IdentityOrder, OldBody, ModeKind>;
+
+INSTANTIATE_TEST_SUITE_P(
+    RestartMatrix, NetSessionRestartMatrixTest,
+    testing::ConvertGenerator<RestartCellTuple>(
+        testing::Combine(testing::Values(RestartTiming::k_after_timeout, RestartTiming::k_takeover,
+                                         RestartTiming::k_before_takeover),
+                         testing::Values(IdentityOrder::k_identity_first,
+                                         IdentityOrder::k_spawn_first),
+                         testing::Values(OldBody::k_alive, OldBody::k_dead),
+                         testing::Values(ModeKind::k_roam, ModeKind::k_tdm)),
+        [](RestartCellTuple const& t) {
+            return RestartCell{std::get<0>(t), std::get<1>(t), std::get<2>(t), std::get<3>(t)};
+        }),
+    restartCellName);
+
+// -- PLAN-scoreboard-reconnect-presence: a body taken while the player stays connected ----------
+
+// One host tick with every channel in `keep_alive` sending an empty input batch first, so none
+// of them times out while a test waits on the host.
+void tickKeepingAlive(GameHost& host, LoopbackLink& link, std::vector<Channel*> const& keep_alive) {
+    for (Channel* channel : keep_alive) channel->send(encodeInputs({PlayerInputState{}}));
+    link.advance();
+    host.poll();
+    host.tick();
+}
+
+// Drives `client` through the real client's join order (app/session.cpp): Hello, the funnel's
+// team pick when `team` is set, its identity, then its first spawn at (`x_mm`, 0). Returns the id
+// the spawned Welcome carried, k_unspawned_agent_id when none arrived.
+std::uint64_t joinInRealOrder(GameHost& host, LoopbackLink& link, Channel& client,
+                              PlayerInfoData const& identity, std::optional<std::uint8_t> team,
+                              std::int64_t x_mm, std::vector<Channel*> const& keep_alive) {
+    client.send(encodeHello());
+    tickKeepingAlive(host, link, keep_alive);
+    (void)client.receive();
+    if (team) client.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
+    client.send(encodePlayerInfo(identity));
+    client.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), x_mm, 0}));
+    for (int t = 0; t < k_stale_takeover_ticks; ++t) {
+        tickKeepingAlive(host, link, keep_alive);
+        for (auto const& [from, dg] : client.receive()) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id != k_unspawned_agent_id) return id;
+        }
+    }
+    return k_unspawned_agent_id;
+}
+
+// Ticks (keeping `keep_alive` alive) until `observer` receives a k_stats, and returns its decoded
+// rows -- empty when none arrived within k_client_timeout_ticks.
+std::vector<ScoreEntryData> nextObservedStats(GameHost& host, LoopbackLink& link, Channel& observer,
+                                              std::vector<Channel*> const& keep_alive) {
+    (void)observer.receive();
+    for (int t = 0; t < k_client_timeout_ticks; ++t) {
+        tickKeepingAlive(host, link, keep_alive);
+        for (auto const& [from, dg] : observer.receive()) {
+            if (messageType(dg) == MessageType::k_stats) return decodeStats(dg);
+        }
+    }
+    return {};
+}
+
+bool hostHasBody(GameHost const& host, std::uint64_t agent_id) {
+    return std::any_of(host.state().agents.begin(), host.state().agents.end(),
+                       [&](PlayerState const& a) { return a.agent_id == agent_id; });
+}
+
+// Exactly one row in `rows` carries `agent_id` or `name`, and it is `agent_id`'s own, present.
+void expectOnePresentRow(std::vector<ScoreEntryData> const& rows, std::uint64_t agent_id,
+                         std::string const& name, char const* view) {
+    int player_rows = 0;
+    for (ScoreEntryData const& e : rows) {
+        if (e.agent_id != agent_id && e.name != name) continue;
+        ++player_rows;
+        EXPECT_EQ(e.agent_id, agent_id) << view;
+        EXPECT_TRUE(e.present) << view << ": a connected, playing joiner's row reads departed";
+    }
+    EXPECT_EQ(player_rows, 1) << view << ": the joiner must own exactly one row";
+}
+
+// A listen host's round-based match (duel): a joiner enters the ladder as a spectator and a
+// warmup promotion hands it a duelist slot and a body. Playing, its row is present -- on the
+// host's own scores() and on an observer's decoded k_stats.
+TEST(NetSessionTest, DuelJoinerPromotedToADuelistKeepsAPresentRow) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& joiner_link = link.client();
+    Channel& observer_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_duel));
+    observer_link.send(encodeHello());
+    tickKeepingAlive(host, link, {});
+
+    std::vector<Channel*> const alive = {&observer_link, &joiner_link};
+    PlayerInfoData const identity{.name = "Alice", .uid = 31};
+    std::uint64_t const joiner_id =
+        joinInRealOrder(host, link, joiner_link, identity, std::nullopt, 2000, {&observer_link});
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+    for (int t = 0; t < k_client_timeout_ticks && !hostHasBody(host, joiner_id); ++t) {
+        tickKeepingAlive(host, link, alive);
+    }
+    ASSERT_TRUE(hostHasBody(host, joiner_id)) << "test setup: the promotion must spawn the joiner";
+
+    std::vector<ScoreEntryData> const observed =
+        nextObservedStats(host, link, observer_link, alive);
+    ASSERT_TRUE(hostHasBody(host, joiner_id));
+    expectOnePresentRow(host.scores(), joiner_id, identity.name, "host.scores()");
+    expectOnePresentRow(observed, joiner_id, identity.name, "observer k_stats");
+}
+
+// tdm: a spawned joiner switches team -- the host takes its body -- and respawns on the new
+// team. Playing again, its row is present on the host and on an observer's decoded k_stats.
+TEST(NetSessionTest, TdmJoinerSwitchingTeamAndRespawningKeepsAPresentRow) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    LoopbackLink link;
+    Channel& joiner_link = link.client();
+    Channel& observer_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    observer_link.send(encodeHello());
+    tickKeepingAlive(host, link, {});
+
+    std::vector<Channel*> const alive = {&observer_link, &joiner_link};
+    PlayerInfoData const identity{.name = "Alice", .uid = 32};
+    std::uint64_t const joiner_id =
+        joinInRealOrder(host, link, joiner_link, identity, 1, 2000, {&observer_link});
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+    ASSERT_TRUE(hostHasBody(host, joiner_id));
+
+    joiner_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2}));
+    tickKeepingAlive(host, link, alive);
+    ASSERT_FALSE(hostHasBody(host, joiner_id)) << "test setup: a team switch takes the body";
+    joiner_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
+    tickKeepingAlive(host, link, alive);
+    ASSERT_TRUE(hostHasBody(host, joiner_id)) << "test setup: the respawn must land";
+
+    std::vector<ScoreEntryData> const observed =
+        nextObservedStats(host, link, observer_link, alive);
+    expectOnePresentRow(host.scores(), joiner_id, identity.name, "host.scores()");
+    expectOnePresentRow(observed, joiner_id, identity.name, "observer k_stats");
+}
+
+// roam: a spawned joiner goes spectating (the host takes its body), then picks a team again and
+// respawns. Playing again, its row is present on the host and on an observer's decoded k_stats.
+TEST(NetSessionTest, RoamJoinerSpectatingThenRejoiningKeepsAPresentRow) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    LoopbackLink link;
+    Channel& joiner_link = link.client();
+    Channel& observer_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    observer_link.send(encodeHello());
+    tickKeepingAlive(host, link, {});
+
+    std::vector<Channel*> const alive = {&observer_link, &joiner_link};
+    PlayerInfoData const identity{.name = "Alice", .uid = 33};
+    std::uint64_t const joiner_id =
+        joinInRealOrder(host, link, joiner_link, identity, 0, 2000, {&observer_link});
+    ASSERT_NE(joiner_id, k_unspawned_agent_id);
+    ASSERT_TRUE(hostHasBody(host, joiner_id));
+
+    joiner_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
+    tickKeepingAlive(host, link, alive);
+    ASSERT_FALSE(hostHasBody(host, joiner_id)) << "test setup: spectating takes the body";
+    joiner_link.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 0}));
+    joiner_link.send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_light), 2000, 0}));
+    tickKeepingAlive(host, link, alive);
+    ASSERT_TRUE(hostHasBody(host, joiner_id)) << "test setup: the respawn must land";
+
+    std::vector<ScoreEntryData> const observed =
+        nextObservedStats(host, link, observer_link, alive);
+    expectOnePresentRow(host.scores(), joiner_id, identity.name, "host.scores()");
+    expectOnePresentRow(observed, joiner_id, identity.name, "observer k_stats");
 }
 
 // GameHost::changeMap's own contract with two connected joiners: both keep their agent id across

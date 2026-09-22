@@ -96,8 +96,13 @@ class GameServer {
     /// \detail `uid` is the joiner's stable config uid if already known at spawn time (see
     ///   setAgentUid) -- 0 (default) when none was announced yet.
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
-    /// \brief Removes `agent_id` from the world.
-    /// \detail With a uid that one or more other PRESENT agents also carry: this agent's stats
+    /// \brief `agent_id` leaves the match: its body is removed from the world and its scoreboard
+    ///   row departs (or folds into a present twin, below).
+    /// \detail Only a leaving player takes this path: a team change (`assignTeam`), spectating
+    ///   (`assignSpectator`), a ladder promotion/demotion, and the round-end reset `tick()` runs
+    ///   under `k_slice_wars` rules take the body alone and leave the agent present, its row,
+    ///   name, team and uid association untouched.
+    ///   With a uid that one or more other PRESENT agents also carry: this agent's stats
     ///   fold (`foldStats`) into the PRESENT claimant with the LOWEST agent id (deterministic on
     ///   the rare case that more than one live twin shares the uid) and this id vanishes from
     ///   `stats()`, `nameOf` and `teamOf`'s own bookkeeping (`isPresent` still reads true for it,
@@ -119,7 +124,9 @@ class GameServer {
     [[nodiscard]] std::string nameOf(std::uint64_t agent_id) const;
 
     /// \brief False exactly for an id that was removed by `removeAgent` and still has a stats row
-    ///   waiting; true for every added, not-removed id, dead or alive, and for an unknown id.
+    ///   waiting; true for every added, not-removed id, dead or alive, with or without a body
+    ///   (spectating, between a team switch and its respawn, waiting on the ladder), and for an
+    ///   unknown id.
     [[nodiscard]] bool isPresent(std::uint64_t agent_id) const;
 
     /// \brief Associates `agent_id` with a stable per-player uid. uid == 0 is a no-op.
@@ -238,7 +245,9 @@ class GameServer {
     ///   survives death and respawn like the id itself; it reaches every client on the snapshot.
     ///   CHANGING an existing assignment REMOVES the agent's body -- no body survives a team
     ///   switch, and the server (not the client) is what enforces it; the agent respawns through
-    ///   the picker like any other. A first assignment destroys nothing.
+    ///   the picker like any other. A first assignment destroys nothing. Either way the agent
+    ///   stays present (`isPresent`), and its stats row, name and uid association are untouched --
+    ///   only `removeAgent` makes an agent depart.
     /// \pre Call between ticks only, same discipline as setConstraint.
     [[nodiscard]] bool assignTeam(std::uint64_t agent_id, std::uint8_t team_id);
 
@@ -246,7 +255,8 @@ class GameServer {
     ///   assignTeam so k_spectator_team can never be reached by requesting a numbered team.
     /// \detail Always accepted, and it REMOVES the agent's body: a spectator has none at all. The
     ///   id -> team mapping survives, so picking a real team afterwards is all it takes to become
-    ///   spawnable again.
+    ///   spawnable again. The agent stays present (`isPresent`), and its stats row, name and uid
+    ///   association are untouched -- only `removeAgent` makes an agent depart.
     void assignSpectator(std::uint64_t agent_id);
 
     /// The team of `agent_id` as the server has it (0 = no team), including while that agent is
@@ -447,6 +457,13 @@ class GameServer {
     // Stamped onto every agent this server adds or resets.
     std::unordered_map<std::uint64_t, std::uint8_t> m_teams;
     void applyTeam(PlayerState& state) const;
+    /// \brief Takes `agent_id`'s body out of the world with its buffered inputs and pending slot
+    ///   grant; presence, stats row, name, team and uid association stay as they are.
+    /// \detail The shared tail of `removeAgent` and the whole of every body-only removal (team
+    ///   switch, spectating, slice-wars round reset). No body is a no-op. The body's in-flight
+    ///   projectiles keep its stable id as their owner, so none is invalidated; with no body
+    ///   behind that id they hit everyone, with no self-grace.
+    void removeBody(std::uint64_t agent_id);
     // Round-robin cursor for chooseAutoTeam's alternating tie-break: the index
     // (mod the tied set's size) picked on the next full tie, advanced after
     // every full tie.
