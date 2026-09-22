@@ -48,33 +48,47 @@ TEST(LoadoutPanelModelTest, SuitLinesFollowTheDocumentedOrderAndContentForAHeavy
     EXPECT_EQ(model.suit_lines[6], "Weapon slots " + std::to_string(stats.weapon_slot_count));
 }
 
-// -- capacity_lines -------------------------------------------------------------------------------
+// -- capacity_rows --------------------------------------------------------------------------------
 
-// The documented example's own literal shape ("medium 0/1"): clearing the heavy default's medium
-// slot brings that class's own counter down to used 0 of its capacity 1.
-TEST(LoadoutPanelModelTest, CapacityLineFormatIsCategoryUsedSlashCapacity) {
+TEST(LoadoutPanelModelTest, CapacityRowsMirrorCapacityPipRowsWithPositionAndCategoryLabels) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_none;
     LoadoutScreenRow const row{"Heavy", loadout};
-    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-
-    EXPECT_NE(std::find(model.capacity_lines.begin(), model.capacity_lines.end(), "medium 0/1"),
-              model.capacity_lines.end());
-}
-
-TEST(LoadoutPanelModelTest, CapacityLinesHaveOneEntryPerClassCountsEntryInTheSameOrder) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(SuitType::k_heavy)};
     LoadoutStats const stats = loadoutStats(row.loadout);
     LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
 
-    ASSERT_EQ(model.capacity_lines.size(), stats.class_counts.size());
-    char const* const category_names[] = {"sidearm", "small", "medium", "large"};
-    for (std::size_t i = 0; i < stats.class_counts.size(); ++i) {
-        std::string const expected = std::string(category_names[i]) + " " +
-                                     std::to_string(stats.class_counts[i].used) + "/" +
-                                     std::to_string(stats.class_counts[i].capacity);
-        EXPECT_EQ(model.capacity_lines[i], expected) << i;
+    ASSERT_EQ(model.capacity_rows.size(), stats.capacity_rows.size());
+    bool saw_free = false;
+    for (std::size_t i = 0; i < stats.capacity_rows.size(); ++i) {
+        CapacityPipRow const& cap = stats.capacity_rows[i];
+        std::string category;
+        switch (cap.category) {
+            case SlotCategory::k_sidearm:
+                category = "sidearm";
+                break;
+            case SlotCategory::k_small:
+                category = "small";
+                break;
+            case SlotCategory::k_medium:
+                category = "medium";
+                break;
+            case SlotCategory::k_large:
+                category = "large";
+                break;
+            case SlotCategory::k_melee:
+                FAIL() << "no melee row";
+        }
+        std::string const number =
+            cap.position.has_value()
+                ? std::to_string(static_cast<int>(*cap.position) -
+                                 static_cast<int>(InventorySlot::k_weapon_1) + 1)
+                : std::string("-");
+        saw_free = saw_free || !cap.position.has_value();
+        EXPECT_EQ(model.capacity_rows[i].label, number + " " + category) << i;
+        EXPECT_EQ(model.capacity_rows[i].pips, cap.pips) << i;
+        EXPECT_EQ(model.capacity_rows[i].filled, cap.filled) << i;
     }
+    EXPECT_TRUE(saw_free);
 }
 
 // -- weapon_lines ---------------------------------------------------------------------------------

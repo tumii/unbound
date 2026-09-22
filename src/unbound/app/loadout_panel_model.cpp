@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout_stats.hpp"
 
 namespace unbound::app {
@@ -62,10 +64,15 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
         "Weapon slots " + std::to_string(stats.weapon_slot_count),
     };
 
-    for (ClassCount const& count : stats.class_counts) {
-        model.capacity_lines.push_back(std::string(categoryLabel(count.category)) + " " +
-                                       std::to_string(count.used) + "/" +
-                                       std::to_string(count.capacity));
+    for (CapacityPipRow const& cap_row : stats.capacity_rows) {
+        std::string const number =
+            cap_row.position.has_value()
+                ? std::to_string(static_cast<int>(*cap_row.position) -
+                                 static_cast<int>(InventorySlot::k_weapon_1) + 1)
+                : std::string("-");
+        model.capacity_rows.push_back(
+            CapacityRowView{number + " " + std::string(categoryLabel(cap_row.category)),
+                            cap_row.pips, cap_row.filled});
     }
 
     if (focused_slot.has_value() && *focused_slot == InventorySlot::k_melee) {
@@ -94,6 +101,10 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
     }
 
     model.arm_lines = {stats.arm_line};
+    if (row.loadout.arm_item == ArmItem::k_grenade) {
+        model.grenade_lines = {grenadeChassisDescription(row.loadout.grenade.chassis),
+                               grenadePayloadDescription(row.loadout.grenade.payload)};
+    }
     if (!stats.arm_can_handle_flag) model.warning = std::string(k_arm_flag_warning);
 
     return model;
