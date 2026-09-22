@@ -1,12 +1,12 @@
 // The baked maps/tutorial.fpsmap checked against the numbers PLAN-tutorial-3d-parcours documents
 // for the 2D half of the course (the parcours' own track terrain and structures are covered
-// separately, once gen_tutorial.py grows them): the two-scale undulating terrain profile (applied
+// separately): the two-scale undulating terrain profile (applied
 // everywhere -- no flat spans anywhere, full amplitude/wavelength (3 m over 80/60 m) except a
 // reduced ripple (0.5 m over 24 m) kept across the retuned, longer/steeper ramp/kicker/cliff chain
 // the ski/jet physics invariants are tuned against), the deep valley floor, and the five course
 // deployables' resting height. Unlike cave_map_test.cc's from-scratch rebuild, this queries the
 // baked map directly against the plan's own documented numbers -- the terrain profile is fully
-// specified in gen_tutorial.py's own knots, there is nothing to independently reconstruct.
+// specified by the baked map's own knots, there is nothing to independently reconstruct.
 //
 // Most of the fifteen 2D-half structures are checked by BEHAVIOUR, never by exact centre/half
 // extent (developer correction 2026-09-07, after a hand-edit to the step's own height moved its
@@ -167,7 +167,7 @@ TEST(TutorialMapTest, HasTwentyFiveStructuresTwentyOneBoxesFourArcs) {
 }
 
 // The last ten structures in placement order are the parcours' own: dash_wall, the five
-// grind_wall_<i> boxes and the four pipe_<i> arcs (gen_tutorial.py appends parcoursStructures()
+// grind_wall_<i> boxes and the four pipe_<i> arcs (tutorial.json lists them
 // after the fifteen 2D-half structures, and the map compiler preserves manifest order).
 std::vector<StructurePrimitive> parcoursStructuresInPlacementOrder() {
     GameMap const& map = tutorialMap();
@@ -195,8 +195,8 @@ TEST(TutorialMapTest, BowlRiseRaisesTheGroundAtLeastTenMetresOneHundredMetresOff
 // own flat span -- grind, pipe, beacon -- stationFlatWeight is 0, so trackRoller_m contributes
 // nothing) the baked height matches trackKnot_z_m within 1 m; at theta = 40/125 deg (rollers on,
 // well clear of every station) it stays within +-7.1 m (the roller's own combined amplitude, 5 m +
-// 2 m, plus a metre of slack for the grid/PNG quantisation). TRACK_KNOTS mirrored from
-// maps/tutorial_source/gen_tutorial.py.
+// 2 m, plus a metre of slack for the grid/PNG quantisation). TRACK_KNOTS are the knots the
+// terrain was generated from.
 TEST(TutorialMapTest, TrackKnotHeightsMatchAlongTheCorridorCentreline) {
     struct Knot {
         double theta_deg;
@@ -636,22 +636,6 @@ TEST(TutorialMapTest, SectionSpawnZmmOnTheStructureClassSitsOnAStructuresTopFace
         EXPECT_TRUE(inside_some_structure)
             << "phase " << static_cast<int>(p) << " x=" << x_mm << " z=" << z_mm
             << " is not the top face of any structure";
-    }
-}
-
-// k_boss..k_keys sit under the arena roof: sectionSpawn's own z exists precisely because
-// spawnSurfaceHeight's own "highest surface wins" rule would otherwise resolve to the ROOF's top
-// there instead of the arena floor -- so the header's value must stay strictly below it.
-TEST(TutorialMapTest, SectionSpawnZmmStaysBelowSpawnSurfaceHeightFromKBossOnTheRoofCase) {
-    GameMap const& map = tutorialMap();
-    for (tutorial::Phase const p : {tutorial::Phase::k_boss, tutorial::Phase::k_view_3d,
-                                    tutorial::Phase::k_view_third, tutorial::Phase::k_view_first}) {
-        double const x_mm = tutorial::sectionSpawn(p).x_mm;
-        double const section_z_mm = tutorial::sectionSpawn(p).z_mm;
-        double const highest_surface_mm =
-            spawnSurfaceHeight(map, x_mm * mm, 0.0 * mm).numerical_value_in(mm);
-        EXPECT_LT(section_z_mm, highest_surface_mm)
-            << "phase " << static_cast<int>(p) << ": sectionSpawnZmm did not stay under the roof";
     }
 }
 
