@@ -2466,6 +2466,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   stats row; both ride `k_stats` (`ScoreEntryData::name`/`present`) into
   `PlayerScore`/`ScoreRow`; `scoreRowBefore` sorts absent rows after present
   ones and `hud_common.cpp` draws them grey, totals include them.
+  Since PLAN-scoreboard-reconnect-presence (merged 2026-09-23 `dd520a0`):
+  only `GameHost::releaseJoiner` calls `removeAgent` (departs); a team switch,
+  spectating, a ladder promotion/demotion and the slice-wars round reset take
+  the body alone through the private `removeBody` and keep the row present
+  (before, every one of them marked the id departed for good: joiners in
+  duel/shootout/slice_wars, any team switch or spectate, and the listen
+  host's own row from session start drew grey). The `scores()` invariant is
+  documented in `game_host.hpp` and pinned by a 24-cell restart matrix in
+  `net_session_test`.
   `ExplosionEvent` and the reliable `k_explosion` event carry the
   `GrenadePayload`, and `RemoteExplosionFeed` sets it, so a joined client's
   blast has the payload colour. `k_client_timeout_ticks` is public.
