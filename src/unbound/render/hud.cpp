@@ -423,8 +423,10 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 }
 
 /// \brief Draws the peripheral hurt ring (render/hurt_ring.hpp) centred on `center`, sized off
-///   `viewport_h`; a no-op while `render::hurtRingAlpha(snap)` is 0 (no recent damage, no armor
-///   left, or the flash has expired).
+///   `viewport_h`; a no-op while both `render::hurtRingAlpha(snap)` (no recent damage, no armor
+///   left, or the flash has expired) and `render::overchargeRingAlpha(snap)` (not overcharged, or
+///   no armor left) are 0. While overcharged it draws on every frame of the overcharge, with or
+///   without recent damage, and stops on the first frame `isOvercharged(snap)` is false.
 /// \detail A single vertex-coloured mesh (`ImDrawList::PrimReserve`/`PrimVtx`, never discrete
 ///   concentric rings) spanning the whole annulus between `render::hurtRingRadii(viewport_h)`'s
 ///   inner and outer radius (`render::k_hurt_ring_radial_rows` radial rows) and the whole circle
@@ -432,7 +434,8 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 ///   (`render::hurtRingRadialFactor`, 0 at the inner radius, peaking at the midpoint, 0 at the
 ///   outer radius -- nothing draws at or beyond either boundary) and the bearing/feather edge
 ///   (`render::hurtArcWeight`, when `view_yaw_rad` is present) read as continuous gradients:
-///   every vertex's own alpha is `hurtRingAlpha(snap) * hurtRingRadialFactor(t) * weight`, `t`
+///   every vertex's own alpha is `render::hurtRingVertexAlpha(hurtRingAlpha(snap), weight,
+///   overchargeRingAlpha(snap), hurtRingRadialFactor(t))`, `t`
 ///   its row's radial fraction and `weight` `hurtArcWeight` against the bearing
 ///   `render::hurtArcScreenAngle` derives from `yawFromQuantum(snap.last_damage_yaw)` and
 ///   `*view_yaw_rad` (or 1, uniformly, without a view yaw -- the 2D slice view's plain,
@@ -441,7 +444,8 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center, float viewport_h,
                   std::optional<double> view_yaw_rad) {
     float const ring_alpha = render::hurtRingAlpha(snap);
-    if (ring_alpha <= 0.0f) return;
+    float const overcharge_alpha = render::overchargeRingAlpha(snap);
+    if (ring_alpha <= 0.0f && overcharge_alpha <= 0.0f) return;
     render::HurtRingRadii const radii = render::hurtRingRadii(viewport_h);
     std::array<std::uint8_t, 3> const rgb = render::hurtRingUsesOverchargeColor(snap)
                                                 ? render::k_overcharge_color
@@ -466,8 +470,8 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center,
         float const t = static_cast<float>(row) / static_cast<float>(radial_rows);
         float const weight =
             view_yaw_rad.has_value() ? render::hurtArcWeight(screen_angle, arc_center_rad) : 1.0f;
-        float const alpha01 =
-            std::clamp(ring_alpha * render::hurtRingRadialFactor(t) * weight, 0.0f, 1.0f);
+        float const alpha01 = render::hurtRingVertexAlpha(ring_alpha, weight, overcharge_alpha,
+                                                          render::hurtRingRadialFactor(t));
         return IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f));
     };
 
