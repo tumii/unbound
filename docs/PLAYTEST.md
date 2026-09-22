@@ -521,11 +521,11 @@ Settings: `./play --host` ctf with a second client, 1080p, then 720p.
 
 Settings: `./play` roam for 524-525, ctf with a second client for 526-528.
 
-524. **Dash.** Light suit, double-tap jet with a direction: a hard shove (about a full second of jet at once: 19.5 m/s light, 13 medium, 11 heavy); the energy bar reads "OC" and stays flat for a second, then refills. Wrong: the old 4.5 m/s nudge. Over-corrected: it reads as a teleport or chains to absurd speed (then tune thrust, not the dash).
-525. **Arm dead for a second.** Right after a dash press the grenade key, the grapple key, select and fire the arm railgun: nothing for one second, then normal. Dash while hooked: the cord lets go. Throw a grenade and dash within the swing (about 60 ms): nothing is thrown and the grenade is gone; decide whether it should be refunded (ISSUES "Overcharge-state leftovers" (a)).
+524. ~~Dash~~ superseded by 598 (PLAN-dash-energy-and-magazine-swap).
+525. **Arm dead for a second.** (After a dash the arm is dead for the suit's dash overcharge, 0.6 / 1.1 / 3.2 s since 2026-09-22; after a shock for 1 s.) Right after a dash press the grenade key, the grapple key, select and fire the arm railgun: nothing for one second, then normal. Dash while hooked: the cord lets go. Throw a grenade and dash within the swing (about 60 ms): nothing is thrown and the grenade is gone; decide whether it should be refunded (ISSUES "Overcharge-state leftovers" (a)).
 526. **Carrier.** Carry the flag and double-tap jet: nothing happens (default). Set `dash_while_carrying = true` in the input config: the dash happens and the flag falls away from you with your old speed. Run over an enemy flag within a second of dashing: no pickup.
 527. **Shock near the carrier.** The second client throws a shock grenade near the carrier, not a direct hit: the flag drops and the carrier cannot pick it back up for a second; the feed shows one "dropped" line and no instant "grabbed".
-528. **Tutorial.** The dash-wall phase is still completable (expected: easier).
+528. ~~Tutorial~~ superseded by 600.
 
 ## CP. Overcharge visuals (PLAN-overcharge-visuals, merged 2026-09-20 `d567eee`; viewer: a constant yellow silhouette ring on blue and gold suits at 4 m, 8 m and 25 m at 720p and 1080p, team colour untouched, the HUD arm row greyed with a yellow pulse over it and over the energy bar; the 2D view and motion have no picture)
 
@@ -617,3 +617,12 @@ Settings: move personal files out of `configs/` (keep `default.*.cfg`), then `./
 593. **SHIELDS.** The pistol is in hand at the fire task; the 3 plain blocks at entrance 1 fall to it. The first hit on the shielded block at entrance 2 opens SHIELDS: you cannot move, and Enter or a click within the first second does nothing. "Got it" closes it and the disc launcher is in hand. The text says 3 s regen. Wrong: popup dismissable at once, or no disc launcher.
 595. **Boss shotgun in 2D.** In the arena, stand in front of the boss for three of its cycles. You see the six-pellet volley as dots or short streaks after its disc and grenade shots. Wrong: no pellets. Over-corrected: pellets drawn as bars wider than the disc. (Closes the old shotgun reports.)
 597. **Map maker check.** In `./run_map_editor` open `tutorial`: a zone shows a kind select (capture/course) and z-span fields; a spawn zone has a span too. Move the `building` zone 10 m right and its linked spawn zone with it, save and bake, then play: the task ticks at the new place with no code change. Wrong: the editor errors, the span is lost after save and reload, or the task stays at the old place.
+
+## DI. Dash energy and magazine swap-in (PLAN-dash-energy-and-magazine-swap, merged 2026-09-22 `46fffd6`; dash impulse and overcharge relations per suit, cost, the regen boundary, the three-dashes smoke, all `stepMagazine` swap-in classes and the impaler/pistol swap-back in `step()` tested; no picture, never felt in play)
+
+Settings: `./play`, testbed, first person, roam.
+
+598. **Dash feel, each suit.** From full energy dash repeatedly: light 3 times, medium 2, heavy 1; the next request does nothing. Correct: a short, clearly weaker burst than before (light ~5 m/s), good for a dodge; the energy bar holds flat for ~0.6 s (light) / 1.1 s (medium) / 3.2 s (heavy) after each dash, then refills. Wrong: a light dash still out-launches a disc jump, or energy refills right after the dash. Over-corrected: the light dash cannot sidestep a disc at 20 m. Tune only `k_dash_jet_efficiency` (`physics/suit.hpp`).
+599. **Heavy dash.** Heavy on open ground, dash forward, then dash up. Correct: a big one-shot lunge (~32 m/s) that drag bleeds off within a second or two; the arm is dead for about 3 s (no grenade, a carried flag drops). Say whether the speed and the dead time are acceptable (ISSUES "Dash-energy leftovers" (b)).
+600. **Tutorial dash wall.** `./play --tutorial` (light suit). At "Dash over the wall" clear it with a dash (up, or forward + up, jump first if needed). If it can no longer be cleared, the wall needs lowering in the map editor (ISSUES "Dash-energy leftovers" (c)).
+601. **Magazine swap-in.** Light, pistol in position 1, impaler S in position 2. Fire 3 pistol rounds, switch to the impaler for ~0.3 s, switch back and fire at once. Correct: it fires; the HUD pips read 9 of 12. Then empty the pistol, switch away and back: still reloading, fires only when the reload bar completes. Wrong: a reload bar blocks the partial magazine after the swap-back. Over-corrected: an empty magazine fires or refills instantly on swap-back.
