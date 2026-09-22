@@ -68,6 +68,15 @@ void sliceVisibleRange(Slice const& slice, GameMap const& map, double* s_min, do
 ///   window.
 double minPixelsPerMm(GameMap const& map, Slice const& slice, int window_width);
 
+/// \brief The smallest on-screen radius, in pixels, the 2D backend draws a projectile at (a 3 px
+///   wide streak reads on both 720p and 1080p).
+inline constexpr double k_min_slice_projectile_radius_px = 1.5;
+
+/// \brief The world radius the 2D backend draws a projectile of true radius `radius_mm` at:
+///   max(radius_mm, k_min_slice_projectile_radius_px / pixels_per_mm). Pure.
+/// \pre pixels_per_mm > 0.
+[[nodiscard]] double sliceProjectileDrawRadiusMm(double radius_mm, double pixels_per_mm);
+
 /// \brief Adjusts `camera->pixels_per_mm` by one mouse-wheel step (`wheel_y`, as from
 ///   `SDL_MouseWheelEvent::y`), clamped to `[min_pixels_per_mm, k_max_pixels_per_mm]`.
 void applyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm);

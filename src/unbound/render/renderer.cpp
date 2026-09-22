@@ -1583,6 +1583,10 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     }
 }
 
+double sliceProjectileDrawRadiusMm(double radius_mm, double pixels_per_mm) {
+    return std::max(radius_mm, k_min_slice_projectile_radius_px / pixels_per_mm);
+}
+
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns) {
     for (ProjectileState const& p : projectiles) {
@@ -1602,10 +1606,13 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         // own head radius so nothing jumps in size the instant it settles.
         bool const is_hover_mine =
             p.kind == ProjectileKind::k_grenade && chassisProperties(p.chassis).hovers;
-        double const radius_mm = is_hover_mine ? toMillimetersF64(k_mine_radius_mm)
-                                 : isDiscLikeProjectile(p.kind)
-                                     ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
-                                     : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
+        double const radius_mm =
+            is_hover_mine ? toMillimetersF64(k_mine_radius_mm)
+                          : sliceProjectileDrawRadiusMm(
+                                isDiscLikeProjectile(p.kind)
+                                    ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                                    : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm),
+                                camera.pixels_per_mm);
         SDL_FColor const body_color =
             is_hover_mine ? k_mine_color : colorForProjectile(p.kind, p.payload);
         double const position_z_mm = static_cast<double>(p.position.z.numerical_value_in(mm));
