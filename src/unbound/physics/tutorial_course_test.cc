@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/physics/loadout.hpp"
@@ -157,6 +161,175 @@ TEST(PhaseOrderTest, KKeysThenTheEightParcoursStationsThenKDone) {
     }
 }
 
+// -- taskGroupStart: the first phase of a group ---------------------------------------------------
+
+TEST(TaskGroupTest, TaskGroupStartIsTheEarliestPhaseOfTheSameGroup) {
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = static_cast<Phase>(i);
+        Phase const start = taskGroupStart(p);
+        auto const s = static_cast<std::uint8_t>(start);
+        EXPECT_LE(s, i) << +i;
+        EXPECT_EQ(taskGroup(start), taskGroup(p)) << +i;
+        if (s > 0) {
+            EXPECT_NE(taskGroup(static_cast<Phase>(s - 1)), taskGroup(p)) << +i;
+        }
+    }
+}
+
+// -- targetZoneName / blockerZoneName / blockerSet: names and group shapes
+// -------------------------
+
+TEST(CourseZoneNamesTest, ExactlyTheMovementArenaAndParcoursPhasesHaveATargetZone) {
+    std::vector<Phase> const expected = {Phase::k_move_left, Phase::k_move_right, Phase::k_step,
+                                         Phase::k_bowl_exit, Phase::k_building,   Phase::k_gap,
+                                         Phase::k_arena,     Phase::k_p_leave,    Phase::k_p_ski,
+                                         Phase::k_p_dash,    Phase::k_p_grind,    Phase::k_p_pipe,
+                                         Phase::k_p_speed,   Phase::k_p_height,   Phase::k_p_exit};
+    std::vector<Phase> with_zone;
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        if (targetZoneName(static_cast<Phase>(i)).has_value()) {
+            with_zone.push_back(static_cast<Phase>(i));
+        }
+    }
+    EXPECT_EQ(with_zone, expected);
+}
+
+TEST(CourseZoneNamesTest, EveryCourseNameIsUniqueAndNonEmpty) {
+    std::vector<std::string_view> names;
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        if (auto const name = targetZoneName(static_cast<Phase>(i))) names.push_back(*name);
+    }
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) names.push_back(blockerZoneName(g));
+    names.push_back(k_start_zone_name);
+    names.push_back(k_boss_zone_name);
+    names.push_back(k_valley_zone_name);
+    for (std::string_view const name : names) EXPECT_FALSE(name.empty());
+    std::vector<std::string_view> sorted = names;
+    std::sort(sorted.begin(), sorted.end());
+    EXPECT_EQ(std::adjacent_find(sorted.begin(), sorted.end()), sorted.end());
+}
+
+std::size_t countKind(std::span<BlockKind const> set, BlockKind kind) {
+    return static_cast<std::size_t>(std::count(set.begin(), set.end(), kind));
+}
+
+TEST(BlockerSetTest, GroupZeroIsThreePlainBlocks) {
+    std::span<BlockKind const> const set = blockerSet(0);
+    EXPECT_EQ(set.size(), 3u);
+    EXPECT_EQ(countKind(set, BlockKind::k_plain), set.size());
+}
+
+TEST(BlockerSetTest, GroupOneHasExactlyOneShieldedBlock) {
+    EXPECT_EQ(countKind(blockerSet(1), BlockKind::k_shielded), 1u);
+}
+
+TEST(BlockerSetTest, GroupTwoMixesBothKinds) {
+    std::span<BlockKind const> const set = blockerSet(2);
+    EXPECT_GE(countKind(set, BlockKind::k_plain), 1u);
+    EXPECT_GE(countKind(set, BlockKind::k_shielded), 1u);
+}
+
+// -- blockerDeployables: blocks laid out inside a box and span
+// ---------------------------------------
+
+double mmOf(ExactLength v) { return static_cast<double>(toMillimeters(v)); }
+
+struct BlockExtent {
+    double min_x, max_x, min_y, max_y, min_z, max_z, centre_x;
+};
+
+BlockExtent extentOf(DeployableState const& d) {
+    return BlockExtent{mmOf(d.center.x) - mmOf(d.half_extents.x),
+                       mmOf(d.center.x) + mmOf(d.half_extents.x),
+                       mmOf(d.center.y) - mmOf(d.half_extents.y),
+                       mmOf(d.center.y) + mmOf(d.half_extents.y),
+                       mmOf(d.center.z) - mmOf(d.half_extents.z),
+                       mmOf(d.center.z) + mmOf(d.half_extents.z),
+                       mmOf(d.center.x)};
+}
+
+// Three block widths per block: room between them, whole-millimetre centres.
+RegionAabbMm wideBox(std::size_t group) {
+    double const width =
+        static_cast<double>(blockerSet(group).size()) * 6.0 * k_block_half_thickness_mm;
+    return RegionAabbMm{.min_x_mm = 40'000.0,
+                        .max_x_mm = 40'000.0 + width,
+                        .min_y_mm = -1500.0,
+                        .max_y_mm = 2500.0};
+}
+
+constexpr ZSpanMm k_block_span{.min_mm = 500.0, .max_mm = 3500.0};
+
+TEST(BlockerDeployablesTest, OneBlockPerBlockerSetEntryInsideTheBoxAndSpan) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        RegionAabbMm const box = wideBox(g);
+        std::vector<DeployableState> const blocks = blockerDeployables(g, box, k_block_span);
+        ASSERT_EQ(blocks.size(), blockerSet(g).size()) << g;
+        for (DeployableState const& d : blocks) {
+            BlockExtent const e = extentOf(d);
+            EXPECT_GE(e.min_x, box.min_x_mm) << g;
+            EXPECT_LE(e.max_x, box.max_x_mm) << g;
+            EXPECT_GE(e.min_y, box.min_y_mm) << g;
+            EXPECT_LE(e.max_y, box.max_y_mm) << g;
+            EXPECT_GE(e.min_z, k_block_span.min_mm) << g;
+            EXPECT_LE(e.max_z, k_block_span.max_mm) << g;
+        }
+    }
+}
+
+TEST(BlockerDeployablesTest, BlocksRunWestToEastEvenlySpacedWithoutOverlap) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        std::vector<DeployableState> const blocks = blockerDeployables(g, wideBox(g), k_block_span);
+        for (std::size_t i = 1; i < blocks.size(); ++i) {
+            BlockExtent const prev = extentOf(blocks[i - 1]);
+            BlockExtent const cur = extentOf(blocks[i]);
+            EXPECT_LE(prev.max_x, cur.min_x) << g << " block " << i;
+            if (i >= 2) {
+                BlockExtent const before = extentOf(blocks[i - 2]);
+                EXPECT_EQ(cur.centre_x - prev.centre_x, prev.centre_x - before.centre_x)
+                    << g << " block " << i;
+            }
+        }
+    }
+}
+
+TEST(BlockerDeployablesTest, KindsFollowBlockerSetOrderWithTheirDocumentedHealth) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        std::span<BlockKind const> const set = blockerSet(g);
+        std::vector<DeployableState> const blocks = blockerDeployables(g, wideBox(g), k_block_span);
+        ASSERT_EQ(blocks.size(), set.size());
+        for (std::size_t i = 0; i < set.size(); ++i) {
+            DeployableState const& d = blocks[i];
+            if (set[i] == BlockKind::k_plain) {
+                EXPECT_EQ(d.shield, 0) << g << " block " << i;
+                EXPECT_EQ(d.shield_max, 0) << g << " block " << i;
+                EXPECT_EQ(d.hitpoints, d.hitpoints_max) << g << " block " << i;
+            } else {
+                EXPECT_EQ(d.hitpoints, k_shielded_block_hitpoints) << g << " block " << i;
+                EXPECT_EQ(d.hitpoints_max, k_shielded_block_hitpoints) << g << " block " << i;
+                EXPECT_EQ(d.shield, k_shielded_block_shield) << g << " block " << i;
+                EXPECT_EQ(d.shield_max, k_shielded_block_shield) << g << " block " << i;
+            }
+        }
+    }
+}
+
+TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        double const width =
+            static_cast<double>(blockerSet(g).size()) * 2.0 * k_block_half_thickness_mm;
+        RegionAabbMm const box{
+            .min_x_mm = -3000.0, .max_x_mm = -3000.0 + width, .min_y_mm = 0.0, .max_y_mm = 2000.0};
+        std::vector<DeployableState> const blocks = blockerDeployables(g, box, k_block_span);
+        ASSERT_EQ(blocks.size(), blockerSet(g).size()) << g;
+        EXPECT_EQ(extentOf(blocks.front()).min_x, box.min_x_mm) << g;
+        EXPECT_EQ(extentOf(blocks.back()).max_x, box.max_x_mm) << g;
+        for (std::size_t i = 1; i < blocks.size(); ++i) {
+            EXPECT_EQ(extentOf(blocks[i - 1]).max_x, extentOf(blocks[i]).min_x) << g << " " << i;
+        }
+    }
+}
+
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
 // The deployables come from the map's own blocker zones (blockerDeployables), the stations from
 // its course zones.
@@ -169,6 +342,112 @@ GameMap const& tutorialMap() {
 CourseMap const& tutorialCourse() {
     static CourseMap const k_course = resolveCourseMap(tutorialMap());
     return k_course;
+}
+
+// -- resolveCourseMap: problems on doctored copies of the baked map
+// ---------------------------------
+
+std::size_t zoneIndexNamed(GameMap const& map, std::string_view name) {
+    for (std::size_t i = 0; i < map.zones.size(); ++i) {
+        if (map.zones[i].name == name) return i;
+    }
+    ADD_FAILURE() << "baked tutorial map has no zone named " << name;
+    return 0;
+}
+
+std::string quoted(std::string_view name) { return "\"" + std::string(name) + "\""; }
+
+TEST(ResolveCourseMapTest, TheBakedMapHasNoProblems) {
+    EXPECT_TRUE(tutorialCourse().problems.empty())
+        << (tutorialCourse().problems.empty() ? "" : tutorialCourse().problems[0]);
+}
+
+TEST(ResolveCourseMapTest, AMissingRequiredZoneReportsExactlyThatName) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "gap")].name = "renamed_away";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted("gap") + " missing"});
+}
+
+TEST(ResolveCourseMapTest, ACaptureKindZoneIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "step")].kind = MapZoneKind::k_capture;
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"zone " + quoted("step") + " is not a course zone"});
+}
+
+TEST(ResolveCourseMapTest, ATargetWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "arena")].z_span.reset();
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted("arena") + " needs a z span"});
+}
+
+TEST(ResolveCourseMapTest, ABlockerZoneTooNarrowForItsBlocksIsReported) {
+    GameMap map = tutorialMap();
+    MapZone& zone = map.zones[zoneIndexNamed(map, blockerZoneName(0))];
+    RegionAabbMm const box = planShapeAabbMm(zone.footprint, map.region_points);
+    double const n = static_cast<double>(blockerSet(0).size());
+    PlanShape narrow;
+    narrow.shape = RegionShape::k_circle;
+    narrow.center_x_mm = (box.min_x_mm + box.max_x_mm) / 2.0;
+    narrow.center_y_mm = (box.min_y_mm + box.max_y_mm) / 2.0;
+    narrow.radius_mm = n * k_block_half_thickness_mm - 10.0;  // diameter just under n blocks
+    zone.footprint = narrow;
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(blockerZoneName(0)) +
+                                       " is too narrow for its " +
+                                       std::to_string(blockerSet(0).size()) + " blocks"});
+}
+
+void unlinkSpawnZonesOf(GameMap* map, std::string_view zone_name) {
+    auto const index = static_cast<std::int32_t>(zoneIndexNamed(*map, zone_name));
+    for (SpawnZone& spawn : map->spawn_zones) {
+        if (spawn.zone_index == index) spawn.zone_index = k_spawn_zone_unlinked;
+    }
+}
+
+TEST(ResolveCourseMapTest, AMissingStartLinkIsReported) {
+    GameMap map = tutorialMap();
+    unlinkSpawnZonesOf(&map, k_start_zone_name);
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"no spawn zone linked to " + quoted(k_start_zone_name)});
+}
+
+TEST(ResolveCourseMapTest, AMissingBossLinkIsReported) {
+    GameMap map = tutorialMap();
+    unlinkSpawnZonesOf(&map, k_boss_zone_name);
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"no spawn zone linked to " + quoted(k_boss_zone_name)});
+}
+
+TEST(ResolveCourseMapTest, RespawnAfterIsTheFirstLinkedSpawnZoneInMapOrder) {
+    auto const step = static_cast<std::size_t>(Phase::k_step);
+    GameMap const& map = tutorialMap();
+    SpawnZone extra;
+    extra.footprint = map.zones[zoneIndexNamed(map, "step")].footprint;
+    extra.zone_index = static_cast<std::int32_t>(zoneIndexNamed(map, "step"));
+
+    GameMap appended = map;
+    appended.spawn_zones.push_back(extra);
+    CourseMap const after_append = resolveCourseMap(appended);
+    ASSERT_TRUE(after_append.problems.empty());
+    EXPECT_EQ(after_append.respawn_after[step], tutorialCourse().respawn_after[step]);
+
+    GameMap prepended = map;
+    prepended.spawn_zones.insert(prepended.spawn_zones.begin(), extra);
+    CourseMap const after_prepend = resolveCourseMap(prepended);
+    ASSERT_TRUE(after_prepend.problems.empty());
+    EXPECT_EQ(after_prepend.respawn_after[step], std::optional<std::size_t>{0});
+}
+
+TEST(ResolveCourseMapTest, EveryTargetPhaseResolvesToTheZoneOfItsName) {
+    CourseMap const& course = tutorialCourse();
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        auto const name = targetZoneName(static_cast<Phase>(i));
+        ASSERT_EQ(course.target_zone[i].has_value(), name.has_value()) << +i;
+        if (name) EXPECT_EQ(tutorialMap().zones[*course.target_zone[i]].name, *name) << +i;
+    }
 }
 
 MapZone const& targetZone(Phase phase) {
