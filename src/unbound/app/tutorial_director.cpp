@@ -325,11 +325,11 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         case Phase::k_blocks:
             return blockerGroupCleared(0);
         case Phase::k_shielded:
-            return m_shielded_hit_landed;
+            return m_shielded_hit_landed || blockerGroupCleared(1);
         case Phase::k_disc:
             return blockerGroupCleared(1);
         case Phase::k_mixed:
-            return m_mixed_hit_landed;
+            return m_mixed_hit_landed || blockerGroupCleared(2);
         case Phase::k_grenades:
             return blockerGroupCleared(2);
         case Phase::k_boss:

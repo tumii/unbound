@@ -31,6 +31,9 @@ namespace unbound::app {
 ///   devices.
 class TutorialDirector final : public TutorialDirectorInterface {
    public:
+    /// \brief A director at k_name that has placed nothing yet: resolves the course from `*map`
+    ///   (tutorial::resolveCourseMap), sets the respawn anchor to the start spawn zone and builds
+    ///   the initial k_name view (view() is valid before any tick).
     /// \pre respawn_delay_s >= 0; map != nullptr, outlives the director, and
     ///   tutorial::resolveCourseMap(*map).problems is empty.
     TutorialDirector(double respawn_delay_s, GameMap const* map);
@@ -58,13 +61,18 @@ class TutorialDirector final : public TutorialDirectorInterface {
     ///   k_jump on a grounded->airborne transition with vz >= 3000 mm/s; k_ski after
     ///   tutorial::k_ski_ticks_to_advance skiing ticks; k_fire once the ego fired; k_blocks /
     ///   k_disc / k_grenades once every block of blocker group 0 / 1 / 2 is destroyed; k_shielded /
-    ///   k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while that phase is active;
+    ///   k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while that phase is active,
+    ///   or as soon as every block of group 1 / 2 is destroyed (so a group cleared early never
+    ///   stalls the run; the next phase's entry effects -- grant and popup -- follow as on a hit);
     ///   k_boss on the boss's death; the view phases on app_state.view; k_keys on
     ///   app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
     ///   grounded inside the "valley" zone for tutorial::k_valley_stuck_ticks consecutive ticks
     ///   shows the valley hint.
+    ///   Every phase entry queues that phase's message as a tutor line; entering k_move_left
+    ///   first queues a greeting naming the player (app_state.player_name, or "friend" when
+    ///   empty).
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events) override;
 
@@ -86,16 +94,29 @@ class TutorialDirector final : public TutorialDirectorInterface {
     [[nodiscard]] std::optional<std::uint8_t> takeFreshEgoSlot() override;
 
    private:
+    /// \brief Applies the active phase's pending entry effect: k_fire / k_disc set the ego's
+    ///   weapons to weaponsForPhase with spawnSlotForPhase; k_boss spawns the boss at the boss
+    ///   spawn zone's anchor and resets its script. Other phases: nothing.
     void applyPhaseEntry(GameServer& server);
     /// \brief The ego body to (re)spawn: the current respawn anchor's footprint anchor through
     ///   makeSpawnState with `loadout` and `spawn_hold`.
     [[nodiscard]] PlayerState spawnBodyAtAnchor(Loadout const& loadout,
                                                 NanosecondI64 spawn_hold) const;
+    /// \brief Recomputes m_view from the phase, counters and map (see ui::TutorialView).
     void rebuildView();
+    /// \brief Whether the active phase's completion rule (afterTick's \detail) holds for `ego`
+    ///   (nullopt = no body) and the latched counters.
     [[nodiscard]] bool phaseComplete(std::optional<PlayerState> const& ego) const;
+    /// \brief mapZoneContains of map zone `zone_index` at the ego's position.
     [[nodiscard]] bool egoInZone(PlayerState const& ego, std::size_t zone_index) const;
+    /// \brief True when blocker group `group` has blocks and every one was destroyed.
     [[nodiscard]] bool blockerGroupCleared(std::size_t group) const;
+    /// \brief Moves to the next phase: clears per-phase latches, moves the respawn anchor to the
+    ///   completed phase's respawn_after when set, queues the entry lines, arms the entry effect
+    ///   (k_fire, k_disc, k_boss); k_p_exit goes to k_done and marks the course completed.
     void advancePhase();
+    /// \brief Queues `phase`'s message (keys substituted), preceded on k_move_left by the
+    ///   greeting naming the player ("friend" when no name).
     void queueEntryLines(tutorial::Phase phase);
 
     double m_respawn_delay_s;

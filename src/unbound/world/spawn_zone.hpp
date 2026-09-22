@@ -98,7 +98,8 @@ struct GameMap;
                                                   std::size_t spawn_zone_index);
 
 /// \brief Whether world point (x, y, z) lies inside `zone`: inside its footprint
-///   (pointInPlanShape, boundary included) and, when `zone.z_span` is set, min_mm <= z <= max_mm.
+///   (pointInOrOnPlanShape: boundary included for every shape) and, when `zone.z_span` is set,
+///   min_mm <= z <= max_mm.
 /// \detail No span: any z inside the footprint counts. Pure.
 /// \pre `zone` is one of `map.zones` (a polygon footprint indexes `map.region_points`).
 [[nodiscard]] bool mapZoneContains(GameMap const& map, MapZone const& zone, double x_mm,
