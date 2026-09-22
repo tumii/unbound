@@ -821,4 +821,28 @@ GameConfig loadGameConfigFromDomains(std::string const& dir, std::vector<std::st
     return config;
 }
 
+GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
+                                  std::vector<std::string>* warnings) {
+    GameConfig config;
+    for (ConfigSection const domain : allConfigSections()) {
+        std::string const path = dir + "/" + domainFileName(name, domain);
+        std::ifstream file(path);
+        if (!file) {
+            warn(warnings, "config: '" + path + "' not found -- using schema defaults for '" +
+                               std::string(configSectionName(domain)) + "'");
+            continue;
+        }
+        std::ostringstream contents;
+        contents << file.rdbuf();
+        DomainParseResult result = parseGameConfigDomain(domain, contents.str(), config);
+        for (std::string& w : result.warnings) warn(warnings, std::move(w));
+        if (!result.ok()) {
+            for (std::string& e : result.errors) warn(warnings, std::move(e));
+            continue;
+        }
+        config = std::move(result.config);
+    }
+    return config;
+}
+
 }  // namespace unbound
