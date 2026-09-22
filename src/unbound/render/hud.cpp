@@ -423,8 +423,10 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 }
 
 /// \brief Draws the peripheral hurt ring (render/hurt_ring.hpp) centred on `center`, sized off
-///   `viewport_h`; a no-op while `render::hurtRingAlpha(snap)` is 0 (no recent damage, no armor
-///   left, or the flash has expired).
+///   `viewport_h`; a no-op while both `render::hurtRingAlpha(snap)` (no recent damage, no armor
+///   left, or the flash has expired) and `render::overchargeRingAlpha(snap)` (not overcharged, or
+///   no armor left) are 0. While overcharged it draws on every frame of the overcharge, with or
+///   without recent damage, and stops on the first frame `isOvercharged(snap)` is false.
 /// \detail A single vertex-coloured mesh (`ImDrawList::PrimReserve`/`PrimVtx`, never discrete
 ///   concentric rings) spanning the whole annulus between `render::hurtRingRadii(viewport_h)`'s
 ///   inner and outer radius (`render::k_hurt_ring_radial_rows` radial rows) and the whole circle
@@ -432,7 +434,8 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 ///   (`render::hurtRingRadialFactor`, 0 at the inner radius, peaking at the midpoint, 0 at the
 ///   outer radius -- nothing draws at or beyond either boundary) and the bearing/feather edge
 ///   (`render::hurtArcWeight`, when `view_yaw_rad` is present) read as continuous gradients:
-///   every vertex's own alpha is `hurtRingAlpha(snap) * hurtRingRadialFactor(t) * weight`, `t`
+///   every vertex's own alpha is `render::hurtRingVertexAlpha(hurtRingAlpha(snap), weight,
+///   overchargeRingAlpha(snap), hurtRingRadialFactor(t))`, `t`
 ///   its row's radial fraction and `weight` `hurtArcWeight` against the bearing
 ///   `render::hurtArcScreenAngle` derives from `yawFromQuantum(snap.last_damage_yaw)` and
 ///   `*view_yaw_rad` (or 1, uniformly, without a view yaw -- the 2D slice view's plain,
@@ -441,7 +444,8 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center, float viewport_h,
                   std::optional<double> view_yaw_rad) {
     float const ring_alpha = render::hurtRingAlpha(snap);
-    if (ring_alpha <= 0.0f) return;
+    float const overcharge_alpha = render::overchargeRingAlpha(snap);
+    if (ring_alpha <= 0.0f && overcharge_alpha <= 0.0f) return;
     render::HurtRingRadii const radii = render::hurtRingRadii(viewport_h);
     std::array<std::uint8_t, 3> const rgb = render::hurtRingUsesOverchargeColor(snap)
                                                 ? render::k_overcharge_color
@@ -466,8 +470,8 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, ImVec2 center,
         float const t = static_cast<float>(row) / static_cast<float>(radial_rows);
         float const weight =
             view_yaw_rad.has_value() ? render::hurtArcWeight(screen_angle, arc_center_rad) : 1.0f;
-        float const alpha01 =
-            std::clamp(ring_alpha * render::hurtRingRadialFactor(t) * weight, 0.0f, 1.0f);
+        float const alpha01 = render::hurtRingVertexAlpha(ring_alpha, weight, overcharge_alpha,
+                                                          render::hurtRingRadialFactor(t));
         return IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f));
     };
 
@@ -1153,9 +1157,19 @@ void drawMinimapTerrain(ImDrawList* draw_list, render::OverviewView const& view,
     }
 }
 
+/// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`.
+/// \detail For the viewer row with both `viewer_heading_yaw` and `viewer_fov_deg` set and a
+///   non-zero heading, the facing is drawn as the two edges of the live horizontal FOV
+///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees), white, `1.5 * scale` thick,
+///   each starting just outside the viewer ring's line and running
+///   `render::k_overview_fov_ray_length_factor * radius` further out; the symbol then gets no
+///   centre tick. Otherwise the viewer gets the single heading tick of
+///   `render::k_overview_heading_tick_factor * radius` from `render::minimapHeadingDirection`, and
+///   a non-viewer gets no tick.
 void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                       OverviewAgent const& agent, float scale,
-                      std::optional<double> viewer_heading_yaw) {
+                      std::optional<double> viewer_heading_yaw,
+                      std::optional<double> viewer_fov_deg) {
     render::OverviewScreenPoint const center =
         render::overviewToScreen(view, agent.x_mm, agent.y_mm);
     float const radius = render::overviewAgentRadiusPx(agent.suit, view, ImGui::GetFontSize());
@@ -1164,11 +1178,23 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
     if (agent.is_viewer) {
         auto const [heading_x, heading_y] =
             render::minimapHeadingDirection(agent, viewer_heading_yaw);
-        if (heading_x != 0.0 || heading_y != 0.0) {
+        bool const has_heading = heading_x != 0.0 || heading_y != 0.0;
+        if (has_heading && viewer_heading_yaw.has_value() && viewer_fov_deg.has_value()) {
+            render::OverviewSuitGlyph const glyph =
+                render::overviewSuitGlyph(agent.suit, radius, scale);
+            float const inner =
+                glyph.disc_radius_px + 1.5f * scale +
+                render::overviewGlyphRingPx(glyph, render::k_overview_viewer_ring_px, scale);
+            float const outer = inner + render::k_overview_fov_ray_length_factor * radius;
+            double const fov = std::clamp(*viewer_fov_deg, 1.0, 179.0);
+            for (render::MinimapFovRay const& ray :
+                 render::minimapFovRays(heading_x, heading_y, fov, inner, outer)) {
+                draw_list->AddLine(ImVec2(center.x + ray.from.x, center.y + ray.from.y),
+                                   ImVec2(center.x + ray.to.x, center.y + ray.to.y),
+                                   IM_COL32(255, 255, 255, 255), 1.5f * scale);
+            }
+        } else if (has_heading) {
             float const len = render::k_overview_heading_tick_factor * radius;
-            // World (x, y) -> screen offset: the same sign convention overviewToScreen uses (y
-            // flipped, world +y is screen up), since this is a direction rather than a point and so
-            // never itself makes the overviewToScreen call.
             heading_dx = static_cast<float>(heading_x * len);
             heading_dy = static_cast<float>(-heading_y * len);
         }
@@ -1264,10 +1290,11 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
 
     for (OverviewAgent const& agent : frame.agents) {
         if (agent.is_viewer) continue;
-        drawMinimapAgent(draw_list, view, agent, scale, std::nullopt);
+        drawMinimapAgent(draw_list, view, agent, scale, std::nullopt, std::nullopt);
     }
     if (viewer != nullptr) {
-        drawMinimapAgent(draw_list, view, *viewer, scale, hud_state.viewer_heading_yaw_override);
+        drawMinimapAgent(draw_list, view, *viewer, scale, hud_state.viewer_heading_yaw_override,
+                         hud_state.viewer_fov_deg);
     }
 
     draw_list->PopClipRect();

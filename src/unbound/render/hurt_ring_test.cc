@@ -223,5 +223,75 @@ TEST(HurtRingUsesOverchargeColorTest, FalseOtherwise) {
     EXPECT_FALSE(hurtRingUsesOverchargeColor(state));
 }
 
+// --- overchargeRingAlpha ---
+
+PlayerState overchargedState(NanosecondI64 remaining) {
+    PlayerState state;
+    state.timestamp = tickFromNanos(1'000'000'000);
+    state.armor = 100;
+    state.overcharge_remaining_ns = remaining;
+    return state;
+}
+
+TEST(OverchargeRingAlphaTest, NotOverchargedIsZero) {
+    EXPECT_EQ(overchargeRingAlpha(overchargedState(0 * ns)), 0.0f);
+}
+
+TEST(OverchargeRingAlphaTest, SteadyForTheWholeOvercharge) {
+    EXPECT_EQ(overchargeRingAlpha(overchargedState(k_overcharge_ns)), k_overcharge_ring_alpha);
+    EXPECT_EQ(overchargeRingAlpha(overchargedState(k_overcharge_ns / 2)), k_overcharge_ring_alpha);
+    EXPECT_EQ(overchargeRingAlpha(overchargedState(1 * ns)), k_overcharge_ring_alpha);
+}
+
+TEST(OverchargeRingAlphaTest, BoundaryBetweenZeroAndOneNanosecondRemaining) {
+    EXPECT_EQ(overchargeRingAlpha(overchargedState(0 * ns)), 0.0f);
+    EXPECT_GT(overchargeRingAlpha(overchargedState(1 * ns)), 0.0f);
+}
+
+TEST(OverchargeRingAlphaTest, DeadAgentIsZero) {
+    PlayerState state = overchargedState(k_overcharge_ns);
+    state.armor = 0;
+    EXPECT_EQ(overchargeRingAlpha(state), 0.0f);
+}
+
+TEST(OverchargeRingAlphaTest, IndependentOfLastDamage) {
+    PlayerState unset = overchargedState(k_overcharge_ns / 2);
+    unset.last_damage = std::nullopt;
+    PlayerState fresh = unset;
+    fresh.last_damage = fresh.timestamp;
+    PlayerState old = unset;
+    old.last_damage = tickFromNanos(1'000'000'000 - 4 * toNanos(k_hurt_ring_duration_ns));
+    EXPECT_GT(overchargeRingAlpha(unset), 0.0f);
+    EXPECT_EQ(overchargeRingAlpha(fresh), overchargeRingAlpha(unset));
+    EXPECT_EQ(overchargeRingAlpha(old), overchargeRingAlpha(unset));
+}
+
+// --- hurtRingVertexAlpha ---
+
+TEST(HurtRingVertexAlphaTest, DamageDominates) {
+    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(0.8f, 0.5f, 0.1f, 0.5f), 0.8f * 0.5f * 0.5f);
+}
+
+TEST(HurtRingVertexAlphaTest, OverchargeDominates) {
+    EXPECT_FLOAT_EQ(hurtRingVertexAlpha(0.4f, 0.35f, 0.6f, 0.5f), 0.6f * 0.5f);
+}
+
+TEST(HurtRingVertexAlphaTest, ZeroRadialFactorIsZero) {
+    EXPECT_EQ(hurtRingVertexAlpha(0.45f, 1.0f, 0.6f, 0.0f), 0.0f);
+}
+
+TEST(HurtRingVertexAlphaTest, ProductAboveOneClampsToOne) {
+    EXPECT_EQ(hurtRingVertexAlpha(3.0f, 1.0f, 0.0f, 1.0f), 1.0f);
+    EXPECT_EQ(hurtRingVertexAlpha(0.0f, 0.0f, 2.0f, 1.0f), 1.0f);
+}
+
+TEST(HurtRingVertexAlphaTest, EqualTermsGiveTheSameValueFromEitherSide) {
+    float const equal = hurtRingVertexAlpha(0.5f, 1.0f, 0.5f, 0.8f);
+    EXPECT_FLOAT_EQ(equal, 0.5f * 0.8f);
+    // Approaching the tie from the damage side and from the overcharge side meets at one value.
+    EXPECT_NEAR(hurtRingVertexAlpha(0.5f + 1e-6f, 1.0f, 0.5f, 0.8f), equal, 1e-5f);
+    EXPECT_NEAR(hurtRingVertexAlpha(0.5f, 1.0f, 0.5f + 1e-6f, 0.8f), equal, 1e-5f);
+}
+
 }  // namespace
 }  // namespace unbound::render
