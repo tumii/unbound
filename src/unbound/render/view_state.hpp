@@ -246,6 +246,12 @@ struct HudState {
     ///   backend's mouselook yaw (`FrameScene::look_heading_yaw`), the 2D backend's mouse-aim
     ///   direction (the same `weaponAimDirFromWorldPoint` the ego's held weapon already aims by).
     std::optional<double> viewer_heading_yaw_override;
+    /// \brief The local viewer's live horizontal field of view in degrees (this frame's FOV glide,
+    ///   zoom included), for the minimap's FOV rays on the viewer's own row. Set by the 3D backend
+    ///   only while `viewer_heading_yaw_override` is set AND the camera is the ego's own
+    ///   perspective view (not the side view, not the fly camera); `nullopt` otherwise and always
+    ///   in the 2D backend -- the minimap then keeps its single heading tick.
+    std::optional<double> viewer_fov_deg;
     /// \brief True while a modal window sits over the game (the settings menu, the loadout
     ///   screen, or the `k_connecting` box) -- set straight from `app::HudStateInput::modal_open`
     ///   by `buildHudState`, unlike `gameplay_hud`/`aim_hud`/`world_hud`, so it survives into each
