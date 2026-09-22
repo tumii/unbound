@@ -1,16 +1,19 @@
 # 2026-09-22 night series (dash energy, HUD overcharge ring, loadout pips, scoreboard presence), unattended
 
-Next: D3, O3
+Next: D5, O4
 
 ## Decisions (D)
 
 - D1: dash plan: the reviewer confirmed the tester's contract gap (step() never stated the dash cost or the dash tick's own regen) but called it non-blocking; by the loop rule I ran it as a contract-gap round (headers + `energyDrainPerSecond()` accessor, tester re-pointed and fixed three test nits). Not counted against the budget. I read the one-line-code diff myself instead of a second reviewer pass.
 - D2: dash plan had no art critic: nothing a player sees changes except the existing HUD energy bar holding longer.
+- D3: HUD plan: the art critic's should-fix (the bearing arc can never show during an overcharge, 0.45 < 0.6 under `max`) is the plan's own constants implemented as specified, so no fix round; the choice of constant or rule is O3.
+- D4: HUD plan: I asked the coder for a `--fov <deg>` scene-viewer flag (tooling, not in the plan) so smoke (b)'s zoomed wedge could be photographed; reviewed as tooling.
 
 ## Open points (O)
 
 - O1: dash balance is one knob, `k_dash_jet_efficiency` = 0.9: heavy lunge ~32 m/s with a 3.2 s dead arm, light ~5.3 m/s (PLAYTEST 598, 599).
 - O2: the light dash may no longer clear the tutorial dash wall; if so it is a map-editor change for you (PLAYTEST 600).
+- O3: overcharge ring vs hit direction: while overcharged, a hit's bearing arc never shows (ISSUES "HUD-overcharge-ring leftovers" (a), PLAYTEST 602). Pick: raise `k_hurt_ring_peak_alpha`, lower `k_overcharge_ring_alpha`, or change the vertex rule.
 
 ## Plans
 
@@ -25,6 +28,21 @@ MERGED `46fffd6`, `bazel test //...` 194/194.
 - PLAYTEST touched: 524, 528 superseded, 525 amended, new §DI 598-601.
 - KEYS touched: `dash_while_carrying` note (overcharge durations).
 - MAP unchanged: headers modified only, none added, moved or deleted.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-hud-overcharge-ring-and-minimap-fov
+
+The hurt ring now holds a steady cyan ring for the whole overcharge, dash included, and the HUD minimap shows the ego's live FOV as two edges in the 3D ego view. Reviewer: mergeable, nits only; art critic: no blockers, both features right at 720p/1080p for all suits, one design-level should-fix (O3). No fix rounds.
+
+MERGED `0f02577`, `bazel test //...` 194/194.
+
+- STATUS touched: hurt ring paragraph, minimap (a), scene viewer flags (`--fov`).
+- ISSUES touched: new "HUD-overcharge-ring leftovers"; the disallowed-edge entry (l.577) unchanged, no new edge.
+- PLAYTEST touched: new §DJ 602-603.
+- KEYS unchanged: no binding added or changed.
+- MAP unchanged: five headers modified, none added, moved or deleted.
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.

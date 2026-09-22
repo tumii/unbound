@@ -408,12 +408,12 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   `d5d9907`; before that `flatSlabWithShaft`, whose shaft sat at the origin).
 - `bazel run //tools/scene_viewer -- --out <dir> [--map <name>|flat] [--suit
   light|medium|heavy] [--loadout 1..9|default] [--camera
-  front|side|back|top|first|third] [--distance <mm>] [--size WxH] [--at
+  front|side|back|top|first|third] [--distance <mm>] [--size WxH] [--fov <deg>] [--at
   <ms>,…] [--do <action>@<ms>,…]` boots the 3D renderer on one agent at the
   origin of the map, steps the real sim at 100 Hz from tick 0, applies the
   scripted actions (`fire`, `fire_hold:<ms>`, `switch:<slot>`, `throw`,
   `throw_hold:<ms>`, `jet:<ms>`, `jump`, `ski:<ms>`, `move:<f|b|l|r>:<ms>`,
-  `look:<yaw>,<pitch>`, `dash`, `thrust_z:<u|d>:<ms>`); `--spawn ground|air`
+  `look:<yaw>,<pitch>`, `dash`, `thrust_z:<u|d>:<ms>`); `--fov <deg>` (0..180, default 90, no glide); `--spawn ground|air`
   (default ground: standing on the surface under the origin; air: the game's
   10 m spawn height), `--debug-panel`; `--debug-overlay` (default off) draws the F3 force widget (Player Debug ImGui window, off by
   default), and `--camera front|side|back|top` orbit the agent while its own
@@ -595,7 +595,9 @@ HUD tabs; landed 2026-09-03, PLAN-hud-layout; editor v2 landed 2026-09-04
   drawn by `drawMinimapElement` (`render/minimap_layout.hpp`: `fitOverviewView`
   whole-map or range-centred, `overviewSymbolScale` clamped around
   `k_overview_reference_px` = 180); default line 15, top-right 180 px; viewer
-  drawn last with a white ring + heading tick, team rings from
+  drawn last with a white ring + heading tick (in the 3D ego view, first or
+  third person, the tick is replaced by the two live-FOV edges from
+  `minimapFovRays` via `HudState::viewer_fov_deg`, 2026-09-22 `0f02577`), team rings from
   `world/team_palette.hpp` (`teamColor` now derives from it), blast rings in
   the projectile's colour fading over `k_explosion_visual_lifetime_ns`; gated
   on `HudState::world_hud` (never over the spawn screen). (b) the spawn
@@ -1111,6 +1113,10 @@ history of `docs/plans/PLAN-keymapping.md`)
   `drawHurtRing` inside the crosshair element: red like the hit marker, yellow
   while overcharged, a 60 degree brighter arc toward the source; the 2D slice
   view draws the plain ring. Scenes `hurt_ring_a..d`.
+  Since PLAN-hud-overcharge-ring-and-minimap-fov (merged 2026-09-22 `0f02577`):
+  `overchargeRingAlpha` holds `k_overcharge_ring_alpha` (0.6) for the whole
+  overcharge, whatever caused it, and each vertex is
+  `hurtRingVertexAlpha` = clamp(max(damage x arc, overcharge) x radial).
   Further: `k_shock_impulse_percent` 50. `Explosion::payload`,
   `ExplosionEvent::impulse_percent`, wire format 29. Forced drops:
   `DamageEvent::flag_drop` (`FlagDropKind`) is set only by a landing direct
