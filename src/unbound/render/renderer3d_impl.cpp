@@ -421,6 +421,10 @@ class Renderer3d final : public Renderer {
         hud_for_layout.viewer_heading_yaw_override = (playing && s.ego_has_body && !s.follow_active)
                                                          ? std::optional<double>(s.look_heading_yaw)
                                                          : std::nullopt;
+        hud_for_layout.viewer_fov_deg = (hud_for_layout.viewer_heading_yaw_override.has_value() &&
+                                         s.view_mode != ViewMode::k_side && !s.fly_active)
+                                            ? std::optional<double>(fov_deg)
+                                            : std::nullopt;
         drawHudLayout(hud_for_layout, m_width, m_height);
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&

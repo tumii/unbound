@@ -24,6 +24,9 @@ inline constexpr float k_overview_em_per_font = 0.5f;
 inline constexpr float k_overview_team_ring_px = 1.5f;
 inline constexpr float k_overview_viewer_ring_px = 1.0f;
 inline constexpr float k_overview_heading_tick_factor = 2.5f;
+/// Length of each minimap FOV ray, in multiples of the agent's disc radius, measured outward from
+/// the viewer ring -- engineering choice, today's heading-tick length.
+inline constexpr float k_overview_fov_ray_length_factor = 2.5f;
 inline constexpr float k_overview_shot_radius_px = 1.5f;
 inline constexpr float k_overview_blast_min_radius_px = 3.0f;
 inline constexpr float k_overview_agent_fill_luma = 0.16f;
@@ -122,6 +125,28 @@ struct OverviewScreenPoint {
 ///   into screen space through the identical `overviewToScreen` mapping.
 [[nodiscard]] std::pair<double, double> minimapHeadingDirection(
     OverviewAgent const& agent, std::optional<double> viewer_heading_yaw);
+
+/// \brief One edge of the viewer's field of view on the minimap, in screen offsets from the disc
+///   centre (screen y down).
+struct MinimapFovRay {
+    OverviewScreenPoint from;
+    OverviewScreenPoint to;
+};
+
+/// \brief The two edges of a `horizontal_fov_deg` wide field of view centred on the world-space
+///   facing (`heading_x`, `heading_y`), as screen offsets from the disc centre. Pure.
+/// \detail `[0]` is the left edge: the facing rotated by +fov/2 in world yaw (render/camera3d.hpp:
+///   increasing yaw turns from world +x toward world +y); `[1]` the right edge, rotated by -fov/2.
+///   Each ray starts `inner_radius_px` from the centre and ends `outer_radius_px` from it along its
+///   edge. World (x, y) maps to screen (x, -y), the same flip `overviewToScreen` applies, so the
+///   bisector of the two rays is the facing's own screen direction and the angle between them is
+///   the fov. `inner_radius_px == 0` is allowed: both rays then start at the centre.
+/// \pre (`heading_x`, `heading_y`) has unit length; 0 < `horizontal_fov_deg` < 180;
+///   0 <= `inner_radius_px` < `outer_radius_px`.
+[[nodiscard]] std::array<MinimapFovRay, 2> minimapFovRays(double heading_x, double heading_y,
+                                                          double horizontal_fov_deg,
+                                                          float inner_radius_px,
+                                                          float outer_radius_px);
 
 /// \brief One glyph segment in screen offsets from the disc centre (screen y down).
 struct OverviewGlyphSegment {
