@@ -503,8 +503,8 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
 }
 
 MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
-                          NanosecondI64 reload_remaining, bool equipped, bool reload_pressed,
-                          NanosecondI64 dt) {
+                          NanosecondI64 reload_remaining, bool equipped, bool swapped_in,
+                          bool reload_pressed, NanosecondI64 dt) {
     if (spec.magazine == 0) return {0, 0 * ns, true};
 
     double const rate = equipped ? 1.0 : 0.5;
@@ -516,7 +516,8 @@ MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
     if (decayed_reload == 0 * ns && reload_remaining > 0 * ns) next_rounds = spec.magazine;
 
     NanosecondI64 next_reload = decayed_reload;
-    if (decayed_reload == 0 * ns) {
+    if (swapped_in && next_rounds > 0 && decayed_reload > 0 * ns) next_reload = 0 * ns;
+    if (next_reload == 0 * ns) {
         bool const empty = next_rounds == 0;
         bool const offhand_partial = !equipped && next_rounds < spec.magazine;
         bool const manual_partial = equipped && reload_pressed && next_rounds < spec.magazine;
@@ -1508,6 +1509,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         magazine_ticks[i] = stepMagazine(weaponSpec(prev.weapons[i]), prev.magazine_rounds[i],
                                          prev.magazine_reload_remaining[i], i == new_current_slot,
+                                         i == new_current_slot && i != prev.current_slot,
                                          input.reload_pressed, tick_dt);
     }
 

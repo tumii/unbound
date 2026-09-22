@@ -2100,9 +2100,9 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
 TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
     ASSERT_EQ(spec.magazine, 0);
-    MagazineTick const t =
-        stepMagazine(spec, /*rounds=*/0, /*reload_remaining=*/0 * ns,
-                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(spec, /*rounds=*/0, /*reload_remaining=*/0 * ns,
+                                        /*equipped=*/true, /*swapped_in=*/false,
+                                        /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.rounds, 0);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_TRUE(t.can_fire);
@@ -2110,8 +2110,9 @@ TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
 
 TEST(StepMagazineTest, FullEquippedNoPressIsUnchangedAndCanFire) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.rounds, spec.magazine);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_TRUE(t.can_fire);
@@ -2119,8 +2120,9 @@ TEST(StepMagazineTest, FullEquippedNoPressIsUnchangedAndCanFire) {
 
 TEST(StepMagazineTest, EmptyMagazineStartsAReloadAndCannotFire) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, /*rounds=*/0, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, /*rounds=*/0, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
     EXPECT_FALSE(t.can_fire);
 }
@@ -2129,18 +2131,18 @@ TEST(StepMagazineTest, EmptyMagazineStartsAReloadAndCannotFire) {
 // off-hand auto-reload rule.
 TEST(StepMagazineTest, OffHandPartialMagazineStartsAReloadEvenWithoutAPress) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t =
-        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
-                     /*equipped=*/false, /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
+                                        /*equipped=*/false, /*swapped_in=*/false,
+                                        /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
     EXPECT_FALSE(t.can_fire);
 }
 
 TEST(StepMagazineTest, EquippedPartialWithPressStartsAReload) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t =
-        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
-                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
+                                        /*equipped=*/true, /*swapped_in=*/false,
+                                        /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
     EXPECT_FALSE(t.can_fire);
 }
@@ -2148,8 +2150,9 @@ TEST(StepMagazineTest, EquippedPartialWithPressStartsAReload) {
 TEST(StepMagazineTest, EquippedPartialWithoutPressDoesNotStartAReload) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
-    MagazineTick const t = stepMagazine(spec, rounds, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, rounds, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_EQ(t.rounds, rounds);
     EXPECT_TRUE(t.can_fire);
@@ -2158,17 +2161,18 @@ TEST(StepMagazineTest, EquippedPartialWithoutPressDoesNotStartAReload) {
 TEST(StepMagazineTest, PressWhileAlreadyReloadingJustDecaysTheTimer) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     NanosecondI64 const remaining = spec.magazine_reload / 2;
-    MagazineTick const t =
-        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 2), remaining,
-                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(
+        spec, static_cast<std::uint8_t>(spec.magazine - 2), remaining,
+        /*equipped=*/true, /*swapped_in=*/false, /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, remaining - 10'000'000 * ns);
     EXPECT_FALSE(t.can_fire);
 }
 
 TEST(StepMagazineTest, PressAtFullMagazineDoesNothing) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_EQ(t.rounds, spec.magazine);
     EXPECT_TRUE(t.can_fire);
@@ -2177,10 +2181,10 @@ TEST(StepMagazineTest, PressAtFullMagazineDoesNothing) {
 TEST(StepMagazineTest, EquippedDecaysAtTwiceTheOffHandRate) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     NanosecondI64 const remaining = spec.magazine_reload / 2;
-    MagazineTick const equipped_tick =
-        stepMagazine(spec, 0, remaining, /*equipped=*/true, false, 10'000'000 * ns);
-    MagazineTick const off_hand_tick =
-        stepMagazine(spec, 0, remaining, /*equipped=*/false, false, 10'000'000 * ns);
+    MagazineTick const equipped_tick = stepMagazine(spec, 0, remaining, /*equipped=*/true,
+                                                    /*swapped_in=*/false, false, 10'000'000 * ns);
+    MagazineTick const off_hand_tick = stepMagazine(spec, 0, remaining, /*equipped=*/false,
+                                                    /*swapped_in=*/false, false, 10'000'000 * ns);
     NanosecondI64 const equipped_decay = remaining - equipped_tick.reload_remaining;
     NanosecondI64 const off_hand_decay = remaining - off_hand_tick.reload_remaining;
     EXPECT_GT(equipped_decay, 0 * ns);
@@ -2189,8 +2193,9 @@ TEST(StepMagazineTest, EquippedDecaysAtTwiceTheOffHandRate) {
 
 TEST(StepMagazineTest, ReachingZeroRefillsRoundsToTheFullMagazine) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, 0, /*reload_remaining=*/5'000'000 * ns,
-                                        /*equipped=*/true, false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, 0, /*reload_remaining=*/5'000'000 * ns,
+                     /*equipped=*/true, /*swapped_in=*/false, false, 10'000'000 * ns);
     ASSERT_EQ(t.reload_remaining, 0 * ns) << "test setup: dt must exceed the remaining reload";
     EXPECT_EQ(t.rounds, spec.magazine);
     EXPECT_TRUE(t.can_fire);
