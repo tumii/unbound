@@ -156,6 +156,10 @@ struct SceneScript {
     int loadout_index = 0;
     SceneCamera camera = SceneCamera::k_front;
     double distance_mm = 4000.0;
+    /// `--fov <deg>`: the perspective cameras' horizontal FOV in degrees, applied with no
+    ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45
+    ///   shows the zoomed view and the HUD minimap's narrower FOV wedge. Must be in (0, 180).
+    double fov_deg = 90.0;
     int width = 1280;
     int height = 720;
     SceneSpawn spawn = SceneSpawn::k_ground;
@@ -286,9 +290,10 @@ struct SceneScript {
 ///   keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v` pairs)/
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
-///   `--until <ms>`, `--verify-determinism`, a `<i>:` prefix on a `--do` element (targets
-///   `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On success, `shots_ms` comes
-///   back sorted ascending and deduplicated, `agents[0]` is always present (built from
+///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--verify-determinism`, a `<i>:` prefix on a
+///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On
+///   success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is always
+///   present (built from
 ///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
 ///   `--spawn-xy`/`--spawn`), and every field `args` did not set keeps `SceneScript`'s own
 ///   default. On failure, the returned string
