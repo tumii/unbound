@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <utility>
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/layer_style.hpp"
@@ -516,6 +517,130 @@ TEST(SampleGroundTerrainSquare, SaddlePointOnEachSideOfTheDiagonalMatchesTriangl
         GroundSample const sample = sampleGround(map, x_mm * mm, y_mm * mm);
         EXPECT_NEAR(sample.height_mm.numerical_value_in(mm), expected_mm, 1e-2);
     }
+}
+
+// PLAN-tutorial-course-zones: a course zone kind and optional z spans on zones and spawn zones
+// survive the binary format, presence included.
+TEST(MapDataTest, RoundTripPreservesCourseKindAndZSpanPresence) {
+    GameMap map = makeMap();
+    MapZone spanned;
+    spanned.footprint.shape = RegionShape::k_circle;
+    spanned.footprint.radius_mm = 1500.0;
+    spanned.kind = MapZoneKind::k_course;
+    spanned.name = "spanned";
+    spanned.z_span = ZSpanMm{.min_mm = -250.0, .max_mm = 4750.5};
+    map.zones.push_back(spanned);
+    MapZone open = spanned;
+    open.name = "open";
+    open.z_span.reset();
+    map.zones.push_back(open);
+
+    SpawnZone spawn_spanned;
+    spawn_spanned.footprint.shape = RegionShape::k_circle;
+    spawn_spanned.footprint.radius_mm = 500.0;
+    spawn_spanned.z_span = ZSpanMm{.min_mm = 1000.0, .max_mm = 2000.0};
+    map.spawn_zones.push_back(spawn_spanned);
+    SpawnZone spawn_open = spawn_spanned;
+    spawn_open.z_span.reset();
+    map.spawn_zones.push_back(spawn_open);
+
+    std::string const path = tempPath("course_zones.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    ASSERT_EQ(loaded.zones.size(), 2u);
+    EXPECT_EQ(loaded.zones[0].kind, MapZoneKind::k_course);
+    ASSERT_TRUE(loaded.zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(loaded.zones[0].z_span->min_mm, -250.0);
+    EXPECT_DOUBLE_EQ(loaded.zones[0].z_span->max_mm, 4750.5);
+    EXPECT_FALSE(loaded.zones[1].z_span.has_value());
+    ASSERT_EQ(loaded.spawn_zones.size(), 2u);
+    ASSERT_TRUE(loaded.spawn_zones[0].z_span.has_value());
+    EXPECT_DOUBLE_EQ(loaded.spawn_zones[0].z_span->min_mm, 1000.0);
+    EXPECT_DOUBLE_EQ(loaded.spawn_zones[0].z_span->max_mm, 2000.0);
+    EXPECT_FALSE(loaded.spawn_zones[1].z_span.has_value());
+}
+
+// --- spawnSurfaceHeight band rule (PLAN-tutorial-course-zones) ---------------------------------
+// A floor box under a roof box, both covering the origin; terrain (~0..5 m) is far below both.
+
+constexpr double k_floor_top_mm = 51'000.0;
+constexpr double k_roof_top_mm = 61'000.0;
+
+GameMap floorUnderRoof() {
+    GameMap map = makeMap();
+    StructurePrimitive floor;
+    floor.kind = StructureKind::k_box;
+    floor.center_z_mm = 50'000.0;
+    floor.half_x_mm = 4000.0;
+    floor.half_y_mm = 4000.0;
+    floor.half_z_mm = 1000.0;
+    map.structures.push_back(floor);
+    StructurePrimitive roof = floor;
+    roof.center_z_mm = 60'000.0;
+    map.structures.push_back(roof);
+    return map;
+}
+
+SpawnZone spannedSpawn(double center_x_mm, double min_mm, double max_mm) {
+    SpawnZone zone;
+    zone.footprint.shape = RegionShape::k_circle;
+    zone.footprint.center_x_mm = center_x_mm;
+    zone.footprint.radius_mm = 1000.0;
+    zone.z_span = ZSpanMm{.min_mm = min_mm, .max_mm = max_mm};
+    return zone;
+}
+
+double surfaceAt(GameMap const& map, double x_mm, double y_mm) {
+    return spawnSurfaceHeight(map, x_mm * mm, y_mm * mm).numerical_value_in(mm);
+}
+
+TEST(SpawnSurfaceHeightBandTest, WithoutASpawnZoneTheRoofTopWins) {
+    GameMap const map = floorUnderRoof();
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_roof_top_mm);
+}
+
+TEST(SpawnSurfaceHeightBandTest, ASpanHoldingOnlyTheFloorTopPicksTheFloor) {
+    GameMap map = floorUnderRoof();
+    map.spawn_zones.push_back(spannedSpawn(0.0, k_floor_top_mm - 500.0, k_floor_top_mm + 500.0));
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_floor_top_mm);
+}
+
+TEST(SpawnSurfaceHeightBandTest, ASpanWhoseEdgeEqualsTheFloorTopStillPicksTheFloor) {
+    GameMap map = floorUnderRoof();
+    map.spawn_zones.push_back(spannedSpawn(0.0, k_floor_top_mm, k_floor_top_mm + 500.0));
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_floor_top_mm);
+}
+
+TEST(SpawnSurfaceHeightBandTest, ASpanHoldingNoCandidateFallsBackToTheRoofTop) {
+    GameMap map = floorUnderRoof();
+    map.spawn_zones.push_back(spannedSpawn(0.0, k_floor_top_mm + 1000.0, k_roof_top_mm - 1000.0));
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_roof_top_mm);
+}
+
+TEST(SpawnSurfaceHeightBandTest, APointOutsideTheSpannedFootprintGetsTheRoofTop) {
+    GameMap map = floorUnderRoof();
+    map.spawn_zones.push_back(spannedSpawn(0.0, k_floor_top_mm - 500.0, k_floor_top_mm + 500.0));
+    // (3000, 0) is under both boxes but outside the 1000 mm spawn-zone circle.
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 3000.0, 0.0), k_roof_top_mm);
+}
+
+TEST(SpawnSurfaceHeightBandTest, OfTwoOverlappingSpannedZonesTheFirstInMapOrderWins) {
+    GameMap map = floorUnderRoof();
+    map.spawn_zones.push_back(spannedSpawn(0.0, k_floor_top_mm - 500.0, k_floor_top_mm + 500.0));
+    map.spawn_zones.push_back(spannedSpawn(0.0, k_roof_top_mm - 500.0, k_roof_top_mm + 500.0));
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_floor_top_mm);
+
+    std::swap(map.spawn_zones[0], map.spawn_zones[1]);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_roof_top_mm);
+}
+
+TEST(SpawnSurfaceHeightBandTest, AnUnspannedSpawnZoneKeepsTheHighestSurface) {
+    GameMap map = floorUnderRoof();
+    SpawnZone zone = spannedSpawn(0.0, 0.0, 1.0);
+    zone.z_span.reset();
+    map.spawn_zones.push_back(zone);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), k_roof_top_mm);
 }
 
 }  // namespace
