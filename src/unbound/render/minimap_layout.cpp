@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace unbound::render {
 
@@ -54,6 +55,25 @@ std::pair<double, double> minimapHeadingDirection(OverviewAgent const& agent,
     }
     return {static_cast<double>(agent.heading_milli_x) / 1000.0,
             static_cast<double>(agent.heading_milli_y) / 1000.0};
+}
+
+std::array<MinimapFovRay, 2> minimapFovRays(double heading_x, double heading_y,
+                                            double horizontal_fov_deg, float inner_radius_px,
+                                            float outer_radius_px) {
+    double const half_rad = horizontal_fov_deg * std::numbers::pi / 360.0;
+    auto const edge = [&](double rotation_rad) {
+        double const c = std::cos(rotation_rad);
+        double const sn = std::sin(rotation_rad);
+        double const wx = heading_x * c - heading_y * sn;
+        double const wy = heading_x * sn + heading_y * c;
+        double const sx = wx;
+        double const sy = -wy;
+        return MinimapFovRay{OverviewScreenPoint{static_cast<float>(sx * inner_radius_px),
+                                                 static_cast<float>(sy * inner_radius_px)},
+                             OverviewScreenPoint{static_cast<float>(sx * outer_radius_px),
+                                                 static_cast<float>(sy * outer_radius_px)}};
+    };
+    return {edge(half_rad), edge(-half_rad)};
 }
 
 OverviewSuitGlyph overviewSuitGlyph(SuitType suit, float radius_px, float scale) {
