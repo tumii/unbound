@@ -243,13 +243,8 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     // linearly to 0 at 3m (~20 m/s at half radius) -- see explosion.hpp
     // for the falloff formula. Tuned deliberately high for the rocket-jump
     // maneuver (a self-inflicted ground shot, landing well short of
-    // distance 0 in practice). PLAN-overcharge-state: a dash is now
-    // suit.dashImpulse() == thrustAccel() * 1s (19.5/13/11.1 m/s for
-    // Light/Medium/Heavy), comparable to or exceeding this splash at
-    // typical rocket-jump range -- the "must clearly out-launch a dash"
-    // invariant this used to pin (GroundShotKnockbackClearlyExceedsDashImpulse
-    // in explosion_test.cc) no longer holds and that test was removed;
-    // no test compares the two any more.
+    // distance 0 in practice). No test compares this splash with
+    // suit.dashImpulse() (suit.hpp) any more.
     static constexpr MilliMeterF64 k_explosion_radius_mm =
         4500.0 * mm;  // "medium" splash, +50% (PLAN-weapons-balance, draft: 3000 * 1.5)
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;

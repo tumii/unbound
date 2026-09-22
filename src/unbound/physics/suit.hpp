@@ -76,6 +76,11 @@ inline constexpr double k_shared_jump_directional_boost_mm_per_second = 3000.0;
 inline constexpr std::int64_t k_shared_jump_min_interval_ns = 800'000'000;  // 800 ms, 80 ticks
 /// \brief Shared energy drain rate while jetting, every suit.
 inline constexpr std::int32_t k_shared_energy_drain_per_second = 1000;
+/// \brief Fraction of the velocity change jetting the same energy would add that a dash adds
+///   (developer decision 2026-09-22, the single tuning knob of the dash balance). Below 1, so a
+///   dash is never more energy-efficient than jetting (csvs/unbound - movement.csv: "less
+///   energy-efficient but more punch").
+inline constexpr double k_dash_jet_efficiency = 0.9;
 
 /// \brief CRTP base for LightSuit/MediumSuit/HeavySuit, on top of PhysicsEntity's generic
 ///   (mass/airDragCoeff/collisionVolume) contract.
@@ -127,11 +132,30 @@ class SuitEntity : public PhysicsEntity<Derived> {
     static constexpr NanosecondI64 jumpMinIntervalNs() {
         return k_shared_jump_min_interval_ns * ns;
     }
-    /// \brief The dash's instant velocity change: what one second of this suit's own full jet
-    ///   thrust would add, `thrustAccel() * 1 s` -- PLAN-overcharge-state ("dashing ... impulse
-    ///   shall be as much as 1s of jetting would have achieved, but instant"), replacing the old
-    ///   suit-independent constant of the same shape.
-    static constexpr Speed dashImpulse() { return thrustAccel() * (1.0 * s); }
+    /// \brief The dash's instant velocity change: `k_dash_jet_efficiency` times what jetting for
+    ///   `dashEnergyCost()` energy would add, i.e. `thrustAccel() * (k_dash_jet_efficiency *
+    ///   dashEnergyCost() / energyDrainPerSecond()) s`.
+    /// \detail Jetting drains `energyDrainPerSecond()` per second at `thrustAccel()`, so
+    ///   `dashEnergyCost() / energyDrainPerSecond()` seconds of jetting cost exactly one dash's
+    ///   energy; the dash delivers that velocity change instantly, scaled down by the efficiency.
+    ///   Strictly increasing in `dashEnergyCost()` and in `thrustAccel()`.
+    static constexpr Speed dashImpulse() {
+        return thrustAccel() * (k_dash_jet_efficiency * Derived::dashEnergyCost() /
+                                static_cast<double>(energyDrainPerSecond()) * s);
+    }
+    /// \brief How long a dash overcharges its own agent: the time `energyRegenPerSecond()` needs
+    ///   to regenerate `dashEnergyCost()`, `dashEnergyCost() * 1e9 / energyRegenPerSecond()` ns,
+    ///   floored to the nanosecond.
+    /// \pre `Derived::energyRegenPerSecond() > 0` (static_assert).
+    /// \detail Overcharge suspends regen (see `PlayerState::overcharge_remaining_ns`), so a dash's
+    ///   full price is its cost plus the regen it forgoes for this long.
+    static constexpr NanosecondI64 dashOverchargeNs() {
+        static_assert(Derived::energyRegenPerSecond() > 0,
+                      "dashOverchargeNs divides by energyRegenPerSecond()");
+        return (static_cast<std::int64_t>(Derived::dashEnergyCost()) * 1'000'000'000LL /
+                static_cast<std::int64_t>(Derived::energyRegenPerSecond())) *
+               ns;
+    }
     static constexpr std::int32_t energyDrainPerSecond() {
         return k_shared_energy_drain_per_second;
     }

@@ -2100,9 +2100,9 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
 TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
     ASSERT_EQ(spec.magazine, 0);
-    MagazineTick const t =
-        stepMagazine(spec, /*rounds=*/0, /*reload_remaining=*/0 * ns,
-                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(spec, /*rounds=*/0, /*reload_remaining=*/0 * ns,
+                                        /*equipped=*/true, /*swapped_in=*/false,
+                                        /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.rounds, 0);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_TRUE(t.can_fire);
@@ -2110,8 +2110,9 @@ TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
 
 TEST(StepMagazineTest, FullEquippedNoPressIsUnchangedAndCanFire) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.rounds, spec.magazine);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_TRUE(t.can_fire);
@@ -2119,8 +2120,9 @@ TEST(StepMagazineTest, FullEquippedNoPressIsUnchangedAndCanFire) {
 
 TEST(StepMagazineTest, EmptyMagazineStartsAReloadAndCannotFire) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, /*rounds=*/0, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, /*rounds=*/0, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
     EXPECT_FALSE(t.can_fire);
 }
@@ -2129,18 +2131,18 @@ TEST(StepMagazineTest, EmptyMagazineStartsAReloadAndCannotFire) {
 // off-hand auto-reload rule.
 TEST(StepMagazineTest, OffHandPartialMagazineStartsAReloadEvenWithoutAPress) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t =
-        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
-                     /*equipped=*/false, /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
+                                        /*equipped=*/false, /*swapped_in=*/false,
+                                        /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
     EXPECT_FALSE(t.can_fire);
 }
 
 TEST(StepMagazineTest, EquippedPartialWithPressStartsAReload) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t =
-        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
-                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
+                                        /*equipped=*/true, /*swapped_in=*/false,
+                                        /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
     EXPECT_FALSE(t.can_fire);
 }
@@ -2148,8 +2150,9 @@ TEST(StepMagazineTest, EquippedPartialWithPressStartsAReload) {
 TEST(StepMagazineTest, EquippedPartialWithoutPressDoesNotStartAReload) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
-    MagazineTick const t = stepMagazine(spec, rounds, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, rounds, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/false, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_EQ(t.rounds, rounds);
     EXPECT_TRUE(t.can_fire);
@@ -2158,17 +2161,18 @@ TEST(StepMagazineTest, EquippedPartialWithoutPressDoesNotStartAReload) {
 TEST(StepMagazineTest, PressWhileAlreadyReloadingJustDecaysTheTimer) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     NanosecondI64 const remaining = spec.magazine_reload / 2;
-    MagazineTick const t =
-        stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 2), remaining,
-                     /*equipped=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t = stepMagazine(
+        spec, static_cast<std::uint8_t>(spec.magazine - 2), remaining,
+        /*equipped=*/true, /*swapped_in=*/false, /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, remaining - 10'000'000 * ns);
     EXPECT_FALSE(t.can_fire);
 }
 
 TEST(StepMagazineTest, PressAtFullMagazineDoesNothing) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true,
-                                        /*reload_pressed=*/true, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_EQ(t.rounds, spec.magazine);
     EXPECT_TRUE(t.can_fire);
@@ -2177,10 +2181,10 @@ TEST(StepMagazineTest, PressAtFullMagazineDoesNothing) {
 TEST(StepMagazineTest, EquippedDecaysAtTwiceTheOffHandRate) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
     NanosecondI64 const remaining = spec.magazine_reload / 2;
-    MagazineTick const equipped_tick =
-        stepMagazine(spec, 0, remaining, /*equipped=*/true, false, 10'000'000 * ns);
-    MagazineTick const off_hand_tick =
-        stepMagazine(spec, 0, remaining, /*equipped=*/false, false, 10'000'000 * ns);
+    MagazineTick const equipped_tick = stepMagazine(spec, 0, remaining, /*equipped=*/true,
+                                                    /*swapped_in=*/false, false, 10'000'000 * ns);
+    MagazineTick const off_hand_tick = stepMagazine(spec, 0, remaining, /*equipped=*/false,
+                                                    /*swapped_in=*/false, false, 10'000'000 * ns);
     NanosecondI64 const equipped_decay = remaining - equipped_tick.reload_remaining;
     NanosecondI64 const off_hand_decay = remaining - off_hand_tick.reload_remaining;
     EXPECT_GT(equipped_decay, 0 * ns);
@@ -2189,11 +2193,99 @@ TEST(StepMagazineTest, EquippedDecaysAtTwiceTheOffHandRate) {
 
 TEST(StepMagazineTest, ReachingZeroRefillsRoundsToTheFullMagazine) {
     WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, 0, /*reload_remaining=*/5'000'000 * ns,
-                                        /*equipped=*/true, false, 10'000'000 * ns);
+    MagazineTick const t =
+        stepMagazine(spec, 0, /*reload_remaining=*/5'000'000 * ns,
+                     /*equipped=*/true, /*swapped_in=*/false, false, 10'000'000 * ns);
     ASSERT_EQ(t.reload_remaining, 0 * ns) << "test setup: dt must exceed the remaining reload";
     EXPECT_EQ(t.rounds, spec.magazine);
     EXPECT_TRUE(t.can_fire);
+}
+
+// --- PLAN-dash-energy-and-magazine-swap: stepMagazine's swapped_in classes. ---
+
+// (a) Swap-in with rounds left cancels a reload that would not finish this tick.
+TEST(StepMagazineTest, SwapInWithRoundsLeftCancelsARunningReloadAndCanFire) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
+    NanosecondI64 const dt = 10'000'000 * ns;
+    ASSERT_GT(spec.magazine_reload / 2, dt) << "test setup: the reload must outlast this tick";
+    MagazineTick const t = stepMagazine(spec, rounds, spec.magazine_reload / 2, /*equipped=*/true,
+                                        /*swapped_in=*/true, /*reload_pressed=*/false, dt);
+    EXPECT_EQ(t.rounds, rounds);
+    EXPECT_EQ(t.reload_remaining, 0 * ns);
+    EXPECT_TRUE(t.can_fire);
+}
+
+// (b) Swap-in with an empty magazine keeps reloading, at the equipped rate.
+TEST(StepMagazineTest, SwapInWithAnEmptyMagazineKeepsReloadingAtTheEquippedRate) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    NanosecondI64 const remaining = spec.magazine_reload / 2;
+    NanosecondI64 const dt = 10'000'000 * ns;
+    MagazineTick const swapped = stepMagazine(spec, 0, remaining, /*equipped=*/true,
+                                              /*swapped_in=*/true, /*reload_pressed=*/false, dt);
+    MagazineTick const equipped = stepMagazine(spec, 0, remaining, /*equipped=*/true,
+                                               /*swapped_in=*/false, /*reload_pressed=*/false, dt);
+    EXPECT_EQ(swapped.rounds, 0);
+    EXPECT_GT(swapped.reload_remaining, 0 * ns);
+    EXPECT_EQ(swapped.reload_remaining, equipped.reload_remaining);
+    EXPECT_FALSE(swapped.can_fire);
+}
+
+// (c) A reload reaching 0 on the swap-in tick completes and refills.
+TEST(StepMagazineTest, SwapInOnTheTickTheReloadFinishesRefillsTheMagazine) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    for (std::uint8_t rounds : {std::uint8_t{0}, static_cast<std::uint8_t>(spec.magazine - 1)}) {
+        MagazineTick const t = stepMagazine(spec, rounds, /*reload_remaining=*/5'000'000 * ns,
+                                            /*equipped=*/true, /*swapped_in=*/true,
+                                            /*reload_pressed=*/false, 10'000'000 * ns);
+        EXPECT_EQ(t.rounds, spec.magazine) << "from " << static_cast<int>(rounds);
+        EXPECT_EQ(t.reload_remaining, 0 * ns) << "from " << static_cast<int>(rounds);
+        EXPECT_TRUE(t.can_fire) << "from " << static_cast<int>(rounds);
+    }
+}
+
+// (d) Swap-in with no reload running is identical to an ordinary equipped tick.
+TEST(StepMagazineTest, SwapInWithNoReloadRunningChangesNothing) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    NanosecondI64 const dt = 10'000'000 * ns;
+    for (std::uint8_t rounds :
+         {std::uint8_t{0}, static_cast<std::uint8_t>(spec.magazine - 1), spec.magazine}) {
+        for (bool pressed : {false, true}) {
+            MagazineTick const swapped =
+                stepMagazine(spec, rounds, 0 * ns, true, /*swapped_in=*/true, pressed, dt);
+            MagazineTick const plain =
+                stepMagazine(spec, rounds, 0 * ns, true, /*swapped_in=*/false, pressed, dt);
+            EXPECT_EQ(swapped.rounds, plain.rounds) << static_cast<int>(rounds) << pressed;
+            EXPECT_EQ(swapped.reload_remaining, plain.reload_remaining)
+                << static_cast<int>(rounds) << pressed;
+            EXPECT_EQ(swapped.can_fire, plain.can_fire) << static_cast<int>(rounds) << pressed;
+        }
+    }
+}
+
+// (e) Swap-in plus a reload press on a partial magazine starts a fresh full reload.
+TEST(StepMagazineTest, SwapInWithAReloadPressOnAPartialMagazineStartsAFreshReload) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
+    MagazineTick const t =
+        stepMagazine(spec, rounds, spec.magazine_reload / 2, /*equipped=*/true,
+                     /*swapped_in=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
+    EXPECT_EQ(t.rounds, rounds);
+    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    EXPECT_FALSE(t.can_fire);
+}
+
+// (f) A no-magazine row returns the zero triple on a swap-in too.
+TEST(StepMagazineTest, NoMagazineWeaponReturnsTheZeroTripleOnASwapIn) {
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
+    ASSERT_EQ(spec.magazine, 0);
+    for (bool pressed : {false, true}) {
+        MagazineTick const t = stepMagazine(spec, 0, 0 * ns, /*equipped=*/true,
+                                            /*swapped_in=*/true, pressed, 10'000'000 * ns);
+        EXPECT_EQ(t.rounds, 0);
+        EXPECT_EQ(t.reload_remaining, 0 * ns);
+        EXPECT_TRUE(t.can_fire);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2421,6 +2513,109 @@ TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFu
         0 * ns);
     EXPECT_EQ(still_full.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               spec.magazine);
+}
+
+// Criterion 9: fire part of a magazine, switch away until the off-hand reload runs, switch back:
+// the reload is cancelled on the swap-back tick and the next press fires from the partial
+// magazine, not after a refill.
+void expectSwapBackCancelsThePassiveReloadAndFires(WeaponType weapon) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(weapon);
+    ASSERT_GT(spec.magazine, 2) << "test setup: needs rounds to spare";
+    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::size_t const other = static_cast<std::size_t>(InventorySlot::k_weapon_2);
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[slot] = weapon;
+    state.weapons[other] = WeaponType::k_chaingun_s;
+    state.current_slot = static_cast<std::uint8_t>(slot);
+    state.magazine_rounds[slot] = spec.magazine;
+
+    PlayerInputState pressed;
+    pressed.desired_slot = static_cast<std::uint8_t>(slot);
+    pressed.fire_held = true;
+    pressed.fire_pressed = true;
+    PlayerInputState idle = pressed;
+    idle.fire_held = false;
+    idle.fire_pressed = false;
+
+    state = step(state, pressed, map, LightSuit{});
+    ASSERT_TRUE(state.fire_requested_this_tick) << "test setup: the first shot must fire";
+    auto const partial = state.magazine_rounds[slot];
+    ASSERT_GT(partial, 0);
+    ASSERT_LT(partial, spec.magazine);
+
+    PlayerInputState away = idle;
+    away.desired_slot = static_cast<std::uint8_t>(other);
+    for (int guard = 0; guard < 50 && state.magazine_reload_remaining[slot] == 0 * ns; ++guard)
+        state = step(state, away, map, LightSuit{});
+    ASSERT_GT(state.magazine_reload_remaining[slot], 0 * ns)
+        << "test setup: the passive off-hand reload must be running";
+    ASSERT_EQ(state.magazine_rounds[slot], partial);
+
+    bool swapped_back = false;
+    bool fired = false;
+    std::int64_t const guard_ticks = 2 * toNanos(spec.magazine_reload) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < guard_ticks && !fired; ++t) {
+        state = step(state, pressed, map, LightSuit{});
+        if (!swapped_back && state.current_slot == slot) {
+            swapped_back = true;
+            EXPECT_EQ(state.magazine_reload_remaining[slot], 0 * ns)
+                << "the swap-back tick must cancel the running reload";
+        }
+        fired = state.fire_requested_this_tick && state.current_slot == slot;
+    }
+    ASSERT_TRUE(swapped_back);
+    ASSERT_TRUE(fired) << "the partial magazine must fire after the swap-back";
+    EXPECT_EQ(state.magazine_rounds[slot], partial - 1)
+        << "the shot must come from the partial magazine, not a refilled one";
+}
+
+TEST(StepMagazineIntegrationTest, ImpalerSwapBackCancelsThePassiveReloadAndFires) {
+    expectSwapBackCancelsThePassiveReloadAndFires(WeaponType::k_impaler_m);
+}
+
+TEST(StepMagazineIntegrationTest, PistolSwapBackCancelsThePassiveReloadAndFires) {
+    expectSwapBackCancelsThePassiveReloadAndFires(WeaponType::k_pistol);
+}
+
+// Criterion 10: staying on the slot never cancels a running reload -- an R reload counts down
+// every tick to completion and only then refills.
+TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion) {
+    GameMap const map = makeFlatTestMap();
+    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_3);
+    PlayerState state;
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    state.weapons[slot] = WeaponType::k_impaler_m;
+    state.current_slot = static_cast<std::uint8_t>(slot);
+    auto const partial = static_cast<std::uint8_t>(spec.magazine - 1);
+    state.magazine_rounds[slot] = partial;
+
+    PlayerInputState reload;
+    reload.desired_slot = state.current_slot;
+    reload.reload_pressed = true;
+    state = step(state, reload, map, LightSuit{});
+    ASSERT_EQ(state.magazine_reload_remaining[slot], spec.magazine_reload);
+
+    PlayerInputState stay;
+    stay.desired_slot = state.current_slot;
+    stay.fire_held = true;
+    stay.fire_pressed = true;
+    NanosecondI64 const tick = k_physics_tick_ns * ns;
+    while (state.magazine_reload_remaining[slot] > tick) {
+        NanosecondI64 const before = state.magazine_reload_remaining[slot];
+        state = step(state, stay, map, LightSuit{});
+        ASSERT_EQ(state.magazine_reload_remaining[slot], before - tick);
+        ASSERT_EQ(state.magazine_rounds[slot], partial);
+        ASSERT_FALSE(state.fire_requested_this_tick);
+    }
+    // The refill tick may fire at once; no fire input keeps the round count readable.
+    PlayerInputState no_fire;
+    no_fire.desired_slot = state.current_slot;
+    state = step(state, no_fire, map, LightSuit{});
+    EXPECT_EQ(state.magazine_reload_remaining[slot], 0 * ns);
+    EXPECT_EQ(state.magazine_rounds[slot], spec.magazine);
 }
 
 // Non-magazine weapons: magazine_rounds/magazine_reload_remaining stay 0 forever, and their fire
@@ -2917,7 +3112,8 @@ TEST(StepTest, OverchargeReachesExactlyZeroOnTheTickItsOwnDurationDivides) {
     EXPECT_EQ(state.overcharge_remaining_ns, 0 * ns) << "the exact expiry tick";
 }
 
-// Design: "a triggered dash sets the dasher's overcharge to 1 s" -- the dash tick's own output.
+// Design: "a triggered dash sets the dasher's overcharge to the suit's dashOverchargeNs()" -- the
+// dash tick's own output.
 TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
@@ -2931,7 +3127,7 @@ TEST(StepTest, DashSetsOverchargeToTheFullDurationOnTheDashTick) {
     PlayerState const next = step(state, input, map, LightSuit{});
 
     EXPECT_GT(next.velocity.x, LightSuit::dashImpulse() * 0.9) << "test setup: the dash must fire";
-    EXPECT_EQ(next.overcharge_remaining_ns, k_overcharge_ns);
+    EXPECT_EQ(next.overcharge_remaining_ns, LightSuit::dashOverchargeNs());
 }
 
 // Test contract (d): a dash refused for lack of energy neither moves the agent nor overcharges it.
@@ -2952,9 +3148,9 @@ TEST(StepTest, DashWithInsufficientEnergyNeitherMovesNorOverchargesTheAgent) {
     EXPECT_EQ(next.overcharge_remaining_ns, 0 * ns);
 }
 
-// Test contract (e): dashing while already overcharged restarts the full duration, however little
-// was left.
-TEST(StepTest, DashingWhileAlreadyOverchargedRestartsTheFullDuration) {
+// Dashing while a shorter overcharge is running raises it to the dash's full duration, however
+// little was left.
+TEST(StepTest, DashingWhileBrieflyOverchargedRaisesToTheDashDuration) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -2966,8 +3162,138 @@ TEST(StepTest, DashingWhileAlreadyOverchargedRestartsTheFullDuration) {
     input.move_right = true;
     PlayerState const next = step(state, input, map, LightSuit{});
 
-    EXPECT_EQ(next.overcharge_remaining_ns, k_overcharge_ns)
-        << "a fresh dash must restart the full second even a tick from expiry";
+    EXPECT_EQ(next.overcharge_remaining_ns, LightSuit::dashOverchargeNs())
+        << "a fresh dash must raise the overcharge to its full duration even a tick from expiry";
+}
+
+// --- PLAN-dash-energy-and-magazine-swap: per-suit dash impulse, cost and regen pause. ---
+
+// High above a flat map with full energy and no velocity, so nothing lands within the overcharge.
+template <typename Suit>
+PlayerState airborneAtRestWithFullEnergy() {
+    PlayerState state;
+    state.suit_type = Suit::suitType();
+    state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 500'000 * mm};
+    state.prev_position = state.position;
+    state.energy = Suit::energyMax();
+    return state;
+}
+
+PlayerInputState dashRightInput() {
+    PlayerInputState input;
+    input.dash_pressed = true;
+    input.move_right = true;
+    return input;
+}
+
+// Criterion 4: from rest in the air, one dash adds dashImpulse() horizontally, costs exactly
+// dashEnergyCost() and leaves exactly dashOverchargeNs().
+template <typename Suit>
+void expectDashFromRestMatchesTheSuit() {
+    GameMap const map = makeFlatTestMap();
+    PlayerState const state = airborneAtRestWithFullEnergy<Suit>();
+    PlayerState const next = step(state, dashRightInput(), map, Suit{});
+
+    EXPECT_GT(next.velocity.x, Suit::dashImpulse() * 0.9) << Suit::name();
+    EXPECT_LE(next.velocity.x, Suit::dashImpulse() * 1.0) << Suit::name();
+    // step() doc: the dash deducts exactly dashEnergyCost() and its own tick still regenerates like
+    // any tick whose prev is not overcharged, so the price is the difference from an idle tick,
+    // taken a little below full so the cap on the idle tick's regen does not hide it.
+    PlayerState below_full = state;
+    below_full.energy = Suit::energyMax() - Suit::energyRegenPerSecond() / 10;
+    ASSERT_GE(below_full.energy, Suit::dashEnergyCost()) << "test setup: " << Suit::name();
+    PlayerState const idle = step(below_full, PlayerInputState{}, map, Suit{});
+    PlayerState const dashed = step(below_full, dashRightInput(), map, Suit{});
+    EXPECT_EQ(idle.energy - dashed.energy, Suit::dashEnergyCost()) << Suit::name();
+    EXPECT_EQ(next.overcharge_remaining_ns, Suit::dashOverchargeNs()) << Suit::name();
+}
+
+TEST(StepDashEnergyTest, DashFromRestAddsTheImpulseCostsTheCostAndOverchargesPerSuit) {
+    expectDashFromRestMatchesTheSuit<LightSuit>();
+    expectDashFromRestMatchesTheSuit<MediumSuit>();
+    expectDashFromRestMatchesTheSuit<HeavySuit>();
+}
+
+// Criterion 5 and the boundary: no regen on any tick whose prev is still overcharged (the last is
+// tick ceil(dashOverchargeNs / tick) after the dash), regen on the first tick after that.
+template <typename Suit>
+void expectNoRegenUntilTheDashOverchargeRunsOut() {
+    GameMap const map = makeFlatTestMap();
+    PlayerState state = step(airborneAtRestWithFullEnergy<Suit>(), dashRightInput(), map, Suit{});
+    ASSERT_EQ(state.overcharge_remaining_ns, Suit::dashOverchargeNs())
+        << "test setup: the dash must fire for " << Suit::name();
+    std::int32_t const after_dash = state.energy;
+    ASSERT_LT(after_dash, Suit::energyMax()) << "test setup: room to regenerate";
+
+    std::int64_t const overcharge = toNanos(Suit::dashOverchargeNs());
+    std::int64_t const blocked_ticks = (overcharge + k_physics_tick_ns - 1) / k_physics_tick_ns;
+    PlayerInputState const idle;
+    for (std::int64_t t = 1; t <= blocked_ticks; ++t) {
+        ASSERT_TRUE(isOvercharged(state)) << Suit::name() << " tick " << t;
+        state = step(state, idle, map, Suit{});
+        EXPECT_EQ(state.energy, after_dash)
+            << Suit::name() << " regen during overcharge, tick " << t;
+    }
+    ASSERT_FALSE(isOvercharged(state)) << Suit::name() << ": the boundary tick";
+
+    state = step(state, idle, map, Suit{});
+    EXPECT_GT(state.energy, after_dash) << Suit::name() << ": first free tick must regenerate";
+}
+
+TEST(StepDashEnergyTest, NoRegenWhileTheDashOverchargeRunsAndRegenOnTheFirstFreeTickPerSuit) {
+    expectNoRegenUntilTheDashOverchargeRunsOut<LightSuit>();
+    expectNoRegenUntilTheDashOverchargeRunsOut<MediumSuit>();
+    expectNoRegenUntilTheDashOverchargeRunsOut<HeavySuit>();
+}
+
+// Criterion 6: a dash never shortens a longer overcharge -- the decayed longer value stays.
+TEST(StepDashEnergyTest, DashDuringALongerOverchargeKeepsTheDecayedLongerValue) {
+    GameMap const map = makeFlatTestMap();
+    NanosecondI64 const longer = LightSuit::dashOverchargeNs() + 50 * k_physics_tick_ns * ns;
+    PlayerState state = airborneAtRestWithFullEnergy<LightSuit>();
+    state.overcharge_remaining_ns = longer;
+
+    PlayerState const next = step(state, dashRightInput(), map, LightSuit{});
+
+    ASSERT_GT(next.velocity.x, LightSuit::dashImpulse() * 0.9) << "test setup: the dash must fire";
+    EXPECT_EQ(next.overcharge_remaining_ns, longer - k_physics_tick_ns * ns);
+}
+
+// Smoke: a light suit in the air dashes three times from full energy; with regen paused the
+// fourth request is refused; once the overcharge expires energy rises again.
+TEST(StepDashEnergyTest, LightSuitDashesThreeTimesThenIsRefusedThenRegenerates) {
+    GameMap const map = makeFlatTestMap();
+    ASSERT_GE(LightSuit::energyMax(), 3 * LightSuit::dashEnergyCost())
+        << "test setup: three dashes must be affordable";
+    ASSERT_LT(LightSuit::energyMax() - 3 * LightSuit::dashEnergyCost() +
+                  static_cast<std::int32_t>(LightSuit::energyRegenPerSecond() * k_physics_tick_ns /
+                                            1'000'000'000LL),
+              LightSuit::dashEnergyCost())
+        << "test setup: a fourth must not be, even with the first dash tick's own regen";
+    PlayerState state = airborneAtRestWithFullEnergy<LightSuit>();
+    PlayerInputState const idle;
+    // Enough idle ticks to separate the dash edges, far inside one overcharge.
+    int const gap_ticks = 3;
+
+    for (int dash = 1; dash <= 3; ++dash) {
+        std::int32_t const before = state.energy;
+        state = step(state, dashRightInput(), map, LightSuit{});
+        ASSERT_EQ(state.overcharge_remaining_ns, LightSuit::dashOverchargeNs()) << "dash " << dash;
+        // Dashes 2 and 3 start overcharged, so nothing regenerates on their tick.
+        if (dash > 1) EXPECT_EQ(before - state.energy, LightSuit::dashEnergyCost()) << dash;
+        for (int t = 0; t < gap_ticks; ++t) state = step(state, idle, map, LightSuit{});
+    }
+
+    std::int32_t const drained = state.energy;
+    NanosecondI64 const overcharge_before = state.overcharge_remaining_ns;
+    state = step(state, dashRightInput(), map, LightSuit{});
+    EXPECT_EQ(state.energy, drained) << "the fourth dash must be refused, and nothing regenerates";
+    EXPECT_EQ(state.overcharge_remaining_ns, overcharge_before - k_physics_tick_ns * ns)
+        << "a refused dash must not overcharge";
+
+    while (isOvercharged(state)) state = step(state, idle, map, LightSuit{});
+    state = step(state, idle, map, LightSuit{});
+    EXPECT_GT(state.energy, drained) << "energy must rise once the overcharge has expired";
 }
 
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
@@ -8019,7 +8345,7 @@ TEST(StepArmOverchargeGateTest, ArmActionOnTheSameTickADashTriggersIsNotYetGated
 
     PlayerState const next = step(state, in, map, LightSuit{});
 
-    ASSERT_EQ(next.overcharge_remaining_ns, k_overcharge_ns)
+    ASSERT_EQ(next.overcharge_remaining_ns, LightSuit::dashOverchargeNs())
         << "test setup: the dash must overcharge this same tick";
     EXPECT_GT(next.arm_charge_ns, 0 * ns)
         << "the gate reads prev (not yet overcharged), so this tick's own press still commits";
