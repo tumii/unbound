@@ -503,8 +503,8 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
 }
 
 MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
-                          NanosecondI64 reload_remaining, bool equipped, bool reload_pressed,
-                          NanosecondI64 dt) {
+                          NanosecondI64 reload_remaining, bool equipped, bool swapped_in,
+                          bool reload_pressed, NanosecondI64 dt) {
     if (spec.magazine == 0) return {0, 0 * ns, true};
 
     double const rate = equipped ? 1.0 : 0.5;
@@ -516,7 +516,8 @@ MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
     if (decayed_reload == 0 * ns && reload_remaining > 0 * ns) next_rounds = spec.magazine;
 
     NanosecondI64 next_reload = decayed_reload;
-    if (decayed_reload == 0 * ns) {
+    if (swapped_in && next_rounds > 0 && decayed_reload > 0 * ns) next_reload = 0 * ns;
+    if (next_reload == 0 * ns) {
         bool const empty = next_rounds == 0;
         bool const offhand_partial = !equipped && next_rounds < spec.magazine;
         bool const manual_partial = equipped && reload_pressed && next_rounds < spec.magazine;
@@ -1363,10 +1364,6 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             new_energy -= drained;
         }
     } else {
-        // Overcharge (a landing shock hit, or the agent's own dash) suspends regen for
-        // k_overcharge_ns (PlayerState::overcharge_remaining_ns, decayed below) -- edge-hold/
-        // grip-brake drain on the other hand are unaffected, since they are a cost, not the regen
-        // this gate suspends.
         if (!isOvercharged(prev)) {
             new_energy += static_cast<std::int32_t>(suit.energyRegenPerSecond() * dt_seconds);
         }
@@ -1512,6 +1509,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         magazine_ticks[i] = stepMagazine(weaponSpec(prev.weapons[i]), prev.magazine_rounds[i],
                                          prev.magazine_reload_remaining[i], i == new_current_slot,
+                                         i == new_current_slot && i != prev.current_slot,
                                          input.reload_pressed, tick_dt);
     }
 
@@ -1715,13 +1713,10 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.arm_item = prev.arm_item;
     out.stowed_arm_item = prev.stowed_arm_item;
     out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
-    // Decays to 0 every tick regardless of jetting/regen -- a shock hit
-    // (resolveProjectileCollisions/ applyExplosionForce) is one thing that ever raises it back up;
-    // a dash this same tick is the other, unconditionally restarting the second (PLAN-overcharge-
-    // state) even if the agent was already overcharged, so it wins over the decay above.
+    NanosecondI64 const decayed_overcharge =
+        std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
     out.overcharge_remaining_ns =
-        dash_triggered ? k_overcharge_ns
-                       : std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
+        dash_triggered ? std::max(decayed_overcharge, suit.dashOverchargeNs()) : decayed_overcharge;
     out.grenades_ready = new_grenades_ready;
     out.grenade_reload_remaining_ns = new_grenade_reload_remaining;
     out.throw_requested_this_tick = arm_releases_this_tick;

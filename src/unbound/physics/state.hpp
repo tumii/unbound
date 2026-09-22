@@ -365,16 +365,16 @@ struct PlayerState {
     /// Authoritative, rides the wire.
     ArmItem stowed_arm_item = ArmItem::k_grenade;
 
-    /// Time this agent stays overcharged (physics/shock.hpp's `k_overcharge_ns`), 0 = not
+    /// Time this agent stays overcharged, 0 = not
     /// overcharged -- decays by dt each tick in step(), which skips ONLY the not-jetting regen
     /// line while this is positive (jet/edge-hold drain are unaffected) and, while positive at the
     /// START of a tick (see `isOvercharged`), makes the arm inert for that whole tick. Raised to
     /// `k_overcharge_ns` by: a landing shock hit, whether a direct hit
     /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
     /// `physics/grenade.hpp`'s `GrenadePayload::k_shock` -- taking the max of itself and
-    /// `k_overcharge_ns` (never lowered by a hit); or the agent's OWN dash (`step()`, PLAN-
-    /// overcharge-state), which sets it to exactly `k_overcharge_ns` (restarting the second even if
-    /// already overcharged). Authoritative, rides the wire.
+    /// `k_overcharge_ns` (never lowered by a hit); or the agent's OWN dash (`step()`), which raises
+    /// it to at least the suit's `dashOverchargeNs()` (never lowering it). Authoritative, rides the
+    /// wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
 
     PlayerDebugInfo debug;

@@ -99,35 +99,39 @@ namespace unbound {
 ///   slot's magazine (`PlayerState::magazine_rounds`/`magazine_reload_remaining`) advances via
 ///   `stepMagazine` from `prev`'s own values BEFORE the fire decision, which additionally requires
 ///   the equipped slot's `can_fire`; a fire that spends the last round starts that slot's reload
-///   only on the FOLLOWING tick, never the one that just fired. PLAN-flag-carrier-load: while
-///   `prev.arm_item == ArmItem::k_flag`, `flagCarryVelocityCorrection` (physics/flag.hpp) is added
-///   to the new velocity right after the dash impulse, before position integration -- passed
-///   `prev`'s own velocity and this tick's own `dv_non_gravity`, which is the full `new_v -
-///   prev_v` EXCEPT gravity's own `k_gravity * k_physics_tick` is subtracted out whenever `accel`
-///   actually carried gravity at its full, uncancelled strength this tick: neither resting on the
-///   ground (`grounded && !jetting`, where the ground/attach reaction already cancels gravity's
-///   normal component) nor jetting with gravity cancelled outright by a hover, a face attachment,
-///   or `jet_hold`. The one state that keeps full, unshared gravity in `dv` despite `grounded`
-///   reading true is jetting with a direction held and no face support (the first ticks of a
-///   jet-off the ground): the full `dv` there still gets `g * k_physics_tick` subtracted before it
-///   reaches the correction. PLAN-overcharge-state: every overcharge gate below reads
-///   `isOvercharged(prev)`, so a tick is wholly overcharged or not -- an agent overcharged at the
-///   START of this tick regenerates no energy this tick (the not-jetting regen line is skipped,
-///   jet/edge-hold drain unaffected) and its arm is inert for the whole tick: `arm_held` is forced
-///   false (no fresh charge commits), any charge already in progress is fed a charge of 0 into
-///   stepArm instead of `prev.arm_charge_ns` (cancelled outright, not paused -- it never resumes
-///   once overcharge ends, a genuinely fresh charge must be committed), an attached grapple is cut
-///   unconditionally (as `grapple_cut` already does for an explicit `throw_held` press), an
-///   arm-slot (`InventorySlot::k_arm`) weapon fire is refused like an empty-cooldown press
-///   (cooldown untouched, no `FireEvent`), and `throw_requested_this_tick` is forced false even on
-///   the one tick a PRE-overcharge commit would otherwise have released its throw (the pouch/
-///   mine-slot decrement already happened at that earlier commit tick and is never refunded; the
-///   cooldown keeps counting down on its own schedule regardless, so the reload still completes on
-///   time, but no projectile/deployable/flag-throw ever spawns for that missed release). A
-///   triggered dash (`dash_triggered`, from `input.dash_pressed` and a held direction) sets this
-///   tick's own `out.overcharge_remaining_ns` to `k_overcharge_ns` (shock.hpp) regardless of
-///   `prev`'s value -- even when `prev` was already overcharged, restarting the full second --
-///   winning over the ordinary per-tick decay.
+///   only on the FOLLOWING tick, never the one that just fired. The magazine tick receives
+///   `swapped_in = (slot == new_current_slot && slot != prev.current_slot)`.
+///   PLAN-flag-carrier-load: while `prev.arm_item == ArmItem::k_flag`,
+///   `flagCarryVelocityCorrection` (physics/flag.hpp) is added to the new velocity right after the
+///   dash impulse, before position integration -- passed `prev`'s own velocity and this tick's own
+///   `dv_non_gravity`, which is the full `new_v - prev_v` EXCEPT gravity's own `k_gravity *
+///   k_physics_tick` is subtracted out whenever `accel` actually carried gravity at its full,
+///   uncancelled strength this tick: neither resting on the ground (`grounded && !jetting`, where
+///   the ground/attach reaction already cancels gravity's normal component) nor jetting with
+///   gravity cancelled outright by a hover, a face attachment, or `jet_hold`. The one state that
+///   keeps full, unshared gravity in `dv` despite `grounded` reading true is jetting with a
+///   direction held and no face support (the first ticks of a jet-off the ground): the full `dv`
+///   there still gets `g * k_physics_tick` subtracted before it reaches the correction.
+///   PLAN-overcharge-state: every overcharge gate below reads `isOvercharged(prev)`, so a tick is
+///   wholly overcharged or not -- an agent overcharged at the START of this tick regenerates no
+///   energy this tick (the not-jetting regen line is skipped, jet/edge-hold drain unaffected) and
+///   its arm is inert for the whole tick: `arm_held` is forced false (no fresh charge commits), any
+///   charge already in progress is fed a charge of 0 into stepArm instead of `prev.arm_charge_ns`
+///   (cancelled outright, not paused -- it never resumes once overcharge ends, a genuinely fresh
+///   charge must be committed), an attached grapple is cut unconditionally (as `grapple_cut`
+///   already does for an explicit `throw_held` press), an arm-slot (`InventorySlot::k_arm`) weapon
+///   fire is refused like an empty-cooldown press (cooldown untouched, no `FireEvent`), and
+///   `throw_requested_this_tick` is forced false even on the one tick a PRE-overcharge commit would
+///   otherwise have released its throw (the pouch/ mine-slot decrement already happened at that
+///   earlier commit tick and is never refunded; the cooldown keeps counting down on its own
+///   schedule regardless, so the reload still completes on time, but no
+///   projectile/deployable/flag-throw ever spawns for that missed release). A triggered dash
+///   (`dash_triggered`, from `input.dash_pressed`, a held direction and `prev.energy >=
+///   suit.dashEnergyCost()`) deducts exactly `suit.dashEnergyCost()` from this tick's energy. The
+///   dash tick itself still regenerates exactly as any tick whose `prev` is not overcharged would,
+///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
+///   tick's own `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
+///   `suit.dashOverchargeNs()` -- a dash never shortens a longer overcharge already running.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
@@ -473,9 +477,17 @@ struct MagazineTick {
 ///   spec.magazine`, or `equipped && reload_pressed && rounds < spec.magazine` -- only while no
 ///   reload is running. `can_fire` is `rounds > 0 && reload_remaining == 0` AFTER those updates. A
 ///   row with `spec.magazine == 0` returns `{0, 0 * ns, true}` regardless of the other inputs.
-/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= spec.magazine`.
+/// \detail `swapped_in` (the slot became the equipped one this tick): a reload still running
+///   after this tick's decay is CANCELLED when rounds are left (`rounds > 0`): the timer drops
+///   to 0, the rounds stay as they are, and `can_fire` is true unless the start rules above then
+///   start a fresh reload (`reload_pressed` on this same tick with a partial magazine does). An
+///   empty magazine (`rounds == 0`) keeps reloading, now at the equipped rate. A reload that
+///   reaches 0 on the swap-in tick itself completes and refills as usual. `swapped_in` with no
+///   reload running changes nothing.
+/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= spec.magazine`; `swapped_in` implies
+///   `equipped`.
 [[nodiscard]] MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
                                         NanosecondI64 reload_remaining, bool equipped,
-                                        bool reload_pressed, NanosecondI64 dt);
+                                        bool swapped_in, bool reload_pressed, NanosecondI64 dt);
 
 }  // namespace unbound
