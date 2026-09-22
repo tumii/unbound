@@ -466,5 +466,83 @@ TEST(OverviewFlagSymbolTest, AttachPointIsOnThePoleAtHalfHeight) {
     EXPECT_FLOAT_EQ(symbol.pennant[2].y, symbol.pole_top.y + 6.0f);
 }
 
+// -- minimapFovRays -------------------------------------------------------------
+
+struct FovCase {
+    double heading_x;
+    double heading_y;
+    double fov_deg;
+};
+
+std::vector<FovCase> fovCases() {
+    double const d = 1.0 / std::sqrt(2.0);
+    std::vector<FovCase> cases;
+    for (auto const& [hx, hy] : std::vector<std::pair<double, double>>{{1, 0}, {0, 1}, {d, d}}) {
+        for (double fov : {60.0, 90.0, 110.0}) cases.push_back({hx, hy, fov});
+    }
+    return cases;
+}
+
+double length(OverviewScreenPoint p) { return std::hypot(p.x, p.y); }
+
+// A ray's direction back in world terms (screen y down -> world y up).
+std::pair<double, double> worldDirection(MinimapFovRay const& ray) {
+    double const dx = ray.to.x - ray.from.x;
+    double const dy = -(ray.to.y - ray.from.y);
+    double const len = std::hypot(dx, dy);
+    return {dx / len, dy / len};
+}
+
+constexpr double k_pi = 3.14159265358979323846;
+
+TEST(MinimapFovRaysTest, RaysSpanInnerToOuterRadius) {
+    for (FovCase const& c : fovCases()) {
+        auto const rays = minimapFovRays(c.heading_x, c.heading_y, c.fov_deg, 5.0f, 20.0f);
+        for (MinimapFovRay const& ray : rays) {
+            EXPECT_NEAR(length(ray.from), 5.0, 1e-3);
+            EXPECT_NEAR(length(ray.to), 20.0, 1e-3);
+        }
+    }
+}
+
+TEST(MinimapFovRaysTest, AngleBetweenRaysIsTheFov) {
+    for (FovCase const& c : fovCases()) {
+        auto const rays = minimapFovRays(c.heading_x, c.heading_y, c.fov_deg, 5.0f, 20.0f);
+        auto const [ax, ay] = worldDirection(rays[0]);
+        auto const [bx, by] = worldDirection(rays[1]);
+        double const angle_deg = std::acos(ax * bx + ay * by) * 180.0 / k_pi;
+        EXPECT_NEAR(angle_deg, c.fov_deg, 1e-3);
+    }
+}
+
+TEST(MinimapFovRaysTest, BisectorUnflippedIsTheHeading) {
+    for (FovCase const& c : fovCases()) {
+        auto const rays = minimapFovRays(c.heading_x, c.heading_y, c.fov_deg, 5.0f, 20.0f);
+        auto const [ax, ay] = worldDirection(rays[0]);
+        auto const [bx, by] = worldDirection(rays[1]);
+        double const len = std::hypot(ax + bx, ay + by);
+        EXPECT_NEAR((ax + bx) / len, c.heading_x, 1e-5);
+        EXPECT_NEAR((ay + by) / len, c.heading_y, 1e-5);
+    }
+}
+
+TEST(MinimapFovRaysTest, FirstRayIsTheLeftEdgeCounterClockwiseOfTheHeading) {
+    for (FovCase const& c : fovCases()) {
+        auto const rays = minimapFovRays(c.heading_x, c.heading_y, c.fov_deg, 5.0f, 20.0f);
+        auto const [ax, ay] = worldDirection(rays[0]);
+        auto const [bx, by] = worldDirection(rays[1]);
+        EXPECT_GT(c.heading_x * ay - c.heading_y * ax, 0.0);
+        EXPECT_LT(c.heading_x * by - c.heading_y * bx, 0.0);
+    }
+}
+
+TEST(MinimapFovRaysTest, ZeroInnerRadiusStartsBothRaysAtTheCentre) {
+    auto const rays = minimapFovRays(0.0, 1.0, 90.0, 0.0f, 20.0f);
+    for (MinimapFovRay const& ray : rays) {
+        EXPECT_NEAR(length(ray.from), 0.0, 1e-6);
+        EXPECT_NEAR(length(ray.to), 20.0, 1e-3);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render

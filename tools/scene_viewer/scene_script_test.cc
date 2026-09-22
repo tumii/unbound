@@ -861,6 +861,25 @@ TEST(ParseSceneArgsTest, UntilSetsTheLastTickTime) {
     EXPECT_EQ(std::get<SceneScript>(result).until_ms, 1500);
 }
 
+TEST(ParseSceneArgsTest, FovRoundTripsAndDefaultsWhenAbsent) {
+    std::variant<SceneScript, std::string> const set =
+        parseSceneArgs({"--out", "/tmp/s", "--fov", "45"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(set));
+    EXPECT_DOUBLE_EQ(std::get<SceneScript>(set).fov_deg, 45.0);
+
+    std::variant<SceneScript, std::string> const absent = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(absent));
+    EXPECT_DOUBLE_EQ(std::get<SceneScript>(absent).fov_deg, SceneScript{}.fov_deg);
+}
+
+TEST(ParseSceneArgsTest, FovOutsideOpenZeroTo180IsAnError) {
+    for (std::string_view bad : {"0", "-10", "180", "200", "wide"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--fov", bad});
+        EXPECT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+    }
+}
+
 TEST(ParseSceneArgsTest, VerifyDeterminismDefaultsToFalse) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
