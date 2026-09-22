@@ -128,7 +128,7 @@ struct TutorialView {
     std::optional<TutorialPopup> popup;
     /// \brief True exactly while the active phase is k_keys: the shell opens the key
     ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it
-    ///   finishes. Mirrors `awaiting_name`'s contract for the chat name prompt.
+    ///   finishes. Mirrors `awaiting_name`'s contract for the name dialog.
     bool awaiting_keys = false;
 };
 

@@ -664,7 +664,7 @@ MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMe
     double const y = y_mm.numerical_value_in(mm);
     std::optional<ZSpanMm> band;
     for (SpawnZone const& zone : map.spawn_zones) {
-        if (zone.z_span.has_value() && pointInPlanShape(map, zone.footprint, x, y)) {
+        if (zone.z_span.has_value() && pointInOrOnPlanShape(map, zone.footprint, x, y)) {
             band = zone.z_span;
             break;
         }

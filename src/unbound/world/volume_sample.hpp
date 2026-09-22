@@ -323,9 +323,19 @@ BearingFace bearingFace(GameMap const& map, FootprintDisc const& disc, MilliMete
 /// \brief The same analytic test over a bare footprint -- what a spawn zone
 /// (or anything else placed on the ground plane) is tested against, so
 /// there is exactly one point-in-shape implementation in the game.
-/// \detail `map` is read only for the shared polygon vertex pool.
+/// \detail `map` is read only for the shared polygon vertex pool. Boundary behaviour per shape:
+///   k_circle is closed (distance <= radius is inside); k_wall is closed (distance to the segment
+///   <= half_width is inside); k_polygon is HALF-OPEN (even-odd crossing test): points on a
+///   left/bottom edge usually count as inside, points on a right/top edge as outside, and a vertex
+///   may go either way -- callers that need edges included use pointInOrOnPlanShape.
 [[nodiscard]] bool pointInPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
                                     double y_mm);
+
+/// \brief pointInPlanShape with the boundary included for every shape: additionally true when
+///   (x_mm, y_mm) lies on a polygon edge (distance to the edge segment <= 1e-6 mm), vertices
+///   included. Circles and walls are unchanged (already closed). Pure.
+[[nodiscard]] bool pointInOrOnPlanShape(GameMap const& map, PlanShape const& shape, double x_mm,
+                                        double y_mm);
 
 /// \brief One vertex of a region's plan-view boundary loop: the point, the
 /// shape's own outward unit normal there (interior -> exterior, BEFORE any

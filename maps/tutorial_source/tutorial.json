@@ -888,12 +888,12 @@
         0
       ],
       "radius_mm": 6000,
-      "team": 0,
       "zone": 0,
       "z_span_mm": [
         19000,
         21000
-      ]
+      ],
+      "team": 0
     },
     {
       "shape": "circle",

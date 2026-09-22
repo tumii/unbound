@@ -711,7 +711,8 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
 /// \brief Loads the six domains of the saved set `name` from `dir` (`<name>.<domain>.cfg`),
 ///   ignoring active.cfg.
 /// \detail Each domain is parsed onto the schema defaults with parseGameConfigDomain. A missing
-///   domain file yields that domain's schema defaults (no fallback to default.<domain>.cfg). A
+///   domain file yields that domain's schema defaults (no fallback to default.<domain>.cfg) and
+///   warns into `warnings` (when non-null). A
 ///   file with a key naming an unknown field or a bad value warns into `warnings` (when non-null)
 ///   and keeps that one field's default, as parseGameConfigDomain does; a file carrying a
 ///   field of another domain (parseGameConfigDomain's errors) warns and keeps that whole domain's
