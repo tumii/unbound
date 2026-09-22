@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -123,6 +125,66 @@ TEST(SuitTest, DashImpulseIsEfficiencyTimesJetEquivalentForEverySuit) {
         HeavySuit::thrustAccel() * (k_dash_jet_efficiency * HeavySuit::dashEnergyCost() /
                                     static_cast<double>(HeavySuit::energyDrainPerSecond()) * s),
         HeavySuit::dashImpulse());
+}
+
+// Criterion 2: a dash is less energy-efficient than jetting -- strictly below the velocity change
+// jetting the same energy adds.
+template <typename Suit>
+void expectDashWeakerThanJetEquivalent() {
+    Speed const jet_equivalent =
+        Suit::thrustAccel() * (static_cast<double>(Suit::dashEnergyCost()) /
+                               static_cast<double>(Suit::energyDrainPerSecond()) * s);
+    EXPECT_LT(Suit::dashImpulse(), jet_equivalent) << Suit::name();
+    EXPECT_GT(Suit::dashImpulse(), 0.0 * jet_equivalent) << Suit::name();
+}
+
+TEST(SuitTest, DashImpulseIsStrictlyBelowTheJetEquivalentForEverySuit) {
+    EXPECT_LT(k_dash_jet_efficiency, 1.0);
+    expectDashWeakerThanJetEquivalent<LightSuit>();
+    expectDashWeakerThanJetEquivalent<MediumSuit>();
+    expectDashWeakerThanJetEquivalent<HeavySuit>();
+}
+
+// Criterion 3: dashOverchargeNs is the regen time for one dash's energy, floored to the ns --
+// dashOverchargeNs * regen lies in (cost * 1 s - regen ns, cost * 1 s].
+template <typename Suit>
+void expectDashOverchargeIsRegenTimeOfTheCost() {
+    std::int64_t const product =
+        toNanos(Suit::dashOverchargeNs()) * static_cast<std::int64_t>(Suit::energyRegenPerSecond());
+    std::int64_t const cost_seconds_ns =
+        static_cast<std::int64_t>(Suit::dashEnergyCost()) * 1'000'000'000LL;
+    EXPECT_LE(product, cost_seconds_ns) << Suit::name();
+    EXPECT_GT(product, cost_seconds_ns - Suit::energyRegenPerSecond()) << Suit::name();
+}
+
+TEST(SuitTest, DashOverchargeIsTheRegenTimeOfOneDashesEnergyForEverySuit) {
+    expectDashOverchargeIsRegenTimeOfTheCost<LightSuit>();
+    expectDashOverchargeIsRegenTimeOfTheCost<MediumSuit>();
+    expectDashOverchargeIsRegenTimeOfTheCost<HeavySuit>();
+}
+
+// Monotonic only where the formula says so: a larger cost/regen ratio gives a longer overcharge.
+TEST(SuitTest, DashOverchargeOrdersSuitsByCostOverRegen) {
+    auto ratio = [](std::int32_t cost, std::int32_t regen) {
+        return static_cast<double>(cost) / static_cast<double>(regen);
+    };
+    struct Row {
+        double ratio;
+        NanosecondI64 overcharge;
+    };
+    std::array<Row, 3> const rows{
+        Row{ratio(LightSuit::dashEnergyCost(), LightSuit::energyRegenPerSecond()),
+            LightSuit::dashOverchargeNs()},
+        Row{ratio(MediumSuit::dashEnergyCost(), MediumSuit::energyRegenPerSecond()),
+            MediumSuit::dashOverchargeNs()},
+        Row{ratio(HeavySuit::dashEnergyCost(), HeavySuit::energyRegenPerSecond()),
+            HeavySuit::dashOverchargeNs()},
+    };
+    for (Row const& a : rows) {
+        for (Row const& b : rows) {
+            if (a.ratio > b.ratio) EXPECT_GT(a.overcharge, b.overcharge);
+        }
+    }
 }
 
 // --- name(): the one piece of per-suit data with no formula behind it.
