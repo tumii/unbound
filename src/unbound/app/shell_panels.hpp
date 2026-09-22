@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -7,10 +8,12 @@
 
 #include "src/unbound/app/connect_progress.hpp"
 #include "src/unbound/app/key_picker.hpp"
+#include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 
 // The shell's own ImGui windows that are neither a HUD layout element nor a menu module of
 // their own: the modal dim backdrop, the connecting box, the map-select funnel panel and the
@@ -82,5 +85,34 @@ struct KeyPickerActions {
 /// \pre window_width > 0 && window_height > 0.
 void drawKeyPickerPanel(KeyPickerState const& state, GameConfig const& config, int window_width,
                         int window_height, KeyPickerActions const& actions);
+
+/// \brief The name dialog's edit state, owned by main.cpp for the dialog's lifetime.
+/// \detail `name` is the edit buffer (k_tutorial_name_max_bytes + 1 bytes, NUL-terminated);
+///   colours are 0..1 floats for ImGui::ColorEdit3, seeded once from the running config.
+struct NameDialogState {
+    std::array<char, ui::k_tutorial_name_max_bytes + 1> name{};
+    std::array<float, 3> suit_rgb{};
+    std::array<float, 3> effect_rgb{};
+};
+
+/// \brief Submits the centred, auto-sized "WELCOME" dialog: the line "What should we call you?",
+///   a name field capped at k_tutorial_name_max_bytes, "Suit colour" and "Effect colour" pickers
+///   and a "Start" button enabled iff ui::tutorialNameFromInput(name) has a value.
+/// \detail Returns the result on the frame Start is clicked or Enter is pressed while the name
+///   is valid, else nullopt: the raw typed name (TutorialShell sanitizes it) and the colours
+///   rounded to 0..255. `state` holds the edit buffer and colours between frames. The caller
+///   draws drawModalDim() first.
+/// \pre state != nullptr; window_width > 0 && window_height > 0.
+std::optional<NameDialogResult> drawTutorialNameDialog(NameDialogState* state, int window_width,
+                                                       int window_height);
+
+/// \brief Submits the centred, auto-sized popup: `popup.title`, the body wrapped at 520 px and
+///   a "Got it" button below it (disabled while `dismissible` is false).
+/// \detail Returns true on the frame "Got it" is clicked or Enter is pressed while
+///   `dismissible` (the caller forwards it as ShellEvents::popup_dismissed), else false. The
+///   caller draws drawModalDim() first.
+/// \pre window_width > 0 && window_height > 0.
+bool drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible, int window_width,
+                       int window_height);
 
 }  // namespace unbound::app
