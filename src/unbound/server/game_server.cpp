@@ -207,7 +207,7 @@ bool GameServer::assignTeam(std::uint64_t agent_id, std::uint8_t team_id) {
     m_pending_match_events.push_back(
         MatchEventData{MatchEventKind::k_team_joined, m_round_index, agent_id, 0, team_id});
     if (switching) {
-        removeAgent(agent_id);
+        removeBody(agent_id);
         return true;
     }
     for (PlayerState& agent : m_world.agents) {
@@ -222,7 +222,7 @@ void GameServer::assignSpectator(std::uint64_t agent_id) {
                                                     agent_id, 0, k_spectator_team});
     // A spectator has no body in the world at all -- the mapping above is what
     // survives, and resetAgent refuses to build a new body while it stands.
-    removeAgent(agent_id);
+    removeBody(agent_id);
 }
 
 std::uint8_t GameServer::teamOf(std::uint64_t agent_id) const {
@@ -366,7 +366,7 @@ void GameServer::beginRound() {
 }
 
 void GameServer::sliceWarsRoundEndReset(std::uint8_t front) {
-    for (std::uint64_t id : duelists()) removeAgent(id);
+    for (std::uint64_t id : duelists()) removeBody(id);
     m_world.flags = initialFlags(m_map);
     m_world.deployables.clear();
     m_zone_owners = sliceWarsZoneOwners(m_map.zones.size(), front);
@@ -439,18 +439,22 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
         m_agent_uid.erase(agent_id);
         m_uid_owner[uid] = survivor;
     }
-    // Safe mid-round: owner is a stable id (not a vector index), so removing an
-    // agent never invalidates any in-flight projectile's owner -- the departed
-    // agent's shots simply become ownerless (hit everyone, no self-grace).
-    std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
-    m_inputs.erase(agent_id);
-    m_queued.erase(agent_id);
-    m_pending_slot_grant.erase(agent_id);
+    removeBody(agent_id);
     // With no live twin to fold into, the row (m_stats/m_names/m_teams) stays -- only the body
     // and the input bookkeeping go. isPresent(agent_id) now reads false, matching the
     // scoreboard's grey "departed" row until a later setAgentUid folds this row into a
     // rejoining agent (or resetWorld drops it for good).
     if (survivor == 0 && known) m_departed.insert(agent_id);
+}
+
+void GameServer::removeBody(std::uint64_t agent_id) {
+    // Safe mid-round: owner is a stable id (not a vector index), so removing a
+    // body never invalidates any in-flight projectile's owner -- its shots
+    // simply become ownerless (hit everyone, no self-grace).
+    std::erase_if(m_world.agents, [&](PlayerState const& a) { return a.agent_id == agent_id; });
+    m_inputs.erase(agent_id);
+    m_queued.erase(agent_id);
+    m_pending_slot_grant.erase(agent_id);
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {

@@ -207,9 +207,15 @@ class GameHost {
     ///   the host itself) and current team alongside its marker -- never the marker alone.
     std::vector<SpawnMarkerEntryData> spawnMarkers() const;
 
-    /// Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
+    /// \brief Scoreboard rows (per-agent stats) from the underlying GameServer -- what the k_stats
     ///   broadcast carries. Each row's `name`/`present` are `GameServer::nameOf`/`isPresent` for
     ///   that row's own agent id (the name truncated to `k_max_player_name_bytes`, byte-wise).
+    ///   For every non-zero uid whose client has spawned, exactly one row belongs to that player,
+    ///   under the client's current agent id, with `present == true` -- however its previous
+    ///   connection ended (timeout, stale-uid takeover) and in whichever order the new
+    ///   connection's identity and first spawn arrive. A connected joiner's row stays present
+    ///   through a team switch, spectating and a ladder promotion; it departs only when the joiner
+    ///   is released (timeout or stale-uid takeover) with no present twin to fold into.
     ///   When a joiner's uid becomes known (a k_spawn_request first spawn or a k_player_info) and
     ///   another joiner with the same non-zero uid has sent nothing for `k_stale_takeover_ticks`,
     ///   that other joiner is released at once, as if timed out -- see `k_stale_takeover_ticks`'s
