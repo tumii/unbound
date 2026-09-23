@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -13,6 +14,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -3596,6 +3598,289 @@ TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
 
     EXPECT_EQ(agents[0].position.x, 0 * mm);
     EXPECT_EQ(agents[1].position.x, 5000 * mm);
+    EXPECT_TRUE(damage.empty());
+}
+
+// --- resolveAgentCollisions: crash damage (PLAN-physical-damage). Relations only: no hitpoint
+// amount is pinned and every expectation holds under either k_crash_energy_split. ---
+
+namespace {
+
+template <typename V>
+bool sameComponents(V const& a, V const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+bool samePosition(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    return sameComponents(a, b);
+}
+bool sameVelocity(Vec3<ExactSpeed> const& a, Vec3<ExactSpeed> const& b) {
+    return sameComponents(a, b);
+}
+
+constexpr std::array<SuitType, 3> k_crash_suits = {SuitType::k_light, SuitType::k_medium,
+                                                   SuitType::k_heavy};
+
+PlayerState crashAgent(SuitType suit, double feet_x_mm, std::uint64_t id, double vx_mm_s) {
+    PlayerState state = agentAt(suit, feet_x_mm);
+    state.agent_id = id;
+    state.armor = suitArmorMax(suit);
+    state.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int64_t>(vx_mm_s) * mm / s, 0 * mm / s, 0 * mm / s};
+    return state;
+}
+
+KilogramF64 massOf(SuitType suit) {
+    switch (suit) {
+        case SuitType::k_light:
+            return LightSuit::mass();
+        case SuitType::k_medium:
+            return MediumSuit::mass();
+        case SuitType::k_heavy:
+            return HeavySuit::mass();
+    }
+    return LightSuit::mass();
+}
+
+double armorFractionLost(PlayerState const& before, PlayerState const& after) {
+    return static_cast<double>(before.armor - after.armor) /
+           static_cast<double>(suitArmorMax(before.suit_type));
+}
+
+int eventsFor(std::vector<DamageEvent> const& events, std::uint64_t target) {
+    return static_cast<int>(std::count_if(events.begin(), events.end(), [&](DamageEvent const& e) {
+        return e.target_agent == target;
+    }));
+}
+
+// Every event is a well-formed k_collision report of a real armor drop, and every agent whose
+// armor dropped has exactly one; shield is never touched.
+void expectCrashEventsMatchArmorDrops(std::vector<PlayerState> const& before,
+                                      std::vector<PlayerState> const& after,
+                                      std::vector<DamageEvent> const& events) {
+    ASSERT_EQ(before.size(), 2U);
+    for (std::size_t i = 0; i < 2; ++i) {
+        PlayerState const& x = after[i];
+        PlayerState const& other = after[1 - i];
+        std::int32_t const drop = before[i].armor - x.armor;
+        EXPECT_EQ(x.shield, before[i].shield);
+        if (drop == 0) {
+            EXPECT_EQ(eventsFor(events, x.agent_id), 0);
+            continue;
+        }
+        ASSERT_EQ(eventsFor(events, x.agent_id), 1);
+        auto const it = std::find_if(events.begin(), events.end(), [&](DamageEvent const& e) {
+            return e.target_agent == x.agent_id;
+        });
+        EXPECT_EQ(it->source, DamageSource::k_collision);
+        EXPECT_EQ(it->source_owner, other.agent_id);
+        EXPECT_EQ(it->amount, drop);
+        EXPECT_QUANTITY_EQ(0.0 * kg, it->impactor_mass);
+        EXPECT_TRUE(samePosition(it->position, x.position));
+        EXPECT_TRUE(sameVelocity(it->velocity, x.velocity));
+    }
+}
+
+}  // namespace
+
+TEST(ResolveAgentCollisionsTest, ClosingAtOrBelowSafeSpeedDamagesNoSuitPair) {
+    double const safe_mm_s = k_impact_safe_speed.numerical_value_in(mm / s);
+    for (SuitType sa : k_crash_suits) {
+        for (SuitType sb : k_crash_suits) {
+            for (double closing : {safe_mm_s * 0.5, safe_mm_s}) {
+                std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing),
+                                                   crashAgent(sb, 300.0, 2, 0.0)};
+                std::vector<PlayerState> const before = agents;
+                std::vector<DamageEvent> damage;
+                resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+
+                EXPECT_TRUE(damage.empty());
+                EXPECT_EQ(agents[0].armor, before[0].armor);
+                EXPECT_EQ(agents[1].armor, before[1].armor);
+                // The exchange still happens.
+                EXPECT_LT(agents[0].velocity.x, before[0].velocity.x);
+                EXPECT_GT(agents[1].velocity.x, before[1].velocity.x);
+            }
+        }
+    }
+}
+
+TEST(ResolveAgentCollisionsTest, DamagingCrashReportsEachArmorDropAsOneCollisionEvent) {
+    // Two lights closing at 100 m/s: equal masses, so both sides are hurt under either split.
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
+                                       crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, before, tickFromNanos(1'000'000), &damage, false);
+
+    EXPECT_LT(agents[0].armor, before[0].armor);
+    EXPECT_LT(agents[1].armor, before[1].armor);
+    EXPECT_EQ(damage.size(), 2U);
+    expectCrashEventsMatchArmorDrops(before, agents, damage);
+}
+
+TEST(ResolveAgentCollisionsTest, LighterSuitLosesAtLeastTheHeaviersArmorFraction) {
+    for (SuitType sa : k_crash_suits) {
+        for (SuitType sb : k_crash_suits) {
+            if (sa == sb) continue;
+            for (double closing : {40'000.0, 70'000.0, 100'000.0, 200'000.0}) {
+                std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, closing),
+                                                   crashAgent(sb, 300.0, 2, 0.0)};
+                std::vector<PlayerState> const before = agents;
+                std::vector<DamageEvent> damage;
+                resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+
+                double const lost_a = armorFractionLost(before[0], agents[0]);
+                double const lost_b = armorFractionLost(before[1], agents[1]);
+                if (massOf(sa) < massOf(sb)) {
+                    EXPECT_GE(lost_a, lost_b) << closing;
+                } else {
+                    EXPECT_GE(lost_b, lost_a) << closing;
+                }
+                expectCrashEventsMatchArmorDrops(before, agents, damage);
+            }
+        }
+    }
+    // The scan above is not vacuous: a fast Light into a standing Heavy does hurt the Light.
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 100'000.0),
+                                       crashAgent(SuitType::k_heavy, 300.0, 2, 0.0)};
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+    EXPECT_LT(agents[0].armor, before[0].armor);
+}
+
+TEST(ResolveAgentCollisionsTest, HeadOnLightsSwappingSidesWithinATickDoNotPassThrough) {
+    // 100 m/s each: 1 m per tick. Tick-start feet at -500/+500, end at +500/-500: 1000 mm apart at
+    // both ends against a 600 mm radii sum, so only the sweep can see the crossing.
+    std::vector<PlayerState> const tick_start = {
+        crashAgent(SuitType::k_light, -500.0, 1, 100'000.0),
+        crashAgent(SuitType::k_light, 500.0, 2, -100'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 500.0, 1, 100'000.0),
+                                       crashAgent(SuitType::k_light, -500.0, 2, -100'000.0)};
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+
+    EXPECT_LT(agents[0].position.x, agents[1].position.x);
+}
+
+TEST(ResolveAgentCollisionsTest, FastLightDoesNotTunnelThroughAStandingHeavy) {
+    // Light at 400 m/s from 2 m before a standing Heavy to 2 m past it; radii sum 1 m.
+    std::vector<PlayerState> const tick_start = {
+        crashAgent(SuitType::k_light, -2000.0, 1, 400'000.0),
+        crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 2000.0, 1, 400'000.0),
+                                       crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+
+    EXPECT_LT(agents[0].position.x, agents[1].position.x);
+    EXPECT_LT(agents[0].armor, tick_start[0].armor);
+}
+
+TEST(ResolveAgentCollisionsTest, FriendlyFireOffTeammatesBounceUnhurt) {
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
+                                       crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+    agents[0].team_id = 1;
+    agents[1].team_id = 1;
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+
+    EXPECT_TRUE(damage.empty());
+    EXPECT_EQ(agents[0].armor, before[0].armor);
+    EXPECT_EQ(agents[1].armor, before[1].armor);
+    EXPECT_LT(agents[0].velocity.x, before[0].velocity.x);
+    EXPECT_GT(agents[1].velocity.x, before[1].velocity.x);
+}
+
+TEST(ResolveAgentCollisionsTest, FriendlyFireOnOrTeamZeroCrashesHurt) {
+    struct Case {
+        std::uint8_t team;
+        bool friendly_fire;
+    };
+    for (Case c : {Case{1, true}, Case{0, false}}) {
+        std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
+                                           crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+        agents[0].team_id = c.team;
+        agents[1].team_id = c.team;
+        std::vector<PlayerState> const before = agents;
+        std::vector<DamageEvent> damage;
+        resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, c.friendly_fire);
+
+        EXPECT_EQ(damage.size(), 2U) << int{c.team};
+        EXPECT_LT(agents[0].armor, before[0].armor);
+        EXPECT_LT(agents[1].armor, before[1].armor);
+    }
+}
+
+TEST(ResolveAgentCollisionsTest, SpawnHeldAgentTakesNoCrashDamage) {
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 100'000.0),
+                                       crashAgent(SuitType::k_light, 300.0, 2, 0.0)};
+    agents[1].spawn_hold_remaining_ns = 500'000'000 * ns;
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+
+    EXPECT_EQ(agents[1].armor, before[1].armor);
+    EXPECT_EQ(eventsFor(damage, 2), 0);
+}
+
+TEST(ResolveAgentCollisionsTest, UnmatchedTickStartMeansNoSweep) {
+    // End poses 1000 mm apart (no overlap); tick-start poses that would sweep them through each
+    // other carry ids nobody has, so there is no sweep and the pair is left as is.
+    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, 500.0, 1, 100'000.0),
+                                          crashAgent(SuitType::k_light, -500.0, 2, -100'000.0)};
+    std::vector<PlayerState> const strangers = {
+        crashAgent(SuitType::k_light, -500.0, 7, 100'000.0),
+        crashAgent(SuitType::k_light, 500.0, 8, -100'000.0)};
+    std::vector<PlayerState> agents = end;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, strangers, tickFromNanos(0), &damage, false);
+
+    EXPECT_TRUE(damage.empty());
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_TRUE(samePosition(agents[i].position, end[i].position));
+        EXPECT_TRUE(sameVelocity(agents[i].velocity, end[i].velocity));
+        EXPECT_EQ(agents[i].armor, end[i].armor);
+    }
+}
+
+TEST(ResolveAgentCollisionsTest, UnmatchedTickStartResolvesOverlapLikeTheEndPoseCheck) {
+    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, 0.0, 1, 30'000.0),
+                                          crashAgent(SuitType::k_heavy, 500.0, 2, -5'000.0)};
+    std::vector<PlayerState> with_self = end;
+    std::vector<PlayerState> with_none = end;
+    std::vector<DamageEvent> damage_self;
+    std::vector<DamageEvent> damage_none;
+    resolveAgentCollisions(&with_self, end, tickFromNanos(0), &damage_self, false);
+    resolveAgentCollisions(&with_none, {}, tickFromNanos(0), &damage_none, false);
+
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_TRUE(samePosition(with_self[i].position, with_none[i].position));
+        EXPECT_TRUE(sameVelocity(with_self[i].velocity, with_none[i].velocity));
+        EXPECT_EQ(with_self[i].armor, with_none[i].armor);
+    }
+    EXPECT_EQ(damage_self.size(), damage_none.size());
+    EXPECT_LT(with_none[0].velocity.x, end[0].velocity.x);
+}
+
+TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
+    for (SuitType sa : k_crash_suits) {
+        for (SuitType sb : k_crash_suits) {
+            std::vector<PlayerState> agents = {crashAgent(sa, 0.0, 1, 60'000.0),
+                                               crashAgent(sb, 300.0, 2, -20'000.0)};
+            std::vector<PlayerState> const before = agents;
+            std::vector<DamageEvent> damage;
+            resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+
+            auto momentum = [&](std::vector<PlayerState> const& v) {
+                return massOf(sa) * Speed{v[0].velocity.x} + massOf(sb) * Speed{v[1].velocity.x};
+            };
+            // ExactSpeed is whole mm/s: allow one mm/s of rounding per body.
+            EXPECT_QUANTITY_NEAR(momentum(before), momentum(agents),
+                                 (massOf(sa) + massOf(sb)) * (1.0 * mm / s));
+        }
+    }
 }
 
 // --- Surface-relative wall-ride steering (step(), unclamped, attached to a
