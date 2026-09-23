@@ -33,8 +33,8 @@ inline constexpr CrashEnergySplit k_crash_energy_split = CrashEnergySplit::k_cen
 ///   `resolveImpactVelocity(before, n)` it is ≈ `½|before|²·σ³` (σ = sine of the angle between
 ///   `before` and the surface): all of `½|before|²` minus the bounce for a head-on hit, 0 for
 ///   motion along the surface or away from it. Zero vectors give 0. Pure.
-[[nodiscard]] inline SquareMeterPerSecondSquaredF64 surfaceImpactEnergy(Vec3<Speed> const& before,
-                                                                        Vec3<Speed> const& after) {
+[[nodiscard]] constexpr SquareMeterPerSecondSquaredF64 surfaceImpactEnergy(
+    Vec3<Speed> const& before, Vec3<Speed> const& after) {
     SquareMeterPerSecondSquaredF64 const lost = 0.5 * (dot(before, before) - dot(after, after));
     return std::max(lost, SquareMeterPerSecondSquaredF64{});
 }
@@ -78,10 +78,11 @@ struct CrashEnergies {
 ///   exchange dissipates), both are 0 at `restitution == 1`, the tangential relative velocity
 ///   plays no part, and adding the same velocity to both bodies changes nothing. Equal masses give
 ///   `a == b` under either split. Pure.
-[[nodiscard]] inline CrashEnergies crashEnergies(Vec3<Speed> const& velocity_a, KilogramF64 mass_a,
-                                                 Vec3<Speed> const& velocity_b, KilogramF64 mass_b,
-                                                 Vec3<double> const& normal, double restitution,
-                                                 CrashEnergySplit split) {
+[[nodiscard]] constexpr CrashEnergies crashEnergies(Vec3<Speed> const& velocity_a,
+                                                    KilogramF64 mass_a,
+                                                    Vec3<Speed> const& velocity_b,
+                                                    KilogramF64 mass_b, Vec3<double> const& normal,
+                                                    double restitution, CrashEnergySplit split) {
     Speed const w = -dot(velocity_a - velocity_b, normal);
     if (w <= Speed{}) return {};
     double const ma = mass_a.numerical_value_in(kg);

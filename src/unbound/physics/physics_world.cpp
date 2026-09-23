@@ -344,13 +344,25 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 
 namespace {
 
-Vec3<Length> tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tick_start) {
+/// \brief Whether `agent` has a tick-start pose in `tick_start`; when it does, `*feet` is the
+///   `position` of the first element with the same `agent_id`.
+/// \detail `*feet` is left untouched when no element matches.
+bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tick_start,
+                   Vec3<Length>* feet) {
     for (PlayerState const& before : tick_start) {
-        if (before.agent_id == agent.agent_id) return toLengthVec(before.position);
+        if (before.agent_id == agent.agent_id) {
+            *feet = toLengthVec(before.position);
+            return true;
+        }
     }
-    return toLengthVec(agent.position);
+    return false;
 }
 
+/// \brief Applies the crash damage `target` takes from `other` for the specific energy
+///   `dissipated`: nothing unless `damageLands(other, target)`; otherwise
+///   `applyArmorDamage(target, impactHitpoints(suitArmorMax(target), dissipated), now)`, and when
+///   that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
+///   `k_collision` DamageEvent credited to `other`.
 void applyCrashDamage(PlayerState& target, PlayerState const& other,
                       SquareMeterPerSecondSquaredF64 dissipated, TickPoint now,
                       std::vector<DamageEvent>* damage_out, bool friendly_fire) {
@@ -396,10 +408,11 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 
             Vec3<double> normal{};
             Length penetration{};
-            if (!capsuleCapsuleOverlap(bottom_a, top_a, volume_a.radiusMm(), bottom_b, top_b,
-                                       volume_b.radiusMm(), &normal, &penetration)) {
-                Vec3<Length> const feet_a_start = tickStartFeet(a, tick_start);
-                Vec3<Length> const feet_b_start = tickStartFeet(b, tick_start);
+            bool contact = false;
+            Vec3<Length> feet_a_start{};
+            Vec3<Length> feet_b_start{};
+            if (tickStartFeet(a, tick_start, &feet_a_start) &&
+                tickStartFeet(b, tick_start, &feet_b_start)) {
                 Vec3<Length> bottom_a_start{};
                 Vec3<Length> top_a_start{};
                 Vec3<Length> bottom_b_start{};
@@ -407,18 +420,28 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
                 capsuleAxisEndpoints(feet_a_start + lift_a, volume_a, bottom_a_start, top_a_start);
                 capsuleAxisEndpoints(feet_b_start + lift_b, volume_b, bottom_b_start, top_b_start);
                 double hit_t = 0.0;
-                if (!sweptCapsuleCapsuleOverlap(bottom_a_start, bottom_a, top_a_start, top_a,
-                                                volume_a.radiusMm(), bottom_b_start, bottom_b,
-                                                top_b_start, top_b, volume_b.radiusMm(), &hit_t,
-                                                &normal, &penetration)) {
-                    continue;
+                Vec3<double> swept_normal{};
+                Length swept_penetration{};
+                if (sweptCapsuleCapsuleOverlap(bottom_a_start, bottom_a, top_a_start, top_a,
+                                               volume_a.radiusMm(), bottom_b_start, bottom_b,
+                                               top_b_start, top_b, volume_b.radiusMm(), &hit_t,
+                                               &swept_normal, &swept_penetration) &&
+                    hit_t > 0.0 &&
+                    dot(Vec3<Speed>{a.velocity} - Vec3<Speed>{b.velocity}, swept_normal) <
+                        0.0 * (m / s)) {
+                    normal = swept_normal;
+                    penetration = swept_penetration;
+                    a.position =
+                        toExactLengthPoint(feet_a_start + (feet_a_end - feet_a_start) * hit_t);
+                    b.position =
+                        toExactLengthPoint(feet_b_start + (feet_b_end - feet_b_start) * hit_t);
+                    contact = true;
                 }
-                if (dot(Vec3<Speed>{a.velocity} - Vec3<Speed>{b.velocity}, normal) >=
-                    0.0 * (m / s)) {
-                    continue;
-                }
-                a.position = toExactLengthPoint(feet_a_start + (feet_a_end - feet_a_start) * hit_t);
-                b.position = toExactLengthPoint(feet_b_start + (feet_b_end - feet_b_start) * hit_t);
+            }
+            if (!contact &&
+                !capsuleCapsuleOverlap(bottom_a, top_a, volume_a.radiusMm(), bottom_b, top_b,
+                                       volume_b.radiusMm(), &normal, &penetration)) {
+                continue;
             }
 
             KilogramF64 const mass_a = massForSuitType(a.suit_type);
@@ -1087,11 +1110,15 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
 
     Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
     SquareMeterPerSecondSquaredF64 impact_energy{};
+    /// \brief resolveWallImpact on `new_v` against `n`, adding the energy it removed to
+    ///   `impact_energy`.
     auto const resolve_wall = [&](Vec3<double> const& n) {
         Vec3<Speed> const before = new_v;
         new_v = resolveWallImpact(new_v, n);
         impact_energy += surfaceImpactEnergy(before, new_v);
     };
+    /// \brief resolveImpactVelocity on `new_v` against `n`, adding the energy it removed to
+    ///   `impact_energy`.
     auto const resolve_impact = [&](Vec3<double> const& n) {
         Vec3<Speed> const before = new_v;
         new_v = resolveImpactVelocity(new_v, n);
