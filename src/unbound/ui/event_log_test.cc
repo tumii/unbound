@@ -136,6 +136,48 @@ TEST(EventLogLineForTest, MeleeKillsWeaponSegmentIsUntinted) {
     EXPECT_EQ(line->segments[4].tint, SegmentTint::k_none);
 }
 
+// PLAN-physical-damage: a crash kill reads "[killer] rammed [victim]", no weapon segment, toned
+// exactly like the ordinary kill line for every viewer relation.
+TEST(EventLogLineForTest, CollisionKillReadsRammedWithIdCarryingNames) {
+    MatchEventData const rammed = makeEvent(MatchEventKind::k_kill, /*subject=*/9, /*other=*/4,
+                                            /*winner_team=*/1, k_kill_detail_collision);
+    MatchEventData const shot = makeEvent(MatchEventKind::k_kill, 9, 4, 1,
+                                          static_cast<std::uint8_t>(ProjectileKind::k_disc));
+    EventActors const actors{"victim", "killer", /*subject_team=*/2, /*other_team=*/1, ""};
+
+    std::optional<EventLogLine> const line = eventLogLineFor(
+        rammed, /*viewer_agent=*/4, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(line.has_value());
+    EXPECT_EQ(concatText(*line), "killer rammed victim");
+    ASSERT_EQ(line->segments.size(), 3u);
+    EXPECT_EQ(line->segments[0].agent, 4u);
+    EXPECT_EQ(line->segments[2].agent, 9u);
+
+    struct Viewer {
+        std::uint64_t agent;
+        std::uint8_t team;
+    };
+    for (Viewer v : {Viewer{4, 1}, Viewer{9, 2}, Viewer{77, 2}, Viewer{77, 1}, Viewer{77, 0}}) {
+        std::optional<EventLogLine> const r =
+            eventLogLineFor(rammed, v.agent, v.team, actors, render::SpeedUnit::k_kmh);
+        std::optional<EventLogLine> const k =
+            eventLogLineFor(shot, v.agent, v.team, actors, render::SpeedUnit::k_kmh);
+        ASSERT_TRUE(r.has_value());
+        ASSERT_TRUE(k.has_value());
+        EXPECT_EQ(r->tone, k->tone) << v.agent << "/" << int{v.team};
+    }
+}
+
+// A self-attributed death with the collision detail is still a suicide line.
+TEST(EventLogLineForTest, SelfKillWithCollisionDetailStillReadsKedOut) {
+    MatchEventData const self = makeEvent(MatchEventKind::k_kill, 5, 5, 1, k_kill_detail_collision);
+    EventActors const actors{"vic", "vic", 1, 1, ""};
+    std::optional<EventLogLine> const line =
+        eventLogLineFor(self, 0, /*viewer_team=*/1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(line.has_value());
+    EXPECT_EQ(concatText(*line), "vic k-ed out");
+}
+
 // -- k_flag_taken -----------------------------------------------------------------------------
 
 TEST(EventLogLineForTest, FlagTakenShowsTheGrabbersSpeedInTheConfiguredUnitAndTintsFlagByTeam) {
