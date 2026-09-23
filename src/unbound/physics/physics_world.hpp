@@ -381,14 +381,19 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 /// \detail Pairs (i < j) in `*agents` order; no self-pairing. Purely O(n^2), no broad-phase. Each
 ///   agent's upright capsule is sized/massed at runtime from its `suit_type`; `position` is the
 ///   feet, the capsule centre half a body up. Each agent's tick-start pose is the `position` of
-///   the element of `tick_start` with the same `agent_id` (its own current position when none
-///   matches, i.e. no sweep for it). A pair already overlapping at its end poses is handled as
-///   before: pushed apart along the contact normal by inverse mass (the lighter body yields more).
-///   Otherwise, if `sweptCapsuleCapsuleOverlap` finds a contact during the tick AND the pair is
-///   closing along that contact's normal (`dot(v_a - v_b, n) < 0`; a pair that only touched
-///   earlier in the tick while separating is left alone), both are moved to their poses at
-///   `hit_t` (feet interpolated linearly between the tick-start and end positions) and then pushed
-///   apart the same way, so two agents never pass through each other. For a contacted pair,
+///   the first element of `tick_start` with the same `agent_id`. When BOTH agents of a pair have
+///   one, the pair is swept first (`sweptCapsuleCapsuleOverlap` from the tick-start to the end
+///   poses): if the first contact lies strictly inside or at the end of the tick (`hit_t > 0`) and
+///   the pair is closing along that contact's normal (`dot(v_a - v_b, n) < 0`), that contact
+///   decides the normal and penetration and both agents are moved to their poses at `hit_t` (feet
+///   interpolated linearly between the tick-start and end positions), whether or not the end
+///   poses overlap -- so a fast pair whose centres cross within the tick is still resolved on the
+///   side it approached from, and two agents never pass through each other. Otherwise (no
+///   tick-start pose for one of them, no swept contact, a contact already present at tick start,
+///   or a pair that is separating) the pair falls back to the end-pose check: overlapping end
+///   poses are handled as before, anything else is skipped -- so a pair that touched at tick start
+///   and is separating is never snapped back. A contacted pair is then pushed apart along the
+///   contact normal by inverse mass (the lighter body yields more). For a contacted pair,
 ///   `crashEnergies(v_a, m_a, v_b, m_b, n, k_impact_bounce_fraction, k_crash_energy_split)` is
 ///   taken from the pre-exchange velocities, then the velocities are exchanged by
 ///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`) exactly as before (momentum
