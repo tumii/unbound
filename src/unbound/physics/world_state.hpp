@@ -148,7 +148,9 @@ struct WorldStepTiming {
 ///   DamageSource::k_environment}` is reported with the agent as its own source (`impactor_mass`
 ///   0, so it never kicks a flag); an agent brought to 0 armor this way dies this tick with
 ///   `DeathEvent{victim, victim, k_environment}` unless a later damage event this tick is
-///   attributed.
+///   attributed. The agent/agent pass is `resolveAgentCollisions` with `prev.agents` as the
+///   tick-start poses and `next.friendly_fire`; a crash death is `DeathEvent{other agent, victim,
+///   k_collision}`.
 /// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
 ///   detonation, or another mine's blast in this same chain-reaction sweep) explodes through
 ///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.owner` (so the kill

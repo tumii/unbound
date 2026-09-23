@@ -3542,7 +3542,9 @@ TEST(ResolveAgentCollisionsTest, OverlappingEqualAgentsArePushedApartSymmetrical
     std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
                                        agentAt(SuitType::k_light, 400.0)};
 
-    resolveAgentCollisions(&agents);
+    std::vector<PlayerState> const tick_start = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_QUANTITY_NEAR(-100 * mm, agents[0].position.x, 1 * mm);
     EXPECT_QUANTITY_NEAR(500 * mm, agents[1].position.x, 1 * mm);
@@ -3556,7 +3558,9 @@ TEST(ResolveAgentCollisionsTest, ClosingVelocitiesAreResolvedToSeparating) {
                                        agentAt(SuitType::k_light, 400.0)};
     agents[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
 
-    resolveAgentCollisions(&agents);
+    std::vector<PlayerState> const tick_start = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     // a slowed (it was driving into b), b pushed forward.
     EXPECT_LT(agents[0].velocity.x, 2000 * mm / s);
@@ -3571,7 +3575,9 @@ TEST(ResolveAgentCollisionsTest, HeavyAgentBarelyYieldsToLightOne) {
     Millimeters const light_start = agents[0].position.x.numerical_value_in(mm);
     Millimeters const heavy_start = agents[1].position.x.numerical_value_in(mm);
 
-    resolveAgentCollisions(&agents);
+    std::vector<PlayerState> const tick_start = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     Millimeters const light_moved =
         std::abs(agents[0].position.x.numerical_value_in(mm) - light_start);
@@ -3584,7 +3590,9 @@ TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
     std::vector<PlayerState> agents = {agentAt(SuitType::k_light, 0.0),
                                        agentAt(SuitType::k_light, 5000.0)};
 
-    resolveAgentCollisions(&agents);
+    std::vector<PlayerState> const tick_start = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
 
     EXPECT_EQ(agents[0].position.x, 0 * mm);
     EXPECT_EQ(agents[1].position.x, 5000 * mm);

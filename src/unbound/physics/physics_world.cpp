@@ -342,7 +342,40 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
     state.last_damage_yaw = yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
 }
 
-void resolveAgentCollisions(std::vector<PlayerState>* agents) {
+namespace {
+
+Vec3<Length> tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tick_start) {
+    for (PlayerState const& before : tick_start) {
+        if (before.agent_id == agent.agent_id) return toLengthVec(before.position);
+    }
+    return toLengthVec(agent.position);
+}
+
+void applyCrashDamage(PlayerState& target, PlayerState const& other,
+                      SquareMeterPerSecondSquaredF64 dissipated, TickPoint now,
+                      std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+    if (!damageLands(other.agent_id, other.team_id, target, friendly_fire)) return;
+    std::int32_t const removed =
+        applyArmorDamage(target, impactHitpoints(suitArmorMax(target.suit_type), dissipated), now);
+    if (removed <= 0) return;
+    Length const half_target = collisionVolumeForSuitType(target.suit_type).heightMm() * 0.5;
+    Length const half_other = collisionVolumeForSuitType(other.suit_type).heightMm() * 0.5;
+    Vec3<Length> const toward_other =
+        (toLengthVec(other.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
+        (toLengthVec(target.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
+    recordDamageDirection(target, Vec3<double>{toward_other.x.numerical_value_in(mm),
+                                               toward_other.y.numerical_value_in(mm),
+                                               toward_other.z.numerical_value_in(mm)});
+    damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed, target.position,
+                                      target.velocity, 0.0 * kg, DamageSource::k_collision,
+                                      ProjectileKind::k_test_ball});
+}
+
+}  // namespace
+
+void resolveAgentCollisions(std::vector<PlayerState>* agents,
+                            std::vector<PlayerState> const& tick_start, TickPoint now,
+                            std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::size_t const n = agents->size();
     for (std::size_t i = 0; i < n; ++i) {
         for (std::size_t j = i + 1; j < n; ++j) {
@@ -350,30 +383,44 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
             PlayerState& b = (*agents)[j];
             Capsule const volume_a = collisionVolumeForSuitType(a.suit_type);
             Capsule const volume_b = collisionVolumeForSuitType(b.suit_type);
-            // position is at the feet; the capsule center is half a body up.
-            Vec3<Length> const center_a =
-                toLengthVec(a.position) +
-                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
-            Vec3<Length> const center_b =
-                toLengthVec(b.position) +
-                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
+            Vec3<Length> const lift_a{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
+            Vec3<Length> const lift_b{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
+            Vec3<Length> const feet_a_end = toLengthVec(a.position);
+            Vec3<Length> const feet_b_end = toLengthVec(b.position);
             Vec3<Length> bottom_a{};
             Vec3<Length> top_a{};
             Vec3<Length> bottom_b{};
             Vec3<Length> top_b{};
-            capsuleAxisEndpoints(center_a, volume_a, bottom_a, top_a);
-            capsuleAxisEndpoints(center_b, volume_b, bottom_b, top_b);
+            capsuleAxisEndpoints(feet_a_end + lift_a, volume_a, bottom_a, top_a);
+            capsuleAxisEndpoints(feet_b_end + lift_b, volume_b, bottom_b, top_b);
 
             Vec3<double> normal{};
             Length penetration{};
             if (!capsuleCapsuleOverlap(bottom_a, top_a, volume_a.radiusMm(), bottom_b, top_b,
                                        volume_b.radiusMm(), &normal, &penetration)) {
-                continue;
+                Vec3<Length> const feet_a_start = tickStartFeet(a, tick_start);
+                Vec3<Length> const feet_b_start = tickStartFeet(b, tick_start);
+                Vec3<Length> bottom_a_start{};
+                Vec3<Length> top_a_start{};
+                Vec3<Length> bottom_b_start{};
+                Vec3<Length> top_b_start{};
+                capsuleAxisEndpoints(feet_a_start + lift_a, volume_a, bottom_a_start, top_a_start);
+                capsuleAxisEndpoints(feet_b_start + lift_b, volume_b, bottom_b_start, top_b_start);
+                double hit_t = 0.0;
+                if (!sweptCapsuleCapsuleOverlap(bottom_a_start, bottom_a, top_a_start, top_a,
+                                                volume_a.radiusMm(), bottom_b_start, bottom_b,
+                                                top_b_start, top_b, volume_b.radiusMm(), &hit_t,
+                                                &normal, &penetration)) {
+                    continue;
+                }
+                if (dot(Vec3<Speed>{a.velocity} - Vec3<Speed>{b.velocity}, normal) >=
+                    0.0 * (m / s)) {
+                    continue;
+                }
+                a.position = toExactLengthPoint(feet_a_start + (feet_a_end - feet_a_start) * hit_t);
+                b.position = toExactLengthPoint(feet_b_start + (feet_b_end - feet_b_start) * hit_t);
             }
 
-            // Split the push-apart by inverse mass (lighter body yields more),
-            // so neither stays embedded and a heavy suit shoves a light one
-            // rather than the reverse. normal points from b toward a.
             KilogramF64 const mass_a = massForSuitType(a.suit_type);
             KilogramF64 const mass_b = massForSuitType(b.suit_type);
             double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
@@ -384,15 +431,17 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
             b.position =
                 toExactLengthPoint(toLengthVec(b.position) - normal * penetration * (1.0 - frac_a));
 
-            // Exchange the normal-direction velocities (near-inelastic, same
-            // low bounce fraction as terrain contacts -- agents shouldn't
-            // ping off each other springily).
             Vec3<Speed> velocity_a{a.velocity};
             Vec3<Speed> velocity_b{b.velocity};
+            CrashEnergies const crash =
+                crashEnergies(velocity_a, mass_a, velocity_b, mass_b, normal,
+                              k_impact_bounce_fraction, k_crash_energy_split);
             resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
                                  k_impact_bounce_fraction);
             a.velocity = toExactSpeedVec(velocity_a);
             b.velocity = toExactSpeedVec(velocity_b);
+            applyCrashDamage(a, b, crash.a, now, damage_out, friendly_fire);
+            applyCrashDamage(b, a, crash.b, now, damage_out, friendly_fire);
         }
     }
 }
