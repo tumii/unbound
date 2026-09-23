@@ -112,6 +112,12 @@ http_archive(
 http_archive(
     name = "miniupnpc",
     build_file = "//third_party/miniupnpc:BUILD.miniupnpc.bazel",
+    # The archive root holds a plain-text file named VERSION. On Windows'
+    # case-insensitive filesystem it shadows the standard <version> header
+    # (included by mp-units) wherever the root is on an include path, and
+    # Bazel's Windows toolchain passes the repository root as a plain /I.
+    patch_cmds = ["rm -f VERSION"],
+    patch_cmds_win = ["Remove-Item -Force -ErrorAction SilentlyContinue VERSION"],
     sha256 = "d52a0afa614ad6c088cc9ddff1ae7d29c8c595ac5fdd321170a05f41e634bd1a",
     strip_prefix = "miniupnpc-2.3.3",
     url = "https://miniupnp.tuxfamily.org/files/miniupnpc-2.3.3.tar.gz",
