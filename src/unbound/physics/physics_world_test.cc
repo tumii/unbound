@@ -3864,6 +3864,102 @@ TEST(ResolveAgentCollisionsTest, UnmatchedTickStartResolvesOverlapLikeTheEndPose
     EXPECT_LT(with_none[0].velocity.x, end[0].velocity.x);
 }
 
+// Fix round 1: a fast pair whose centres cross within the tick, so the END poses overlap on the
+// far side. The swept contact (hit_t > 0) decides, so the pair is resolved on the side it
+// approached from, not pushed through.
+TEST(ResolveAgentCollisionsTest, LightsCrossingCentresWithOverlappingEndPosesKeepTheirOrder) {
+    // 100 m/s each, 1.7 m apart at tick start: end feet at +150/-150 (overlapping past centre).
+    std::vector<PlayerState> const tick_start = {
+        crashAgent(SuitType::k_light, -850.0, 1, 100'000.0),
+        crashAgent(SuitType::k_light, 850.0, 2, -100'000.0)};
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 150.0, 1, 100'000.0),
+                                       crashAgent(SuitType::k_light, -150.0, 2, -100'000.0)};
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+
+    EXPECT_LT(agents[0].position.x, agents[1].position.x);
+    EXPECT_EQ(damage.size(), 2U);
+    expectCrashEventsMatchArmorDrops(before, agents, damage);
+}
+
+TEST(ResolveAgentCollisionsTest, FastLightOverlappingPastAHeavysCentreStaysOnItsOwnSide) {
+    // Light at 150 m/s from 1.2 m before a standing Heavy (radii sum 1 m) to 0.3 m past it.
+    std::vector<PlayerState> const tick_start = {
+        crashAgent(SuitType::k_light, -1200.0, 1, 150'000.0),
+        crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 300.0, 1, 150'000.0),
+                                       crashAgent(SuitType::k_heavy, 0.0, 2, 0.0)};
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+
+    EXPECT_LT(agents[0].position.x, agents[1].position.x);
+    EXPECT_LT(agents[0].armor, before[0].armor);
+    EXPECT_GE(eventsFor(damage, 1), 1);
+    expectCrashEventsMatchArmorDrops(before, agents, damage);
+}
+
+// A contact already present at tick start (a resting shove) falls back to the end-pose check:
+// the same push-apart as with no tick-start poses at all.
+TEST(ResolveAgentCollisionsTest, ContactAlreadyTouchingAtTickStartKeepsThePushApart) {
+    std::vector<PlayerState> const tick_start = {crashAgent(SuitType::k_light, 0.0, 1, 1'000.0),
+                                                 crashAgent(SuitType::k_heavy, 700.0, 2, 0.0)};
+    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, 10.0, 1, 1'000.0),
+                                          crashAgent(SuitType::k_heavy, 700.0, 2, 0.0)};
+    std::vector<PlayerState> swept = end;
+    std::vector<PlayerState> fallback = end;
+    std::vector<DamageEvent> damage_swept;
+    std::vector<DamageEvent> damage_fallback;
+    resolveAgentCollisions(&swept, tick_start, tickFromNanos(0), &damage_swept, false);
+    resolveAgentCollisions(&fallback, {}, tickFromNanos(0), &damage_fallback, false);
+
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_TRUE(samePosition(swept[i].position, fallback[i].position));
+        EXPECT_TRUE(sameVelocity(swept[i].velocity, fallback[i].velocity));
+    }
+    // And it really was pushed apart.
+    EXPECT_LT(swept[0].position.x, end[0].position.x);
+    EXPECT_TRUE(damage_swept.empty());
+}
+
+TEST(ResolveAgentCollisionsTest, PairTouchingAtTickStartAndSeparatingIsNotSnappedBack) {
+    std::vector<PlayerState> const tick_start = {crashAgent(SuitType::k_light, 0.0, 1, -20'000.0),
+                                                 crashAgent(SuitType::k_light, 500.0, 2, 20'000.0)};
+    std::vector<PlayerState> const end = {crashAgent(SuitType::k_light, -200.0, 1, -20'000.0),
+                                          crashAgent(SuitType::k_light, 700.0, 2, 20'000.0)};
+    std::vector<PlayerState> agents = end;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, tick_start, tickFromNanos(0), &damage, false);
+
+    EXPECT_TRUE(damage.empty());
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_TRUE(samePosition(agents[i].position, end[i].position));
+        EXPECT_TRUE(sameVelocity(agents[i].velocity, end[i].velocity));
+    }
+}
+
+// Coarse hurt direction: each damaged side's last_damage_yaw points toward the other's side
+// (0 = +x, a half turn = -x), within a quarter turn. Both start facing +y so a no-op is visible.
+TEST(ResolveAgentCollisionsTest, CrashHurtDirectionPointsTowardTheOtherAgent) {
+    std::vector<PlayerState> agents = {crashAgent(SuitType::k_light, 0.0, 1, 50'000.0),
+                                       crashAgent(SuitType::k_light, 300.0, 2, -50'000.0)};
+    agents[0].last_damage_yaw = 16384;
+    agents[1].last_damage_yaw = 16384;
+    std::vector<PlayerState> const before = agents;
+    std::vector<DamageEvent> damage;
+    resolveAgentCollisions(&agents, before, tickFromNanos(0), &damage, false);
+    ASSERT_LT(agents[0].armor, before[0].armor);
+    ASSERT_LT(agents[1].armor, before[1].armor);
+
+    auto turn_distance = [](std::uint16_t yaw, std::uint16_t target) {
+        std::uint16_t const d = static_cast<std::uint16_t>(yaw - target);
+        return std::min<int>(d, 65536 - d);
+    };
+    EXPECT_LT(turn_distance(agents[0].last_damage_yaw, 0), 8192);      // a hurt from +x (b)
+    EXPECT_LT(turn_distance(agents[1].last_damage_yaw, 32768), 8192);  // b hurt from -x (a)
+}
+
 TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
     for (SuitType sa : k_crash_suits) {
         for (SuitType sb : k_crash_suits) {
