@@ -105,6 +105,26 @@ bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> co
                                Vec3<Length> const& capsule_top_end, Length capsule_radius,
                                double* hit_t, Vec3<double>* normal, Length* penetration);
 
+/// \brief Sweeps two capsules, each axis endpoint translating linearly from its start to its end
+///   pose over the tick, and reports the first substep at which they overlap.
+/// \pre `hit_t`, `normal` and `penetration` non-null.
+/// \detail Substep count from `chooseSweepSubstepCount(|relative displacement of the centres|,
+///   radius_a + radius_b)` (a capsule's centre is the midpoint of its axis); samples t = 0, 1/N,
+///   ..., 1 in order and stops at the first overlap by `capsuleCapsuleOverlap`. `hit_t` (0 if
+///   already overlapping at the start), `normal` (from b's axis toward a's) and `penetration` are
+///   filled only on a true return and equal what `capsuleCapsuleOverlap` reports for the two poses
+///   at `hit_t`. Catches two capsules that pass through each other within the tick while
+///   overlapping at neither end. False, outputs untouched, when no sample overlaps. A stationary
+///   pair (start == end for both) returns exactly what `capsuleCapsuleOverlap` returns, with
+///   `hit_t == 0` on a true return.
+bool sweptCapsuleCapsuleOverlap(Vec3<Length> const& bottom_a_start,
+                                Vec3<Length> const& bottom_a_end, Vec3<Length> const& top_a_start,
+                                Vec3<Length> const& top_a_end, Length radius_a,
+                                Vec3<Length> const& bottom_b_start,
+                                Vec3<Length> const& bottom_b_end, Vec3<Length> const& top_b_start,
+                                Vec3<Length> const& top_b_end, Length radius_b, double* hit_t,
+                                Vec3<double>* normal, Length* penetration);
+
 /// \brief Resolves a collision between two *dynamic* bodies along `normal` (pointing from b toward
 ///   a): the standard momentum-conserving, restitution-scaled impulse exchange (restitution=1
 ///   conserves all normal-direction kinetic energy, restitution=0 leaves both bodies with the same

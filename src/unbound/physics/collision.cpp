@@ -687,4 +687,27 @@ bool sweptSphereCapsuleOverlap(Vec3<Length> const& sphere_start, Vec3<Length> co
     });
 }
 
+bool sweptCapsuleCapsuleOverlap(Vec3<Length> const& bottom_a_start,
+                                Vec3<Length> const& bottom_a_end, Vec3<Length> const& top_a_start,
+                                Vec3<Length> const& top_a_end, Length radius_a,
+                                Vec3<Length> const& bottom_b_start,
+                                Vec3<Length> const& bottom_b_end, Vec3<Length> const& top_b_start,
+                                Vec3<Length> const& top_b_end, Length radius_b, double* hit_t,
+                                Vec3<double>* normal, Length* penetration) {
+    Vec3<Length> const centre_motion_a =
+        ((bottom_a_end - bottom_a_start) + (top_a_end - top_a_start)) * 0.5;
+    Vec3<Length> const centre_motion_b =
+        ((bottom_b_end - bottom_b_start) + (top_b_end - top_b_start)) * 0.5;
+    int const substeps =
+        chooseSweepSubstepCount(magnitude(centre_motion_a - centre_motion_b), radius_a + radius_b);
+    return sweepLinear(substeps, hit_t, [&](double t) {
+        Vec3<Length> const bottom_a = bottom_a_start + (bottom_a_end - bottom_a_start) * t;
+        Vec3<Length> const top_a = top_a_start + (top_a_end - top_a_start) * t;
+        Vec3<Length> const bottom_b = bottom_b_start + (bottom_b_end - bottom_b_start) * t;
+        Vec3<Length> const top_b = top_b_start + (top_b_end - top_b_start) * t;
+        return capsuleCapsuleOverlap(bottom_a, top_a, radius_a, bottom_b, top_b, radius_b, normal,
+                                     penetration);
+    });
+}
+
 }  // namespace unbound
