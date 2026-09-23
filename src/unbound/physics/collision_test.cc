@@ -445,6 +445,121 @@ TEST(SweptSphereCapsuleOverlapTest, AccountsForCapsuleOwnMotion) {
     EXPECT_NEAR(hit_t, 0.275, 0.12);
 }
 
+// --- sweptCapsuleCapsuleOverlap (PLAN-physical-damage) ---
+
+namespace {
+
+// An upright capsule of 1200 mm axis whose bottom endpoint sits at `x` mm along the x axis.
+Vec3<Length> bottomAt(double x) { return pos(x, 0, 0); }
+Vec3<Length> topAt(double x) { return pos(x, 0, 1200); }
+
+Vec3<Length> lerp(Vec3<Length> const& a, Vec3<Length> const& b, double t) {
+    return a + (b - a) * t;
+}
+
+}  // namespace
+
+TEST(SweptCapsuleCapsuleOverlapTest, AlreadyOverlappingAtTheStartHitsAtTimeZero) {
+    double hit_t = -1.0;
+    Vec3<double> normal{};
+    Length penetration{};
+    bool const hit = sweptCapsuleCapsuleOverlap(
+        bottomAt(0), bottomAt(-2000), topAt(0), topAt(-2000), 300.0 * mm, bottomAt(400),
+        bottomAt(2400), topAt(400), topAt(2400), 300.0 * mm, &hit_t, &normal, &penetration);
+    EXPECT_TRUE(hit);
+    EXPECT_EQ(hit_t, 0.0);
+}
+
+TEST(SweptCapsuleCapsuleOverlapTest, CatchesTwoCapsulesPassingThroughEachOtherWithinATick) {
+    // a from x=-3000 to +3000, b from +3000 to -3000: far apart at both ends, coincident mid-tick.
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_FALSE(capsuleCapsuleOverlap(bottomAt(-3000), topAt(-3000), 300.0 * mm, bottomAt(3000),
+                                       topAt(3000), 300.0 * mm, &normal, &penetration));
+    ASSERT_FALSE(capsuleCapsuleOverlap(bottomAt(3000), topAt(3000), 300.0 * mm, bottomAt(-3000),
+                                       topAt(-3000), 300.0 * mm, &normal, &penetration));
+
+    double hit_t = -1.0;
+    bool const hit = sweptCapsuleCapsuleOverlap(
+        bottomAt(-3000), bottomAt(3000), topAt(-3000), topAt(3000), 300.0 * mm, bottomAt(3000),
+        bottomAt(-3000), topAt(3000), topAt(-3000), 300.0 * mm, &hit_t, &normal, &penetration);
+    EXPECT_TRUE(hit);
+    EXPECT_GT(hit_t, 0.0);
+    EXPECT_LT(hit_t, 1.0);
+    // a approaches from -x, so at first contact the normal (b -> a) points toward -x.
+    EXPECT_LT(normal.x, 0.0);
+}
+
+TEST(SweptCapsuleCapsuleOverlapTest, ParallelMotionNeverWithinReachLeavesOutputsUntouched) {
+    double hit_t = -7.0;
+    Vec3<double> normal{0.25, 0.5, 0.75};
+    Length penetration = 42.0 * mm;
+    // Both translate +x by 5 m, 1000 mm apart in y; radii sum 600 mm.
+    bool const hit = sweptCapsuleCapsuleOverlap(
+        pos(0, 0, 0), pos(5000, 0, 0), pos(0, 0, 1200), pos(5000, 0, 1200), 300.0 * mm,
+        pos(0, 1000, 0), pos(5000, 1000, 0), pos(0, 1000, 1200), pos(5000, 1000, 1200), 300.0 * mm,
+        &hit_t, &normal, &penetration);
+    EXPECT_FALSE(hit);
+    EXPECT_EQ(hit_t, -7.0);
+    EXPECT_EQ(normal.x, 0.25);
+    EXPECT_EQ(normal.y, 0.5);
+    EXPECT_EQ(normal.z, 0.75);
+    EXPECT_EQ(asMm(penetration), 42.0);
+}
+
+TEST(SweptCapsuleCapsuleOverlapTest, ReportedContactMatchesTheStaticOverlapAtHitT) {
+    Vec3<Length> const a_bottom_start = bottomAt(-2500);
+    Vec3<Length> const a_bottom_end = pos(1500, 200, 100);
+    Vec3<Length> const a_top_start = topAt(-2500);
+    Vec3<Length> const a_top_end = pos(1500, 200, 1300);
+    Vec3<Length> const b_bottom_start = bottomAt(900);
+    Vec3<Length> const b_bottom_end = bottomAt(700);
+    Vec3<Length> const b_top_start = topAt(900);
+    Vec3<Length> const b_top_end = topAt(700);
+
+    double hit_t = -1.0;
+    Vec3<double> normal{};
+    Length penetration{};
+    ASSERT_TRUE(sweptCapsuleCapsuleOverlap(a_bottom_start, a_bottom_end, a_top_start, a_top_end,
+                                           300.0 * mm, b_bottom_start, b_bottom_end, b_top_start,
+                                           b_top_end, 450.0 * mm, &hit_t, &normal, &penetration));
+
+    Vec3<double> static_normal{};
+    Length static_penetration{};
+    ASSERT_TRUE(capsuleCapsuleOverlap(
+        lerp(a_bottom_start, a_bottom_end, hit_t), lerp(a_top_start, a_top_end, hit_t), 300.0 * mm,
+        lerp(b_bottom_start, b_bottom_end, hit_t), lerp(b_top_start, b_top_end, hit_t), 450.0 * mm,
+        &static_normal, &static_penetration));
+    EXPECT_NEAR(normal.x, static_normal.x, 1e-9);
+    EXPECT_NEAR(normal.y, static_normal.y, 1e-9);
+    EXPECT_NEAR(normal.z, static_normal.z, 1e-9);
+    EXPECT_NEAR(asMm(penetration), asMm(static_penetration), 1e-6);
+    // Normal points from b toward a: a comes from -x.
+    EXPECT_LT(normal.x, 0.0);
+}
+
+TEST(SweptCapsuleCapsuleOverlapTest, StationaryPairAgreesWithTheStaticOverlap) {
+    for (double gap : {350.0, 599.0, 601.0, 2000.0}) {
+        Vec3<double> static_normal{};
+        Length static_penetration{};
+        bool const static_hit =
+            capsuleCapsuleOverlap(bottomAt(0), topAt(0), 300.0 * mm, bottomAt(gap), topAt(gap),
+                                  300.0 * mm, &static_normal, &static_penetration);
+        double hit_t = -1.0;
+        Vec3<double> normal{};
+        Length penetration{};
+        bool const hit = sweptCapsuleCapsuleOverlap(
+            bottomAt(0), bottomAt(0), topAt(0), topAt(0), 300.0 * mm, bottomAt(gap), bottomAt(gap),
+            topAt(gap), topAt(gap), 300.0 * mm, &hit_t, &normal, &penetration);
+        EXPECT_EQ(hit, static_hit) << "gap " << gap;
+        if (hit && static_hit) {
+            EXPECT_EQ(hit_t, 0.0);
+            EXPECT_NEAR(normal.x, static_normal.x, 1e-9);
+            EXPECT_NEAR(asMm(penetration), asMm(static_penetration), 1e-6);
+        }
+    }
+}
+
 // --- resolveBodyCollision ---
 
 // `normal` points from b toward a, so "approaching" means dot(va-vb,
