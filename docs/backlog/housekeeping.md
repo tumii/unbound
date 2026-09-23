@@ -40,3 +40,30 @@ playtest findings:
   * event messages: the announcer message still reads enemy flag rather than <colored>flag</colored>
   * fov indicator: slighly tint the space between the bars (fade from ego to max range, bars may also fade to be less invasive, but shall still be much much more visible than the tint)
   * grapple pips are grenade-colored, not grapple-colored
+  * add white dashed vertical line to energy bar for minimum energy needed to dash (or multiple lines if multiple dashes are possible with the current settings)
+  * bug: there is an empty dark square below the score box?
+  * pistol kills read "chaingun" -> investigate if the weapon or bullet is queried and fix throughout.
+* map edge detonates projectiles => shall move on for a short while, no need to render explosion etc. just let them fade out
+* grapple never returns to idle position (like rail), should only come forward while charging (TODO after 3d remodeling)
+* bullet trails shall be thicker/more visible, right now they are very thin (inconsistent thin in 2d)
+* flag has too much air-resistance/drag, shall be reduced by 20%
+* greens of rail and mortar could be a bit more differentiatable, consider mixing some blue into the bright green
+* dash feels fine for the armors (will need more playtesting, but best balance yet), BUT: the upwards momentum seems not to incorporate gravity -> you gain much more by dashing upwards than you _should_ (at least from gut feeling) -> consider the amount of momentum gain against the "realistic" momentum gain if you would have jetted into that direction for that amount of energy, something seems off...
+* loadout menu (N) shall be closable/exitable with Esc, too.
+* loadout menu shall give tooltips for all the selected weapons (will lead to scrolling in low resolutions for heavy armor, accepted) and show a diff view while hovering over weapon in slot/in selection menu
+
+* mini features:
+  * extend time in ctf for N minutes if draw at the end (if N = 0, don't extend; during extension, first cap decides; if -1 extend until one has won)
+  * crosshairs for all bullet types
+    * gren launcher/thumper need longer trail down
+    * mortar is similar to gren, but larger still
+    * shuriken are similar to disc but with a 2x2 pixel dot in the middle
+    * impaler is like disc but vertical , non-ex-tip has a vertical line in the middle
+  * add aiming help for grapple:
+    * while charging, draw a transparent orb around the player with the grapple's range, indicate hit position with little grapple-colored orb which accounts for ego speed and grapple drop
+  
+
+* animations (after remodel)
+  * add reload animation for weapons 
+  * add arms holding non-in-hand weapons (at back and when forward, in addition to real hands)
+

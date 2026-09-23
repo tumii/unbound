@@ -32,12 +32,6 @@ Seeing them is expected; they are not new findings.
 
 The headless test covers the mechanism; this covers it with real people.
 
-11. **A camper cannot lock you in a respawn loop.** In `duel`, have the winner
-    stand still **on the loser's spawn zone** and keep firing. Expect the loser
-    to respawn clear of him — pushed to the far side of the zone if need be —
-    and the round to proceed. This is the loop you hit: spawn separation used
-    to be 2 m while splash radii are 3-6 m, so a stationary player killed each
-    respawn without aiming. Worth trying with the mortar (6 m, the widest).
 12. **Two players, both get bodies.** `game_mode = duel`, `bots = 0`. Host on
     one machine, join from another. Both walk team → loadout → spawn. Expect
     **both** to end up with a body and the round to go live. (Before this fix
@@ -90,33 +84,9 @@ default seeds).
 200. **Spectator.** F8 while alive → watching: the minimap stays, your white
     ring vanishes; follow a bot: it gets the white ring and the view centres
     on it when `range>0`. Wrong: minimap gone when you have no body.
-201. **Spawn screen.** M: the map screen's shading looks like before
-    (slightly coarser cells acceptable), zones/markers unchanged; the HUD
-    minimap is NOT drawn over it. K, respawn: minimap returns.
-202. **Browser watch.** `./play --configure` in one terminal, `./play --serve`
-    in another: Play tab → address `127.0.0.1` → query shows online → tick
-    "watch": within a second the canvas shows the shaded map and a disc per
-    player (team hue ring/fill; grey for team 0); blasts as coloured rings,
-    shots as white dots; untick: polling stops.
 
 ## AO. Classic maps: real T2 missions, Tribes 1 and Tribes: Ascend (PLAN-classic-maps-t1-ta, merged 2026-09-04 `f891fed`; viewer-checked, not yet played)
 
-Settings: `render_mode = 3d`, `game_mode = tdm`, `team_count = 2`; rebake
-first (`bazel build //...`);
-`map_path = maps/<name>.fpsmap`. Viewer 2026-09-04: all eleven load and
-render with their skies; `katabatic_ta` needed its `.r16` axes swapped (done).
-
-Developer 2026-09-04: a T:A map was not smooth — fixed `aefdef9` (×2 upsampling;
-viewer shows rolling hills). Katabatic's north-edge plateau and Drydock's flat
-edge bands are genuine source data: say in 217 whether they read as features.
-214. **T2 with real bases.** `katabatic_t2`, team 1: you spawn in the strip at
-    your edge; the flag pedestal and a bunker/pad/tower cluster are visible at
-    the base; remote towers on the mid hills. Ski base to base: smooth hills,
-    heights read like Katabatic. Wrong: boxes floating or buried; flags far
-    from the bases.
-215. **Riverdance vs Raindance.** `riverdance_t2` (T2's own remake) and
-    `raindance_t2` (Classic-mod port of T1) both load; say which reads closer
-    to what you remember.
 216. **T1/T:A orientation.** For each of `raindance_t1`, `dangerous_crossing_t1`,
     `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`: original,
     mirrored or transposed? The fix is `--flip-rows` in that map's README
@@ -132,13 +102,8 @@ edge bands are genuine source data: say in 217 whether they read as features.
 
 250. **Duel promotion after a re-pick.** Mode `duel`, host alive: press M, pick a new point, release; then die and get promoted from the queue: you spawn at the NEW point (host and joiner alike). Wrong: the old point.
 
-## AV. Tutorial unblocked (`7dcaef6`, not yet playtested)
-
-263. **Jet + forward in 3D** (`7126c1c`). `render_mode = 3d`, free heading: hold jet and W only, no strafe: you accelerate forward and up along the thrust vector (as jet + strafe already did). In the 2D clamped slice the same keys still hover. Wrong: hovering in 3D with W held; free-falling in 2D with W held. Over-corrected: say if jet + W now feels stronger than jet + A/D.
-
 ## AZ. Out-of-bounds grid (PLAN-out-of-bounds-grid, merged 2026-09-07 `e905a5b`; viewer steps done by the orchestrator: fade-in band, terrain occlusion, corner join, overview rectangle, grazing-angle thinning all confirmed on tutorial/testbed)
 
-287. **Default edge grid, 3D.** `./play` on `rolling_hills_1600x1600`, `render_mode = 3d`, third person. Ski toward any map edge: nothing until ~20 m, then a yellow 1 m grid fades in on a vertical wall, fully bright with a soft halo by ~10 m; you stop at the wall and can slide along it; jetting up it keeps it in view. Wrong: grid visible from spawn, grid offset from where you stop, flicker along a structure face at the edge. Over-corrected: pops in hard at 20 m. Known (ISSUES "Bounds grid leftovers" (a)): with the camera in the plane the grid paints over your own suit — say how bad it is in play.
 288. **Projectiles pass.** Fire the disc launcher into the wall from 5 m: the round passes through and explodes on the far terrain, no impact flash on the grid. Wrong: detonates on the wall.
 289. **Inset bounds.** In a local copy of `maps/testbed_source/testbed.json` add `"play_bounds": { "x_mm": [-20000, 20000], "y_mm": [-20000, 20000] }`, rebuild maps: terrain beyond ±20 m still drawn; you cannot cross ±20 m; map-select shows the yellow rectangle inside the terrain and refuses a click outside with "OUTSIDE THE PLAY AREA". Revert afterwards.
 290. **Styled.** Same copy, add `"color": [0.2, 0.9, 1.0, 0.8], "grid_spacing_mm": 2000`: cyan 2 m grid. Wrong: still yellow.
@@ -160,51 +125,10 @@ edge bands are genuine source data: say in 217 whether they read as features.
 303. **2D slice view** (`render_mode = 2d`): the mine is a low box cross-section, the turret a 1 m box — acceptable.
 304. **At range.** From 40 m+: is the mine visible (it is a bright orange dash at 22 m — too visible for a trap?) and does the turret read as a turret or a lump (ISSUES "Deployables leftovers" (a)/(b))?
 
-## BB. Arm alternatives — railgun arm and the grapple dummy (PLAN-arm-alternatives, merged 2026-09-07 `9a70d34`; viewer: mount, pouch/HUD, grapple cord and endpoint confirmed; the rail shot's visibility is NOT confirmed — phase-2 fix in flight)
-
-305. **Railgun equip.** Loadout: light, arm = Weapon, arm weapon = Railgun. Spawn on `testbed`: a cyan cylinder sits in the back stack right of the large slot. Press F: it swings up above the **right** shoulder (mirror of a mortar's top-left), the HUD arm row highlights "Railgun" with 3 pips. Correct: swap animation, key cap shows F.
-306. **Railgun fire** (beam landed 2026-09-08). Fire at a wall 100 m away: a bright cyan beam from the right-shoulder muzzle to the wall at the fire tick, fading over ~1.5 s; one pip empties and refills over 30 s; the row's overlay refills over 1.5 s. Known: in first person the beam starts close to the camera and reads as a cone for its lifetime (ISSUES (a2)) — say how bad that is in play; from directly behind (third person) it is edge-on and may be invisible.
-307. **Damage.** Hit a bot light: it should die on the fourth hit (≈ 250 each). Over-tuned if two kill it.
-308. **Pouch.** Three shots 1.5 s apart, then the fourth press does nothing until a pip returns.
-309. **Pistol in the arm slot.** F equips it above the right shoulder; the row shows a normal reload bar; unlimited ammo.
-310. **Grapple.** Loadout: arm = Grapple. Aim at a structure 20 m away, tap F: a bright pink line from the arm's hand to the structure face for 1 s, the arm throws and returns. Aim at a bot: the line ends on its body. Aim at open ground: the line runs 40 m into the air and ends there. Three shots, then 30 s per shot. Wrong: a cast while F is still held; a line that starts inside the torso.
-311. **Utility arm unchanged.** Throwing, placing and `bind_weapon_slot_arm` (bind it first) behave exactly as before; nothing launches on its own when you select or hold F with a weapon arm.
-312. **Networked.** Join a hosted session: the host's railgun streaks, right-shoulder cylinder and pink cords are visible on the client; the client's own shots reach the host.
-313. **2D slice view.** The railgun box and the grapple line show as a cylinder cross-section / a line where the slice crosses them.
 
 ## BC. Findings pass 2 — mines, arm, barrels, tracers (PLAN-protector-arm-mines-findings, merged 2026-09-07/08; viewer: arm keyframes, elbow, throw timing, chaingun M barrels, railgun beam on `rolling_hills` confirmed)
 
-314. **Mines persist and are capped.** Light with ground mines: place all three; they stay until destroyed (wait a minute); the arm row shows three crossed-out pips and nothing regenerates; shoot one: its pip un-crosses and refills after the reload; die and respawn into a loadout without mines: every mine you placed detonates on the spawn, a teammate's do not.
-315. **Trails from the muzzle.** Chaingun in first person: the tracer starts at the barrel cluster, not a bead floating at the muzzle; from a second client, a remote shooter's first segment is present.
-316. **Throw timing.** Throw a grenade in third person: it leaves the hand as the arm reaches the top of the over-the-shoulder swing (~60 ms after the commit), not before; windup is a tall Z beside the pack (first segment straight up, forearm folded down); idle is first segment down, second up. Heavy: say whether the arm reads as a limb or as a chain of balls (ISSUES "Models v3 leftovers").
-317. **Chaingun barrels.** Chaingun S/M/L from the side: barrels as thick as the rounds they fire; L still reads as a single blob (known).
 318. **Map-edge crossings.** Fire any weapon toward a map edge from close by: rounds stop at the edge along their own line (no sideways bend); replays recorded before 2026-09-08 that crossed an edge will not resimulate identically (one-way determinism change, dev formats unversioned).
-
-## BD. Windows build and tutorial (PLAN-organize-windows-test, merged 2026-09-09; nothing here is verifiable on Linux beyond stage A)
-
-319. **Stage A (developer, Linux).** Read `WINDOWS.md` top to bottom: every quoted command is a single `winget`/`gh`/`powershell` line, a script under `tools/windows/` called by relative path, or the one `cd <your folder>` before the elevated `setup.ps1` (since PLAN-win4, 2026-09-21, the clone folder is the reader's choice and nothing names `C:\unbound`); `gh repo clone tumii/unbound-ai .` names the right remote; no step asks the reader to edit a file. Then `bazel build --announce_rc //src/unbound/app:main` still lists `-O2` and `-ffp-contract=off` under `build:linux` (the reviewer confirmed this on the branch; confirm once on `main`).
-320. **Stage B1, get the code (Windows tester, clean Win 11 or 10 22H2 x64, 40 GB free, current GPU drivers, no dev tools).** After `WINDOWS.md` steps 1–3: `WINDOWS.md` exists in the folder the tester chose (short, no spaces, e.g. `D:\unbound`). Wrong: `winget` unknown (App Installer from the Store), or `gh auth login` opens no browser.
-321. **Stage B2, `setup.ps1`.** Ends with `SETUP OK`; afterwards `winget list --id LLVM.LLVM` shows a **21.x**. Wrong and stop-worthy: a 22.x got installed — report before building.
-322. **Stage B3, `build.ps1` — the mp-units/clang-cl gate.** `BUILD OK` after 30–90 min; report the wall-clock either way. On failure send `windows-build-log.txt`; the first failing translation unit and whether it is a compile, link or toolchain error is the whole message. Do **not** drop `-ffp-contract=off` or the optimisation level to make it build.
-323. **Stage B4, local game (`play.ps1`).** A window on the default map, WASD moves, jetpack lifts, weapon fires, HUD legible. Wrong: the 3D view is mirrored or upside down (the D3D12 NDC risk) — screenshot, do not flip a camera. Also confirm HUD text reads left-to-right and the sky is up. A missing-DLL dialog means Bazel did not put `SDL3.dll` beside `main.exe`: copy it there by hand and report.
-324. **Stage B5, browser launcher (`play.ps1 -Configure`).** The default browser opens on `127.0.0.1:<port>`, the page shows the settings, *start a local game* opens a new console window plus the game. Wrong: no browser, or the game starts with default settings / on the wrong map (argument quoting) — report the exact settings chosen.
-325. **Stage B6, cross-play (`play.ps1 -Connect <linux address>`)** against `bazel-bin/src/unbound/app/server_main` on the Linux box, same LAN. Both players see each other move smoothly, shots register on both sides for ~30 s of movement; the Firewall prompt appeared and was allowed. Any rubber-banding or visible desync is the cross-toolchain determinism finding.
-326. **Stage B7, `test.ps1`.** `TESTS OK` with `//maps/tools:ter_to_source_test` reported skipped/incompatible; send `windows-test-report.txt` either way.
-
-## BE. Tutorial key setup, per-player config, full-slice zones (PLAN-tutorial-key-setup, merged 2026-09-10 `70dc5eb`; no viewer shots possible — the bank is under the plate from above and the panel has no viewer flag; the art critic waits on in-game screenshots)
-
-Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`; move `configs/active.cfg` and any personal `*.cfg` aside so `default.player.cfg` (`tutorial_completed = 0`) loads; `./play`.
-
-327. **Roof checkpoint cannot be missed.** At "Jet onto the building", sail over the house without landing: the task ticks as you cross the house's middle. Wrong: stays open until you land. Re-run (`./play --tutorial`) and land normally: ticks then too.
-328. **Gap checkpoint and the closed pit.** Ski, kick, jet across: the task ticks ~2 m after touching the shore plate, not over the valley. Fail the jump deliberately: you hit the shore's wall face and drop into the valley; walking east along the floor stops at that wall and the task stays open; `K` returns you to the roof. PrintScreen the 2D slice view here (the bank should read as one solid mass under the plate, no gap) — that shot is the critic's evidence.
-329. **Key setup appears.** After X, Z, Z the CONTROLS panel opens over the first-person view, the cursor is released, the checklist shows "Set up your keys", and no key moves the player. PrintScreen the panel. Wrong: no panel, or the character walks while you answer.
-330. **Keep the recommended keys.** Click it: panel closes, terminal prints `[tutorial] keys saved -- config '<yourname>' is now active`, checklist reads "Part 1 complete". `configs/` has six `<yourname>.*.cfg`, `active.cfg` names it six times, `<yourname>.player.cfg` carries `player_uid`, `player_name`, `tutorial_completed = 1`; `default.player.cfg` unchanged (no uid, `tutorial_completed = 0`).
-331. **Choose my own keys.** `./play --tutorial`, name `Tumi Test`. Click "Choose my own keys": one prompt per key with action, one-line explanation, current key, "3 / 12" progress. Press a key already used: the panel says it was taken from that action, which shows as unbound when you Backspace back to it. Escape keeps and moves on; Backspace goes back one.
-332. **The rest.** After twelve prompts the panel offers the remaining thirteen; answer "Set them" once, "Keep the defaults" on another run — both end the walkthrough and write the config. Name written: `tumi-test`; a second run with the same name yields `tumi-test-2`, not an overwrite.
-333. **New keys live immediately.** Right after the panel closes the new keys move, jet and fire without restart; the HUD `keys` caps show the new names.
-334. **Second launch.** `./play` starts free play on your config: your name over the capsule, your bindings, no tutorial. `./play --configure` shows `<yourname>` selected in every domain.
-335. **Uid hidden but present.** In `./play --configure` the Player tab has no `player_uid` row; edit another field, save, open the file: `player_uid` still there, same value. Same in the in-game settings menu (Escape → player): no row, Save keeps it.
-336. **Boss shotgun (carried from AX).** Behind the boss in the arena: does the fourth shot of a volley (the shotgun, ~4 s after it lands) show anything in the slice view? See ISSUES "Investigate shotgun tracer visibility in the 2D view".
 
 ## BF. Browser map editor and `.unbmap` bundles (PLAN-map-editor-web, merged 2026-09-12 `ed1d143`; the editor has never run in a browser — everything below is the first execution)
 
@@ -220,24 +144,6 @@ Setup: `python3 maps/tools/map_pack.py pack maps/testbed_source -o $TMPDIR/testb
 344. **Regions.** Press 1, click; set `extent layer_offset`, `z_min 0`, `z_max 3000`, `sign solid`; in the y-section drag its top. Correct: `z_max` follows. Press 3, four clicks, Enter; set `base_layer 1`. Save + bake: succeeds (a concave polygon may render oddly — known, ISSUES "Polygon region clipping").
 345. **Windows box.** Steps 337–339 in Edge from `file://` — nothing to build.
 
-## BG. Tutorial part 2 (ON HOLD 2026-09-13: the developer wants a human map-maker pass before any more agent time; the station screenshots in 349 are owed by that pass, not by the orchestrator): bigger base and half-circle parcours (PLAN-tutorial-3d-parcours, merged 2026-09-12 `b4bbcc3`; viewer: filleted ramp trough and the arc rollers confirmed by the art critic; the four station pictures could not be taken — the viewer spawns at the origin)
-
-Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`; move `configs/active.cfg` and personal configs aside; `./play` (or `./play --tutorial`). Report each step with the HUD speed where asked. Steps 346–349 are the merge's own check; 350–359 are the human map maker's checklist for the same map and can wait.
-
-346. **The ramp is a curve.** From the house, ski the ramp: no visible kink at the bottom; the lip still launches. Jet + ski makes the shore; ski-only falls short (say the speed at the lip both times).
-347. **The track reads as a route.** Leaving the base, the corridor ahead shows crests running across it, not a tiled bump pattern; the shoulders on both sides rise visibly. You should never be unsure which way the course goes. Wrong: a plain with no visible edges (ISSUES "Parcours geometry leftovers" (d)).
-348. **The speed gate is honest.** From the pipe's end, ski the downhill without jet: the gate at the bottom ticks (say the speed if it does not; the retune knobs are the 135° knot down to −44 m, then `k_speed_gate_min_mm_s` to 20 000).
-349. **Completion, and the four station screenshots.** One full run `k_p_leave` → `k_done` with the three special conditions (dash, ski-held grind, speed): "Part 2 complete" prints and free play unlocks; death at one station respawns at that station. PrintScreen four shots for the critic: (a) on the corridor centreline ~80 m before the dash wall looking along the route with the checkpoint cube on screen; (b) 60 m above the grind wall looking along its length (the junctions); (c) 60 m before the pipes looking along the route; (d) from the beacon looking back down the track. Copy them to `/tmp/unbound_sv/tutorial-retune/` or say where they are.
-350. **The longer 2D chain.** The ramp is visibly longer and steeper than before and the valley wider. Ski it and take the kicker with jet: you should just make the shore; without jet you must fall short. If either fails after three or four honest attempts, note the HUD speed at the lip.
-352. **The boss and the exit.** The boss sits at the far end of the longer arena; kill it, do the three view steps and the key setup as before.
-353. **Leaving the base.** The first message points north; a blue cube hangs outside the arena's north side. Walking off the plate's north edge must be a step, not a fall (a drop over a metre is the exit-apron join and needs retuning).
-354. **The seven stations.** (Cube drawing and ticking confirmed by the developer 2026-09-12; the per-station checks below remain.) Each in turn: only the *next* station's cube is drawn; passing through it ticks the task and the next cube appears. Ski: the first hills carry you downhill without jetting. Dash: the wall is too tall to jump or hop; double-tap direction + jet clears it; passing the cube without dashing must not tick. Grind: ski into the long wall with ski held and ride its face to the far end; releasing ski drops you. Pipe: you can ride up both sides (pipes aligned along the route since `84dfff3`; the pipe spawn now sits 3 m before pipe 0, the speed spawn 14 m past pipe 3). Speed: the downhill reaches 90 km/h by skiing alone, or say what you reached. Beacon: jetting straight up from underneath just reaches it; jumping does not.
-355. **Out of bounds.** Try to leave the track sideways: the ground must rise steeply enough that the route is obvious, and you must not be able to cut the circle across the middle.
-356. **Death and respawn.** `K` at three different stations: each puts you back at that station's start, still in the mouselook view with free heading, weapons intact. At grind and pipe you respawn on top of the previous obstacle — say whether that reads as odd.
-357. **The side-view key is inert.** X at any station does nothing (heading not re-clamped); Z still works; once the course is complete X works again.
-358. **Home.** The last cube sits beside your very first spawn; passing through it prints the completion line and unlocks free play. Look back down the valley: the whole 2D course should be visible from where you started.
-359. **The spawn-view sliver.** From the very first spawn, before moving: is there a black speck on the west wall at the top of the entry slot (ISSUES (g))? Say whether it bothers you; the fix is closing the base's sides.
-
 ## BH. Per-weapon crosshairs in a crosshair file (PLAN-hud-crosshair-file, merged 2026-09-12 `a527e72`; viewer: default pixel-identical, cascade and offset confirmed; the browser panel is unexecuted)
 
 Setup: `bazel build //...`; `./play` and `./play --configure`.
@@ -250,53 +156,7 @@ Setup: `bazel build //...`; `./play` and `./play --configure`.
 
 ## BI. The flag (PLAN-flag, merged 2026-09-13 `ba2ba9a`; viewer: stand, home flag, held pose in first/third person and on the light suit confirmed after two critic rounds; the tunnelled bases and the 2D backend are unphotographed)
 
-Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`. PrintScreen at 369 (outside a tunnel mouth, and beside the stand inside) and at 372 in the 2D backend — the critic's owed pictures.
-
-369. **Stand and tunnel.** `game_mode = tdm`, `map_path = maps/dangerous_crossing_t2.fpsmap`, `bots = 0`, `--host`, join team 1. Fly to your base building. Correct: a 5 m × 5 m tunnel runs through the building in the bridge's direction, a grey 3 m disc with a small socket sits at its centre on the ground, a pole with a T-bar and a 1 m square patch in team 1's colour stands in the socket; from the bridge deck the flag is not visible. Wrong: the flag on the roof, a pad step in the tunnel, the pole floating or sunk, an opening facing away from the bridge.
-370. **Own flag is inert.** Walk onto your own stand with the grenade arm. Correct: nothing happens; the arm row still reads your grenade. Wrong: the flag moves or the arm row changes.
-371. **Grab and carry (first person).** Switch to team 2 (F-keys), spawn, reach team 1's stand and walk into the pole. Correct: the flag snaps into a pose top-right of your view — the coloured patch occupies the upper-right quadrant without covering the crosshair; the arm row reads "Flag" with one full pip; grenades are gone. Over-corrected: the patch is a sliver at the screen edge or hangs in the middle of the view. Wrong: nothing happens, or the pickup works with a railgun/grapple arm (`loadout_N_arm_item = weapon|grapple` → step 375).
-372. **Third person carry.** Press the camera key while carrying. Correct: the flag hangs from a point above your right shoulder, pole down to about your feet, patch in team 1's colour; it follows every jet and ski without lag.
-373. **Throw.** Hold F ≥ 0.5 s and release aiming up the slope. Correct: the flag flies a grenade-like arc (no bounce), lands and stays upright where it stopped; your arm row returns to your grenade with 0 pips that refill one per 10 s. Wrong: the flag passes through the terrain, keeps sliding, or a grenade is thrown as well.
-374. **Timed return.** Leave the thrown flag alone for `flag_return_s` (default 60 s since PLAN-flag-physics; set `flag_return_s = 10` for a quick check). Correct: it vanishes from the ground and is back in its socket. Wrong: it never returns, or returns while carried.
-375. **No grab without the normal arm.** With `loadout_N_arm_item = grapple` (or `weapon`), run through the enemy flag. Correct: nothing happens. Wrong: any pickup.
-376. **Return by touch.** With a second client (or `bots = 3`, `bot_team = 1` and a dropped flag near a bot's path), have a team-1 player with a grenade arm touch the dropped team-1 flag. Correct: instant return to the socket.
-377. **Drop on death.** Carry the flag and suicide (or get killed). Correct: the flag drops at your death point, stays there and returns after the timer; your respawn has its normal grenades.
 378. **Capture and standoff.** `game_mode = ctf`, `score_limit = 2`. Carry team 1's flag to team 2's stand while team 2's flag is home. Correct: the flag returns to team 1's stand the moment you touch your stand, the match HUD's team-2 score reads 1, the second capture ends the match (intermission). Then have team 2's flag taken away (a second client) and repeat: touching your stand does nothing until your flag is back — then it captures immediately without re-touching. Wrong: a score with your own flag away; a score in tdm (step 369 config).
-379. **Network.** Two machines or `--connect`. Correct: the joined client sees the flag carried by the host's agent following it smoothly, its own pickup shows within a round trip, a thrown flag lands at the same spot on both screens.
-
-## BJ. Per-structure colour, grid and outline (PLAN-structure-style, merged 2026-09-13 `b955180`; viewer: continuous outline at range, grid polarity, per-structure override confirmed; a whole wall could not be framed — the viewer's dolly clamps at 20 m)
-
-Settings: `./play`, 3D backend, map `rolling_hills_1600x1600`, third person.
-
-380. **The look.** Fly to the central pipe ring and the flat deck boxes. Correct: structures are a uniform bright grey (not shaded by height like the terrain), with faint darker lines every 1 m along world x and y only (on a wall vertical lines, none horizontal), and a crisp neon purple line on every box edge, both rims of every pipe and the pipe's sweep ends, continuous at any distance. Wrong: purple lines every ~7.5° around a pipe; a wall painted solid grey-on-grey; structures still tinted by height; dashed outlines far away. Over-corrected: outline so thick it fills small faces, or the grid invisible at 5 m.
-381. **Map select.** Structures keep their colours and purple outline in the overview; no fog on them. Known: the thin arc rails dissolve into dots at that scale (ISSUES "Structure style leftovers" (a)).
-382. **Defaults.** Load `tutorial` (no manifest colours; `cave`/`testbed` have no structures): the base walls are plain bright grey with the faint grid and no outline. Say whether a tall wall's height still reads without horizontal lines — that decides ISSUES (f).
-383. **Editor round trip.** `maps/tools/editor/index.html`: open a packed `rolling_hills` bundle; the map panel shows three structure colour fields with the purple outline; select a box, set its fill to red, save, `map_pack.py unpack`, confirm `"fill_color": [1, 0, 0, 1]` on that structure only; bake and see one red box in game.
-384. **Rails in the hillside.** Ski the rolling_hills rails: where a rail sinks into the terrain, is the purple fringe at the intersection distracting (ISSUES (c))?
-
-### BI addenda (fix round `f29bcb4`, 2026-09-13)
-
-385. **Held pose.** Carry the flag in first person: the patch's corner shows top-right, "barely but always"; in third person the pole rises from the right shoulder over the back. Say whether it is too much on screen on a medium/heavy suit (the viewer shows more than a sliver).
-386. **Shooting the flag.** (Since `c2aa740` a direct hit works too — before, only explosions could move it.) Drop the flag (throw, or die with it): a chaingun burst into it sends it flying in the shot's direction; a grenade exploding within ~4 m kicks it up; nothing moves it while it is in the stand or in someone's hand; the return timer keeps counting through the kicks.
-387. **The tunnel.** At either base: a 5 m × 5 m tunnel runs side to side through the 24 m block just under its top, the stand on the tunnel floor; from the bridge the flag is not visible; you can jet up and through from either side.
-
-### BJ addenda (fix round `a03cacc`, 2026-09-13)
-
-388. **Grid follows the structure.** On `rolling_hills` the decks' grid lines run along the deck edges (no diagonal crosses), pipes show rings and axis lines; on `tutorial` the base walls show a barely visible grid aligned to their edges in both directions. Say whether the default is now too faint to be useful at 5 m.
-
-## BK. Minimap again: glyphs, structures, flags, zoom/pan, spawn-picker layout (PLAN-minimap-again, merged 2026-09-13 `a0c677c`; viewer: map-select pennants and glyphs, 180 px glyph legibility and tutorial structure rims confirmed; zoom/pan, the 2D bird's-eye, the team funnel panel, the column prompt and the browser canvas are unphotographed)
-
-Setup: `bazel build //... && bazel build //maps:all && cp -f bazel-bin/maps/*.fpsmap maps/`. Steps 389–397 are the plan's own, renumbered.
-
-389. `./play --map dangerous_crossing_t2` (3D). Press M. Expect: no grid lines and no contour lines on the terrain, structures still outlined; two stands (contour pennants in team colours) at the building centres. Wrong: grey grid visible, or contours; over-corrected: structure outlines gone too.
-390. Same screen: wheel up 5 notches — the map grows about the screen centre, the Loadout column stays clear of it; right-drag — the map follows the cursor 1:1; drag past the edge — it stops at the map border; wheel down until it stops — the whole map is back, centred. Right-click alone does nothing. Escape returns to play. Press K: the screen opens at the whole-map fit again.
-391. Zoomed 4× and panned: left-click a recognisable spot (a bridge end), drag, release; the spawn marker sits where the cursor was. Wrong: marker offset from the click.
-392. Same with `--2d`. Additionally check north-up: the team-2 spawn zone (authored at +y) shows in the UPPER half, the minimap in play and the bird's-eye agree on where a bot stands, and clicking in the upper zone is accepted.
-393. In play on `dangerous_crossing_t2` with bots (`--bots 4`), minimap: light bots show a triangle, medium a bar, heavy two bars, all inside their team-ringed disc; buildings appear as light-grey quads; both flags as filled pennants with a white rim on the stands. Grab the enemy flag: its filled pennant moves with you while the stand contour stays.
-394. Funnel panel: on a team mode the Auto button is wide over both columns, F1/F2 stacked left, F8 spectate right. Teamless (`--map rolling_hills`): `F1: play` left, spectate right, no Auto.
-395. Prompt placement: "CHOOSE YOUR TEAM" and "CHOOSE YOUR LOADOUT" sit centred just above the screen centre; "CHOOSE YOUR SPAWN POINT" sits in the column under the Loadout panel with the Spawn Here button inside it, disabled until a point is picked; there is no bottom-centre button. Alive + M: the column shows only the Set Spawn button.
-396. Loadout highlight: make loadouts 4 and 5 identical in the loadout screen, pick 4 with the key — only row 4 is tinted; click row 5 — only row 5.
-397. Browser (`./play --configure`, Play tab, watch a running host on `dangerous_crossing_t2`): two contour pennants at the stands, filled pennants when a flag is carried.
 
 ## BL. Map editor v2 and map zones (PLAN-map-editor-v2, merged 2026-09-13 `fd373f4`; nothing in-game changed on checked-in maps; the editor is unexecuted in a browser)
 
@@ -337,28 +197,8 @@ Settings: `./play --serve` or local; loadout arm = Grapple (`loadout_N_arm_item 
 434. **Death.** Hook a bot, kill it → the cord disappears the next tick. Die while hooked → after respawn no cord.
 435. **2D slice view.** The cord draws to the hooked agent's centre and follows it.
 
-## BO. Flag physics (PLAN-flag-physics, merged 2026-09-15 `14d23e8`; viewer: hand anchor, yaw-only lean, pitch decoupling, windup, release off the hand and the 3D pole along its axis confirmed by the art critic; flight/landing/slide and the 2D pole are unphotographed)
-
-Setup: `bazel build //...`; 3D backend, `--host` on `dangerous_crossing_t2`, team 1, grenade arm. The unheld return is now 60 s by default (`flag_return_s`).
-
-436. **Held pose.** Grab the enemy flag. Level view: the patch is up-right; the pole visibly starts at the arm's hand. Look 45° down-left: the patch leaves the frame. Look up-right: more of it is in view. Wrong: the patch stays glued to the same screen spot regardless of pitch. Say whether the patch (about 11 % of the frame, 16 % on a heavy) is too much on screen — ISSUES "Flag-physics leftovers" (d).
-437. **Windup.** Hold F: the pole moves back over ~0.5 s; release: the flag flies in the view direction. Wrong: no motion while holding, or the flag leaves from a point unrelated to the hand. Known: in first person the pullback reads as the patch growing toward the corner (ISSUES (c)) — say if that bothers you.
-438. **Slide.** Throw the flag down a slope: it falls, lands and slides a metre or two before stopping (not an instant stop). Over-corrected: it slides for more than ~5 s on flat ground. PrintScreen a resting flag on the ground (is it upright, sunk, or hovering?) — the critic's owed picture.
-439. **Shots.** Shoot the resting flag with the chaingun (5–10 rounds): it scoots a few metres per burst; it does not fly across the bridge. Shoot it with a disc: it flies visibly but lands within ~20 m. Wrong: one round launches it out of sight; a second hit mid-air freezes it.
-440. **Blast.** Fire a grenade so it lands beside a dropped flag: the flag lifts and lands nearby. Wrong: no reaction, or a straight-up kick with no sideways component when the blast was to the side.
-441. **Return.** Leave a flag dropped: it returns after 60 s (the PLAN-ctf-hud score bar shows the countdown once that lands).
-442. **2D backend** (`--//src/unbound/render:backend=2d`): the carried pole draws as a leaning segment from the hand, not as a vertical box beside it. PrintScreen it.
-
 ## BP. CTF HUD (PLAN-ctf-hud, merged 2026-09-15 `77cd644`; viewer: score bar, compass ticks and arrows, team borders, keycaps, announce feed, dropped state and CAPTURE/RETURN markers confirmed by the art critic over three rounds; the scoreboard columns, the browser HUD editor and the spectator gating are unphotographed)
 
-3D backend, 1280×720 and 1920×1080, `--host` on `dangerous_crossing_t2`, `game_mode = ctf`, at least one other client (or a bot on the other team).
-
-443. **Score bar.** Top centre: a thick `0 : 0` in team colours with `warmup` under it; after warmup `mm:ss` counting down. Wrong: the old small `blue 0 | live 09:59` text; no clock. Say whether the side columns' second row sitting above the clock's baseline bothers you (ISSUES "CTF HUD leftovers" (c)).
-444. **Team borders.** The border of the status box, weapons box, minimap, score bar and compass is your team's colour; switch team (F-keys) — all five change together. Say whether five borders at once is too much chrome and whether the borderless speed bar looks orphaned (ISSUES (d)).
-445. **Compass.** Bottom centre. Face north (the minimap's up): the N tick is centred. Turn a little left: N drifts right. Both flags show as coloured ticks with a triangular head when in the FOV cone; turn away — an arrow appears at the edge nearer to them; turning that way brings the tick back at that edge. Wrong: arrows on the far side; ticks moving with the mouse the wrong way. Note: the bar is linear in angle while the screen is a tangent projection, so an object away from the centre sits a little further out on screen than its tick on the bar (~40 px at 1280 for a flag 32° off-centre) — that is correct, not a bug; only the centre and the FOV edges coincide.
-446. **Grab.** Grab the enemy flag: "enemy flag was taken by <you>" appears centred at ~26 % of the screen height, fades ~2 s later; the enemy sees "your flag was taken by <you>" in red. Score bar: on the enemy flag's side your name and "has the <colour> flag". Your own stand shows corners + CAPTURE. Wrong: the feed line striking through a nameplate or a marker label.
-447. **Throw.** Throw the flag: the flag on the ground shows corners + CAPTURE for you; the enemy sees RETURN. Score bar side shows "dropped / back in N s" counting down from 60. Say whether the marker box is far too wide for the flag (ISSUES (b)).
-448. **Capture.** Announcement "enemy flag was captured by <you>"; score `1 : 0`; Tab scoreboard shows `caps 1` for you; a teammate touching your dropped flag shows `rets 1`; a timed return credits nobody.
 449. **Keycaps** (bottom right): Up/Down alone on the left, Left/Forward/Back/Right in the middle, Jet/Attach on the right with visible gaps; every label whole (no "R..."); with only a `bind_up_jump_jet` composite bound both Up and Jet show that key. The ATT cap is empty with the default config (ISSUES (e)).
 450. **Spectate** (no body): score bar and announcements still show; compass hidden while free-flying, shown while following a player (turning with that player).
 451. **HUD editor in the browser** (`./play --configure`): the three new elements appear as labelled boxes, can be moved, `team_border` toggles; a saved layout round-trips.
@@ -395,157 +235,10 @@ Settings: `./play --host` plus a second machine `--connect`, tdm with 2 bots; th
 442. **Kill and grab lines.** Right side, below the announce band: "You killed bot_medium with disc" with the names in the players' own colours even on a green/red line; a grab shows "… grabbed the enemy flag with 143 km/h"; a self-kill or fall reads "k.o.'d out". Wrong: names in the tone colour; a kill line without a weapon; the log covering the minimap or the speed column (ISSUES "Event-log leftovers" (a)); the log overprinting the announce feed at 1280 wide.
 443. **Connect, team, disconnect.** The joiner connecting shows "<name> connected" on the host; picking a team shows "<name> joined blue"; closing the client shows "<name> disconnected" within a few seconds. Both ends see the same lines.
 
-## BT. Chat commands: `/map` (PLAN-chat-commands, merged 2026-09-15 `41111be`; unit/loopback-tested end to end incl. a real `runClientThread` rebuild; never run over real UDP between two machines)
-
-Settings: host (`./play --host`) plus one joiner on a second machine.
-
-444. **Private listing.** Joiner types `/map` (Y, then the line). Correct: only the joiner sees "server: maps: arx_novena_ta, cave, …" in light grey; the host sees nothing; a third player joining later does not see it in the replayed ring. Wrong: the line broadcast, or the "server" name in a team colour.
-445. **Change.** Joiner types `/map arx`. Correct: within a second both screens drop to the spawn picker of Arx Novena; names and colours in the roster unchanged; Tab board zeroed; chat history still there; bots respawn as at start; both spawn and play. Wrong: a client stuck in "connecting"; the old map still rendered; bots missing.
-446. **Matching.** `/map crossing` → "matches: dangerous_crossing_t1, dangerous_crossing_t2, dangerous_crossing_ta"; `/map crossing_t2` changes the map; `/map zzz` → "no map matches 'zzz'"; `/foo` → "unknown command /foo".
-447. **Dedicated.** `./play --serve` + two joiners: a joiner's `/map cave` changes the server; both joiners land in the picker on `cave`.
-
-## BU. Arm kinematics (PLAN-arm-kinematics, merged 2026-09-15 `51926be`; viewer: idle triangle, windup, release at the port and return confirmed on all three suits by the art critic; the feel of the swing at speed, the flag carry and the 2D view need a human)
-
-Settings: `./play`, any map, third person (Z), grenade arm.
-
-448. **Idle fold.** The arm is folded behind the back as a flat triangle; from directly behind the two lower joints sit left and right of the spine; no segment through the body. Wrong: a segment through the capsule, or the triangle sticking out sideways past the shoulders. Known: the chain crosses the back-stack weapon boxes mid-cycle (ISSUES "Arm-kinematics leftovers" (e)).
-449. **Windup and throw.** Hold F for 0.5 s: the hand rises above and behind the right shoulder over the whole hold (still moving at 0.4 s), no pop at the start or the end. Release: the swing passes over the shoulder and the grenade leaves from the hand. Wrong: the hand teleports; the grenade appears far from the hand (a ~0.2–0.5 m height gap is known, leftovers (a), fixed by the weapon plan).
-450. **Heavy.** Repeat on the Heavy: the same picture scaled up (segments longer and thicker with the suit), joints not much thicker than the segments, the hand reaching the port.
-451. **Flag.** Carry a flag (`dangerous_crossing_t2`, ctf): the pole still starts at the hand; framing is judged in the weapon plan.
-
-## BV. Weapon presentation (PLAN-weapon-presentation, merged 2026-09-16 `2b9dab2`; viewer: railgun stow/swing, grapple launcher and cord start, heavy stow, flag 5 % level / more up / gone down confirmed; the chaingun read at range, first-person railgun and the flag through the chase camera need a human)
-
-Settings: `./play`, third person (Z) unless said otherwise.
-
-452. **Chaingun.** Chaingun M: barrels thin, rounds leave from the top of the barrel ring; the trace is still visible at 50 m. Judge whether the barrels still read as a cluster at 20–30 m and whether the spin is visible while firing (ISSUES "Weapon-presentation leftovers" (a)) — this is a developer call on the draw radius.
-453. **Railgun arm.** Loadout arm = weapon (railgun): idle — the railgun points up-back behind the right shoulder held by the arm, invisible in first person; press F — it swings to the right shoulder within ~0.2 s and the beam leaves its muzzle. Wrong: a railgun on the back stack, or the box detached from the hand mid-swing. Known: it crosses the nameplate from behind (leftovers (d)).
-454. **Grapple arm.** The launcher (a magenta box) sits at the right shoulder in the hand; the cord starts at its muzzle in first and third person, also while attached and while retracting; the arm does not twitch on the cast.
-455. **Heavy stow.** Heavy suit with a mortar (large): the mortar hangs behind the left shoulder tilted slightly, not standing on the back; draw it — it moves to the hand as before.
-456. **Flag framing.** Carry the flag (medium, FOV 90, 1080p): level view — the patch peeks into the top-right corner, roughly a twentieth of the screen; look up — more of it; look down — it leaves. Charging a throw may push it out of view. Wrong: the patch over the crosshair or covering more than a tenth when level.
-
-## BW. Structure outline union (PLAN-structure-outline-union, merged 2026-09-16 `48785ec`; unit fixtures only — no viewer picture exists, see ISSUES "Structure-outline leftovers" (a))
-
-457. `./play` on `dangerous_crossing_t2`, 3D, with the map's outline colour enabled (`structure_outline_color` non-zero alpha): a base built from three boxes shows one outline around the combined shape; no line where the boxes meet on their shared top/side planes. Wrong: a seam across the roof; a missing outline at the tunnel mouth (those are real edges). Over-corrected: a concave step between a box and the deck it stands on losing its crease line.
-458. `tutorial` map: the shore plate on its pylons keeps the plate's edges and the pylon/plate junction lines (concave crease); the two-pylon bank's flush faces show no seam.
-
-## BX. Session view (PLAN-session-view, merged 2026-09-16 `052a2cd`; refactor with "behaviour unchanged" as the contract — unit and loopback-tested, never run in the real client)
-
-459. `./play --tutorial`: the whole course — name prompt via chat, key walkthrough, completion written (`tutorial_completed = 1`). Wrong: the tutorial not reacting to chat, the key picker not opening, or opening twice.
-460. `./play --host` + a joiner: HUD bars, scoreboard, chat (incl. the "server" line from `/map`), event log, team borders in the viewer's team colour, spectator F5/F6/F7 follow HUD (the mine pips follow the spectated agent), `/map` change — all as before. Wrong: any stale or frozen HUD element (a view member left unset), a one-frame flicker on respawn or map change.
-
 ## BY. Scene trajectories (PLAN-scene-trajectories, merged 2026-09-16 `949a4dd`; orchestrator: three scenes byte-identical vs main, the two-agent trace and `--verify-determinism` run; the whole scene set was not re-shot)
 
 461. `bazel build //tools/scene_viewer`, then `for s in tools/scene_viewer/scenes/*.sh; do bash "$s" /tmp/unbound_sv/all/$(basename "$s" .sh); done` on this commit and on `f615ffe` (before the merge): every PNG byte-identical (`cmp`). Wrong: any differing PNG in a single-agent scene.
 462. `bash tools/scene_viewer/scenes/trace_a_two_agents.sh`: the first invocation prints `event damage 0 1 …` lines, the second exits 0.
-
-## BZ. Weapons rating baseline (PLAN-weapons-rating-baseline, merged 2026-09-16 `bbd046e`; the rule and every row are unit-pinned; feel and the tutorial need a human)
-
-Settings: `./play` local, `roam`, `rolling_hills_1600x1600`, loadout 3 (heavy).
-
-463. **Cadence.** Grenade launcher fires about every 0.4 s (was 0.67), the mortar every 1.8 s (was 1.5). Wrong: the old cadences.
-464. **Kill-time ordering.** Against a standing bot: chaingun S kills faster than the pistol, the pistol faster than before (88 per hit at 60 %); the shotgun kills a light in about 4 point-blank volleys. Wrong: the pistol out-damaging the chaingun.
-465. **Loadout screen.** The dps figure per slot equals the rating (disc S 750, chaingun S 495, pistol ≈ 371).
-466. **Tutorial.** `./play --tutorial`: the boss's pistol now hits ~56 hp; the course must remain completable at the intended difficulty. Wrong: the fire phase becoming a wall (ISSUES "Rating-baseline leftovers" (a)).
-
-## CA. Shuriken launcher (PLAN-shuriken-launcher, merged 2026-09-16 `dac98af`; viewer: flat white-blue disc head-on, separation from the blue disc at 30–45 m over rolling hills, silent vanish on a direct hit confirmed by the art critic; feel, the sky read and the 2D view need a human)
-
-Settings: `./play` local, loadout with `shuriken_launcher_s` (light, small slot) or `_l` (heavy, large slot); a bot to shoot at.
-
-467. **Look.** Fire at a hillside: a near-white disc with a blue tint, clearly not the blue disc, visible at 30 m. Then fire against the horizon/sky: say whether it still separates from cloud (ISSUES "Shuriken leftovers" (a)). Wrong: pure white, or indistinguishable from the disc.
-468. **Contact.** Hit a bot: the bot loses ≈ the row's flat damage (S 498, L 748), no blast, no splash on neighbours; the disc vanishes silently. Miss into the ground: it vanishes without bouncing. Fire into the sky: gone after ~5 s.
-469. **Straight flight.** Aimed level, the disc flies straight with no drop over 50 m.
-470. **2D view.** In the slice view the round draws as a disc-sized capsule (90/115/140 mm by size), not a dot.
-
-## CB. Impaler (PLAN-impaler, merged 2026-09-16 `9f156d4`; viewer: HUD "n/m" and reload fill frame-exact, bolt along its velocity, red vs white-red distinct at 12 m confirmed; the limb spin is NOT confirmed (ISSUES "Impaler leftovers" (b)); feel and the reload key need a human)
-
-Settings: `./play` local, loadout with `impaler_m` (medium slot) and `impaler_ex_s` (small slot); a bot to shoot at.
-
-471. **Burst and reload.** Hold fire: 4 bolts leave in quick succession, the row reads "Impaler M 4/4 → 0/4", then a reload fill sweeps across the bar for the row's reload time and fire resumes. Wrong: firing through the reload, or the count not resetting.
-472. **Manual reload.** With 2/4 left press R: the reload starts (fill sweeps), the count returns to 4/4. Press R at 4/4: nothing happens. Switch away with an empty magazine and wait: it refills at half rate; switch back full.
-473. **Bolts.** Aimed at a bot 20 m away with a slight arc: the white-red bolt drops visibly over distance and takes ~the row's flat damage on a direct hit, with no blast; the ex-tip bolt is red and its hit bursts (400 hp peak, 3 m radius) with splash on neighbours. Say whether both bolts are visible in flight over terrain.
-474. **Crossbow.** Third person: a long box with limbs perpendicular; say whether you can see the limbs step per shot and freeze during the reload (the critic could not: leftovers (b)).
-
-## CC. Shock payload and forced flag drops (PLAN-shock-payload-flag-drop, merged 2026-09-19 `fe4f8da`; unit, stepWorld and scene-trace tested; never seen in play)
-
-Settings: `./play --host` + a joiner (or bots), ctf on `dangerous_crossing_t2`; loadout grenade = impact chassis with the kinetic, then the shock payload (loadout screen N).
-
-475. **Shock damage and overcharge.** Hit a full-energy light directly: it loses about 250 hp (a quarter of its energy) and its energy bar stops refilling for ~2 s — on the victim's HUD the energy text reads "… OC" for that time; jetting still drains normally. Hit the same target again at low energy: much less damage, the overcharge still restarts. Wrong: regen continuing, or the jet blocked.
-476. **Kinetic conc.** Direct-hit a flag carrier with a kinetic grenade: the flag flies out of their hand along the hit (several metres) and they keep their arm item. Wrong: the flag staying carried, or dropping at their feet.
-477. **Shock drop.** Direct-hit a carrier with a shock grenade, also one whose energy is empty: the flag drops where they stand without being flung. Note whether the standing carrier simply picks it up again at once (ISSUES "Shock-payload leftovers" (d)).
-478. **Must not drop.** A splash (near miss), a teammate's grenade with friendly fire off, your own grenade, or a hit on a player still inside the spawn shell: the flag stays carried.
-
-## CD. Mine behaviour (PLAN-mine-behaviour, merged 2026-09-19 `370b755`; viewer: the arm flash, the 4 Hz alert blink at 9 m, the hover mine hanging in mid-air confirmed; a headless trace confirms an enemy's retreat detonating the mine; sounds, feel and the 2D view need a human)
-
-Settings: `./play --host` + a joiner or bots; loadout grenade chassis = ground mine, then (hover) mine; explosive payload.
-
-479. **Arming.** Place a ground mine and walk 6 m away at once: it lies dark brown and silent for 3 s, then flashes red once with one beep and goes quiet brown. Wrong: armed at once; no beep; a beep for mines that were already armed when you joined.
-480. **No friend-or-foe.** Walk back within ~5 m of your own armed mine: it blinks red at 4 Hz with a double beep; touch it and it detonates; step back out after the blink started and it detonates too. A teammate gets the same treatment. Say whether your own mine blinking at you is acceptable, and note that both throws land inside the radius (ISSUES "Mine-behaviour leftovers" (e)).
-481. **Enemy.** An enemy walking up to an armed mine sees it blink; turning back inside the radius detonates it; walking on until contact detonates it; shooting it detonates it. With you standing nearer to the mine than the enemy, the enemy's retreat may not register ((f)).
-482. **Hover mine.** Throw it upward: it flies without dropping, slows hard within about a second, stops in mid-air 3–5 m out (it may bounce off a wall first) and stays there; then it arms and behaves like the ground mine. Wrong: it arcs down like a grenade, or drifts.
-483. **Findability.** Say whether you can find your own dark brown mine on real terrain at 10–20 m, and whether an enemy could ((a)).
-
-## CJ. Mine distance to the suit's surface (PLAN-mine-nearest-surface, merged 2026-09-19 `c381f1c`; unit and stepWorld tested, the existing mine scene trace is tick-identical; nothing visible changed, never seen in play)
-
-Settings: `./play --host`, second client as heavy.
-
-506. **Masking.** Place a mine, stand 3 m from it (alert blinking). The second player jets past at 4.5 m: no detonation. You step back: detonation.
-507. **Suit parity.** A heavy and a light approach the same mine from opposite sides: the alert starts at the same visible gap for both. Wrong: the heavy has to come visibly closer.
-
-## CL. Flag carrier load (PLAN-flag-carrier-load, merged 2026-09-20 `31628ca`; unit and step tested against an uncarried twin; nothing visible changed, never felt in play)
-
-Settings: `./play`, ctf.
-
-513. **Light.** Ski the same downhill line with and without the flag: with the flag the speed bar tops out visibly lower and jetting uphill is more sluggish. Wrong: no difference. Over-corrected: a light carrier cannot reach about 35 m/s on a route that gives 50 m/s without it.
-514. **Heavy.** Barely noticeable.
-515. **Jet-off.** Light carrier, jump-jet straight off the ground and hover: no hitch or sag in the first instant compared with no flag (the first version taxed gravity there; fixed before merge).
-
-## CM. Minimap symbols (PLAN-minimap-symbols, merged 2026-09-20 `e11b49c`; viewer: non-ego light as a solid dot at the default zoom and on map-select over pale and dark ground, the true-scale ladder at range=8, medium and heavy unchanged; the 2D bird's-eye view has no picture)
-
-Settings: `./play`, 1080p, default HUD.
-
-516. **Default zoom.** Light suit: your symbol is a small dark disc with a solid white dot in a ring, a little smaller than a medium's. Medium: one bar; heavy: two bars. Say whether your own symbol's heading tick swallowing the dot bothers you (ISSUES "Minimap-symbols leftovers" (a)).
-517. **Zoomed.** Set the minimap element's `range=50` in the HUD config: symbols grow to the suits' real footprint, heavy clearly fatter than light. Wrong: the same size as at whole-map view. Over-corrected: symbols covering the flag stand at whole-map view.
-518. **2D view.** F1 to the 2D bird's-eye view with bots of all three suits: dot, bar, two bars, no triangle anywhere.
-
-## CN. Event feed polish (PLAN-event-feed-polish, merged 2026-09-20 `19380b2`; viewer: the feed under the score bar and above the speed bar at 720p and 1080p, seven seeded lines legible over dark sky, a blue structure and bright terrain, the plate tight to the text; the production strings reach a joined client per a net test; never seen in play)
-
-Settings: `./play --host` ctf with a second client, 1080p, then 720p.
-
-519. **Placement.** The feed starts just under the score bar at the right edge and ends above the speed bar, at both resolutions; its dark plate is only as tall as the lines shown. Say whether the plate's bottom edge stepping as lines come and go bothers you.
-520. **Weapon words.** Kill with disc, chaingun, grenade, melee: the weapon word is blue / yellow / orange like the projectiles, melee in the line's tone colour. Decide whether a blue "disc" next to a blue victim name is acceptable (ISSUES "Event-feed-polish leftovers" (a)).
-521. **Flag lines.** Grab, throw, grab, get killed: "X grabbed the flag with N km/h", "X threw the flag", "X dropped the flag", with "flag" in the flag's team colour for both teams' viewers and a spectator. Decide whether a red team's "flag" inside a red line, which looks like plain text, needs another cue ((b)).
-522. **Shock on a standing carrier.** Expect "X dropped the flag" directly followed by "X grabbed the flag" ((d)).
-523. **Old lines.** Let five lines age over a bright and over a mid-tone background: every line stays readable until it disappears.
-
-## CO. Overcharge state and the new dash (PLAN-overcharge-state, merged 2026-09-20 `d9a206f`; unit, stepWorld and client-prediction tested, a headless trace shows the dash speed and the flat energy second; no picture, never felt in play)
-
-Settings: `./play` roam for 524-525, ctf with a second client for 526-528.
-
-524. ~~Dash~~ superseded by 598 (PLAN-dash-energy-and-magazine-swap).
-525. **Arm dead for a second.** (After a dash the arm is dead for the suit's dash overcharge, 0.6 / 1.1 / 3.2 s since 2026-09-22; after a shock for 1 s.) Right after a dash press the grenade key, the grapple key, select and fire the arm railgun: nothing for one second, then normal. Dash while hooked: the cord lets go. Throw a grenade and dash within the swing (about 60 ms): nothing is thrown and the grenade is gone; decide whether it should be refunded (ISSUES "Overcharge-state leftovers" (a)).
-526. **Carrier.** Carry the flag and double-tap jet: nothing happens (default). Set `dash_while_carrying = true` in the input config: the dash happens and the flag falls away from you with your old speed. Run over an enemy flag within a second of dashing: no pickup.
-527. **Shock near the carrier.** The second client throws a shock grenade near the carrier, not a direct hit: the flag drops and the carrier cannot pick it back up for a second; the feed shows one "dropped" line and no instant "grabbed".
-528. ~~Tutorial~~ superseded by 600.
-
-## CP. Overcharge visuals (PLAN-overcharge-visuals, merged 2026-09-20 `d567eee`; viewer: a constant yellow silhouette ring on blue and gold suits at 4 m, 8 m and 25 m at 720p and 1080p, team colour untouched, the HUD arm row greyed with a yellow pulse over it and over the energy bar; the 2D view and motion have no picture)
-
-Settings: `./play`; 530 needs a second client.
-
-529. **Own dash.** Dash in third person: the suit's outline flashes yellow for a second; the arm row turns grey for that second, and the energy bar and arm row pulse yellow in step. Wrong: no cue, or only text. Over-corrected: the overlay hides the bar's fill level.
-530. **Enemy at range.** Shock-grenade the other player: from 30 m the yellow blink is unmistakable and distinct from the blue shield blink. Say whether one 150 ms window is enough to notice in a fight (the ring is 1-2 px at that range, ISSUES "Overcharge-visuals leftovers" (d)).
-531. **Ring at the feet.** Look at an overcharged suit from a few metres, standing on the ground and in front of a wall: say how much the missing bottom arc, where pale blue shows instead of yellow, bothers you ((a)).
-532. **2D view.** F1, dash: a yellow border blinks around the suit, alternating with a regenerating shield's blue.
-
-## CQ. Hurt ring (PLAN-hurt-ring, merged 2026-09-20 `2f7ce04`; viewer: a smooth halo between h/6 and h/4 of the crosshair, the bright arc measured at the right bearing from all four sides, under pitch and after turning toward the shooter, yellow after a shock, gone after 400 ms; sustained fire, bright ground and the 2D view need a human)
-
-Settings: `./play --host` with a second client, first person, 1080p.
-
-533. **Direction.** The second client chainguns you from your left: a soft red halo well outside the crosshair with a clearly brighter arc on the left; turn toward the shooter and the arc slides to the top. Wrong: a uniform ring, or mirrored (arc on the right). Over-corrected: you cannot see flanking enemies through the arc (then lower `k_hurt_ring_peak_alpha`).
-534. **Sustained fire.** Stand in a long chaingun burst: expect a steady red glow rather than a pulse; decide whether that is acceptable or the 400 ms window must shrink (ISSUES "Hurt-ring leftovers" (a)).
-535. **Disc jump.** One short flash, arc at the bottom, or wherever it last was if the blast is dead centre under you.
-536. **Shock.** Get shock-grenaded: the ring is yellow for that second; ordinary hits afterwards are red again.
-537. **Bright ground.** Take a hit while looking down at sunlit sand or snow: say whether the salmon flash is enough ((b)).
-538. **Third person and 2D.** Third person: the same behaviour, centred on the crosshair. 2D slice view: a plain ring without an arc.
 
 ## CS. Fired grenades kinetic (PLAN-night1-launcher-kinetic, merged 2026-09-20 `ca30532`; tables, push cap and the thrown-only flag-drop gate unit and stepWorld tested; nothing visible changed, never felt in play)
 
@@ -553,50 +246,10 @@ Settings: local for 543, `./play --host` CTF with a second client for 544.
 
 543. **Thumper and launcher feel.** Rate of fire doubled, damage per round halved; a hit pushes clearly but never launches a light further than a disc does. Wrong: push weaker than before. Over-corrected: mid-air juggling locks a player.
 
-## CT. Payload colour language (PLAN-night2-color-redesign, merged 2026-09-20 `924850c`; viewer: red, orange and cyan grenades with trails and blasts in one frame at 720p and 1080p, the launcher round orange, a flat payload plate on three mines from the side and from above, the red arm flash over it, arm-row pips per payload, a cyan overcharge rim from two cameras; the 2D slice view, a thumper round, a hover mine, minimap mine dots and the rail slug next to a mortar shell in one frame have no picture)
-
-Settings: local for 545 and 547-548, `./play --host` with a second client for 546.
-
-545. **Rail against mortar.** Fire the rail next to a mortar shell on a dusk-sky map: told apart at a glance, the rail the brighter, yellower green. Wrong: both read as one green, or the rail still cyan.
-546. **Shock hit.** Get hit by a shock grenade: grenade, trail, blast, suit rim and HUD pulse are all cyan, nothing yellow remains. While overcharged the arm-row pips turn cyan whatever the payload (ISSUES "Night2-color-redesign leftovers" (a)); say whether that bothers you.
-547. **Mine cores.** Place an explosive, a kinetic and a shock mine: a red, orange and cyan plate on top, the red alert blink still unmistakable at 9 m (§CD distance) on the red-core mine. Over-corrected: the core so loud that the blink is lost.
-548. **2D slice view.** Thrown grenades of each payload and the three mines in the 2D view: same three colours, the mine core an inset stripe. The viewer cannot show this.
-
-## CU. Window mode (PLAN-night3-fullscreen, merged 2026-09-20 `89facca`; tokens, cycle, config round trip and the live flag unit tested; the window switch itself needs a display and has never been run, no picture)
-
-Settings: fresh `UNBOUND_CONFIG_DIR`, `./play`; Linux (Wayland and X11 if available) and Windows.
-
-549. **Start.** Borderless, no title bar, fills the screen, alt-tab instant. Wrong: a 1280x720 window, or a black screen.
-550. **F11 once.** Exclusive fullscreen; a mode-switch flicker is acceptable, the image is not stretched. **F11 again:** a centred window of the configured size. **Third:** borderless again. Alt+Enter does the same; on the spawn screen it must not confirm the spawn.
-551. **After each switch.** Fire at a target under the crosshair (aim not offset), open the N and Esc menus (not clipped), Tab scoreboard centred, mouse stays captured in play. Wrong: HUD anchored to the old size, mouse escaping the window.
-552. **Persistence.** Quit and restart: the last mode comes back. Change `window_mode` in the settings menu: it applies at once and is saved without pressing Save (ISSUES "Night3-fullscreen leftovers" (a)); say whether you want that.
-
-## CV. Weapon-row pips, pistol magazine (PLAN-night4-weapon-pips-pistol-magazine, merged 2026-09-20 `481ba4f`; pip fills, pistol cadence, magazine and off-hand reload unit and step tested; viewer: 12 pistol pips legible at 720p and 1080p without overlap, the reload sweep, shotgun and impaler rows, the six-row heavy panel; the HUD editor, the loadout screen's pistol panel, empty pips over a bright sky and a magazine weapon in the arm slot have no picture)
-
-Settings: local; 553 with a second client or a bot.
-
-553. **Pistol duel at 20 m.** The burst feels snappy, the 1 s reload is a real window. Wrong: reload barely noticeable, or the pistol useless. Note that switching away from a part-spent pistol refills it off-hand.
-555. **HUD editor and loadout.** Move the weapons element in the HUD editor at 720p: no overlap with 12 pips. Loadout screen with the pistol focused: the new "magazine 12, reload 1.0 s" line fits. Look at empty pips over a bright sky.
-
-## CX. Hover-mine model (PLAN-night6-hover-mine-model, merged 2026-09-20 `8e1c290`; pose, `mine_hovers` and the wire byte unit tested; viewer: the same two-disc figure in flight and settled for all three payloads at 3 to 9 m, clean disc crossing, the arm flash on kinetic and shock, two mines out of phase, a ground mine unchanged beside it; the 2D view, 15 m and 40 m, near-coplanar poses and the settle instant have no picture)
-
-559. **Armed explosive mine.** Arm an explosive hover mine and step into its alert range: say whether you can still see the flash and the blink, the payload red and the alert red are the same (ISSUES "Night6 leftovers" (a)). Compare with a kinetic one.
-560. **2D view.** A flying and a settled hover mine in the 2D slice view: same body size, a vertical line pulsing through the centre.
-
-## CY. Melee follows the view pitch (PLAN-night7-melee-pitch, merged 2026-09-20 `9fb7af2`; swing frame, the three hit gates, 3D knockback, the latch, the wire field and a 300-tick replay tested; viewer: blade and trail tilted at +45, -30, +80 and -80 on all three suits, level unchanged, the latch held through a view drop; no shot has a target in it, first person at +-80 and a pitch-0 top view are missing)
-
-Settings: `./play --host`, duel, light against light.
-
-561. **What you see is what hits.** Jet over the opponent and swing looking down: hits. Stand under a hovering opponent and swing level: misses. Wrong: level hits got harder than before (the vertical band at pitch 0 shrank from 1800 to 1200 mm for light on light, ISSUES "Night7 leftovers" (a)); try a level swing at someone on a ledge 1.5 m up. Over-corrected: near-vertical swings hit through floors (report only).
-562. **Knockback.** A downward hit on a grounded target: say whether most of the push vanishing into the floor feels right; an upward hit lifts the target.
-563. **Reading the swing.** Look at a steep downward swing from outside (invisible for its first half, then through the floor) and at your own steep swing in first person (almost nothing on screen).
-
-
 ## DD. UPnP port mapping (PLAN-win3-upnp-port-mapping, merged 2026-09-21 `b5c82be`; address classes, the message per status, the disabled no-op and the no-gateway path tested; run live on the developer's LAN: refused with 403 before the Fritz!Box allowed 192.168.178.7 to share ports, mapped and released by the manual test after (developer, 2026-09-21, who also connected to himself over the public address); the host's own line, the router entry going away on a window close, renewal, double NAT and every Windows arm have not been seen; the Windows rows are PLAN-win6)
 
 Settings: Linux box on the home LAN; the router lets 192.168.178.7 open ports itself since 2026-09-21 (Fritz!Box: Internet, Permit Access, Port Sharing, the device, "Permit independent port sharing").
 
-577. **Host line.** `./play --serve`: within about 3 s one `[net] UPnP: ...` line with the public address; the router's port list shows udp/<port> to this machine; after closing a `./play --host` window the entry is gone (Ctrl-C on `--serve` leaves it until the lease ends, by plan). Wrong: start-up waits for the line, two lines, entry left after a window close.
 578. **Off and refused.** `upnp = 0` in the server config: no UPnP line at all, no router entry. With the router permission taken away again: one line that says to forward udp/<port> by hand, with `403` in it.
 
 ## DG. Rejoin, scoreboard names, remote blast colour (PLAN-prenet-identity-and-blast, merged 2026-09-21 `101b51a`; the fold rules including quit-rejoin-quit-rejoin, names and presence, both codecs, the row order and layout, the payload from the sim to `RemoteExplosionFeed`, and a loopback smoke of the stale takeover with its `k_player_left` tested; nothing here has a picture, the viewer cannot show a scoreboard or a joined client)
@@ -618,30 +271,6 @@ Settings: move personal files out of `configs/` (keep `default.*.cfg`), then `./
 595. **Boss shotgun in 2D.** In the arena, stand in front of the boss for three of its cycles. You see the six-pellet volley as dots or short streaks after its disc and grenade shots. Wrong: no pellets. Over-corrected: pellets drawn as bars wider than the disc. (Closes the old shotgun reports.)
 597. **Map maker check.** In `./run_map_editor` open `tutorial`: a zone shows a kind select (capture/course) and z-span fields; a spawn zone has a span too. Move the `building` zone 10 m right and its linked spawn zone with it, save and bake, then play: the task ticks at the new place with no code change. Wrong: the editor errors, the span is lost after save and reload, or the task stays at the old place.
 
-## DI. Dash energy and magazine swap-in (PLAN-dash-energy-and-magazine-swap, merged 2026-09-22 `46fffd6`; dash impulse and overcharge relations per suit, cost, the regen boundary, the three-dashes smoke, all `stepMagazine` swap-in classes and the impaler/pistol swap-back in `step()` tested; no picture, never felt in play)
-
-Settings: `./play`, testbed, first person, roam.
-
-598. **Dash feel, each suit.** From full energy dash repeatedly: light 3 times, medium 2, heavy 1; the next request does nothing. Correct: a short, clearly weaker burst than before (light ~5 m/s), good for a dodge; the energy bar holds flat for ~0.6 s (light) / 1.1 s (medium) / 3.2 s (heavy) after each dash, then refills. Wrong: a light dash still out-launches a disc jump, or energy refills right after the dash. Over-corrected: the light dash cannot sidestep a disc at 20 m. Tune only `k_dash_jet_efficiency` (`physics/suit.hpp`).
-599. **Heavy dash.** Heavy on open ground, dash forward, then dash up. Correct: a big one-shot lunge (~32 m/s) that drag bleeds off within a second or two; the arm is dead for about 3 s (no grenade, a carried flag drops). Say whether the speed and the dead time are acceptable (ISSUES "Dash-energy leftovers" (b)).
-600. **Tutorial dash wall.** `./play --tutorial` (light suit). At "Dash over the wall" clear it with a dash (up, or forward + up, jump first if needed). If it can no longer be cleared, the wall needs lowering in the map editor (ISSUES "Dash-energy leftovers" (c)).
-601. **Magazine swap-in.** Light, pistol in position 1, impaler S in position 2. Fire 3 pistol rounds, switch to the impaler for ~0.3 s, switch back and fire at once. Correct: it fires; the HUD pips read 9 of 12. Then empty the pistol, switch away and back: still reloading, fires only when the reload bar completes. Wrong: a reload bar blocks the partial magazine after the swap-back. Over-corrected: an empty magazine fires or refills instantly on swap-back.
-
-## DJ. Overcharge ring and minimap FOV (PLAN-hud-overcharge-ring-and-minimap-fov, merged 2026-09-22 `0f02577`; ring alpha, vertex rule and FOV rays tested; viewer: the steady cyan ring through a shock hit and through light/medium/heavy dash overcharges with its exact off frame, and the FOV wedge at 90 and 45 for all suits in first and third person, at 720p and 1080p; the slice view, fly camera, followed remote, map-select and 2D backend have no picture)
-
-Settings: `./play`, testbed, 3D.
-
-602. **Overcharge ring.** First person. Throw a shock grenade at your feet (or take a shock-lance hit from a bot); then dash once as light and once as heavy. Correct: a steady cyan ring around the crosshair for the whole overcharge (~1 s shock, ~0.6 s light dash, ~3.2 s heavy dash) that vanishes exactly when the energy bar starts refilling; outside overcharge a red damage flash still fades and points at its source. Wrong: the ring fades within half a second or is missing after a dash. Over-corrected: so bright it hides targets. Also: get shot while overcharged and say whether losing the hit direction then is acceptable (ISSUES "HUD-overcharge-ring leftovers" (a)). Knob: `k_overcharge_ring_alpha` (`render/hurt_ring.hpp`).
-603. **Minimap FOV.** First person, then Z for third, default FOV 90, then hold Middle Mouse (`bind_fov_hold_in`) to zoom. Correct: two thin white lines from just outside your ring outward, opening like the view cone, turning with the mouse, narrowing while zoomed; judge whether they are long enough to read at 1080p ((c)). Then X (`bind_toggle_slice_view`) for the slice view, and the fly camera, and follow a remote: the old single tick. Wrong: lines from the disc centre, or a mirrored wedge.
-
-## DK. Loadout capacity pips and grenade descriptions (PLAN-loadout-capacity-pips-and-grenade-descriptions, merged 2026-09-23 `00a37b3`; the pip assignment over every legal filling per suit, labels, grenade lines per arm item, the shock constants and the `/loadout_tables` objects tested; viewer: heavy 2x medium, medium 3x pistol, heavy out of order, heavy empty, heavy protector and light grapple at 720p and 1080p; hover tooltips and the browser tab have no picture)
-
-Settings: `./play`, open the loadout screen (N), 1080p then 720p.
-
-604. **Pips.** Heavy with a medium in slots 1 and 2. Correct: "1 medium ●●●" and "2 large ●●●○" as drawn circles; "- sidearm" and "- small" hollow; the pip column clearly apart from the widest label. Switch the suit to light: only a sidearm and a small row. Medium with a pistol in every slot: "1 sidearm ●", "2 small ●○", "3 medium ●○○". Wrong: a "2/1" text, a row for a class the suit lacks, misaligned pip columns.
-605. **Grenade lines.** Arm Utility, then each chassis and payload. Correct: two wrapped lines under the arm line; hovering a combo option shows the same text; the shock line says 25 % and 1 s. Switch the arm to Protector: both lines and both combos disappear. Say whether "Ground_mine" beside "Ground mine:" bothers you (ISSUES "Loadout-pips leftovers" (d)).
-606. **Browser tab.** `./play --configure`, Loadouts. The same loadout shows the same labels, ●/○ counts and grenade lines as in game. Also: change a heavy with four weapons to light without saving; the browser still lists rows for slots 3/4 (known, (b)).
-
 ## DL. Scoreboard presence (PLAN-scoreboard-reconnect-presence, merged 2026-09-23 `dd520a0`; restart matrix of timing x identity order x old body in roam and tdm, duel promotion, tdm team switch, roam spectate, slice-wars round reset and the listen-host ego tested in process over `LoopbackLink`; never run over real UDP)
 
 Settings: `./play --host` and `./play --connect 127.0.0.1` with a named config (two terminals or two machines), Tab on both screens.
@@ -655,12 +284,4 @@ Settings: `./play --host` and `./play --connect 127.0.0.1` with a named config (
 
 Settings: `./play`, local game, map `testbed` unless stated, HUD speed readout on. Reference numbers are in the plan's Design table (git history of `docs/plans/PLAN-physical-damage.md`); they are guides, not pass/fail lines.
 
-611. **Free movement stays free.** Light, Medium, Heavy each: run, jump repeatedly, ski-grab a wall, bump a bot at walking speed for 30 s. Correct: the armor bar never moves. Wrong: any armor loss.
-612. **Highest jet drop.** Each suit: jet as high as energy allows, drop onto flat ground without jetting. Correct: nothing or a sliver (≤ 10 %). Over-corrected: nothing ever hurts, not even in step 613.
-613. **Big fall, straight and along a slope.** `katabatic_t2` (or the map with the highest reachable terrain): from the top, fall straight onto flat ground, then land along a downslope. Correct: straight clearly hurts (Light loses more of its bar than Heavy); along the slope costs nothing. Wrong: a slope landing hurts, or a straight landing at 35+ m/s shown speed is free.
-614. **Ski into a wall.** 30+ m/s shown speed head-on into a structure wall, then at a shallow angle. Correct: head-on costs a big chunk (about a third at 30 m/s); shallow costs nothing. Then ski bumpy terrain at top speed for 30 s. Correct: no chipping; if it chips, note the map and speed.
-615. **Map edge.** Ski into the play-area boundary at 30+ m/s. It is a solid wall and hurts like one; say whether that feels fair given the visible boundary grid.
-616. **Ram a Heavy.** Host + one joined client (or bots): as a Light, dash/jet into a standing Heavy as fast as you can. Correct (centre-of-mass split): the Light suffers badly, the Heavy barely or not at all; a kill reads "X rammed Y" in the feed, name colours as in any kill line. Also watch the instant of contact: both bodies stop at the contact point for the rest of that tick, then bounce; say if it looks like a hitch. Then set `k_crash_energy_split = CrashEnergySplit::k_equal_halves` in `src/unbound/physics/impact_damage.hpp`, rebuild, repeat, and say which split feels right.
 617. **Teammate crash.** Tdm, same team, friendly fire off: crash hard into a teammate. Correct: both bounce, neither loses armor. Wrong: armor loss, or passing through each other.
-618. **Heavy dash down.** Heavy near the ground: dash straight down. Expected about 45 % armor lost; say whether that is acceptable or the Heavy dash should be exempt.
-619. **Fall kill line.** Die from a fall. Correct: the feed reads "[you] k-ed out", no kill credited to anyone.
