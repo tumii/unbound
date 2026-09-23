@@ -425,7 +425,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // resolveProjectileFlagHits's own doc. next.flags is still this tick's carried-forward
     // (pre-advanceFlags) positions here, same convention as the agent capsules just resolved.
     resolveProjectileFlagHits(&next.projectiles, next.flags, damage_out);
-    resolveAgentCollisions(&next.agents);
+    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
     // The grapple tether pass (PLAN-grapple-physics, wrap/unwrap added by PLAN-grapple-rope):
