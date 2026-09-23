@@ -710,6 +710,9 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
                 case DamageSource::k_environment:
                     detail = k_kill_detail_environment;
                     break;
+                case DamageSource::k_collision:
+                    detail = k_kill_detail_collision;
+                    break;
                 case DamageSource::k_projectile:
                 case DamageSource::k_explosion:
                     detail = static_cast<std::uint8_t>(e.kind);
