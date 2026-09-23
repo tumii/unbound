@@ -403,6 +403,19 @@ cc_test(
 
 # PLAN-shock-payload-flag-drop: physics/shock.hpp's own Test contract for shockHitpoints --
 # :types only (the header itself depends on core alone).
+# PLAN-physical-damage's Test contract for impact_damage.hpp and suitArmorMax. :sim for
+# resolveImpactVelocity (surfaceImpactEnergy is specified against it).
+cc_test(
+    name = "impact_damage_test",
+    srcs = ["impact_damage_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "shock_test",
     srcs = ["shock_test.cc"],
