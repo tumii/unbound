@@ -36,3 +36,7 @@ playtest findings:
   * still does not switch to pistol when equipped first
   * boss shotgun does still not draw pellets (at least not if within somewhat close distance) -> it is fired (even forwards, where it should not), but cannot be seen (starting point is the issue -> I guess the shot is fired and not drawn since the bullets already all have stopped existing at render time => maybe solvable with longer trail existance and check that all events where actually drawn that should?)
   * parcour still REALLY bad => human pass shall follow pretty please.
+* hud
+  * event messages: the announcer message still reads enemy flag rather than <colored>flag</colored>
+  * fov indicator: slighly tint the space between the bars (fade from ego to max range, bars may also fade to be less invasive, but shall still be much much more visible than the tint)
+  * grapple pips are grenade-colored, not grapple-colored
