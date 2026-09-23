@@ -9,6 +9,7 @@
 
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -366,25 +367,54 @@ TEST(SurfaceImpactTest, NoImpactDemandOnATickInMidAir) {
     }
 }
 
-TEST(SurfaceImpactTest, SurfaceImpactDamageDoesNotKickANearbyFlag) {
-    PlayerState body = bodyAt(SuitType::k_light, 0, 0, 100, velocityMs(0, 0, -30.0));
-    body.team_id = 1;
+// A k_flying flag touching the landing point is exactly what applyFlagHits kicks on a hit with
+// impactor mass. The surface-impact event carries none, so the flag evolves exactly as it does
+// next to the same body held (no impact, no event).
+TEST(SurfaceImpactTest, SurfaceImpactDamageDoesNotKickATouchingFlyingFlag) {
     FlagState flag;
-    flag.team_id = 1;
+    flag.team_id = 2;
     flag.stand = pointAt(-6000, 0, 0);
-    flag.position = pointAt(2500, 0, 0);
-    flag.phase = FlagPhase::k_dropped;
+    flag.position = pointAt(200, 0, 2500);  // airborne: stays k_flying through the tick
+    flag.phase = FlagPhase::k_flying;
     flag.return_remaining_ns = 60'000'000'000 * ns;
-    WorldState w = worldWith(body);
-    w.flags = {flag};
-    ImpactRun const run = runIdle(w, flatFloor(), 10);
-    ASSERT_FALSE(run.damage.empty());
+
+    PlayerState body = bodyAt(SuitType::k_light, 0, 0, 100, velocityMs(0, 0, -30.0));
+    body.arm_item = ArmItem::k_weapon;  // cannot handle a flag, so no touch interferes
+    WorldState hurt = worldWith(body);
+    hurt.flags = {flag};
+    ImpactRun const run = runIdle(hurt, flatFloor(), 1);
+    ASSERT_EQ(run.damage.size(), 1U);
+    DamageEvent const& event = run.damage[0];
+    ASSERT_EQ(event.source, DamageSource::k_environment);
+    ASSERT_TRUE(flagTouches(flag, event.position));
+
+    // The same event with a mass would kick this flag: the state is a live target.
+    WorldState probe;
+    probe.flags = {flag};
+    DamageEvent massive = event;
+    massive.impactor_mass = 50.0 * kg;
+    massive.velocity = velocityMs(0, 0, -30.0);
+    applyFlagHits(&probe, {massive}, {});
+    ASSERT_NE(probe.flags[0].velocity.z, flag.velocity.z);
+
+    body.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    WorldState held = worldWith(body);
+    held.flags = {flag};
+    ImpactRun const baseline = runIdle(held, flatFloor(), 1);
+    ASSERT_TRUE(baseline.damage.empty());
+
     ASSERT_EQ(run.world.flags.size(), 1U);
-    EXPECT_EQ(run.world.flags[0].velocity.x, flag.velocity.x);
-    EXPECT_EQ(run.world.flags[0].velocity.y, flag.velocity.y);
-    EXPECT_EQ(run.world.flags[0].velocity.z, flag.velocity.z);
-    EXPECT_EQ(run.world.flags[0].position.x, flag.position.x);
-    EXPECT_EQ(run.world.flags[0].position.z, flag.position.z);
+    ASSERT_EQ(baseline.world.flags.size(), 1U);
+    FlagState const& a = run.world.flags[0];
+    FlagState const& b = baseline.world.flags[0];
+    ASSERT_EQ(b.phase, FlagPhase::k_flying);  // still a direct-hit target this tick
+    EXPECT_EQ(a.phase, b.phase);
+    EXPECT_EQ(a.velocity.x, b.velocity.x);
+    EXPECT_EQ(a.velocity.y, b.velocity.y);
+    EXPECT_EQ(a.velocity.z, b.velocity.z);
+    EXPECT_EQ(a.position.x, b.position.x);
+    EXPECT_EQ(a.position.y, b.position.y);
+    EXPECT_EQ(a.position.z, b.position.z);
 }
 
 }  // namespace
