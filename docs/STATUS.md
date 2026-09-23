@@ -2066,6 +2066,30 @@ history of `docs/plans/PLAN-keymapping.md`)
   Collision has a sweep-and-prune broad-phase for ball-vs-ball.
 - `StateHistory` ring (rollback), versioned little-endian serialization with
   bounds-checked, range-checked decode.
+- **Physical damage** (PLAN-physical-damage, merged 2026-09-23 `f6901d0`; the
+  energy, hitpoint and crash-split formulas, the swept capsule pair, every
+  surface class per suit, crash damage per suit pair, tunnelling incl. end
+  poses past centre, friendly fire, spawn hold, the "rammed" line and a server
+  ram-kill smoke tested; never felt in play, PLAYTEST §DM). Armor only, never
+  shield. `physics/impact_damage.hpp` holds the model (the plan's Design was
+  the source; `k_impact_safe_speed` 15 m/s, `k_impact_lethal_speed` 45 m/s,
+  `k_crash_energy_split` = centre of mass, flip to `k_equal_halves` and
+  rebuild). Surface: every `resolveImpactVelocity`/`resolveWallImpact` in
+  `step()` adds the kinetic energy it removed; the sum becomes the transient
+  `PlayerState::impact_hitpoints_this_tick` (never on the wire; 0 on every
+  spawn-hold tick, because `stepWorld` applies it after the hold counts down),
+  which `stepWorld` applies as a self-sourced `k_environment` DamageEvent
+  (`impactor_mass` 0, so no flag kick); a death reads "k-ed out". Crash:
+  `resolveAgentCollisions(agents, tick_start, now, damage_out, friendly_fire)`
+  sweeps each pair from its tick-start pose (`sweptCapsuleCapsuleOverlap`); a
+  closing contact at `hit_t > 0` decides normal and poses even when the end
+  poses overlap past centre, so fast agents never swap sides. A pair already
+  touching at tick start, or with no tick-start pose, keeps the old end-pose
+  push-apart. Both sides then take `k_collision` damage credited to the other,
+  subject to `damageLands`; the kill line is "[killer] rammed [victim]"
+  (`k_kill_detail_collision` 252). Decisions not in the plan, accepted in
+  review: the closing-only and `hit_t > 0` gates; on a swept contact both
+  bodies stop at their contact poses for the rest of the tick.
 
 **Netcode** (`src/unbound/net`, `server`, `client`, `app/session`)
 - Server-authoritative + client prediction/reconciliation. **Tick-tagged
