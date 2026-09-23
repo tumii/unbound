@@ -18,6 +18,12 @@
 
 #include "src/unbound/platform/socket.hpp"
 
+// Not every SDK/header combination exposes SIO_UDP_CONNRESET (a clang-cl build on the Windows
+// tester's machine did not); the value is fixed by the Winsock ABI.
+#ifndef SIO_UDP_CONNRESET
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+#endif
+
 namespace unbound::platform {
 
 void initSockets() {
