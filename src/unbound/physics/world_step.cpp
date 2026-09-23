@@ -157,6 +157,20 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         // agent whose stamp disagrees is snapped into lockstep on its first
         // step, so per-agent time can never drift from the world tick again.
         stepped.timestamp = next.tick;
+        if (stepped.impact_hitpoints_this_tick > 0) {
+            std::int32_t const removed =
+                applyArmorDamage(stepped, stepped.impact_hitpoints_this_tick, next.tick);
+            if (removed > 0) {
+                Vec3<ExactSpeed> const lost = prev.agents[i].velocity - stepped.velocity;
+                recordDamageDirection(
+                    stepped, Vec3<double>{static_cast<double>(lost.x.numerical_value_in(mm / s)),
+                                          static_cast<double>(lost.y.numerical_value_in(mm / s)),
+                                          static_cast<double>(lost.z.numerical_value_in(mm / s))});
+                damage_out->push_back(DamageEvent{
+                    stepped.agent_id, stepped.agent_id, removed, stepped.position, stepped.velocity,
+                    0.0 * kg, DamageSource::k_environment, ProjectileKind::k_test_ball});
+            }
+        }
         next.agents.push_back(std::move(stepped));
     }
     std::int64_t const agents_step_us = microsSince(agents_start);
@@ -411,7 +425,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // resolveProjectileFlagHits's own doc. next.flags is still this tick's carried-forward
     // (pre-advanceFlags) positions here, same convention as the agent capsules just resolved.
     resolveProjectileFlagHits(&next.projectiles, next.flags, damage_out);
-    resolveAgentCollisions(&next.agents);
+    resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out, next.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);
 
     // The grapple tether pass (PLAN-grapple-physics, wrap/unwrap added by PLAN-grapple-rope):

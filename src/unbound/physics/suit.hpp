@@ -307,6 +307,19 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     return LightSuit::radiusMm();
 }
 
+/// \brief `suit`'s own `armorMax()` -- the runtime-SuitType twin of `suitRadiusMm`.
+[[nodiscard]] constexpr std::int32_t suitArmorMax(SuitType suit) {
+    switch (suit) {
+        case SuitType::k_light:
+            return LightSuit::armorMax();
+        case SuitType::k_medium:
+            return MediumSuit::armorMax();
+        case SuitType::k_heavy:
+            return HeavySuit::armorMax();
+    }
+    return LightSuit::armorMax();
+}
+
 /// \brief `suit`'s own `heightMm()` -- the capsule's total height (cylinder + both caps), the one
 ///   source of truth `eyeHeightMm` and physics/weapon_pose.hpp's holstered mount height read
 ///   instead of re-deriving it from `collisionVolume()`.

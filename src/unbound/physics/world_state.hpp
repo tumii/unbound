@@ -139,7 +139,18 @@ struct WorldStepTiming {
 ///   that never feeds back into the sim; nullptr skips collecting them entirely (client
 ///   prediction / replay). Each agent's own per-tick `step()` (physics_world.hpp) applies the
 ///   carried flag's own mass/drag load to its carrier -- see that function's own doc for exactly
-///   when.
+///   when. Right after stepping each agent, a positive `PlayerState::impact_hitpoints_this_tick`
+///   (the surface impacts that agent's `step()` resolved) is applied with `applyArmorDamage` at the
+///   world tick (armor only, never shield; nothing while spawn-held) and, when that removed
+///   hitpoints, the agent's hurt direction is recorded along the reverse of its velocity change
+///   this tick (prev velocity minus stepped velocity, pointing at the surface) and a
+///   `DamageEvent{id, id, removed, post-step position, post-step velocity, 0 kg,
+///   DamageSource::k_environment}` is reported with the agent as its own source (`impactor_mass`
+///   0, so it never kicks a flag); an agent brought to 0 armor this way dies this tick with
+///   `DeathEvent{victim, victim, k_environment}` unless a later damage event this tick is
+///   attributed. The agent/agent pass is `resolveAgentCollisions` with `prev.agents` as the
+///   tick-start poses and `next.friendly_fire`; a crash death is `DeathEvent{other agent, victim,
+///   k_collision}`.
 /// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
 ///   detonation, or another mine's blast in this same chain-reaction sweep) explodes through
 ///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.owner` (so the kill

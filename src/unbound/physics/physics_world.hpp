@@ -132,6 +132,13 @@ namespace unbound {
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
 ///   tick's own `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
 ///   `suit.dashOverchargeNs()` -- a dash never shortens a longer overcharge already running.
+///   PLAN-physical-damage: every impact resolution this tick (the map-edge walls, a structure,
+///   deployable or region-boundary face including a ski grab, the pinch clip, the ceiling and the
+///   ground) adds `surfaceImpactEnergy(before, after)` (physics/impact_damage.hpp) to a tick sum,
+///   and `out.impact_hitpoints_this_tick = impactHitpoints(suit.armorMax(), sum)` -- 0 on a tick
+///   with no impact and on every held (spawn-hold) tick. Nothing else (face rotation, grip brake,
+///   friction, drag, carve bleed) contributes. step() never touches armor itself: stepWorld
+///   applies the demand.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
@@ -368,16 +375,42 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
     return 0;
 }
 
-/// \brief Resolves interpenetration between the agents on the field (ego + bots), pairwise.
-/// \detail Each agent's upright capsule (sized/massed at runtime from its suit_type) that overlaps
-///   another's is pushed apart along the contact normal (split by inverse mass, so the lighter
-///   body yields more) and has its normal-direction velocity exchanged via resolveBodyCollision
-///   (collision.hpp; agents are near-elastic to each other). Purely O(n^2) over the handful of
-///   agents sharing a slice -- no broad-phase. Positions are nudged directly here; step()'s
-///   projectOntoSlice re-snaps any tiny off-slice drift on the following tick (this runs after
-///   step(), same as resolveProjectileCollisions). No self-pairing (i < j), so an agent never
-///   collides with itself.
-void resolveAgentCollisions(std::vector<PlayerState>* agents);
+/// \brief Resolves contact between the agents on the field, pairwise, and damages both sides of
+///   every crash.
+/// \pre `agents` and `damage_out` non-null.
+/// \detail Pairs (i < j) in `*agents` order; no self-pairing. Purely O(n^2), no broad-phase. Each
+///   agent's upright capsule is sized/massed at runtime from its `suit_type`; `position` is the
+///   feet, the capsule centre half a body up. Each agent's tick-start pose is the `position` of
+///   the first element of `tick_start` with the same `agent_id`. When BOTH agents of a pair have
+///   one, the pair is swept first (`sweptCapsuleCapsuleOverlap` from the tick-start to the end
+///   poses): if the first contact lies strictly inside or at the end of the tick (`hit_t > 0`) and
+///   the pair is closing along that contact's normal (`dot(v_a - v_b, n) < 0`), that contact
+///   decides the normal and penetration and both agents are moved to their poses at `hit_t` (feet
+///   interpolated linearly between the tick-start and end positions), whether or not the end
+///   poses overlap -- so a fast pair whose centres cross within the tick is still resolved on the
+///   side it approached from, and two agents never pass through each other. Otherwise (no
+///   tick-start pose for one of them, no swept contact, a contact already present at tick start,
+///   or a pair that is separating) the pair falls back to the end-pose check: overlapping end
+///   poses are handled as before, anything else is skipped -- so a pair that touched at tick start
+///   and is separating is never snapped back. A contacted pair is then pushed apart along the
+///   contact normal by inverse mass (the lighter body yields more). For a contacted pair,
+///   `crashEnergies(v_a, m_a, v_b, m_b, n, k_impact_bounce_fraction, k_crash_energy_split)` is
+///   taken from the pre-exchange velocities, then the velocities are exchanged by
+///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`) exactly as before (momentum
+///   along the normal conserved). Each side X hit by the other side O then, only when
+///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
+///   impactHitpoints(suitArmorMax(X.suit_type), e_X), now)` (a before b); when that removed > 0
+///   hitpoints, X's hurt direction is recorded toward O's capsule centre (`recordDamageDirection`)
+///   and `DamageEvent{O.agent_id, X.agent_id, removed, X.position, X.velocity (after the
+///   exchange), 0 kg, DamageSource::k_collision}` is appended to `*damage_out`. The physical
+///   exchange happens whether or not damage lands (friendly fire off between teammates: they
+///   bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
+///   (`applyArmorDamage`'s rule). Closing speed at or below `k_impact_safe_speed` damages neither
+///   side under either split. Positions are nudged directly here; step()'s projectOntoSlice
+///   re-snaps any tiny off-slice drift on the following tick. Pure over its arguments.
+void resolveAgentCollisions(std::vector<PlayerState>* agents,
+                            std::vector<PlayerState> const& tick_start, TickPoint now,
+                            std::vector<DamageEvent>* damage_out, bool friendly_fire);
 
 /// \brief Resolves this tick's melee swings against every other agent, in the 3D plane the swing
 ///   was latched into (PLAN-night7-melee-pitch).
