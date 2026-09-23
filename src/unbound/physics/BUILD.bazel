@@ -52,6 +52,7 @@ cc_library(
         "grapple_pose.hpp",
         "grapple_state.hpp",
         "grenade.hpp",
+        "impact_damage.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",
         "loadout_stats.hpp",
