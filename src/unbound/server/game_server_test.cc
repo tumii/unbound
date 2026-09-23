@@ -16,6 +16,7 @@
 #include "src/unbound/physics/match_phase.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_shape.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -3148,6 +3149,80 @@ TEST(GameServerTest, SwitchingAwayFromSliceWarsRestoresTheAuthoredOwnersAndDisab
     ASSERT_TRUE(sliceWarsTickUntilKilled(
         server, a, b, Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1500 * mm}, 400));
     EXPECT_TRUE(hasAgent(server.state(), a)) << "duel must keep the winner's body";
+}
+
+// --- PLAN-physical-damage: crash and fall deaths through the server ---
+
+// A body at `x_mm`/`z_mm` with full armor for its suit, moving along x at `vx_mm_s` and along z
+// at `vz_mm_s`. Used on flatFloor() (16 m x 16 m) so no map edge is near.
+PlayerState impactBody(std::uint64_t id, SuitType suit, double x_mm, double z_mm,
+                       std::int64_t vx_mm_s, std::int64_t vz_mm_s) {
+    PlayerState p = makeAgent(x_mm, z_mm, id, suit);
+    p.armor = suitArmorMax(suit);
+    p.velocity = Vec3<ExactSpeed>{vx_mm_s * mm / s, 0 * mm / s, vz_mm_s * mm / s};
+    return p;
+}
+
+std::vector<MatchEventData> tickCollectingKills(GameServer& server, int ticks) {
+    std::vector<MatchEventData> kills;
+    for (int t = 0; t < ticks; ++t) {
+        server.tick();
+        for (MatchEventData const& e : server.matchEvents()) {
+            if (e.kind == MatchEventKind::k_kill) kills.push_back(e);
+        }
+    }
+    return kills;
+}
+
+// Smoke (end to end): a Light given 100 m/s toward a standing Heavy one tick from contact dies in
+// the crash, credited to the Heavy, which stays on the field having lost no larger a share of its
+// armor than the Light (all of it).
+TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
+    constexpr std::uint64_t k_light = 3;
+    constexpr std::uint64_t k_heavy = 4;
+    WorldState initial;
+    initial.slice = Slice{};
+    initial.agents = {impactBody(k_light, SuitType::k_light, -1500.0, 0.0, 100'000, 0),
+                      impactBody(k_heavy, SuitType::k_heavy, 0.0, 0.0, 0, 0)};
+    GameServer server(flatFloor(), initial, 64);
+
+    std::vector<MatchEventData> const kills = tickCollectingKills(server, 5);
+
+    EXPECT_FALSE(hasAgent(server.state(), k_light));
+    ASSERT_TRUE(hasAgent(server.state(), k_heavy));
+    ASSERT_EQ(kills.size(), 1u);
+    EXPECT_EQ(kills[0].subject_agent, k_light);
+    EXPECT_EQ(kills[0].other_agent, k_heavy);
+    EXPECT_EQ(kills[0].detail, k_kill_detail_collision);
+    ASSERT_EQ(server.stats().count(k_heavy), 1u);
+    EXPECT_EQ(server.stats().at(k_heavy).kills, 1);
+
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id != k_heavy) continue;
+        EXPECT_GT(a.armor, 0);
+        double const heavy_lost = static_cast<double>(suitArmorMax(SuitType::k_heavy) - a.armor) /
+                                  suitArmorMax(SuitType::k_heavy);
+        double const light_lost = 1.0;  // it died
+        EXPECT_LE(heavy_lost, light_lost);
+    }
+}
+
+TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
+    constexpr std::uint64_t k_faller = 3;
+    WorldState initial;
+    initial.slice = Slice{};
+    initial.agents = {impactBody(k_faller, SuitType::k_light, 0.0, 300.0, 0, -47'000)};
+    GameServer server(flatFloor(), initial, 64);
+
+    std::vector<MatchEventData> const kills = tickCollectingKills(server, 5);
+
+    EXPECT_FALSE(hasAgent(server.state(), k_faller));
+    ASSERT_EQ(kills.size(), 1u);
+    EXPECT_EQ(kills[0].subject_agent, k_faller);
+    EXPECT_EQ(kills[0].detail, k_kill_detail_environment);
+    ASSERT_EQ(server.stats().count(k_faller), 1u);
+    EXPECT_EQ(server.stats().at(k_faller).kills, 0);
+    EXPECT_EQ(server.stats().at(k_faller).deaths, 1);
 }
 
 }  // namespace
