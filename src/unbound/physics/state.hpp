@@ -344,6 +344,12 @@ struct PlayerState {
     /// exactly when this tick's step() committed a new melee swing, read once by stepWorld's
     /// resolveMeleeHits to resolve this attacker's arc. Never rides the wire.
     bool melee_requested_this_tick = false;
+    /// Transient, recomputed fresh every tick (same spirit as melee_requested_this_tick): the armor
+    /// hitpoints this tick's step() demands for the surface impacts it resolved,
+    /// `impactHitpoints(armorMax, sum of surfaceImpactEnergy over every impact resolution this
+    /// tick)` (physics/impact_damage.hpp); 0 when none, and 0 on every step() path that resolves no
+    /// impact. Applied (and turned into a DamageEvent) by stepWorld. Never rides the wire.
+    std::int32_t impact_hitpoints_this_tick = 0;
 
     /// The input's view angles at this tick (`PlayerInputState::view_yaw`/`view_pitch`, same
     /// units), copied verbatim by step() -- including for a held body, via heldInput -- so every

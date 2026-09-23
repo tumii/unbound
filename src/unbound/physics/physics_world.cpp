@@ -10,6 +10,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/movement.hpp"
@@ -1036,6 +1037,17 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     }
 
     Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
+    SquareMeterPerSecondSquaredF64 impact_energy{};
+    auto const resolve_wall = [&](Vec3<double> const& n) {
+        Vec3<Speed> const before = new_v;
+        new_v = resolveWallImpact(new_v, n);
+        impact_energy += surfaceImpactEnergy(before, new_v);
+    };
+    auto const resolve_impact = [&](Vec3<double> const& n) {
+        Vec3<Speed> const before = new_v;
+        new_v = resolveImpactVelocity(new_v, n);
+        impact_energy += surfaceImpactEnergy(before, new_v);
+    };
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
@@ -1048,17 +1060,17 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     Length const max_y = bounds.max_y_mm * mm;
     if (new_pos.x < min_x) {
         new_pos.x = min_x;
-        new_v = resolveWallImpact(new_v, Vec3<double>{1.0, 0.0, 0.0});
+        resolve_wall(Vec3<double>{1.0, 0.0, 0.0});
     } else if (new_pos.x > max_x) {
         new_pos.x = max_x;
-        new_v = resolveWallImpact(new_v, Vec3<double>{-1.0, 0.0, 0.0});
+        resolve_wall(Vec3<double>{-1.0, 0.0, 0.0});
     }
     if (new_pos.y < min_y) {
         new_pos.y = min_y;
-        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, 1.0, 0.0});
+        resolve_wall(Vec3<double>{0.0, 1.0, 0.0});
     } else if (new_pos.y > max_y) {
         new_pos.y = max_y;
-        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0});
+        resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
     }
 
     Vec3<Length> const start_feet = toLengthVec(prev.position);
@@ -1084,7 +1096,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         if (grab_wanted && n.z >= -k_attach_overhang_slack) {
             switch (judgeFreshGrab(new_v, n)) {
                 case FreshGrabVerdict::k_grab:
-                    new_v = resolveImpactVelocity(new_v, n);
+                    resolve_impact(n);
                     grab_committed = true;
                     return;
                 case FreshGrabVerdict::k_too_fast:
@@ -1095,9 +1107,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             }
         }
         if (std::abs(n.z) < k_structure_wall_max_normal_z) {
-            new_v = resolveWallImpact(new_v, n);
+            resolve_wall(n);
         } else {
-            new_v = resolveImpactVelocity(new_v, n);
+            resolve_impact(n);
         }
     };
 
@@ -1203,9 +1215,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             double const lateral_mm =
                 std::hypot(lateral_x.numerical_value_in(mm), lateral_y.numerical_value_in(mm));
             if (lateral_mm > 0.0) {
-                new_v = resolveWallImpact(
-                    new_v, Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
-                                        -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0});
+                resolve_wall(Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
+                                          -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0});
             }
         }
     }
@@ -1228,12 +1239,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         MilliMeterF64 const head_room = contact1.ceiling->height_mm - volume.heightMm();
         if (new_pos.z > head_room) {
             new_pos.z = head_room;
-            new_v = resolveImpactVelocity(new_v, contact1.ceiling->normal);
+            resolve_impact(contact1.ceiling->normal);
         }
     }
     if (contact1.ground && new_pos.z < contact1.ground->height_mm) {
         new_pos.z = contact1.ground->height_mm;
-        new_v = resolveImpactVelocity(new_v, contact1.ground->normal);
+        resolve_impact(contact1.ground->normal);
     }
 
     // The wall/ground impact resolution above operates on the real 3D
@@ -1747,6 +1758,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.melee_swing_yaw = new_melee_swing_yaw;
     out.melee_swing_pitch = new_melee_swing_pitch;
     out.melee_requested_this_tick = melee_commits;
+    out.impact_hitpoints_this_tick = held ? 0 : impactHitpoints(suit.armorMax(), impact_energy);
     out.view_yaw = input.view_yaw;
     out.view_pitch = input.view_pitch;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);

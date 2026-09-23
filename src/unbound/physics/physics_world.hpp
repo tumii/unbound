@@ -132,6 +132,13 @@ namespace unbound {
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
 ///   tick's own `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
 ///   `suit.dashOverchargeNs()` -- a dash never shortens a longer overcharge already running.
+///   PLAN-physical-damage: every impact resolution this tick (the map-edge walls, a structure,
+///   deployable or region-boundary face including a ski grab, the pinch clip, the ceiling and the
+///   ground) adds `surfaceImpactEnergy(before, after)` (physics/impact_damage.hpp) to a tick sum,
+///   and `out.impact_hitpoints_this_tick = impactHitpoints(suit.armorMax(), sum)` -- 0 on a tick
+///   with no impact and on every held (spawn-hold) tick. Nothing else (face rotation, grip brake,
+///   friction, drag, carve bleed) contributes. step() never touches armor itself: stepWorld
+///   applies the demand.
 template <SuitEntityType Suit>
 PlayerState step(PlayerState const& prev, PlayerInputState const& input, GameMap const& map,
                  Suit const& suit, MovementConstraint const& constraint = MovementConstraint{});
