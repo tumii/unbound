@@ -57,6 +57,10 @@ using Speed = mp_units::quantity<mp_units::si::metre / mp_units::si::second, dou
 using Acceleration =
     mp_units::quantity<mp_units::si::metre / (mp_units::si::second * mp_units::si::second), double>;
 
+/// \brief Specific energy (energy per unit mass, J/kg == m^2/s^2); `Speed * Speed` converts to it.
+using SquareMeterPerSecondSquaredF64 = mp_units::quantity<
+    mp_units::square(mp_units::si::metre) / mp_units::square(mp_units::si::second), double>;
+
 // Dimensionally-honest physics coefficients rather than bare doubles: a
 // friction rate (1/s) multiplies a speed to give an acceleration; a spring
 // rate (1/s^2) multiplies a Length to give an Acceleration; an air-drag
