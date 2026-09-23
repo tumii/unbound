@@ -52,6 +52,7 @@ cc_library(
         "grapple_pose.hpp",
         "grapple_state.hpp",
         "grenade.hpp",
+        "impact_damage.hpp",
         "jet_ground_effect.hpp",
         "loadout.hpp",
         "loadout_stats.hpp",
@@ -395,6 +396,33 @@ cc_test(
     srcs = ["grenade_test.cc"],
     deps = [
         ":types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-physical-damage's Test contract for impact_damage.hpp and suitArmorMax. :sim for
+# resolveImpactVelocity (surfaceImpactEnergy is specified against it).
+cc_test(
+    name = "impact_damage_test",
+    srcs = ["impact_damage_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-physical-damage: step()/stepWorld surface-impact damage (fall, wall, slope, ski grab,
+# spawn hold) through stepWorld on the testing/map_fixtures.hpp builders.
+cc_test(
+    name = "surface_impact_test",
+    srcs = ["surface_impact_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

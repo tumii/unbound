@@ -22,8 +22,19 @@ namespace unbound {
 /// \brief What kind of contact delivered a hit -- named separately from `ProjectileKind` so a
 ///   melee swing or an environmental death (no projectile at all) can still say what happened.
 /// \detail `k_projectile`/`k_explosion` are the two cases where `DamageEvent::kind` (below) also
-///   names a real `ProjectileKind`; `k_melee`/`k_environment` carry no meaningful kind.
-enum class DamageSource : std::uint8_t { k_projectile, k_explosion, k_melee, k_environment };
+///   names a real `ProjectileKind`; `k_melee`/`k_environment`/`k_collision` carry no meaningful
+///   kind. `k_environment`: a surface impact (fall, wall, ceiling, structure, map edge); the
+///   DamageEvent has `source_owner == target_agent`, `position` the agent's post-step position,
+///   `velocity` its post-impact velocity, `impactor_mass` 0. `k_collision`: a crash with another
+///   agent; `source_owner` is the other agent, `position` the damaged agent's position, `velocity`
+///   its velocity after the exchange, `impactor_mass` 0.
+enum class DamageSource : std::uint8_t {
+    k_projectile,
+    k_explosion,
+    k_melee,
+    k_environment,
+    k_collision
+};
 
 /// \brief Whether a direct hit forces a carried flag out of its holder's arm (PLAN-shock-payload-
 ///   flag-drop, restricted to a THROWN grenade by PLAN-night1-launcher-kinetic): `k_conc` (a
@@ -72,7 +83,8 @@ struct DamageEvent {
     ///   resolveProjectileFlagHits set `k_projectile` (with `kind` the firing projectile's own),
     ///   applyExplosionForce sets `k_explosion` (with `kind` the exploding projectile's own,
     ///   `Explosion::source_projectile_kind`), resolveMeleeHits sets `k_melee` (`kind`
-    ///   meaningless).
+    ///   meaningless), stepWorld's surface-impact damage sets `k_environment` and
+    ///   resolveAgentCollisions sets `k_collision` (`kind` meaningless for both).
     DamageSource source = DamageSource::k_projectile;
     /// \brief The impacting projectile's own kind, meaningful only when `source` is
     ///   `k_projectile` or `k_explosion`.
@@ -89,7 +101,8 @@ struct DamageEvent {
 ///   or environmental damage that tick). `cause`/`kind` are copied from the DamageEvent that
 ///   `killer` is attributed from (world_step.cpp); a death with no matching DamageEvent this tick
 ///   (should not happen -- every armor-zeroing hit goes through applyDamage's events) defaults to
-///   `k_environment`.
+///   `k_environment`. A surface-impact death is `{victim, victim, k_environment}`; a crash death
+///   is `{other agent, victim, k_collision}`.
 struct DeathEvent {
     std::uint64_t killer = 0;
     std::uint64_t victim = 0;

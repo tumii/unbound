@@ -112,6 +112,9 @@ namespace detail {
 ///   word):
 ///   - k_kill, subject_agent == other_agent (a suicide) OR detail == k_kill_detail_environment:
 ///     "[subject] k-ed out"; tone k_bad if subject_team == viewer_team (numbered), else neutral.
+///   - k_kill, subject_agent != other_agent and detail == k_kill_detail_collision: segments
+///     [other][" rammed "][subject] (name segments carry their ids, no weapon segment); tone as
+///     the ordinary kill line.
 ///   - k_kill, otherwise: segments [other][" killed "][subject][" with "][weapon], concatenating to
 ///     "[other] killed [subject] with {killWeaponName(detail)}"; the weapon segment is tinted
 ///     `k_projectile` with `tint_value = event.detail` when `event.detail <
@@ -164,6 +167,13 @@ namespace detail {
             AnnouncementTone const tone = killer_is_viewer        ? AnnouncementTone::k_good
                                           : victim_is_viewer_team ? AnnouncementTone::k_bad
                                                                   : AnnouncementTone::k_neutral;
+            if (event.detail == k_kill_detail_collision) {
+                return EventLogLine{
+                    {TextSegment{std::string(actors.other_name), event.other_agent},
+                     TextSegment{" rammed "},
+                     TextSegment{std::string(actors.subject_name), event.subject_agent}},
+                    tone};
+            }
             SegmentTint const weapon_tint = event.detail < k_projectile_kind_count
                                                 ? SegmentTint::k_projectile
                                                 : SegmentTint::k_none;

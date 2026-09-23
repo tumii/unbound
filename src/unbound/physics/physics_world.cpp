@@ -10,6 +10,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/movement.hpp"
@@ -341,7 +342,52 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
     state.last_damage_yaw = yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
 }
 
-void resolveAgentCollisions(std::vector<PlayerState>* agents) {
+namespace {
+
+/// \brief Whether `agent` has a tick-start pose in `tick_start`; when it does, `*feet` is the
+///   `position` of the first element with the same `agent_id`.
+/// \detail `*feet` is left untouched when no element matches.
+bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tick_start,
+                   Vec3<Length>* feet) {
+    for (PlayerState const& before : tick_start) {
+        if (before.agent_id == agent.agent_id) {
+            *feet = toLengthVec(before.position);
+            return true;
+        }
+    }
+    return false;
+}
+
+/// \brief Applies the crash damage `target` takes from `other` for the specific energy
+///   `dissipated`: nothing unless `damageLands(other, target)`; otherwise
+///   `applyArmorDamage(target, impactHitpoints(suitArmorMax(target), dissipated), now)`, and when
+///   that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
+///   `k_collision` DamageEvent credited to `other`.
+void applyCrashDamage(PlayerState& target, PlayerState const& other,
+                      SquareMeterPerSecondSquaredF64 dissipated, TickPoint now,
+                      std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+    if (!damageLands(other.agent_id, other.team_id, target, friendly_fire)) return;
+    std::int32_t const removed =
+        applyArmorDamage(target, impactHitpoints(suitArmorMax(target.suit_type), dissipated), now);
+    if (removed <= 0) return;
+    Length const half_target = collisionVolumeForSuitType(target.suit_type).heightMm() * 0.5;
+    Length const half_other = collisionVolumeForSuitType(other.suit_type).heightMm() * 0.5;
+    Vec3<Length> const toward_other =
+        (toLengthVec(other.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_other}) -
+        (toLengthVec(target.position) + Vec3<Length>{0.0 * mm, 0.0 * mm, half_target});
+    recordDamageDirection(target, Vec3<double>{toward_other.x.numerical_value_in(mm),
+                                               toward_other.y.numerical_value_in(mm),
+                                               toward_other.z.numerical_value_in(mm)});
+    damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed, target.position,
+                                      target.velocity, 0.0 * kg, DamageSource::k_collision,
+                                      ProjectileKind::k_test_ball});
+}
+
+}  // namespace
+
+void resolveAgentCollisions(std::vector<PlayerState>* agents,
+                            std::vector<PlayerState> const& tick_start, TickPoint now,
+                            std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     std::size_t const n = agents->size();
     for (std::size_t i = 0; i < n; ++i) {
         for (std::size_t j = i + 1; j < n; ++j) {
@@ -349,30 +395,55 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
             PlayerState& b = (*agents)[j];
             Capsule const volume_a = collisionVolumeForSuitType(a.suit_type);
             Capsule const volume_b = collisionVolumeForSuitType(b.suit_type);
-            // position is at the feet; the capsule center is half a body up.
-            Vec3<Length> const center_a =
-                toLengthVec(a.position) +
-                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
-            Vec3<Length> const center_b =
-                toLengthVec(b.position) +
-                Vec3<Length>{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
+            Vec3<Length> const lift_a{0.0 * mm, 0.0 * mm, volume_a.heightMm() * 0.5};
+            Vec3<Length> const lift_b{0.0 * mm, 0.0 * mm, volume_b.heightMm() * 0.5};
+            Vec3<Length> const feet_a_end = toLengthVec(a.position);
+            Vec3<Length> const feet_b_end = toLengthVec(b.position);
             Vec3<Length> bottom_a{};
             Vec3<Length> top_a{};
             Vec3<Length> bottom_b{};
             Vec3<Length> top_b{};
-            capsuleAxisEndpoints(center_a, volume_a, bottom_a, top_a);
-            capsuleAxisEndpoints(center_b, volume_b, bottom_b, top_b);
+            capsuleAxisEndpoints(feet_a_end + lift_a, volume_a, bottom_a, top_a);
+            capsuleAxisEndpoints(feet_b_end + lift_b, volume_b, bottom_b, top_b);
 
             Vec3<double> normal{};
             Length penetration{};
-            if (!capsuleCapsuleOverlap(bottom_a, top_a, volume_a.radiusMm(), bottom_b, top_b,
+            bool contact = false;
+            Vec3<Length> feet_a_start{};
+            Vec3<Length> feet_b_start{};
+            if (tickStartFeet(a, tick_start, &feet_a_start) &&
+                tickStartFeet(b, tick_start, &feet_b_start)) {
+                Vec3<Length> bottom_a_start{};
+                Vec3<Length> top_a_start{};
+                Vec3<Length> bottom_b_start{};
+                Vec3<Length> top_b_start{};
+                capsuleAxisEndpoints(feet_a_start + lift_a, volume_a, bottom_a_start, top_a_start);
+                capsuleAxisEndpoints(feet_b_start + lift_b, volume_b, bottom_b_start, top_b_start);
+                double hit_t = 0.0;
+                Vec3<double> swept_normal{};
+                Length swept_penetration{};
+                if (sweptCapsuleCapsuleOverlap(bottom_a_start, bottom_a, top_a_start, top_a,
+                                               volume_a.radiusMm(), bottom_b_start, bottom_b,
+                                               top_b_start, top_b, volume_b.radiusMm(), &hit_t,
+                                               &swept_normal, &swept_penetration) &&
+                    hit_t > 0.0 &&
+                    dot(Vec3<Speed>{a.velocity} - Vec3<Speed>{b.velocity}, swept_normal) <
+                        0.0 * (m / s)) {
+                    normal = swept_normal;
+                    penetration = swept_penetration;
+                    a.position =
+                        toExactLengthPoint(feet_a_start + (feet_a_end - feet_a_start) * hit_t);
+                    b.position =
+                        toExactLengthPoint(feet_b_start + (feet_b_end - feet_b_start) * hit_t);
+                    contact = true;
+                }
+            }
+            if (!contact &&
+                !capsuleCapsuleOverlap(bottom_a, top_a, volume_a.radiusMm(), bottom_b, top_b,
                                        volume_b.radiusMm(), &normal, &penetration)) {
                 continue;
             }
 
-            // Split the push-apart by inverse mass (lighter body yields more),
-            // so neither stays embedded and a heavy suit shoves a light one
-            // rather than the reverse. normal points from b toward a.
             KilogramF64 const mass_a = massForSuitType(a.suit_type);
             KilogramF64 const mass_b = massForSuitType(b.suit_type);
             double const inv_a = 1.0 / mass_a.numerical_value_in(kg);
@@ -383,15 +454,17 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents) {
             b.position =
                 toExactLengthPoint(toLengthVec(b.position) - normal * penetration * (1.0 - frac_a));
 
-            // Exchange the normal-direction velocities (near-inelastic, same
-            // low bounce fraction as terrain contacts -- agents shouldn't
-            // ping off each other springily).
             Vec3<Speed> velocity_a{a.velocity};
             Vec3<Speed> velocity_b{b.velocity};
+            CrashEnergies const crash =
+                crashEnergies(velocity_a, mass_a, velocity_b, mass_b, normal,
+                              k_impact_bounce_fraction, k_crash_energy_split);
             resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
                                  k_impact_bounce_fraction);
             a.velocity = toExactSpeedVec(velocity_a);
             b.velocity = toExactSpeedVec(velocity_b);
+            applyCrashDamage(a, b, crash.a, now, damage_out, friendly_fire);
+            applyCrashDamage(b, a, crash.b, now, damage_out, friendly_fire);
         }
     }
 }
@@ -1036,6 +1109,21 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     }
 
     Vec3<Length> new_pos = toLengthVec(prev.position) + new_v * k_physics_tick;
+    SquareMeterPerSecondSquaredF64 impact_energy{};
+    /// \brief resolveWallImpact on `new_v` against `n`, adding the energy it removed to
+    ///   `impact_energy`.
+    auto const resolve_wall = [&](Vec3<double> const& n) {
+        Vec3<Speed> const before = new_v;
+        new_v = resolveWallImpact(new_v, n);
+        impact_energy += surfaceImpactEnergy(before, new_v);
+    };
+    /// \brief resolveImpactVelocity on `new_v` against `n`, adding the energy it removed to
+    ///   `impact_energy`.
+    auto const resolve_impact = [&](Vec3<double> const& n) {
+        Vec3<Speed> const before = new_v;
+        new_v = resolveImpactVelocity(new_v, n);
+        impact_energy += surfaceImpactEnergy(before, new_v);
+    };
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
@@ -1048,17 +1136,17 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     Length const max_y = bounds.max_y_mm * mm;
     if (new_pos.x < min_x) {
         new_pos.x = min_x;
-        new_v = resolveWallImpact(new_v, Vec3<double>{1.0, 0.0, 0.0});
+        resolve_wall(Vec3<double>{1.0, 0.0, 0.0});
     } else if (new_pos.x > max_x) {
         new_pos.x = max_x;
-        new_v = resolveWallImpact(new_v, Vec3<double>{-1.0, 0.0, 0.0});
+        resolve_wall(Vec3<double>{-1.0, 0.0, 0.0});
     }
     if (new_pos.y < min_y) {
         new_pos.y = min_y;
-        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, 1.0, 0.0});
+        resolve_wall(Vec3<double>{0.0, 1.0, 0.0});
     } else if (new_pos.y > max_y) {
         new_pos.y = max_y;
-        new_v = resolveWallImpact(new_v, Vec3<double>{0.0, -1.0, 0.0});
+        resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
     }
 
     Vec3<Length> const start_feet = toLengthVec(prev.position);
@@ -1084,7 +1172,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         if (grab_wanted && n.z >= -k_attach_overhang_slack) {
             switch (judgeFreshGrab(new_v, n)) {
                 case FreshGrabVerdict::k_grab:
-                    new_v = resolveImpactVelocity(new_v, n);
+                    resolve_impact(n);
                     grab_committed = true;
                     return;
                 case FreshGrabVerdict::k_too_fast:
@@ -1095,9 +1183,9 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             }
         }
         if (std::abs(n.z) < k_structure_wall_max_normal_z) {
-            new_v = resolveWallImpact(new_v, n);
+            resolve_wall(n);
         } else {
-            new_v = resolveImpactVelocity(new_v, n);
+            resolve_impact(n);
         }
     };
 
@@ -1203,9 +1291,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
             double const lateral_mm =
                 std::hypot(lateral_x.numerical_value_in(mm), lateral_y.numerical_value_in(mm));
             if (lateral_mm > 0.0) {
-                new_v = resolveWallImpact(
-                    new_v, Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
-                                        -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0});
+                resolve_wall(Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
+                                          -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0});
             }
         }
     }
@@ -1228,12 +1315,12 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         MilliMeterF64 const head_room = contact1.ceiling->height_mm - volume.heightMm();
         if (new_pos.z > head_room) {
             new_pos.z = head_room;
-            new_v = resolveImpactVelocity(new_v, contact1.ceiling->normal);
+            resolve_impact(contact1.ceiling->normal);
         }
     }
     if (contact1.ground && new_pos.z < contact1.ground->height_mm) {
         new_pos.z = contact1.ground->height_mm;
-        new_v = resolveImpactVelocity(new_v, contact1.ground->normal);
+        resolve_impact(contact1.ground->normal);
     }
 
     // The wall/ground impact resolution above operates on the real 3D
@@ -1747,6 +1834,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     out.melee_swing_yaw = new_melee_swing_yaw;
     out.melee_swing_pitch = new_melee_swing_pitch;
     out.melee_requested_this_tick = melee_commits;
+    out.impact_hitpoints_this_tick = held ? 0 : impactHitpoints(suit.armorMax(), impact_energy);
     out.view_yaw = input.view_yaw;
     out.view_pitch = input.view_pitch;
     out.debug.gravity_accel = toVec3d(gravity_accel_for_mode);
