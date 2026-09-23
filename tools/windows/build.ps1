@@ -23,6 +23,22 @@ function Fail($message) {
     exit 1
 }
 
+# Runs bazel with its stderr (where it writes all its INFO/progress lines)
+# merged into the pipeline as plain text. Under $ErrorActionPreference = 'Stop',
+# Windows PowerShell 5.1 turns every redirected stderr line of a native command
+# into a terminating error, so the first "INFO:" line would abort the script;
+# the preference is relaxed for this call only. The exit code stays in
+# $LASTEXITCODE.
+function Invoke-Bazel {
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & bazel @args 2>&1 | ForEach-Object { "$_" }
+    } finally {
+        $ErrorActionPreference = $saved
+    }
+}
+
 # --- Locate the repo --------------------------------------------------------
 # No -RepoPath: this script lives at <repo>\tools\windows\build.ps1, so two
 # levels up from $PSScriptRoot is the checkout, wherever it was cloned.
@@ -56,7 +72,7 @@ if ($Update) {
 $logPath = Join-Path $RepoPath "windows-build-log.txt"
 Push-Location $RepoPath
 try {
-    bazel build //src/unbound/app:main 2>&1 | Tee-Object -FilePath $logPath
+    Invoke-Bazel build //src/unbound/app:main | Tee-Object -FilePath $logPath
     if ($LASTEXITCODE -ne 0) {
         Fail "bazel build exited $LASTEXITCODE - send $logPath"
     }
@@ -64,7 +80,7 @@ try {
     if ($Package) {
         Write-Host ""
         Write-Host "Building the portable zip ..."
-        bazel build //dist:unbound_windows_zip 2>&1 | Tee-Object -FilePath $logPath -Append
+        Invoke-Bazel build //dist:unbound_windows_zip | Tee-Object -FilePath $logPath -Append
         if ($LASTEXITCODE -ne 0) {
             Fail "bazel build //dist:unbound_windows_zip exited $LASTEXITCODE - send $logPath"
         }

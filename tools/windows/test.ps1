@@ -22,11 +22,27 @@ if (-not (Test-Path (Join-Path $RepoPath "MODULE.bazel"))) {
     exit 1
 }
 
+# Runs bazel with its stderr (where it writes all its INFO/progress lines)
+# merged into the pipeline as plain text. Under $ErrorActionPreference = 'Stop',
+# Windows PowerShell 5.1 turns every redirected stderr line of a native command
+# into a terminating error, so the first "INFO:" line would abort the script;
+# the preference is relaxed for this call only. The exit code stays in
+# $LASTEXITCODE.
+function Invoke-Bazel {
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & bazel @args 2>&1 | ForEach-Object { "$_" }
+    } finally {
+        $ErrorActionPreference = $saved
+    }
+}
+
 $reportPath = Join-Path $RepoPath "windows-test-report.txt"
 
 Push-Location $RepoPath
 try {
-    bazel test //... --test_output=errors --test_summary=short 2>&1 | Tee-Object -FilePath $reportPath
+    Invoke-Bazel test //... --test_output=errors --test_summary=short | Tee-Object -FilePath $reportPath
     $exitCode = $LASTEXITCODE
 } finally {
     Pop-Location
