@@ -16,6 +16,7 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
         switch (e.kind) {
             case NetEventKind::k_fire: {
                 if (e.owner == m_local_agent_id) break;
+                if (weapon::projectile(e.weapon) == weapon::ProjectileType::k_none) break;
                 ProjectileState ps;
                 ps.id = e.projectile_id;
                 ps.owner = e.owner;

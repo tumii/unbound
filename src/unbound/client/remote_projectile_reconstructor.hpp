@@ -31,7 +31,8 @@ class RemoteProjectileReconstructor {
 
     /// \brief Processes delivered events: spawns a tracked round on `k_fire` from a remote owner
     ///   (a `k_fire` whose `owner == local_agent_id` is ignored -- that shot is predicted by
-    ///   GameClient already).
+    ///   GameClient already; so is one whose weapon fires no body, `weapon::projectile(weapon) ==
+    ///   k_none`, which only a malformed peer sends -- a projectile's weapon is its identity).
     /// \detail A `k_despawn`/`k_explosion` for a tracked round that is not a beam kind
     ///   (`isBeamProjectile`) removes it immediately, as before. For a tracked BEAM-kind round
     ///   that has not yet finished (see `step`), the event does not remove it: it only records
