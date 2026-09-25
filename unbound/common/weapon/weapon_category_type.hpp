@@ -5,6 +5,7 @@
 namespace unbound {
 inline namespace common {
 namespace weapon {
+/// @brief Which inventory slot a weapon fits
 enum class WeaponCategoryType : U8 {  //
     k_none = 0,
     k_melee,
@@ -12,10 +13,10 @@ enum class WeaponCategoryType : U8 {  //
     k_small,
     k_medium,
     k_large,
-    k_arm,
+    k_arm,  ///< arm-only (railgun, throwables, grapple, protector)
     //
     k_count  ///< sentinel for size check (must stay last)
 };
-}
+}  // namespace weapon
 }  // namespace common
 }  // namespace unbound

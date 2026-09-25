@@ -5,14 +5,57 @@
 namespace unbound {
 inline namespace common {
 namespace weapon {
+
+/// @brief Every weapon; one enumerator per fixed combination of projectile, behavior and payload
 enum class WeaponType : U8 {
     k_none = 0,
     k_melee,
     k_shock_lance,
     k_pistol,
+    k_shotgun,
+    k_thumper,
+    k_ball_launcher,
+    k_chaingun_s,
+    k_chaingun_m,
+    k_chaingun_l,
+    k_disc_launcher_s,
+    k_disc_launcher_m,
+    k_disc_launcher_l,
+    k_shuriken_launcher_s,
+    k_shuriken_launcher_m,
+    k_shuriken_launcher_l,
+    k_impaler_s,
+    k_impaler_m,
+    k_impaler_l,
+    k_impaler_ex_s,
+    k_impaler_ex_m,
+    k_impaler_ex_l,
+    k_grenade_launcher_s,
+    k_grenade_launcher_m,
+    k_grenade_launcher_l,
+    k_mortar,
+    k_railgun,
+    k_grapple,
+    k_protector,
+    k_grenade_impact_explosive,
+    k_grenade_impact_impulse,
+    k_grenade_impact_shock,
+    k_grenade_bouncy_explosive,
+    k_grenade_bouncy_impulse,
+    k_grenade_bouncy_shock,
+    k_grenade_sticky_explosive,
+    k_grenade_sticky_impulse,
+    k_grenade_sticky_shock,
+    k_mine_explosive,
+    k_mine_impulse,
+    k_mine_shock,
+    k_ground_mine_explosive,
+    k_ground_mine_impulse,
+    k_ground_mine_shock,
     //
     k_count  ///< sentinel for size check (must stay last)
 };
-}
+
+}  // namespace weapon
 }  // namespace common
 }  // namespace unbound

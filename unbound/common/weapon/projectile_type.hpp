@@ -5,18 +5,21 @@
 namespace unbound {
 inline namespace common {
 namespace weapon {
-/// @brief What flies: shape, ballistics and base color. What it does on impact is \ref PayloadType.
+/// @brief What flies: shape, ballistics and (optionally) base color. What it does on impact is
+///        \ref PayloadType, how it reacts to contact is \ref ImpactBehavior.
 enum class ProjectileType : U8 {
-    k_none = 0,
-    k_bullet_light,
-    k_bullet_heavy,
-    k_bolt,
+    k_none = 0,      ///< melee, placed items
+    k_ball,          ///< development test ball
+    k_bullet_light,  ///< pistol, shotgun, chaingun
+    k_bullet_heavy,  ///< reserved, no weapon fires it yet
     k_disc,
-    k_grenade_shell,
+    k_bolt,
+    k_grenade,
+    k_mine,
     k_mortar_shell,
     k_rail_slug,
-    k_ball,
-    k_flag,
+    k_grapple_hook,
+    k_flag,  ///< the thrown flag, normalized into a projectile
     //
     k_count  ///< sentinel for size check (must stay last)
 };

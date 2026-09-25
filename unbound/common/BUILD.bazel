@@ -28,14 +28,35 @@ cc_library(
 )
 
 cc_library(
+    name = "extension",
+    hdrs = ["extension.hpp"],
+    deps = [
+        ":enum",
+        ":fundamental_types",
+    ],
+)
+
+cc_library(
     name = "color",
     hdrs = ["color.hpp"],
     deps = [":fundamental_types"],
 )
 
 cc_library(
+    name = "units",
+    hdrs = ["units.hpp"],
+    deps = ["@mp-units"],
+)
+
+cc_library(
     name = "weapon",
     hdrs = [
+        "weapon/damage_profile.hpp",
+        "weapon/explosion.hpp",
+        "weapon/fuse.hpp",
+        "weapon/impact_behavior.hpp",
+        "weapon/magazine.hpp",
+        "weapon/melee.hpp",
         "weapon/payload_description.hpp",
         "weapon/payload_type.hpp",
         "weapon/payloads.hpp",
@@ -50,7 +71,9 @@ cc_library(
     deps = [
         ":color",
         ":enum",
+        ":extension",
         ":fundamental_types",
+        ":units",
     ],
 )
 

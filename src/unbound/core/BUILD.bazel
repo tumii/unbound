@@ -10,7 +10,10 @@ cc_library(
         "vec3.hpp",
     ],
     visibility = ["//visibility:public"],
-    deps = ["@mp-units"],
+    deps = [
+        "//unbound/common:units",
+        "@mp-units",
+    ],
 )
 
 cc_test(

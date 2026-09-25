@@ -2,6 +2,10 @@
 
 #include <string_view>  // for string_view
 
+#include "unbound/common/fundamental_types.hpp"            // for U8, I32
+#include "unbound/common/units.hpp"                        // for NanosecondI64, PercentI32, ...
+#include "unbound/common/weapon/damage_profile.hpp"        // for DamageProfile
+#include "unbound/common/weapon/impact_behavior.hpp"       // for ImpactBehavior
 #include "unbound/common/weapon/payload_type.hpp"          // for PayloadType
 #include "unbound/common/weapon/projectile_type.hpp"       // for ProjectileType
 #include "unbound/common/weapon/weapon_category_type.hpp"  // for WeaponCategoryType
@@ -11,13 +15,37 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
+/// @brief Lifetime of an object that stays until removed (deployables, mines)
+inline constexpr NanosecondI64 k_infinite_lifetime = -1 * ns;
+
 /// @brief Static properties of one \ref WeaponType
+/// @details A weapon is one fixed combination of projectile, impact behavior and payload. Data
+///          only some weapons have lives in extension tables (\ref Melee, \ref Explosion,
+///          \ref Magazine, \ref Fuse), looked up with <tt>extension<Ext>(type)</tt>.
 struct WeaponDescription {
-    WeaponType type;  ///< key; must equal the entry's index in \ref k_weapons
-    std::string_view name;
+    /// @brief How the weapon fires
+    struct Firing {
+        bool automatic = false;  ///< keeps firing while the trigger is held
+        U8 pellets = 1;          ///< projectiles per shot; 0 spawns none (melee, placed items)
+        PercentI32 damage =
+            100 * percent;  ///< scales direct-hit and splash damage; impulse rows are halved
+        double flat_hit_damage = 0.0;  ///< hitpoints added to a direct hit before damage
+        DamageProfile profile = DamageProfile::k_none;
+    };
+
+    WeaponType type;                ///< key; must equal the entry's index in \ref k_weapons
+    std::string_view name;          ///< lowercase snake_case, as spelled in config files
+    std::string_view display_name;  ///< what a player reads
+    std::string_view family;        ///< name without size suffix (crosshair `family:` selector)
     WeaponCategoryType category;
     ProjectileType projectile;  ///< what flies (\ref ProjectileType::k_none for melee)
+    ImpactBehavior behavior;    ///< how it reacts to contact
     PayloadType payload;        ///< what a hit does
+    NanosecondI64 cooldown;     ///< between two shots (melee: between two swings)
+    MilliMeterPerSecondF64 launch_speed = 0.0 * mm / s;  ///< 0 when nothing flies
+    NanosecondI64 lifetime;  ///< of what the weapon puts into the world; 0 when nothing spawns,
+                             ///< \ref k_infinite_lifetime for what stays until removed
+    Firing firing{};
 };
 
 }  // namespace weapon
