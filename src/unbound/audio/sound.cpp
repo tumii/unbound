@@ -47,7 +47,6 @@ double nextNoise(std::uint32_t* state) {
 ToneSpec fireTone(weapon::WeaponType fired_by) {
     switch (weapon::projectile(fired_by)) {
         case weapon::ProjectileType::k_bullet_light:
-        case weapon::ProjectileType::k_bullet_heavy:
             return {780.0, 45, 0.22, 2, 0.0, 0.05};  // rapid high crack
         case weapon::ProjectileType::k_disc:
             // shuriken (PLAN-shuriken-launcher, a kinetic disc): a short bright tone one octave
