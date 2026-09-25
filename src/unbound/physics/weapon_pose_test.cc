@@ -492,7 +492,8 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
 
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const w = static_cast<WeaponType>(i);
-        if (w == k_default_arm_throw || w == WeaponType::k_none || w == WeaponType::k_railgun) {
+        if (w == weapon::k_default_arm_throw || w == WeaponType::k_none ||
+            w == WeaponType::k_railgun) {
             continue;
         }
         check_fits(SuitType::k_heavy, InventorySlot::k_weapon_4, w);

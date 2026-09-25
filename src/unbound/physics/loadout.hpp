@@ -152,10 +152,11 @@ struct SuitCapacity {
 ///   (`WeaponType::k_none` = empty). The sixth, `InventorySlot::k_arm`, holds the arm's own weapon:
 ///   one arm weapon per combination (a grenade or mine of one behavior x payload, the grapple, the
 ///   protector), the railgun, or a sidearm/small weapon the arm fires (PLAN-arm-alternatives); an
-///   empty arm slot throws the default grenade (`k_default_arm_throw`). The one source of truth for
-///   "what can this player fire" -- `PlayerState` derives its `weapons`/`grenade`/`arm_item` from
-///   it at spawn (`armItemForWeapon`, `grenadeSpecForWeapon`), the wire carries it in
-///   `SpawnRequestData`, and the loadout screen is the only place a player edits one.
+///   empty arm slot throws the default grenade (`weapon::k_default_arm_throw`). The one source of
+///   truth for "what can this player fire" -- `PlayerState` derives its
+///   `weapons`/`grenade`/`arm_item` from it at spawn (`armItemForWeapon`, `grenadeSpecForWeapon`),
+///   the wire carries it in `SpawnRequestData`, and the loadout screen is the only place a player
+///   edits one.
 struct Loadout {
     SuitType suit = SuitType::k_light;
     std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
@@ -164,22 +165,23 @@ struct Loadout {
 /// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector), the
 ///   railgun, or a sidearm/small weapon.
 [[nodiscard]] constexpr bool fitsArmSlot(WeaponType t) {
-    if (isArmItemWeapon(t) || isArmOnly(t)) return true;
+    if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return true;
     weapon::WeaponCategoryType const c = weapon::category(t);
     return c == weapon::WeaponCategoryType::k_side_arm || c == weapon::WeaponCategoryType::k_small;
 }
 
-/// \brief The weapon the arm of `loadout` holds: its arm slot, or `k_default_arm_throw` for an
+/// \brief The weapon the arm of `loadout` holds: its arm slot, or `weapon::k_default_arm_throw` for
+/// an
 ///   empty one.
 [[nodiscard]] constexpr WeaponType armWeapon(Loadout const& loadout) {
     WeaponType const w = loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
-    return w != WeaponType::k_none ? w : k_default_arm_throw;
+    return w != WeaponType::k_none ? w : weapon::k_default_arm_throw;
 }
 
 /// \brief What the arm does with `w`: throw it (a grenade or mine), place a protector, cast the
 ///   grapple, or fire it as a weapon (the railgun, a sidearm/small weapon).
 [[nodiscard]] constexpr ArmItem armItemForWeapon(WeaponType w) {
-    if (isArmThrowable(w)) return ArmItem::k_grenade;
+    if (weapon::isArmThrowable(w)) return ArmItem::k_grenade;
     if (w == WeaponType::k_protector) return ArmItem::k_protector_turret;
     if (w == WeaponType::k_grapple) return ArmItem::k_grapple;
     return ArmItem::k_weapon;
@@ -188,7 +190,7 @@ struct Loadout {
 /// \brief The grenade `w` throws or places (its behavior and payload), the default grenade for
 ///   every weapon that throws none.
 [[nodiscard]] constexpr GrenadeSpec grenadeSpecForWeapon(WeaponType w) {
-    if (!isArmThrowable(w)) return GrenadeSpec{};
+    if (!weapon::isArmThrowable(w)) return GrenadeSpec{};
     return GrenadeSpec{weapon::behavior(w), weapon::payload(w)};
 }
 
@@ -204,13 +206,13 @@ struct Loadout {
 
 /// \brief The arm weapon a loadout screen's separate choices name: the throwable of `grenade`'s
 ///   behavior x payload for `k_grenade`, the protector/grapple for theirs, `fired` for `k_weapon`
-///   (`k_railgun` if that is empty); `k_default_arm_throw` for anything else (the flag).
+///   (`k_railgun` if that is empty); `weapon::k_default_arm_throw` for anything else (the flag).
 [[nodiscard]] constexpr WeaponType armWeaponForChoices(ArmItem item, GrenadeSpec grenade,
                                                        WeaponType fired) {
     switch (item) {
         case ArmItem::k_grenade: {
             WeaponType const w = armThrowWeapon(grenade);
-            return w != WeaponType::k_none ? w : k_default_arm_throw;
+            return w != WeaponType::k_none ? w : weapon::k_default_arm_throw;
         }
         case ArmItem::k_protector_turret:
             return WeaponType::k_protector;
@@ -219,11 +221,12 @@ struct Loadout {
         case ArmItem::k_weapon:
             // anything the arm cannot fire (nothing, an arm item, a weapon too big for the arm)
             // falls back to the railgun
-            return fired != WeaponType::k_none && !isArmItemWeapon(fired) && fitsArmSlot(fired)
+            return fired != WeaponType::k_none && !weapon::isArmItemWeapon(fired) &&
+                           fitsArmSlot(fired)
                        ? fired
                        : WeaponType::k_railgun;
         default:
-            return k_default_arm_throw;
+            return weapon::k_default_arm_throw;
     }
 }
 
@@ -234,7 +237,7 @@ constexpr void setArmChoices(Loadout& loadout, ArmItem item, GrenadeSpec grenade
                              WeaponType fired) {
     WeaponType const w = armWeaponForChoices(item, grenade, fired);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-        w == k_default_arm_throw ? WeaponType::k_none : w;
+        w == weapon::k_default_arm_throw ? WeaponType::k_none : w;
 }
 
 /// \brief Switches the arm of `loadout` to `item`, keeping its grenade and fired weapon choices.
@@ -268,7 +271,7 @@ constexpr void setGrenade(Loadout& loadout, GrenadeSpec grenade) {
         return t != WeaponType::k_protector ||
                grenadeCountForSuit(loadout.suit) >= k_protector_min_grenade_slots;
     }
-    if (isArmItemWeapon(t) || isArmOnly(t)) return false;
+    if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return false;
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (slot == InventorySlot::k_melee) return spec.category == weapon::WeaponCategoryType::k_melee;
     if (spec.category == weapon::WeaponCategoryType::k_melee) return false;
@@ -302,7 +305,7 @@ constexpr void setGrenade(Loadout& loadout, GrenadeSpec grenade) {
             }
             continue;
         }
-        if (isArmItemWeapon(w) || isArmOnly(w)) return false;
+        if (weapon::isArmItemWeapon(w) || weapon::isArmOnly(w)) return false;
         if (slot == InventorySlot::k_melee &&
             weapon::category(w) != weapon::WeaponCategoryType::k_melee) {
             return false;
@@ -339,12 +342,12 @@ constexpr void setGrenade(Loadout& loadout, GrenadeSpec grenade) {
                 w == WeaponType::k_protector &&
                 grenadeCountForSuit(result.suit) < k_protector_min_grenade_slots;
             // the default grenade's canonical form is an empty arm slot
-            if (!fitsArmSlot(w) || protector_without_slots || w == k_default_arm_throw) {
+            if (!fitsArmSlot(w) || protector_without_slots || w == weapon::k_default_arm_throw) {
                 w = WeaponType::k_none;
             }
             continue;
         }
-        if (isArmItemWeapon(w) || isArmOnly(w)) {
+        if (weapon::isArmItemWeapon(w) || weapon::isArmOnly(w)) {
             w = WeaponType::k_none;
             continue;
         }

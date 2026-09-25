@@ -358,7 +358,7 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     }
 
     double const blast_radius_mm =
-        toMillimetersF64(yieldPropertiesForWeapon(k_default_arm_throw).explosion_radius_mm);
+        toMillimetersF64(yieldPropertiesForWeapon(weapon::k_default_arm_throw).explosion_radius_mm);
     double const capture_radius_mm = blast_radius_mm * k_mine_arm_fraction_percent / 100.0;
     bool const alert = static_cast<double>(nearest_mm) <= capture_radius_mm;
     next.mine_alert = alert;

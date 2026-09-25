@@ -353,7 +353,7 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
         case render::HudBarStat::k_speed:
             return IM_COL32(80, 180, 255, 255);
         case render::HudBarStat::k_arm:
-            return imColorForWeapon(k_default_arm_throw);
+            return imColorForWeapon(weapon::k_default_arm_throw);
         case render::HudBarStat::k_health:
             return IM_COL32(50, 230, 90, 255);
     }
@@ -748,7 +748,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // `imColorForGrenadePayload(snap.grenade.payload)` while `snap.arm_item == ArmItem::k_grenade`
     // (explosive red, kinetic orange, shock cyan), the same payload palette the world draws a
     // thrown grenade/mine in -- protector and grapple pip rows keep the flat
-    // `imColorForWeapon(k_default_arm_throw)` they always used, since neither carries a
+    // `imColorForWeapon(weapon::k_default_arm_throw)` they always used, since neither carries a
     // payload. PLAN-prenet-visual-fixes: the railgun pouch (`snap.arm_item == ArmItem::k_weapon`)
     // instead reads `imColorForWeapon(WeaponType::k_railgun)`, the beam's own bright hue, matching
     // the active-slot outline just below (which already used it) rather than the generic
@@ -815,7 +815,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImU32 const pip_item_color =
             snap.arm_item == ArmItem::k_grenade  ? imColorForGrenadePayload(snap.grenade.payload)
             : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(WeaponType::k_railgun)
-                                                 : imColorForWeapon(k_default_arm_throw);
+                                                 : imColorForWeapon(weapon::k_default_arm_throw);
         if (pip_count > 0) {
             drawPipRow(
                 draw_list, bar_origin, bar_end, std::span<float const>(fills.data(), pip_count),

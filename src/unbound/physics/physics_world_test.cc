@@ -5737,7 +5737,7 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     EXPECT_FALSE(state.throw_requested_this_tick)
         << "the throw commits on the release tick but the thrown object leaves later, on the "
            "swing's own end";
-    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown);
+    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown);
 
     std::int64_t const swing_ticks = armSwingTicksAfterCommit();
     for (std::int64_t t = 1; t < swing_ticks; ++t) {
@@ -5750,7 +5750,7 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     state = step(state, input, map, LightSuit{});  // one tick later
     EXPECT_FALSE(state.throw_requested_this_tick);
     EXPECT_EQ(state.arm_charge_ns, 0 * ns);
-    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown -
+    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown -
                                                 (swing_ticks + 1) * k_physics_tick_ns * ns);
 }
 
@@ -5773,7 +5773,7 @@ TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarli
         EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns) << "committed too early at tick " << t;
     }
     state = step(state, input, map, LightSuit{});  // the spinup_ticks-th call overall
-    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
+    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "never committed on the tick charge reaches spin-up";
 
     // The thrown object itself leaves later still, on the swing's own end (see
@@ -5800,7 +5800,7 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     for (std::int64_t t = 0; t < spinup_ticks; ++t) state = step(state, input, map, LightSuit{});
     input.throw_held = false;
     state = step(state, input, map, LightSuit{});
-    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
+    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: the first throw never committed";
     for (std::int64_t t = 1; t < armSwingTicksAfterCommit(); ++t) {
         state = step(state, input, map, LightSuit{});
@@ -7090,7 +7090,8 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
             EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns)
                 << "the arm must not commit while the melee swing locks it";
         } else {
-            EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
+            EXPECT_EQ(state.arm_cooldown_remaining,
+                      weapon::describe(weapon::k_default_arm_throw).cooldown)
                 << "the deferred commit must land the tick the melee swing ends";
             committed = true;
         }
@@ -8179,7 +8180,7 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     // A sticky chassis is thrown-only (grenadeSpecForFiredWeapon never returns it) -- weapon ==
     // an arm throwable keeps this fixture's kinetic case at the full (thrown) 200 impulse_percent,
     // PLAN-night1-launcher-kinetic's flag-drop/impulse gate.
-    grenade.weapon = k_default_arm_throw;
+    grenade.weapon = weapon::k_default_arm_throw;
     grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
     grenade.spawn_timestamp = world.tick;
@@ -8678,7 +8679,7 @@ TEST(
 
     input.throw_held = false;  // the commit tick: cooldown starts, the pouch is spent here
     state = step(state, input, map, LightSuit{});
-    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
+    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: must actually have committed";
     std::uint8_t const ready_after_commit = state.grenades_ready;
 
@@ -8700,8 +8701,8 @@ TEST(
         << "overcharge must suppress the release itself, not just a fresh commit";
     EXPECT_EQ(state.grenades_ready, ready_after_commit)
         << "the pouch cost already paid at commit is never refunded";
-    EXPECT_EQ(state.arm_cooldown_remaining,
-              weapon::describe(k_default_arm_throw).cooldown - swing_ticks * k_physics_tick_ns * ns)
+    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(weapon::k_default_arm_throw).cooldown -
+                                                swing_ticks * k_physics_tick_ns * ns)
         << "the cooldown keeps decaying on schedule despite the missed release";
 }
 

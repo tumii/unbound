@@ -143,8 +143,8 @@ TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndT
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const t = static_cast<WeaponType>(i);
         // every arm item (throwables, grapple, protector) is exempt too
-        bool const is_exempt =
-            std::find(exempt.begin(), exempt.end(), t) != exempt.end() || isArmItemWeapon(t);
+        bool const is_exempt = std::find(exempt.begin(), exempt.end(), t) != exempt.end() ||
+                               weapon::isArmItemWeapon(t);
         EXPECT_EQ(ratingApplies(t), !is_exempt) << "weapon index " << i;
     }
     EXPECT_TRUE(ratingApplies(WeaponType::k_disc_launcher_s));

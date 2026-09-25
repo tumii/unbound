@@ -144,7 +144,7 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
     double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
-    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(k_default_arm_throw);
+    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 }
 

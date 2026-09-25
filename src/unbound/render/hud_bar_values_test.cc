@@ -187,14 +187,14 @@ TEST(HudBarFractionTest, ArmIdleWithNoCooldownIsOne) {
 TEST(HudBarFractionTest, ArmCooldownAtFullFireCooldownIsZero) {
     PlayerState state;
     state.arm_charge_ns = 0 * ns;
-    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown;
+    state.arm_cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.0f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
     PlayerState state;
     state.arm_charge_ns = 0 * ns;
-    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown / 4;
+    state.arm_cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown / 4;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
 }
 
@@ -202,7 +202,7 @@ TEST(HudBarFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
 TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
     PlayerState state;
     state.arm_charge_ns = k_arm_spinup_ns / 2;
-    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown;
+    state.arm_cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
 }
 
@@ -210,7 +210,7 @@ TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
 // weapon::describe(an arm throwable).cooldown -- the grapple's own 1.5s cycle is a different value
 // from the grenade/protector throw's own cooldown every case above measures against.
 TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
-    ASSERT_NE(k_grapple_fire_cooldown_ns, weapon::describe(k_default_arm_throw).cooldown)
+    ASSERT_NE(k_grapple_fire_cooldown_ns, weapon::describe(weapon::k_default_arm_throw).cooldown)
         << "test setup: the two cooldowns must differ for this to distinguish them";
 
     PlayerState state;
@@ -319,7 +319,7 @@ TEST(HudBarValueTextTest, ArmIsAlwaysEmpty) {
     EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, charging, SpeedUnit::k_kmh), "");
 
     PlayerState cooling;
-    cooling.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown / 2;
+    cooling.arm_cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown / 2;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, cooling, SpeedUnit::k_kmh), "");
 }
 
@@ -379,7 +379,7 @@ TEST(HudBarLabelTest, ArmLabelIsAlwaysArmRegardlessOfState) {
     EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, charging, SpeedUnit::k_kmh), "Arm");
 
     PlayerState cooling;
-    cooling.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown / 2;
+    cooling.arm_cooldown_remaining = weapon::describe(weapon::k_default_arm_throw).cooldown / 2;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, cooling, SpeedUnit::k_kmh), "Arm");
 }
 

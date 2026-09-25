@@ -50,8 +50,8 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 
 /// \brief Box half extents per `WeaponType` -- (half width along `right`, half height along `up`,
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
-/// \detail an arm throwable (`isArmThrowable`) and `k_none` are never drawn and return (0, 0, 0);
-/// every other row is
+/// \detail an arm throwable (`weapon::isArmThrowable`) and `k_none` are never drawn and return (0,
+/// 0, 0); every other row is
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
 ///   shuriken launcher, grenade launcher) every component strictly increases with size; the
 ///   pistol is longer and narrower than the shotgun (draft: "shotgun short and broad, pistol long
@@ -719,7 +719,7 @@ inline constexpr MilliMeterF64 k_arm_capsule_clip_tolerance_mm = 60.0 * mm;
 inline constexpr NanosecondI64 k_arm_throw_swing_ns = 60'000'000 * ns;
 inline constexpr NanosecondI64 k_arm_throw_return_ns = 200'000'000 * ns;
 static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
-                  weapon::describe(k_default_arm_throw).cooldown,
+                  weapon::describe(weapon::k_default_arm_throw).cooldown,
               "the throw+return cycle must finish inside one arm reload");
 
 }  // namespace unbound

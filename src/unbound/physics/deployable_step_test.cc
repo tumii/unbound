@@ -350,7 +350,7 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.hitpoints_max, k_mine_hitpoints);
     EXPECT_EQ(d.shield_max, 0);
     EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
-    EXPECT_EQ(d.damage_percent, damagePercent(k_default_arm_throw) / 2);
+    EXPECT_EQ(d.damage_percent, damagePercent(weapon::k_default_arm_throw) / 2);
     EXPECT_EQ(d.yaw, 1234);
     // PLAN-mine-behaviour: a placed mine starts unarmed with a fresh arm-delay countdown.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);

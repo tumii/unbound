@@ -45,7 +45,7 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
         EXPECT_GT(extents.z, 0.0 * mm) << static_cast<int>(type);
     }
 
-    Vec3<Length> const arm_throw = weaponBoxHalfExtents(k_default_arm_throw);
+    Vec3<Length> const arm_throw = weaponBoxHalfExtents(weapon::k_default_arm_throw);
     EXPECT_EQ(arm_throw.x, 0.0 * mm);
     EXPECT_EQ(arm_throw.y, 0.0 * mm);
     EXPECT_EQ(arm_throw.z, 0.0 * mm);
@@ -194,7 +194,7 @@ TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
         WeaponType::k_grenade_launcher_m,
         WeaponType::k_grenade_launcher_l,
         WeaponType::k_mortar,
-        k_default_arm_throw,
+        weapon::k_default_arm_throw,
         WeaponType::k_none,
     };
     for (WeaponType const w : single_box_weapons) {

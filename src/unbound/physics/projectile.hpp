@@ -136,8 +136,8 @@ struct ProjectileState {
     // catalogue row (weapon_table.hpp's k_thumper/k_grenade_launcher_s/m/l, already halved,
     // PLAN-night1-launcher-kinetic) -- and the spawned Explosion's impulse_percent is set by
     // world_step.cpp via kineticImpulsePercent (grenade.hpp): 200 when `weapon ==
-    // k_default_arm_throw` (thrown), capped lower otherwise (fired). Left at its default for
-    // every other kind.
+    // weapon::k_default_arm_throw` (thrown), capped lower otherwise (fired). Left at its default
+    // for every other kind.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
     // The projectile's current motion regime -- k_free for every kind but a sticky grenade that
     // has stuck (k_stuck) or a mine that has settled (k_hover); see ProjectileMotion's own
@@ -721,7 +721,7 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   `k_impulse` for every other `k_grenade`-kind row (a grenade launcher round) --
 ///   PLAN-night1-launcher-kinetic: every fired grenade round is kinetic (the table's own row
 ///   already carries the halved damage_percent/cooldown; the spawned Explosion's impulse and the
-///   forced-flag-drop rule both key off `weapon != k_default_arm_throw` to treat this as
+///   forced-flag-drop rule both key off `weapon != weapon::k_default_arm_throw` to treat this as
 ///   FIRED, not thrown -- see `kineticImpulsePercent`, grenade.hpp, and `FlagDropKind`,
 ///   events.hpp) -- neither chassis nor payload is ever configurable from the loadout screen,
 ///   unlike the arm's own grenade (see spawnThrownProjectile). Called by runPhysicsThread/stepWorld
@@ -747,7 +747,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   launch direction is still re-derived from THAT throw origin toward `aim_target`, the same
 ///   correction as the hand path. Stamps the returned state's `owner_team` from `state.team_id`,
 ///   same as spawnFiredProjectile. Sets
-///   the returned state's `weapon` to an arm throwable (`isArmThrowable`) (never
+///   the returned state's `weapon` to an arm throwable (`weapon::isArmThrowable`) (never
 ///   `currentWeapon(state)`) and, for a `k_grenade` item, `chassis`/`payload` copied straight from
 ///   `state.grenade` (the player's own loadout-chosen grenade, unlike spawnFiredProjectile's two
 ///   fixed chassis/payload pairs) -- a `k_impulse` payload additionally halves the arm's own

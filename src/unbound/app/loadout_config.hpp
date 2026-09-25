@@ -21,8 +21,8 @@ namespace unbound::app {
 ///   `none` plus the `weaponConfigToken` (physics/weapon_table.hpp -- a lowercase snake_case
 ///   token, e.g. "disc_launcher_s", NOT `weapon::WeaponDescription::name`'s capitalized display
 ///   text) of every `weapon::k_weapons` row whose own catalogue category is NOT melee, in table
-///   order, excluding an arm throwable (`isArmThrowable`) and `k_none` (`none` already covers
-///   "empty"). Filtering by what actually fits a suit/position happens in the loadout screen
+///   order, excluding an arm throwable (`weapon::isArmThrowable`) and `k_none` (`none` already
+///   covers "empty"). Filtering by what actually fits a suit/position happens in the loadout screen
 ///   (`weaponFitsLoadout`), not in this schema. The melee choices (PLAN-night8-shock-lance) are
 ///   every `weapon::k_weapons` row whose own catalogue category IS melee, in table order (today:
 ///   `melee`, `shock_lance`) -- no `none` entry, the melee slot may never sit empty. The arm

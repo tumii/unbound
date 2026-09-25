@@ -793,13 +793,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // zero-energy shock target still has its flag dropped (shockHitpoints(0, 1.0) == 0,
             // but the developer's decision -- "direct hit on a carrier drops the flag in place"
             // -- carries no energy floor). PLAN-night1-launcher-kinetic: forced flag drop is
-            // exclusive to a THROWN grenade (the arm's own throw, isArmThrowable(weapon)) -- a
-            // fired kinetic round (the thumper, any grenade launcher) never forces a drop, only
-            // the thrown kinetic/shock grenades still do.
+            // exclusive to a THROWN grenade (the arm's own throw, weapon::isArmThrowable(weapon))
+            // -- a fired kinetic round (the thumper, any grenade launcher) never forces a drop,
+            // only the thrown kinetic/shock grenades still do.
             FlagDropKind flag_drop = FlagDropKind::k_none;
             if (kind == weapon::ProjectileType::k_grenade && owner != agent.agent_id &&
                 agent.spawn_hold_remaining_ns <= 0 * ns &&
-                isArmThrowable((*projectiles)[i].weapon)) {
+                weapon::isArmThrowable((*projectiles)[i].weapon)) {
                 if (grenade_payload == weapon::PayloadType::k_impulse) {
                     flag_drop = FlagDropKind::k_conc;
                 } else if (grenade_payload == weapon::PayloadType::k_shock) {

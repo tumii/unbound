@@ -148,7 +148,7 @@ WeaponStats weaponStats(WeaponType t) {
     stats.magazine_reload_s = magazineRounds(spec.type) > 0
                                   ? static_cast<double>(toNanos(magazineReload(spec.type))) * 1e-9
                                   : 0.0;
-    stats.arm_only = isArmOnly(spec.type);
+    stats.arm_only = weapon::isArmOnly(spec.type);
     return stats;
 }
 
