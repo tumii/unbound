@@ -8185,7 +8185,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 // PLAN-weapons-balance smoke test: a sticky grenade's payload through the
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
 // {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
-// damage and roughly DOUBLE the knockback of the identical {sticky, explosive}
+// damage and MORE knockback than the identical {sticky, explosive}
 // fixture (Explosion::damage_percent/impulse_percent's own doc comments).
 // ---------------------------------------------------------------------------
 
@@ -8239,7 +8239,7 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     return result;
 }
 
-TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndRoughlyDoublesKnockbackVsExplosive) {
+TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplosive) {
     GameMap const map = makeFlatTestMap();
 
     StickyFuseResult const explosive =
@@ -8252,8 +8252,8 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndRoughlyDoublesKnockbac
 
     ASSERT_GT(explosive.velocity_after_mm_s, 0.0)
         << "test setup: the explosive fixture must have knocked the target back";
-    EXPECT_NEAR(kinetic.velocity_after_mm_s, explosive.velocity_after_mm_s * 2.0,
-                explosive.velocity_after_mm_s * 0.25);
+    // The push comes from each weapon's own table row; only the ordering is the contract.
+    EXPECT_GT(kinetic.velocity_after_mm_s, explosive.velocity_after_mm_s);
 }
 
 // ---------------------------------------------------------------------------
@@ -8320,6 +8320,208 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
     EXPECT_LT(grenade_speed, disc_speed)
         << "a fired kinetic round's push must stay below a disc blast's own push at the same "
            "distance from the same blast location";
+}
+
+// ---------------------------------------------------------------------------
+// PLAN-weapon-common-cleanup Test contract: the blast push comes from the source weapon's table
+// row (Explosion::impulse_percent, "the source weapon's weapon::Explosion::push"), and an
+// ExplosionEvent carries the source weapon's payload. Relations only, never the percent values.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct BlastOutcome {
+    double target_speed_mm_s = 0.0;
+    double target_vx_mm_s = 0.0;
+    std::int32_t target_hitpoints_lost = 0;
+    std::vector<ExplosionEvent> explosions;
+};
+
+BlastOutcome readTarget(WorldState const& world, PlayerState const& before,
+                        std::vector<ExplosionEvent> explosions) {
+    BlastOutcome out;
+    out.explosions = std::move(explosions);
+    for (PlayerState const& a : world.agents) {
+        if (a.agent_id != before.agent_id) continue;
+        out.target_speed_mm_s = speedMag(Vec3<Speed>{a.velocity});
+        out.target_vx_mm_s = toMillimetersF64(a.velocity.x * s);
+        out.target_hitpoints_lost = (before.shield + before.armor) - (a.shield + a.armor);
+    }
+    return out;
+}
+
+// Drops the round `weapon` fires straight down onto (0, 0, ~0) of a flat floor, with an impact
+// chassis so it detonates where it lands; a resting light suit waits at x = 1500 mm, clear of the
+// fall line, so only the splash reaches it.
+BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w) {
+    WorldState world;
+    PlayerState target;
+    target.agent_id = 1;
+    target.suit_type = SuitType::k_light;
+    target.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
+    target.prev_position = target.position;
+    world.agents = {target};
+
+    ProjectileState round;
+    round.kind = weapon::projectile(w);
+    round.chassis = weapon::ImpactBehavior::k_impact;
+    round.payload = weapon::payload(w);
+    round.weapon = w;
+    round.owner = 99;
+    round.spawn_timestamp = world.tick;
+    round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2000 * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+    world.projectiles = {round};
+
+    std::vector<ExplosionEvent> explosions;
+    for (int t = 0; t < 400 && !world.projectiles.empty(); ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        explosions.insert(explosions.end(), events.explosions.begin(), events.explosions.end());
+    }
+    return readTarget(world, target, std::move(explosions));
+}
+
+// A mine of `payload` shot by a chaingun round; a resting agent sits beside it, off the round's
+// flight line, so only the mine's splash reaches it.
+BlastOutcome shootMineNextToRestingAgent(GameMap const& map, weapon::PayloadType payload) {
+    WorldState world;
+    DeployableState mine;
+    mine.id = 9;
+    mine.kind = DeployableKind::k_mine;
+    mine.payload = payload;
+    mine.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
+    mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
+    mine.hitpoints = k_mine_hitpoints;
+    mine.hitpoints_max = k_mine_hitpoints;
+    world.deployables = {mine};
+    world.projectiles = {makeChainguRoundInto(mine, /*owner=*/42)};
+
+    PlayerState target;
+    target.agent_id = 1;
+    target.energy = 1000;
+    target.position = Vec3Point<ExactLength>{3000 * mm, 2000 * mm, 0 * mm};
+    target.prev_position = target.position;
+    world.agents = {target};
+
+    std::vector<ExplosionEvent> explosions;
+    for (int t = 0; t < 20 && !world.deployables.empty(); ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        explosions.insert(explosions.end(), events.explosions.begin(), events.explosions.end());
+    }
+    return readTarget(world, target, std::move(explosions));
+}
+
+}  // namespace
+
+TEST(BlastPushFromWeaponTest, ArmGrenadeImpulsePushesMoreAndShockLessThanExplosive) {
+    GameMap const map = makeFlatTestMap();
+    auto const push = [&](weapon::PayloadType p) {
+        weapon::WeaponType const w = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, p);
+        EXPECT_NE(w, weapon::WeaponType::k_none);
+        return dropRoundNextToRestingAgent(map, w).target_speed_mm_s;
+    };
+    double const explosive = push(weapon::PayloadType::k_explosive);
+    double const impulse = push(weapon::PayloadType::k_impulse);
+    double const shock = push(weapon::PayloadType::k_shock);
+
+    ASSERT_GT(shock, 0.0) << "test setup: every blast must reach the target";
+    EXPECT_GT(impulse, explosive);
+    EXPECT_LT(shock, explosive);
+}
+
+TEST(BlastPushFromWeaponTest, MineImpulsePushesMoreAndShockLessThanExplosive) {
+    GameMap const map = makeFlatTestMap();
+    BlastOutcome const explosive =
+        shootMineNextToRestingAgent(map, weapon::PayloadType::k_explosive);
+    BlastOutcome const impulse = shootMineNextToRestingAgent(map, weapon::PayloadType::k_impulse);
+    BlastOutcome const shock = shootMineNextToRestingAgent(map, weapon::PayloadType::k_shock);
+
+    ASSERT_EQ(explosive.explosions.size(), 1u) << "test setup: the mine must detonate";
+    ASSERT_GT(shock.target_speed_mm_s, 0.0) << "test setup: every blast must reach the target";
+    EXPECT_GT(impulse.target_speed_mm_s, explosive.target_speed_mm_s);
+    EXPECT_LT(shock.target_speed_mm_s, explosive.target_speed_mm_s);
+}
+
+TEST(ExplosionEventPayloadTest, EveryExplodingRoundReportsItsWeaponsPayload) {
+    GameMap const map = makeFlatTestMap();
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_impaler_ex_s,
+          weapon::WeaponType::k_grenade_impact_shock, weapon::WeaponType::k_grenade_impact_impulse,
+          weapon::WeaponType::k_mortar}) {
+        BlastOutcome const out = dropRoundNextToRestingAgent(map, w);
+        ASSERT_EQ(out.explosions.size(), 1u) << weapon::name(w);
+        EXPECT_EQ(out.explosions.front().weapon, w) << weapon::name(w);
+        EXPECT_EQ(out.explosions.front().payload, weapon::payload(w)) << weapon::name(w);
+    }
+}
+
+TEST(ExplosionEventPayloadTest, EveryMineReportsItsOwnPayload) {
+    GameMap const map = makeFlatTestMap();
+    for (weapon::PayloadType const p :
+         {weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
+          weapon::PayloadType::k_shock}) {
+        BlastOutcome const out = shootMineNextToRestingAgent(map, p);
+        ASSERT_EQ(out.explosions.size(), 1u);
+        EXPECT_EQ(out.explosions.front().payload, p);
+    }
+}
+
+// Smoke: an impulse arm grenade thrown at a standing bot through stepWorld pushes it away from the
+// blast and hurts it less than an explosive one thrown the same way.
+namespace {
+
+BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payload) {
+    WorldState world;
+    PlayerState thrower;
+    thrower.agent_id = 1;
+    thrower.suit_type = SuitType::k_heavy;
+    thrower.grenade.chassis = weapon::ImpactBehavior::k_impact;
+    thrower.grenade.payload = payload;
+    thrower.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
+    PlayerState bot;
+    bot.agent_id = 2;
+    bot.suit_type = SuitType::k_medium;
+    bot.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};
+    bot.prev_position = bot.position;
+    world.agents = {thrower, bot};
+
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held, PlayerInputState{}};
+    for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
+
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released, PlayerInputState{}};
+    std::vector<ExplosionEvent> explosions;
+    bool thrown = false;
+    for (int t = 0; t < 600 && (!thrown || !world.projectiles.empty()); ++t) {
+        WorldStepEvents events;
+        world = stepWorld(world, released_input, map, nullptr, &events);
+        thrown = thrown || !world.projectiles.empty();
+        explosions.insert(explosions.end(), events.explosions.begin(), events.explosions.end());
+    }
+    return readTarget(world, bot, std::move(explosions));
+}
+
+}  // namespace
+
+TEST(SmokeTest, ThrownImpulseGrenadePushesTheBotAwayAndHurtsLessThanAnExplosiveOne) {
+    GameMap const map = makeFlatTestMap();
+    BlastOutcome const impulse = throwArmGrenadeAtBot(map, weapon::PayloadType::k_impulse);
+    BlastOutcome const explosive = throwArmGrenadeAtBot(map, weapon::PayloadType::k_explosive);
+
+    ASSERT_EQ(impulse.explosions.size(), 1u) << "test setup: the thrown grenade must explode";
+    ASSERT_EQ(explosive.explosions.size(), 1u) << "test setup: the thrown grenade must explode";
+    EXPECT_GT(impulse.target_vx_mm_s, 0.0) << "the bot must move away from the blast (+x)";
+    ASSERT_GT(explosive.target_hitpoints_lost, 0) << "test setup: the blast must reach the bot";
+    EXPECT_LT(impulse.target_hitpoints_lost, explosive.target_hitpoints_lost);
 }
 
 // ---------------------------------------------------------------------------
