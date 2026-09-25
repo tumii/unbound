@@ -10,11 +10,11 @@
 #include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 // PLAN-rail-beam-visibility smoke test: the whole production pipeline for a remote railgun shot --
 // GameServer fires it, the reliable event channel carries it across a LATENCY-BEARING LoopbackLink
@@ -34,7 +34,7 @@ TEST(RemoteProjectileReconstructorSmoke,
     // -- current_slot/arm_item set directly at spawn, same construction the physics layer's own
     // fixture uses (render/visuals_test.cc's BeamSegmentTest), no loadout-switch tick needed.
     PlayerState shooter = makeAgent(0.0, 5000.0);
-    shooter.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    shooter.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     shooter.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     shooter.arm_item = ArmItem::k_weapon;
     std::uint64_t const shooter_id = server.addAgent(shooter);

@@ -793,13 +793,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // zero-energy shock target still has its flag dropped (shockHitpoints(0, 1.0) == 0,
             // but the developer's decision -- "direct hit on a carrier drops the flag in place"
             // -- carries no energy floor). PLAN-night1-launcher-kinetic: forced flag drop is
-            // exclusive to a THROWN grenade (the arm's own throw, isArmThrowable(weapon)) -- a
-            // fired kinetic round (the thumper, any grenade launcher) never forces a drop, only
-            // the thrown kinetic/shock grenades still do.
+            // exclusive to a THROWN grenade (the arm's own throw, weapon::isArmThrowable(weapon))
+            // -- a fired kinetic round (the thumper, any grenade launcher) never forces a drop,
+            // only the thrown kinetic/shock grenades still do.
             FlagDropKind flag_drop = FlagDropKind::k_none;
             if (kind == weapon::ProjectileType::k_grenade && owner != agent.agent_id &&
                 agent.spawn_hold_remaining_ns <= 0 * ns &&
-                isArmThrowable((*projectiles)[i].weapon)) {
+                weapon::isArmThrowable((*projectiles)[i].weapon)) {
                 if (grenade_payload == weapon::PayloadType::k_impulse) {
                     flag_drop = FlagDropKind::k_conc;
                 } else if (grenade_payload == weapon::PayloadType::k_shock) {
@@ -915,11 +915,14 @@ namespace {
 // returned state's chassis/payload fields verbatim; meaningful only when kind == k_grenade (every
 // caller of a non-grenade kind passes the default {bouncy, explosive}, which simply goes unread).
 template <SuitEntityType Suit>
-ProjectileState spawnProjectileFromWeapon(
-    PlayerState const& state, PlayerInputState const& input, Suit const& suit,
-    MovementConstraint const& constraint, WeaponFiringProperties const& firing,
-    weapon::ProjectileType kind, ShotgunPelletMix const& pellet_mix, std::uint8_t damage_percent,
-    WeaponType weapon, GrenadeSpec const& grenade_spec = GrenadeSpec{}, bool is_thrown = false) {
+ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
+                                          Suit const& suit, MovementConstraint const& constraint,
+                                          WeaponFiringProperties const& firing,
+                                          weapon::ProjectileType kind,
+                                          ShotgunPelletMix const& pellet_mix,
+                                          std::uint8_t damage_percent, weapon::WeaponType weapon,
+                                          GrenadeSpec const& grenade_spec = GrenadeSpec{},
+                                          bool is_thrown = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
@@ -1014,13 +1017,13 @@ ProjectileState spawnProjectileFromWeapon(
 // {bouncy, kinetic} -- neither is ever configured by the loadout screen (only the arm's own
 // grenade, PlayerState::grenade, is). PLAN-night1-launcher-kinetic: every fired grenade round
 // became kinetic (half damage/double rate of fire in the table, a capped push, no forced flag
-// drop -- see kineticImpulsePercent, grenade.hpp, and the flag-drop gate below); explosive
+// drop -- see the weapon's weapon::Explosion::push and the flag-drop gate below); explosive
 // grenades are thrown-only now (the arm's own throw). Returns {bouncy, kinetic} for a non-grenade
 // kind too (unread by the caller -- payload/chassis only matter when
-// projectileKindForWeapon(spec.type) == k_grenade, which is true only for the
+// weapon::projectile(spec.type) == k_grenade, which is true only for the
 // thumper/grenade-launcher rows this function actually serves).
-GrenadeSpec grenadeSpecForFiredWeapon(WeaponType weapon_type) {
-    if (weapon_type == WeaponType::k_thumper) {
+GrenadeSpec grenadeSpecForFiredWeapon(weapon::WeaponType weapon_type) {
+    if (weapon_type == weapon::WeaponType::k_thumper) {
         return {weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse};
     }
     return {weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_impulse};
@@ -1032,21 +1035,21 @@ template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
                                      Suit const& suit, MovementConstraint const& constraint,
                                      std::size_t pellet_index) {
-    WeaponType const weapon_type = currentWeapon(state);
+    weapon::WeaponType const weapon_type = currentWeapon(state);
     weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
-    return spawnProjectileFromWeapon(
-        state, input, suit, constraint, firingPropertiesForWeapon(weapon_type),
-        projectileKindForWeapon(spec.type), mix, damagePercent(spec.type), weapon_type,
-        grenadeSpecForFiredWeapon(weapon_type));
+    return spawnProjectileFromWeapon(state, input, suit, constraint,
+                                     firingPropertiesForWeapon(weapon_type),
+                                     weapon::projectile(spec.type), mix, damagePercent(spec.type),
+                                     weapon_type, grenadeSpecForFiredWeapon(weapon_type));
 }
 
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint) {
-    WeaponType const arm_weapon = armThrowWeapon(state.grenade);
+    weapon::WeaponType const arm_weapon = armThrowWeapon(state.grenade);
     weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
     WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
     weapon::ProjectileType const kind = projectileKindFor(state.arm_item);

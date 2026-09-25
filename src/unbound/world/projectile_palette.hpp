@@ -4,7 +4,7 @@
 
 #include "unbound/common/color.hpp"            // for Color, ColorF32, toFloat
 #include "unbound/common/weapon/payloads.hpp"  // for PayloadType, describe
-#include "unbound/common/weapon/weapons.hpp"   // for WeaponType, color
+#include "unbound/common/weapon/weapons.hpp"   // for weapon::WeaponType, color
 
 // The one projectile-body palette, SDL-free so the dedicated server and the
 // browser panel can name the same colours the renderers draw without linking

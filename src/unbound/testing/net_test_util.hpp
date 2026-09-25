@@ -37,7 +37,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 
 /// \brief A PlayerState at position `(x_mm, 0, z_mm)` mm (`prev_position` set
 /// equal to `position`), with the given `id` and `suit`, its small inventory
-/// slot (`InventorySlot::k_weapon_2`) loaded with `WeaponType::k_chaingun_s`.
+/// slot (`InventorySlot::k_weapon_2`) loaded with `weapon::WeaponType::k_chaingun_s`.
 /// \detail Every suite that fires through this fixture gets the old
 /// chaingun's automatic, cooldown-gated behaviour, selected by `egoInput`
 /// below.
@@ -49,7 +49,8 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
                                         exactLengthFromMm(std::llround(z_mm))};
     p.prev_position = p.position;
     p.suit_type = suit;
-    p.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    p.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_chaingun_s;
     return p;
 }
 

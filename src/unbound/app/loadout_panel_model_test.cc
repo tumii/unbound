@@ -52,7 +52,8 @@ TEST(LoadoutPanelModelTest, SuitLinesFollowTheDocumentedOrderAndContentForAHeavy
 
 TEST(LoadoutPanelModelTest, CapacityRowsMirrorCapacityPipRowsWithPositionAndCategoryLabels) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_none;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_none;
     LoadoutScreenRow const row{"Heavy", loadout};
     LoadoutStats const stats = loadoutStats(row.loadout);
     LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
@@ -116,7 +117,7 @@ TEST(LoadoutPanelModelTest, NoFocusedSlotLeavesWeaponLinesEmpty) {
 TEST(LoadoutPanelModelTest, FocusedEmptySlotLeavesWeaponLinesEmpty) {
     Loadout const light = defaultLoadout(SuitType::k_light);
     ASSERT_EQ(light.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
-              WeaponType::k_none);
+              weapon::WeaponType::k_none);
     LoadoutScreenRow const row{"Light", light};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_3);
     EXPECT_TRUE(model.weapon_lines.empty());
@@ -135,10 +136,11 @@ TEST(LoadoutPanelModelTest, FocusedMeleeSlotLeavesWeaponLinesEmpty) {
 // lance equipped that is NOT empty, unlike the default blade case above.
 TEST(LoadoutPanelModelTest, FocusedShockLanceMeleeSlotShowsMeleeStatLinesVerbatim) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_shock_lance;
     LoadoutScreenRow const row{"Heavy", loadout};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
-    EXPECT_EQ(model.weapon_lines, meleeStatLines(WeaponType::k_shock_lance));
+    EXPECT_EQ(model.weapon_lines, meleeStatLines(weapon::WeaponType::k_shock_lance));
     EXPECT_FALSE(model.weapon_lines.empty());
 }
 
@@ -168,12 +170,12 @@ TEST(LoadoutPanelModelTest, HeavyWithTwoMediumsLabelsMediumAndLargeRowsByPositio
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
+        loadout.weapons[static_cast<std::size_t>(s)] = weapon::WeaponType::k_none;
     }
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        WeaponType::k_disc_launcher_m;
+        weapon::WeaponType::k_disc_launcher_m;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        WeaponType::k_disc_launcher_m;
+        weapon::WeaponType::k_disc_launcher_m;
     LoadoutPanelModel const model = loadoutPanelModel({"Heavy", loadout}, std::nullopt);
 
     std::uint8_t const medium = capacityPipCount(weapon::WeaponCategoryType::k_medium);
@@ -224,7 +226,8 @@ TEST(LoadoutPanelModelTest, GrenadeLinesAreEmptyForEveryOtherArmItem) {
         Loadout loadout = defaultLoadout(SuitType::k_heavy);
         setArmItem(loadout, item);
         if (item == ArmItem::k_weapon) {
-            loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+            loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+                weapon::WeaponType::k_railgun;
         }
         LoadoutPanelModel const model = loadoutPanelModel({"Heavy", loadout}, std::nullopt);
         EXPECT_TRUE(model.grenade_lines.empty()) << static_cast<int>(item);
@@ -243,7 +246,7 @@ TEST(LoadoutPanelModelTest, WarningAbsentWhenArmItemIsTheUtilityGrenade) {
 TEST(LoadoutPanelModelTest, WarningPresentAndEqualToKArmFlagWarningWhenArmItemIsWeapon) {
     Loadout loadout = defaultLoadout(SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     LoadoutScreenRow const row{"Light", loadout};
     LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
     ASSERT_TRUE(model.warning.has_value());

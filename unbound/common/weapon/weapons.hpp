@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>        // for array, to_array
+#include <optional>     // for optional, nullopt
 #include <string_view>  // for string_view
 
 #include "unbound/common/color.hpp"                      // for Color, mix
@@ -45,7 +46,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 0 * ns,
          .firing = {.pellets = 0}},
         {//
-         // knockback is the blade's at src's k_shock_impulse_percent (50)
+         // knockback is the blade's at the shock payload's push (50%)
          .type = WeaponType::k_shock_lance,
          .name = "shock_lance",
          .display_name = "Shock Lance",
@@ -632,6 +633,56 @@ static_assert(isKeyedByIndex(k_weapons), "k_weapons must be ordered like WeaponT
 [[nodiscard]] constexpr ProjectileType projectile(WeaponType w) { return describe(w).projectile; }
 [[nodiscard]] constexpr ImpactBehavior behavior(WeaponType w) { return describe(w).behavior; }
 [[nodiscard]] constexpr PayloadType payload(WeaponType w) { return describe(w).payload; }
+
+/// @brief Whether \p t is thrown or placed by the arm: an arm-category weapon whose projectile is
+///        \ref ProjectileType::k_grenade or \ref ProjectileType::k_mine (every behavior x payload)
+[[nodiscard]] constexpr bool isArmThrowable(WeaponType t) {
+    WeaponDescription const& d = describe(t);
+    return d.category == WeaponCategoryType::k_arm &&
+           (d.projectile == ProjectileType::k_grenade || d.projectile == ProjectileType::k_mine);
+}
+
+/// @brief Whether \p t is an arm item (a throwable, the grapple, the protector) rather than a
+///        weapon for an inventory slot: arm category and not \ref WeaponType::k_railgun
+/// @details the railgun is arm-only but a slot weapon (it sits in the arm slot and is fired)
+[[nodiscard]] constexpr bool isArmItemWeapon(WeaponType t) {
+    return category(t) == WeaponCategoryType::k_arm && t != WeaponType::k_railgun;
+}
+
+/// @brief Whether \p t fits only the arm slot: arm category and not an arm item (the railgun)
+[[nodiscard]] constexpr bool isArmOnly(WeaponType t) {
+    return category(t) == WeaponCategoryType::k_arm && !isArmItemWeapon(t);
+}
+
+/// @brief The arm throwable (\ref isArmThrowable) whose behavior is \p b and payload is \p p,
+///        \ref WeaponType::k_none if no weapon has that combination
+/// @details linear scan of \ref k_weapons; e.g. (k_placed, k_shock) is the shock ground mine,
+///          (k_impact, k_kinetic) and (k_none, k_explosive) are k_none
+[[nodiscard]] constexpr WeaponType armThrowWeapon(ImpactBehavior b, PayloadType p) {
+    for (WeaponDescription const& d : k_weapons) {
+        if (isArmThrowable(d.type) && d.behavior == b && d.payload == p) {
+            return d.type;
+        }
+    }
+    return WeaponType::k_none;
+}
+
+/// @brief The arm weapon of the default grenade: <tt>armThrowWeapon(k_bouncy, k_explosive)</tt>
+inline constexpr WeaponType k_default_arm_throw =
+    armThrowWeapon(ImpactBehavior::k_bouncy, PayloadType::k_explosive);
+static_assert(k_default_arm_throw != WeaponType::k_none);
+
+/// @brief The weapon whose \ref WeaponDescription::name is \p name, if any
+/// @details exact, case-sensitive match; "none" names \ref WeaponType::k_none (it is a row);
+///          a family name ("disc_launcher"), a display name ("Pistol") or "" names nothing
+[[nodiscard]] constexpr std::optional<WeaponType> weaponFromName(std::string_view name) {
+    for (WeaponDescription const& d : k_weapons) {
+        if (d.name == name) {
+            return d.type;
+        }
+    }
+    return std::nullopt;
+}
 
 /// @brief Fallback when neither projectile nor payload has a color (later: the player's color)
 inline constexpr Color k_default_weapon_color{255, 255, 255, 255};

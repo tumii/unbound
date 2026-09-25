@@ -485,7 +485,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
     for (std::size_t a = 0; a < count; ++a) {
         PlayerState const& attacker = (*agents)[a];
         if (!attacker.melee_requested_this_tick) continue;
-        WeaponType const melee_weapon =
+        weapon::WeaponType const melee_weapon =
             attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
         weapon::Melee const& spec = meleeOf(melee_weapon);
         bool const shock = meleeIsShock(melee_weapon);
@@ -1529,7 +1529,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // step() need not re-check suit fit every tick.
     std::uint8_t new_current_slot = prev.current_slot;
     if (input.desired_slot != prev.current_slot && input.desired_slot < k_inventory_slot_count &&
-        prev.weapons[input.desired_slot] != WeaponType::k_none) {
+        prev.weapons[input.desired_slot] != weapon::WeaponType::k_none) {
         new_current_slot = input.desired_slot;
     }
     // Swap animation bookkeeping (presentation only, PLAN-weapon-models-2): a genuine slot change
@@ -1553,7 +1553,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // energy currently banked than `energy_cost` is ignored outright (no swing, no cooldown), same
     // as an arm press during cooldown. While the swing is out (including the commit tick) it locks
     // the hand weapon's fire rule and the arm's launch below.
-    WeaponType const melee_weapon = prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::WeaponType const melee_weapon =
+        prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& melee_spec = meleeOf(melee_weapon);
     NanosecondI64 const decayed_melee_cooldown =
         std::max<NanosecondI64>(0 * ns, prev.melee_cooldown_remaining - tick_dt);
@@ -1613,7 +1614,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // so the next tick's decay starts from a full cooldown, not zero. Locked out entirely while a
     // melee swing is out -- a fire_pressed spent committing (or arriving during) that swing is
     // lost, not queued, same as firing on cooldown today. PLAN-arm-alternatives: the railgun
-    // (`InventorySlot::k_arm` equipped with `WeaponType::k_railgun`, only reachable when
+    // (`InventorySlot::k_arm` equipped with `weapon::WeaponType::k_railgun`, only reachable when
     // `arm_item == ArmItem::k_weapon`, validateLoadout's own invariant) additionally needs
     // `prev.grenades_ready > 0` -- the pouch below is its ammo -- and a fire decrements it
     // (`new_grenades_ready` isn't computed until the refill block below runs). PLAN-impaler: a
@@ -1623,11 +1624,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // arm-slot weapon (the railgun, InventorySlot::k_arm) never fires -- refused like an
     // empty-cooldown press, so `new_cooldowns[k_arm]` is left untouched below, exactly as any
     // other refused press already leaves it.
-    WeaponType const new_current_weapon = prev.weapons[new_current_slot];
+    weapon::WeaponType const new_current_weapon = prev.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
     bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
     bool const railgun_has_ammo =
-        new_current_weapon != WeaponType::k_railgun || prev.grenades_ready > 0;
+        new_current_weapon != weapon::WeaponType::k_railgun || prev.grenades_ready > 0;
     bool const arm_slot_overcharge_blocked =
         overcharged && new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
     bool const fire_requested = !melee_locks_other_weapons && !arm_slot_overcharge_blocked &&
@@ -1683,7 +1684,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     } else {
         new_grenade_reload_remaining = 0 * ns;
     }
-    if (fire_requested && new_current_weapon == WeaponType::k_railgun && new_grenades_ready > 0) {
+    if (fire_requested && new_current_weapon == weapon::WeaponType::k_railgun &&
+        new_grenades_ready > 0) {
         --new_grenades_ready;
     }
 

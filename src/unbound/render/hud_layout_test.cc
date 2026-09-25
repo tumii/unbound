@@ -1039,17 +1039,18 @@ TEST(IsCrosshairSelectorTest, FalseForEmptyMalformedOrExcludedTokens) {
 // -- crosshairCandidates -----------------------------------------------------------
 
 TEST(CrosshairCandidatesTest, MostSpecificFirstIncludingKindOnlyWhenTheWeaponFiresAProjectile) {
-    EXPECT_EQ(crosshairCandidates(WeaponType::k_disc_launcher_m),
+    EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_disc_launcher_m),
               (std::vector<std::string>{"weapon:disc_launcher_m", "family:disc_launcher",
                                         "kind:disc", "default"}));
-    EXPECT_EQ(crosshairCandidates(WeaponType::k_pistol),
+    EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_pistol),
               (std::vector<std::string>{"weapon:pistol", "family:pistol", "kind:bullet_light",
                                         "default"}));
     // Melee fires no projectile (weapon::describe(k_melee).firing.pellets == 0): no kind:
     // candidate.
-    EXPECT_EQ(crosshairCandidates(WeaponType::k_melee),
+    EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_melee),
               (std::vector<std::string>{"weapon:melee", "family:melee", "default"}));
-    EXPECT_EQ(crosshairCandidates(WeaponType::k_none), (std::vector<std::string>{"default"}));
+    EXPECT_EQ(crosshairCandidates(weapon::WeaponType::k_none),
+              (std::vector<std::string>{"default"}));
     EXPECT_EQ(crosshairCandidates(std::nullopt), (std::vector<std::string>{"default"}));
 }
 
@@ -1169,18 +1170,20 @@ TEST(ResolveCrosshairGroupTest, MostSpecificEnabledGroupWinsOverLessSpecificOnes
     CrosshairSet set;
     set.elements = {crosshairSetElement("default"), crosshairSetElement("family:disc_launcher"),
                     crosshairSetElement("weapon:disc_launcher_l")};
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_disc_launcher_l), "weapon:disc_launcher_l");
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_disc_launcher_s), "family:disc_launcher");
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_mortar), "default");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_l),
+              "weapon:disc_launcher_l");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_s),
+              "family:disc_launcher");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_mortar), "default");
     EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "default");
 }
 
 TEST(ResolveCrosshairGroupTest, KindOnlySetMatchesEveryWeaponOfThatKindAndNothingElse) {
     CrosshairSet set;
     set.elements = {crosshairSetElement("kind:bullet_light")};
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "kind:bullet_light");
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_shotgun), "kind:bullet_light");
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_mortar), "");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_pistol), "kind:bullet_light");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_shotgun), "kind:bullet_light");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_mortar), "");
     EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "");
 }
 
@@ -1188,12 +1191,12 @@ TEST(ResolveCrosshairGroupTest, ADisabledElementNeverSatisfiesACandidate) {
     CrosshairSet set;
     set.elements = {crosshairSetElement("weapon:pistol", /*enabled=*/false),
                     crosshairSetElement("default")};
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "default");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_pistol), "default");
 }
 
 TEST(ResolveCrosshairGroupTest, EmptySetResolvesToEmptyForEveryInput) {
     CrosshairSet const set;
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_pistol), "");
     EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "");
 }
 
@@ -1224,7 +1227,7 @@ TEST(DefaultCrosshairLinesTest,
     CrosshairSet const set = parseCrosshairFile(text);
     ASSERT_TRUE(set.errors.empty());
 
-    std::string const railgun_group = resolveCrosshairGroup(set, WeaponType::k_railgun);
+    std::string const railgun_group = resolveCrosshairGroup(set, weapon::WeaponType::k_railgun);
     EXPECT_EQ(railgun_group, "weapon:railgun");
     std::vector<HudElement const*> railgun_elements;
     for (HudElement const& e : set.elements) {
@@ -1236,8 +1239,8 @@ TEST(DefaultCrosshairLinesTest,
     }
 
     // Weapons the plan left untouched still resolve to the group they always did.
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "default");
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_disc_launcher_m), "kind:disc");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_pistol), "default");
+    EXPECT_EQ(resolveCrosshairGroup(set, weapon::WeaponType::k_disc_launcher_m), "kind:disc");
 }
 
 }  // namespace

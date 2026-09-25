@@ -29,24 +29,16 @@ struct Explosion {
     // weapon::WeaponDescription) at spawn -- applyExplosionForce scales its peak_damage argument by
     // this before applying the falloff. 100 = unscaled.
     std::uint8_t damage_percent = 100;
-    // The exploding grenade's own payload knockback scale (physics/grenade.hpp's
-    // weapon::PayloadType): 100 for k_explosive (unscaled) or every non-grenade kind,
-    // physics/shock.hpp's k_shock_impulse_percent (50) for a k_shock grenade ("drop without extra
-    // impulse") -- applyExplosionForce scales its peak_impulse argument by this BEFORE the falloff
-    // (damage_percent above is a separate, independent scale, never touched by this one). A
-    // k_impulse grenade's own value is NOT a flat 200: physics/grenade.hpp's
-    // kineticImpulsePercent(thrown, disc_peak, grenade_peak) is the one authoritative mapping from
-    // a ProjectileState's own weapon/payload to this field -- 200 for a THROWN kinetic grenade
-    // (the arm's own throw, weapon == k_default_arm_throw, CSV "double knockback"), capped at
-    // k_fired_kinetic_push_cap_vs_disc of a disc blast's own peak impulse for a FIRED kinetic round
-    // (the thumper, any grenade launcher, PLAN-night1-launcher-kinetic) -- set at the despawning
-    // projectile's own explosion build site (world_step.cpp), never computed here.
+    // The blast's knockback scale in percent: the source weapon's own weapon::Explosion::push
+    // (unbound/common/weapon/explosion.hpp), set at the explosion build sites in
+    // world_step.cpp -- applyExplosionForce scales its peak_impulse argument by this BEFORE the
+    // falloff (damage_percent above is a separate, independent scale). 100 = unscaled.
     std::uint8_t impulse_percent = 100;
-    // The exploding grenade's own payload (physics/grenade.hpp's weapon::PayloadType), k_explosive
-    // for every non-grenade kind: k_shock switches applyExplosionForce's damage rule from
-    // peak_damage/damage_percent to an energy-proportional hit (physics/shock.hpp's
-    // shockHitpoints) and raises the target's overcharge_remaining_ns whenever the blast reaches
-    // it; k_explosive/k_impulse use the ordinary peak_damage*damage_percent falloff unchanged.
+    // The source weapon's own payload (weapon::payload), set at the same build sites: k_shock
+    // switches applyExplosionForce's damage rule from peak_damage/damage_percent to an
+    // energy-proportional hit (physics/shock.hpp's shockHitpoints) and raises the target's
+    // overcharge_remaining_ns whenever the blast reaches it; every other payload uses the ordinary
+    // peak_damage*damage_percent falloff unchanged.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
 

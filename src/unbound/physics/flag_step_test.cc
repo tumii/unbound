@@ -12,7 +12,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -25,6 +24,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 // PLAN-flag: physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
 // resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. See
@@ -1693,10 +1693,10 @@ TEST(ApplyFlagHitsTest, MapWithNoFlagsIsANoOp) {
 }
 
 // PLAN-shock-payload-flag-drop fix round 1: ExplosionEvent::impulse_percent scales the flag's own
-// blast push exactly like it scales an agent's/deployable's (100 = unscaled, 50 = a shock grenade's
-// own k_shock_impulse_percent) -- half the impulse_percent must halve the flag's own velocity gain
-// at the same distance. Uses a k_flying flag so PLAN-flag-physics-2's unearth threshold (which only
-// gates a k_dropped flag) never interferes with the ratio being tested.
+// blast push exactly like it scales an agent's/deployable's (100 = unscaled, 50 = half a blast's
+// push) -- half the impulse_percent must halve the flag's own velocity gain at the same distance.
+// Uses a k_flying flag so PLAN-flag-physics-2's unearth threshold (which only gates a k_dropped
+// flag) never interferes with the ratio being tested.
 TEST(ApplyFlagHitsTest, ExplosionImpulsePercentScalesTheFlagsOwnPush) {
     auto const lift_at = [](std::uint8_t impulse_percent) {
         WorldState next;
@@ -2483,7 +2483,7 @@ TEST(StepWorldFlagIntegrationTest,
     round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = k_default_arm_throw;
+    round.weapon = weapon::k_default_arm_throw;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =
@@ -2556,7 +2556,7 @@ TEST(StepWorldFlagIntegrationTest,
     round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = k_default_arm_throw;
+    round.weapon = weapon::k_default_arm_throw;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
     round.position = Vec3Point<ExactLength>{
@@ -2618,7 +2618,7 @@ TEST(StepWorldFlagIntegrationTest,
         // A thrown (arm) kinetic/shock grenade -- the spawn-held exemption applies regardless of
         // weapon, but this keeps the fixture consistent with the file's other kinetic/shock
         // direct-hit cases (PLAN-night1-launcher-kinetic).
-        round.weapon = k_default_arm_throw;
+        round.weapon = weapon::k_default_arm_throw;
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
         round.position =
@@ -2645,10 +2645,10 @@ TEST(StepWorldFlagIntegrationTest,
 }
 
 // PLAN-night1-launcher-kinetic: FlagDropKind's own doc -- "a fired kinetic round never sets this"
-// -- restricts the forced conc drop to a THROWN (isArmThrowable(weapon)) kinetic grenade. A round
-// fired from a weapon (the thumper, here) that carries the same k_impulse payload must never force
-// the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all, and
-// the flag stays exactly k_carried by the same holder.
+// -- restricts the forced conc drop to a THROWN (weapon::isArmThrowable(weapon)) kinetic grenade. A
+// round fired from a weapon (the thumper, here) that carries the same k_impulse payload must never
+// force the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all,
+// and the flag stays exactly k_carried by the same holder.
 TEST(StepWorldFlagIntegrationTest,
      FiredKineticDirectHitOnACarrierNeverForcesTheFlagDropThroughStepWorld) {
     GameMap const map = flatFloor();
@@ -2673,7 +2673,7 @@ TEST(StepWorldFlagIntegrationTest,
     round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = weapon::PayloadType::k_impulse;
     // FIRED, not thrown -- the whole point of this test.
-    round.weapon = WeaponType::k_thumper;
+    round.weapon = weapon::WeaponType::k_thumper;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =

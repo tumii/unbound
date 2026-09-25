@@ -28,86 +28,94 @@ TEST(WeaponRatingTest, SizeFactorPercentMatchesTheDocumentedFactors) {
 }
 
 TEST(WeaponRatingTest, ProfileFactorPercentMatchesTheDocumentedFactors) {
-    EXPECT_EQ(profileFactorPercent(DamageProfile::k_explosive), 100);
-    EXPECT_EQ(profileFactorPercent(DamageProfile::k_direct_impact), 133);
-    EXPECT_EQ(profileFactorPercent(DamageProfile::k_sustained), 66);
-    EXPECT_EQ(profileFactorPercent(DamageProfile::k_alpha), 50);
+    EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_explosive), 100);
+    EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_direct_impact), 133);
+    EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_sustained), 66);
+    EXPECT_EQ(profileFactorPercent(weapon::DamageProfile::k_alpha), 50);
 }
 
 TEST(WeaponRatingTest, TargetDpsOfASmallExplosiveRowIsTheBaseline) {
-    EXPECT_DOUBLE_EQ(targetDps(weapon::WeaponCategoryType::k_small, DamageProfile::k_explosive),
-                     k_baseline_dps);
+    EXPECT_DOUBLE_EQ(
+        targetDps(weapon::WeaponCategoryType::k_small, weapon::DamageProfile::k_explosive),
+        k_baseline_dps);
 }
 
 TEST(WeaponRatingTest, TargetDpsIsZeroForAnyMeleeProfile) {
-    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, DamageProfile::k_explosive), 0.0);
-    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, DamageProfile::k_direct_impact), 0.0);
-    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, DamageProfile::k_sustained), 0.0);
-    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, DamageProfile::k_alpha), 0.0);
+    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_explosive),
+              0.0);
+    EXPECT_EQ(
+        targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_direct_impact),
+        0.0);
+    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_sustained),
+              0.0);
+    EXPECT_EQ(targetDps(weapon::WeaponCategoryType::k_melee, weapon::DamageProfile::k_alpha), 0.0);
 }
 
 // An exploding kind's one-shot damage is the blast peak scaled by damage_percent, with the
 // direct-hit extras ignored (disc S/M share one weapon::ProjectileType, so one peak, scaled by each
 // row's own damage_percent -- never a hardcoded 500/625).
 TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheScaledBlastPeak) {
-    weapon::WeaponDescription const& disc_s = weapon::describe(WeaponType::k_disc_launcher_s);
-    weapon::WeaponDescription const& disc_m = weapon::describe(WeaponType::k_disc_launcher_m);
-    ASSERT_EQ(projectileKindForWeapon(disc_s.type), projectileKindForWeapon(disc_m.type));
-    ASSERT_TRUE(yieldPropertiesForWeapon(referenceWeapon(projectileKindForWeapon(disc_s.type)))
-                    .has_explosion);
-    double const peak =
-        yieldPropertiesForWeapon(referenceWeapon(projectileKindForWeapon(disc_s.type)))
-            .explosion_peak_damage;
-    EXPECT_DOUBLE_EQ(nominalShotDamage(WeaponType::k_disc_launcher_s),
+    weapon::WeaponDescription const& disc_s =
+        weapon::describe(weapon::WeaponType::k_disc_launcher_s);
+    weapon::WeaponDescription const& disc_m =
+        weapon::describe(weapon::WeaponType::k_disc_launcher_m);
+    ASSERT_EQ(weapon::projectile(disc_s.type), weapon::projectile(disc_m.type));
+    ASSERT_TRUE(
+        yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type))).has_explosion);
+    double const peak = yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type)))
+                            .explosion_peak_damage;
+    EXPECT_DOUBLE_EQ(nominalShotDamage(weapon::WeaponType::k_disc_launcher_s),
                      peak * damagePercent(disc_s.type) / 100.0);
-    EXPECT_DOUBLE_EQ(nominalShotDamage(WeaponType::k_disc_launcher_m),
+    EXPECT_DOUBLE_EQ(nominalShotDamage(weapon::WeaponType::k_disc_launcher_m),
                      peak * damagePercent(disc_m.type) / 100.0);
 }
 
 // A non-exploding (bullet) kind's one-shot damage is flat_hit_damage plus a modest kinetic term --
 // only the relation is checked, never chaingun S's retuned flat_hit_damage literal itself.
 TEST(WeaponRatingTest, NominalShotDamageOfABulletKindAddsAModestKineticTermToFlatDamage) {
-    weapon::WeaponDescription const& chaingun_s = weapon::describe(WeaponType::k_chaingun_s);
-    ASSERT_FALSE(yieldPropertiesForWeapon(referenceWeapon(projectileKindForWeapon(chaingun_s.type)))
+    weapon::WeaponDescription const& chaingun_s =
+        weapon::describe(weapon::WeaponType::k_chaingun_s);
+    ASSERT_FALSE(yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(chaingun_s.type)))
                      .has_explosion);
     double const damage_scale = static_cast<double>(damagePercent(chaingun_s.type)) / 100.0;
     double const flat_scaled = chaingun_s.firing.flat_hit_damage * damage_scale;
-    double const damage = nominalShotDamage(WeaponType::k_chaingun_s);
+    double const damage = nominalShotDamage(weapon::WeaponType::k_chaingun_s);
     EXPECT_GT(damage, flat_scaled);
     EXPECT_LT(damage, flat_scaled + 10.0 * damage_scale);
 }
 
 TEST(WeaponRatingTest, NominalShotDamageIsZeroWhenPelletsIsZero) {
-    ASSERT_EQ(weapon::describe(WeaponType::k_melee).firing.pellets, 0);
-    ASSERT_EQ(weapon::describe(WeaponType::k_none).firing.pellets, 0);
-    EXPECT_EQ(nominalShotDamage(WeaponType::k_melee), 0.0);
-    EXPECT_EQ(nominalShotDamage(WeaponType::k_none), 0.0);
+    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_melee).firing.pellets, 0);
+    ASSERT_EQ(weapon::describe(weapon::WeaponType::k_none).firing.pellets, 0);
+    EXPECT_EQ(nominalShotDamage(weapon::WeaponType::k_melee), 0.0);
+    EXPECT_EQ(nominalShotDamage(weapon::WeaponType::k_none), 0.0);
 }
 
 // The shotgun's documented 6 pellets (weapon::WeaponDescription::pellets' own doc comment) must
 // multiply nominalShotDamage, not just add a flat count -- re-derived from the row's own
 // pellets/cooldown, never a hardcoded 0.9s.
 TEST(WeaponRatingTest, NominalDpsScalesLinearlyWithPelletCount) {
-    weapon::WeaponDescription const& shotgun = weapon::describe(WeaponType::k_shotgun);
+    weapon::WeaponDescription const& shotgun = weapon::describe(weapon::WeaponType::k_shotgun);
     ASSERT_EQ(shotgun.firing.pellets, 6);
     double const cooldown_ns = static_cast<double>(toNanos(shotgun.cooldown));
     double const expected = static_cast<double>(shotgun.firing.pellets) *
-                            nominalShotDamage(WeaponType::k_shotgun) * 1e9 / cooldown_ns;
-    EXPECT_NEAR(nominalDps(WeaponType::k_shotgun), expected, 1e-6);
+                            nominalShotDamage(weapon::WeaponType::k_shotgun) * 1e9 / cooldown_ns;
+    EXPECT_NEAR(nominalDps(weapon::WeaponType::k_shotgun), expected, 1e-6);
 }
 
 TEST(WeaponRatingTest, NominalDpsIsZeroWhenPelletsIsZero) {
-    EXPECT_EQ(nominalDps(WeaponType::k_none), 0.0);
-    EXPECT_EQ(nominalDps(WeaponType::k_melee), 0.0);
+    EXPECT_EQ(nominalDps(weapon::WeaponType::k_none), 0.0);
+    EXPECT_EQ(nominalDps(weapon::WeaponType::k_melee), 0.0);
 }
 
 // PLAN-impaler: a magazine weapon's nominalDps rates one full burst-then-reload cycle, not a
 // single shot's own cooldown -- re-derived from the row's own magazine/fire_cooldown/
 // magazine_reload fields, never a hardcoded burst interval or reload literal.
 TEST(WeaponRatingTest, NominalDpsOfAMagazineWeaponUsesTheBurstThenReloadCycle) {
-    for (WeaponType const t :
-         {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l,
-          WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
+    for (weapon::WeaponType const t :
+         {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_m,
+          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_impaler_ex_s,
+          weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_ex_l}) {
         weapon::WeaponDescription const& spec = weapon::describe(t);
         ASSERT_GT(magazineRounds(spec.type), 0)
             << "test setup: " << static_cast<int>(t) << " must be a magazine weapon";
@@ -125,50 +133,53 @@ TEST(WeaponRatingTest, NominalDpsOfAMagazineWeaponUsesTheBurstThenReloadCycle) {
 // cooldown would take per shot -- proof the magazine branch is actually exercised (a row that
 // silently fell back to the plain pellet/cooldown formula would read `magazine` times too high).
 TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
-    weapon::WeaponDescription const& impaler_m = weapon::describe(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& impaler_m = weapon::describe(weapon::WeaponType::k_impaler_m);
     double const plain_formula = static_cast<double>(impaler_m.firing.pellets) *
-                                 nominalShotDamage(WeaponType::k_impaler_m) * 1e9 /
+                                 nominalShotDamage(weapon::WeaponType::k_impaler_m) * 1e9 /
                                  static_cast<double>(toNanos(impaler_m.cooldown));
-    EXPECT_LT(nominalDps(WeaponType::k_impaler_m), plain_formula);
+    EXPECT_LT(nominalDps(weapon::WeaponType::k_impaler_m), plain_formula);
 }
 
 // PLAN-night4-weapon-pips-pistol-magazine: the pistol joins the exempt set (a magazine sidearm
 // tuned by the developer, not the size x profile band).
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
-    std::array<WeaponType, 7> const exempt = {
-        WeaponType::k_melee,   WeaponType::k_shock_lance, WeaponType::k_ball_launcher,
-        WeaponType::k_railgun, WeaponType::k_mortar,      WeaponType::k_pistol,
-        WeaponType::k_none,
+    std::array<weapon::WeaponType, 7> const exempt = {
+        weapon::WeaponType::k_melee,         weapon::WeaponType::k_shock_lance,
+        weapon::WeaponType::k_ball_launcher, weapon::WeaponType::k_railgun,
+        weapon::WeaponType::k_mortar,        weapon::WeaponType::k_pistol,
+        weapon::WeaponType::k_none,
     };
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-        auto const t = static_cast<WeaponType>(i);
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const t = static_cast<weapon::WeaponType>(i);
         // every arm item (throwables, grapple, protector) is exempt too
-        bool const is_exempt =
-            std::find(exempt.begin(), exempt.end(), t) != exempt.end() || isArmItemWeapon(t);
+        bool const is_exempt = std::find(exempt.begin(), exempt.end(), t) != exempt.end() ||
+                               weapon::isArmItemWeapon(t);
         EXPECT_EQ(ratingApplies(t), !is_exempt) << "weapon index " << i;
     }
-    EXPECT_TRUE(ratingApplies(WeaponType::k_disc_launcher_s));
+    EXPECT_TRUE(ratingApplies(weapon::WeaponType::k_disc_launcher_s));
 }
 
 // Acceptance criterion: the disc launcher S IS the 100% reference.
 TEST(WeaponRatingTest, DiscLauncherSMatchesTheBaselineDpsWithinOneHitpointPerSecond) {
-    EXPECT_NEAR(nominalDps(WeaponType::k_disc_launcher_s), k_baseline_dps, 1.0);
+    EXPECT_NEAR(nominalDps(weapon::WeaponType::k_disc_launcher_s), k_baseline_dps, 1.0);
 }
 
 // PLAN-chaingun-mass-mortar-unique: the compensation (flat_hit_damage raised per row to offset the
 // lighter k_bullet_light) must not disturb the intended small/medium/large dps ordering -- a
 // relation on nominalDps itself, never the retuned flat_hit_damage/target literals.
 TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
-    EXPECT_LT(nominalDps(WeaponType::k_chaingun_s), nominalDps(WeaponType::k_chaingun_m));
-    EXPECT_LT(nominalDps(WeaponType::k_chaingun_m), nominalDps(WeaponType::k_chaingun_l));
+    EXPECT_LT(nominalDps(weapon::WeaponType::k_chaingun_s),
+              nominalDps(weapon::WeaponType::k_chaingun_m));
+    EXPECT_LT(nominalDps(weapon::WeaponType::k_chaingun_m),
+              nominalDps(weapon::WeaponType::k_chaingun_l));
 }
 
 // The rating test itself (acceptance criterion): every rated row's nominalDps sits within
 // k_rating_tolerance of the rule's own targetDps for its slot/profile. Only the relation is
 // checked -- never a rated row's own retuned flat_hit_damage/cooldown literal.
 TEST(WeaponRatingTest, EveryRatedRowIsWithinToleranceOfItsTargetDps) {
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-        auto const t = static_cast<WeaponType>(i);
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const t = static_cast<weapon::WeaponType>(i);
         if (!ratingApplies(t)) continue;
         weapon::WeaponDescription const& spec = weapon::describe(t);
         double const target = targetDps(spec.category, spec.firing.profile);

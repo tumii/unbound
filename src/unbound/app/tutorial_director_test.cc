@@ -607,7 +607,8 @@ TEST(TutorialDirectorTest, ShieldedCompletesWhenItsGroupWasAlreadyCleared) {
     h.tick();  // entry effects apply in the next beforeTick
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[2], WeaponType::k_disc_launcher_s) << "k_disc's grant still follows";
+    EXPECT_EQ(ego->weapons[2], weapon::WeaponType::k_disc_launcher_s)
+        << "k_disc's grant still follows";
 }
 
 TEST(TutorialDirectorTest, MixedCompletesWhenItsGroupWasAlreadyCleared) {
@@ -675,7 +676,7 @@ TEST(TutorialDirectorTest, ThePistolArrivesAtKFire) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[1], WeaponType::k_pistol);
+    EXPECT_EQ(ego->weapons[1], weapon::WeaponType::k_pistol);
 }
 
 TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
@@ -684,7 +685,7 @@ TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
-    EXPECT_EQ(ego->weapons[2], WeaponType::k_disc_launcher_s);
+    EXPECT_EQ(ego->weapons[2], weapon::WeaponType::k_disc_launcher_s);
     EXPECT_EQ(ego->current_slot, 2);
 }
 
@@ -734,7 +735,7 @@ TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
     ASSERT_TRUE(boss.has_value()) << "test setup: the boss never spawned";
     double const boss_x_mm = xMm(*boss);
 
-    std::size_t const pellets = weapon::describe(WeaponType::k_shotgun).firing.pellets;
+    std::size_t const pellets = weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets;
     std::int32_t const cycle_ticks = k_boss_launch_ticks + 1000;
     bool volley_seen = false;
     for (std::int32_t t = 0; t < 3 * cycle_ticks && !volley_seen; ++t) {

@@ -20,7 +20,8 @@
 // entrances to fill with blocks, the valley, the boss's spot -- is a named `k_course` zone (or a
 // spawn zone linked to one) in maps/tutorial_source/tutorial.json, so the map maker reshapes the
 // course in the editor without touching code. This header carries no world coordinate.
-// Depends on physics:types (WeaponType, Loadout, DeployableState) and world (GameMap, zones).
+// Depends on physics:types (weapon::WeaponType, Loadout, DeployableState) and world (GameMap,
+// zones).
 namespace unbound::tutorial {
 
 /// \brief The course's phases, in play order. The checklist shows one task per phase.
@@ -239,19 +240,25 @@ struct CourseMap {
 ///   (the disc launcher arrives on k_disc's entry). Melee always fills slot 0 (validateLoadout
 ///   never allows an empty melee slot) but is not taught as a course mechanic. Every set passes
 ///   validateLoadout for SuitType::k_light. Pure.
-[[nodiscard]] constexpr std::array<WeaponType, k_inventory_slot_count> weaponsForPhase(
+[[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     auto const p = static_cast<std::uint8_t>(phase);
     if (p < static_cast<std::uint8_t>(Phase::k_fire)) {
-        return {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none,
-                WeaponType::k_none,  WeaponType::k_none, WeaponType::k_none};
+        return {weapon::WeaponType::k_melee, weapon::WeaponType::k_none,
+                weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
+                weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
     }
     if (p < static_cast<std::uint8_t>(Phase::k_disc)) {
-        return {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_none,
-                WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+        return {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
+                weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
+                weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
     }
-    return {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-            WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    return {weapon::WeaponType::k_melee,
+            weapon::WeaponType::k_pistol,
+            weapon::WeaponType::k_disc_launcher_s,
+            weapon::WeaponType::k_none,
+            weapon::WeaponType::k_none,
+            weapon::WeaponType::k_none};
 }
 
 /// \brief The equipped slot a grant or spawn selects for `phase`: 0 (melee) before k_fire, 2
@@ -294,9 +301,9 @@ struct CourseMap {
 ///   the shotgun). Satisfies validateLoadout.
 [[nodiscard]] constexpr Loadout bossLoadout() {
     return Loadout{SuitType::k_heavy,
-                   {WeaponType::k_melee, WeaponType::k_shotgun, WeaponType::k_grenade_launcher_s,
-                    WeaponType::k_disc_launcher_m, WeaponType::k_mortar,
-                    WeaponType::k_grenade_sticky_impulse}};
+                   {weapon::WeaponType::k_melee, weapon::WeaponType::k_shotgun,
+                    weapon::WeaponType::k_grenade_launcher_s, weapon::WeaponType::k_disc_launcher_m,
+                    weapon::WeaponType::k_mortar, weapon::WeaponType::k_grenade_sticky_impulse}};
 }
 
 }  // namespace unbound::tutorial

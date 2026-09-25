@@ -350,7 +350,7 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.hitpoints_max, k_mine_hitpoints);
     EXPECT_EQ(d.shield_max, 0);
     EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
-    EXPECT_EQ(d.damage_percent, damagePercent(k_default_arm_throw) / 2);
+    EXPECT_EQ(d.damage_percent, damagePercent(weapon::k_default_arm_throw) / 2);
     EXPECT_EQ(d.yaw, 1234);
     // PLAN-mine-behaviour: a placed mine starts unarmed with a fresh arm-delay countdown.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
@@ -1073,7 +1073,7 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(tick.round.has_value());
     EXPECT_EQ(tick.round->kind, weapon::ProjectileType::k_bullet_light);
-    EXPECT_EQ(tick.round->weapon, WeaponType::k_chaingun_s);
+    EXPECT_EQ(tick.round->weapon, weapon::WeaponType::k_chaingun_s);
     EXPECT_EQ(tick.round->owner, turret.owner);
     EXPECT_EQ(tick.round->owner_team, turret.team_id);
     EXPECT_EQ(tick.round->id, deployableProjectileId(turret.id, 0));
@@ -1165,10 +1165,10 @@ TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTic
     EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.z - turret.center.z, 1.0 * mm);
 
     Speed const round_speed = magnitude(Vec3<Speed>{tick.round->velocity});
-    EXPECT_QUANTITY_NEAR(launchSpeedMmPerSecond(WeaponType::k_chaingun_s) * mm / s, round_speed,
-                         1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s) * mm / s,
+                         round_speed, 1.0 * mm / s);
     EXPECT_EQ(tick.next.fire_cooldown_remaining_ns,
-              weapon::describe(WeaponType::k_chaingun_s).cooldown);
+              weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown);
 
     // Same target still there, one tick later: the cooldown just spent must withhold a second
     // round.
@@ -1297,8 +1297,9 @@ bool trackAndFireAtBearing(DeployableState* turret, std::int64_t* now_ns, double
 TEST(StepProtectorTurnRateTest, TracksEverySuccessiveDiscFiredFromOneSideWithinItsOwnCooldown) {
     DeployableState turret = makeTurret();  // aim_yaw starts at 0
     std::int64_t now_ns = 0;
-    int const ticks_per_shot = static_cast<int>(
-        toNanos(weapon::describe(WeaponType::k_disc_launcher_s).cooldown) / k_physics_tick_ns);
+    int const ticks_per_shot =
+        static_cast<int>(toNanos(weapon::describe(weapon::WeaponType::k_disc_launcher_s).cooldown) /
+                         k_physics_tick_ns);
     std::array<double, 4> const bearings_deg = {0.0, 22.0, 44.0,
                                                 66.0};  // one side, tens of degrees
 
@@ -1526,7 +1527,7 @@ TEST(StepProtectorTurnRateTest,
     }
     ASSERT_TRUE(fired) << "turret never caught up to the target within 200 ticks";
     EXPECT_EQ(turret.fire_cooldown_remaining_ns,
-              weapon::describe(WeaponType::k_chaingun_s).cooldown);
+              weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown);
 }
 
 // --- stepProtector burst-after-target-lost (2026-09-07 developer playtest, finding 2b) ---
@@ -1546,7 +1547,7 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
 
     int const ticks_per_shot = static_cast<int>(
-        toNanos(weapon::describe(WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
+        toNanos(weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
     std::int64_t now_ns = 0;
     int live_fires = 0;
     for (int i = 0; i < ticks_per_shot * 3; ++i) {
@@ -1596,7 +1597,7 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
     ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost);
 
     int const ticks_per_shot = static_cast<int>(
-        toNanos(weapon::describe(WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
+        toNanos(weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
     std::int64_t now_ns = k_physics_tick_ns;
     bool burst_fired = false;
     for (int i = 0; i < ticks_per_shot + 2 && !burst_fired; ++i) {

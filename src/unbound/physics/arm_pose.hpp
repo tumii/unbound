@@ -242,12 +242,12 @@ struct ArmKeyframes {
 ///   so it sits behind the shoulder rather than towering over the head, at the same height it
 ///   would reach if the player levelled off and aimed straight forward.
 /// \pre `state.arm_item == ArmItem::k_weapon` and `state.weapons[InventorySlot::k_arm] !=
-///   WeaponType::k_none` -- meaningless (undefined) otherwise; callers gate the same way
+///   weapon::WeaponType::k_none` -- meaningless (undefined) otherwise; callers gate the same way
 ///   `armWeaponBoxPose` already does.
 [[nodiscard]] inline Length idleArmWeaponTopZ(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
     WeaponBoxPose const held =
         weaponPose(state, heading.horizontal, InventorySlot::k_arm, WeaponMount::k_right_shoulder);
@@ -365,14 +365,14 @@ struct IdleWeaponBoxAxes {
 ///   reachability (its own contract) -- this clamp exists only so the drawn box actually reaches
 ///   the intended cap rather than stopping short of it on an unreachable target, for a future
 ///   retune that pushes the raw drop past the chain's own reach.
-/// \pre `state.weapons[InventorySlot::k_arm] != WeaponType::k_none`.
+/// \pre `state.weapons[InventorySlot::k_arm] != weapon::WeaponType::k_none`.
 [[nodiscard]] inline Length idleArmWeaponDrop(PlayerState const& state,
                                               HeadingBasis const& heading) {
     Vec3<Length> const root = armRoot(state, heading);
     Vec3<Length> const unshifted_hand = idlePostureFor(state, heading, ArmItem::k_weapon).joint[3];
 
     IdleWeaponBoxAxes const axes = idleWeaponBoxOrientation(heading);
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
     Vec3<Length> const center =
         unshifted_hand + axes.forward * (half_extents.z - k_arm_grip_inset_mm);
@@ -739,8 +739,8 @@ struct IdleWeaponBoxAxes {
 ///   for `ArmItem::k_grapple`), the same grip convention `k_weapon` uses, but that approximation
 ///   only ever affects the ARM's own reach, never this box's placement.
 /// \pre `aim_dir` is a unit vector; `state.arm_item` is `ArmItem::k_weapon` (with
-///   `state.weapons[InventorySlot::k_arm] != WeaponType::k_none`) or `ArmItem::k_grapple` --
-///   callers gate on `arm_item` before calling this (`entity_effects.cpp`'s `addArmWeaponBox`,
+///   `state.weapons[InventorySlot::k_arm] != weapon::WeaponType::k_none`) or `ArmItem::k_grapple`
+///   -- callers gate on `arm_item` before calling this (`entity_effects.cpp`'s `addArmWeaponBox`,
 ///   `renderer.cpp`'s `drawArmWeaponBox`).
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state,
                                                     Vec3<double> const& aim_dir) {
@@ -752,7 +752,7 @@ struct IdleWeaponBoxAxes {
         return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
     }
 
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
     WeaponBoxPose const held =
         weaponPose(state, aim_dir, InventorySlot::k_arm, WeaponMount::k_right_shoulder);

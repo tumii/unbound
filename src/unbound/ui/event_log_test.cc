@@ -6,10 +6,10 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 // event_log.hpp's own Doxygen: eventLogLineFor's exact texts/tones per MatchEventKind and viewer
 // relation (own team / enemy / teamless), killWeaponName's melee/environment/projectile mapping,
@@ -43,8 +43,9 @@ std::string concatText(EventLogLine const& line) {
 TEST(KillWeaponNameTest, MeleeEnvironmentAndEveryWeapon) {
     EXPECT_EQ(killWeaponName(k_kill_detail_melee), "melee");
     EXPECT_EQ(killWeaponName(k_kill_detail_environment), "the world");
-    for (std::uint8_t detail = 0; detail < toUnderlying(WeaponType::k_count); ++detail) {
-        EXPECT_EQ(killWeaponName(detail), weapon::displayName(static_cast<WeaponType>(detail)));
+    for (std::uint8_t detail = 0; detail < toUnderlying(weapon::WeaponType::k_count); ++detail) {
+        EXPECT_EQ(killWeaponName(detail),
+                  weapon::displayName(static_cast<weapon::WeaponType>(detail)));
     }
 }
 
@@ -54,7 +55,7 @@ TEST(EventLogLineForTest, KillNamesTheWeaponAndTonesByViewerRelation) {
     // Victim (subject) 9 on team 2, killer (other) 4 on team 1, killed with a disc.
     MatchEventData const event =
         makeEvent(MatchEventKind::k_kill, /*subject=*/9, /*other=*/4, /*winner_team=*/1,
-                  /*detail=*/static_cast<std::uint8_t>(WeaponType::k_disc_launcher_s));
+                  /*detail=*/static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_s));
     EventActors const actors{"victim", "killer", /*subject_team=*/2, /*other_team=*/1, ""};
 
     std::optional<EventLogLine> const as_killer = eventLogLineFor(
@@ -69,7 +70,8 @@ TEST(EventLogLineForTest, KillNamesTheWeaponAndTonesByViewerRelation) {
     EXPECT_EQ(weapon_segment.text, "Disc Launcher S");
     EXPECT_EQ(weapon_segment.agent, 0u);
     EXPECT_EQ(weapon_segment.tint, SegmentTint::k_weapon);
-    EXPECT_EQ(weapon_segment.tint_value, static_cast<std::uint8_t>(WeaponType::k_disc_launcher_s));
+    EXPECT_EQ(weapon_segment.tint_value,
+              static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_s));
 
     std::optional<EventLogLine> const as_victims_team = eventLogLineFor(
         event, /*viewer_agent=*/99, /*viewer_team=*/2, actors, render::SpeedUnit::k_kmh);
@@ -121,7 +123,7 @@ TEST(EventLogLineForTest, SuicideOrEnvironmentDeathReadsKoedOutRegardlessOfWeapo
 }
 
 // A melee kill's weapon segment carries no tint (only a raw weapon::ProjectileType byte below
-// k_projectile_kind_count is tinted).
+// toUnderlying(weapon::ProjectileType::k_count) is tinted).
 TEST(EventLogLineForTest, MeleeKillsWeaponSegmentIsUntinted) {
     MatchEventData const event = makeEvent(MatchEventKind::k_kill, /*subject=*/9, /*other=*/4,
                                            /*winner_team=*/1, k_kill_detail_melee);
@@ -327,12 +329,13 @@ TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNulloptWithNoSubject) 
 
 // Every real weapon::ProjectileType byte tints the kill weapon segment k_projectile with that exact
 // byte (not just k_disc, as KillNamesTheWeaponAndTonesByViewerRelation above already checks); every
-// byte at or past k_projectile_kind_count (k_kill_detail_melee, k_kill_detail_environment, and the
-// boundary value k_projectile_kind_count itself) leaves it untinted.
+// byte at or past toUnderlying(weapon::ProjectileType::k_count) (k_kill_detail_melee,
+// k_kill_detail_environment, and the boundary value toUnderlying(weapon::ProjectileType::k_count)
+// itself) leaves it untinted.
 TEST(EventLogLineForTest, EveryProjectileKindTintsTheKillWeaponUntintedAtAndPastTheKindCount) {
     EventActors const actors{"victim", "killer", 2, 1, ""};
 
-    for (std::uint8_t detail = 0; detail < toUnderlying(WeaponType::k_count); ++detail) {
+    for (std::uint8_t detail = 0; detail < toUnderlying(weapon::WeaponType::k_count); ++detail) {
         MatchEventData const event = makeEvent(MatchEventKind::k_kill, 9, 4, 1, detail);
         std::optional<EventLogLine> const line =
             eventLogLineFor(event, 4, 1, actors, render::SpeedUnit::k_kmh);
@@ -344,7 +347,7 @@ TEST(EventLogLineForTest, EveryProjectileKindTintsTheKillWeaponUntintedAtAndPast
 
     for (std::uint8_t const detail :
          {k_kill_detail_melee, k_kill_detail_environment,
-          static_cast<std::uint8_t>(toUnderlying(WeaponType::k_count))}) {
+          static_cast<std::uint8_t>(toUnderlying(weapon::WeaponType::k_count))}) {
         MatchEventData const event = makeEvent(MatchEventKind::k_kill, 9, 4, 1, detail);
         std::optional<EventLogLine> const line =
             eventLogLineFor(event, 4, 1, actors, render::SpeedUnit::k_kmh);

@@ -155,7 +155,8 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 }
 
 /// \brief The box pose of the weapon in `slot` hung on `mount`, ignoring swaps and swings.
-/// \pre `aim_dir` is a unit vector; `state.weapons[slot] != WeaponType::k_none` (an empty slot's
+/// \pre `aim_dir` is a unit vector; `state.weapons[slot] != weapon::WeaponType::k_none` (an empty
+/// slot's
 ///   pose is meaningless -- callers skip it; the function still returns a finite pose with zero
 ///   half extents).
 /// \detail Hand and shoulder: muzzle-anchored in the aim frame per the "Eye-frame poses" section
@@ -185,7 +186,7 @@ inline HeadingBasis headingBasis(Vec3<double> const& aim_dir) {
 ///   * cos20 - k_stow_drop_mm`. Pure; either handedness may come out.
 [[nodiscard]] inline WeaponBoxPose weaponPose(PlayerState const& state, Vec3<double> const& aim_dir,
                                               InventorySlot slot, WeaponMount mount) {
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon);
     double const f = suitOffsetScale(state.suit_type);
 
@@ -283,8 +284,8 @@ struct WeaponPartPoses {
 ///   `half_extents` are the part's own. When `weaponParts(type)` is empty the result is exactly one
 ///   `k_box` part equal to `envelope`. `count` equals `weaponParts(type).size()` or 1.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
-[[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope, WeaponType type,
-                                                     double spin_rad) {
+[[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
+                                                     weapon::WeaponType type, double spin_rad) {
     WeaponPartPoses result;
     std::span<WeaponPart const> const parts = weaponParts(type);
     if (parts.empty()) {
@@ -324,7 +325,7 @@ struct WeaponPartPoses {
 ///   Pure; in [0, 2*pi).
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot) {
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
+    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
     if (state.slot_cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
@@ -349,7 +350,7 @@ struct WeaponPartPoses {
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
-    WeaponType const weapon = state.weapons[i];
+    weapon::WeaponType const weapon = state.weapons[i];
     int const limbs = crossbowLimbCount(weapon);
     if (limbs <= 0) return 0.0;
 
@@ -483,7 +484,8 @@ struct WeaponPartPoses {
 ///   swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
 [[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
     if (state.melee_cooldown_remaining <= 0 * ns) return std::nullopt;
-    WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::WeaponType const melee_weapon =
+        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
     NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee_cooldown_remaining;
@@ -504,7 +506,8 @@ struct WeaponPartPoses {
 ///   `right = (sin yaw, -cos yaw, 0)`).
 /// \pre `progress` in [0, 1].
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
-    WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::WeaponType const melee_weapon =
+        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
     double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
@@ -542,7 +545,7 @@ weaponBoxPoses(PlayerState const& state, Vec3<double> const& aim_dir) {
     std::optional<double> const swing = meleeSwingProgress(state);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        if (state.weapons[i] == WeaponType::k_none) continue;
+        if (state.weapons[i] == weapon::WeaponType::k_none) continue;
         auto const slot = static_cast<InventorySlot>(i);
         if (slot == InventorySlot::k_arm) continue;
 

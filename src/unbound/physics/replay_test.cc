@@ -61,7 +61,8 @@ WorldState makeInitialWorld() {
     w.slice = Slice{};  // origin (0,0), +x -- all agents share this one line
     w.tick = tickFromNanos(0);
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_chaingun_s;
     w.agents.push_back(ego);                                                    // ego (id 0)
     w.agents.push_back(makeAgent(1, 1500.0, 0.0, 5000.0, SuitType::k_medium));  // bot ahead (id 1)
     w.agents.push_back(makeAgent(2, -2000.0, 0.0, 6000.0, SuitType::k_heavy));  // bot behind (id 2)
@@ -216,7 +217,8 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 
     PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
     railgunner.arm_item = ArmItem::k_weapon;
-    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, SuitType::k_light);
     grappler.arm_item = ArmItem::k_grapple;
@@ -298,7 +300,8 @@ TEST(ReplayTest, HeldAgentWorldReSimulatesIdentically) {
     WorldState initial;
     initial.slice = Slice{};
     PlayerState ego = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_chaingun_s;
     ego.spawn_hold_remaining_ns = 200'000'000 * ns;  // 20 ticks
     initial.agents.push_back(ego);
 
@@ -1009,7 +1012,7 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
 // without depending on any LATER tick's own pitch value.
 TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     GameMap const map = makeFlatMap();
-    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
 
     auto const first_pitch = static_cast<std::int16_t>(((0 * 137) % 12000) - 6000);
     Vec3<double> const first_aim = aimDirFromYawPitch(0.0, pitchFromQuantum(first_pitch));
@@ -1074,7 +1077,8 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
     WorldState initial;
     initial.slice = Slice{};
     PlayerState agent = makeAgent(0, 0.0, 0.0, 5000.0, SuitType::k_light);
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_shotgun;
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_shotgun;
     agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     initial.agents.push_back(agent);
 

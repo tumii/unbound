@@ -336,6 +336,15 @@ core -> common
 physics -> common
 # world uses common's colour and weapon definitions
 world -> common
+# PLAN-weapon-common-cleanup: the targets that name weapon::ProjectileType (or read
+# the projectile table) depend on //unbound/common:weapon directly instead of
+# through physics:types' re-export
+audio -> common
+net -> common
+overview -> common
+render:hud -> common
+render:visuals -> common
+tools/scene_viewer -> common
 
 testing -> core
 testing -> physics

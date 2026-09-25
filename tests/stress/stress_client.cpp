@@ -20,12 +20,12 @@ constexpr double k_pi = 3.14159265358979323846;
 constexpr int k_input_lead_ticks = 3;
 }  // namespace
 
-WeaponType weaponForSuit(SuitType suit) {
+weapon::WeaponType weaponForSuit(SuitType suit) {
     Loadout const loadout = defaultLoadout(suit);
     return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)];
 }
 
-int fireCooldownTicks(WeaponType weapon) {
+int fireCooldownTicks(weapon::WeaponType weapon) {
     std::int64_t const ticks = toNanos(weapon::describe(weapon).cooldown) / k_tick_ns;
     return static_cast<int>(std::max<std::int64_t>(1, ticks));
 }

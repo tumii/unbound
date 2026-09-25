@@ -122,7 +122,8 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
         fields.push_back({keys[i * 11 + 1], ConfigSection::k_loadouts, EnumField{row.suit, {}}});
         // melee (PLAN-night8-shock-lance): EMPTY choices, filled at runtime by
         // installLoadoutChoices, same as the four hand-slot/arm_weapon EnumFields below -- it
-        // names a WeaponType (physics/weapon_table.hpp) whose own catalogue category is melee.
+        // names a weapon::WeaponType (physics/weapon_table.hpp) whose own catalogue category is
+        // melee.
         fields.push_back({keys[i * 11 + 2], ConfigSection::k_loadouts, EnumField{row.melee, {}}});
         fields.push_back(
             {keys[i * 11 + 3], ConfigSection::k_loadouts, EnumField{row.weapon_1, {}}});
@@ -140,7 +141,8 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
                           EnumField{row.arm_item, arm_item_choices}});
         // arm_weapon (PLAN-arm-alternatives): EMPTY choices, filled at runtime by
         // installLoadoutChoices like the four hand-slot EnumFields above -- it names a
-        // WeaponType (physics/weapon_table.hpp), unlike arm_item's own fixed literal vocabulary.
+        // weapon::WeaponType (physics/weapon_table.hpp), unlike arm_item's own fixed literal
+        // vocabulary.
         fields.push_back(
             {keys[i * 11 + 10], ConfigSection::k_loadouts, EnumField{row.arm_weapon, {}}});
     }

@@ -8,12 +8,12 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
 namespace {
@@ -141,7 +141,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
     Loadout loadout = defaultLoadout(SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     ASSERT_TRUE(validateLoadout(loadout));
 
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
@@ -149,7 +149,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
 
     EXPECT_EQ(armItem(got.loadout), ArmItem::k_weapon);
     EXPECT_EQ(got.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              WeaponType::k_railgun);
+              weapon::WeaponType::k_railgun);
     EXPECT_EQ(got.loadout.weapons, loadout.weapons);
 }
 
@@ -1053,26 +1053,28 @@ TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeTeamIdByte) {
 }
 
 TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeShotKindByte) {
-    std::vector<std::byte> bad_kind = overviewHeader(0);                  // no agents
-    bad_kind.push_back(std::byte{1});                                     // shot_count = 1
-    appendI32LE(bad_kind, 0);                                             // x_mm
-    appendI32LE(bad_kind, 0);                                             // y_mm
-    bad_kind.push_back(static_cast<std::byte>(k_projectile_kind_count));  // kind: out of range
-    bad_kind.push_back(std::byte{0});                                     // blast_count
+    std::vector<std::byte> bad_kind = overviewHeader(0);  // no agents
+    bad_kind.push_back(std::byte{1});                     // shot_count = 1
+    appendI32LE(bad_kind, 0);                             // x_mm
+    appendI32LE(bad_kind, 0);                             // y_mm
+    bad_kind.push_back(static_cast<std::byte>(
+        toUnderlying(weapon::ProjectileType::k_count)));  // kind: out of range
+    bad_kind.push_back(std::byte{0});                     // blast_count
     EXPECT_THROW(decodeOverview(bad_kind), std::runtime_error);
 }
 
 // The same range check applies to a blast's own trailing kind byte, a separate decode path from
 // a shot's (checked above) -- both must be rejected independently.
 TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeBlastKindByte) {
-    std::vector<std::byte> bad_kind = overviewHeader(0);                  // no agents
-    bad_kind.push_back(std::byte{0});                                     // shot_count = 0
-    bad_kind.push_back(std::byte{1});                                     // blast_count = 1
-    appendI32LE(bad_kind, 0);                                             // x_mm
-    appendI32LE(bad_kind, 0);                                             // y_mm
-    appendI32LE(bad_kind, 1000);                                          // radius_mm
-    appendI64LE(bad_kind, 0);                                             // age_ns
-    bad_kind.push_back(static_cast<std::byte>(k_projectile_kind_count));  // kind: out of range
+    std::vector<std::byte> bad_kind = overviewHeader(0);  // no agents
+    bad_kind.push_back(std::byte{0});                     // shot_count = 0
+    bad_kind.push_back(std::byte{1});                     // blast_count = 1
+    appendI32LE(bad_kind, 0);                             // x_mm
+    appendI32LE(bad_kind, 0);                             // y_mm
+    appendI32LE(bad_kind, 1000);                          // radius_mm
+    appendI64LE(bad_kind, 0);                             // age_ns
+    bad_kind.push_back(static_cast<std::byte>(
+        toUnderlying(weapon::ProjectileType::k_count)));  // kind: out of range
     EXPECT_THROW(decodeOverview(bad_kind), std::runtime_error);
 }
 

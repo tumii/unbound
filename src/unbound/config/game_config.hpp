@@ -424,7 +424,7 @@ struct GameConfig {
     // free-slots -- a position carries no size of its own; what a suit may carry is a per-suit
     // capacity count, physics/loadout.hpp's `capacityHolds`), each offering the SAME choice list:
     // "none" plus every weapon's lowercase snake_case config token (physics/weapon_table.hpp's
-    // weaponConfigToken, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
+    // weapon::name, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
     // form label shows), filled at startup by app/loadout_config.hpp's installLoadoutChoices
     // (this struct's own defaults below are spelled out independently of that fill, matching
     // physics/loadout.hpp's
@@ -433,7 +433,7 @@ struct GameConfig {
     // ("melee" plus every OTHER weapon whose own catalogue category is melee, filled by
     // installLoadoutChoices the same way as the four hand slots) grows automatically with any
     // future melee-category weapon; an unrecognized/missing token reads as "none" through
-    // `weaponFromConfigToken`, which `sanitizeLoadout` then repairs back to the blade (the melee
+    // `weapon::weaponFromName`, which `sanitizeLoadout` then repairs back to the blade (the melee
     // slot may never sit empty). PRE-PLAN-loadout-free-slots key spellings `loadout_N_sidearm/
     // small/medium/large` are read-only aliases of `loadout_N_weapon_1/2/3/4` respectively
     // (game_config_fields.hpp's canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an

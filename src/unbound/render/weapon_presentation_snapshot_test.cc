@@ -30,17 +30,19 @@ namespace {
 using namespace mp_units::si::unit_symbols;
 
 TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldStateRoundTrip) {
-    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
 
     PlayerState state;
     state.suit_type = SuitType::k_medium;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_shotgun;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_pistol;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_shotgun;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slot_switch_ticks = 5;  // mid-swap: previous_slot and current_slot both live
     state.melee_cooldown_remaining =
-        meleeCooldown(WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     WorldState world;
     world.agents.push_back(state);
@@ -83,12 +85,14 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     PlayerState state;
     state.suit_type = SuitType::k_heavy;
     state.weapons = defaultLoadout(SuitType::k_heavy).weapons;
-    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_chaingun_l;
+    state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_chaingun_l;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        weapon::describe(WeaponType::k_chaingun_l).cooldown / 2;
+        weapon::describe(weapon::WeaponType::k_chaingun_l).cooldown / 2;
     state.view_yaw = yawToQuantum(std::numbers::pi_v<double> / 2.0);
-    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown - 60'000'000 * ns;
+    state.arm_cooldown_remaining =
+        weapon::describe(weapon::k_default_arm_throw).cooldown - 60'000'000 * ns;
 
     WorldState world;
     world.agents.push_back(state);
@@ -116,9 +120,9 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     EXPECT_DOUBLE_EQ(original_spin, decoded_spin);
 
     WeaponPartPoses const original_parts =
-        weaponPartPoses(original_box, WeaponType::k_chaingun_l, original_spin);
+        weaponPartPoses(original_box, weapon::WeaponType::k_chaingun_l, original_spin);
     WeaponPartPoses const decoded_parts =
-        weaponPartPoses(decoded_box, WeaponType::k_chaingun_l, decoded_spin);
+        weaponPartPoses(decoded_box, weapon::WeaponType::k_chaingun_l, decoded_spin);
     ASSERT_EQ(original_parts.count, decoded_parts.count);
     for (std::size_t i = 0; i < original_parts.count; ++i) {
         EXPECT_EQ(original_parts.parts[i].shape, decoded_parts.parts[i].shape);
