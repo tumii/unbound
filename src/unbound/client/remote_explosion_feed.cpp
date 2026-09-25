@@ -16,6 +16,7 @@ void RemoteExplosionFeed::ingest(std::vector<NetGameEvent> const& events) {
     bool changed = false;
     for (NetGameEvent const& e : events) {
         if (e.kind != NetEventKind::k_explosion) continue;
+        if (!yieldPropertiesForWeapon(e.weapon).has_explosion) continue;
         bool const already_tracked =
             std::any_of(m_tracked.begin(), m_tracked.end(),
                         [&](Tracked const& t) { return t.projectile_id == e.projectile_id; });
@@ -23,11 +24,8 @@ void RemoteExplosionFeed::ingest(std::vector<NetGameEvent> const& events) {
 
         Explosion explosion;
         explosion.position = e.position;
-        explosion.radius_mm = yieldPropertiesForWeapon(e.weapon).explosion_radius_mm;
-        explosion.source_projectile_kind = weapon::projectile(e.weapon);
         explosion.source_weapon = e.weapon;
         explosion.spawn_timestamp = e.tick;
-        explosion.payload = e.payload;
         m_tracked.push_back(Tracked{e.projectile_id, explosion});
         changed = true;
     }

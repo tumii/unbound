@@ -11,7 +11,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
@@ -43,7 +42,6 @@ TEST(ReliableEventsTest, EncodeDecodeRoundTripAllKinds) {
     explosion.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     explosion.position = Vec3Point<ExactLength>{400 * mm, 500 * mm, 600 * mm};
     explosion.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    explosion.payload = weapon::PayloadType::k_impulse;
     batch.emplace_back(2, explosion);
 
     // Despawn event.
@@ -75,53 +73,18 @@ TEST(ReliableEventsTest, EncodeDecodeRoundTripAllKinds) {
     EXPECT_EQ(decoded[0].second.velocity.x.numerical_value_in(mm / s), 1000);
     EXPECT_EQ(decoded[0].second.velocity.y.numerical_value_in(mm / s), -500);
     EXPECT_EQ(decoded[0].second.velocity.z.numerical_value_in(mm / s), 250);
-    EXPECT_EQ(decoded[0].second.payload, weapon::PayloadType::k_explosive)
-        << "payload is unread on a fire event but still round-trips its default";
 
     // Explosion.
     EXPECT_EQ(decoded[1].first, 2U);
     EXPECT_EQ(decoded[1].second.kind, NetEventKind::k_explosion);
     EXPECT_EQ(toNanos(decoded[1].second.tick), 200'000'000);
-    EXPECT_EQ(weapon::projectile(decoded[1].second.weapon), weapon::ProjectileType::k_grenade);
-    EXPECT_EQ(decoded[1].second.payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(decoded[1].second.weapon, explosion.weapon);
 
     // Despawn.
     EXPECT_EQ(decoded[2].first, 3U);
     EXPECT_EQ(decoded[2].second.kind, NetEventKind::k_despawn);
     EXPECT_EQ(weapon::projectile(decoded[2].second.weapon), weapon::ProjectileType::k_bullet_light);
     EXPECT_EQ(toMillimeters(decoded[2].second.position.x), 700);
-    EXPECT_EQ(decoded[2].second.payload, weapon::PayloadType::k_explosive)
-        << "payload is unread on a despawn event but still round-trips its default";
-}
-
-TEST(ReliableEventsTest, EncodeDecodeRoundTripsEveryGrenadePayloadOnAnExplosionEvent) {
-    for (weapon::PayloadType const payload :
-         {weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
-          weapon::PayloadType::k_shock}) {
-        NetGameEvent explosion;
-        explosion.kind = NetEventKind::k_explosion;
-        explosion.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
-        explosion.payload = payload;
-        std::vector<std::pair<std::uint64_t, NetGameEvent>> const batch = {{1, explosion}};
-
-        auto const decoded = decodeEvents(encodeEvents(batch));
-
-        ASSERT_EQ(decoded.size(), 1U);
-        EXPECT_EQ(decoded[0].second.payload, payload);
-    }
-}
-
-TEST(ReliableEventsTest, DecodeRejectsAnOutOfRangePayloadByte) {
-    NetGameEvent explosion;
-    explosion.kind = NetEventKind::k_explosion;
-    explosion.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
-    std::vector<std::pair<std::uint64_t, NetGameEvent>> const batch = {{1, explosion}};
-
-    std::vector<std::byte> encoded = encodeEvents(batch);
-    ASSERT_FALSE(encoded.empty());
-    encoded.back() = std::byte{toUnderlying(weapon::PayloadType::k_count)};
-
-    EXPECT_TRUE(decodeEvents(encoded).empty());
 }
 
 TEST(ReliableEventsTest, DecodeEmptyPayload) {
@@ -174,7 +137,7 @@ TEST(ReliableEventsTest, ToNetEventsConversion) {
     f.tick = tickFromNanos(10'000'000);
     f.owner = 1;
     f.projectile_id = 10;
-    f.kind = weapon::ProjectileType::k_bullet_light;
+    f.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     f.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
     f.velocity = Vec3<ExactSpeed>{5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     events.fires.push_back(f);
@@ -183,16 +146,15 @@ TEST(ReliableEventsTest, ToNetEventsConversion) {
     e.tick = tickFromNanos(20'000'000);
     e.owner = 2;
     e.projectile_id = 20;
-    e.kind = weapon::ProjectileType::k_grenade;
+    e.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     e.position = Vec3Point<ExactLength>{200 * mm, 0 * mm, 0 * mm};
-    e.payload = weapon::PayloadType::k_shock;
     events.explosions.push_back(e);
 
     DespawnEvent d;
     d.tick = tickFromNanos(30'000'000);
     d.owner = 3;
     d.projectile_id = 30;
-    d.kind = weapon::ProjectileType::k_disc;
+    d.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     d.position = Vec3Point<ExactLength>{300 * mm, 0 * mm, 0 * mm};
     events.despawns.push_back(d);
 
@@ -203,7 +165,7 @@ TEST(ReliableEventsTest, ToNetEventsConversion) {
     EXPECT_EQ(net[0].velocity.x.numerical_value_in(mm / s), 5000);
     EXPECT_EQ(net[1].kind, NetEventKind::k_explosion);
     EXPECT_EQ(net[1].owner, 2U);
-    EXPECT_EQ(net[1].payload, weapon::PayloadType::k_shock);
+    EXPECT_EQ(net[1].weapon, e.weapon);
     EXPECT_EQ(net[2].kind, NetEventKind::k_despawn);
     EXPECT_EQ(net[2].owner, 3U);
 }
@@ -268,7 +230,7 @@ TEST(ReliableEventsTest, SenderUnackedMaxEvents) {
 TEST(ReliableEventsTest, SenderPushStepEvents) {
     WorldStepEvents events;
     FireEvent f;
-    f.kind = weapon::ProjectileType::k_bullet_light;
+    f.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     events.fires.push_back(f);
     DespawnEvent d;
     events.despawns.push_back(d);

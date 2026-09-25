@@ -803,10 +803,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // which floors at 1 and so never actually happens today, but kept as the general rule)
             // stays unreported, exactly as before this addition.
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
-                damage_out->push_back(DamageEvent{
-                    owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
-                    toExactSpeedVec(velocities[i]), properties[i].mass, DamageSource::k_projectile,
-                    kind, (*projectiles)[i].weapon, flag_drop});
+                damage_out->push_back(
+                    DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
+                                toExactSpeedVec(velocities[i]), properties[i].mass,
+                                DamageSource::k_projectile, (*projectiles)[i].weapon, flag_drop});
             }
         }
         if (kind == weapon::ProjectileType::k_ball) {

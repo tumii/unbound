@@ -673,8 +673,7 @@ std::vector<PredictedExplosion> lookAheadExplosions(
         world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
         for (ExplosionEvent const& e : events.explosions) {
             if (already_scheduled->insert(e.projectile_id).second) {
-                out.push_back(
-                    PredictedExplosion{e.projectile_id, offset, e.kind, e.weapon, e.position});
+                out.push_back(PredictedExplosion{e.projectile_id, offset, e.weapon, e.position});
             }
         }
     }

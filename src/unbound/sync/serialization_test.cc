@@ -103,8 +103,7 @@ std::vector<std::int64_t> signature(WorldState const& w) {
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
     for (Explosion const& e : w.explosions) {
         sig.push_back(toMillimeters(e.position.x));
-        sig.push_back(std::bit_cast<std::int64_t>(e.radius_mm.numerical_value_in(mm)));
-        sig.push_back(static_cast<std::int64_t>(e.source_projectile_kind));
+        sig.push_back(static_cast<std::int64_t>(e.source_weapon));
         sig.push_back(toNanos(e.spawn_timestamp));
         sig.push_back(e.damage_percent);
     }
@@ -190,8 +189,7 @@ WorldState makeVariedWorld() {
 
     Explosion boom;
     boom.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
-    boom.radius_mm = 4000.0 * mm;
-    boom.source_projectile_kind = weapon::ProjectileType::k_grenade;
+    boom.source_weapon = weapon::k_default_arm_throw;
     boom.spawn_timestamp = tickFromNanos(1'230'000'000);
     boom.damage_percent = 150;
     w.explosions = {boom};
@@ -855,14 +853,14 @@ TEST(SerializationTest, ProjectileMotionByteAcceptsHoverAndRejectsOnePastIt) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-TEST(SerializationTest, ExplosionImpulsePercentRoundTrips) {
+TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
-    world.explosions[0].impulse_percent = 200;
+    world.explosions[0].source_weapon = weapon::WeaponType::k_grenade_bouncy_impulse;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.explosions.empty());
-    EXPECT_EQ(restored.explosions[0].impulse_percent, 200);
+    EXPECT_EQ(restored.explosions[0].source_weapon, weapon::WeaponType::k_grenade_bouncy_impulse);
 }
 
 // PLAN-shock-payload-flag-drop: wire 29 -- weapon::PayloadType::k_shock round-trips on every
@@ -969,26 +967,22 @@ TEST(SerializationTest, NegativeJumpCooldownRemainingThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-TEST(SerializationTest, ExplosionPayloadRoundTripsShock) {
+TEST(SerializationTest, ExplosionOfAShockWeaponRoundTripsItsShockPayload) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
-    world.explosions[0].payload = weapon::PayloadType::k_shock;
+    world.explosions[0].source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.explosions.empty());
-    EXPECT_EQ(restored.explosions[0].payload, weapon::PayloadType::k_shock);
+    EXPECT_EQ(explosionPayload(restored.explosions[0]), weapon::PayloadType::k_shock);
 }
 
-// The wire-decode range check every weapon::PayloadType carrier shares: a byte at
-// weapon::PayloadType::k_count is rejected -- checked here on the
-// newly-added Explosion::payload field specifically
-// (PlayerState::grenade/ProjectileState::payload/DeployableState::payload's own range checks are
-// covered by their pre-existing "...RejectsOnePastIt" tests above, parameterized on the same
-// symbol).
-TEST(SerializationTest, ExplosionPayloadByteAtOrPastCountThrows) {
+// The wire-decode range check every weapon::WeaponType carrier shares: a byte at
+// weapon::WeaponType::k_count is rejected -- checked here on Explosion::source_weapon.
+TEST(SerializationTest, ExplosionSourceWeaponByteAtOrPastCountThrows) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
-    world.explosions[0].payload = weapon::PayloadType::k_count;
+    world.explosions[0].source_weapon = weapon::WeaponType::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 

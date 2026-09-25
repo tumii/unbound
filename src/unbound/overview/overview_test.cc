@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -46,13 +47,12 @@ ProjectileState makeShot(std::int64_t x_mm, std::int64_t y_mm,
     return p;
 }
 
-Explosion makeBlast(std::int64_t x_mm, std::int64_t y_mm, double radius_mm, TickPoint spawn,
-                    weapon::ProjectileType kind = weapon::ProjectileType::k_ball) {
+Explosion makeBlast(std::int64_t x_mm, std::int64_t y_mm, TickPoint spawn,
+                    weapon::WeaponType source_weapon = weapon::k_default_arm_throw) {
     Explosion e;
     e.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
-    e.radius_mm = radius_mm * mm;
     e.spawn_timestamp = spawn;
-    e.source_projectile_kind = kind;
+    e.source_weapon = source_weapon;
     return e;
 }
 
@@ -189,11 +189,11 @@ TEST(BuildOverviewFrameTest, ShotOrderIsPreservedAndOverTheCapIsTruncatedKeeping
     }
 }
 
-TEST(BuildOverviewFrameTest, BlastCopiesPositionAndRoundsRadius) {
+TEST(BuildOverviewFrameTest, BlastCopiesPositionAndRoundsTheSourceWeaponsRadius) {
     GameMap const map = makeFlatMap();
     TickPoint const now = tickFromNanos(1'000'000'000);
-    std::vector<Explosion> const blasts = {makeBlast(100, -200, 1234.2, now),
-                                           makeBlast(0, 0, 1234.8, now)};
+    std::vector<Explosion> const blasts = {
+        makeBlast(100, -200, now), makeBlast(0, 0, now, weapon::WeaponType::k_disc_launcher_s)};
     OverviewSource source;
     source.now = now;
     source.explosions = blasts;
@@ -201,15 +201,14 @@ TEST(BuildOverviewFrameTest, BlastCopiesPositionAndRoundsRadius) {
     ASSERT_EQ(frame.blasts.size(), 2u);
     EXPECT_EQ(frame.blasts[0].x_mm, 100);
     EXPECT_EQ(frame.blasts[0].y_mm, -200);
-    EXPECT_EQ(frame.blasts[0].radius_mm, 1234);
-    EXPECT_EQ(frame.blasts[1].radius_mm, 1235);
+    EXPECT_EQ(frame.blasts[0].radius_mm, std::lround(toMillimetersF64(explosionRadius(blasts[0]))));
+    EXPECT_EQ(frame.blasts[1].radius_mm, std::lround(toMillimetersF64(explosionRadius(blasts[1]))));
 }
 
-TEST(BuildOverviewFrameTest, BlastCopiesItsExplodingProjectilesOwnKind) {
+TEST(BuildOverviewFrameTest, BlastKindIsItsSourceWeaponsBody) {
     GameMap const map = makeFlatMap();
     TickPoint const now = tickFromNanos(1'000'000'000);
-    std::vector<Explosion> const blasts = {
-        makeBlast(0, 0, 10.0, now, weapon::ProjectileType::k_mortar_shell)};
+    std::vector<Explosion> const blasts = {makeBlast(0, 0, now, weapon::WeaponType::k_mortar)};
     OverviewSource source;
     source.now = now;
     source.explosions = blasts;
@@ -223,15 +222,14 @@ TEST(BuildOverviewFrameTest, BlastAgeIsNowMinusSpawnAndMayBeNegative) {
     TickPoint const now = tickFromNanos(1'000'000'000);
 
     // Spawned in the past: a positive age.
-    std::vector<Explosion> const past_blast = {makeBlast(0, 0, 100.0, tickFromNanos(600'000'000))};
+    std::vector<Explosion> const past_blast = {makeBlast(0, 0, tickFromNanos(600'000'000))};
     OverviewSource past_source;
     past_source.now = now;
     past_source.explosions = past_blast;
     EXPECT_EQ(buildOverviewFrame(past_source, map).blasts[0].age_ns, 400'000'000);
 
     // Spawned "in the future" relative to now: kept as a negative age, not clamped.
-    std::vector<Explosion> const future_blast = {
-        makeBlast(0, 0, 100.0, tickFromNanos(1'500'000'000))};
+    std::vector<Explosion> const future_blast = {makeBlast(0, 0, tickFromNanos(1'500'000'000))};
     OverviewSource future_source;
     future_source.now = now;
     future_source.explosions = future_blast;
@@ -243,7 +241,7 @@ TEST(BuildOverviewFrameTest, BlastsOverTheCapAreTruncatedKeepingTheFirstEntries)
     TickPoint const now = tickFromNanos(0);
     std::vector<Explosion> blasts;
     for (std::int64_t i = 0; i < static_cast<std::int64_t>(k_overview_blast_cap) + 5; ++i) {
-        blasts.push_back(makeBlast(i, 0, 10.0, now));
+        blasts.push_back(makeBlast(i, 0, now));
     }
     OverviewSource source;
     source.now = now;
@@ -333,7 +331,7 @@ TEST(BuildOverviewFrameTest, WorldStateOverloadMatchesTheSpanOverloadOnTheSameDa
     world.agents = {makePlayer(0, 100, 200, SuitType::k_medium, 1),
                     makePlayer(1, -100, -200, SuitType::k_light, 2)};
     world.projectiles = {makeShot(50, 60, weapon::ProjectileType::k_disc)};
-    world.explosions = {makeBlast(10, 20, 500.0, tickFromNanos(1'900'000'000))};
+    world.explosions = {makeBlast(10, 20, tickFromNanos(1'900'000'000))};
     world.flags = {makeFlagHome(1, 1000, 2000)};
 
     OverviewFrame const via_world = buildOverviewFrame(world, map, /*viewer_agent_id=*/1);

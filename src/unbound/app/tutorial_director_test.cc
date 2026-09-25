@@ -748,7 +748,7 @@ TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
         std::size_t boss_rounds = 0;
         for (FireEvent const& f : h.server.events().fires) {
             if (f.owner == tutorial::k_boss_agent_id &&
-                f.kind == weapon::ProjectileType::k_bullet_light) {
+                weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light) {
                 ++boss_rounds;
             }
         }

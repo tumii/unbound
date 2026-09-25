@@ -16,16 +16,15 @@
 
 namespace unbound {
 
-/// \brief Visual/render-side data only -- no SDL dependency here (physics/ has none today;
-///   ProjectileState carries no color either).
-/// \detail Color is a render-time decision derived from source_projectile_kind, the same way
-///   drawProjectiles derives a projectile's color from its own kind.
+/// \brief One blast: where, whose, when and how hard. Radius, push and payload are the source
+///   weapon's (`explosionRadius`, `explosionPushPercent`, `explosionPayload`), never stored here.
+/// \detail Color is a render-time decision derived from `source_weapon`, the same way
+///   drawProjectiles derives a projectile's color from its own weapon.
 struct Explosion {
     Vec3Point<ExactLength> position;
-    MilliMeterF64 radius_mm = 0.0 * mm;
-    weapon::ProjectileType source_projectile_kind = weapon::ProjectileType::k_ball;
-    // The weapon that fired the exploding round (`firingWeapon`) -- whose `weapon::Explosion` this
-    // is.
+    // The weapon whose `weapon::Explosion` this is: the weapon that fired the exploding round
+    // (ProjectileState::weapon), or for a mine the hover mine of its payload. Always a weapon with
+    // a weapon::Explosion extension.
     weapon::WeaponType source_weapon = weapon::WeaponType::k_none;
     TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
                                                    // below is applied once, never re-applied
@@ -33,17 +32,6 @@ struct Explosion {
     // weapon::WeaponDescription) at spawn -- applyExplosionForce scales its peak_damage argument by
     // this before applying the falloff. 100 = unscaled.
     std::uint8_t damage_percent = 100;
-    // The blast's knockback scale in percent: the source weapon's own weapon::Explosion::push
-    // (unbound/common/weapon/explosion.hpp), set at the explosion build sites in
-    // world_step.cpp -- applyExplosionForce scales its peak_impulse argument by this BEFORE the
-    // falloff (damage_percent above is a separate, independent scale). 100 = unscaled.
-    std::uint8_t impulse_percent = 100;
-    // The source weapon's own payload (weapon::payload), set at the same build sites: k_shock
-    // switches applyExplosionForce's damage rule from peak_damage/damage_percent to an
-    // energy-proportional hit (physics/shock.hpp's shockHitpoints) and raises the target's
-    // overcharge_remaining_ns whenever the blast reaches it; every other payload uses the ordinary
-    // peak_damage*damage_percent falloff unchanged.
-    weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
 
 /// \brief The blast radius of `e`: its source weapon's `weapon::Explosion::radius`.
@@ -70,19 +58,20 @@ struct Explosion {
 }
 
 /// \brief One-shot outward impulse: falls off LINEARLY from peak_impulse at distance 0 to exactly
-///   0 at explosion.radius_mm, then velocity_change = impulse_vector / mass.
+///   0 at `explosionRadius(explosion)`, then velocity_change = impulse_vector / mass.
+/// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail NOT a two-body contact resolution: no restitution, one-sided (only targets move; the
 ///   explosion has no mass/velocity to conserve momentum against) -- does not reuse
 ///   ResolveBodyCollision's formula. `peak_impulse`/`peak_damage` are parameters, not looked up
-///   internally from source_projectile_kind, keeping this a pure, independently-testable physics
+///   internally from source_weapon, keeping this a pure, independently-testable physics
 ///   function -- the caller passes in yieldPropertiesForWeapon()'s values. `peak_impulse` is
-///   first scaled by `explosion.impulse_percent / 100` (100 = unscaled; see `Explosion::
-///   impulse_percent`'s own comment for the kinetic-payload rule -- NOT a flat 200), THEN the
-///   falloff below is applied. `peak_damage` is separately scaled by
-///   `explosion.damage_percent / 100` before its own falloff (impulse/knockback is NOT scaled by
-///   it, nor is damage scaled by impulse_percent) -- see ProjectileState::damage_percent's own
-///   comment for why. Damage uses a *different* falloff shape than the impulse: full peak_damage
-///   out to half of explosion.radius_mm, then a linear taper to 0 at the full radius -- see
+///   first scaled by `explosionPushPercent(explosion) / 100` (the source weapon's
+///   `weapon::Explosion::push`; 100 = unscaled), THEN the falloff below is applied. `peak_damage`
+///   is separately scaled by `explosion.damage_percent / 100` before its own falloff
+///   (impulse/knockback is NOT scaled by it, nor is damage scaled by the push) -- see
+///   ProjectileState::damage_percent's own comment for why. Damage uses a *different* falloff
+///   shape than the impulse: full peak_damage out to half of `explosionRadius(explosion)`, then a
+///   linear taper to 0 at the full radius -- see
 ///   explosionDamageAtDistance (explosion.cpp). Damage goes through applyDamage
 ///   (physics_world.hpp), feeding the same shield-then-armor/regen-gate bookkeeping a direct hit
 ///   does. `agents` is every dynamic capsule on the field -- impulse+damage is applied to each,
@@ -105,7 +94,8 @@ struct Explosion {
 ///   zero-energy shock hit that overcharges but removes nothing leaves the bearing untouched (see
 ///   `recordDamageDirection`'s own near-zero-offset rule for the "directly overhead/underfoot"
 ///   case).
-/// \detail `explosion.payload == k_shock`: per agent, damage is `shockHitpoints(agent.energy,
+/// \detail `explosionPayload(explosion) == k_shock`: per agent, damage is
+/// `shockHitpoints(agent.energy,
 ///   fraction)` (physics/shock.hpp) instead of `peak_damage * fraction * damage_percent / 100`,
 ///   where `fraction` is the same linear falloff fraction (1 within half the radius, tapering to 0
 ///   at the radius) the ordinary damage path already computes; `agent.overcharge_remaining_ns` is
@@ -115,7 +105,7 @@ struct Explosion {
 ///   off): their splash damage always uses the ordinary `peak_damage`/`damage_percent` falloff.
 /// \detail For every deployable, the damage point is the nearest point of its solid to the blast
 ///   centre (`nearestStructureSurface` over the one-element span `{deployableSolid(d)}` with
-///   `max_distance = explosion.radius_mm`; no point within the radius = no damage); damage =
+///   `max_distance = explosionRadius(explosion)`; no point within the radius = no damage); damage =
 ///   `explosionDamageAtDistance(explosion, scaled_peak_damage, that point)` through
 ///   `applyDeployableDamage`; NO impulse is applied. `damageLands` with the deployable's `team_id`
 ///   decides, exactly as for agents. `deployables == nullptr` skips the pass.

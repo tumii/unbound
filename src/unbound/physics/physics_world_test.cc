@@ -641,7 +641,8 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
 
     bool found_turret_fire = false;
     for (FireEvent const& e : events.fires) {
-        if (e.owner == turret.owner && e.kind == weapon::ProjectileType::k_bullet_light) {
+        if (e.owner == turret.owner &&
+            weapon::projectile(e.weapon) == weapon::ProjectileType::k_bullet_light) {
             found_turret_fire = true;
         }
     }
@@ -703,7 +704,8 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
 
     std::optional<Vec3Point<ExactLength>> fire_event_position;
     for (FireEvent const& e : events.fires) {
-        if (e.owner == turret.owner && e.kind == weapon::ProjectileType::k_bullet_light) {
+        if (e.owner == turret.owner &&
+            weapon::projectile(e.weapon) == weapon::ProjectileType::k_bullet_light) {
             fire_event_position = e.position;
         }
     }
@@ -2711,7 +2713,8 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
     WorldState const ex_next = stepWorld(ex_world, WorldInput{}, map, nullptr, &ex_events);
 
     ASSERT_EQ(ex_events.explosions.size(), 1u);
-    EXPECT_EQ(ex_events.explosions.front().kind, weapon::ProjectileType::k_bolt);
+    EXPECT_EQ(weapon::projectile(ex_events.explosions.front().weapon),
+              weapon::ProjectileType::k_bolt);
     EXPECT_EQ(ex_events.explosions.front().weapon, weapon::WeaponType::k_impaler_ex_s);
     ASSERT_EQ(ex_next.agents.size(), 1u);
     EXPECT_LT(ex_next.agents[0].shield + ex_next.agents[0].armor, nearby.shield + nearby.armor)
@@ -2730,11 +2733,11 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
         << "a plain bolt has no splash -- a nearby-but-not-hit agent must take no damage";
 }
 
-// PLAN-prenet-identity-and-blast: ExplosionEvent::payload is copied from the Explosion built in
-// the same stepWorld call, for a fired kinetic grenade-kind round AND, separately, reports
-// k_explosive for a non-grenade exploding kind (which ignores payload entirely).
+// PLAN-prenet-identity-and-blast: an ExplosionEvent names the same weapon as the Explosion built in
+// the same stepWorld call, for a fired kinetic grenade-kind round AND for a non-grenade exploding
+// round -- its payload is that weapon's.
 TEST(StepWorldProjectileExplosionTest,
-     ExplosionEventPayloadMatchesTheExplosionOfTheSameTickForAGrenadeAndDefaultsForOthers) {
+     ExplosionEventWeaponMatchesTheExplosionOfTheSameTickForAGrenadeAndOthers) {
     GameMap const map = makeFlatTestMap();
 
     ProjectileState kinetic_round;
@@ -2750,10 +2753,13 @@ TEST(StepWorldProjectileExplosionTest,
         stepWorld(grenade_world, WorldInput{}, map, nullptr, &grenade_events);
 
     ASSERT_EQ(grenade_events.explosions.size(), 1u);
-    EXPECT_EQ(grenade_events.explosions.front().payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(grenade_events.explosions.front().weapon, weapon::WeaponType::k_thumper);
+    EXPECT_EQ(weapon::payload(grenade_events.explosions.front().weapon),
+              weapon::PayloadType::k_impulse);
     ASSERT_EQ(grenade_next.explosions.size(), 1u);
-    EXPECT_EQ(grenade_next.explosions.front().payload, grenade_events.explosions.front().payload)
-        << "the event's payload must match the Explosion built in the very same stepWorld call";
+    EXPECT_EQ(grenade_next.explosions.front().source_weapon,
+              grenade_events.explosions.front().weapon)
+        << "the event's weapon must match the Explosion built in the very same stepWorld call";
 
     ProjectileState bolt_ex;
     bolt_ex.weapon = weapon::WeaponType::k_impaler_ex_s;
@@ -2767,8 +2773,9 @@ TEST(StepWorldProjectileExplosionTest,
     WorldState const bolt_next = stepWorld(bolt_world, WorldInput{}, map, nullptr, &bolt_events);
 
     ASSERT_EQ(bolt_events.explosions.size(), 1u);
-    EXPECT_EQ(bolt_events.explosions.front().payload, weapon::PayloadType::k_explosive)
-        << "a non-grenade exploding kind always reports the default payload";
+    EXPECT_EQ(bolt_events.explosions.front().weapon, weapon::WeaponType::k_impaler_ex_s);
+    ASSERT_EQ(bolt_next.explosions.size(), 1u);
+    EXPECT_EQ(bolt_next.explosions.front().source_weapon, bolt_events.explosions.front().weapon);
 }
 
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
@@ -5876,7 +5883,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
         WorldStepEvents events;
         world = stepWorld(world, input_msg, map, nullptr, &events);
         for (FireEvent const& f : events.fires) {
-            if (f.kind == weapon::ProjectileType::k_bullet_light) ++chaingun_fires;
+            if (weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light)
+                ++chaingun_fires;
         }
     }
     EXPECT_GT(chaingun_fires, 1) << "the chaingun never kept auto-firing while the arm charged";
@@ -5917,11 +5925,11 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     std::uint64_t chaingun_id = 0;
     std::uint64_t grenade_id = 0;
     for (FireEvent const& f : swing_end_events.fires) {
-        if (f.kind == weapon::ProjectileType::k_bullet_light) {
+        if (weapon::projectile(f.weapon) == weapon::ProjectileType::k_bullet_light) {
             saw_chaingun = true;
             chaingun_id = f.projectile_id;
         }
-        if (f.kind == weapon::ProjectileType::k_grenade) {
+        if (weapon::projectile(f.weapon) == weapon::ProjectileType::k_grenade) {
             saw_grenade = true;
             grenade_id = f.projectile_id;
         }
@@ -6220,7 +6228,7 @@ TEST(StepHeldBodyTest, ExplosionNeitherDamagesNorMovesAHeldBodyButBothWhenLive) 
 
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    explosion.radius_mm = 5000.0 * mm;
+    explosion.source_weapon = weapon::k_default_arm_throw;
 
     // Held.
     std::vector<PlayerState> held_agents{make_target(500'000'000 * ns)};
@@ -7839,7 +7847,7 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
     WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
 
     ASSERT_EQ(events.explosions.size(), 1u);
-    EXPECT_EQ(events.explosions.front().kind, weapon::ProjectileType::k_mine);
+    EXPECT_EQ(weapon::projectile(events.explosions.front().weapon), weapon::ProjectileType::k_mine);
     EXPECT_EQ(events.explosions.front().projectile_id, deployableProjectileId(mine.id, 0));
 
     ASSERT_EQ(next.agents.size(), 1u);
@@ -8181,7 +8189,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
 // {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
 // damage and MORE knockback than the identical {sticky, explosive}
-// fixture (Explosion::damage_percent/impulse_percent's own doc comments).
+// fixture (Explosion::damage_percent and explosionPushPercent's own doc comments).
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -8310,7 +8318,7 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
 
 // ---------------------------------------------------------------------------
 // PLAN-weapon-common-cleanup Test contract: the blast push comes from the source weapon's table
-// row (Explosion::impulse_percent, "the source weapon's weapon::Explosion::push"), and an
+// row (explosionPushPercent, "the source weapon's weapon::Explosion::push"), and an
 // ExplosionEvent carries the source weapon's payload. Relations only, never the percent values.
 // ---------------------------------------------------------------------------
 
@@ -8437,7 +8445,6 @@ TEST(ExplosionEventPayloadTest, EveryExplodingRoundReportsItsWeaponsPayload) {
         BlastOutcome const out = dropRoundNextToRestingAgent(map, w);
         ASSERT_EQ(out.explosions.size(), 1u) << weapon::name(w);
         EXPECT_EQ(out.explosions.front().weapon, w) << weapon::name(w);
-        EXPECT_EQ(out.explosions.front().payload, weapon::payload(w)) << weapon::name(w);
     }
 }
 
@@ -8448,7 +8455,7 @@ TEST(ExplosionEventPayloadTest, EveryMineReportsItsOwnPayload) {
           weapon::PayloadType::k_shock}) {
         BlastOutcome const out = shootMineNextToRestingAgent(map, p);
         ASSERT_EQ(out.explosions.size(), 1u);
-        EXPECT_EQ(out.explosions.front().payload, p);
+        EXPECT_EQ(weapon::payload(out.explosions.front().weapon), p);
         EXPECT_EQ(out.explosions.front().weapon,
                   weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, p));
     }
@@ -8465,9 +8472,6 @@ TEST(ExplosionEventPayloadTest, MineWithAPayloadOutsideTheGrenadeSetBlastsAsTheE
         BlastOutcome const out = shootMineNextToRestingAgent(map, p);
         ASSERT_EQ(out.explosions.size(), 1u) << static_cast<int>(p);
         EXPECT_EQ(out.explosions.front().weapon, explosive_mine);
-        EXPECT_EQ(out.explosions.front().payload, weapon::PayloadType::k_explosive);
-        EXPECT_EQ(out.explosions.front().impulse_percent,
-                  reference.explosions.front().impulse_percent);
         EXPECT_DOUBLE_EQ(out.target_speed_mm_s, reference.target_speed_mm_s);
     }
 }
@@ -9129,7 +9133,7 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
 
     ASSERT_EQ(events.fires.size(), 1u);
     FireEvent const& fire = events.fires.front();
-    EXPECT_EQ(fire.kind, weapon::ProjectileType::k_rail_slug);
+    EXPECT_EQ(weapon::projectile(fire.weapon), weapon::ProjectileType::k_rail_slug);
     EXPECT_EQ(fire.owner, agent.agent_id);
 
     double const speed_mm_s =

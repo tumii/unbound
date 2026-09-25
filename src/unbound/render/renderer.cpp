@@ -1475,8 +1475,8 @@ void drawTrailTube(SDL_Renderer* renderer, Camera const& camera, Slice const& sl
         if (age_ns < 0 || age_ns >= window_ns) continue;
 
         float const alpha =
-            isBeamTrailProjectile(from_entry.kind)
-                ? beamTrailAlpha(from_entry.kind, age_ns)
+            isBeamTrailProjectile(weapon::projectile(from_entry.weapon))
+                ? beamTrailAlpha(weapon::projectile(from_entry.weapon), age_ns)
                 : head_alpha_of(from_entry) *
                       (1.0f - static_cast<float>(age_ns) / static_cast<float>(window_ns));
         double const from_s = sliceCoordinate(slice, static_cast<double>(from_entry.position.x),
@@ -1511,11 +1511,16 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
     drawTrailTube(
         renderer, camera, slice, trail, now_ns, 0.0,
         [](TrailEntry const& e) {
-            return projectileHeadRenderRadiusMm(e.kind).numerical_value_in(mm);
+            return projectileHeadRenderRadiusMm(weapon::projectile(e.weapon))
+                .numerical_value_in(mm);
         },
         [](TrailEntry const& e) { return colorForProjectile(e.weapon); },
-        [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); },
-        [](TrailEntry const& e) { return trailHeadAlphaForProjectile(e.kind); });
+        [](TrailEntry const& e) {
+            return trailWindowNsForProjectile(weapon::projectile(e.weapon));
+        },
+        [](TrailEntry const& e) {
+            return trailHeadAlphaForProjectile(weapon::projectile(e.weapon));
+        });
 }
 
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state) {
@@ -1639,7 +1644,7 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
         float const age_fraction =
             static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
         double const radius_mm =
-            explosion.radius_mm.numerical_value_in(mm) * static_cast<double>(age_fraction);
+            explosionRadius(explosion).numerical_value_in(mm) * static_cast<double>(age_fraction);
         SDL_FColor color = colorForProjectile(explosion.source_weapon);
         color.a = 1.0f - age_fraction;
 

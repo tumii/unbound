@@ -50,6 +50,8 @@ struct OverviewAgent {
 struct OverviewShot {
     std::int32_t x_mm = 0;
     std::int32_t y_mm = 0;
+    /// The projectile's body (`weapon::projectile` of its weapon), the one byte the minimap and
+    /// the browser watch view colour a dot by.
     weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
     friend bool operator==(OverviewShot const&, OverviewShot const&) = default;
 };
@@ -60,8 +62,9 @@ struct OverviewBlast {
     std::int32_t y_mm = 0;
     std::int32_t radius_mm = 0;
     std::int64_t age_ns = 0;
-    /// The exploding projectile's own kind (Explosion::source_projectile_kind), so the ring draws
-    /// in that projectile's colour -- the same colorForProjectileKind lookup a shot's dot uses.
+    /// The body of the blast's source weapon (`weapon::projectile(Explosion::source_weapon)`), so
+    /// the ring draws in that projectile's colour -- the same colorForProjectileKind lookup a
+    /// shot's dot uses.
     weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
     friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
 };
@@ -112,12 +115,12 @@ struct OverviewSource {
 ///   position = that state's `position` x/y in whole millimetres (int32 -- every map is far
 ///   smaller than 2^31 mm), heading from `velocity` x/y as documented on OverviewAgent, `team_id`
 ///   and `suit_type` copied, `is_viewer = (agent_id == *viewer_agent_id)`. One `OverviewShot` per
-///   projectile in order (position, kind). One `OverviewBlast` per explosion in order (position,
-///   `radius_mm` rounded, `age_ns = toNanos(now - spawn_timestamp)`, which may be negative for an
-///   explosion stamped after `now` -- kept as is, the drawer treats it as age 0; `kind` copied
-///   from that explosion's own `source_projectile_kind`). One `OverviewFlag` per `source.flags`
-///   entry in order: `x_mm`/`y_mm` from `position` x/y rounded to whole mm, `stand_x_mm`/
-///   `stand_y_mm` from `stand` x/y likewise, `team_id` copied, `at_home = (phase ==
+///   projectile in order (position, `kind = projectileBody`). One `OverviewBlast` per explosion in
+///   order (position, `radius_mm` = `explosionRadius` rounded, `age_ns = toNanos(now -
+///   spawn_timestamp)`, which may be negative for an explosion stamped after `now` -- kept as is,
+///   the drawer treats it as age 0; `kind = weapon::projectile(source_weapon)`). One `OverviewFlag`
+///   per `source.flags` entry in order: `x_mm`/`y_mm` from `position` x/y rounded to whole mm,
+///   `stand_x_mm`/ `stand_y_mm` from `stand` x/y likewise, `team_id` copied, `at_home = (phase ==
 ///   FlagPhase::k_home)`. Each vector is truncated to its cap (`k_overview_*_cap`) keeping the
 ///   FIRST entries. Dead or spectating players have no PlayerState in any agents vector, so they
 ///   never appear -- the caller does not filter.

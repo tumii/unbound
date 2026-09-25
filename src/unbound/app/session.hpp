@@ -195,14 +195,13 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 /// \brief One explosion the look-ahead sound lead predicts within its window: the
 ///   detonating projectile's stable id and how many ticks past "now" it lands, so the
 ///   caller can stamp the sound at the true future wall-clock time.
-/// \detail Carries the kind + blast position too, so the pre-scheduled sound has the same
+/// \detail Carries the weapon + blast position too, so the pre-scheduled sound has the same
 ///   timbre and placement the authoritative detonation would.
 struct PredictedExplosion {
     std::uint64_t projectile_id = 0;
     int ticks_ahead = 0;
-    weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
     weapon::WeaponType weapon =
-        weapon::WeaponType::k_none;  ///< the detonating round's (`firingWeapon`)
+        weapon::WeaponType::k_none;  ///< the blast's (`ExplosionEvent::weapon`)
     Vec3Point<ExactLength> position;
 };
 
