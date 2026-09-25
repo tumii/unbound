@@ -64,8 +64,17 @@ if [ -n "$out" ]; then
 fi
 
 # 6. //unbound/common is the leaf of pure types and definitions: nothing
-# under it may depend on anything under //src (third-party only).
-out=$(bazel query 'deps(//unbound/common/...) intersect //src/...' 2>/dev/null || true)
+# under it may depend on anything in //src. Fails (never passes vacuously)
+# when the query errors or //unbound/common/... matches no target.
+if ! targets=$(bazel query '//unbound/common/...' 2>&1); then
+    fail "bazel query //unbound/common/... succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/common' || true)" ]; then
+    fail "//unbound/common/... matches at least one target" "$targets"
+fi
+if ! out=$(bazel query 'deps(//unbound/common/...) intersect //src/...' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/common/...) intersect //src/...' succeeds" "$out"
+fi
 if [ -n "$out" ]; then
     fail "deps(//unbound/common/...) contains no //src/... label" "$out"
 fi

@@ -325,10 +325,10 @@ server -> world
 sync -> physics
 sync -> world
 
-# common (//unbound/common, one Bazel package; weapon/ and suits/ are
-# directories inside it): the leaf of pure types and definitions. It has NO
-# out-edge to any src/unbound package (third-party only, e.g. @mp-units,
-# which the graph does not show); check_structural_deps.sh asserts the same
+# common (//unbound/common, one Bazel package; weapon/ is a directory
+# inside it): the leaf of pure types and definitions. It has NO out-edge to
+# anything in //src (its third-party deps, e.g. @mp-units, are not graph
+# nodes); check_structural_deps.sh asserts the same
 # with a raw deps() query. Every in-edge below is allowed:
 # core:core re-exports common's unit types (core/units.hpp)
 core -> common
@@ -355,6 +355,8 @@ tools/scene_viewer -> render:api
 tools/scene_viewer -> render:backend_3d
 tools/scene_viewer -> render:hud_common
 tools/scene_viewer -> render:hud_layout
+# pre-existing direct deps in tools/scene_viewer/BUILD.bazel that the old
+# pattern-only graph query hid (it dropped real edges):
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
