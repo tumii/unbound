@@ -13,7 +13,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
 namespace {

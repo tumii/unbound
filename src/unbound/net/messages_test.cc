@@ -13,7 +13,7 @@
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
 namespace {

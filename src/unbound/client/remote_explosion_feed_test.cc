@@ -10,7 +10,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
 namespace {

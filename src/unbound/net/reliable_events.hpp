@@ -11,7 +11,7 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/grenade.hpp"
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {

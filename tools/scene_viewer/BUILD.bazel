@@ -79,6 +79,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         ":scene_runner",
         ":scene_script",
         "//src/unbound/app:config_menu",

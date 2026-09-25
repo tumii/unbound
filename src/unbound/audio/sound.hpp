@@ -4,7 +4,7 @@
 #include <mutex>
 #include <vector>
 
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {

@@ -365,6 +365,7 @@ cc_test(
     name = "projectile_properties_test",
     srcs = ["projectile_properties_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -490,6 +491,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":sim",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",

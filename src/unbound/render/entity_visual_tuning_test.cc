@@ -4,7 +4,7 @@
 
 #include <cstddef>
 
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 // PLAN-chaingun-tracer: k_bullet_light switches to the cone tracer with its own brighter head
 // alpha and point-tail radius scale; every other kind keeps the general sphere-streak table. The
