@@ -76,8 +76,10 @@ namespace unbound {
 ///   (PLAN-night10-ski-jump- exploit fix round 2) for `PlayerState::jump_cooldown_remaining`
 ///   (landing right after `dash_flash_ticks` in `putPlayer`/`getPlayer`) -- the jump rate limit's
 ///   own countdown, range-checked non-negative like
-///   `spawn_hold_remaining_ns`/`overcharge_remaining_ns`.
-inline constexpr std::uint8_t k_snapshot_format_version = 38;
+///   `spawn_hold_remaining_ns`/`overcharge_remaining_ns`. Bumped to 39
+///   (PLAN-weapon-common-cleanup) for no new field -- `weapon::ProjectileType::k_bullet_heavy` is
+///   gone, so every later `ProjectileType` byte shifts down by one.
+inline constexpr std::uint8_t k_snapshot_format_version = 39;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

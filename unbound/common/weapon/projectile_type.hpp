@@ -11,7 +11,6 @@ enum class ProjectileType : U8 {
     k_none = 0,      ///< melee, placed items
     k_ball,          ///< development test ball
     k_bullet_light,  ///< pistol, shotgun, chaingun
-    k_bullet_heavy,  ///< reserved, no weapon fires it yet
     k_disc,
     k_bolt,
     k_grenade,
