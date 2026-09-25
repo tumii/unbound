@@ -1434,6 +1434,15 @@ history of `docs/plans/PLAN-keymapping.md`)
   drawn from state in both renderers (`addMeleeWedge`, 2D slice-projected).
   Wire format 9. Remote clients hear no swing sound and the HUD shows no melee
   cooldown (ISSUES "Weapons / gunplay").
+- **Weapon definitions live in `//unbound/common/weapon`** (PLAN-weapon-common-cleanup,
+  merged 2026-09-26 `0363c91`). Every weapon, projectile, payload, behavior and category
+  definition, the arm predicates, `armThrowWeapon`, `k_default_arm_throw` and
+  `weaponFromName` are in `unbound/common/weapon/weapons.hpp`; physics keeps launch speed,
+  damage percent, magazines and the shotgun pattern in `weapon_table.hpp`. A blast's push
+  and payload come from its source weapon's `weapon::Explosion` row (a mine: the hover mine
+  of its payload, ground mines included); `k_bullet_heavy` is gone; snapshot format 39. The
+  catalogue paragraphs below predate the move: `projectile_kind.hpp`/`ProjectileKind` now read
+  `weapon::ProjectileType` in `unbound/common/weapon/projectile_type.hpp`.
 - **Inventory: slots, weapon variants, loadouts as data** (landed 2026-09-03,
   unplaytested; design in git history of `docs/plans/PLAN-inventory-system.md`).
   `physics/weapon_table.hpp` is the one `constexpr` catalogue (`WeaponType`

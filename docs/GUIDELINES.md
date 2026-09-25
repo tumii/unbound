@@ -21,7 +21,7 @@ and hard rules that matter to the maintainer.
 - **Prefer immutability**: `const` by default, `constexpr` where possible.
 - **Separate data from algorithm.** Plain data (enums, POD structs, tables) belongs in its own leaf header, apart from the functions that operate on it,
   so neutral consumers can name the data without pulling in — or cycling through — the algorithms.
-  E.g. `ProjectileKind` lives in `projectile_kind.hpp`; `projectile.hpp` adds the step/collision functions on top, and `events.hpp` names the enum in a `FireEvent` with no include cycle.
+  E.g. `weapon::ProjectileType` lives in `unbound/common/weapon/projectile_type.hpp`; `projectile.hpp` adds the step/collision functions on top, and `events.hpp` names the enum in a `FireEvent` with no include cycle.
   Reach for this the moment a type needs strong typing across a dependency edge that would otherwise cycle — never downgrade to a raw `int`/`uint8_t` to dodge an  include!
 
 ## Architecture
