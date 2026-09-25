@@ -46,7 +46,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 0 * ns,
          .firing = {.pellets = 0}},
         {//
-         // knockback is the blade's at src's k_shock_impulse_percent (50)
+         // knockback is the blade's at the shock payload's push (50%)
          .type = WeaponType::k_shock_lance,
          .name = "shock_lance",
          .display_name = "Shock Lance",

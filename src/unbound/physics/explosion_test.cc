@@ -289,7 +289,7 @@ TEST(ApplyExplosionForceTest, ImpulsePercent200DoublesVelocityChangeAtDistanceZe
     EXPECT_NEAR(at_200, at_100 * 2.0, 1.0);
 }
 
-// A shock blast's own impulse_percent (physics/shock.hpp's k_shock_impulse_percent, 50) is applied
+// A shock blast's own impulse_percent (50) is applied
 // through the very same peak_impulse scaling as the kinetic case above -- half the knockback of an
 // unscaled (100) blast at the same distance, regardless of payload.
 TEST(ApplyExplosionForceTest, ImpulsePercent50HalvesVelocityChangeAtDistanceZeroRelativeTo100) {

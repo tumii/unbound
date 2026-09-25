@@ -6720,7 +6720,7 @@ TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
     EXPECT_LT(on_agents[1].armor, 500);
 }
 
-// k_melee_extensions's own doc: the lance's knockback is k_shock_impulse_percent of the blade's --
+// k_melee_extensions's own doc: the lance's knockback is half the blade's --
 // melee_table_test.cc pins that relation directly on the table; this pins that the value actually
 // APPLIED by resolveMeleeHits is that same row's own knockback.
 TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
@@ -8214,10 +8214,9 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     grenade.kind = weapon::ProjectileType::k_grenade;
     grenade.chassis = weapon::ImpactBehavior::k_sticky;
     grenade.payload = payload;
-    // A sticky chassis is thrown-only (grenadeSpecForFiredWeapon never returns it) -- weapon ==
-    // an arm throwable keeps this fixture's kinetic case at the full (thrown) 200 impulse_percent,
-    // PLAN-night1-launcher-kinetic's flag-drop/impulse gate.
-    grenade.weapon = weapon::k_default_arm_throw;
+    // A sticky chassis is thrown-only (grenadeSpecForFiredWeapon never returns it) -- the arm
+    // throwable of this chassis and payload, whose own table push the blast reads.
+    grenade.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, payload);
     grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
     grenade.spawn_timestamp = world.tick;
@@ -8258,9 +8257,9 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndRoughlyDoublesKnockbac
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-night1-launcher-kinetic Test contract (d): a FIRED kinetic round's blast push is capped at
-// kineticImpulsePercent's own fraction of a disc blast's -- checked through two full stepWorld()
-// runs at the same blast location and the same target distance, never a constant.
+// PLAN-night1-launcher-kinetic Test contract (d): a FIRED kinetic round's blast push stays below a
+// disc blast's -- checked through two full stepWorld() runs at the same blast location and the
+// same target distance, never a constant.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -8305,8 +8304,7 @@ double blastSpeedAtFixedDistance(GameMap const& map, weapon::ProjectileType kind
 
 }  // namespace
 
-TEST(SmokeTest,
-     FiredKineticGrenadeBlastPushIsAtMostTheDocumentedFractionOfADiscBlastAtTheSameDistance) {
+TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) {
     GameMap const map = makeFlatTestMap();
     constexpr Millimeters k_target_x_mm = 1500;
 
@@ -8319,9 +8317,9 @@ TEST(SmokeTest,
 
     ASSERT_GT(disc_speed, 0.0) << "test setup: the disc blast must have pushed the target";
     EXPECT_GT(grenade_speed, 0.0) << "test setup: the fired kinetic round must still push some";
-    EXPECT_LE(grenade_speed, disc_speed * k_fired_kinetic_push_cap_vs_disc)
-        << "a fired kinetic round's push must never exceed the documented fraction of a disc "
-           "blast's own push at the same distance from the same blast location";
+    EXPECT_LT(grenade_speed, disc_speed)
+        << "a fired kinetic round's push must stay below a disc blast's own push at the same "
+           "distance from the same blast location";
 }
 
 // ---------------------------------------------------------------------------

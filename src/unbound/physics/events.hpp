@@ -145,11 +145,11 @@ struct ExplosionEvent {
     ///   shuriken or a bolt from an ex-tip bolt (color, lifetime, explosion).
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     Vec3Point<ExactLength> position;  // blast center, mm
-    /// \brief Copied from the exploding `Explosion::impulse_percent` (100 = unscaled, 200 for a
-    ///   kinetic grenade, `physics/shock.hpp`'s `k_shock_impulse_percent` (50) for a shock
-    ///   grenade) -- read by `physics/flag_step.hpp`'s `applyFlagHits` so a flag's own blast push
-    ///   gets the SAME payload-scaled discount every agent/deployable already gets from
-    ///   `applyExplosionForce`, instead of always assuming a full-strength explosive blast.
+    /// \brief Copied from the exploding `Explosion::impulse_percent` (100 = unscaled; the source
+    ///   weapon's `weapon::Explosion::push`) -- read by `physics/flag_step.hpp`'s `applyFlagHits`
+    ///   so a flag's own blast push gets the SAME payload-scaled discount every agent/deployable
+    ///   already gets from `applyExplosionForce`, instead of always assuming a full-strength
+    ///   explosive blast.
     std::uint8_t impulse_percent = 100;
     /// \brief The exploding round's or mine's payload, copied from `Explosion::payload`:
     ///   `k_explosive` for every non-grenade kind. Presentation and remote reconstruction read

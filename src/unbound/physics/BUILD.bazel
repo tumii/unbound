@@ -121,6 +121,8 @@ cc_library(
     deps = [
         ":types",
         "//src/unbound/world:jet_clearance",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
     ],
 )
 
