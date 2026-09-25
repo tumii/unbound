@@ -52,12 +52,13 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   carries and releases the arm (`k_captured`); an agent on team 0 has no own flag and never
 ///   captures; (2) GRAB -- an agent with `armCanHandleFlag(arm_item)` touching a `k_home` or
 ///   `k_dropped` flag of another team (team 0 is another team to every flag) carries it:
-///   `k_carried`, `holder`, the arm becomes `k_flag` with `stowed_arm_item` remembering the old
-///   item, `grenades_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`); (3) RETURN -- an
-///   agent with `armCanHandleFlag(arm_item)` touching a `k_dropped` flag of its own team returns it
+///   `k_carried`, `holder`, the arm becomes `k_flag` (`arm_weapon` is untouched and still names
+///   the loadout's arm), `grenades_ready = 1`, charge/cooldown/refill zeroed (`k_grabbed`); (3)
+///   RETURN -- an agent with `armCanHandleFlag(arm_item)` touching a `k_dropped` flag of its own
+///   team returns it
 ///   (`k_returned` with `agent` set). A `k_flying` flag is never touched; a carried flag only
 ///   changes hands through its holder's throw or death.
-/// \detail Arm release = `arm_item = stowed_arm_item; grenades_ready = 0;
+/// \detail Arm release = `arm_item = armItemForWeapon(arm_weapon); grenades_ready = 0;
 ///   grenade_reload_remaining_ns = 0` (CSV "on flag pickup, grenades are lost"). `events_out` may
 ///   be null. Pure over its inputs.
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);

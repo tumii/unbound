@@ -44,8 +44,9 @@ std::vector<std::string> const& loadoutFieldKeys() {
 // arm_weapon fields are `EnumField`s with EMPTY choices -- filled at runtime by
 // `setEnumFieldChoices` (see game_config_fields.hpp), never here, so this file stays free of a
 // `physics` dependency. grenade_chassis/grenade_payload/arm_item are the exception: their legal
-// values are a fixed, physics-independent literal vocabulary (physics/grenade.hpp's
-// weapon::ImpactBehavior/weapon::PayloadType tokens and physics/arm_item.hpp's ArmItem tokens,
+// values are a fixed, physics-independent literal vocabulary (the weapon::ImpactBehavior/
+// weapon::PayloadType tokens of physics/loadout.hpp's armThrowBehaviors/armThrowPayloads and
+// physics/arm_item.hpp's ArmItem tokens,
 // spelled out here as plain strings), so their `EnumField`s carry real choices straight away, with
 // no runtime fill needed.
 std::vector<FieldDescriptor> loadoutFieldDescriptors() {

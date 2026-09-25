@@ -251,13 +251,13 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloadTimer) {
     GameMap const map = makeFlatMap();
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    setGrenade(loadout,
-               GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
+                                               weapon::PayloadType::k_impulse));
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_EQ(spawn.grenade.chassis, weapon::ImpactBehavior::k_hover);
-    EXPECT_EQ(spawn.grenade.payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(weapon::behavior(spawn.arm_weapon), weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(weapon::payload(spawn.arm_weapon), weapon::PayloadType::k_impulse);
     EXPECT_EQ(spawn.grenades_ready, grenadeCountForSuit(SuitType::k_heavy));
     EXPECT_EQ(spawn.grenade_reload_remaining_ns, 0 * ns);
 }

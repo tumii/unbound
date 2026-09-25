@@ -130,8 +130,8 @@ TEST(BossLoadoutTest, IsAValidHeavyLoadout) {
 // arm grenade is sticky/kinetic, not the default bouncy/explosive.
 TEST(BossLoadoutTest, ArmGrenadeIsStickyKinetic) {
     Loadout const boss = bossLoadout();
-    EXPECT_EQ(grenadeSpec(boss).chassis, weapon::ImpactBehavior::k_sticky);
-    EXPECT_EQ(grenadeSpec(boss).payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(weapon::behavior(armWeapon(boss)), weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(weapon::payload(armWeapon(boss)), weapon::PayloadType::k_impulse);
 }
 
 TEST(BossNameTest, IsBoss2d) { EXPECT_EQ(k_boss_name, "BOSS_2D"); }
@@ -694,13 +694,13 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
 
 // -- Finding 6 add-on: bossLoadout()'s grenade spec actually reaches a thrown projectile --------
 // (app/tutorial_boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
-// path is what reads PlayerState::grenade, so this is the integration check that the sticky/
-// kinetic spec bossLoadout() carries survives spawn (session.cpp's state.grenade = loadout.grenade)
-// through to the spawned ProjectileState.)
+// path is what reads PlayerState::arm_weapon, so this is the integration check that the sticky/
+// kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.arm_weapon =
+// armWeapon(loadout)) through to the spawned ProjectileState.)
 TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjectile) {
     WorldState world;
     PlayerState boss = makeEgo(0.0, 20000.0);
-    boss.grenade = grenadeSpec(bossLoadout());
+    boss.arm_weapon = armWeapon(bossLoadout());
     world.agents = {boss};
 
     bool found = false;

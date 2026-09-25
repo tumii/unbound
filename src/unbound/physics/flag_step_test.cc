@@ -142,7 +142,7 @@ TEST(AdvanceFlagsTest, CarriedFlagWithAMissingHolderDropsWhereItIs) {
 }
 
 // (c) carried + holder present but armor <= 0 -> same drop, and the holder's arm is restored
-// (arm_item == stowed_arm_item, grenades_ready == 0).
+// (arm_item == armItemForWeapon(arm_weapon), grenades_ready == 0).
 TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) {
     GameMap const map = flatFloor();
     WorldState next;
@@ -150,7 +150,7 @@ TEST(AdvanceFlagsTest, CarriedFlagWithADeadHolderDropsAndRestoresTheHoldersArm) 
     PlayerState holder = agentAt(9, 0.0, 0.0, 0.0);
     holder.armor = 0;
     holder.arm_item = ArmItem::k_flag;
-    holder.stowed_arm_item = ArmItem::k_protector_turret;
+    holder.arm_weapon = weapon::WeaponType::k_protector;
     holder.grenades_ready = 1;
     holder.grenade_reload_remaining_ns = 5'000'000'000 * ns;
     next.agents = {holder};
@@ -449,8 +449,8 @@ TEST(AdvanceFlagsTest, FlagsWithNoGroundWithinProbeRangeKeepsFlying) {
 
 // --- resolveFlagTouches ---
 
-// (a) enemy with a grenade arm at a home flag -> grabbed, arm becomes k_flag, stowed
-// remembers the grenade, one full "shot" ready, charge/cooldown/refill zeroed.
+// (a) enemy with a grenade arm at a home flag -> grabbed, arm becomes k_flag, arm_weapon keeps
+// naming the grenade, one full "shot" ready, charge/cooldown/refill zeroed.
 TEST(ResolveFlagTouchesTest, EnemyWithGrenadeArmGrabsAHomeFlag) {
     WorldState next;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
@@ -470,7 +470,7 @@ TEST(ResolveFlagTouchesTest, EnemyWithGrenadeArmGrabsAHomeFlag) {
     EXPECT_EQ(next.flags[0].holder, 1u);
     ASSERT_EQ(next.agents.size(), 1u);
     EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
-    EXPECT_EQ(next.agents[0].stowed_arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(next.agents[0].arm_weapon, enemy.arm_weapon) << "the grab never touches arm_weapon";
     EXPECT_EQ(next.agents[0].grenades_ready, 1);
     EXPECT_EQ(next.agents[0].arm_charge_ns, 0 * ns);
     EXPECT_EQ(next.agents[0].arm_cooldown_remaining, 0 * ns);
@@ -479,11 +479,12 @@ TEST(ResolveFlagTouchesTest, EnemyWithGrenadeArmGrabsAHomeFlag) {
     EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_grabbed);
 }
 
-// (b) same, with a protector arm -- stowed_arm_item remembers the protector instead.
-TEST(ResolveFlagTouchesTest, EnemyWithProtectorArmGrabsAndStowsTheProtector) {
+// (b) same, with a protector arm -- arm_weapon still names the protector.
+TEST(ResolveFlagTouchesTest, EnemyWithProtectorArmGrabsAndKeepsTheProtectorAsItsArmWeapon) {
     WorldState next;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.team_id = 2;
+    enemy.arm_weapon = weapon::WeaponType::k_protector;
     enemy.arm_item = ArmItem::k_protector_turret;
     next.agents = {enemy};
     next.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
@@ -493,7 +494,7 @@ TEST(ResolveFlagTouchesTest, EnemyWithProtectorArmGrabsAndStowsTheProtector) {
     ASSERT_EQ(next.flags.size(), 1u);
     EXPECT_EQ(next.flags[0].phase, FlagPhase::k_carried);
     EXPECT_EQ(next.agents[0].arm_item, ArmItem::k_flag);
-    EXPECT_EQ(next.agents[0].stowed_arm_item, ArmItem::k_protector_turret);
+    EXPECT_EQ(next.agents[0].arm_weapon, weapon::WeaponType::k_protector);
 }
 
 // (c) a weapon or grapple arm never grabs.
@@ -676,7 +677,6 @@ TEST(ResolveFlagTouchesTest, CaptureAtTheOwnHomeStandReturnsTheCarriedFlagAndCre
     PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
     carrier.team_id = 1;
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.grenades_ready = 1;
     next.agents = {carrier};
 
@@ -711,7 +711,6 @@ TEST(ResolveFlagTouchesTest, CaptureIsRefusedWhileTheOwnFlagIsAway) {
         PlayerState carrier = agentAt(4, 0.0, 0.0, 0.0);
         carrier.team_id = 1;
         carrier.arm_item = ArmItem::k_flag;
-        carrier.stowed_arm_item = ArmItem::k_grenade;
         next.agents = {carrier};
 
         FlagState own_flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -789,7 +788,6 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
     agent.arm_item = ArmItem::k_flag;
-    agent.stowed_arm_item = ArmItem::k_grenade;
     agent.grenades_ready = 1;
     agent.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 300 * (mm / s)};  // straight up
     next.agents = {agent};
@@ -832,7 +830,6 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
     agent.arm_item = ArmItem::k_flag;
-    agent.stowed_arm_item = ArmItem::k_grenade;
     agent.grenades_ready = 1;
     // A view straight up (pitch = +90deg -> quarter turn): aimDirFromViewAngles gives (0, 0, 1).
     agent.view_pitch = k_pitch_quarter_turn_units;
@@ -864,7 +861,6 @@ TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
     WorldState next;
     PlayerState agent = agentAt(1, 0.0, 0.0, 0.0);
     agent.arm_item = ArmItem::k_flag;
-    agent.stowed_arm_item = ArmItem::k_grenade;
     agent.grenades_ready = 1;
     next.agents = {agent};
     next.flags = {};  // inconsistent: nothing is actually held
@@ -1789,7 +1785,6 @@ TEST(ApplyForcedFlagDropsTest, ConcDropVelocityDeltaMatchesTheDocumentedConcSpee
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.velocity = Vec3<ExactSpeed>{500 * (mm / s), -200 * (mm / s), 0 * (mm / s)};
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
@@ -1837,7 +1832,6 @@ TEST(ApplyForcedFlagDropsTest, ConcDropWithZeroEventVelocityGoesStraightUp) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -1862,7 +1856,6 @@ TEST(ApplyForcedFlagDropsTest, InPlaceDropSetsExactlyZeroVelocity) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 500 * (mm / s), 0 * (mm / s)};
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
@@ -1908,7 +1901,6 @@ TEST(ApplyForcedFlagDropsTest, DeadTargetDoesNothing) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.armor = 0;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -1948,7 +1940,6 @@ TEST(ApplyForcedFlagDropsTest, TwoEventsOnTheSameCarrierYieldOnlyOneDrop) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     next.agents = {carrier};
     next.flag_return_ns = 20'000'000'000 * ns;
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -1976,7 +1967,6 @@ TEST(ApplyForcedFlagDropsTest, KNoneDoesNothing) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -1998,7 +1988,6 @@ TEST(ApplyForcedFlagDropsTest, NullEventsOutIsAccepted) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -2022,7 +2011,6 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedCarrierLosesTheFlagAtItsOwnV
     next.flag_return_ns = 20'000'000'000 * ns;
     PlayerState carrier = agentAt(5, 1000.0, 2000.0, 300.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.grenades_ready = 1;
     carrier.overcharge_remaining_ns = k_overcharge_ns;
     carrier.velocity = Vec3<ExactSpeed>{4000 * (mm / s), -1000 * (mm / s), 500 * (mm / s)};
@@ -2103,7 +2091,6 @@ TEST(DropFlagsOfOverchargedCarriersTest, SpawnHeldOverchargedCarrierIsExemptEnti
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.overcharge_remaining_ns = k_overcharge_ns;
     carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     next.agents = {carrier};
@@ -2126,7 +2113,6 @@ TEST(DropFlagsOfOverchargedCarriersTest, OverchargedFlagArmWithNoActualFlagOnlyR
     WorldState next;
     PlayerState agent = agentAt(5, 0.0, 0.0, 0.0);
     agent.arm_item = ArmItem::k_flag;
-    agent.stowed_arm_item = ArmItem::k_grenade;
     agent.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {agent};
     next.flags = {};  // inconsistent: nothing actually held
@@ -2159,7 +2145,6 @@ TEST(DropFlagsOfOverchargedCarriersTest, NullEventsOutIsAccepted) {
     WorldState next;
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.overcharge_remaining_ns = k_overcharge_ns;
     next.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -2180,7 +2165,6 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagSpawnsNoProjectileOrFireE
     WorldState world;
     PlayerState enemy = agentAt(1, 0.0, 0.0, 0.0);
     enemy.arm_item = ArmItem::k_flag;
-    enemy.stowed_arm_item = ArmItem::k_grenade;
     enemy.grenades_ready = 1;
     world.agents = {enemy};
     FlagState carried = homeFlag(2, 0.0, 0.0, 0.0);
@@ -2230,7 +2214,6 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
     WorldState world;
     PlayerState carrier = agentAt(1, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     carrier.grenades_ready = 1;
     world.agents = {carrier};
     FlagState carried = homeFlag(2, 0.0, 0.0, 0.0);
@@ -2319,7 +2302,6 @@ TEST(StepWorldFlagIntegrationTest, ADashDropsTheCarriedFlagTheVerySameTickItOver
     WorldState world;
     PlayerState carrier = agentAt(1, 0.0, 0.0, 0.0);  // grounded: the dash needs it
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     world.agents = {carrier};
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
     flag.phase = FlagPhase::k_carried;
@@ -2477,7 +2459,6 @@ TEST(StepWorldFlagIntegrationTest,
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.energy = 0;
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     prev.agents = {carrier};
 
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -2534,7 +2515,6 @@ TEST(StepWorldFlagIntegrationTest,
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.team_id = 1;
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;  // grab-capable once restored by the drop
     world.agents = {carrier};
 
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);  // an enemy (team 2) flag, being carried
@@ -2608,7 +2588,6 @@ TEST(StepWorldFlagIntegrationTest,
         PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
         carrier.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
         carrier.arm_item = ArmItem::k_flag;
-        carrier.stowed_arm_item = ArmItem::k_grenade;
         prev.agents = {carrier};
 
         FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -2662,7 +2641,6 @@ TEST(StepWorldFlagIntegrationTest,
 
     PlayerState carrier = agentAt(5, 0.0, 0.0, 0.0);
     carrier.arm_item = ArmItem::k_flag;
-    carrier.stowed_arm_item = ArmItem::k_grenade;
     prev.agents = {carrier};
 
     FlagState flag = homeFlag(2, 0.0, 0.0, 0.0);
@@ -2769,7 +2747,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
         if (world.flags[0].phase == FlagPhase::k_flying) thrown = true;
     }
     ASSERT_TRUE(thrown) << "the flag never left the carrier";
-    // The thrown arm reverts to its stowed item (k_grenade, grab-capable -- launchFlag's own
+    // The thrown arm reverts to its arm weapon's item (k_grenade, grab-capable -- launchFlag's own
     // doc): were the agent left standing where the flag eventually lands, resolveFlagTouches
     // would grab it right back the instant it settles, before this test ever observes k_dropped.
     // Swap to a non-grabbing arm now that the throw itself is already confirmed above.

@@ -81,7 +81,10 @@ namespace unbound {
 ///   gone, so every later `ProjectileType` byte shifts down by one. Bumped to 40
 ///   (PLAN-projectile-weapon-identity step 2): an `Explosion` carries its `source_weapon` byte in
 ///   place of its radius, projectile kind, push percent and payload, which are the weapon's.
-inline constexpr std::uint8_t k_snapshot_format_version = 40;
+///   Bumped to 41 (PLAN-projectile-weapon-identity step 3): `PlayerState::arm_weapon` (one byte,
+///   range-checked like every `weapon::WeaponType`) takes the place of the two grenade bytes right
+///   after `arm_item`, and `stowed_arm_item` is gone.
+inline constexpr std::uint8_t k_snapshot_format_version = 41;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

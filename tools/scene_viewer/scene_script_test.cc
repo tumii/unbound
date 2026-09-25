@@ -740,8 +740,8 @@ TEST(ParseSceneArgsTest, EveryAgentKeyRoundTrips) {
     EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               WeaponType::k_mortar);
     EXPECT_EQ(a.arm_item, ArmItem::k_protector_turret);
-    EXPECT_EQ(a.grenade.chassis, unbound::weapon::ImpactBehavior::k_sticky);
-    EXPECT_EQ(a.grenade.payload, unbound::weapon::PayloadType::k_impulse);
+    EXPECT_EQ(unbound::weapon::behavior(a.grenade), unbound::weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(unbound::weapon::payload(a.grenade), unbound::weapon::PayloadType::k_impulse);
     EXPECT_DOUBLE_EQ(a.x_mm, 1500.0);
     EXPECT_DOUBLE_EQ(a.y_mm, -500.0);
     ASSERT_TRUE(a.z_mm.has_value());

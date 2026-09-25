@@ -54,10 +54,10 @@ PlayerState* findAgentMutable(std::vector<PlayerState>& agents, std::uint64_t ag
     return nullptr;
 }
 
-// Arm release (grab's inverse): restores the item the arm held before the grab and clears the
+// Arm release (grab's inverse): restores the arm item of the agent's own arm weapon and clears the
 // borrowed single-item pouch -- shared by a capture, a throw, and a holder's death/disappearance.
 void releaseFlagArm(PlayerState& agent) {
-    agent.arm_item = agent.stowed_arm_item;
+    agent.arm_item = armItemForWeapon(agent.arm_weapon);
     agent.grenades_ready = 0;
     agent.grenade_reload_remaining_ns = 0 * ns;
 }
@@ -247,7 +247,6 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
                     continue;
                 }
                 if (!flagTouches(flag, agent.position)) continue;
-                agent.stowed_arm_item = agent.arm_item;
                 agent.arm_item = ArmItem::k_flag;
                 agent.grenades_ready = 1;
                 agent.grenade_reload_remaining_ns = 0 * ns;

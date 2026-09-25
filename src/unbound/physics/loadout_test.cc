@@ -412,8 +412,8 @@ TEST(ValidateLoadoutTest, ALargeCategoryWeaponOnAMediumSuitRejectsWhicheverPosit
 TEST(DefaultLoadoutTest, EverySuitDefaultsToTheBouncyExplosiveGrenade) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         Loadout const loadout = defaultLoadout(suit);
-        EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_bouncy);
-        EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_explosive);
+        EXPECT_EQ(weapon::behavior(armWeapon(loadout)), weapon::ImpactBehavior::k_bouncy);
+        EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_explosive);
     }
 }
 
@@ -517,15 +517,17 @@ TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
 // merely an in-range byte -- validateLoadout accepts it and sanitizeLoadout leaves it untouched.
 TEST(ValidateLoadoutTest, ShockGrenadePayloadValidates) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    setGrenade(loadout, GrenadeSpec{grenadeSpec(loadout).chassis, weapon::PayloadType::k_shock});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::behavior(armWeapon(loadout)),
+                                               weapon::PayloadType::k_shock));
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
 TEST(SanitizeLoadoutTest, ShockGrenadePayloadIsKeptAsIs) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    setGrenade(loadout, GrenadeSpec{grenadeSpec(loadout).chassis, weapon::PayloadType::k_shock});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::behavior(armWeapon(loadout)),
+                                               weapon::PayloadType::k_shock));
     Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(grenadeSpec(sanitized).payload, weapon::PayloadType::k_shock);
+    EXPECT_EQ(weapon::payload(armWeapon(sanitized)), weapon::PayloadType::k_shock);
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
@@ -560,8 +562,8 @@ TEST(SanitizeLoadoutTest, HeavyWithTwoMortarsInTheFirstTwoPositionsClearsTheSeco
 bool sameLoadout(Loadout const& a, Loadout const& b) {
     if (a.suit != b.suit) return false;
     if (armItem(a) != armItem(b)) return false;
-    if (grenadeSpec(a).chassis != grenadeSpec(b).chassis) return false;
-    if (grenadeSpec(a).payload != grenadeSpec(b).payload) return false;
+    if (weapon::behavior(armWeapon(a)) != weapon::behavior(armWeapon(b))) return false;
+    if (weapon::payload(armWeapon(a)) != weapon::payload(armWeapon(b))) return false;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (a.weapons[i] != b.weapons[i]) return false;
     }
@@ -858,10 +860,10 @@ TEST(ArmChoicesTest, EveryGrenadeCombinationRoundTripsThroughItsArmWeapon) {
     for (weapon::ImpactBehavior const behavior : k_grenade_behaviors) {
         for (weapon::PayloadType const payload : k_grenade_payloads) {
             Loadout loadout = defaultLoadout(SuitType::k_medium);
-            setGrenade(loadout, GrenadeSpec{behavior, payload});
+            setGrenade(loadout, weapon::armThrowWeapon(behavior, payload));
             EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
-            EXPECT_EQ(grenadeSpec(loadout).chassis, behavior);
-            EXPECT_EQ(grenadeSpec(loadout).payload, payload);
+            EXPECT_EQ(weapon::behavior(armWeapon(loadout)), behavior);
+            EXPECT_EQ(weapon::payload(armWeapon(loadout)), payload);
             EXPECT_TRUE(validateLoadout(loadout));
         }
     }

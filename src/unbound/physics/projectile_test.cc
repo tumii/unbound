@@ -3194,10 +3194,8 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 
 // ---------------------------------------------------------------------------
 // PLAN-weapons-balance: spawnFiredProjectile/spawnThrownProjectile set the
-// new weapon/chassis/payload fields -- per ProjectileState::weapon's own doc
-// ("set once at spawn by spawnFiredProjectile/spawnThrownProjectile") and
-// PlayerState::grenade's own doc ("read by projectile.hpp's
-// spawnThrownProjectile").
+// projectile's weapon -- per ProjectileState::weapon's own doc and
+// PlayerState::arm_weapon's own doc ("what spawnThrownProjectile throws").
 // ---------------------------------------------------------------------------
 
 TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
@@ -3282,7 +3280,8 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnGrena
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade = GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse};
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
@@ -3300,7 +3299,8 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnC
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade = GrenadeSpec{weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive};
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive);
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};

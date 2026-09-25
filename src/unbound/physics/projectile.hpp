@@ -768,30 +768,27 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      Suit const& suit, MovementConstraint const& constraint,
                                      std::size_t pellet_index = 0);
 
-/// \brief Builds the ProjectileState a thrown arm item becomes.
+/// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
+///   `state.arm_weapon` (so its body is `weapon::projectile(state.arm_weapon)` -- `k_grenade` for a
+///   grenade, `k_mine` for a hover mine).
 /// \detail Identical aim derivation (including the spawn-position-relative launch direction
 ///   correction -- see spawnFiredProjectile's own doc comment) and velocity inheritance as
-///   spawnFiredProjectile, but firing through weapon_table.hpp's weapon::describe(an arm throwable)
-///   (fire cooldown/launch speed) and projectileKindFor(state.arm_item) instead of
-///   currentWeapon(state)
-///   -- so the arm never touches the hand weapon's own firing properties. The spawn origin also
+///   spawnFiredProjectile, but firing through `weapon::describe(state.arm_weapon)` (fire
+///   cooldown/launch speed) instead of currentWeapon(state) -- so the arm never touches the hand
+///   weapon's own firing properties. The spawn origin also
 ///   differs: it is `physics/weapon_pose.hpp`'s `throwOrigin(state, aim_direction)` -- the
 ///   eye-frame top-right offset, suit-scaled the same way the hand/shoulder muzzles are -- rather
 ///   than spawnFiredProjectile's held-box muzzle, since the arm has no held box to leave from; the
 ///   launch direction is still re-derived from THAT throw origin toward `aim_target`, the same
 ///   correction as the hand path. Stamps the returned state's `owner_team` from `state.team_id`,
-///   same as spawnFiredProjectile. Sets
-///   the returned state's `weapon` to an arm throwable (`weapon::isArmThrowable`) (never
-///   `currentWeapon(state)`) and, for a `k_grenade` item, `chassis`/`payload` copied straight from
-///   `state.grenade` (the player's own loadout-chosen grenade, unlike spawnFiredProjectile's two
-///   fixed chassis/payload pairs) -- a `k_impulse` payload additionally halves the arm's own
-///   `damage_percent` BEFORE it is stored on the returned state, so both the direct-hit damage
-///   (`resolveProjectileCollisions`) and, later, the splash damage
-///   (`damagePercent(an arm throwable)` is never read again after spawn) see the
-///   already-halved value; every other item/payload combination -- including a `k_shock` grenade,
-///   whose own damage rule (`resolveProjectileCollisions`/`applyExplosionForce`) reads
-///   `PlayerState::energy` instead of this field -- leaves it unscaled. Called by stepWorld
-///   exactly when PlayerState::throw_requested_this_tick is set.
+///   same as spawnFiredProjectile. The returned state's `damage_percent` is
+///   `damagePercent(state.arm_weapon)` -- the table's own, already halved for a `k_impulse`
+///   payload, so both the direct-hit damage (`resolveProjectileCollisions`) and, later, the splash
+///   damage see the halved value; a `k_shock` throwable's own damage rule
+///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::energy` instead of
+///   this field. Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set
+///   and `armPlaces` is false (so `state.arm_weapon` is a throwable that flies); any arm weapon is
+///   fired the same way.
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint);

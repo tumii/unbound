@@ -88,14 +88,14 @@ struct CapacityPipRow {
 /// \brief One display line for `chassis`: "<Name>: <what it does>" -- "Impact: ...",
 ///   "Bouncy: ...", "Sticky: ...", "Mine: ...", "Ground mine: ...". Behaviour only, no timing
 ///   numbers. Pure.
-/// \pre `isGrenadeBehavior(chassis)`.
+/// \pre `chassis` is one of `armThrowBehaviors()` (physics/loadout.hpp).
 [[nodiscard]] std::string grenadeChassisDescription(weapon::ImpactBehavior chassis);
 
 /// \brief One display line for `payload`: "Explosive: ...", "Kinetic: ...", "Shock: ...". The
 ///   shock line carries `k_shock_damage_percent_of_energy` and `k_overcharge_ns` in seconds
 ///   (physics/shock.hpp), formatted like `meleeStatLines` (one decimal, a whole number without
 ///   ".0"), never literals. Pure.
-/// \pre `isGrenadePayload(payload)`.
+/// \pre `payload` is one of `armThrowPayloads()` (physics/loadout.hpp).
 [[nodiscard]] std::string grenadePayloadDescription(weapon::PayloadType payload);
 
 /// \brief One loadout's full readout: the suit's own numbers, the capacity pip rows,

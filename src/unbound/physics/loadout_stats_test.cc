@@ -83,16 +83,16 @@ TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
 
 TEST(LoadoutStatsTest, ArmLineIsTheDocumentedCountTimesCapitalizedChassisPayload) {
     Loadout loadout = defaultLoadout(SuitType::k_light);
-    setGrenade(loadout,
-               GrenadeSpec{weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy,
+                                               weapon::PayloadType::k_explosive));
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.arm_line, "Arm: 3 x Bouncy Explosive");
 }
 
 TEST(LoadoutStatsTest, ArmLineReflectsANonDefaultChassisAndPayload) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    setGrenade(loadout,
-               GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
+                                               weapon::PayloadType::k_impulse));
     LoadoutStats const stats = loadoutStats(loadout);
     EXPECT_EQ(stats.arm_line, "Arm: 5 x Mine Impulse");
 }

@@ -1042,17 +1042,18 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint) {
-    weapon::WeaponType const arm_weapon = armThrowWeapon(state.grenade);
+    weapon::WeaponType const arm_weapon = state.arm_weapon;
     weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
     WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
-    weapon::ProjectileType const kind = projectileKindFor(state.arm_item);
     // The arm weapon's own damage_percent -- already halved for an impulse payload
     // (unbound/common/weapon/weapons.hpp), so both the direct-hit and, later, the splash damage
     // read the halved value.
     std::uint8_t const damage_percent = damagePercent(arm_spec.type);
-    return spawnProjectileFromWeapon(state, input, suit, constraint, firing, kind,
-                                     ShotgunPelletMix{}, damage_percent, arm_weapon, state.grenade,
-                                     /*is_thrown=*/true);
+    return spawnProjectileFromWeapon(
+        state, input, suit, constraint, firing, weapon::projectile(arm_weapon), ShotgunPelletMix{},
+        damage_percent, arm_weapon,
+        GrenadeSpec{weapon::behavior(arm_weapon), weapon::payload(arm_weapon)},
+        /*is_thrown=*/true);
 }
 
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,

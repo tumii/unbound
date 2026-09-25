@@ -335,7 +335,8 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
 
 TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-    placer.grenade = GrenadeSpec{weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_impulse};
+    placer.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_impulse);
     PlayerInputState input;
     input.view_yaw = 1234;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};

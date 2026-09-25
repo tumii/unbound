@@ -1663,7 +1663,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     NanosecondI64 new_grenade_reload_remaining = prev.grenade_reload_remaining_ns;
     std::uint8_t const full_capacity = armCapacity(Suit::suitType(), prev.arm_item);
     std::uint8_t const refill_capacity =
-        armCarriesMines(prev.arm_item, prev.grenade)
+        armCarriesMines(prev.arm_item, prev.arm_weapon)
             ? static_cast<std::uint8_t>(full_capacity > live_owned_mines_count
                                             ? full_capacity - live_owned_mines_count
                                             : 0)
@@ -1804,8 +1804,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         grapple_cut ? std::max<NanosecondI64>(arm_tick.cooldown, k_grapple_fire_cooldown_ns)
                     : arm_tick.cooldown;
     out.arm_item = prev.arm_item;
-    out.stowed_arm_item = prev.stowed_arm_item;
-    out.grenade = prev.grenade;  // never mutated by step() itself -- set once at spawn
+    out.arm_weapon = prev.arm_weapon;  // never mutated by step() itself -- set once at spawn
     NanosecondI64 const decayed_overcharge =
         std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
     out.overcharge_remaining_ns =

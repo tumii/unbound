@@ -421,10 +421,10 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.suit_type = loadout.suit;
     state.energy = energyMaxForSuitType(loadout.suit);
     state.armor = armorMaxForSuitType(loadout.suit);
-    // The arm slot's weapon becomes the arm's item/grenade; the slot itself stays occupied only
+    // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
-    state.arm_item = armItem(loadout);
-    state.grenade = grenadeSpec(loadout);
+    state.arm_weapon = armWeapon(loadout);
+    state.arm_item = armItemForWeapon(state.arm_weapon);
     state.weapons = loadout.weapons;
     if (state.arm_item != ArmItem::k_weapon) {
         state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;

@@ -213,8 +213,8 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
         arm_body = std::to_string(stats.arm_capacity) + " x Grapple";
     } else {
         arm_body = std::to_string(stats.arm_capacity) + " x " +
-                   capitalized(weapon::name(grenadeSpec(loadout).chassis)) + " " +
-                   capitalized(weapon::name(grenadeSpec(loadout).payload));
+                   capitalized(weapon::name(weapon::behavior(arm_weapon))) + " " +
+                   capitalized(weapon::name(weapon::payload(arm_weapon)));
     }
     stats.arm_line = "Arm: " + arm_body;
     return stats;

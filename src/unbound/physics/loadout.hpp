@@ -1,9 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <string_view>
 
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
@@ -11,6 +14,9 @@
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/impact_behaviors.hpp"
+#include "unbound/common/weapon/payloads.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 
@@ -154,8 +160,8 @@ struct SuitCapacity {
 ///   grapple, the protector), the railgun, or a sidearm/small weapon the arm fires
 ///   (PLAN-arm-alternatives); an empty arm slot throws the default grenade
 ///   (`weapon::k_default_arm_throw`). The one source of truth for "what can this player fire" --
-///   `PlayerState` derives its `weapons`/`grenade`/`arm_item` from it at spawn (`armItemForWeapon`,
-///   `grenadeSpecForWeapon`), the wire carries it in `SpawnRequestData`, and the loadout screen is
+///   `PlayerState` derives its `weapons`/`arm_weapon`/`arm_item` from it at spawn (`armWeapon`,
+///   `armItemForWeapon`), the wire carries it in `SpawnRequestData`, and the loadout screen is
 ///   the only place a player edits one.
 struct Loadout {
     SuitType suit = SuitType::k_light;
@@ -187,31 +193,112 @@ struct Loadout {
     return ArmItem::k_weapon;
 }
 
-/// \brief The grenade `w` throws or places (its behavior and payload), the default grenade for
-///   every weapon that throws none.
-[[nodiscard]] constexpr GrenadeSpec grenadeSpecForWeapon(weapon::WeaponType w) {
-    if (!weapon::isArmThrowable(w)) return GrenadeSpec{};
-    return GrenadeSpec{weapon::behavior(w), weapon::payload(w)};
-}
-
 /// \brief `armItemForWeapon(armWeapon(loadout))`.
 [[nodiscard]] constexpr ArmItem armItem(Loadout const& loadout) {
     return armItemForWeapon(armWeapon(loadout));
 }
 
-/// \brief `grenadeSpecForWeapon(armWeapon(loadout))`.
-[[nodiscard]] constexpr GrenadeSpec grenadeSpec(Loadout const& loadout) {
-    return grenadeSpecForWeapon(armWeapon(loadout));
+namespace detail {
+
+/// \brief How many distinct values `field` takes over the arm throwables of `weapon::k_weapons`.
+template <typename T>
+[[nodiscard]] consteval std::size_t armThrowDistinctCount(T (*field)(weapon::WeaponType)) {
+    std::array<T, weapon::k_weapons.size()> seen{};
+    std::size_t count = 0;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (!weapon::isArmThrowable(d.type)) continue;
+        T const value = field(d.type);
+        if (std::find(seen.begin(), seen.begin() + count, value) == seen.begin() + count) {
+            seen[count++] = value;
+        }
+    }
+    return count;
 }
 
-/// \brief The arm weapon a loadout screen's separate choices name: the throwable of `grenade`'s
-///   behavior x payload for `k_grenade`, the protector/grapple for theirs, `fired` for `k_weapon`
-///   (`k_railgun` if that is empty); `weapon::k_default_arm_throw` for anything else (the flag).
-[[nodiscard]] constexpr weapon::WeaponType armWeaponForChoices(ArmItem item, GrenadeSpec grenade,
+/// \brief The distinct values `field` takes over the arm throwables, in `weapon::k_weapons` order
+///   of first appearance.
+/// \pre `N == armThrowDistinctCount(field)`.
+template <typename T, std::size_t N>
+[[nodiscard]] consteval std::array<T, N> armThrowDistinct(T (*field)(weapon::WeaponType)) {
+    std::array<T, N> out{};
+    std::size_t count = 0;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (!weapon::isArmThrowable(d.type)) continue;
+        T const value = field(d.type);
+        if (std::find(out.begin(), out.begin() + count, value) == out.begin() + count) {
+            out[count++] = value;
+        }
+    }
+    return out;
+}
+
+inline constexpr auto k_arm_throw_behaviors =
+    armThrowDistinct<weapon::ImpactBehavior, armThrowDistinctCount(&weapon::behavior)>(
+        &weapon::behavior);
+inline constexpr auto k_arm_throw_payloads =
+    armThrowDistinct<weapon::PayloadType, armThrowDistinctCount(&weapon::payload)>(
+        &weapon::payload);
+
+}  // namespace detail
+
+/// \brief The distinct behaviors of the arm throwables (`weapon::isArmThrowable`), in
+///   `weapon::k_weapons` order of first appearance -- the loadout screen's chassis options
+///   (today impact, bouncy, sticky, hover, placed).
+[[nodiscard]] constexpr std::span<weapon::ImpactBehavior const> armThrowBehaviors() {
+    return detail::k_arm_throw_behaviors;
+}
+
+/// \brief The distinct payloads of the arm throwables, in `weapon::k_weapons` order of first
+///   appearance -- the loadout screen's payload options (today explosive, impulse, shock).
+[[nodiscard]] constexpr std::span<weapon::PayloadType const> armThrowPayloads() {
+    return detail::k_arm_throw_payloads;
+}
+
+static_assert(
+    [] {
+        for (weapon::ImpactBehavior const b : detail::k_arm_throw_behaviors) {
+            for (weapon::PayloadType const p : detail::k_arm_throw_payloads) {
+                if (weapon::armThrowWeapon(b, p) == weapon::WeaponType::k_none) return false;
+            }
+        }
+        return true;
+    }(),
+    "every arm throwable behavior x payload has a throwable");
+
+/// \brief The arm throwable named by a behavior name and a payload name (`weapon::name` of each,
+///   e.g. "sticky", "shock"): a name that is no arm throwable's behavior reads as `k_bouncy`, a
+///   name that is no arm throwable's payload as `k_explosive`, each independently.
+/// \detail What the `loadouts` config fields (`loadout_N_grenade_chassis`,
+///   `loadout_N_grenade_payload`) and the scene viewer's `--grenade b:p` read back. An unknown
+///   name, an empty one, or the name of a behavior/payload no throwable has ("none", "kinetic")
+///   all fall back the same way; both unknown give `weapon::k_default_arm_throw`. Never `k_none`:
+///   every behavior x payload of `armThrowBehaviors()` x `armThrowPayloads()` has a throwable.
+[[nodiscard]] constexpr weapon::WeaponType armThrowFromNames(std::string_view behavior,
+                                                             std::string_view payload) {
+    std::optional<weapon::ImpactBehavior> const b = weapon::impactBehaviorFromName(behavior);
+    std::optional<weapon::PayloadType> const p = weapon::payloadFromName(payload);
+    std::span<weapon::ImpactBehavior const> const behaviors = armThrowBehaviors();
+    std::span<weapon::PayloadType const> const payloads = armThrowPayloads();
+    bool const known_behavior =
+        b.has_value() && std::find(behaviors.begin(), behaviors.end(), *b) != behaviors.end();
+    bool const known_payload =
+        p.has_value() && std::find(payloads.begin(), payloads.end(), *p) != payloads.end();
+    return weapon::armThrowWeapon(known_behavior ? *b : weapon::ImpactBehavior::k_bouncy,
+                                  known_payload ? *p : weapon::PayloadType::k_explosive);
+}
+
+/// \brief The arm weapon a loadout screen's separate choices name: the throwable of `behavior` x
+///   `payload` for `k_grenade` (`weapon::k_default_arm_throw` if no throwable has that pair), the
+///   protector/grapple for theirs, `fired` for `k_weapon` (`k_railgun` if `fired` is `k_none`, an
+///   arm item or does not fit the arm slot); `weapon::k_default_arm_throw` for anything else (the
+///   flag).
+[[nodiscard]] constexpr weapon::WeaponType armWeaponForChoices(ArmItem item,
+                                                               weapon::ImpactBehavior behavior,
+                                                               weapon::PayloadType payload,
                                                                weapon::WeaponType fired) {
     switch (item) {
         case ArmItem::k_grenade: {
-            weapon::WeaponType const w = armThrowWeapon(grenade);
+            weapon::WeaponType const w = weapon::armThrowWeapon(behavior, payload);
             return w != weapon::WeaponType::k_none ? w : weapon::k_default_arm_throw;
         }
         case ArmItem::k_protector_turret:
@@ -230,26 +317,37 @@ struct Loadout {
     }
 }
 
-/// \brief `weapons[k_arm]` of a loadout whose arm holds `item`/`grenade`/`fired` (see
-///   `armWeaponForChoices`) -- the loadout screen's and config's one write path to the arm.
-/// \detail The default grenade is stored as an empty arm slot, its canonical form.
-constexpr void setArmChoices(Loadout& loadout, ArmItem item, GrenadeSpec grenade,
-                             weapon::WeaponType fired) {
-    weapon::WeaponType const w = armWeaponForChoices(item, grenade, fired);
+/// \brief `weapons[k_arm]` of `loadout` from those choices (see `armWeaponForChoices`) -- the
+///   loadout screen's and config's one write path to the arm.
+/// \detail The default grenade (`weapon::k_default_arm_throw`) is stored as an empty arm slot, its
+///   canonical form.
+constexpr void setArmChoices(Loadout& loadout, ArmItem item, weapon::ImpactBehavior behavior,
+                             weapon::PayloadType payload, weapon::WeaponType fired) {
+    weapon::WeaponType const w = armWeaponForChoices(item, behavior, payload, fired);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         w == weapon::k_default_arm_throw ? weapon::WeaponType::k_none : w;
 }
 
-/// \brief Switches the arm of `loadout` to `item`, keeping its grenade and fired weapon choices.
+/// \brief Switches the arm of `loadout` to `item` (`setArmChoices`), keeping its throwable choice
+///   -- the behavior and payload of the arm weapon if it is a throwable, `k_bouncy`/`k_explosive`
+///   otherwise -- and its fired weapon (the arm weapon while the arm fires one, `k_none`
+///   otherwise).
 constexpr void setArmItem(Loadout& loadout, ArmItem item) {
+    weapon::WeaponType const current = armWeapon(loadout);
+    bool const throwable = weapon::isArmThrowable(current);
     weapon::WeaponType const fired =
-        armItem(loadout) == ArmItem::k_weapon ? armWeapon(loadout) : weapon::WeaponType::k_none;
-    setArmChoices(loadout, item, grenadeSpec(loadout), fired);
+        armItem(loadout) == ArmItem::k_weapon ? current : weapon::WeaponType::k_none;
+    setArmChoices(loadout, item,
+                  throwable ? weapon::behavior(current) : weapon::ImpactBehavior::k_bouncy,
+                  throwable ? weapon::payload(current) : weapon::PayloadType::k_explosive, fired);
 }
 
-/// \brief Arms `loadout` with the throwable of `grenade`'s behavior x payload.
-constexpr void setGrenade(Loadout& loadout, GrenadeSpec grenade) {
-    setArmChoices(loadout, ArmItem::k_grenade, grenade, weapon::WeaponType::k_none);
+/// \brief Arms `loadout` with `throwable` (the default grenade as an empty arm slot, see
+///   `setArmChoices`).
+/// \pre `weapon::isArmThrowable(throwable)`.
+constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
+    setArmChoices(loadout, ArmItem::k_grenade, weapon::behavior(throwable),
+                  weapon::payload(throwable), weapon::WeaponType::k_none);
 }
 
 /// \brief Whether putting `t` into `slot` of `loadout` keeps the per-slot rules (`suit` has

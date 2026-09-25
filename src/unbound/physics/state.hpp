@@ -16,6 +16,7 @@
                                                   // many consumers (render/net/sync/app).
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 
@@ -234,12 +235,15 @@ struct PlayerState {
     NanosecondI64 arm_charge_ns = 0 * ns;
     /// The arm's own reload, independent of slot_cooldown_remaining.
     NanosecondI64 arm_cooldown_remaining = 0 * ns;
-    /// What the arm currently holds and would throw; see arm_item.hpp.
+    /// What the arm currently holds and would throw; see arm_item.hpp. Set at spawn to
+    /// `armItemForWeapon(arm_weapon)`; only a flag grab changes it (to `k_flag`), and a flag
+    /// release restores `armItemForWeapon(arm_weapon)` (physics/flag_step.hpp).
     ArmItem arm_item = ArmItem::k_grenade;
-    /// The modular grenade (chassis + payload) the arm currently throws -- set once at spawn from
-    /// the player's own Loadout (server/game_host.hpp validates/sanitizes it), never mutated by
-    /// step() itself. Read by projectile.hpp's spawnThrownProjectile.
-    GrenadeSpec grenade;
+    /// The arm's weapon from the loadout (`armWeapon(loadout)`): the throwable, the grapple, the
+    /// protector or the weapon the arm fires. Set once at spawn, never changed by `step()`; what
+    /// `spawnThrownProjectile` throws, what a placed ground mine carries, and what a flag release
+    /// restores `arm_item` from (`armItemForWeapon(arm_weapon)`). Authoritative, rides the wire.
+    weapon::WeaponType arm_weapon = weapon::k_default_arm_throw;
     /// How many of `arm_item` are ready to launch right now, out of `armCapacity(suit_type,
     /// arm_item)` (weapon.hpp) -- spawns at that count, decremented by a launch (stepArm's
     /// commit rule below requires this > 0 to commit a charge at all), refilled sequentially by
@@ -363,13 +367,6 @@ struct PlayerState {
     /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a
     /// live body. Rides the wire (a predicting client must agree on when the hold ends).
     NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
-
-    /// The arm item held before the current `k_flag` grab, restored on release (throw, capture,
-    /// death, disappearance) -- see physics/flag_step.hpp's "Grab"/"Release", the only code that
-    /// ever moves this; step() itself carries it forward unchanged every tick, the same as
-    /// arm_item. Meaningful only while `arm_item == ArmItem::k_flag`; unread otherwise.
-    /// Authoritative, rides the wire.
-    ArmItem stowed_arm_item = ArmItem::k_grenade;
 
     /// Time this agent stays overcharged, 0 = not
     /// overcharged -- decays by dt each tick in step(), which skips ONLY the not-jetting regen
