@@ -1,6 +1,6 @@
 # 2026-09-25 refactor series (weapon housekeeping, suit table, client actions, dependency audit)
 
-Next: D5, O3
+Next: D5, O4
 
 Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.*`, `physics/weapon.hpp` or `projectile.*`): weapon-common-cleanup, projectile-weapon-identity, weapon-behavior-everywhere, flag-as-projectile, arm-item-extensions, suit-common-table, client-actions. Parallel side task: teach `scripts/depgraph.py` about `//unbound/...`.
 
@@ -16,6 +16,7 @@ Series order (all serial; the plans share `world_step.cpp`, `sync/serialization.
 
 - O1: the 11 red render edges (`hurt_ring`, `overcharge_visual`) still keep `dependency-graph.sh --check` from ever reaching `check_structural_deps.sh`, so the new `//unbound/common` leaf assertion runs only by hand. Debt critic cluster `fix-render-dependency-edges` is still waiting for your accept/dismiss.
 - O2: weapon-common-cleanup deleted `k_fired_kinetic_push_cap_vs_disc`: your PLAN-night1 rule "fired kinetic knockback at most 66.6 % of a light disc" is now written nowhere (no header sentence, no static_assert); the test only says "below a disc". Keep it as a documented relation on the table, or drop it?
+- O3: my write-back commit `2d3f866` staged `docs/` wholesale and so also committed your four untracked backlog drafts `docs/backlog/NEXT--1..4` (content unchanged). Untracking them again (`git rm --cached docs/backlog/NEXT--*.md` + commit) was refused by the auto-mode classifier; your call. I stage explicit paths from now on.
 
 ## Plans
 
