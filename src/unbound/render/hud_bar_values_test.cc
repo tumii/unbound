@@ -187,14 +187,14 @@ TEST(HudBarFractionTest, ArmIdleWithNoCooldownIsOne) {
 TEST(HudBarFractionTest, ArmCooldownAtFullFireCooldownIsZero) {
     PlayerState state;
     state.arm_charge_ns = 0 * ns;
-    state.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.0f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
     PlayerState state;
     state.arm_charge_ns = 0 * ns;
-    state.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown / 4;
+    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown / 4;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.75f, 1e-6f);
 }
 
@@ -202,15 +202,15 @@ TEST(HudBarFractionTest, ArmCooldownAtAQuarterFireCooldownIsThreeQuarters) {
 TEST(HudBarFractionTest, ChargingTakesPrecedenceOverANonzeroCooldown) {
     PlayerState state;
     state.arm_charge_ns = k_arm_spinup_ns / 2;
-    state.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_arm, state), 0.5f, 1e-6f);
 }
 
 // PLAN-arm-alternatives: the reload drain reads armFireCooldownNs(snap.arm_item), not always
-// weaponSpec(k_arm_throw).fire_cooldown -- the grapple's own 1.5s cycle is a different value from
-// the grenade/protector throw's own cooldown every case above measures against.
+// weapon::describe(an arm throwable).cooldown -- the grapple's own 1.5s cycle is a different value
+// from the grenade/protector throw's own cooldown every case above measures against.
 TEST(HudBarFractionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
-    ASSERT_NE(k_grapple_fire_cooldown_ns, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+    ASSERT_NE(k_grapple_fire_cooldown_ns, weapon::describe(k_default_arm_throw).cooldown)
         << "test setup: the two cooldowns must differ for this to distinguish them";
 
     PlayerState state;
@@ -319,7 +319,7 @@ TEST(HudBarValueTextTest, ArmIsAlwaysEmpty) {
     EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, charging, SpeedUnit::k_kmh), "");
 
     PlayerState cooling;
-    cooling.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown / 2;
+    cooling.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown / 2;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_arm, cooling, SpeedUnit::k_kmh), "");
 }
 
@@ -379,7 +379,7 @@ TEST(HudBarLabelTest, ArmLabelIsAlwaysArmRegardlessOfState) {
     EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, charging, SpeedUnit::k_kmh), "Arm");
 
     PlayerState cooling;
-    cooling.arm_cooldown_remaining = weaponSpec(WeaponType::k_arm_throw).fire_cooldown / 2;
+    cooling.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown / 2;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_arm, cooling, SpeedUnit::k_kmh), "Arm");
 }
 
@@ -446,7 +446,7 @@ TEST(WeaponRowFillTest, MagazineWeaponReloadingAtHalfIsOneHalf) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.weapons[slot] = WeaponType::k_impaler_m;
-    state.magazine_reload_remaining[slot] = weaponSpec(WeaponType::k_impaler_m).magazine_reload / 2;
+    state.magazine_reload_remaining[slot] = magazineReload(WeaponType::k_impaler_m) / 2;
     EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
 }
 
@@ -464,7 +464,7 @@ TEST(WeaponRowFillTest, MagazineWeaponMidBurstWithNoReloadRunningIsStillOne) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.weapons[slot] = WeaponType::k_impaler_m;
-    state.slot_cooldown_remaining[slot] = weaponSpec(WeaponType::k_impaler_m).fire_cooldown / 2;
+    state.slot_cooldown_remaining[slot] = weapon::describe(WeaponType::k_impaler_m).cooldown / 2;
     state.magazine_reload_remaining[slot] = 0 * ns;
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
@@ -475,7 +475,7 @@ TEST(WeaponRowFillTest, NonMagazineWeaponReadsTheOrdinaryCooldownFraction) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.weapons[slot] = WeaponType::k_chaingun_s;
-    state.slot_cooldown_remaining[slot] = weaponSpec(WeaponType::k_chaingun_s).fire_cooldown / 4;
+    state.slot_cooldown_remaining[slot] = weapon::describe(WeaponType::k_chaingun_s).cooldown / 4;
     EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
 }
 
@@ -493,7 +493,7 @@ TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
     state.weapons[slot] = WeaponType::k_impaler_m;
     state.magazine_rounds[slot] = 2;
     EXPECT_EQ(weaponRowMagazineText(state, slot),
-              "2/" + std::to_string(weaponSpec(WeaponType::k_impaler_m).magazine));
+              "2/" + std::to_string(magazineRounds(WeaponType::k_impaler_m)));
 }
 
 // PLAN-night4-weapon-pips-pistol-magazine: the pistol gained a magazine, so k_chaingun_s (still a

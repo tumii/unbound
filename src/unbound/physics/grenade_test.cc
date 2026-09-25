@@ -8,18 +8,29 @@ namespace {
 // --- Cardinalities: the wire-decode range check every consumer of these
 // enums (sync/serialization) rejects a raw byte at/past. ---
 
-TEST(GrenadeCardinalityTest, ChassisCountIsFive) { EXPECT_EQ(k_grenade_chassis_count, 5u); }
+TEST(GrenadeBehaviorTest, ArmGrenadesHaveTheFiveChassisBehaviors) {
+    EXPECT_EQ(k_grenade_behaviors.size(), 5u);
+    EXPECT_FALSE(isGrenadeBehavior(weapon::ImpactBehavior::k_none));
+}
 
-TEST(GrenadeCardinalityTest, PayloadCountIsThree) { EXPECT_EQ(k_grenade_payload_count, 3u); }
+TEST(GrenadePayloadTest, ArmGrenadesCarryExplosiveImpulseOrShock) {
+    EXPECT_EQ(k_grenade_payloads.size(), 3u);
+    EXPECT_TRUE(isGrenadePayload(weapon::PayloadType::k_explosive));
+    EXPECT_TRUE(isGrenadePayload(weapon::PayloadType::k_impulse));
+    EXPECT_TRUE(isGrenadePayload(weapon::PayloadType::k_shock));
+    EXPECT_FALSE(isGrenadePayload(weapon::PayloadType::k_none));
+    EXPECT_FALSE(isGrenadePayload(weapon::PayloadType::k_kinetic));
+}
 
-// --- grenadeChassisToken / grenadeChassisFromToken: round trip every value,
+// --- weapon::name / grenadeBehaviorFromName: round trip every value,
 // per the CSV's five chassis rows. ---
 
 TEST(GrenadeChassisTokenTest, EveryChassisRoundTripsThroughItsToken) {
-    for (GrenadeChassis const chassis :
-         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
-          GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine}) {
-        EXPECT_EQ(grenadeChassisFromToken(grenadeChassisToken(chassis)), chassis);
+    for (weapon::ImpactBehavior const chassis :
+         {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
+          weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
+          weapon::ImpactBehavior::k_placed}) {
+        EXPECT_EQ(grenadeBehaviorFromName(weapon::name(chassis)), chassis);
     }
 }
 
@@ -27,44 +38,45 @@ TEST(GrenadeChassisTokenTest, EveryChassisRoundTripsThroughItsToken) {
 // spelling is part of the wire/config contract, per grenadeChassisToken's own
 // doc comment.
 TEST(GrenadeChassisTokenTest, TokensAreTheDocumentedLowercaseSpellings) {
-    EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_impact), "impact");
-    EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_bouncy), "bouncy");
-    EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_sticky), "sticky");
-    EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_mine), "mine");
-    EXPECT_EQ(grenadeChassisToken(GrenadeChassis::k_ground_mine), "ground_mine");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_impact), "impact");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_bouncy), "bouncy");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_sticky), "sticky");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_hover), "mine");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_placed), "ground_mine");
 }
 
 TEST(GrenadeChassisTokenTest, UnrecognizedTokenReadsAsTheDefaultBouncy) {
-    EXPECT_EQ(grenadeChassisFromToken("frobnicator"), GrenadeChassis::k_bouncy);
-    EXPECT_EQ(grenadeChassisFromToken(""), GrenadeChassis::k_bouncy);
+    EXPECT_EQ(grenadeBehaviorFromName("frobnicator"), weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(grenadeBehaviorFromName(""), weapon::ImpactBehavior::k_bouncy);
 }
 
-// --- grenadePayloadToken / grenadePayloadFromToken: round trip both values. ---
+// --- weapon::name / grenadePayloadFromName: round trip every grenade payload. ---
 
 TEST(GrenadePayloadTokenTest, EveryPayloadRoundTripsThroughItsToken) {
-    for (GrenadePayload const payload :
-         {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
-        EXPECT_EQ(grenadePayloadFromToken(grenadePayloadToken(payload)), payload);
+    for (weapon::PayloadType const payload : k_grenade_payloads) {
+        EXPECT_EQ(grenadePayloadFromName(weapon::name(payload)), payload);
     }
 }
 
 TEST(GrenadePayloadTokenTest, TokensAreTheDocumentedLowercaseSpellings) {
-    EXPECT_EQ(grenadePayloadToken(GrenadePayload::k_explosive), "explosive");
-    EXPECT_EQ(grenadePayloadToken(GrenadePayload::k_kinetic), "kinetic");
-    EXPECT_EQ(grenadePayloadToken(GrenadePayload::k_shock), "shock");
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_explosive), "explosive");
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_impulse), "impulse");
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_shock), "shock");
 }
 
 TEST(GrenadePayloadTokenTest, UnrecognizedTokenReadsAsTheDefaultExplosive) {
-    EXPECT_EQ(grenadePayloadFromToken("frobnicator"), GrenadePayload::k_explosive);
-    EXPECT_EQ(grenadePayloadFromToken(""), GrenadePayload::k_explosive);
+    EXPECT_EQ(grenadePayloadFromName("frobnicator"), weapon::PayloadType::k_explosive);
+    EXPECT_EQ(grenadePayloadFromName(""), weapon::PayloadType::k_explosive);
+    // a real payload that no grenade carries reads as the default too
+    EXPECT_EQ(grenadePayloadFromName("kinetic"), weapon::PayloadType::k_explosive);
 }
 
 // --- GrenadeSpec's own default: {bouncy, explosive}, today's plain grenade. ---
 
 TEST(GrenadeSpecTest, DefaultConstructedIsBouncyExplosive) {
     GrenadeSpec const spec;
-    EXPECT_EQ(spec.chassis, GrenadeChassis::k_bouncy);
-    EXPECT_EQ(spec.payload, GrenadePayload::k_explosive);
+    EXPECT_EQ(spec.chassis, weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(spec.payload, weapon::PayloadType::k_explosive);
 }
 
 // --- kineticImpulsePercent (PLAN-night1-launcher-kinetic): the blast push, as

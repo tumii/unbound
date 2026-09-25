@@ -153,7 +153,7 @@ std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length
 
 }  // namespace
 
-// physicsPropertiesForProjectile/yieldPropertiesForProjectile now live as
+// weapon::describe/yieldPropertiesForWeapon now live as
 // constexpr tables in projectile_properties.hpp (included above), copied
 // verbatim from the entity classes' own numbers above -- no out-of-line
 // definition needed here anymore.
@@ -170,7 +170,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // physics/collision entirely -- it neither moves nor falls, and this tick only advances its
     // own countdown, per chassisProperties(prev.chassis). Proximity/contact-triggered mine
     // detonation is resolveProjectileCollisions's job (only it has the agents).
-    if (prev.kind == ProjectileKind::k_grenade &&
+    if (prev.kind == weapon::ProjectileType::k_grenade &&
         (prev.motion == ProjectileMotion::k_stuck || prev.motion == ProjectileMotion::k_hover)) {
         ChassisProperties const chassis_props = chassisProperties(prev.chassis);
         ProjectileState out = prev;
@@ -193,13 +193,13 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         return out;
     }
 
-    ProjectilePhysicsProperties const physics = physicsPropertiesForProjectile(prev.kind);
-    Length const radius = physics.radius_mm;
+    weapon::ProjectileDescription const physics = weapon::describe(prev.kind);
+    Length const radius = physics.radius;
     // The hover chassis (k_mine, PLAN-mine-behaviour) ignores its kind's own gravity/drag numbers
     // entirely while still k_free: no gravity, and k_mine_air_drag_coeff instead of the plain
     // grenade row's -- see chassisProperties' and k_mine_air_drag_coeff's own doc comments.
     bool const is_hover_chassis =
-        prev.kind == ProjectileKind::k_grenade && chassisProperties(prev.chassis).hovers;
+        prev.kind == weapon::ProjectileType::k_grenade && chassisProperties(prev.chassis).hovers;
 
     Vec3<Length> const prev_pos = toLengthVec(prev.position);
     Vec3<Speed> const prev_v = prev.velocity;
@@ -211,7 +211,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     static constexpr Vec3<Acceleration> k_gravity_accel{0.0 * mm / (s * s), 0.0 * mm / (s * s),
                                                         -k_gravity};
     PerMilliMeterF64 const air_drag_coeff =
-        is_hover_chassis ? k_mine_air_drag_coeff : physics.air_drag_coeff;
+        is_hover_chassis ? k_mine_air_drag_coeff : physics.air_drag;
     Vec3<Acceleration> const air_drag_accel = prev_v * (-air_drag_coeff * prev_speed);
     Vec3<Acceleration> const accel = (!is_hover_chassis && physics.affected_by_gravity)
                                          ? k_gravity_accel + air_drag_accel
@@ -224,15 +224,15 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // it uniformly to whichever surface(s) it hits this tick. Test ball
     // always bounces; chaingun round/disc always despawn on first impact
     // (chaingun silently, disc flagged for an explosion by
-    // yieldPropertiesForProjectile -- decided by the caller, not here);
+    // yieldPropertiesForWeapon -- decided by the caller, not here);
     // grenade/mortar bounce normally until their bounce window elapses,
     // then despawn (and explode) on their next impact instead.
-    bool should_bounce = yieldPropertiesForProjectile(prev.kind).bounces_on_impact;
+    bool should_bounce = bouncesOnImpact(prev.kind);
     // Chassis dispatch (grenade only -- mortar keeps its own unchanged fuseProperties rule):
     // chassis_props stays default-zero (bounces == false) for every non-grenade kind, and is only
     // ever read below inside a `prev.kind == k_grenade` guard.
     ChassisProperties chassis_props{};
-    if (prev.kind == ProjectileKind::k_grenade) {
+    if (prev.kind == weapon::ProjectileType::k_grenade) {
         chassis_props = chassisProperties(prev.chassis);
         // The hover chassis (k_mine) may bounce off a wall/the ground for its whole k_free
         // flight, ungated by bounce_window (unused/0 for it) -- it settles by speed/backstop
@@ -241,7 +241,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             chassis_props.hovers
                 ? chassis_props.bounces
                 : chassis_props.bounces && now - prev.spawn_timestamp < chassis_props.bounce_window;
-    } else if (prev.kind == ProjectileKind::k_mortar) {
+    } else if (prev.kind == weapon::ProjectileType::k_mortar_shell) {
         FuseProperties const fuse = fuseProperties(prev.kind);
         if (now - prev.spawn_timestamp >= fuse.bounce_window) {
             should_bounce = false;
@@ -497,17 +497,17 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     // Sticky sticks on its first surface/structure contact -- overrides the generic
     // despawn-on-non-bouncing-contact decision above, since it doesn't explode on terrain contact
-    // (see GrenadeChassis's own comment); the hover chassis (k_mine) instead settles once this
-    // tick's post-drag speed drops below k_mine_settle_speed_mm_s, or once k_mine_settle_max_ns
-    // has elapsed since spawn regardless of speed -- with no contact required at all (mid-air
-    // settle), and unaffected by whether it just bounced off something this same tick. Both zero
-    // the velocity and hold position where this tick's geometry resolution already left it (the
-    // contact point, the post-bounce point, or -- settling mid-flight -- wherever it was this
-    // tick).
+    // (see weapon::ImpactBehavior's own comment); the hover chassis (k_mine) instead settles once
+    // this tick's post-drag speed drops below k_mine_settle_speed_mm_s, or once
+    // k_mine_settle_max_ns has elapsed since spawn regardless of speed -- with no contact required
+    // at all (mid-air settle), and unaffected by whether it just bounced off something this same
+    // tick. Both zero the velocity and hold position where this tick's geometry resolution already
+    // left it (the contact point, the post-bounce point, or -- settling mid-flight -- wherever it
+    // was this tick).
     ProjectileMotion motion_out = prev.motion;
     NanosecondI64 armed_remaining_out = prev.armed_remaining_ns;
-    if (prev.kind == ProjectileKind::k_grenade) {
-        if (prev.chassis == GrenadeChassis::k_sticky && hit_something) {
+    if (prev.kind == weapon::ProjectileType::k_grenade) {
+        if (prev.chassis == weapon::ImpactBehavior::k_sticky && hit_something) {
             should_despawn = false;
             motion_out = ProjectileMotion::k_stuck;
             armed_remaining_out = chassis_props.fuse_after_impact;
@@ -525,11 +525,11 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // k_free -- a grenade that already stuck or settled this tick counts down/lifetimes via its
     // own path instead, and a chassis with no hard fuse concept at all, like the mine's 0,
     // deliberately never trips this): detonates regardless of any impact this tick, even mid-air.
-    if (prev.kind == ProjectileKind::k_mortar) {
+    if (prev.kind == weapon::ProjectileType::k_mortar_shell) {
         FuseProperties const fuse = fuseProperties(prev.kind);
         if (now - prev.spawn_timestamp >= fuse.fuse) should_despawn = true;
-    } else if (prev.kind == ProjectileKind::k_grenade && motion_out == ProjectileMotion::k_free &&
-               chassis_props.hard_fuse > 0 * ns) {
+    } else if (prev.kind == weapon::ProjectileType::k_grenade &&
+               motion_out == ProjectileMotion::k_free && chassis_props.hard_fuse > 0 * ns) {
         if (now - prev.spawn_timestamp >= chassis_props.hard_fuse) should_despawn = true;
     }
 
@@ -568,16 +568,18 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 }
 
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
-    return now - projectile_state.spawn_timestamp >=
-           yieldPropertiesForProjectile(projectile_state.kind).lifetime;
+    NanosecondI64 const lifetime =
+        weapon::describe(firingWeapon(projectile_state.kind, projectile_state.weapon)).lifetime;
+    if (lifetime == weapon::k_infinite_lifetime) return false;  // stays until removed (a mine)
+    return now - projectile_state.spawn_timestamp >= lifetime;
 }
 
 std::int32_t projectileImpactDamage(ProjectileState const& projectile,
                                     Vec3<Speed> const& relative_velocity) {
-    ProjectilePhysicsProperties const properties = physicsPropertiesForProjectile(projectile.kind);
+    weapon::ProjectileDescription const properties = weapon::describe(projectile.kind);
     auto const impact_energy = 0.5 * properties.mass * dot(relative_velocity, relative_velocity);
     double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
-    double const flat_hit_damage = weaponSpec(projectile.weapon).flat_hit_damage;
+    double const flat_hit_damage = weapon::describe(projectile.weapon).firing.flat_hit_damage;
     double const damage_scale = projectile.damage_percent / 100.0;
     return static_cast<std::int32_t>(std::max<std::int64_t>(
         1, std::llround((k_damage_per_joule * impact_joules + flat_hit_damage) * damage_scale)));
@@ -590,14 +592,14 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<Vec3<Length>> prev_positions(count);
     std::vector<Vec3<Length>> positions(count);
     std::vector<Vec3<Speed>> velocities(count);
-    std::vector<ProjectilePhysicsProperties> properties(count);
+    std::vector<weapon::ProjectileDescription> properties(count);
     std::vector<bool> should_despawn(count);
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& p = (*projectiles)[i];
         positions[i] = toLengthVec(p.position);
         velocities[i] = p.velocity;
         prev_positions[i] = toLengthVec(p.prev_position);
-        properties[i] = physicsPropertiesForProjectile(p.kind);
+        properties[i] = weapon::describe(p.kind);
         // Carries forward stepProjectile's own despawn decision (e.g. a
         // grenade's hard fuse already firing this tick) -- a projectile
         // already marked for removal doesn't get a second chance to
@@ -647,7 +649,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 
     for (std::size_t i = 0; i < count; ++i) {
-        ProjectileKind const kind = (*projectiles)[i].kind;
+        weapon::ProjectileType const kind = (*projectiles)[i].kind;
         NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
 
         // Proximity detonation: order-independent (close to ANY agent, owner included,
@@ -672,16 +674,17 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         if (!should_despawn[i]) {
             MilliMeterF64 proximity_radius_mm = 0.0 * mm;
             bool proximity_active = false;
-            if (kind == ProjectileKind::k_mortar) {
+            if (kind == weapon::ProjectileType::k_mortar_shell) {
                 FuseProperties const fuse = fuseProperties(kind);
                 if (age >= fuse.bounce_window) {
                     proximity_active = true;
                     proximity_radius_mm = fuse.proximity_radius_mm;
                 }
-            } else if (kind == ProjectileKind::k_grenade) {
-                GrenadeChassis const chassis = (*projectiles)[i].chassis;
+            } else if (kind == weapon::ProjectileType::k_grenade) {
+                weapon::ImpactBehavior const chassis = (*projectiles)[i].chassis;
                 ChassisProperties const chassis_props = chassisProperties(chassis);
-                if (chassis == GrenadeChassis::k_bouncy && age >= chassis_props.bounce_window) {
+                if (chassis == weapon::ImpactBehavior::k_bouncy &&
+                    age >= chassis_props.bounce_window) {
                     proximity_active = true;
                     proximity_radius_mm = chassis_props.proximity_radius_mm;
                 }
@@ -718,7 +721,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             Vec3<double> normal{};
             Length penetration{};
             double hit_t = 0.0;
-            if (!sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius_mm,
+            if (!sweptSphereCapsuleOverlap(prev_positions[i], positions[i], properties[i].radius,
                                            capsule_bottom_prev[a], capsule_bottom_now[a],
                                            capsule_top_prev[a], capsule_top_now[a], agent_radii[a],
                                            &hit_t, &normal, &penetration)) {
@@ -731,7 +734,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // immediately (no grace). test_ball isn't weapon-fired (no owner)
             // so it's exempt and always resolves.
             bool const is_owner = (*projectiles)[i].owner == (*agents)[a].agent_id;
-            if (kind != ProjectileKind::k_test_ball && is_owner && age < k_owner_collision_grace) {
+            if (kind != weapon::ProjectileType::k_ball && is_owner &&
+                age < k_owner_collision_grace) {
                 continue;
             }
             if (best_agent == agent_count || hit_t < best_hit_t) {
@@ -752,8 +756,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * best_hit_t;
         // Direct-hit damage scales with the impact's kinetic energy
         // (½·m·v_rel², using the projectile's velocity relative to the agent), PLUS the firing
-        // weapon's own flat_hit_damage (weapon_table.hpp's WeaponSpec, 0 for every exploding
-        // kind) added before damage_percent scales the sum -- separate from (and, for the
+        // weapon's own flat_hit_damage (weapon_table.hpp's weapon::WeaponDescription, 0 for every
+        // exploding kind) added before damage_percent scales the sum -- separate from (and, for the
         // exploding kinds, on top of) the larger splash damage applyExplosionForce deals once
         // should_despawn triggers an explosion. Floored at 1 so any real contact registers. See
         // projectileImpactDamage/k_damage_per_joule for the calibration. Scaled by the firing
@@ -762,9 +766,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // an energy-proportional hit (physics/shock.hpp's shockHitpoints at fraction 1.0 -- a
         // direct/centre hit) and overcharges the target instead.
         Vec3<Speed> const impact_velocity = velocities[i] - agent_velocities[best_agent];
-        GrenadePayload const grenade_payload = (*projectiles)[i].payload;
-        bool const is_shock_grenade =
-            kind == ProjectileKind::k_grenade && grenade_payload == GrenadePayload::k_shock;
+        weapon::PayloadType const grenade_payload = (*projectiles)[i].payload;
+        bool const is_shock_grenade = kind == weapon::ProjectileType::k_grenade &&
+                                      grenade_payload == weapon::PayloadType::k_shock;
         std::int32_t const direct_hit_damage =
             is_shock_grenade ? shockHitpoints(agent.energy, 1.0)
                              : projectileImpactDamage((*projectiles)[i], impact_velocity);
@@ -789,16 +793,16 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // zero-energy shock target still has its flag dropped (shockHitpoints(0, 1.0) == 0,
             // but the developer's decision -- "direct hit on a carrier drops the flag in place"
             // -- carries no energy floor). PLAN-night1-launcher-kinetic: forced flag drop is
-            // exclusive to a THROWN grenade (the arm's own throw, weapon == k_arm_throw) -- a
+            // exclusive to a THROWN grenade (the arm's own throw, isArmThrowable(weapon)) -- a
             // fired kinetic round (the thumper, any grenade launcher) never forces a drop, only
             // the thrown kinetic/shock grenades still do.
             FlagDropKind flag_drop = FlagDropKind::k_none;
-            if (kind == ProjectileKind::k_grenade && owner != agent.agent_id &&
+            if (kind == weapon::ProjectileType::k_grenade && owner != agent.agent_id &&
                 agent.spawn_hold_remaining_ns <= 0 * ns &&
-                (*projectiles)[i].weapon == WeaponType::k_arm_throw) {
-                if (grenade_payload == GrenadePayload::k_kinetic) {
+                isArmThrowable((*projectiles)[i].weapon)) {
+                if (grenade_payload == weapon::PayloadType::k_impulse) {
                     flag_drop = FlagDropKind::k_conc;
-                } else if (grenade_payload == GrenadePayload::k_shock) {
+                } else if (grenade_payload == weapon::PayloadType::k_shock) {
                     flag_drop = FlagDropKind::k_in_place;
                 }
             }
@@ -807,13 +811,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // which floors at 1 and so never actually happens today, but kept as the general rule)
             // stays unreported, exactly as before this addition.
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
-                damage_out->push_back(
-                    DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
-                                toExactSpeedVec(velocities[i]), properties[i].mass,
-                                DamageSource::k_projectile, kind, flag_drop});
+                damage_out->push_back(DamageEvent{
+                    owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
+                    toExactSpeedVec(velocities[i]), properties[i].mass, DamageSource::k_projectile,
+                    kind, firingWeapon(kind, (*projectiles)[i].weapon), flag_drop});
             }
         }
-        if (kind == ProjectileKind::k_test_ball) {
+        if (kind == weapon::ProjectileType::k_ball) {
             resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
                                  agent_masses[best_agent], best_normal, properties[i].restitution);
             positions[i] = positions[i] + best_normal * best_penetration;
@@ -828,7 +832,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
     // Ball vs ball: each pair looks up its own radius/mass/restitution
     // independently (rather than a single shared value), since the vector can
-    // hold a live mix of every ProjectileKind at once. Combined restitution is
+    // hold a live mix of every weapon::ProjectileType at once. Combined restitution is
     // the lesser of the two (the less bouncy material dominates the contact); a
     // despawning projectile is skipped here too, same as the ball-vs-agent loop.
     //
@@ -838,7 +842,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     // scan (see collision.hpp's sweptAabbOverlapPairs).
     std::vector<Aabb> boxes(count);
     for (std::size_t i = 0; i < count; ++i) {
-        boxes[i] = sweptSphereAabb(prev_positions[i], positions[i], properties[i].radius_mm);
+        boxes[i] = sweptSphereAabb(prev_positions[i], positions[i], properties[i].radius);
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
@@ -848,9 +852,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         Vec3<double> normal{};
         Length penetration{};
         double hit_t = 0.0;
-        if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius_mm,
-                                     prev_positions[j], positions[j], properties[j].radius_mm,
-                                     &hit_t, &normal, &penetration)) {
+        if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius,
+                                     prev_positions[j], positions[j], properties[j].radius, &hit_t,
+                                     &normal, &penetration)) {
             positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
             positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
             // A bullet (isSmall) striking an explosive projectile detonates it: both despawn at
@@ -860,10 +864,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // never reach here (skipped above) and two explosive larges keep today's bounce.
             bool const i_small = isSmall((*projectiles)[i].kind);
             bool const j_small = isSmall((*projectiles)[j].kind);
-            bool const i_explosive =
-                yieldPropertiesForProjectile((*projectiles)[i].kind).has_explosion;
-            bool const j_explosive =
-                yieldPropertiesForProjectile((*projectiles)[j].kind).has_explosion;
+            bool const i_explosive = hasExtension<weapon::Explosion>(
+                firingWeapon((*projectiles)[i].kind, (*projectiles)[i].weapon));
+            bool const j_explosive = hasExtension<weapon::Explosion>(
+                firingWeapon((*projectiles)[j].kind, (*projectiles)[j].weapon));
             if ((i_small && j_explosive) || (j_small && i_explosive)) {
                 should_despawn[i] = true;
                 should_despawn[j] = true;
@@ -893,10 +897,10 @@ namespace {
 // launch direction from THAT spawn position toward the same aim point -- `target_direction` --
 // since a suit's muzzle/throw offset would otherwise send the shot flying parallel to, but never
 // through, the point under the crosshair. They differ only in which WeaponFiringProperties/
-// ProjectileKind pair drives the launch -- the hand weapon's own lookup for the former, ArmThrow's
-// for the latter (see each caller). `pellet_mix` rotates `target_direction` off a right/up basis
-// into `direction` (a no-op {0,0} mix for every caller but a multi-pellet shotgun round) for the
-// LAUNCH VELOCITY only -- the hand-weapon spawn position below is muzzlePoint(state,
+// weapon::ProjectileType pair drives the launch -- the hand weapon's own lookup for the former,
+// ArmThrow's for the latter (see each caller). `pellet_mix` rotates `target_direction` off a
+// right/up basis into `direction` (a no-op {0,0} mix for every caller but a multi-pellet shotgun
+// round) for the LAUNCH VELOCITY only -- the hand-weapon spawn position below is muzzlePoint(state,
 // aim_direction), the unrotated capsule-center-relative direction, since every pellet of one shot
 // leaves the same held box's same muzzle. `damage_percent` is copied onto the returned
 // state as-is. `out.id` is deliberately left at its default (0): a fresh,
@@ -905,19 +909,17 @@ namespace {
 // itself. `is_thrown` (spawnThrownProjectile only, default false) spawns at
 // `throwOrigin(state, aim_direction)` (physics/weapon_pose.hpp) -- the top-right eye-frame offset
 // -- instead of the hand path's `muzzlePoint`, since the arm has no held box to leave from.
-// `weapon` is the firing catalogue row (or k_arm_throw for a thrown item), copied onto the
+// `weapon` is the firing catalogue row (or an arm throwable for a thrown item), copied onto the
 // returned state's own `weapon` field -- resolveProjectileCollisions reads
-// weaponSpec(weapon).flat_hit_damage off it. `grenade_spec` is copied onto the returned state's
-// chassis/payload fields verbatim; meaningful only when kind == k_grenade (every caller of a
-// non-grenade kind passes the default {bouncy, explosive}, which simply goes unread).
+// weapon::describe(weapon).firing.flat_hit_damage off it. `grenade_spec` is copied onto the
+// returned state's chassis/payload fields verbatim; meaningful only when kind == k_grenade (every
+// caller of a non-grenade kind passes the default {bouncy, explosive}, which simply goes unread).
 template <SuitEntityType Suit>
-ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
-                                          Suit const& suit, MovementConstraint const& constraint,
-                                          WeaponFiringProperties const& firing, ProjectileKind kind,
-                                          ShotgunPelletMix const& pellet_mix,
-                                          std::uint8_t damage_percent, WeaponType weapon,
-                                          GrenadeSpec const& grenade_spec = GrenadeSpec{},
-                                          bool is_thrown = false) {
+ProjectileState spawnProjectileFromWeapon(
+    PlayerState const& state, PlayerInputState const& input, Suit const& suit,
+    MovementConstraint const& constraint, WeaponFiringProperties const& firing,
+    weapon::ProjectileType kind, ShotgunPelletMix const& pellet_mix, std::uint8_t damage_percent,
+    WeaponType weapon, GrenadeSpec const& grenade_spec = GrenadeSpec{}, bool is_thrown = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
@@ -1014,13 +1016,14 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
 // became kinetic (half damage/double rate of fire in the table, a capped push, no forced flag
 // drop -- see kineticImpulsePercent, grenade.hpp, and the flag-drop gate below); explosive
 // grenades are thrown-only now (the arm's own throw). Returns {bouncy, kinetic} for a non-grenade
-// kind too (unread by the caller -- payload/chassis only matter when spec.kind == k_grenade,
-// which is true only for the thumper/grenade-launcher rows this function actually serves).
+// kind too (unread by the caller -- payload/chassis only matter when
+// projectileKindForWeapon(spec.type) == k_grenade, which is true only for the
+// thumper/grenade-launcher rows this function actually serves).
 GrenadeSpec grenadeSpecForFiredWeapon(WeaponType weapon_type) {
     if (weapon_type == WeaponType::k_thumper) {
-        return {GrenadeChassis::k_impact, GrenadePayload::k_kinetic};
+        return {weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse};
     }
-    return {GrenadeChassis::k_bouncy, GrenadePayload::k_kinetic};
+    return {weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_impulse};
 }
 
 }  // namespace
@@ -1030,33 +1033,30 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      Suit const& suit, MovementConstraint const& constraint,
                                      std::size_t pellet_index) {
     WeaponType const weapon_type = currentWeapon(state);
-    WeaponSpec const& spec = weaponSpec(weapon_type);
+    weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
     return spawnProjectileFromWeapon(
-        state, input, suit, constraint, firingPropertiesForWeapon(weapon_type), spec.kind, mix,
-        spec.damage_percent, weapon_type, grenadeSpecForFiredWeapon(weapon_type));
+        state, input, suit, constraint, firingPropertiesForWeapon(weapon_type),
+        projectileKindForWeapon(spec.type), mix, damagePercent(spec.type), weapon_type,
+        grenadeSpecForFiredWeapon(weapon_type));
 }
 
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint) {
-    WeaponSpec const& arm_spec = weaponSpec(WeaponType::k_arm_throw);
-    WeaponFiringProperties const firing{arm_spec.fire_cooldown,
-                                        arm_spec.launch_speed_mm_per_second};
-    ProjectileKind const kind = projectileKindFor(state.arm_item);
-    // The arm's own grenade payload halves damage_percent BEFORE it is stored on the returned
-    // state (so both the direct-hit and, later, the splash damage read the already-halved
-    // value) -- see GrenadeSpec/GrenadePayload's own comments. Only meaningful for a k_kinetic
-    // payload of a k_grenade item; every other combination leaves damage_percent unscaled.
-    std::uint8_t damage_percent = arm_spec.damage_percent;
-    if (kind == ProjectileKind::k_grenade && state.grenade.payload == GrenadePayload::k_kinetic) {
-        damage_percent = static_cast<std::uint8_t>(damage_percent / 2);
-    }
+    WeaponType const arm_weapon = armThrowWeapon(state.grenade);
+    weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
+    WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
+    weapon::ProjectileType const kind = projectileKindFor(state.arm_item);
+    // The arm weapon's own damage_percent -- already halved for an impulse payload
+    // (unbound/common/weapon/weapons.hpp), so both the direct-hit and, later, the splash damage
+    // read the halved value.
+    std::uint8_t const damage_percent = damagePercent(arm_spec.type);
     return spawnProjectileFromWeapon(state, input, suit, constraint, firing, kind,
-                                     ShotgunPelletMix{}, damage_percent, WeaponType::k_arm_throw,
-                                     state.grenade, /*is_thrown=*/true);
+                                     ShotgunPelletMix{}, damage_percent, arm_weapon, state.grenade,
+                                     /*is_thrown=*/true);
 }
 
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,

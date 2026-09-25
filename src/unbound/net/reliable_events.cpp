@@ -22,7 +22,7 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
             .tick = f.tick,
             .owner = f.owner,
             .projectile_id = f.projectile_id,
-            .projectile_kind = f.kind,
+            .weapon = f.weapon,
             .position = f.position,
             .velocity = f.velocity,
         });
@@ -33,7 +33,7 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
             .tick = e.tick,
             .owner = e.owner,
             .projectile_id = e.projectile_id,
-            .projectile_kind = e.kind,
+            .weapon = e.weapon,
             .position = e.position,
             .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
             .payload = e.payload,
@@ -45,7 +45,7 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
             .tick = d.tick,
             .owner = d.owner,
             .projectile_id = d.projectile_id,
-            .projectile_kind = d.kind,
+            .weapon = d.weapon,
             .position = d.position,
             .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
         });
@@ -156,7 +156,7 @@ class Reader {
 }  // namespace
 
 // Wire layout per event: u64 seq, u8 kind, i64 tick_ns, u64 owner,
-// u64 projectile_id, u8 projectile_kind, 3×i64 position (mm),
+// u64 projectile_id, u8 weapon, 3×i64 position (mm),
 // 3×i64 velocity (mm/s), u8 payload. Total per event: 8+1+8+8+8+1+24+24+1 = 83
 // bytes, the same uniform record for every kind (payload is unread on fire/
 // despawn). Batch: u16 count, then count × event.
@@ -176,7 +176,7 @@ std::vector<std::byte> encodeEvents(
         putI64(out, toNanos(ev.tick));
         putU64(out, ev.owner);
         putU64(out, ev.projectile_id);
-        putU8(out, static_cast<std::uint8_t>(ev.projectile_kind));
+        putU8(out, static_cast<std::uint8_t>(ev.weapon));
         putI64(out, toMillimeters(ev.position.x));
         putI64(out, toMillimeters(ev.position.y));
         putI64(out, toMillimeters(ev.position.z));
@@ -206,8 +206,8 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         auto const tick_ns = r.i64();
         auto const owner = r.u64();
         auto const projectile_id = r.u64();
-        auto const proj_kind_raw = r.u8();
-        if (proj_kind_raw >= k_projectile_kind_count) return {};
+        auto const weapon_raw = r.u8();
+        if (weapon_raw >= toUnderlying(weapon::WeaponType::k_count)) return {};
         auto const px = r.i64();
         auto const py = r.i64();
         auto const pz = r.i64();
@@ -215,7 +215,7 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         auto const vy = r.i64();
         auto const vz = r.i64();
         auto const payload_raw = r.u8();
-        if (payload_raw >= k_grenade_payload_count) return {};
+        if (payload_raw >= toUnderlying(weapon::PayloadType::k_count)) return {};
         if (!r.ok()) return {};
 
         NetGameEvent ev;
@@ -223,11 +223,11 @@ std::vector<std::pair<std::uint64_t, NetGameEvent>> decodeEvents(
         ev.tick = tickFromNanos(tick_ns);
         ev.owner = owner;
         ev.projectile_id = projectile_id;
-        ev.projectile_kind = static_cast<ProjectileKind>(proj_kind_raw);
+        ev.weapon = static_cast<weapon::WeaponType>(weapon_raw);
         ev.position = Vec3Point<ExactLength>{exactLengthFromMm(px), exactLengthFromMm(py),
                                              exactLengthFromMm(pz)};
         ev.velocity = Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
-        ev.payload = static_cast<GrenadePayload>(payload_raw);
+        ev.payload = static_cast<weapon::PayloadType>(payload_raw);
         out.emplace_back(seq, std::move(ev));
     }
     return out;

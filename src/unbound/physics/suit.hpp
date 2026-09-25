@@ -185,8 +185,9 @@ class LightSuit : public SuitEntity<LightSuit> {
     static constexpr std::int32_t armorMax() { return k_armor_max; }
     // Per "csvs/unbound - loadout.csv": Light carries no additional slot
     // beyond the 3 every armor has.
-    static constexpr std::array<SlotCategory, 3> slots() {
-        return {SlotCategory::k_melee, SlotCategory::k_sidearm, SlotCategory::k_small};
+    static constexpr std::array<weapon::WeaponCategoryType, 3> slots() {
+        return {weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
+                weapon::WeaponCategoryType::k_small};
     }
     // CSV "#grenades": Light carries 3.
     static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
@@ -219,9 +220,9 @@ class MediumSuit : public SuitEntity<MediumSuit> {
     static constexpr std::int32_t energyRegenPerSecond() { return k_energy_regen_per_second; }
     static constexpr std::int32_t armorMax() { return k_armor_max; }
     // Medium adds the medium slot on top of Light's 3.
-    static constexpr std::array<SlotCategory, 4> slots() {
-        return {SlotCategory::k_melee, SlotCategory::k_sidearm, SlotCategory::k_small,
-                SlotCategory::k_medium};
+    static constexpr std::array<weapon::WeaponCategoryType, 4> slots() {
+        return {weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
+                weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium};
     }
     // CSV "#grenades": Medium carries 4.
     static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }
@@ -256,9 +257,10 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     static constexpr std::int32_t energyRegenPerSecond() { return k_energy_regen_per_second; }
     static constexpr std::int32_t armorMax() { return k_armor_max; }
     // Heavy adds the large slot on top of Medium's 4.
-    static constexpr std::array<SlotCategory, 5> slots() {
-        return {SlotCategory::k_melee, SlotCategory::k_sidearm, SlotCategory::k_small,
-                SlotCategory::k_medium, SlotCategory::k_large};
+    static constexpr std::array<weapon::WeaponCategoryType, 5> slots() {
+        return {weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
+                weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium,
+                weapon::WeaponCategoryType::k_large};
     }
     // CSV "#grenades": Heavy carries 5.
     static constexpr std::uint8_t grenadeCount() { return k_grenade_count; }

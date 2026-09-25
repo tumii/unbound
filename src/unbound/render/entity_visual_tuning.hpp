@@ -128,9 +128,9 @@ constexpr int k_tracer_max_fill_per_segment =
 // ticks; a solid cone per path segment reads as continuous lines of fire instead).
 
 /// \brief The tracer streak's alpha just behind the head, for a projectile of `kind`.
-constexpr float tracerHeadAlphaForProjectile(ProjectileKind kind) {
+constexpr float tracerHeadAlphaForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
-        case ProjectileKind::k_chaingun_round:
+        case weapon::ProjectileType::k_bullet_light:
             return 0.55f;
         default:
             return k_tracer_head_alpha;
@@ -138,9 +138,9 @@ constexpr float tracerHeadAlphaForProjectile(ProjectileKind kind) {
 }
 /// \brief The tracer streak's radius factor at the window's old (tail) edge, for a projectile of
 ///   `kind`.
-constexpr double tracerTailRadiusScaleForProjectile(ProjectileKind kind) {
+constexpr double tracerTailRadiusScaleForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
-        case ProjectileKind::k_chaingun_round:
+        case weapon::ProjectileType::k_bullet_light:
             return 0.0;  // a point: the cone tracer's own tail comes to a sharp end
         default:
             return k_tracer_tail_radius_scale;
@@ -150,10 +150,11 @@ constexpr double tracerTailRadiusScaleForProjectile(ProjectileKind kind) {
 /// \brief Whether `kind`'s own tracer draws as contiguous truncated cones (`ui::buildTracerCones`,
 ///   `EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload) instead of the general
 ///   sphere streak (`ui::buildTracerStreak`, `addTranslucentSphere`). True only for
-///   `k_chaingun_round` (PLAN-chaingun-tracer) -- every other kind is unchanged, including the
-///   protector turret's own rounds and shotgun pellets, which share this same `ProjectileKind`.
-constexpr bool usesConeTracer(ProjectileKind kind) {
-    return kind == ProjectileKind::k_chaingun_round;
+///   `k_bullet_light` (PLAN-chaingun-tracer) -- every other kind is unchanged, including the
+///   protector turret's own rounds and shotgun pellets, which share this same
+///   `weapon::ProjectileType`.
+constexpr bool usesConeTracer(weapon::ProjectileType kind) {
+    return kind == weapon::ProjectileType::k_bullet_light;
 }
 
 }  // namespace unbound::render

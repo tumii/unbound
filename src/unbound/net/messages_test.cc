@@ -118,42 +118,36 @@ TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
 // payload -- a non-default chassis/payload must survive the round trip too.
 TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
     Loadout loadout = defaultLoadout(SuitType::k_medium);
-    loadout.grenade = GrenadeSpec{GrenadeChassis::k_sticky, GrenadePayload::k_kinetic};
+    setGrenade(loadout,
+               GrenadeSpec{weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_impulse});
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
     SpawnRequestData const got = decodeSpawnRequest(dg);
-    EXPECT_EQ(got.loadout.grenade.chassis, GrenadeChassis::k_sticky);
-    EXPECT_EQ(got.loadout.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(grenadeSpec(got.loadout).chassis, weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(grenadeSpec(got.loadout).payload, weapon::PayloadType::k_impulse);
 }
 
 // PLAN-deployables: Loadout::arm_item rides the same SpawnRequestData payload.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
     Loadout loadout =
         defaultLoadout(SuitType::k_heavy);  // >= 5 grenade slots -- protector-eligible
-    loadout.arm_item = ArmItem::k_protector_turret;
+    setArmItem(loadout, ArmItem::k_protector_turret);
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
     SpawnRequestData const got = decodeSpawnRequest(dg);
-    EXPECT_EQ(got.loadout.arm_item, ArmItem::k_protector_turret);
-}
-
-TEST(MessagesTest, SpawnRequestDecodeRejectsAnOutOfRangeArmItemByte) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.arm_item = static_cast<ArmItem>(k_arm_item_count);
-    std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
-    EXPECT_THROW(decodeSpawnRequest(dg), std::runtime_error);
+    EXPECT_EQ(armItem(got.loadout), ArmItem::k_protector_turret);
 }
 
 // PLAN-arm-alternatives: the sixth (arm) weapon byte rides the same six-weapon SpawnRequestData
 // payload as the other five -- a railgun in InventorySlot::k_arm with arm_item == k_weapon.
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
     Loadout loadout = defaultLoadout(SuitType::k_light);
-    loadout.arm_item = ArmItem::k_weapon;
+    setArmItem(loadout, ArmItem::k_weapon);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
     ASSERT_TRUE(validateLoadout(loadout));
 
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
     SpawnRequestData const got = decodeSpawnRequest(dg);
 
-    EXPECT_EQ(got.loadout.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(armItem(got.loadout), ArmItem::k_weapon);
     EXPECT_EQ(got.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               WeaponType::k_railgun);
     EXPECT_EQ(got.loadout.weapons, loadout.weapons);
@@ -865,14 +859,15 @@ OverviewAgent makeOverviewAgent(std::uint64_t id, bool is_viewer) {
     a.is_viewer = is_viewer;
     return a;
 }
-OverviewShot makeOverviewShot(std::int32_t x_mm, ProjectileKind kind) {
+OverviewShot makeOverviewShot(std::int32_t x_mm, weapon::ProjectileType kind) {
     OverviewShot s;
     s.x_mm = x_mm;
     s.y_mm = -50;
     s.kind = kind;
     return s;
 }
-OverviewBlast makeOverviewBlast(std::int32_t x_mm, std::int64_t age_ns, ProjectileKind kind) {
+OverviewBlast makeOverviewBlast(std::int32_t x_mm, std::int64_t age_ns,
+                                weapon::ProjectileType kind) {
     OverviewBlast b;
     b.x_mm = x_mm;
     b.y_mm = 30;
@@ -916,11 +911,11 @@ TEST(MessagesTest, OverviewRoundTripsAgentsShotsAndBlastsWithIsViewerAndNegative
     frame.map_width_mm = 16'000;
     frame.map_depth_mm = 16'000;
     frame.agents = {makeOverviewAgent(5, false), makeOverviewAgent(7, true)};
-    frame.shots = {makeOverviewShot(10, ProjectileKind::k_chaingun_round),
-                   makeOverviewShot(20, ProjectileKind::k_mortar),
-                   makeOverviewShot(30, ProjectileKind::k_disc)};
+    frame.shots = {makeOverviewShot(10, weapon::ProjectileType::k_bullet_light),
+                   makeOverviewShot(20, weapon::ProjectileType::k_mortar_shell),
+                   makeOverviewShot(30, weapon::ProjectileType::k_disc)};
     // Negative age preserved; a non-default kind proves OverviewBlast::kind round-trips too.
-    frame.blasts = {makeOverviewBlast(40, -250'000'000, ProjectileKind::k_mortar)};
+    frame.blasts = {makeOverviewBlast(40, -250'000'000, weapon::ProjectileType::k_mortar_shell)};
     frame.flags = {makeOverviewFlag(-50, 0, true)};
 
     std::vector<std::byte> const dg = encodeOverview(frame);
@@ -955,10 +950,10 @@ TEST(MessagesTest, OverviewRoundTripsAtEveryCap) {
         frame.agents.push_back(makeOverviewAgent(i, i == 0));
     }
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_shot_cap); ++i) {
-        frame.shots.push_back(makeOverviewShot(i, ProjectileKind::k_test_ball));
+        frame.shots.push_back(makeOverviewShot(i, weapon::ProjectileType::k_ball));
     }
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_blast_cap); ++i) {
-        frame.blasts.push_back(makeOverviewBlast(i, i, ProjectileKind::k_grenade));
+        frame.blasts.push_back(makeOverviewBlast(i, i, weapon::ProjectileType::k_grenade));
     }
     EXPECT_EQ(decodeOverview(encodeOverview(frame)), frame);
 }
@@ -972,10 +967,10 @@ TEST(MessagesTest, OverviewEncodeTruncatesOverCapKeepingTheFirstEntries) {
         frame.agents.push_back(makeOverviewAgent(i, false));
     }
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_shot_cap) + 3; ++i) {
-        frame.shots.push_back(makeOverviewShot(i, ProjectileKind::k_test_ball));
+        frame.shots.push_back(makeOverviewShot(i, weapon::ProjectileType::k_ball));
     }
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(k_overview_blast_cap) + 3; ++i) {
-        frame.blasts.push_back(makeOverviewBlast(i, i, ProjectileKind::k_test_ball));
+        frame.blasts.push_back(makeOverviewBlast(i, i, weapon::ProjectileType::k_ball));
     }
 
     OverviewFrame const decoded = decodeOverview(encodeOverview(frame));

@@ -335,7 +335,7 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
 
 TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-    placer.grenade = GrenadeSpec{GrenadeChassis::k_ground_mine, GrenadePayload::k_kinetic};
+    placer.grenade = GrenadeSpec{weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_impulse};
     PlayerInputState input;
     input.view_yaw = 1234;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
@@ -349,8 +349,8 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.hitpoints, k_mine_hitpoints);
     EXPECT_EQ(d.hitpoints_max, k_mine_hitpoints);
     EXPECT_EQ(d.shield_max, 0);
-    EXPECT_EQ(d.payload, GrenadePayload::k_kinetic);
-    EXPECT_EQ(d.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent / 2);
+    EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(d.damage_percent, damagePercent(k_default_arm_throw) / 2);
     EXPECT_EQ(d.yaw, 1234);
     // PLAN-mine-behaviour: a placed mine starts unarmed with a fresh arm-delay countdown.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
@@ -375,12 +375,12 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
 
 TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     ProjectileState p;
-    p.kind = ProjectileKind::k_grenade;
-    p.chassis = GrenadeChassis::k_mine;
+    p.kind = weapon::ProjectileType::k_grenade;
+    p.chassis = weapon::ImpactBehavior::k_hover;
     p.owner = 3;
     p.owner_team = 1;
     p.position = Vec3Point<ExactLength>{500 * mm, -200 * mm, 4000 * mm};
-    p.payload = GrenadePayload::k_kinetic;
+    p.payload = weapon::PayloadType::k_impulse;
     p.damage_percent = 55;
 
     DeployableState const d = mineFromProjectile(p, 11);
@@ -392,7 +392,7 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     EXPECT_EQ(toMillimeters(d.center.x), 500);
     EXPECT_EQ(toMillimeters(d.center.y), -200);
     EXPECT_EQ(toMillimeters(d.center.z), 4000);
-    EXPECT_EQ(d.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
     EXPECT_EQ(d.damage_percent, 55);
     // PLAN-mine-behaviour: a settled hover mine starts unarmed with a fresh arm-delay countdown,
     // same as a placed ground mine.
@@ -401,7 +401,7 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     // PLAN-night6-hover-mine-model: "mine_hovers = chassisProperties(projectile.chassis).hovers" --
     // derived from the chassis table rather than hardcoded, so this tracks the table instead of
     // pinning today's k_mine row value directly.
-    EXPECT_EQ(d.mine_hovers, chassisProperties(GrenadeChassis::k_mine).hovers);
+    EXPECT_EQ(d.mine_hovers, chassisProperties(weapon::ImpactBehavior::k_hover).hovers);
 }
 
 // PLAN-night5-mines-neutral test contract: "kind mine -> team 0 for a team-1 and a team-0
@@ -576,7 +576,8 @@ PlayerState makeAgentAt(double x_mm) {
 // these tests track the constants rather than a snapshot of their current values.
 double captureRadiusMm() {
     return toMillimetersF64(
-               yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm) *
+               yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade))
+                   .explosion_radius_mm) *
            k_mine_arm_fraction_percent / 100.0;
 }
 
@@ -1062,7 +1063,7 @@ TEST(StepProtectorTest, NoProjectilesDecaysCooldownAndFiresNothing) {
 TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner = 99;
     projectiles[0].owner_team = 2;  // hostile to the turret's team 1
     projectiles[0].motion = ProjectileMotion::k_free;
@@ -1071,7 +1072,7 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(tick.round.has_value());
-    EXPECT_EQ(tick.round->kind, ProjectileKind::k_chaingun_round);
+    EXPECT_EQ(tick.round->kind, weapon::ProjectileType::k_bullet_light);
     EXPECT_EQ(tick.round->weapon, WeaponType::k_chaingun_s);
     EXPECT_EQ(tick.round->owner, turret.owner);
     EXPECT_EQ(tick.round->owner_team, turret.team_id);
@@ -1091,7 +1092,7 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
 TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
     DeployableState const turret = makeTurret();  // aim_yaw 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 30.0 * std::numbers::pi_v<double> / 180.0;
@@ -1108,7 +1109,7 @@ TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 1;  // same team as the turret
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
@@ -1121,7 +1122,7 @@ TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
 TEST(StepProtectorTest, TargetBeyondTrackRadiusIsIgnored) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};  // > 10m
@@ -1134,7 +1135,7 @@ TEST(StepProtectorTest, TargetBeyondTrackRadiusIsIgnored) {
 TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].kind = weapon::ProjectileType::k_bullet_light;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
@@ -1150,7 +1151,7 @@ TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
 TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTick) {
     DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};  // straight +x
@@ -1164,10 +1165,10 @@ TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTic
     EXPECT_QUANTITY_NEAR(0.0 * mm, tick.round->position.z - turret.center.z, 1.0 * mm);
 
     Speed const round_speed = magnitude(Vec3<Speed>{tick.round->velocity});
-    EXPECT_QUANTITY_NEAR(weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second * mm / s,
-                         round_speed, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(launchSpeedMmPerSecond(WeaponType::k_chaingun_s) * mm / s, round_speed,
+                         1.0 * mm / s);
     EXPECT_EQ(tick.next.fire_cooldown_remaining_ns,
-              weaponSpec(WeaponType::k_chaingun_s).fire_cooldown);
+              weapon::describe(WeaponType::k_chaingun_s).cooldown);
 
     // Same target still there, one tick later: the cooldown just spent must withhold a second
     // round.
@@ -1183,29 +1184,29 @@ TEST(StepProtectorTest, EveryDocumentedRejectionTogetherStillFiresNothing) {
     DeployableState const turret = makeTurret();  // owner 4, team 1, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(5);
 
-    projectiles[0].kind = ProjectileKind::k_disc;  // friendly (same team)
+    projectiles[0].kind = weapon::ProjectileType::k_disc;  // friendly (same team)
     projectiles[0].owner_team = 1;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[1].kind = ProjectileKind::k_chaingun_round;  // small
+    projectiles[1].kind = weapon::ProjectileType::k_bullet_light;  // small
     projectiles[1].owner_team = 2;
     projectiles[1].motion = ProjectileMotion::k_free;
     projectiles[1].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[2].kind = ProjectileKind::k_disc;  // past the track radius
+    projectiles[2].kind = weapon::ProjectileType::k_disc;  // past the track radius
     projectiles[2].owner_team = 2;
     projectiles[2].motion = ProjectileMotion::k_free;
     projectiles[2].position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[3].kind = ProjectileKind::k_disc;  // already despawning
+    projectiles[3].kind = weapon::ProjectileType::k_disc;  // already despawning
     projectiles[3].owner_team = 2;
     projectiles[3].motion = ProjectileMotion::k_free;
     projectiles[3].should_despawn = true;
     projectiles[3].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[4].kind = ProjectileKind::k_grenade;  // stuck, not k_free
-    projectiles[4].chassis = GrenadeChassis::k_sticky;
+    projectiles[4].kind = weapon::ProjectileType::k_grenade;  // stuck, not k_free
+    projectiles[4].chassis = weapon::ImpactBehavior::k_sticky;
     projectiles[4].owner_team = 2;
     projectiles[4].motion = ProjectileMotion::k_stuck;
     projectiles[4].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
@@ -1222,13 +1223,13 @@ TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
     std::vector<ProjectileState> projectiles(2);
 
     // The farther target, listed FIRST (index order must not matter): along +y, 8000mm out.
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};
 
     // The closer target: along +x, 3000mm out.
-    projectiles[1].kind = ProjectileKind::k_disc;
+    projectiles[1].kind = weapon::ProjectileType::k_disc;
     projectiles[1].owner_team = 2;
     projectiles[1].motion = ProjectileMotion::k_free;
     projectiles[1].position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
@@ -1250,7 +1251,7 @@ TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
 TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyOverhead) {
     DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     // Directly above the centre -- the steepest pitch stepProtector can ever be asked for.
@@ -1270,7 +1271,7 @@ TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyO
 bool trackAndFireAtBearing(DeployableState* turret, std::int64_t* now_ns, double bearing_rad,
                            double range_mm, int max_ticks) {
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{
@@ -1290,14 +1291,14 @@ bool trackAndFireAtBearing(DeployableState* turret, std::int64_t* now_ns, double
 // "add a maximum turn rate plus maximum turn acceleration to the gun, ... such that it still
 // hits all projectiles fired from the same side by one player but starts to struggle when
 // besieged from multiple directions" -- a single player at 15m, successive disc-launcher shots
-// (weaponSpec(k_disc_launcher_s).fire_cooldown apart) drifting by a "few tens of degrees" each
+// (weapon::describe(k_disc_launcher_s).cooldown apart) drifting by a "few tens of degrees" each
 // time, all from the same side: the turret catches every one within that shot's own cooldown
 // window.
 TEST(StepProtectorTurnRateTest, TracksEverySuccessiveDiscFiredFromOneSideWithinItsOwnCooldown) {
     DeployableState turret = makeTurret();  // aim_yaw starts at 0
     std::int64_t now_ns = 0;
     int const ticks_per_shot = static_cast<int>(
-        toNanos(weaponSpec(WeaponType::k_disc_launcher_s).fire_cooldown) / k_physics_tick_ns);
+        toNanos(weapon::describe(WeaponType::k_disc_launcher_s).cooldown) / k_physics_tick_ns);
     std::array<double, 4> const bearings_deg = {0.0, 22.0, 44.0,
                                                 66.0};  // one side, tens of degrees
 
@@ -1363,7 +1364,7 @@ TEST(StepProtectorTurnRateTest, TwoOppositeSidesEngageFewerShotsThanASingleSide)
 TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) {
     DeployableState turret = makeTurret();  // aim_yaw 0, aim_yaw_rate 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
@@ -1399,7 +1400,7 @@ TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) 
 TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
     DeployableState turret = makeTurret();  // aim_yaw/aim_yaw_rate start at 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;  // near-full reversal
@@ -1426,7 +1427,7 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
 TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAccelCapPerTick) {
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
@@ -1459,7 +1460,7 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAcc
 TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
@@ -1500,7 +1501,7 @@ TEST(StepProtectorTurnRateTest,
      CooldownStaysZeroWhileYawCatchesUpThenFiresTheInstantItIsInTheCone) {
     DeployableState turret = makeTurret();  // aim_yaw 0, fire_cooldown_remaining_ns 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
@@ -1525,7 +1526,7 @@ TEST(StepProtectorTurnRateTest,
     }
     ASSERT_TRUE(fired) << "turret never caught up to the target within 200 ticks";
     EXPECT_EQ(turret.fire_cooldown_remaining_ns,
-              weaponSpec(WeaponType::k_chaingun_s).fire_cooldown);
+              weapon::describe(WeaponType::k_chaingun_s).cooldown);
 }
 
 // --- stepProtector burst-after-target-lost (2026-09-07 developer playtest, finding 2b) ---
@@ -1539,13 +1540,13 @@ TEST(StepProtectorTurnRateTest,
 TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurstCountThenStops) {
     DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
 
     int const ticks_per_shot = static_cast<int>(
-        toNanos(weaponSpec(WeaponType::k_chaingun_s).fire_cooldown) / k_physics_tick_ns);
+        toNanos(weapon::describe(WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
     std::int64_t now_ns = 0;
     int live_fires = 0;
     for (int i = 0; i < ticks_per_shot * 3; ++i) {
@@ -1583,7 +1584,7 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
 TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingImmediately) {
     DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_disc;
+    projectiles[0].kind = weapon::ProjectileType::k_disc;
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
@@ -1595,7 +1596,7 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
     ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost);
 
     int const ticks_per_shot = static_cast<int>(
-        toNanos(weaponSpec(WeaponType::k_chaingun_s).fire_cooldown) / k_physics_tick_ns);
+        toNanos(weapon::describe(WeaponType::k_chaingun_s).cooldown) / k_physics_tick_ns);
     std::int64_t now_ns = k_physics_tick_ns;
     bool burst_fired = false;
     for (int i = 0; i < ticks_per_shot + 2 && !burst_fired; ++i) {
@@ -1609,7 +1610,7 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
     ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost - 1);
 
     std::vector<ProjectileState> new_target(1);
-    new_target[0].kind = ProjectileKind::k_disc;
+    new_target[0].kind = weapon::ProjectileType::k_disc;
     new_target[0].owner_team = 2;
     new_target[0].motion = ProjectileMotion::k_free;
     new_target[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};  // 90 deg away

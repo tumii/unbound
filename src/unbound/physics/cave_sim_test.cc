@@ -180,12 +180,12 @@ bool overAnyShaft(double x_mm, double y_mm) {
 // never ends a tick out on the mountain's outer surface.
 TEST(CavePlaytest, ARoundFiredAtTheConvergingRimNeverLeavesTheCavern) {
     GameMap const& map = cave();
-    constexpr ProjectileKind k_kinds[] = {ProjectileKind::k_test_ball,
-                                          ProjectileKind::k_chaingun_round, ProjectileKind::k_disc,
-                                          ProjectileKind::k_grenade, ProjectileKind::k_mortar};
-    for (ProjectileKind const kind : k_kinds) {
-        double const radius_mm =
-            physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm);
+    constexpr weapon::ProjectileType k_kinds[] = {
+        weapon::ProjectileType::k_ball, weapon::ProjectileType::k_bullet_light,
+        weapon::ProjectileType::k_disc, weapon::ProjectileType::k_grenade,
+        weapon::ProjectileType::k_mortar_shell};
+    for (weapon::ProjectileType const kind : k_kinds) {
+        double const radius_mm = weapon::describe(kind).radius.numerical_value_in(mm);
         for (int spoke = 0; spoke < 8; ++spoke) {
             // Exactly between the side shafts, so an outward shot meets the
             // closing rim rather than an opening.

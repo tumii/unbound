@@ -19,7 +19,8 @@ namespace unbound {
 ///   and the arm slot. Declaration order is the wire/array index every `Loadout`/`PlayerState`
 ///   inventory field uses. A suit exposes `suitWeaponSlotCount` of the four positions, always the
 ///   lowest ones. `k_arm` (PLAN-arm-alternatives): the utility arm as a small-capacity weapon
-///   slot, occupied iff `Loadout::arm_item == ArmItem::k_weapon`; never selected by the numbered
+///   slot, occupied iff the arm fires a weapon (`armItemForWeapon == ArmItem::k_weapon`) at
+///   runtime; never selected by the numbered
 ///   keys nor `defaultSpawnSlot` (see `nthWeaponSlot`).
 enum class InventorySlot : std::uint8_t {
     k_melee,
@@ -33,6 +34,17 @@ enum class InventorySlot : std::uint8_t {
 /// \brief Number of `InventorySlot` values -- the fixed width of every per-slot array
 ///   (`Loadout::weapons`, `PlayerState::weapons`/`slot_cooldown_remaining`).
 inline constexpr std::size_t k_inventory_slot_count = 6;
+
+/// \brief One `WeaponType` per inventory slot.
+using SlotWeapons = std::array<WeaponType, k_inventory_slot_count>;
+
+/// \brief `k_melee` in every slot -- the default of a fresh weapon array (what a value-initialized
+///   array held while `k_melee` was the enum's first value; kept so defaults are unchanged).
+inline constexpr SlotWeapons k_all_melee_weapons = [] {
+    SlotWeapons weapons{};
+    weapons.fill(WeaponType::k_melee);
+    return weapons;
+}();
 
 /// \brief Weapon positions a suit has: light 2, medium 3, heavy 4 (armors CSV "weaponslots":
 ///   "cc--sa--s / cc--sa--s--m / cc--sa--s--m--l" minus the always-present melee slot).
@@ -83,9 +95,9 @@ struct SuitCapacity {
 
 /// \brief The capacity rule over `weapons`' four positions (`k_weapon_1..4`; the melee and arm
 ///   entries are ignored, `k_none` is ignored): for each class c from large down to sidearm, the
-///   number of carried weapons whose own `weaponSpec(w).slot` ranks >= c is at most the suit's
-///   own capacity summed over classes >= c. A melee-category weapon parked in a position always
-///   fails (a position never holds a melee weapon; the melee slot is not one of the four
+///   number of carried weapons whose own `weapon::describe(w).category` ranks >= c is at most the
+///   suit's own capacity summed over classes >= c. A melee-category weapon parked in a position
+///   always fails (a position never holds a melee weapon; the melee slot is not one of the four
 ///   positions this rule counts).
 /// \pre Every entry of `weapons` is a valid `WeaponType`.
 /// \detail Example: heavy with two mediums and no large: mediums+larges = 2 <= 1 + 1 -- one
@@ -105,19 +117,20 @@ struct SuitCapacity {
     for (std::size_t i = first; i <= last; ++i) {
         WeaponType const w = weapons[i];
         if (w == WeaponType::k_none) continue;
-        switch (weaponSpec(w).slot) {
-            case SlotCategory::k_melee:
+        switch (weapon::describe(w).category) {
+            case weapon::WeaponCategoryType::k_melee:
+            default:  // melee, arm and none never sit in a numbered weapon slot
                 return false;
-            case SlotCategory::k_sidearm:
+            case weapon::WeaponCategoryType::k_side_arm:
                 ++n_sidearm;
                 break;
-            case SlotCategory::k_small:
+            case weapon::WeaponCategoryType::k_small:
                 ++n_small;
                 break;
-            case SlotCategory::k_medium:
+            case weapon::WeaponCategoryType::k_medium:
                 ++n_medium;
                 break;
-            case SlotCategory::k_large:
+            case weapon::WeaponCategoryType::k_large:
                 ++n_large;
                 break;
         }
@@ -135,34 +148,113 @@ struct SuitCapacity {
     return true;
 }
 
-/// \brief A player's suit plus what sits in each of its six inventory slots (the sixth,
-///   `InventorySlot::k_arm`, is occupied iff `arm_item == ArmItem::k_weapon` -- PLAN-arm-
-///   alternatives) (`WeaponType::k_none` = empty), plus the modular grenade the arm throws, plus
-///   what the arm currently holds (`arm_item`). The one source of truth for "what can this player
-///   fire" --
-///   `PlayerState` carries a copy of `weapons`/`grenade`/`arm_item` (see `state.hpp`), the wire
-///   carries it in `SpawnRequestData`, and the loadout screen is the only place a player edits
-///   one. `grenade` defaults to `{k_bouncy, k_explosive}` -- today's plain grenade -- and
-///   `arm_item` defaults to `k_grenade`, so a positional-initialized `Loadout{suit, weapons}`
-///   (existing call sites) still gets a valid default.
+/// \brief A player's suit plus what sits in each of its six inventory slots
+///   (`WeaponType::k_none` = empty). The sixth, `InventorySlot::k_arm`, holds the arm's own weapon:
+///   one arm weapon per combination (a grenade or mine of one behavior x payload, the grapple, the
+///   protector), the railgun, or a sidearm/small weapon the arm fires (PLAN-arm-alternatives); an
+///   empty arm slot throws the default grenade (`k_default_arm_throw`). The one source of truth for
+///   "what can this player fire" -- `PlayerState` derives its `weapons`/`grenade`/`arm_item` from
+///   it at spawn (`armItemForWeapon`, `grenadeSpecForWeapon`), the wire carries it in
+///   `SpawnRequestData`, and the loadout screen is the only place a player edits one.
 struct Loadout {
     SuitType suit = SuitType::k_light;
-    std::array<WeaponType, k_inventory_slot_count> weapons{};
-    GrenadeSpec grenade;
-    ArmItem arm_item = ArmItem::k_grenade;
+    std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
 };
 
+/// \brief Whether `t` may sit in the arm slot: an arm item (throwable, grapple, protector), the
+///   railgun, or a sidearm/small weapon.
+[[nodiscard]] constexpr bool fitsArmSlot(WeaponType t) {
+    if (isArmItemWeapon(t) || isArmOnly(t)) return true;
+    weapon::WeaponCategoryType const c = weapon::category(t);
+    return c == weapon::WeaponCategoryType::k_side_arm || c == weapon::WeaponCategoryType::k_small;
+}
+
+/// \brief The weapon the arm of `loadout` holds: its arm slot, or `k_default_arm_throw` for an
+///   empty one.
+[[nodiscard]] constexpr WeaponType armWeapon(Loadout const& loadout) {
+    WeaponType const w = loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    return w != WeaponType::k_none ? w : k_default_arm_throw;
+}
+
+/// \brief What the arm does with `w`: throw it (a grenade or mine), place a protector, cast the
+///   grapple, or fire it as a weapon (the railgun, a sidearm/small weapon).
+[[nodiscard]] constexpr ArmItem armItemForWeapon(WeaponType w) {
+    if (isArmThrowable(w)) return ArmItem::k_grenade;
+    if (w == WeaponType::k_protector) return ArmItem::k_protector_turret;
+    if (w == WeaponType::k_grapple) return ArmItem::k_grapple;
+    return ArmItem::k_weapon;
+}
+
+/// \brief The grenade `w` throws or places (its behavior and payload), the default grenade for
+///   every weapon that throws none.
+[[nodiscard]] constexpr GrenadeSpec grenadeSpecForWeapon(WeaponType w) {
+    if (!isArmThrowable(w)) return GrenadeSpec{};
+    return GrenadeSpec{weapon::behavior(w), weapon::payload(w)};
+}
+
+/// \brief `armItemForWeapon(armWeapon(loadout))`.
+[[nodiscard]] constexpr ArmItem armItem(Loadout const& loadout) {
+    return armItemForWeapon(armWeapon(loadout));
+}
+
+/// \brief `grenadeSpecForWeapon(armWeapon(loadout))`.
+[[nodiscard]] constexpr GrenadeSpec grenadeSpec(Loadout const& loadout) {
+    return grenadeSpecForWeapon(armWeapon(loadout));
+}
+
+/// \brief The arm weapon a loadout screen's separate choices name: the throwable of `grenade`'s
+///   behavior x payload for `k_grenade`, the protector/grapple for theirs, `fired` for `k_weapon`
+///   (`k_railgun` if that is empty); `k_default_arm_throw` for anything else (the flag).
+[[nodiscard]] constexpr WeaponType armWeaponForChoices(ArmItem item, GrenadeSpec grenade,
+                                                       WeaponType fired) {
+    switch (item) {
+        case ArmItem::k_grenade: {
+            WeaponType const w = armThrowWeapon(grenade);
+            return w != WeaponType::k_none ? w : k_default_arm_throw;
+        }
+        case ArmItem::k_protector_turret:
+            return WeaponType::k_protector;
+        case ArmItem::k_grapple:
+            return WeaponType::k_grapple;
+        case ArmItem::k_weapon:
+            // anything the arm cannot fire (nothing, an arm item, a weapon too big for the arm)
+            // falls back to the railgun
+            return fired != WeaponType::k_none && !isArmItemWeapon(fired) && fitsArmSlot(fired)
+                       ? fired
+                       : WeaponType::k_railgun;
+        default:
+            return k_default_arm_throw;
+    }
+}
+
+/// \brief `weapons[k_arm]` of a loadout whose arm holds `item`/`grenade`/`fired` (see
+///   `armWeaponForChoices`) -- the loadout screen's and config's one write path to the arm.
+/// \detail The default grenade is stored as an empty arm slot, its canonical form.
+constexpr void setArmChoices(Loadout& loadout, ArmItem item, GrenadeSpec grenade,
+                             WeaponType fired) {
+    WeaponType const w = armWeaponForChoices(item, grenade, fired);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        w == k_default_arm_throw ? WeaponType::k_none : w;
+}
+
+/// \brief Switches the arm of `loadout` to `item`, keeping its grenade and fired weapon choices.
+constexpr void setArmItem(Loadout& loadout, ArmItem item) {
+    WeaponType const fired =
+        armItem(loadout) == ArmItem::k_weapon ? armWeapon(loadout) : WeaponType::k_none;
+    setArmChoices(loadout, item, grenadeSpec(loadout), fired);
+}
+
+/// \brief Arms `loadout` with the throwable of `grenade`'s behavior x payload.
+constexpr void setGrenade(Loadout& loadout, GrenadeSpec grenade) {
+    setArmChoices(loadout, ArmItem::k_grenade, grenade, WeaponType::k_none);
+}
+
 /// \brief Whether putting `t` into `slot` of `loadout` keeps the per-slot rules (`suit` has
-///   `slot`; `k_none` always fits a slot the suit has; not `k_arm_throw`; an `arm_only` row (the
-///   railgun) only in `k_arm`; a melee-category weapon only in `k_melee`) and, for the four
-///   numbered positions, `capacityHolds` once `t` is placed there -- the loadout screen's live
-///   option filter. For `slot == k_arm`: `k_none`, or a sidearm- or small-category row --
-///   `arm_only` does NOT bypass this category check (unchanged from before this plan: the arm
-///   slot's own capacity is small regardless of `arm_only`; today's one `arm_only` row, the
-///   railgun, happens to be small-category, so this has no visible effect yet, but a future
-///   `arm_only` row of a bigger category would still be rejected here). Ignores the
-///   melee-not-empty, grenade, protector and arm_item rules `validateLoadout` also checks -- this
-///   is a per-slot/per-weapon question only.
+///   `slot`; `k_none` always fits a slot the suit has; the arm slot takes exactly what
+///   `fitsArmSlot` allows -- the protector only on a suit with at least
+///   `k_protector_min_grenade_slots` grenade slots; an arm item or the railgun never fits any
+///   other slot; a melee-category weapon only in `k_melee`) and, for the four numbered positions,
+///   `capacityHolds` once `t` is placed there -- the loadout screen's live option filter.
 /// \pre `loadout.weapons`' entries and `t` are valid `WeaponType`s.
 /// \detail A slot the suit lacks never fits anything, not even `k_none` -- the caller (the
 ///   loadout screen) never draws a combo for such a slot in the first place, so this only matters
@@ -171,41 +263,27 @@ struct Loadout {
                                                WeaponType t) {
     if (!suitHasSlot(loadout.suit, slot)) return false;
     if (t == WeaponType::k_none) return true;
-    if (t == WeaponType::k_arm_throw) return false;
-    WeaponSpec const& spec = weaponSpec(t);
-    if (spec.arm_only && slot != InventorySlot::k_arm) return false;
-    if (slot == InventorySlot::k_melee) return spec.slot == SlotCategory::k_melee;
-    if (spec.slot == SlotCategory::k_melee) return false;
     if (slot == InventorySlot::k_arm) {
-        return spec.slot == SlotCategory::k_sidearm || spec.slot == SlotCategory::k_small;
+        if (!fitsArmSlot(t)) return false;
+        return t != WeaponType::k_protector ||
+               grenadeCountForSuit(loadout.suit) >= k_protector_min_grenade_slots;
     }
+    if (isArmItemWeapon(t) || isArmOnly(t)) return false;
+    weapon::WeaponDescription const& spec = weapon::describe(t);
+    if (slot == InventorySlot::k_melee) return spec.category == weapon::WeaponCategoryType::k_melee;
+    if (spec.category == weapon::WeaponCategoryType::k_melee) return false;
     std::array<WeaponType, k_inventory_slot_count> trial = loadout.weapons;
     trial[static_cast<std::size_t>(slot)] = t;
     return capacityHolds(loadout.suit, trial);
 }
 
 /// \brief The server's admission rule for a loadout: whether `loadout` may be spawned as-is.
-/// \detail True iff, for every slot `i`: the weapon byte is a valid `WeaponType`
-///   (`< k_weapon_type_count`, checked before any table lookup -- an out-of-range wire byte reads
-///   as invalid rather than indexing `k_weapon_table` out of bounds); if `!suitHasSlot(suit, i)`
-///   then `weapons[i] == k_none`; `weapons[i] != k_arm_throw` for every slot; and an `arm_only`
-///   row (PLAN-arm-alternatives, e.g. the railgun) is rejected in every slot but `k_arm`. The
-///   melee slot additionally requires its own weapon to be melee-category (so it may never be
-///   empty -- checked again explicitly below); the arm slot additionally requires the weapon
-///   there to be sidearm- or small-category, `arm_only` rows included (unchanged from before this
-///   plan -- the arm's own capacity is small regardless of `arm_only`; today's one `arm_only`
-///   row, the railgun, happens to be small-category, so this has no visible effect yet). The four
-///   numbered positions carry no per-slot category rule of their
-///   own -- instead, once every slot above passes, `capacityHolds(loadout.suit, loadout.weapons)`
-///   must hold across them. Additionally, `grenade.chassis` must be `< k_grenade_chassis_count`
-///   and `grenade.payload` must be `< k_grenade_payload_count` (both range checks against the raw
-///   enum byte, the same "an out-of-range wire byte is invalid" rule as a weapon slot); `arm_item`
-///   must be `< k_arm_item_count`; `arm_item == ArmItem::k_flag` is always rejected (PLAN-flag: a
-///   loadout may never request the flag, only a grab sets it); `arm_item == k_protector_turret`
-///   additionally requires `grenadeCountForSuit(suit) >= k_protector_min_grenade_slots` (heavy
-///   only, CSV "needs at least 5 gren slots"); `arm_item == ArmItem::k_weapon` requires
-///   `weapons[k_arm] != k_none` (already fit-checked by the per-slot loop above); every other
-///   `arm_item` requires `weapons[k_arm] == k_none`. Pure.
+/// \detail True iff, for every slot `i`: the weapon byte is a valid `WeaponType`; a slot the suit
+///   lacks is empty; and a non-empty slot passes `weaponFitsLoadout`'s per-slot rules (the arm slot
+///   `fitsArmSlot` plus the protector's grenade-slot minimum; an arm item or the railgun in no
+///   other slot; the melee slot melee-category). Once every slot passes,
+///   `capacityHolds(loadout.suit, loadout.weapons)` must hold across the four numbered positions,
+///   and the melee slot must not be empty. An empty arm slot is valid (the default grenade). Pure.
 [[nodiscard]] constexpr bool validateLoadout(Loadout const& loadout) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
@@ -216,85 +294,62 @@ struct Loadout {
             continue;
         }
         if (w == WeaponType::k_none) continue;
-        if (w == WeaponType::k_arm_throw) return false;
-        WeaponSpec const& spec = weaponSpec(w);
-        if (spec.arm_only && slot != InventorySlot::k_arm) return false;
-        if (slot == InventorySlot::k_melee) {
-            if (spec.slot != SlotCategory::k_melee) return false;
-        } else if (slot == InventorySlot::k_arm) {
-            if (spec.slot != SlotCategory::k_sidearm && spec.slot != SlotCategory::k_small) {
+        if (slot == InventorySlot::k_arm) {
+            if (!fitsArmSlot(w)) return false;
+            if (w == WeaponType::k_protector &&
+                grenadeCountForSuit(loadout.suit) < k_protector_min_grenade_slots) {
                 return false;
             }
+            continue;
+        }
+        if (isArmItemWeapon(w) || isArmOnly(w)) return false;
+        if (slot == InventorySlot::k_melee &&
+            weapon::category(w) != weapon::WeaponCategoryType::k_melee) {
+            return false;
         }
     }
     if (!capacityHolds(loadout.suit, loadout.weapons)) return false;
-    if (static_cast<std::size_t>(loadout.grenade.chassis) >= k_grenade_chassis_count) return false;
-    if (static_cast<std::size_t>(loadout.grenade.payload) >= k_grenade_payload_count) return false;
-    if (static_cast<std::size_t>(loadout.arm_item) >= k_arm_item_count) return false;
-    if (loadout.arm_item == ArmItem::k_flag) return false;
-    if (loadout.arm_item == ArmItem::k_protector_turret &&
-        grenadeCountForSuit(loadout.suit) < k_protector_min_grenade_slots) {
-        return false;
-    }
-    WeaponType const arm_weapon = loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
-    if (loadout.arm_item == ArmItem::k_weapon) {
-        if (arm_weapon == WeaponType::k_none) return false;
-    } else if (arm_weapon != WeaponType::k_none) {
-        return false;
-    }
     return loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] != WeaponType::k_none;
 }
 
 /// \brief Repairs `loadout` so `validateLoadout` holds on the result. Pure.
-/// \detail Per slot: an out-of-range weapon byte, or `k_arm_throw`, or a weapon in a slot the
-///   suit lacks, or an `arm_only` row (e.g. the railgun) outside `k_arm`, or a non-melee weapon
-///   in the melee slot, or a non-sidearm/non-small weapon in the arm slot (`arm_only` rows
-///   included -- the arm's own capacity is small regardless of `arm_only`; today's one
-///   `arm_only` row, the railgun, happens to be small-category, so this has no visible effect
-///   yet) becomes `k_none`; a `k_none` in a slot the suit has stays `k_none`. After every slot is
-///   fixed, an
-///   empty melee slot (always present -- every suit has it) becomes `k_melee`. Then the four
-///   numbered positions (`k_weapon_1..4`) are walked in order, greedily: each position's weapon
-///   is kept only if `capacityHolds(loadout.suit, weapons)` still holds with every earlier
+/// \detail Per slot: an out-of-range weapon byte, a weapon in a slot the suit lacks, anything in
+///   the arm slot `fitsArmSlot` rejects (or the protector on a suit with fewer than
+///   `k_protector_min_grenade_slots` grenade slots), an arm item or the railgun outside the arm
+///   slot, or a non-melee weapon in the melee slot becomes `k_none` (an emptied arm slot throws the
+///   default grenade, which is also canonically stored as an empty arm slot). After every slot is
+///   fixed, an empty melee slot (always present -- every suit has it) becomes `k_melee`. Then the
+///   four numbered positions (`k_weapon_1..4`) are walked in order, greedily: each position's
+///   weapon is kept only if `capacityHolds(loadout.suit, weapons)` still holds with every earlier
 ///   position's own (already-decided) contents and this one's -- so the FIRST weapon that would
 ///   push a class over capacity survives and every later one that would is cleared to `k_none`
-///   (deterministic, left to right). An out-of-range `grenade.chassis`/`grenade.payload` byte
-///   resets just that one field to its default (`k_bouncy`/`k_explosive`), independently of the
-///   other field. An out-of-range `arm_item` byte, `arm_item == ArmItem::k_flag`, or
-///   `k_protector_turret` on a suit with fewer than `k_protector_min_grenade_slots` grenade
-///   slots, resets `arm_item` to `k_grenade`. Finally, `weapons[k_arm]` is reconciled with the
-///   (by-then-final) `arm_item`: `k_weapon` with an empty (or just-cleared) arm slot becomes
-///   `k_railgun` (always a valid fit, `arm_only`); any other `arm_item` clears the arm slot to
-///   `k_none`, whatever it held.
+///   (deterministic, left to right).
 [[nodiscard]] constexpr Loadout sanitizeLoadout(Loadout const& loadout) {
     Loadout result = loadout;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
         WeaponType& w = result.weapons[i];
-        if (static_cast<std::size_t>(w) >= k_weapon_type_count) {
-            w = WeaponType::k_none;
-            continue;
-        }
-        if (w == WeaponType::k_arm_throw) {
-            w = WeaponType::k_none;
-            continue;
-        }
-        if (!suitHasSlot(result.suit, slot)) {
+        if (static_cast<std::size_t>(w) >= k_weapon_type_count || !suitHasSlot(result.suit, slot)) {
             w = WeaponType::k_none;
             continue;
         }
         if (w == WeaponType::k_none) continue;
-        WeaponSpec const& spec = weaponSpec(w);
-        if (spec.arm_only && slot != InventorySlot::k_arm) {
+        if (slot == InventorySlot::k_arm) {
+            bool const protector_without_slots =
+                w == WeaponType::k_protector &&
+                grenadeCountForSuit(result.suit) < k_protector_min_grenade_slots;
+            // the default grenade's canonical form is an empty arm slot
+            if (!fitsArmSlot(w) || protector_without_slots || w == k_default_arm_throw) {
+                w = WeaponType::k_none;
+            }
+            continue;
+        }
+        if (isArmItemWeapon(w) || isArmOnly(w)) {
             w = WeaponType::k_none;
             continue;
         }
-        if (slot == InventorySlot::k_melee && spec.slot != SlotCategory::k_melee) {
-            w = WeaponType::k_none;
-            continue;
-        }
-        if (slot == InventorySlot::k_arm && spec.slot != SlotCategory::k_sidearm &&
-            spec.slot != SlotCategory::k_small) {
+        if (slot == InventorySlot::k_melee &&
+            weapon::category(w) != weapon::WeaponCategoryType::k_melee) {
             w = WeaponType::k_none;
         }
     }
@@ -315,30 +370,6 @@ struct Loadout {
         }
     }
 
-    if (static_cast<std::size_t>(result.grenade.chassis) >= k_grenade_chassis_count) {
-        result.grenade.chassis = GrenadeChassis::k_bouncy;
-    }
-    if (static_cast<std::size_t>(result.grenade.payload) >= k_grenade_payload_count) {
-        result.grenade.payload = GrenadePayload::k_explosive;
-    }
-    if (static_cast<std::size_t>(result.arm_item) >= k_arm_item_count) {
-        result.arm_item = ArmItem::k_grenade;
-    }
-    if (result.arm_item == ArmItem::k_flag) {
-        result.arm_item = ArmItem::k_grenade;
-    }
-    if (result.arm_item == ArmItem::k_protector_turret &&
-        grenadeCountForSuit(result.suit) < k_protector_min_grenade_slots) {
-        result.arm_item = ArmItem::k_grenade;
-    }
-    std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
-    if (result.arm_item == ArmItem::k_weapon) {
-        if (result.weapons[arm_index] == WeaponType::k_none) {
-            result.weapons[arm_index] = WeaponType::k_railgun;
-        }
-    } else {
-        result.weapons[arm_index] = WeaponType::k_none;
-    }
     return result;
 }
 
@@ -364,8 +395,8 @@ struct Loadout {
 
 /// \brief The inventory slot a fresh spawn should have equipped: among `weapons`' OCCUPIED
 ///   non-melee, non-arm positions, the one whose weapon's own catalogue category
-///   (`weaponSpec(...).slot`, the sidearm < small < medium < large ladder `slot.hpp`'s
-///   `SlotCategory` declares) ranks highest.
+///   (`weapon::describe(...).category`, the sidearm < small < medium < large ladder `slot.hpp`'s
+///   `weapon::WeaponCategoryType` declares) ranks highest.
 /// \pre None; every input is answered, including an all-empty-non-melee loadout.
 /// \detail A tie (two occupied positions whose weapons share a category, e.g. two sidearm-
 ///   category weapons in a medium suit's `k_weapon_1`/`k_weapon_2`) resolves to the HIGHER slot
@@ -376,12 +407,17 @@ struct Loadout {
 [[nodiscard]] constexpr std::uint8_t defaultSpawnSlot(
     std::array<WeaponType, k_inventory_slot_count> const& weapons) {
     std::uint8_t best_index = static_cast<std::uint8_t>(InventorySlot::k_melee);
-    std::optional<SlotCategory> best_category;
+    std::optional<weapon::WeaponCategoryType> best_category;
     std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
     for (std::size_t i = 1; i < arm_index; ++i) {
         WeaponType const w = weapons[i];
         if (w == WeaponType::k_none) continue;
-        SlotCategory const category = weaponSpec(w).slot;
+        // an arm item ranks lowest, like the melee category it replaced as the former arm-throw
+        // row's filler (the arm category itself sits outside the size ranking)
+        weapon::WeaponCategoryType const category =
+            weapon::describe(w).category == weapon::WeaponCategoryType::k_arm
+                ? weapon::WeaponCategoryType::k_melee
+                : weapon::describe(w).category;
         if (!best_category.has_value() ||
             static_cast<int>(category) >= static_cast<int>(*best_category)) {
             best_category = category;
@@ -394,8 +430,8 @@ struct Loadout {
 /// \brief The loadout a suit spawns with when the player has chosen none of its own.
 /// \detail light: {melee, pistol, disc_launcher_s, none, none, none}; medium: {melee, pistol,
 ///   chaingun_s, disc_launcher_m, none, none}; heavy: {melee, shotgun, chaingun_s,
-///   disc_launcher_m, mortar, none} -- the arm slot (sixth entry) is always `k_none` (the arm
-///   defaults to the utility arm, `ArmItem::k_grenade`). Every one of the three always satisfies
+///   disc_launcher_m, mortar, none} -- the arm slot (sixth entry) is always `k_none` (the default
+///   grenade). Every one of the three always satisfies
 ///   `validateLoadout` (and, in particular, `capacityHolds`).
 [[nodiscard]] constexpr Loadout defaultLoadout(SuitType suit) {
     switch (suit) {

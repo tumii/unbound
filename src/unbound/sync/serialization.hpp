@@ -36,7 +36,7 @@ namespace unbound {
 ///   `grapple_cast_origin`, landing right after `grapple_rest_length_mm`, in that order: `u8
 ///   grapple_bend_count`, both `grapple_bends` slots (each `i32 x, y, z`, always written, zeroed
 ///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`). Bumped
-///   to 27 (PLAN-shuriken-launcher) for no new field -- `ProjectileKind::k_shuriken` and
+///   to 27 (PLAN-shuriken-launcher) for no new field -- `weapon::ProjectileType::k_disc` and
 ///   `WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
 ///   (`k_projectile_kind_count` 6 -> 7, `k_weapon_type_count` 18 -> 21), so an old build's decoder
 ///   would reject a byte a new build legitimately writes. Bumped to 28 (PLAN-impaler) for
@@ -44,8 +44,8 @@ namespace unbound {
 ///   `slot_cooldown_remaining` in `putPlayer`/`getPlayer`), `PlayerInputState::reload_pressed`
 ///   (landing right after `desired_slot` in `putInput`/`getInput`), and the further-grown wire
 ///   range checks (`k_projectile_kind_count` 7 -> 9, `k_weapon_type_count` 21 -> 27). Bumped to 29
-///   (PLAN-shock-payload-flag-drop) for `GrenadePayload::k_shock` (`k_grenade_payload_count` 2 ->
-///   3, read by the existing `GrenadePayload` range checks -- no new wire field there),
+///   (PLAN-shock-payload-flag-drop) for `weapon::PayloadType::k_shock` (then `k_grenade_payloads` 2
+///   -> 3, read by the existing `weapon::PayloadType` range checks -- no new wire field there),
 ///   `PlayerState::overcharge_remaining_ns` (landing right after `stowed_arm_item` in
 ///   `putPlayer`/`getPlayer`) and `Explosion::payload` (landing right after `impulse_percent` in
 ///   `putExplosion`/`getExplosion`). Bumped to 30 (PLAN-mine-behaviour) for

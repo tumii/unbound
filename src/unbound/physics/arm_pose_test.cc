@@ -18,7 +18,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 
 // armMotion/armPose's own \detail (PLAN-arm-kinematics, Design "Arm timeline" / "The utility arm
-// on the chain"). The arm's real reload (weaponSpec(k_arm_throw).fire_cooldown) and the
+// on the chain"). The arm's real reload (weapon::describe(an arm throwable).cooldown) and the
 // swing/return durations are read symbolically throughout -- never assumed to be any particular
 // millisecond figure -- so these tests hold regardless of how those tuning numbers are retuned.
 namespace unbound {
@@ -28,7 +28,7 @@ using namespace mp_units::si::unit_symbols;
 
 inline constexpr Length k_tol = 1e-6 * mm;
 
-NanosecondI64 const k_reload = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+NanosecondI64 const k_reload = weapon::describe(k_default_arm_throw).cooldown;
 
 std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
 std::array<Vec3<double>, 4> const k_cardinal_aims = {
@@ -109,9 +109,9 @@ TEST(ArmMotionTest, ZeroCooldownWithNoChargeIsIdle) {
 }
 
 // PLAN-arm-alternatives: armMotion's own \brief -- the reload armMotion reads off a positive
-// arm_cooldown_remaining is armFireCooldownNs(state.arm_item), not always weaponSpec(k_arm_throw)
-// .fire_cooldown -- the grapple's own 1.5s cycle (k_grapple_fire_cooldown_ns), distinct from the
-// grenade/protector throw cooldown every other ArmMotionTest above measures against.
+// arm_cooldown_remaining is armFireCooldownNs(state.arm_item), not always weapon::describe(an arm
+// throwable) .fire_cooldown -- the grapple's own 1.5s cycle (k_grapple_fire_cooldown_ns), distinct
+// from the grenade/protector throw cooldown every other ArmMotionTest above measures against.
 TEST(ArmMotionTest, GrappleCooldownReadsTheGrapplesOwnFireCooldownNotTheArmThrowsReload) {
     ASSERT_NE(k_grapple_fire_cooldown_ns, k_reload)
         << "test setup: the grapple's own cooldown must differ from the arm throw's for this to "

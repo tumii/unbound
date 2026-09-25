@@ -71,9 +71,9 @@ struct StartAction {
 //                                 > 0`, which no melee-category row has) -- the melee slot's own
 //                                 choices (today "melee"/"shock_lance") live in "melee_weapons"
 //                                 instead (PLAN-night8-shock-lance). Each "melee_weapons" entry's
-//                                 "shock" is whether that row's `MeleeSpec::shock` is set (the
+//                                 "shock" is whether that row's `weapon::Melee::shock` is set (the
 //                                 shock lance, not the default blade); "energy_cost" is that row's
-//                                 own `MeleeSpec::energy_cost` (0 for the blade);
+//                                 own `weapon::Melee::energy_cost` (0 for the blade);
 //                                 "shock_damage_percent" and "overcharge_s" are
 //                                 `physics/shock.hpp`'s
 //                                 `k_shock_damage_percent_of_energy`/`k_overcharge_ns` (in seconds)

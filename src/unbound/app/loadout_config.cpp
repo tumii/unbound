@@ -195,22 +195,22 @@ void installLoadoutChoices() {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_suit", suit_choices);
     }
     // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
-    // category IS melee, EXCLUDING `k_arm_throw`/`k_none` (both also carry the neutral
-    // `SlotCategory::k_melee` filler value on their own row, without being real melee-slot
-    // occupants -- see their own rows' comments in weapon_table.hpp), no "none" entry (the melee
-    // slot may never sit empty).
+    // category IS melee, EXCLUDING an arm throwable (`isArmThrowable`)/`k_none` (both also carry
+    // the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row, without
+    // being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp), no
+    // "none" entry (the melee slot may never sit empty).
     std::vector<std::string_view> melee_choices;
-    for (WeaponSpec const& row : k_weapon_table) {
-        if (row.slot != SlotCategory::k_melee) continue;
-        if (row.type == WeaponType::k_arm_throw || row.type == WeaponType::k_none) continue;
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.category != weapon::WeaponCategoryType::k_melee) continue;
+        if (isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
         melee_choices.push_back(weaponConfigToken(row.type));
     }
     for (int i = 1; i <= 9; ++i) {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_melee", melee_choices);
     }
     std::vector<std::string_view> position_choices = {"none"};
-    for (WeaponSpec const& row : k_weapon_table) {
-        if (row.slot == SlotCategory::k_melee || row.type == WeaponType::k_arm_throw ||
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.category == weapon::WeaponCategoryType::k_melee || isArmItemWeapon(row.type) ||
             row.type == WeaponType::k_none) {
             continue;
         }
@@ -226,13 +226,13 @@ void installLoadoutChoices() {
     // small category, or an arm_only row like the railgun) -- unchanged by PLAN-loadout-free-
     // slots, which only touches the four numbered positions above.
     std::vector<std::string_view> arm_weapon_choices = {"none"};
-    for (WeaponSpec const& row : k_weapon_table) {
-        if (row.slot == SlotCategory::k_melee || row.type == WeaponType::k_arm_throw ||
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.category == weapon::WeaponCategoryType::k_melee || isArmItemWeapon(row.type) ||
             row.type == WeaponType::k_none) {
             continue;
         }
-        if (row.arm_only || row.slot == SlotCategory::k_sidearm ||
-            row.slot == SlotCategory::k_small) {
+        if (isArmOnly(row.type) || row.category == weapon::WeaponCategoryType::k_side_arm ||
+            row.category == weapon::WeaponCategoryType::k_small) {
             arm_weapon_choices.push_back(weaponConfigToken(row.type));
         }
     }
@@ -255,11 +255,12 @@ Loadout loadoutFromConfig(GameConfig const& config, int i) {
         weaponFromConfigToken(config.*refs.weapon_3);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weaponFromConfigToken(config.*refs.weapon_4);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-        weaponFromConfigToken(config.*refs.arm_weapon);
-    loadout.grenade.chassis = grenadeChassisFromToken(config.*refs.grenade_chassis);
-    loadout.grenade.payload = grenadePayloadFromToken(config.*refs.grenade_payload);
-    loadout.arm_item = armItemFromToken(config.*refs.arm_item);
+    // The file keeps the loadout screen's separate arm choices; the loadout holds the one arm
+    // weapon they name.
+    setArmChoices(loadout, armItemFromToken(config.*refs.arm_item),
+                  GrenadeSpec{grenadeBehaviorFromName(config.*refs.grenade_chassis),
+                              grenadePayloadFromName(config.*refs.grenade_payload)},
+                  weaponFromConfigToken(config.*refs.arm_weapon));
     return sanitizeLoadout(loadout);
 }
 
@@ -277,11 +278,13 @@ void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout c
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)]);
     config.*refs.weapon_4 =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)]);
-    config.*refs.grenade_chassis = std::string(grenadeChassisToken(loadout.grenade.chassis));
-    config.*refs.grenade_payload = std::string(grenadePayloadToken(loadout.grenade.payload));
-    config.*refs.arm_item = std::string(armItemToken(loadout.arm_item));
+    ArmItem const item = armItem(loadout);
+    GrenadeSpec const grenade = grenadeSpec(loadout);
+    config.*refs.grenade_chassis = std::string(weapon::name(grenade.chassis));
+    config.*refs.grenade_payload = std::string(weapon::name(grenade.payload));
+    config.*refs.arm_item = std::string(armItemToken(item));
     config.*refs.arm_weapon =
-        weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
+        weaponConfigName(item == ArmItem::k_weapon ? armWeapon(loadout) : WeaponType::k_none);
 }
 
 std::string loadoutName(GameConfig const& config, int i) {

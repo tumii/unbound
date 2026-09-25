@@ -1190,10 +1190,10 @@ Vec3<double> weaponAimDirFromWorldPoint(PlayerState const& state, Slice const& s
 // drawPlayer's doc comment). Each pose is expanded through weaponPartPoses(pose, weapon,
 // chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot)); every part (cylinders included)
 // draws through the same drawWeaponBoxRect projection, using its own half_extents.y/.z as the
-// rect's bounding box. Colour is `meleeBladeColor` (PLAN-night8-shock-lance), not the plain
+// rect's bounding box. Colour is `weaponColor` (PLAN-night8-shock-lance), not the plain
 // `weaponColor`: identical to it for every weapon but `k_shock_lance` (which only a melee slot can
 // ever hold), where it reads cyan instead of the fallback red `weaponColor` would otherwise give a
-// row whose own `kind` is the neutral placeholder `k_test_ball`.
+// row whose own `kind` is the neutral placeholder `k_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, Vec3<double> const& aim_dir) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -1204,7 +1204,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         auto const slot = static_cast<InventorySlot>(i);
         double const spin_rad = chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot);
         WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad);
-        SDL_FColor const color = meleeBladeColor(weapon);
+        SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponBoxRect(renderer, camera, slice, parts.parts[j].pose, color);
         }
@@ -1217,7 +1217,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 // same drawWeaponBoxRect projection drawWeaponBoxes uses. The blade slab itself is not drawn here
 // -- drawWeaponBoxes' weaponBoxPoses already puts it at meleeBladePose for the melee slot while
 // the swing is below progress 1, so drawing it again here would submit it twice. PLAN-night8-
-// shock-lance: while the melee slot holds the shock lance, the trail draws in `meleeBladeColor`
+// shock-lance: while the melee slot holds the shock lance, the trail draws in `weaponColor`
 // (cyan) instead of the wielder's own `effect_color` -- the blade's trail keeps personalizing to
 // the wielder, the lance's announces the payload instead.
 void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
@@ -1227,7 +1227,7 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
 
     WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     SDL_FColor const trail_color =
-        melee_weapon == WeaponType::k_shock_lance ? meleeBladeColor(melee_weapon) : effect_color;
+        melee_weapon == WeaponType::k_shock_lance ? weaponColor(melee_weapon) : effect_color;
     for (render::MeleeTrailSlab const& slab : render::buildMeleeTrail(state)) {
         SDL_FColor slab_color = trail_color;
         slab_color.a = slab.alpha;
@@ -1511,7 +1511,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
         [](TrailEntry const& e) {
             return projectileHeadRenderRadiusMm(e.kind).numerical_value_in(mm);
         },
-        [](TrailEntry const& e) { return colorForProjectile(e.kind, e.payload); },
+        [](TrailEntry const& e) { return colorForProjectile(e.weapon); },
         [](TrailEntry const& e) { return trailWindowNsForProjectile(e.kind); },
         [](TrailEntry const& e) { return trailHeadAlphaForProjectile(e.kind); });
 }
@@ -1601,11 +1601,11 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
             sliceCoordinate(slice, static_cast<double>(p.position.x.numerical_value_in(mm)),
                             static_cast<double>(p.position.y.numerical_value_in(mm)));
         // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade reads as the SAME object
-        // it becomes once it settles -- k_mine_color body (not colorForProjectile's payload hue)
-        // plus the vertical disc's own spin cue, drawn at k_mine_radius_mm rather than this kind's
+        // it becomes once it settles -- its payload-coloured body plus the vertical disc's own spin
+        // cue, drawn at k_mine_radius_mm rather than this kind's
         // own head radius so nothing jumps in size the instant it settles.
         bool const is_hover_mine =
-            p.kind == ProjectileKind::k_grenade && chassisProperties(p.chassis).hovers;
+            p.kind == weapon::ProjectileType::k_grenade && chassisProperties(p.chassis).hovers;
         double const radius_mm =
             is_hover_mine ? toMillimetersF64(k_mine_radius_mm)
                           : sliceProjectileDrawRadiusMm(
@@ -1613,8 +1613,7 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                                     ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                                     : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm),
                                 camera.pixels_per_mm);
-        SDL_FColor const body_color =
-            is_hover_mine ? k_mine_color : colorForProjectile(p.kind, p.payload);
+        SDL_FColor const body_color = colorForProjectile(firingWeapon(p.kind, p.weapon));
         double const position_z_mm = static_cast<double>(p.position.z.numerical_value_in(mm));
         drawSweptCapsule(renderer, camera, prev_s,
                          static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
@@ -1639,7 +1638,7 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
             static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
         double const radius_mm =
             explosion.radius_mm.numerical_value_in(mm) * static_cast<double>(age_fraction);
-        SDL_FColor color = colorForProjectile(explosion.source_projectile_kind, explosion.payload);
+        SDL_FColor color = colorForProjectile(explosion.source_weapon);
         color.a = 1.0f - age_fraction;
 
         double const s =

@@ -97,8 +97,8 @@ struct ChatOverlayLine {
 ///   source `ui::TextSegment::agent != 0`, the roster's own colour (a live bot's own team colour if
 ///   it has no roster entry, else white) -- wins over any tint; otherwise resolved from
 ///   `ui::TextSegment::tint` (`world::projectileHue(tint_value)` for `k_projectile`, the raw
-///   `ProjectileKind` byte; `world::teamHue(tint_value)` for `k_team`, white for a `tint_value`
-///   `teamHue` does not know; `nullopt`, the line's own tone colour, for `k_none`).
+///   `weapon::ProjectileType` byte; `world::teamHue(tint_value)` for `k_team`, white for a
+///   `tint_value` `teamHue` does not know; `nullopt`, the line's own tone colour, for `k_none`).
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<PlayerTag> const& roster,
     std::span<PlayerState const> others,

@@ -6,7 +6,7 @@
 
 #include "src/unbound/physics/projectile_kind.hpp"
 
-// PLAN-chaingun-tracer: k_chaingun_round switches to the cone tracer with its own brighter head
+// PLAN-chaingun-tracer: k_bullet_light switches to the cone tracer with its own brighter head
 // alpha and point-tail radius scale; every other kind keeps the general sphere-streak table. The
 // exact chaingun head alpha (0.55f) is an engineering/look value the plan says not to pin -- these
 // tests assert the relation to the shared table instead.
@@ -16,20 +16,21 @@ namespace {
 
 TEST(UsesConeTracerTest, TrueOnlyForChaingunRoundAcrossEveryKind) {
     for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
-        auto const kind = static_cast<ProjectileKind>(i);
-        EXPECT_EQ(usesConeTracer(kind), kind == ProjectileKind::k_chaingun_round)
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        EXPECT_EQ(usesConeTracer(kind), kind == weapon::ProjectileType::k_bullet_light)
             << "kind index " << i;
     }
 }
 
 TEST(TracerHeadAlphaForProjectileTest, ChaingunRoundIsBrighterThanTheGeneralStreakDefault) {
-    EXPECT_GT(tracerHeadAlphaForProjectile(ProjectileKind::k_chaingun_round), k_tracer_head_alpha);
+    EXPECT_GT(tracerHeadAlphaForProjectile(weapon::ProjectileType::k_bullet_light),
+              k_tracer_head_alpha);
 }
 
 TEST(TracerHeadAlphaForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
     for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
-        auto const kind = static_cast<ProjectileKind>(i);
-        if (kind == ProjectileKind::k_chaingun_round) continue;
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        if (kind == weapon::ProjectileType::k_bullet_light) continue;
         EXPECT_EQ(tracerHeadAlphaForProjectile(kind), k_tracer_head_alpha) << "kind index " << i;
     }
 }
@@ -39,13 +40,13 @@ TEST(TracerHeadAlphaForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefa
 // contiguous-cone contract (the tail end radius is 0 at the window edge), not an incidental
 // engineering constant, so it is asserted directly rather than only as a relation.
 TEST(TracerTailRadiusScaleForProjectileTest, ChaingunRoundTapersToAPoint) {
-    EXPECT_EQ(tracerTailRadiusScaleForProjectile(ProjectileKind::k_chaingun_round), 0.0);
+    EXPECT_EQ(tracerTailRadiusScaleForProjectile(weapon::ProjectileType::k_bullet_light), 0.0);
 }
 
 TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
     for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
-        auto const kind = static_cast<ProjectileKind>(i);
-        if (kind == ProjectileKind::k_chaingun_round) continue;
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        if (kind == weapon::ProjectileType::k_bullet_light) continue;
         EXPECT_EQ(tracerTailRadiusScaleForProjectile(kind), k_tracer_tail_radius_scale)
             << "kind index " << i;
     }

@@ -44,7 +44,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
 
     auto const delta_v_at = [&](double distance_mm) {
         PlayerState ego;
@@ -72,7 +72,7 @@ TEST(ApplyExplosionForceTest, PushesRadiallyOutwardFromSeveralDirections) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
     std::vector<Vec3d> const directions = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {1, 1, 0},
@@ -102,16 +102,16 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
     PlayerState ego;
     ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = ProjectileKind::k_test_ball;
+    projectiles[0].kind = weapon::ProjectileType::k_ball;
     projectiles[0].position =
         Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};  // well inside the blast radius
-    projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].kind = weapon::ProjectileType::k_ball;
     projectiles[1].position =
         Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};  // outside the blast radius
 
@@ -135,7 +135,7 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
 
     auto const armor_lost_at = [&](double distance_mm) {
         PlayerState ego;
@@ -163,7 +163,7 @@ TEST(ApplyExplosionForceTest, EgoDamageHitsShieldBeforeArmor) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_mortar;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_mortar_shell;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState ego;
@@ -184,7 +184,7 @@ TEST(ApplyExplosionForceTest, LandedBlastRecordsLastDamageYawTowardTheBlastCentr
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_mortar;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_mortar_shell;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState ego;
@@ -206,7 +206,7 @@ TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_mortar;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_mortar_shell;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState ego;
@@ -232,7 +232,7 @@ TEST(ApplyExplosionForceTest, DamagePercentScalesPeakDamageButNeverTheKnockbackI
         Explosion explosion;
         explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         explosion.radius_mm = 4000.0 * mm;
-        explosion.source_projectile_kind = ProjectileKind::k_grenade;
+        explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
         explosion.damage_percent = damage_percent;
 
         PlayerState ego;
@@ -272,7 +272,7 @@ TEST(ApplyExplosionForceTest, ImpulsePercent200DoublesVelocityChangeAtDistanceZe
         Explosion explosion;
         explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         explosion.radius_mm = 6000.0 * mm;
-        explosion.source_projectile_kind = ProjectileKind::k_grenade;
+        explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
         explosion.impulse_percent = impulse_percent;
 
         PlayerState ego;
@@ -299,7 +299,7 @@ TEST(ApplyExplosionForceTest, ImpulsePercent50HalvesVelocityChangeAtDistanceZero
         Explosion explosion;
         explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         explosion.radius_mm = 6000.0 * mm;
-        explosion.source_projectile_kind = ProjectileKind::k_grenade;
+        explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
         explosion.impulse_percent = impulse_percent;
 
         PlayerState ego;
@@ -330,8 +330,8 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
-    explosion.payload = GrenadePayload::k_shock;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
+    explosion.payload = weapon::PayloadType::k_shock;
 
     auto const armor_lost_at = [&](double distance_mm) {
         PlayerState ego;
@@ -359,8 +359,8 @@ TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
-    explosion.payload = GrenadePayload::k_shock;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
+    explosion.payload = weapon::PayloadType::k_shock;
 
     auto const armor_lost = [&](double peak_damage, std::uint8_t damage_percent) {
         Explosion e = explosion;
@@ -386,8 +386,8 @@ TEST(ApplyExplosionForceTest, ShockBlastOverchargesEvenAZeroEnergyTargetWithZero
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
-    explosion.payload = GrenadePayload::k_shock;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
+    explosion.payload = weapon::PayloadType::k_shock;
 
     PlayerState ego;
     ego.energy = 0;
@@ -409,8 +409,8 @@ TEST(ApplyExplosionForceTest,
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
-    explosion.payload = GrenadePayload::k_shock;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
+    explosion.payload = weapon::PayloadType::k_shock;
 
     PlayerState ego;
     ego.energy = 0;
@@ -430,8 +430,8 @@ TEST(ApplyExplosionForceTest, ShockBlastNeverLowersAnAlreadyHigherOvercharge) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
-    explosion.payload = GrenadePayload::k_shock;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
+    explosion.payload = weapon::PayloadType::k_shock;
 
     PlayerState ego;
     ego.energy = 1000;
@@ -450,8 +450,8 @@ TEST(ApplyExplosionForceTest, ShockBlastBeyondItsRadiusNeitherDamagesNorOverchar
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 1000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_grenade;
-    explosion.payload = GrenadePayload::k_shock;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_grenade;
+    explosion.payload = weapon::PayloadType::k_shock;
 
     PlayerState ego;
     ego.energy = 1000;
@@ -479,7 +479,7 @@ BlastResult blastBetween(std::uint8_t firer_team, std::uint8_t other_team, bool 
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState firer;
@@ -532,7 +532,7 @@ TEST(FriendlyFireTest, PrunedFirerSplashStillSparesATeammate) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState teammate;
@@ -553,7 +553,7 @@ TEST(FriendlyFireTest, PrunedFirerSplashStillHitsAnEnemy) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
     explosion.spawn_timestamp = tickFromNanos(1'000'000'000);
 
     PlayerState enemy;
@@ -576,7 +576,7 @@ TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZe
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
     PlayerState enemy;
     enemy.agent_id = 2;
@@ -630,7 +630,7 @@ TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = k_radius_mm * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
     // Near face at x=1000 (1m from the blast centre, well within the
     // half-radius plateau), box centre at x=3000 (beyond the plateau: at 3/4
@@ -659,7 +659,7 @@ TEST(ApplyExplosionForceTest, NullDeployablesPointerSkipsThePass) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
@@ -677,7 +677,7 @@ TEST(ApplyExplosionForceTest, DeployablesNeverMoveEvenAtPointBlankRange) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 4000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
     std::vector<DeployableState> deployables = {makeWideDeployable(500.0, 400.0)};  // point-blank
     DeployableState const before = deployables[0];
@@ -701,7 +701,7 @@ TEST(ApplyExplosionForceTest, DeployableBeyondTheBlastRadiusTakesNoDamage) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.radius_mm = 1000.0 * mm;
-    explosion.source_projectile_kind = ProjectileKind::k_disc;
+    explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
     std::vector<DeployableState> deployables = {makeWideDeployable(50'000.0, 500.0)};  // far away
     std::vector<PlayerState> agents;
@@ -723,7 +723,7 @@ TEST(ApplyExplosionForceTest, DeployableSameTeamSuppressedUnlessFriendlyFireIsOn
         Explosion explosion;
         explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         explosion.radius_mm = 4000.0 * mm;
-        explosion.source_projectile_kind = ProjectileKind::k_disc;
+        explosion.source_projectile_kind = weapon::ProjectileType::k_disc;
 
         DeployableState d = makeWideDeployable(0.0, 500.0);
         d.team_id = deployable_team;

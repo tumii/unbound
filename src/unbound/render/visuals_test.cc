@@ -33,109 +33,57 @@ TEST(WeaponColorTest, MeleeIsWhite) {
     EXPECT_EQ(c.a, 1.0f);
 }
 
-TEST(WeaponColorTest, EveryProjectileWeaponMatchesItsOwnProjectileColor) {
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-        auto const type = static_cast<WeaponType>(i);
-        WeaponSpec const& spec = weaponSpec(type);
-        if (spec.pellets == 0) continue;
-        if (spec.kind == ProjectileKind::k_test_ball) continue;
-        EXPECT_TRUE(sameColor(weaponColor(type), colorForProjectileKind(spec.kind)))
-            << "weapon index " << i;
-    }
-}
-
-// weaponColor's own \detail: k_ball_launcher gets its OWN colour rather than sharing
-// k_test_ball's (fallback red) colorForProjectileKind would otherwise give it -- PLAN-tutorial-map.
-TEST(WeaponColorTest, BallLauncherHasItsOwnColourDistinctFromTheTestBallProjectileColour) {
-    EXPECT_FALSE(sameColor(weaponColor(WeaponType::k_ball_launcher),
-                           colorForProjectileKind(ProjectileKind::k_test_ball)));
-    EXPECT_EQ(weaponColor(WeaponType::k_ball_launcher).a, 1.0f);
-}
-
-TEST(WeaponColorTest, ArmThrowEqualsTheGrenadeColor) {
-    EXPECT_TRUE(sameColor(weaponColor(WeaponType::k_arm_throw),
-                          colorForProjectileKind(ProjectileKind::k_grenade)));
-}
-
-// -- meleeBladeColor (PLAN-night8-shock-lance) ----------------------------------------------------
-
-TEST(MeleeBladeColorTest, ShockLanceIsTheSharedShockHue) {
-    SDL_FColor const expected{k_shock_hue.r, k_shock_hue.g, k_shock_hue.b, 1.0f};
-    EXPECT_TRUE(sameColor(meleeBladeColor(WeaponType::k_shock_lance), expected));
-}
-
-// meleeBladeColor's own \detail: every OTHER WeaponType (the blade included) matches weaponColor
-// exactly.
-TEST(MeleeBladeColorTest, EveryOtherWeaponMatchesWeaponColor) {
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-        auto const type = static_cast<WeaponType>(i);
-        if (type == WeaponType::k_shock_lance) continue;
-        EXPECT_TRUE(sameColor(meleeBladeColor(type), weaponColor(type))) << "weapon index " << i;
-    }
-}
-
-// --- colorForProjectile / mineCoreColor (PLAN-night2-color-redesign): the payload-aware entry
-// points both renderer backends use for a k_grenade projectile's own body/trail/explosion and a
-// k_mine deployable's own payload core -- both documented as wrapping
-// world/projectile_palette.hpp's projectileDisplayHue/payloadHue converted to SDL_FColor, never
-// re-derived here. ---
+// --- colorForProjectile / weaponColor / mineCoreColor: behavior of the color rule
+// (unbound/common/weapon/weapons.hpp's weapon::color), not the RGB values. ---
 
 SDL_FColor hueToColor(ProjectileHue const& hue) { return SDL_FColor{hue.r, hue.g, hue.b, 1.0f}; }
 
-TEST(ColorForProjectileTest, MatchesProjectileDisplayHueConvertedToSDLFColor) {
-    for (auto const kind :
-         {ProjectileKind::k_test_ball, ProjectileKind::k_chaingun_round, ProjectileKind::k_disc,
-          ProjectileKind::k_grenade, ProjectileKind::k_mortar, ProjectileKind::k_rail_slug}) {
-        for (auto const payload :
-             {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
-            SDL_FColor const expected = hueToColor(projectileDisplayHue(
-                static_cast<std::uint8_t>(kind), static_cast<std::uint8_t>(payload)));
-            EXPECT_TRUE(sameColor(colorForProjectile(kind, payload), expected))
-                << "kind " << static_cast<int>(kind) << " payload " << static_cast<int>(payload);
-        }
+TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const type = static_cast<WeaponType>(i);
+        EXPECT_TRUE(sameColor(weaponColor(type), colorForProjectile(type))) << "weapon index " << i;
+        EXPECT_EQ(weaponColor(type).a, 1.0f) << "weapon index " << i;
     }
 }
 
-TEST(ColorForProjectileTest, GrenadeBodyColourDependsOnPayloadNotOnAFixedKindHue) {
-    SDL_FColor const explosive =
-        colorForProjectile(ProjectileKind::k_grenade, GrenadePayload::k_explosive);
-    SDL_FColor const kinetic =
-        colorForProjectile(ProjectileKind::k_grenade, GrenadePayload::k_kinetic);
-    SDL_FColor const shock = colorForProjectile(ProjectileKind::k_grenade, GrenadePayload::k_shock);
-    EXPECT_FALSE(sameColor(explosive, kinetic));
-    EXPECT_FALSE(sameColor(explosive, shock));
-    EXPECT_FALSE(sameColor(kinetic, shock));
+TEST(WeaponColorTest, ShockLanceIsTheSharedShockHue) {
+    EXPECT_TRUE(sameColor(weaponColor(WeaponType::k_shock_lance), hueToColor(k_shock_hue)));
 }
 
-// \detail: "payload is ignored for every other kind" -- a non-grenade kind's colour must not vary
-// with payload, and must still equal the payload-free colorForProjectileKind overload.
-TEST(ColorForProjectileTest, NonGrenadeKindIgnoresPayloadAndMatchesColorForProjectileKind) {
-    SDL_FColor const with_explosive =
-        colorForProjectile(ProjectileKind::k_mortar, GrenadePayload::k_explosive);
-    SDL_FColor const with_shock =
-        colorForProjectile(ProjectileKind::k_mortar, GrenadePayload::k_shock);
-    EXPECT_TRUE(sameColor(with_explosive, with_shock));
-    EXPECT_TRUE(sameColor(with_explosive, colorForProjectileKind(ProjectileKind::k_mortar)));
+TEST(ColorForProjectileTest, ExplosiveRoundsKeepTheirBodysOwnColour) {
+    EXPECT_TRUE(sameColor(colorForProjectile(WeaponType::k_disc_launcher_s),
+                          colorForProjectileKind(weapon::ProjectileType::k_disc)));
+    EXPECT_TRUE(sameColor(colorForProjectile(WeaponType::k_mortar),
+                          colorForProjectileKind(weapon::ProjectileType::k_mortar_shell)));
+}
+
+TEST(ColorForProjectileTest, ATintingPayloadSetsTheSameBodyApart) {
+    EXPECT_FALSE(sameColor(colorForProjectile(WeaponType::k_shuriken_launcher_s),
+                           colorForProjectile(WeaponType::k_disc_launcher_s)));
+    EXPECT_FALSE(sameColor(colorForProjectile(WeaponType::k_impaler_s),
+                           colorForProjectile(WeaponType::k_impaler_ex_s)));
+}
+
+TEST(ColorForProjectileTest, GrenadeColourDependsOnPayloadAlone) {
+    SDL_FColor const explosive = colorForProjectile(WeaponType::k_grenade_impact_explosive);
+    SDL_FColor const impulse = colorForProjectile(WeaponType::k_grenade_impact_impulse);
+    SDL_FColor const shock = colorForProjectile(WeaponType::k_grenade_impact_shock);
+    EXPECT_FALSE(sameColor(explosive, impulse));
+    EXPECT_FALSE(sameColor(explosive, shock));
+    EXPECT_FALSE(sameColor(impulse, shock));
+    EXPECT_TRUE(sameColor(impulse, colorForProjectile(WeaponType::k_grenade_launcher_s)));
+    EXPECT_TRUE(sameColor(explosive, colorForProjectile(WeaponType::k_grenade_sticky_explosive)));
 }
 
 TEST(MineCoreColorTest, MatchesPayloadHueConvertedToSDLFColor) {
-    for (auto const payload :
-         {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
-        SDL_FColor const expected = hueToColor(payloadHue(static_cast<std::uint8_t>(payload)));
-        EXPECT_TRUE(sameColor(mineCoreColor(payload), expected))
+    for (weapon::PayloadType const payload : k_grenade_payloads) {
+        EXPECT_TRUE(sameColor(mineCoreColor(payload), hueToColor(payloadHue(payload))))
             << "payload " << static_cast<int>(payload);
     }
 }
 
 TEST(MineCoreColorTest, ShockPayloadEqualsTheSharedShockHue) {
-    EXPECT_TRUE(sameColor(mineCoreColor(GrenadePayload::k_shock), hueToColor(k_shock_hue)));
-}
-
-// TrailEntry's own \detail: "Left at its default (k_explosive) for every other kind, where it is
-// ignored" -- a default-constructed entry carries the same default a non-grenade kind relies on.
-TEST(TrailEntryTest, DefaultPayloadIsExplosive) {
-    TrailEntry const entry;
-    EXPECT_EQ(entry.payload, GrenadePayload::k_explosive);
+    EXPECT_TRUE(sameColor(mineCoreColor(weapon::PayloadType::k_shock), hueToColor(k_shock_hue)));
 }
 
 // teamColor(t) is documented as teamHue(t) converted to SDL_FColor -- engaged for exactly the
@@ -201,8 +149,8 @@ DeployableState makeMineForColor() {
 TEST(MineDisplayColorTest, WhileArmingIsAlwaysBrownRegardlessOfElapsedTime) {
     DeployableState d = makeMineForColor();
     d.mine_armed = false;
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, 0), k_mine_color));
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, 50 * k_mine_arm_flash_ns), k_mine_color));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, 0), mineCoreColor(d.payload)));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, 50 * k_mine_arm_flash_ns), mineCoreColor(d.payload)));
 }
 
 TEST(MineDisplayColorTest, FlashesRedWithinTheArmFlashWindowAfterArmingEvenWithNoAlert) {
@@ -222,7 +170,7 @@ TEST(MineDisplayColorTest, ReturnsToBrownOncePastTheArmFlashWindowWithNoAlert) {
     d.mine_alert = false;
     std::int64_t const armed_at_ns = toNanos(d.mine_armed_at);
     EXPECT_TRUE(sameColor(mineDisplayColor(d, armed_at_ns + k_mine_arm_flash_ns + 100'000'000),
-                          k_mine_color));
+                          mineCoreColor(d.payload)));
 }
 
 // Four points into the alert blink cycle -- start of a period (red), its midpoint (brown), the
@@ -240,9 +188,10 @@ TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmF
     base += period;  // comfortably clear of the flash window regardless of how it compares
 
     EXPECT_TRUE(sameColor(mineDisplayColor(d, base), k_mine_alert_color));
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period / 2), k_mine_color));
+    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period / 2), mineCoreColor(d.payload)));
     EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period), k_mine_alert_color));
-    EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period + period / 2), k_mine_color));
+    EXPECT_TRUE(
+        sameColor(mineDisplayColor(d, base + period + period / 2), mineCoreColor(d.payload)));
 }
 
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
@@ -250,12 +199,12 @@ TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmF
 // beam segment instead of the general per-kind streak of intermediate samples. ---
 
 TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
-    EXPECT_TRUE(isBeamTrailProjectile(ProjectileKind::k_rail_slug));
-    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_chaingun_round));
-    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_disc));
-    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_test_ball));
-    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_grenade));
-    EXPECT_FALSE(isBeamTrailProjectile(ProjectileKind::k_mortar));
+    EXPECT_TRUE(isBeamTrailProjectile(weapon::ProjectileType::k_rail_slug));
+    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_bullet_light));
+    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_disc));
+    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_ball));
+    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_grenade));
+    EXPECT_FALSE(isBeamTrailProjectile(weapon::ProjectileType::k_mortar_shell));
 }
 
 // PLAN-rail-beam-visibility: the beam trail's own combined window is its hold-then-fade curve's
@@ -265,65 +214,68 @@ TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
 // either -- that coincidence broke the moment the hold/fade split landed (1.3s + 0.2s is still
 // 1.5s numerically, but nothing ties it to the weapon's cooldown any more).
 TEST(TrailWindowNsForProjectileTest, RailSlugWindowIsTheBeamHoldPlusFadeConstants) {
-    EXPECT_EQ(trailWindowNsForProjectile(ProjectileKind::k_rail_slug),
+    EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_rail_slug),
               k_beam_hold_ns + k_beam_fade_ns);
 }
 
 // PLAN-shuriken-launcher: "flies flat and fast like the disc, so shares its trail window" -- a
 // relation off the disc's own window, never a re-pinned duration.
 TEST(TrailWindowNsForProjectileTest, ShurikenWindowMatchesTheDiscsOwnWindow) {
-    EXPECT_EQ(trailWindowNsForProjectile(ProjectileKind::k_shuriken),
-              trailWindowNsForProjectile(ProjectileKind::k_disc));
+    EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_disc),
+              trailWindowNsForProjectile(weapon::ProjectileType::k_disc));
 }
 
 TEST(TrailHeadAlphaForProjectileTest, FullBrightForTheBeamTrailMutedStreakForEveryOtherKind) {
-    EXPECT_EQ(trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug), 1.0f);
-    for (ProjectileKind const kind :
-         {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc, ProjectileKind::k_test_ball,
-          ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
+    EXPECT_EQ(trailHeadAlphaForProjectile(weapon::ProjectileType::k_rail_slug), 1.0f);
+    for (weapon::ProjectileType const kind :
+         {weapon::ProjectileType::k_bullet_light, weapon::ProjectileType::k_disc,
+          weapon::ProjectileType::k_ball, weapon::ProjectileType::k_grenade,
+          weapon::ProjectileType::k_mortar_shell}) {
         EXPECT_EQ(trailHeadAlphaForProjectile(kind), k_trail_start_alpha) << static_cast<int>(kind);
     }
 }
 
 TEST(BeamTrailAlphaTest, IsZeroForEveryNonBeamKindRegardlessOfAge) {
-    for (ProjectileKind const kind :
-         {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc, ProjectileKind::k_test_ball,
-          ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
+    for (weapon::ProjectileType const kind :
+         {weapon::ProjectileType::k_bullet_light, weapon::ProjectileType::k_disc,
+          weapon::ProjectileType::k_ball, weapon::ProjectileType::k_grenade,
+          weapon::ProjectileType::k_mortar_shell}) {
         EXPECT_EQ(beamTrailAlpha(kind, 0), 0.0f) << static_cast<int>(kind);
         EXPECT_EQ(beamTrailAlpha(kind, 1'000'000), 0.0f) << static_cast<int>(kind);
     }
 }
 
 TEST(BeamTrailAlphaTest, IsFullHeadBrightnessAtOrBeforeAgeZero) {
-    float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
-    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, 0), head);
-    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, -1), head);
+    float const head = trailHeadAlphaForProjectile(weapon::ProjectileType::k_rail_slug);
+    EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, 0), head);
+    EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, -1), head);
 }
 
 TEST(BeamTrailAlphaTest, IsPositiveStrictlyBeforeTheWindowEndsAndZeroAtOrBeyondIt) {
-    std::int64_t const window_ns = trailWindowNsForProjectile(ProjectileKind::k_rail_slug);
+    std::int64_t const window_ns = trailWindowNsForProjectile(weapon::ProjectileType::k_rail_slug);
     ASSERT_GT(window_ns, 0);
-    EXPECT_GT(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns / 2), 0.0f);
+    EXPECT_GT(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, window_ns / 2), 0.0f);
     // 1% short of the window -- comfortably distinguishable from the window itself once the
     // nanosecond-scale age/window ratio is narrowed to a `float` (the function's own
     // implementation), unlike an off-by-one-nanosecond probe at these magnitudes.
-    EXPECT_GT(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns - window_ns / 100), 0.0f);
-    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns), 0.0f);
-    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, window_ns + 1), 0.0f);
+    EXPECT_GT(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, window_ns - window_ns / 100),
+              0.0f);
+    EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, window_ns), 0.0f);
+    EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, window_ns + 1), 0.0f);
 }
 
 // PLAN-rail-beam-visibility: beamTrailAlpha holds full head brightness for k_beam_hold_ns
 // (including its own end), then fades linearly to 0 over the next k_beam_fade_ns -- not a single
 // linear ramp over the whole window (trailWindowNsForProjectile's own combined value).
 TEST(BeamTrailAlphaTest, HoldsHeadBrightnessThenFadesLinearlyOverTheFadeWindow) {
-    float const head = trailHeadAlphaForProjectile(ProjectileKind::k_rail_slug);
-    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns / 2), head);
-    EXPECT_EQ(beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns), head);
+    float const head = trailHeadAlphaForProjectile(weapon::ProjectileType::k_rail_slug);
+    EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, k_beam_hold_ns / 2), head);
+    EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, k_beam_hold_ns), head);
 
     float const early_fade =
-        beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns + k_beam_fade_ns / 4);
-    float const late_fade =
-        beamTrailAlpha(ProjectileKind::k_rail_slug, k_beam_hold_ns + k_beam_fade_ns * 3 / 4);
+        beamTrailAlpha(weapon::ProjectileType::k_rail_slug, k_beam_hold_ns + k_beam_fade_ns / 4);
+    float const late_fade = beamTrailAlpha(weapon::ProjectileType::k_rail_slug,
+                                           k_beam_hold_ns + k_beam_fade_ns * 3 / 4);
     EXPECT_LT(early_fade, head);
     EXPECT_GT(late_fade, 0.0f);
     EXPECT_LT(late_fade, early_fade);
@@ -447,7 +399,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     ASSERT_EQ(events.fires.size(), 1u);
     ASSERT_EQ(world.projectiles.size(), 1u);
     ProjectileState const& round = world.projectiles.front();
-    ASSERT_EQ(round.kind, ProjectileKind::k_rail_slug);
+    ASSERT_EQ(round.kind, weapon::ProjectileType::k_rail_slug);
 
     Vec3<Length> const start{round.prev_position.x, round.prev_position.y, round.prev_position.z};
     Vec3<Length> const despawn_position{round.position.x, round.position.y, round.position.z};

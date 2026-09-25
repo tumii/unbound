@@ -1094,7 +1094,7 @@ TEST(ResolveProjectileFlagHitsTest, EmptyFlagsIsANoOp) {
 }
 
 // events.hpp's DamageEvent::impactor_mass: a direct hit on a flag carries the impacting
-// projectile's own mass (physicsPropertiesForProjectile), which applyFlagHits later reads for
+// projectile's own mass (weapon::describe), which applyFlagHits later reads for
 // the inelastic-collision share -- not a placeholder or the flag's own mass.
 TEST(ResolveProjectileFlagHitsTest, DamageEventCarriesTheProjectilesOwnMass) {
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -1103,7 +1103,7 @@ TEST(ResolveProjectileFlagHitsTest, DamageEventCarriesTheProjectilesOwnMass) {
 
     ProjectileState round;
     round.owner = 5;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = pointAt(0.0, 0.0, 0.0);
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
@@ -1113,7 +1113,7 @@ TEST(ResolveProjectileFlagHitsTest, DamageEventCarriesTheProjectilesOwnMass) {
     resolveProjectileFlagHits(&projectiles, flags, &damage);
 
     ASSERT_EQ(damage.size(), 1u);
-    EXPECT_QUANTITY_EQ(physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).mass,
+    EXPECT_QUANTITY_EQ(weapon::describe(weapon::ProjectileType::k_bullet_light).mass,
                        damage[0].impactor_mass);
 }
 
@@ -1140,7 +1140,8 @@ DamageEvent damageEventAt(Vec3Point<ExactLength> const& position, Vec3<ExactSpee
     return event;
 }
 
-ExplosionEvent explosionEventAt(Vec3Point<ExactLength> const& position, ProjectileKind kind) {
+ExplosionEvent explosionEventAt(Vec3Point<ExactLength> const& position,
+                                weapon::ProjectileType kind) {
     ExplosionEvent event;
     event.position = position;
     event.kind = kind;
@@ -1315,14 +1316,13 @@ TEST(ApplyFlagHitsTest, TwoDirectHitsInOneTickAccumulate) {
 }
 
 // PLAN-chaingun-mass-mortar-unique test contract: "the lighter round's smaller push on a flying
-// flag as a ratio of impactor masses" -- two real ProjectileKind masses (read from
-// physicsPropertiesForProjectile, never a literal), same hit velocity, must scale the flag's own
+// flag as a ratio of impactor masses" -- two real weapon::ProjectileType masses (read from
+// weapon::describe, never a literal), same hit velocity, must scale the flag's own
 // delta-v by applyFlagHits' own documented ratio m / (m + k_flag_mass_kg), not just "less mass,
 // less push" in general.
 TEST(ApplyFlagHitsTest, DirectHitPushScalesWithImpactorMassAcrossRealProjectileKinds) {
-    KilogramF64 const chaingun_mass =
-        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).mass;
-    KilogramF64 const bolt_mass = physicsPropertiesForProjectile(ProjectileKind::k_bolt).mass;
+    KilogramF64 const chaingun_mass = weapon::describe(weapon::ProjectileType::k_bullet_light).mass;
+    KilogramF64 const bolt_mass = weapon::describe(weapon::ProjectileType::k_bolt).mass;
     ASSERT_LT(chaingun_mass, bolt_mass) << "test setup: needs two distinctly different masses";
     // Large enough that the fixed-point (whole-mm/s) rounding of the resulting delta-v is a small
     // fraction of its own magnitude, small enough (well under k_flag_hit_max_delta_mm_s, 20 m/s)
@@ -1365,7 +1365,7 @@ TEST(ApplyFlagHitsTest, ExplosionBelowTheComLiftsADroppedFlagStraightUp) {
 
     std::vector<DamageEvent> const damage_events;
     std::vector<ExplosionEvent> const explosion_events = {explosionEventAt(
-        pointAt(1000.0, -500.0, -1000.0), ProjectileKind::k_grenade)};  // base - (0,0,1000)
+        pointAt(1000.0, -500.0, -1000.0), weapon::ProjectileType::k_grenade)};  // base - (0,0,1000)
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1379,12 +1379,13 @@ TEST(ApplyFlagHitsTest, ExplosionBelowTheComLiftsADroppedFlagStraightUp) {
 // The distance from the flag's own centre of mass a grenade blast (default, unscaled,
 // impulse_percent == 100) must sit at to contribute exactly `target_mm_per_s` (pre-clamp) --
 // applyFlagHits' own documented formula, solved for distance, computed independently from the
-// same public tables applyFlagHits reads (yieldPropertiesForProjectile,
+// same public tables applyFlagHits reads (yieldPropertiesForWeapon,
 // k_flag_explosion_impulse_scale, k_flag_mass_kg), used to place blasts at an exact distance
 // relative to k_flag_unearth_min_delta_mm_s without ever asserting that constant's own literal
 // value.
 double distanceForGrenadeContributionMmPerS(double target_mm_per_s) {
-    auto const& yield = yieldPropertiesForProjectile(ProjectileKind::k_grenade);
+    auto const& yield =
+        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade));
     double const peak_impulse_kg_mm_per_s =
         yield.explosion_peak_impulse.numerical_value_in(kg * mm / s);
     double const radius_mm = toMillimetersF64(yield.explosion_radius_mm);
@@ -1402,7 +1403,7 @@ ExplosionEvent grenadeBelowComAt(FlagState const& flag, double distance_from_com
     double const com_z_mm = toMillimeters(flag.position.z) + toMillimetersF64(k_flag_com_height_mm);
     return explosionEventAt(pointAt(toMillimeters(flag.position.x), toMillimeters(flag.position.y),
                                     com_z_mm - distance_from_com_mm),
-                            ProjectileKind::k_grenade);
+                            weapon::ProjectileType::k_grenade);
 }
 
 // PLAN-flag-physics-2 test contract: explosion x planted x just below the unearth threshold --
@@ -1516,7 +1517,7 @@ TEST(ApplyFlagHitsTest,
     double const com_z_mm = toMillimetersF64(k_flag_com_height_mm);
     std::vector<DamageEvent> const damage_events;
     std::vector<ExplosionEvent> const explosion_events = {
-        explosionEventAt(pointAt(-distance_mm, 0.0, com_z_mm), ProjectileKind::k_grenade)};
+        explosionEventAt(pointAt(-distance_mm, 0.0, com_z_mm), weapon::ProjectileType::k_grenade)};
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1560,8 +1561,9 @@ TEST(ApplyFlagHitsTest, ExplosionCenteredExactlyOnTheComUsesTheUpFallback) {
     next.flags = {flag};
 
     std::vector<DamageEvent> const damage_events;
-    std::vector<ExplosionEvent> const explosion_events = {explosionEventAt(
-        pointAt(0.0, 0.0, toMillimetersF64(k_flag_com_height_mm)), ProjectileKind::k_grenade)};
+    std::vector<ExplosionEvent> const explosion_events = {
+        explosionEventAt(pointAt(0.0, 0.0, toMillimetersF64(k_flag_com_height_mm)),
+                         weapon::ProjectileType::k_grenade)};
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1578,11 +1580,12 @@ TEST(ApplyFlagHitsTest, ExplosionOutsideItsOwnRadiusOfTheComDoesNothing) {
     next.flags = {flag};
 
     MilliMeterF64 const radius_mm =
-        yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm;
+        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade))
+            .explosion_radius_mm;
     double const from_base_mm = toMillimetersF64(radius_mm) - 500.0;  // within radius OF THE BASE
     std::vector<DamageEvent> const damage_events;
     std::vector<ExplosionEvent> const explosion_events = {
-        explosionEventAt(pointAt(0.0, 0.0, -from_base_mm), ProjectileKind::k_grenade)};
+        explosionEventAt(pointAt(0.0, 0.0, -from_base_mm), weapon::ProjectileType::k_grenade)};
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1594,7 +1597,8 @@ TEST(ApplyFlagHitsTest, ExplosionOutsideItsOwnRadiusOfTheComDoesNothing) {
 // A zero-radius kind's explosion (e.g. a chaingun round, which never explodes at all) never
 // moves a flag, even landing exactly on its pole base.
 TEST(ApplyFlagHitsTest, ZeroRadiusKindNeverMovesAFlagEvenAtZeroDistance) {
-    ASSERT_EQ(yieldPropertiesForProjectile(ProjectileKind::k_chaingun_round).explosion_radius_mm,
+    ASSERT_EQ(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_bullet_light))
+                  .explosion_radius_mm,
               0.0 * mm);
     WorldState next;
     FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
@@ -1603,7 +1607,7 @@ TEST(ApplyFlagHitsTest, ZeroRadiusKindNeverMovesAFlagEvenAtZeroDistance) {
 
     std::vector<DamageEvent> const damage_events;
     std::vector<ExplosionEvent> const explosion_events = {
-        explosionEventAt(flag.position, ProjectileKind::k_chaingun_round)};
+        explosionEventAt(flag.position, weapon::ProjectileType::k_bullet_light)};
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1621,7 +1625,7 @@ TEST(ApplyFlagHitsTest, NeverAppliesToAHomeFlag) {
     std::vector<DamageEvent> const damage_events = {damageEventAt(
         flag.position, Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
     std::vector<ExplosionEvent> const explosion_events = {
-        explosionEventAt(flag.position, ProjectileKind::k_grenade)};
+        explosionEventAt(flag.position, weapon::ProjectileType::k_grenade)};
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1642,7 +1646,7 @@ TEST(ApplyFlagHitsTest, NeverAppliesToACarriedFlag) {
     std::vector<DamageEvent> const damage_events = {damageEventAt(
         flag.position, Vec3<ExactSpeed>{50'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
     std::vector<ExplosionEvent> const explosion_events = {
-        explosionEventAt(flag.position, ProjectileKind::k_grenade)};
+        explosionEventAt(flag.position, weapon::ProjectileType::k_grenade)};
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1665,7 +1669,7 @@ TEST(ApplyFlagHitsTest, ADirectHitAndAnExplosionInOneTickBothAdd) {
     std::vector<DamageEvent> const damage_events = {
         damageEventAt(flag.position, hit_velocity, 0.25 * kg)};
     std::vector<ExplosionEvent> const explosion_events = {
-        explosionEventAt(pointAt(0.0, 0.0, -1000.0), ProjectileKind::k_grenade)};
+        explosionEventAt(pointAt(0.0, 0.0, -1000.0), weapon::ProjectileType::k_grenade)};
 
     applyFlagHits(&next, damage_events, explosion_events);
 
@@ -1682,7 +1686,7 @@ TEST(ApplyFlagHitsTest, MapWithNoFlagsIsANoOp) {
     std::vector<DamageEvent> const damage_events = {damageEventAt(
         pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)})};
     std::vector<ExplosionEvent> const explosion_events = {
-        explosionEventAt(pointAt(0.0, 0.0, 0.0), ProjectileKind::k_grenade)};
+        explosionEventAt(pointAt(0.0, 0.0, 0.0), weapon::ProjectileType::k_grenade)};
 
     EXPECT_NO_THROW(applyFlagHits(&next, damage_events, explosion_events));
     EXPECT_TRUE(next.flags.empty());
@@ -1702,7 +1706,7 @@ TEST(ApplyFlagHitsTest, ExplosionImpulsePercentScalesTheFlagsOwnPush) {
 
         std::vector<DamageEvent> const damage_events;
         ExplosionEvent event =
-            explosionEventAt(pointAt(0.0, 0.0, -1000.0), ProjectileKind::k_grenade);
+            explosionEventAt(pointAt(0.0, 0.0, -1000.0), weapon::ProjectileType::k_grenade);
         event.impulse_percent = impulse_percent;
         std::vector<ExplosionEvent> const explosion_events = {event};
 
@@ -1741,7 +1745,7 @@ TEST(ApplyFlagHitsTest,
     ExplosionEvent explosion;
     explosion.owner = 5;
     explosion.position = pointAt(0.0, 0.0, 0.0);
-    explosion.kind = ProjectileKind::k_grenade;
+    explosion.kind = weapon::ProjectileType::k_grenade;
     std::vector<ExplosionEvent> const explosion_events = {explosion};
 
     applyFlagHits(&next, damage_events, explosion_events);
@@ -2377,7 +2381,8 @@ TEST(StepWorldFlagIntegrationTest,
 
     ProjectileState round;  // resting exactly on the dropped flag's own position
     round.owner = 9;
-    round.kind = ProjectileKind::k_chaingun_round;  // non-exploding: no despawn-pipeline noise
+    round.kind =
+        weapon::ProjectileType::k_bullet_light;  // non-exploding: no despawn-pipeline noise
     round.position = pointAt(0.0, 0.0, 100.0);
     round.prev_position = round.position;
     prev.projectiles = {round};
@@ -2415,7 +2420,7 @@ TEST(StepWorldFlagIntegrationTest, OneHundredChaingunRoundsInOneTickNeverMoveAPl
     for (int i = 0; i < 100; ++i) {
         ProjectileState round;
         round.owner = static_cast<std::uint64_t>(9 + i);
-        round.kind = ProjectileKind::k_chaingun_round;
+        round.kind = weapon::ProjectileType::k_bullet_light;
         round.position = pointAt(0.0, 0.0, 100.0);
         round.prev_position = round.position;
         round.velocity = Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
@@ -2474,11 +2479,11 @@ TEST(StepWorldFlagIntegrationTest,
     LightSuit const suit;
     GrenadeProjectile const grenade;
     ProjectileState round;
-    round.kind = ProjectileKind::k_grenade;
-    round.chassis = GrenadeChassis::k_impact;
-    round.payload = GrenadePayload::k_shock;
+    round.kind = weapon::ProjectileType::k_grenade;
+    round.chassis = weapon::ImpactBehavior::k_impact;
+    round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = WeaponType::k_arm_throw;
+    round.weapon = k_default_arm_throw;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =
@@ -2547,11 +2552,11 @@ TEST(StepWorldFlagIntegrationTest,
     double const contact_offset_mm =
         toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0;
     ProjectileState round;
-    round.kind = ProjectileKind::k_grenade;
-    round.chassis = GrenadeChassis::k_impact;
-    round.payload = GrenadePayload::k_shock;
+    round.kind = weapon::ProjectileType::k_grenade;
+    round.chassis = weapon::ImpactBehavior::k_impact;
+    round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = WeaponType::k_arm_throw;
+    round.weapon = k_default_arm_throw;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
     round.position = Vec3Point<ExactLength>{
@@ -2590,7 +2595,8 @@ TEST(StepWorldFlagIntegrationTest,
     LightSuit const suit;
     GrenadeProjectile const grenade;
 
-    for (GrenadePayload const payload : {GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+    for (weapon::PayloadType const payload :
+         {weapon::PayloadType::k_impulse, weapon::PayloadType::k_shock}) {
         WorldState prev;
         prev.flag_return_ns = 20'000'000'000 * ns;
 
@@ -2606,13 +2612,13 @@ TEST(StepWorldFlagIntegrationTest,
         prev.flags = {flag};
 
         ProjectileState round;
-        round.kind = ProjectileKind::k_grenade;
-        round.chassis = GrenadeChassis::k_impact;
+        round.kind = weapon::ProjectileType::k_grenade;
+        round.chassis = weapon::ImpactBehavior::k_impact;
         round.payload = payload;
         // A thrown (arm) kinetic/shock grenade -- the spawn-held exemption applies regardless of
         // weapon, but this keeps the fixture consistent with the file's other kinetic/shock
         // direct-hit cases (PLAN-night1-launcher-kinetic).
-        round.weapon = WeaponType::k_arm_throw;
+        round.weapon = k_default_arm_throw;
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
         round.position =
@@ -2639,8 +2645,8 @@ TEST(StepWorldFlagIntegrationTest,
 }
 
 // PLAN-night1-launcher-kinetic: FlagDropKind's own doc -- "a fired kinetic round never sets this"
-// -- restricts the forced conc drop to a THROWN (weapon == k_arm_throw) kinetic grenade. A round
-// fired from a weapon (the thumper, here) that carries the same k_kinetic payload must never force
+// -- restricts the forced conc drop to a THROWN (isArmThrowable(weapon)) kinetic grenade. A round
+// fired from a weapon (the thumper, here) that carries the same k_impulse payload must never force
 // the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all, and
 // the flag stays exactly k_carried by the same holder.
 TEST(StepWorldFlagIntegrationTest,
@@ -2663,9 +2669,9 @@ TEST(StepWorldFlagIntegrationTest,
     prev.flags = {flag};
 
     ProjectileState round;
-    round.kind = ProjectileKind::k_grenade;
-    round.chassis = GrenadeChassis::k_impact;
-    round.payload = GrenadePayload::k_kinetic;
+    round.kind = weapon::ProjectileType::k_grenade;
+    round.chassis = weapon::ImpactBehavior::k_impact;
+    round.payload = weapon::PayloadType::k_impulse;
     // FIRED, not thrown -- the whole point of this test.
     round.weapon = WeaponType::k_thumper;
     round.owner = 9;
@@ -2802,7 +2808,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     ProjectileState chaingun_round;
     chaingun_round.owner = 99;
     chaingun_round.spawn_timestamp = world.tick;
-    chaingun_round.kind = ProjectileKind::k_chaingun_round;
+    chaingun_round.kind = weapon::ProjectileType::k_bullet_light;
     chaingun_round.position =
         Vec3Point<ExactLength>{world.flags[0].position.x, world.flags[0].position.y, 200 * mm};
     chaingun_round.prev_position = chaingun_round.position;
@@ -2825,7 +2831,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     ProjectileState disc_round;
     disc_round.owner = 99;
     disc_round.spawn_timestamp = world.tick;
-    disc_round.kind = ProjectileKind::k_disc;
+    disc_round.kind = weapon::ProjectileType::k_disc;
     disc_round.position =
         Vec3Point<ExactLength>{world.flags[0].position.x, world.flags[0].position.y, 200 * mm};
     disc_round.prev_position = disc_round.position;

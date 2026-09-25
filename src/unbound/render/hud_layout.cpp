@@ -677,7 +677,7 @@ HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h, 
 bool isCrosshairSelector(std::string_view group) {
     if (group == "default") return true;
     if (group.starts_with("kind:")) {
-        return projectileKindFromToken(group.substr(5)).has_value();
+        return weapon::projectileTypeFromName(group.substr(5)).has_value();
     }
     if (group.starts_with("family:")) {
         std::string_view const token = group.substr(7);
@@ -701,8 +701,9 @@ std::vector<std::string> crosshairCandidates(std::optional<WeaponType> weapon) {
     std::vector<std::string> out;
     out.push_back("weapon:" + std::string(weaponConfigToken(w)));
     out.push_back("family:" + std::string(weaponFamilyToken(w)));
-    WeaponSpec const& spec = weaponSpec(w);
-    if (spec.pellets > 0) out.push_back("kind:" + std::string(projectileKindToken(spec.kind)));
+    weapon::WeaponDescription const& spec = weapon::describe(w);
+    if (spec.firing.pellets > 0)
+        out.push_back("kind:" + std::string(weapon::name(projectileKindForWeapon(spec.type))));
     out.push_back("default");
     return out;
 }

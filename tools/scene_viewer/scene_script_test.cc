@@ -16,8 +16,6 @@
 namespace {
 
 using unbound::ArmItem;
-using unbound::GrenadeChassis;
-using unbound::GrenadePayload;
 using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
@@ -32,6 +30,8 @@ using unbound::tools::SceneCamera;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
+using unbound::weapon::ImpactBehavior;
+using unbound::weapon::PayloadType;
 
 // -- parseSceneArgs -----------------------------------------------------
 
@@ -727,7 +727,7 @@ TEST(ParseSceneArgsTest, EveryAgentKeyRoundTrips) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs(
         {"--out", "/tmp/s", "--agent",
          "suit=heavy,loadout=0,weapons=melee;pistol;chaingun_s;disc_launcher_m;mortar,"
-         "arm=protector,grenade=sticky:kinetic,x=1500,y=-500,z=250,team=3,yaw=45,flag=2"});
+         "arm=protector,grenade=sticky:impulse,x=1500,y=-500,z=250,team=3,yaw=45,flag=2"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
     SceneScript const& script = std::get<SceneScript>(result);
     ASSERT_EQ(script.agents.size(), 2u);
@@ -740,8 +740,8 @@ TEST(ParseSceneArgsTest, EveryAgentKeyRoundTrips) {
     EXPECT_EQ((*a.weapons)[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               WeaponType::k_mortar);
     EXPECT_EQ(a.arm_item, ArmItem::k_protector_turret);
-    EXPECT_EQ(a.grenade.chassis, GrenadeChassis::k_sticky);
-    EXPECT_EQ(a.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(a.grenade.chassis, unbound::weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(a.grenade.payload, unbound::weapon::PayloadType::k_impulse);
     EXPECT_DOUBLE_EQ(a.x_mm, 1500.0);
     EXPECT_DOUBLE_EQ(a.y_mm, -500.0);
     ASSERT_TRUE(a.z_mm.has_value());

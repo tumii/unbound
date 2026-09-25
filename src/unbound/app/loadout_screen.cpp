@@ -34,9 +34,9 @@ constexpr std::array<InventorySlot, 4> k_weapon_slots = {
 
 std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot) {
     std::vector<WeaponType> options = {WeaponType::k_none};
-    for (WeaponSpec const& table_row : k_weapon_table) {
-        if (table_row.slot == SlotCategory::k_melee || table_row.type == WeaponType::k_arm_throw ||
-            table_row.type == WeaponType::k_none) {
+    for (weapon::WeaponDescription const& table_row : weapon::k_weapons) {
+        if (table_row.category == weapon::WeaponCategoryType::k_melee ||
+            isArmItemWeapon(table_row.type) || table_row.type == WeaponType::k_none) {
             continue;
         }
         if (weaponFitsLoadout(row, slot, table_row.type)) options.push_back(table_row.type);
@@ -46,7 +46,7 @@ std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot s
 
 std::vector<WeaponType> meleeOptionsForLoadout(Loadout const& row) {
     std::vector<WeaponType> options;
-    for (WeaponSpec const& table_row : k_weapon_table) {
+    for (weapon::WeaponDescription const& table_row : weapon::k_weapons) {
         // weaponFitsLoadout's own "k_none always fits a slot the suit has" rule would otherwise
         // let k_none through here too -- excluded explicitly, since the melee slot may never sit
         // empty (unlike a numbered position).
@@ -76,18 +76,19 @@ constexpr float k_left_column_fraction = 0.55f;
 constexpr float k_weapon_combo_chrome_px = 40.0f;
 
 // The width every weapon-slot combo (a numbered position, the arm's own weapon slot, or the melee
-// slot -- PLAN-night8-shock-lance) uses: the longest `weaponSpec(...).name` in `k_weapon_table`
-// (arm_throw/none excluded -- never a combo option anywhere) plus k_weapon_combo_chrome_px, so no
-// option's label -- including a size suffix like "Shuriken Launcher L" or "Grenade Launcher M",
-// or the melee slot's own "Shock Lance" -- is ever clipped. Computed once (the font never changes
-// size mid-session) on first call, which only ever happens inside a live ImGui frame
-// (drawWeaponCombo/drawMeleeCombo are only reachable from drawLoadoutScreen).
+// slot -- PLAN-night8-shock-lance) uses: the longest `weapon::describe(...).display_name` in
+// `weapon::k_weapons` (arm_throw/none excluded -- never a combo option anywhere) plus
+// k_weapon_combo_chrome_px, so no option's label -- including a size suffix like "Shuriken Launcher
+// L" or "Grenade Launcher M", or the melee slot's own "Shock Lance" -- is ever clipped. Computed
+// once (the font never changes size mid-session) on first call, which only ever happens inside a
+// live ImGui frame (drawWeaponCombo/drawMeleeCombo are only reachable from drawLoadoutScreen).
 float weaponComboWidthPx() {
     static float const k_width = [] {
         float longest = 0.0f;
-        for (WeaponSpec const& row : k_weapon_table) {
-            if (row.type == WeaponType::k_arm_throw || row.type == WeaponType::k_none) continue;
-            longest = std::max(longest, ImGui::CalcTextSize(std::string(row.name).c_str()).x);
+        for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+            if (isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+            longest =
+                std::max(longest, ImGui::CalcTextSize(std::string(row.display_name).c_str()).x);
         }
         return longest + k_weapon_combo_chrome_px;
     }();
@@ -111,7 +112,7 @@ void seedRows(LoadoutScreen* screen, GameConfig const& config) {
 
 std::string weaponOptionLabel(WeaponType t) {
     if (t == WeaponType::k_none) return "none";
-    return std::string(weaponSpec(t).name);
+    return std::string(weapon::describe(t).display_name);
 }
 
 bool drawSuitRadio(SuitType* suit) {
@@ -176,18 +177,19 @@ bool drawMeleeCombo(Loadout const& row, WeaponType* weapon) {
     return changed;
 }
 
-bool drawGrenadeChassisCombo(GrenadeChassis* chassis) {
-    static constexpr std::array<GrenadeChassis, 5> k_chassis_options = {
-        GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
-        GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine};
+bool drawGrenadeChassisCombo(weapon::ImpactBehavior* chassis) {
+    static constexpr std::array<weapon::ImpactBehavior, 5> k_chassis_options = {
+        weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
+        weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
+        weapon::ImpactBehavior::k_placed};
     bool changed = false;
     ImGui::PushID("chassis");
     ImGui::SetNextItemWidth(110.0f);
-    std::string const current = capitalizedToken(grenadeChassisToken(*chassis));
+    std::string const current = capitalizedToken(weapon::name(*chassis));
     if (ImGui::BeginCombo("##chassis", current.c_str())) {
-        for (GrenadeChassis const option : k_chassis_options) {
+        for (weapon::ImpactBehavior const option : k_chassis_options) {
             bool const selected = option == *chassis;
-            std::string const label = capitalizedToken(grenadeChassisToken(option));
+            std::string const label = capitalizedToken(weapon::name(option));
             if (ImGui::Selectable(label.c_str(), selected)) {
                 *chassis = option;
                 changed = true;
@@ -201,17 +203,18 @@ bool drawGrenadeChassisCombo(GrenadeChassis* chassis) {
     return changed;
 }
 
-bool drawGrenadePayloadCombo(GrenadePayload* payload) {
-    static constexpr std::array<GrenadePayload, 3> k_payload_options = {
-        GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock};
+bool drawGrenadePayloadCombo(weapon::PayloadType* payload) {
+    static constexpr std::array<weapon::PayloadType, 3> k_payload_options = {
+        weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
+        weapon::PayloadType::k_shock};
     bool changed = false;
     ImGui::PushID("payload");
     ImGui::SetNextItemWidth(110.0f);
-    std::string const current = capitalizedToken(grenadePayloadToken(*payload));
+    std::string const current = capitalizedToken(weapon::name(*payload));
     if (ImGui::BeginCombo("##payload", current.c_str())) {
-        for (GrenadePayload const option : k_payload_options) {
+        for (weapon::PayloadType const option : k_payload_options) {
             bool const selected = option == *payload;
-            std::string const label = capitalizedToken(grenadePayloadToken(option));
+            std::string const label = capitalizedToken(weapon::name(option));
             if (ImGui::Selectable(label.c_str(), selected)) {
                 *payload = option;
                 changed = true;
@@ -330,33 +333,32 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
         }
     }
 
+    // The arm slot holds one weapon per combination; the screen edits it through the separate
+    // choices that name it (item, then the grenade's chassis/payload or the fired weapon).
+    ArmItem arm_item = armItem(row.loadout);
+    GrenadeSpec grenade = grenadeSpec(row.loadout);
+    WeaponType fired = arm_item == ArmItem::k_weapon ? armWeapon(row.loadout) : WeaponType::k_none;
     ImGui::TextUnformatted("Arm:");
     ImGui::SameLine();
-    bool arm_changed = drawArmItemCombo(row.loadout.suit, &row.loadout.arm_item);
-    if (row.loadout.arm_item == ArmItem::k_weapon) {
+    bool arm_changed = drawArmItemCombo(row.loadout.suit, &arm_item);
+    if (arm_item == ArmItem::k_weapon) {
         ImGui::SameLine();
-        if (drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm,
-                            &row.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)])) {
-            arm_changed = true;
-        }
+        arm_changed |= drawWeaponCombo("arm_weapon", row.loadout, InventorySlot::k_arm, &fired);
+    }
+    // The grenade chassis/payload submenus only make sense under the plain utility arm -- hidden
+    // (not merely disabled) for any other arm item.
+    if (arm_item == ArmItem::k_grenade) {
+        ImGui::TextUnformatted("Grenade:");
+        ImGui::SameLine();
+        arm_changed |= drawGrenadeChassisCombo(&grenade.chassis);
+        ImGui::SameLine();
+        arm_changed |= drawGrenadePayloadCombo(&grenade.payload);
     }
     if (arm_changed) {
+        setArmChoices(row.loadout, arm_item, grenade, fired);
         row.loadout = sanitizeLoadout(row.loadout);
         screen->dirty = true;
         screen->focused_slot.reset();
-    }
-    // The grenade chassis/payload submenus only make sense under the plain utility arm -- hidden
-    // (not merely disabled) for any other arm_item.
-    if (row.loadout.arm_item == ArmItem::k_grenade) {
-        ImGui::TextUnformatted("Grenade:");
-        ImGui::SameLine();
-        bool grenade_changed = drawGrenadeChassisCombo(&row.loadout.grenade.chassis);
-        ImGui::SameLine();
-        grenade_changed |= drawGrenadePayloadCombo(&row.loadout.grenade.payload);
-        if (grenade_changed) {
-            row.loadout = sanitizeLoadout(row.loadout);
-            screen->dirty = true;
-        }
     }
 
     bool const valid = loadoutRowValid(row);

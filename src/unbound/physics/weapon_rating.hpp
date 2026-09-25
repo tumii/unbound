@@ -8,8 +8,9 @@
 
 // PLAN-weapons-rating-baseline: one rule every weapon's nominal damage per second derives from --
 // the disc launcher S is the 100% reference, a size factor and a damage-profile factor rate
-// everything else. DATA/ALGORITHM leaf only: reads WeaponSpec/ProjectileKind tables, never the
-// simulation kernel; app/loadout_stats.hpp's dps readout and a rating test both call nominalDps.
+// everything else. DATA/ALGORITHM leaf only: reads weapon::WeaponDescription/weapon::ProjectileType
+// tables, never the simulation kernel; app/loadout_stats.hpp's dps readout and a rating test both
+// call nominalDps.
 namespace unbound {
 
 /// \brief The disc launcher S's nominal dps, the 100% reference (500 hp per 0.6667s).
@@ -18,22 +19,24 @@ inline constexpr double k_baseline_dps = 750.0;
 /// \brief Allowed relative deviation of a rated row's `nominalDps` from `targetDps`.
 inline constexpr double k_rating_tolerance = 0.15;
 
-/// \brief Size factor in percent, keyed by `SlotCategory`: sidearm 75, small 100, medium 125,
+/// \brief Size factor in percent, keyed by `weapon::WeaponCategoryType`: sidearm 75, small 100,
+/// medium 125,
 ///   large 150, melee 0 (a melee row is never rated -- `ratingApplies` is false for `k_melee`).
-[[nodiscard]] constexpr int sizeFactorPercent(SlotCategory category) {
+[[nodiscard]] constexpr int sizeFactorPercent(weapon::WeaponCategoryType category) {
     switch (category) {
-        case SlotCategory::k_melee:
+        case weapon::WeaponCategoryType::k_melee:
             return 0;
-        case SlotCategory::k_sidearm:
+        case weapon::WeaponCategoryType::k_side_arm:
             return 75;
-        case SlotCategory::k_small:
+        case weapon::WeaponCategoryType::k_small:
             return 100;
-        case SlotCategory::k_medium:
+        case weapon::WeaponCategoryType::k_medium:
             return 125;
-        case SlotCategory::k_large:
+        case weapon::WeaponCategoryType::k_large:
             return 150;
+        default:
+            return 0;
     }
-    return 0;
 }
 
 /// \brief Damage-profile factor in percent: explosive 100, direct impact 133, sustained 66,
@@ -48,37 +51,41 @@ inline constexpr double k_rating_tolerance = 0.15;
             return 66;
         case DamageProfile::k_alpha:
             return 50;
+        default:  // k_none: an unrated row
+            return 100;
     }
-    return 100;
 }
 
 /// \brief The rating rule's target nominal dps for a row of the given slot category and damage
 ///   profile: `k_baseline_dps * sizeFactorPercent(category) / 100 * profileFactorPercent(profile)
-///   / 100`. 0 whenever `category == SlotCategory::k_melee` (`sizeFactorPercent` is 0 there).
-[[nodiscard]] constexpr double targetDps(SlotCategory category, DamageProfile profile) {
+///   / 100`. 0 whenever `category == weapon::WeaponCategoryType::k_melee` (`sizeFactorPercent` is 0
+///   there).
+[[nodiscard]] constexpr double targetDps(weapon::WeaponCategoryType category,
+                                         DamageProfile profile) {
     return k_baseline_dps * static_cast<double>(sizeFactorPercent(category)) / 100.0 *
            static_cast<double>(profileFactorPercent(profile)) / 100.0;
 }
 
 /// \brief The hitpoints ONE projectile of `t` nominally deals. For an exploding kind
-///   (`yieldPropertiesForProjectile(weaponSpec(t).kind).has_explosion`), the blast's
+///   (`yieldPropertiesForWeapon(projectileKindForWeapon(t)).has_explosion`), the blast's
 ///   `explosion_peak_damage * damage_percent / 100` (the direct-hit extras a splash-driven kind
 ///   also carries are ignored -- the splash is the weapon's yield). Otherwise the direct hit at
 ///   muzzle speed: `(k_damage_per_joule * 0.5 * mass * launch_speed^2 + flat_hit_damage) *
-///   damage_percent / 100`, with `mass` from `physicsPropertiesForProjectile(weaponSpec(t).kind)`
-///   and `launch_speed` converted from `weaponSpec(t).launch_speed_mm_per_second` to m/s. 0 for a
+///   damage_percent / 100`, with `mass` from `weapon::describe(projectileKindForWeapon(t))`
+///   and `launch_speed` converted from `launchSpeedMmPerSecond(t)` to m/s. 0 for a
 ///   row with `pellets == 0` (`k_melee`, `k_none`).
 /// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
 [[nodiscard]] constexpr double nominalShotDamage(WeaponType t) {
-    WeaponSpec const& spec = weaponSpec(t);
-    if (spec.pellets == 0) return 0.0;
-    double const damage_scale = static_cast<double>(spec.damage_percent) / 100.0;
-    ProjectileYieldProperties const& yield = yieldPropertiesForProjectile(spec.kind);
+    weapon::WeaponDescription const& spec = weapon::describe(t);
+    if (spec.firing.pellets == 0) return 0.0;
+    double const damage_scale = static_cast<double>(damagePercent(spec.type)) / 100.0;
+    ProjectileYieldProperties const yield = yieldPropertiesForWeapon(spec.type);
     if (yield.has_explosion) return yield.explosion_peak_damage * damage_scale;
-    double const mass_kg = physicsPropertiesForProjectile(spec.kind).mass.numerical_value_in(kg);
-    double const speed_m_s = spec.launch_speed_mm_per_second / 1000.0;
+    double const mass_kg =
+        weapon::describe(projectileKindForWeapon(spec.type)).mass.numerical_value_in(kg);
+    double const speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;
     double const kinetic_hp = k_damage_per_joule * 0.5 * mass_kg * speed_m_s * speed_m_s;
-    return (kinetic_hp + spec.flat_hit_damage) * damage_scale;
+    return (kinetic_hp + spec.firing.flat_hit_damage) * damage_scale;
 }
 
 /// \brief `t`'s nominal damage per second: `pellets * nominalShotDamage(t) * 1e9 /
@@ -89,29 +96,31 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   interval, then fully reload it.
 /// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
 [[nodiscard]] constexpr double nominalDps(WeaponType t) {
-    WeaponSpec const& spec = weaponSpec(t);
-    if (spec.pellets == 0 || spec.fire_cooldown == 0 * ns) return 0.0;
-    double const cooldown_ns = static_cast<double>(toNanos(spec.fire_cooldown));
-    if (spec.magazine > 0) {
+    weapon::WeaponDescription const& spec = weapon::describe(t);
+    if (spec.firing.pellets == 0 || spec.cooldown == 0 * ns) return 0.0;
+    double const cooldown_ns = static_cast<double>(toNanos(spec.cooldown));
+    if (magazineRounds(spec.type) > 0) {
         double const cooldown_s = cooldown_ns * 1e-9;
-        double const reload_s = static_cast<double>(toNanos(spec.magazine_reload)) * 1e-9;
-        double const cycle_s = static_cast<double>(spec.magazine - 1) * cooldown_s + reload_s;
+        double const reload_s = static_cast<double>(toNanos(magazineReload(spec.type))) * 1e-9;
+        double const cycle_s =
+            static_cast<double>(magazineRounds(spec.type) - 1) * cooldown_s + reload_s;
         if (cycle_s <= 0.0) return 0.0;
-        return static_cast<double>(spec.magazine) * nominalShotDamage(t) / cycle_s;
+        return static_cast<double>(magazineRounds(spec.type)) * nominalShotDamage(t) / cycle_s;
     }
-    return static_cast<double>(spec.pellets) * nominalShotDamage(t) * 1e9 / cooldown_ns;
+    return static_cast<double>(spec.firing.pellets) * nominalShotDamage(t) * 1e9 / cooldown_ns;
 }
 
-/// \brief Whether the rating rule holds `t`'s `nominalDps` to `targetDps(weaponSpec(t).slot,
-///   weaponSpec(t).profile)` within `k_rating_tolerance`. False for `k_melee` (no projectile),
-///   `k_shock_lance` (PLAN-night8-shock-lance: the melee slot's second occupant, no projectile
-///   either), `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a pouch-limited
-///   arm weapon, its own one-shot tier), `k_mortar` (PLAN-chaingun-mass-mortar-unique: a heavy-only
-///   unique weapon, hand-tuned by the developer, its own tier -- like the railgun), `k_arm_throw`
-///   (the arm's own hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a
-///   magazine sidearm tuned by the developer 2026-09-20, per-shot damage pinned to its
-///   projectile's other users rather than the size x profile band), and `k_none` (an empty slot).
-///   True for every other row.
+/// \brief Whether the rating rule holds `t`'s `nominalDps` to
+/// `targetDps(weapon::describe(t).category,
+///   weapon::describe(t).firing.profile)` within `k_rating_tolerance`. False for `k_melee` (no
+///   projectile), `k_shock_lance` (PLAN-night8-shock-lance: the melee slot's second occupant, no
+///   projectile either), `k_ball_launcher` (PLAN-tutorial-map's teaching weapon), `k_railgun` (a
+///   pouch-limited arm weapon, its own one-shot tier), `k_mortar`
+///   (PLAN-chaingun-mass-mortar-unique: a heavy-only unique weapon, hand-tuned by the developer,
+///   its own tier -- like the railgun), an arm throwable (`isArmThrowable`) (the arm's own
+///   hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a magazine sidearm
+///   tuned by the developer 2026-09-20, per-shot damage pinned to its projectile's other users
+///   rather than the size x profile band), and `k_none` (an empty slot). True for every other row.
 /// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
 [[nodiscard]] constexpr bool ratingApplies(WeaponType t) {
     switch (t) {
@@ -120,7 +129,7 @@ inline constexpr double k_rating_tolerance = 0.15;
         case WeaponType::k_ball_launcher:
         case WeaponType::k_railgun:
         case WeaponType::k_mortar:
-        case WeaponType::k_arm_throw:
+        default:  // arm items (throwables, grapple, protector)
         case WeaponType::k_pistol:
         case WeaponType::k_none:
             return false;

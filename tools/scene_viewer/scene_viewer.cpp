@@ -434,7 +434,7 @@ int main(int argc, char** argv) {
     std::vector<unbound::HudAnnouncement> scripted_event_log;
     if (script.match) {
         unbound::ProjectileHue const disc_hue =
-            unbound::projectileHue(static_cast<std::uint8_t>(unbound::ProjectileKind::k_disc));
+            unbound::projectileHue(unbound::weapon::ProjectileType::k_disc);
         unbound::SegmentColor const disc_color{static_cast<std::uint8_t>(disc_hue.r * 255.0f),
                                                static_cast<std::uint8_t>(disc_hue.g * 255.0f),
                                                static_cast<std::uint8_t>(disc_hue.b * 255.0f)};

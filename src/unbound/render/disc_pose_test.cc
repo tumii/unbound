@@ -20,7 +20,7 @@ using namespace mp_units::si::unit_symbols;
 
 ProjectileState makeDisc(Vec3<ExactSpeed> velocity, WeaponType weapon = WeaponType::k_none) {
     ProjectileState p;
-    p.kind = ProjectileKind::k_disc;
+    p.kind = weapon::ProjectileType::k_disc;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     p.velocity = velocity;
     p.weapon = weapon;
@@ -90,11 +90,11 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
 }
 
 // PLAN-shuriken-launcher: discPose's own kind is never checked (the caller only ever asks for
-// isDiscLikeProjectile kinds) -- a k_shuriken projectile's drawn radius comes off
+// isDiscLikeProjectile kinds) -- a the shuriken projectile's drawn radius comes off
 // discRenderRadiusMm(p.weapon) exactly like a disc's, never a re-pinned literal.
 TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState p;
-    p.kind = ProjectileKind::k_shuriken;
+    p.kind = weapon::ProjectileType::k_disc;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     p.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     p.weapon = WeaponType::k_shuriken_launcher_m;

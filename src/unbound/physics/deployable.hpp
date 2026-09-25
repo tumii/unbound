@@ -154,9 +154,9 @@ struct DeployableState {
     DeployableKind kind = DeployableKind::k_box;
     /// The mine's blast payload -- k_mine only, copied from the placer's/thrower's own grenade at
     /// creation.
-    GrenadePayload payload = GrenadePayload::k_explosive;
-    /// The mine's blast damage_percent -- k_mine only, `weaponSpec(k_arm_throw).damage_percent`,
-    /// halved for a `k_kinetic` payload (see `placedDeployable`/`mineFromProjectile`).
+    weapon::PayloadType payload = weapon::PayloadType::k_explosive;
+    /// The mine's blast damage_percent -- k_mine only, `damagePercent(an arm throwable)`,
+    /// halved for a `k_impulse` payload (see `placedDeployable`/`mineFromProjectile`).
     std::uint8_t damage_percent = 100;
     /// Whether the mine is currently armed (its `mine_arm_remaining_ns` timer has reached 0) --
     /// k_mine only; see `stepMine`.

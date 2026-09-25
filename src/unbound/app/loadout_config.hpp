@@ -19,17 +19,17 @@ namespace unbound::app {
 /// \detail Suit choices are `light`/`medium`/`heavy`. Each of the four numbered positions'
 ///   choices is the SAME list (PLAN-loadout-free-slots: a position carries no size of its own):
 ///   `none` plus the `weaponConfigToken` (physics/weapon_table.hpp -- a lowercase snake_case
-///   token, e.g. "disc_launcher_s", NOT `WeaponSpec::name`'s capitalized display text) of every
-///   `k_weapon_table` row whose own catalogue category is NOT melee, in table order, excluding
-///   `k_arm_throw` and `k_none` (`none` already covers "empty"). Filtering by what actually fits a
-///   suit/position happens in the loadout screen (`weaponFitsLoadout`), not in this schema. The
-///   melee choices (PLAN-night8-shock-lance) are every `k_weapon_table` row whose own catalogue
-///   category IS melee, in table order (today: `melee`, `shock_lance`) -- no `none` entry, the
-///   melee slot may never sit empty. The arm weapon's choices (PLAN-arm-alternatives) are `none`
-///   plus every `k_weapon_table` row that is `arm_only` or whose own category is sidearm/small
-///   (the arm slot's own fixed capacity, unchanged by PLAN-loadout-free-slots), in table order:
-///   the railgun (`arm_only`) plus every sidearm/small-category weapon (a pistol, a chaingun
-///   S...).
+///   token, e.g. "disc_launcher_s", NOT `weapon::WeaponDescription::name`'s capitalized display
+///   text) of every `weapon::k_weapons` row whose own catalogue category is NOT melee, in table
+///   order, excluding an arm throwable (`isArmThrowable`) and `k_none` (`none` already covers
+///   "empty"). Filtering by what actually fits a suit/position happens in the loadout screen
+///   (`weaponFitsLoadout`), not in this schema. The melee choices (PLAN-night8-shock-lance) are
+///   every `weapon::k_weapons` row whose own catalogue category IS melee, in table order (today:
+///   `melee`, `shock_lance`) -- no `none` entry, the melee slot may never sit empty. The arm
+///   weapon's choices (PLAN-arm-alternatives) are `none` plus every `weapon::k_weapons` row that is
+///   `arm_only` or whose own category is sidearm/small (the arm slot's own fixed capacity,
+///   unchanged by PLAN-loadout-free-slots), in table order: the railgun (`arm_only`) plus every
+///   sidearm/small-category weapon (a pistol, a chaingun S...).
 void installLoadoutChoices();
 
 /// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit,

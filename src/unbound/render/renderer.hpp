@@ -233,14 +233,14 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state);
 
 /// \brief Draws each projectile as a filled circle, colored and sized per its own kind (see
-///   colorForProjectileKind/physicsPropertiesForProjectile).
+///   colorForProjectileKind/weapon::describe).
 /// \detail A `k_grenade` whose chassis hovers (`ChassisProperties::hovers`, physics/projectile.hpp
-///   -- today only `GrenadeChassis::k_mine`) is the one exception (PLAN-night6-hover-mine-model):
-///   its body draws in `k_mine_color` (render/visuals.hpp) rather than `colorForProjectile`'s
-///   payload hue, matching the settled hover mine deployable it becomes, plus a payload-hued spin
-///   cue through its centre (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by
-///   `render::hoverMinePose(now_ns, p.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's own
-///   raw nanoseconds (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
+///   -- today only `weapon::ImpactBehavior::k_hover`) is the one exception
+///   (PLAN-night6-hover-mine-model): it draws at the settled hover mine deployable's own size,
+///   matching the deployable it becomes, plus a payload-hued spin cue through its centre
+///   (renderer.cpp's own `hoverMineSpinLineHalfLengthMm`, driven by `render::hoverMinePose(now_ns,
+///   p.id)`'s `vertical_yaw_rad`). `now_ns` is the sim tick's own raw nanoseconds
+///   (`core/units.hpp`'s `toNanos`, never wall-clock) that pose derives from.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);
 

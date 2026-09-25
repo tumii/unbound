@@ -12,6 +12,7 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {
 
@@ -31,14 +32,15 @@ struct NetGameEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
     std::uint64_t projectile_id = 0;
-    ProjectileKind projectile_kind = ProjectileKind::k_test_ball;
+    /// \brief The weapon that fired the round (`firingWeapon`); its body is `weapon::projectile`.
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
     Vec3Point<ExactLength> position;
     Vec3<ExactSpeed> velocity;
     /// \brief `ExplosionEvent::payload` for a `k_explosion` event; `k_explosive` (unread) for
     ///   every other kind. Round-trips through encodeEvents/decodeEvents for every kind; a byte
-    ///   that names no `GrenadePayload` makes the whole batch malformed (decodeEvents' own
+    ///   that names no `weapon::PayloadType` makes the whole batch malformed (decodeEvents' own
     ///   malformed outcome: an empty result).
-    GrenadePayload payload = GrenadePayload::k_explosive;
+    weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
 
 /// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat

@@ -61,8 +61,8 @@ namespace unbound {
 ///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, PLAN-night5-
 ///   mines-neutral -- closes the friendly-fire loophole where a teammate could not clear a mine in
 ///   your own base). `yaw`/`aim_yaw` = `input.view_yaw`; mine: hitpoints 1, no
-///   shield, payload = placer.grenade.payload, damage_percent = weaponSpec(k_arm_throw).
-///   damage_percent halved for k_kinetic, `mine_arm_remaining_ns = k_mine_arm_delay_ns`,
+///   shield, payload = placer.grenade.payload, damage_percent = weapon::describe(an arm throwable).
+///   damage_percent halved for k_impulse, `mine_arm_remaining_ns = k_mine_arm_delay_ns`,
 ///   `mine_armed = false` (PLAN-mine-behaviour: a placed mine is inert for
 ///   `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a placed mine is always a
 ///   ground mine, PLAN-night6-hover-mine-model); protector: k_protector_hitpoints /
@@ -216,11 +216,11 @@ namespace detail {
 ///   left exactly as it was (no target to turn toward) and, once the cooldown is spent, a round
 ///   fires straight along that frozen aim, decrementing `next.burst_remaining` by one; if
 ///   `turret.burst_remaining == 0`, the aim and `burst_remaining` are both left exactly as they
-///   were and no round fires. The round: kind k_chaingun_round, weapon k_chaingun_s, owner =
+///   were and no round fires. The round: kind k_bullet_light, weapon k_chaingun_s, owner =
 ///   turret.owner, owner_team = turret.team_id, id = deployableProjectileId(turret.id,
 ///   rounds_fired), velocity = dir * muzzle speed (int mm/s), spawn_timestamp = now;
-///   `rounds_fired` increments and the cooldown restarts at weaponSpec(k_chaingun_s).fire_cooldown.
-///   Pure.
+///   `rounds_fired` increments and the cooldown restarts at
+///   weapon::describe(k_chaingun_s).cooldown. Pure.
 struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;

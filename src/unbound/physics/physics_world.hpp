@@ -64,7 +64,7 @@ namespace unbound {
 ///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
 ///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
 ///   (`prev.melee_cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
-///   `prev.energy >= meleeSpec(...).energy_cost` (0 for the blade, always true there;
+///   `prev.energy >= meleeOf(...).energy_cost` (0 for the blade, always true there;
 ///   PLAN-night8-shock-lance's shock lance carries a real cost) -- a press while still on cooldown,
 ///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
 ///   `prev.energy`, the START-of-tick pool, never this same tick's own regenerated/drained value;
@@ -75,7 +75,7 @@ namespace unbound {
 ///   overcharged agent can still commit a melee swing and pay its cost -- overcharge suspends
 ///   energy regen and freezes the arm only, never the melee gate. A commit resets
 ///   `melee_swing_remaining_ns`/`melee_cooldown_remaining` to
-///   `meleeSpec(...).swing`/`.cooldown` and LATCHES `melee_swing_yaw`/`melee_swing_pitch` from
+///   `meleeOf(...).swing`/`.cooldown` and LATCHES `melee_swing_yaw`/`melee_swing_pitch` from
 ///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
 ///   `prev`'s own values forward unchanged, so the swing (and the tilted plane `resolveMeleeHits`
 ///   tests it against, PLAN-night7-melee-pitch) holds at whatever facing/pitch was looked at the
@@ -417,7 +417,7 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 /// \pre `agents` non-null; every attacker's `melee_swing_yaw`/`melee_swing_pitch` were already set
 ///   by this tick's step().
 /// \detail For each agent `a` in `*agents` (vector order) with `melee_requested_this_tick`, reads
-///   `meleeSpec` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
+///   `meleeOf` of the weapon in `a`'s own melee inventory slot, decodes `yaw =
 ///   yawFromQuantum(a.melee_swing_yaw)` and `pitch = pitchFromQuantum(a.melee_swing_pitch)`
 ///   (`core/angle.hpp`), and builds the swing frame `physics/weapon_pose.hpp` also draws from:
 ///   `f = aimDirFromYawPitch(yaw, pitch)` (the latched aim direction) and `n =
@@ -506,10 +506,11 @@ struct MagazineTick {
 
 /// \brief One slot's magazine tick (pure, PLAN-impaler): the decayed reload timer (rate 1.0 when
 ///   `equipped`, 0.5 otherwise), the refilled rounds when it reaches 0, and a fresh
-///   `spec.magazine_reload` when a reload starts: `rounds == 0`, or `!equipped && rounds <
-///   spec.magazine`, or `equipped && reload_pressed && rounds < spec.magazine` -- only while no
-///   reload is running. `can_fire` is `rounds > 0 && reload_remaining == 0` AFTER those updates. A
-///   row with `spec.magazine == 0` returns `{0, 0 * ns, true}` regardless of the other inputs.
+///   `magazineReload(spec.type)` when a reload starts: `rounds == 0`, or `!equipped && rounds <
+///   magazineRounds(spec.type)`, or `equipped && reload_pressed && rounds <
+///   magazineRounds(spec.type)` -- only while no reload is running. `can_fire` is `rounds > 0 &&
+///   reload_remaining == 0` AFTER those updates. A row with `magazineRounds(spec.type) == 0`
+///   returns `{0, 0 * ns, true}` regardless of the other inputs.
 /// \detail `swapped_in` (the slot became the equipped one this tick): a reload still running
 ///   after this tick's decay is CANCELLED when rounds are left (`rounds > 0`): the timer drops
 ///   to 0, the rounds stay as they are, and `can_fire` is true unless the start rules above then
@@ -517,9 +518,10 @@ struct MagazineTick {
 ///   empty magazine (`rounds == 0`) keeps reloading, now at the equipped rate. A reload that
 ///   reaches 0 on the swap-in tick itself completes and refills as usual. `swapped_in` with no
 ///   reload running changes nothing.
-/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= spec.magazine`; `swapped_in` implies
+/// \pre `dt > 0`; `reload_remaining >= 0`; `rounds <= magazineRounds(spec.type)`; `swapped_in`
+/// implies
 ///   `equipped`.
-[[nodiscard]] MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
+[[nodiscard]] MagazineTick stepMagazine(weapon::WeaponDescription const& spec, std::uint8_t rounds,
                                         NanosecondI64 reload_remaining, bool equipped,
                                         bool swapped_in, bool reload_pressed, NanosecondI64 dt);
 

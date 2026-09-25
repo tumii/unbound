@@ -194,11 +194,12 @@ TEST(WeaponFitsLoadoutTest, NeverFitsASlotTheSuitLacksNotEvenKNone) {
     EXPECT_FALSE(weaponFitsLoadout(loadout, InventorySlot::k_weapon_3, WeaponType::k_pistol));
 }
 
-TEST(WeaponFitsLoadoutTest, ArmThrowNeverFitsAnySlot) {
+TEST(WeaponFitsLoadoutTest, AnArmThrowFitsOnlyTheArmSlot) {
     Loadout const loadout = defaultLoadout(SuitType::k_heavy);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_FALSE(
-            weaponFitsLoadout(loadout, static_cast<InventorySlot>(i), WeaponType::k_arm_throw))
+        auto const slot = static_cast<InventorySlot>(i);
+        EXPECT_EQ(weaponFitsLoadout(loadout, slot, k_default_arm_throw),
+                  slot == InventorySlot::k_arm)
             << "slot index " << i;
     }
 }
@@ -269,12 +270,13 @@ TEST(ValidateLoadoutTest, AnEmptyMeleeSlotIsRejected) {
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
-TEST(ValidateLoadoutTest, ArmThrowInAnySlotIsRejected) {
+TEST(ValidateLoadoutTest, AnArmThrowOutsideTheArmSlotIsRejected) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         Loadout with_arm = loadout;
-        with_arm.weapons[i] = WeaponType::k_arm_throw;
-        EXPECT_FALSE(validateLoadout(with_arm)) << "slot index " << i;
+        with_arm.weapons[i] = k_default_arm_throw;
+        EXPECT_EQ(validateLoadout(with_arm), static_cast<InventorySlot>(i) == InventorySlot::k_arm)
+            << "slot index " << i;
     }
 }
 
@@ -282,20 +284,6 @@ TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         static_cast<WeaponType>(k_weapon_type_count);
-    EXPECT_FALSE(validateLoadout(loadout));
-}
-
-// A grenade chassis/payload byte at or past its own cardinality is rejected,
-// independently of everything else about the loadout being otherwise valid.
-TEST(ValidateLoadoutTest, AnOutOfRangeGrenadeChassisByteIsRejected) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.grenade.chassis = static_cast<GrenadeChassis>(k_grenade_chassis_count);
-    EXPECT_FALSE(validateLoadout(loadout));
-}
-
-TEST(ValidateLoadoutTest, AnOutOfRangeGrenadePayloadByteIsRejected) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.grenade.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
@@ -403,8 +391,8 @@ TEST(ValidateLoadoutTest, ALargeCategoryWeaponOnAMediumSuitRejectsWhicheverPosit
 TEST(DefaultLoadoutTest, EverySuitDefaultsToTheBouncyExplosiveGrenade) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         Loadout const loadout = defaultLoadout(suit);
-        EXPECT_EQ(loadout.grenade.chassis, GrenadeChassis::k_bouncy);
-        EXPECT_EQ(loadout.grenade.payload, GrenadePayload::k_explosive);
+        EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_bouncy);
+        EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_explosive);
     }
 }
 
@@ -488,7 +476,7 @@ TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         Loadout with_arm = loadout;
-        with_arm.weapons[i] = WeaponType::k_arm_throw;
+        with_arm.weapons[i] = k_default_arm_throw;
         Loadout const sanitized = sanitizeLoadout(with_arm);
         // Every slot clears to k_none -- except the melee slot, which the
         // trailing "empty melee never stays empty" repair then refills with
@@ -499,43 +487,19 @@ TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
     }
 }
 
-// An out-of-range chassis byte resets just that field to its default
-// (bouncy), independently of the payload field, which is left untouched.
-TEST(SanitizeLoadoutTest, OutOfRangeGrenadeChassisResetsOnlyChassisToBouncy) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.grenade.chassis = static_cast<GrenadeChassis>(k_grenade_chassis_count);
-    loadout.grenade.payload = GrenadePayload::k_kinetic;
-    Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.grenade.chassis, GrenadeChassis::k_bouncy);
-    EXPECT_EQ(sanitized.grenade.payload, GrenadePayload::k_kinetic);
-    EXPECT_TRUE(validateLoadout(sanitized));
-}
-
-// Mirror of the above: an out-of-range payload byte resets only the payload
-// to its default (explosive), independently of the chassis field.
-TEST(SanitizeLoadoutTest, OutOfRangeGrenadePayloadResetsOnlyPayloadToExplosive) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.grenade.chassis = GrenadeChassis::k_mine;
-    loadout.grenade.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
-    Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.grenade.chassis, GrenadeChassis::k_mine);
-    EXPECT_EQ(sanitized.grenade.payload, GrenadePayload::k_explosive);
-    EXPECT_TRUE(validateLoadout(sanitized));
-}
-
 // PLAN-shock-payload-flag-drop: the new k_shock payload is a perfectly valid loadout choice, not
 // merely an in-range byte -- validateLoadout accepts it and sanitizeLoadout leaves it untouched.
 TEST(ValidateLoadoutTest, ShockGrenadePayloadValidates) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.grenade.payload = GrenadePayload::k_shock;
+    setGrenade(loadout, GrenadeSpec{grenadeSpec(loadout).chassis, weapon::PayloadType::k_shock});
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
 TEST(SanitizeLoadoutTest, ShockGrenadePayloadIsKeptAsIs) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.grenade.payload = GrenadePayload::k_shock;
+    setGrenade(loadout, GrenadeSpec{grenadeSpec(loadout).chassis, weapon::PayloadType::k_shock});
     Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.grenade.payload, GrenadePayload::k_shock);
+    EXPECT_EQ(grenadeSpec(sanitized).payload, weapon::PayloadType::k_shock);
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
@@ -568,9 +532,9 @@ TEST(SanitizeLoadoutTest, HeavyWithTwoMortarsInTheFirstTwoPositionsClearsTheSeco
 // Field-by-field equality (Loadout declares no operator==) for the idempotence check below.
 bool sameLoadout(Loadout const& a, Loadout const& b) {
     if (a.suit != b.suit) return false;
-    if (a.arm_item != b.arm_item) return false;
-    if (a.grenade.chassis != b.grenade.chassis) return false;
-    if (a.grenade.payload != b.grenade.payload) return false;
+    if (armItem(a) != armItem(b)) return false;
+    if (grenadeSpec(a).chassis != grenadeSpec(b).chassis) return false;
+    if (grenadeSpec(a).payload != grenadeSpec(b).payload) return false;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (a.weapons[i] != b.weapons[i]) return false;
     }
@@ -706,7 +670,7 @@ TEST(DefaultSpawnSlotTest, TheHighestOccupiedCategoryWinsWhenTheTopSlotIsEmpty) 
 }
 
 // Two occupied slots whose weapons share a catalogue category (both sidearm,
-// per weaponSpec) -- the tie resolves to the HIGHER slot index, per
+// per weapon::describe) -- the tie resolves to the HIGHER slot index, per
 // defaultSpawnSlot's own doc comment.
 TEST(DefaultSpawnSlotTest, ATieBetweenEqualCategoriesResolvesToTheHigherSlotIndex) {
     std::array<WeaponType, k_inventory_slot_count> weapons = {
@@ -755,18 +719,19 @@ TEST(DefaultSpawnSlotTest, MeleeIsNeverPickedWhileAnyNonMeleeSlotIsOccupied) {
     EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
 }
 
-// weaponSpec files k_arm_throw under SlotCategory::k_melee (weapon_table.hpp's own comment: "every
-// suit already satisfies k_melee") -- the lowest rank on the ladder. So wherever it sits alongside
-// a genuine sidearm-or-above weapon, defaultSpawnSlot's own "own catalogue category ranks highest"
-// rule always prefers the real weapon, regardless of which of the two sits at the higher index.
+// weapon::describe files an arm throwable under weapon::WeaponCategoryType::k_melee
+// (weapon_table.hpp's own comment: "every suit already satisfies k_melee") -- the lowest rank on
+// the ladder. So wherever it sits alongside a genuine sidearm-or-above weapon, defaultSpawnSlot's
+// own "own catalogue category ranks highest" rule always prefers the real weapon, regardless of
+// which of the two sits at the higher index.
 TEST(DefaultSpawnSlotTest, AnArmThrowEntryNeverOutranksAGenuineWeaponElsewhere) {
     std::array<WeaponType, k_inventory_slot_count> weapons = {
-        WeaponType::k_melee, WeaponType::k_arm_throw, WeaponType::k_pistol,
-        WeaponType::k_none,  WeaponType::k_none,      WeaponType::k_none};
+        WeaponType::k_melee, k_default_arm_throw, WeaponType::k_pistol,
+        WeaponType::k_none,  WeaponType::k_none,  WeaponType::k_none};
     EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
         << "arm_throw sits before the real weapon (lower index) -- the real one must still win";
 
-    weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_arm_throw,
+    weapons = {WeaponType::k_melee, WeaponType::k_pistol, k_default_arm_throw,
                WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_weapon_1))
         << "arm_throw sits after the real weapon (higher index) -- its melee-ranked category must "
@@ -794,86 +759,70 @@ TEST(SuitHasSlotTest, EverySuitHasTheArmSlot) {
     EXPECT_TRUE(suitHasSlot(SuitType::k_heavy, InventorySlot::k_arm));
 }
 
-TEST(ValidateLoadoutTest, WeaponArmItemWithARailgunInTheArmSlotValidatesOnEverySuit) {
+TEST(ValidateLoadoutTest, ARailgunInTheArmSlotValidatesOnEverySuit) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         Loadout loadout = defaultLoadout(suit);
-        loadout.arm_item = ArmItem::k_weapon;
         loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
         EXPECT_TRUE(validateLoadout(loadout)) << static_cast<int>(suit);
+        EXPECT_EQ(armItem(loadout), ArmItem::k_weapon);
     }
 }
 
-TEST(ValidateLoadoutTest, WeaponArmItemWithAnEmptyArmSlotIsInvalidAndSanitizesToTheRailgun) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
-    loadout.arm_item = ArmItem::k_weapon;
+TEST(ValidateLoadoutTest, AnEmptyArmSlotIsValidAndThrowsTheDefaultGrenade) {
+    Loadout const loadout = defaultLoadout(SuitType::k_light);
     ASSERT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], WeaponType::k_none);
-    EXPECT_FALSE(validateLoadout(loadout));
-
-    Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              WeaponType::k_railgun);
-    EXPECT_TRUE(validateLoadout(sanitized));
+    EXPECT_TRUE(validateLoadout(loadout));
+    EXPECT_EQ(armWeapon(loadout), k_default_arm_throw);
+    EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
 }
 
-// The utility arm (any arm_item other than k_weapon) must never carry a weapon in the arm slot --
-// a leftover railgun there is invalid and sanitizeLoadout clears it, whatever it held.
-TEST(ValidateLoadoutTest, UtilityArmWithAWeaponParkedInTheArmSlotIsInvalidAndIsCleared) {
-    Loadout loadout = defaultLoadout(SuitType::k_light);
-    loadout.arm_item = ArmItem::k_grenade;
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
-    EXPECT_FALSE(validateLoadout(loadout));
-
-    Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              WeaponType::k_none);
-    EXPECT_TRUE(validateLoadout(sanitized));
+TEST(ValidateLoadoutTest, EveryArmItemFitsTheArmSlotAndNoOtherSlot) {
+    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+        auto const t = static_cast<WeaponType>(i);
+        if (!isArmItemWeapon(t) && !isArmOnly(t)) continue;
+        Loadout loadout = defaultLoadout(SuitType::k_heavy);
+        loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = t;
+        EXPECT_TRUE(validateLoadout(loadout)) << weapon::name(t);
+        Loadout elsewhere = defaultLoadout(SuitType::k_heavy);
+        elsewhere.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = t;
+        EXPECT_FALSE(validateLoadout(elsewhere)) << weapon::name(t);
+    }
 }
 
-// A mortar (large category) does not fit the arm slot's own small capacity -- one sanitizeLoadout
-// call both clears the ill-fitting weapon (the per-slot loop) AND, since arm_item == k_weapon then
-// sees the just-cleared, empty arm slot, replaces it with the railgun (the arm reconciliation) --
-// both repairs land from the single call, ending on the railgun rather than staying at k_none.
-TEST(ValidateLoadoutTest, WeaponArmItemWithAMortarInTheArmSlotIsInvalidAndSanitizesToTheRailgun) {
+TEST(ValidateLoadoutTest, TheProtectorNeedsTheGrenadeSlotsOnlyAHeavyHas) {
+    Loadout light = defaultLoadout(SuitType::k_light);
+    setArmItem(light, ArmItem::k_protector_turret);
+    EXPECT_FALSE(validateLoadout(light));
+    EXPECT_EQ(armItem(sanitizeLoadout(light)), ArmItem::k_grenade);
+
+    Loadout heavy = defaultLoadout(SuitType::k_heavy);
+    setArmItem(heavy, ArmItem::k_protector_turret);
+    EXPECT_TRUE(validateLoadout(heavy));
+}
+
+// A mortar (large category) does not fit the arm slot -- sanitizeLoadout empties the slot, which
+// throws the default grenade.
+TEST(ValidateLoadoutTest, AMortarInTheArmSlotIsInvalidAndSanitizesToTheDefaultGrenade) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.arm_item = ArmItem::k_weapon;
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_mortar;
     EXPECT_FALSE(validateLoadout(loadout));
 
     Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              WeaponType::k_railgun);
+    EXPECT_EQ(armWeapon(sanitized), k_default_arm_throw);
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 
-TEST(ValidateLoadoutTest, ArmItemByteAtOrPastKArmItemCountIsRejected) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.arm_item = static_cast<ArmItem>(k_arm_item_count);
-    EXPECT_FALSE(validateLoadout(loadout));
-}
-
-TEST(SanitizeLoadoutTest, OutOfRangeArmItemByteResetsToGrenade) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.arm_item = static_cast<ArmItem>(k_arm_item_count);
-    Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.arm_item, ArmItem::k_grenade);
-    EXPECT_TRUE(validateLoadout(sanitized));
-}
-
-// --- PLAN-flag: a loadout may never validly request the flag; only a grab (resolveFlagTouches)
-// ever sets ArmItem::k_flag on a live PlayerState. ---
-
-TEST(ValidateLoadoutTest, ArmItemFlagIsAlwaysRejectedEvenOtherwiseWellFormed) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.arm_item = ArmItem::k_flag;
-    EXPECT_FALSE(validateLoadout(loadout));
-}
-
-TEST(SanitizeLoadoutTest, ArmItemFlagResetsToGrenade) {
-    Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.arm_item = ArmItem::k_flag;
-    Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(sanitized.arm_item, ArmItem::k_grenade);
-    EXPECT_TRUE(validateLoadout(sanitized));
+TEST(ArmChoicesTest, EveryGrenadeCombinationRoundTripsThroughItsArmWeapon) {
+    for (weapon::ImpactBehavior const behavior : k_grenade_behaviors) {
+        for (weapon::PayloadType const payload : k_grenade_payloads) {
+            Loadout loadout = defaultLoadout(SuitType::k_medium);
+            setGrenade(loadout, GrenadeSpec{behavior, payload});
+            EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
+            EXPECT_EQ(grenadeSpec(loadout).chassis, behavior);
+            EXPECT_EQ(grenadeSpec(loadout).payload, payload);
+            EXPECT_TRUE(validateLoadout(loadout));
+        }
+    }
 }
 
 // nthWeaponSlot's own \detail: the arm slot is never counted and never returned, even when it

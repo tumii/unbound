@@ -288,8 +288,8 @@ class Renderer2d final : public Renderer {
             for (ProjectileState const& p : s.projectiles) {
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(
-                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind, p.payload});
+                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind,
+                                           firingWeapon(p.kind, p.weapon)});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -339,9 +339,10 @@ class Renderer2d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           p.kind, p.payload});
+                           p.kind, firingWeapon(p.kind, p.weapon)});
         }
-        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind, p.payload});
+        trail.push_back(
+            TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind, firingWeapon(p.kind, p.weapon)});
     }
 
     void drawSpawnMarkers(FrameScene const& s) {

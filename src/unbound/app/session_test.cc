@@ -24,6 +24,7 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -68,7 +69,7 @@ WorldState worldWithImminentDisc(std::uint64_t disc_id) {
     ProjectileState disc;
     disc.id = disc_id;
     disc.owner = 7;
-    disc.kind = ProjectileKind::k_disc;
+    disc.kind = weapon::ProjectileType::k_disc;
     disc.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 200 * mm};
     disc.prev_position = disc.position;
     disc.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -250,12 +251,13 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
 TEST(MakeSpawnStateTest, CopiesTheLoadoutsGrenadeFillsAFullPouchAndZerosTheReloadTimer) {
     GameMap const map = makeFlatMap();
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
-    loadout.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+    setGrenade(loadout,
+               GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse});
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
-    EXPECT_EQ(spawn.grenade.chassis, GrenadeChassis::k_mine);
-    EXPECT_EQ(spawn.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(spawn.grenade.chassis, weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(spawn.grenade.payload, weapon::PayloadType::k_impulse);
     EXPECT_EQ(spawn.grenades_ready, grenadeCountForSuit(SuitType::k_heavy));
     EXPECT_EQ(spawn.grenade_reload_remaining_ns, 0 * ns);
 }
@@ -285,7 +287,7 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
 }
 
 // PLAN-impaler: makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
-// weaponSpec(loadout.weapons[i]).magazine (0 for a non-magazine weapon) and
+// magazineRounds(loadout.weapons[i]) (0 for a non-magazine weapon) and
 // magazine_reload_remaining all-zero.
 TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
     GameMap const map = makeFlatMap();
@@ -295,8 +297,7 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_EQ(spawn.magazine_rounds[i], weaponSpec(loadout.weapons[i]).magazine)
-            << "slot " << i;
+        EXPECT_EQ(spawn.magazine_rounds[i], magazineRounds(loadout.weapons[i])) << "slot " << i;
         EXPECT_EQ(spawn.magazine_reload_remaining[i], 0 * ns) << "slot " << i;
     }
     EXPECT_GT(spawn.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)], 0)
@@ -1452,7 +1453,7 @@ TEST(SessionNetTest, EventDeliveredExplosionStaysRenderableWithNoSnapshots) {
     boom.tick = tickFromNanos(0);
     boom.owner = 1;
     boom.projectile_id = 1;
-    boom.projectile_kind = ProjectileKind::k_grenade;
+    boom.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     boom.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     RemoteExplosionFeed feed;

@@ -1,137 +1,101 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
-#include "src/unbound/world/projectile_palette.hpp"
+#include "unbound/common/weapon/impact_behaviors.hpp"
+#include "unbound/common/weapon/payloads.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 
-/// \brief The five grenade chassis behaviors, per "csvs/unbound - numbers - weapons.csv"'s grenade
-///   chassis rows: `k_impact` explodes on its first surface or agent contact and never bounces;
-///   `k_bouncy` bounces normally for a window, then detonates on its next impact (today's
-///   behaviour, unchanged); `k_sticky` sticks to the first surface it touches and detonates a fixed
-///   time after that; `k_mine` settles (in flight or on contact -- CSV "also mid-air") and converts
-///   into a `DeployableKind::k_mine` deployable the tick it settles (physics/deployable_step.hpp's
-///   `mineFromProjectile`); `k_ground_mine` is placed by the arm within reach, never flies (see
-///   `armPlaces`, physics/weapon.hpp) -- it becomes the same `k_mine` deployable directly, without
-///   ever existing as a projectile. See `chassisProperties` (projectile.hpp) for each flying
-///   chassis's timing, and `stepProjectile`/`resolveProjectileCollisions` for where the behaviour
-///   itself lives.
-enum class GrenadeChassis : std::uint8_t {
-    k_impact,
-    k_bouncy,
-    k_sticky,
-    k_mine,
-    k_ground_mine,
-};
+/// \brief The behaviors an arm grenade/mine may have (`GrenadeSpec::chassis`), per
+///   "csvs/unbound - numbers - weapons.csv"'s grenade chassis rows, in loadout-screen order:
+///   `k_impact` explodes on its first surface or agent contact and never bounces; `k_bouncy`
+///   bounces normally for a window, then detonates on its next impact; `k_sticky` sticks to the
+///   first surface it touches and detonates a fixed time after that; `k_hover` (a mine) settles (in
+///   flight or on contact -- CSV "also mid-air") and converts into a `DeployableKind::k_mine`
+///   deployable the tick it settles (physics/deployable_step.hpp's `mineFromProjectile`);
+///   `k_placed` (a ground mine) is placed by the arm within reach, never flies (see `armPlaces`,
+///   physics/weapon.hpp) -- it becomes the same `k_mine` deployable directly, without ever existing
+///   as a projectile. See `chassisProperties` (projectile.hpp) for each flying behavior's timing,
+///   and `stepProjectile`/`resolveProjectileCollisions` for where the behaviour itself lives.
+inline constexpr std::array k_grenade_behaviors{
+    weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
+    weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
+    weapon::ImpactBehavior::k_placed};
 
-/// \brief The three grenade payloads, per the CSV's grenade payload rows: `k_explosive` is pure
-///   damage at the chassis/weapon's own numbers; `k_kinetic` halves the damage and boosts the
-///   impulse (knockback) -- a THROWN kinetic grenade (the arm's own throw) doubles it and its
-///   direct hit "concs" a carried flag away, while a FIRED kinetic round (the thumper, any
-///   grenade launcher, PLAN-night1-launcher-kinetic) instead caps the push at
-///   `kineticImpulsePercent`'s own fraction of a disc blast and never forces a flag drop (see
-///   `ProjectileState::payload`'s own comment, `Explosion::impulse_percent`,
-///   `kineticImpulsePercent` and `physics/events.hpp`'s `FlagDropKind`); `k_shock`
-///   (PLAN-shock-payload-flag-drop) replaces the ordinary damage figure with an energy-proportional
-///   hit that also suspends the target's energy regeneration for a short window ("overcharge" --
-///   see `physics/shock.hpp`'s `shockHitpoints`/`k_overcharge_ns`), leaves `damage_percent`
-///   unscaled, and its direct hit (thrown only -- no fired weapon spawns a shock round today) drops
-///   a carried flag in place rather than conc'ing it away.
-enum class GrenadePayload : std::uint8_t {
-    k_explosive,
-    k_kinetic,
-    k_shock,
-};
+/// \brief Whether `behavior` is one of `k_grenade_behaviors` -- what loadout validation accepts.
+[[nodiscard]] constexpr bool isGrenadeBehavior(weapon::ImpactBehavior behavior) {
+    for (weapon::ImpactBehavior const b : k_grenade_behaviors) {
+        if (b == behavior) return true;
+    }
+    return false;
+}
 
-/// \brief Number of `GrenadeChassis` values -- the wire-decode range check (sync/serialization)
-///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_grenade_chassis_count = 5;
-/// \brief Number of `GrenadePayload` values -- the wire-decode range check (sync/serialization)
-///   rejects any raw byte at/past this.
-inline constexpr std::size_t k_grenade_payload_count = 3;
-static_assert(k_grenade_payload_count == k_payload_hue_count,
-              "world/projectile_palette.hpp's payload palette must cover every GrenadePayload");
+/// \brief The payloads an arm grenade/mine may carry (`GrenadeSpec::payload`), in loadout-screen
+///   order: `k_explosive` is pure damage; `k_impulse` halves the damage and boosts the push (a
+///   THROWN one doubles it and its direct hit "concs" a carried flag away, a FIRED one -- thumper,
+///   grenade launcher -- caps the push, see `kineticImpulsePercent`, and never forces a flag drop);
+///   `k_shock` deals energy-proportional damage plus overcharge (`physics/shock.hpp`) and its
+///   thrown direct hit drops a carried flag in place. See `unbound/common/weapon/payloads.hpp`.
+inline constexpr std::array k_grenade_payloads{
+    weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse, weapon::PayloadType::k_shock};
+
+/// \brief Whether `payload` is one of `k_grenade_payloads` -- what loadout validation accepts.
+[[nodiscard]] constexpr bool isGrenadePayload(weapon::PayloadType payload) {
+    for (weapon::PayloadType const p : k_grenade_payloads) {
+        if (p == payload) return true;
+    }
+    return false;
+}
 
 /// \brief One modular grenade: a chassis (impact behaviour) plus a payload (damage/impulse
 ///   profile), freely combinable per the CSV ("grenades have some different payloads and some
 ///   different types, freely combinable"). Defaults to `{k_bouncy, k_explosive}` -- today's plain
 ///   grenade.
 struct GrenadeSpec {
-    GrenadeChassis chassis = GrenadeChassis::k_bouncy;
-    GrenadePayload payload = GrenadePayload::k_explosive;
+    weapon::ImpactBehavior chassis = weapon::ImpactBehavior::k_bouncy;
+    weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
 
-/// \brief `chassis`'s lowercase config token ("impact"/"bouncy"/"sticky"/"mine") -- what the
-///   `loadouts` config domain's `loadout_N_grenade_chassis` field stores on disk.
-[[nodiscard]] constexpr std::string_view grenadeChassisToken(GrenadeChassis chassis) {
-    switch (chassis) {
-        case GrenadeChassis::k_impact:
-            return "impact";
-        case GrenadeChassis::k_bouncy:
-            return "bouncy";
-        case GrenadeChassis::k_sticky:
-            return "sticky";
-        case GrenadeChassis::k_mine:
-            return "mine";
-        case GrenadeChassis::k_ground_mine:
-            return "ground_mine";
+/// \brief The arm weapon that throws (or places) `spec`: the one `weapon::WeaponType` whose
+///   behavior and payload are `spec`'s (`unbound/common/weapon/weapons.hpp`, one weapon per
+///   combination), `k_none` for a combination no arm weapon has.
+[[nodiscard]] constexpr weapon::WeaponType armThrowWeapon(GrenadeSpec spec) {
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.category == weapon::WeaponCategoryType::k_arm && d.behavior == spec.chassis &&
+            d.payload == spec.payload &&
+            (d.projectile == weapon::ProjectileType::k_grenade ||
+             d.projectile == weapon::ProjectileType::k_mine)) {
+            return d.type;
+        }
     }
-    return "bouncy";
+    return weapon::WeaponType::k_none;
 }
 
-/// \brief The inverse of `grenadeChassisToken`: the `GrenadeChassis` whose token equals `token`, or
-///   the default (`k_bouncy`) for an unrecognized token.
-[[nodiscard]] constexpr GrenadeChassis grenadeChassisFromToken(std::string_view token) {
-    if (token == "impact") return GrenadeChassis::k_impact;
-    if (token == "sticky") return GrenadeChassis::k_sticky;
-    if (token == "mine") return GrenadeChassis::k_mine;
-    if (token == "ground_mine") return GrenadeChassis::k_ground_mine;
-    return GrenadeChassis::k_bouncy;
+/// \brief The arm weapon of the default grenade (`GrenadeSpec{}`) -- where code needs the arm
+///   throw's numbers without a particular grenade in hand.
+inline constexpr weapon::WeaponType k_default_arm_throw = armThrowWeapon(GrenadeSpec{});
+static_assert(k_default_arm_throw != weapon::WeaponType::k_none);
+
+/// \brief The grenade behavior named `name` (`weapon::name`, e.g. "mine"), or the default
+///   (`k_bouncy`) for a name that is no grenade behavior -- what the `loadouts` config domain's
+///   `loadout_N_grenade_chassis` field reads back.
+[[nodiscard]] constexpr weapon::ImpactBehavior grenadeBehaviorFromName(std::string_view name) {
+    std::optional<weapon::ImpactBehavior> const behavior = weapon::impactBehaviorFromName(name);
+    return behavior && isGrenadeBehavior(*behavior) ? *behavior : weapon::ImpactBehavior::k_bouncy;
 }
 
-/// \brief `chassis`'s capitalized display name ("Impact"/"Bouncy"/"Sticky"/"Mine"/"Ground Mine")
-///   -- what a screen or HUD text shows a player, as opposed to `grenadeChassisToken`'s on-disk
-///   spelling. Unlike capitalizing the token directly, `k_ground_mine` reads as two words instead
-///   of leaking its token's underscore ("Ground_mine").
-[[nodiscard]] constexpr std::string_view grenadeChassisDisplayName(GrenadeChassis chassis) {
-    switch (chassis) {
-        case GrenadeChassis::k_impact:
-            return "Impact";
-        case GrenadeChassis::k_bouncy:
-            return "Bouncy";
-        case GrenadeChassis::k_sticky:
-            return "Sticky";
-        case GrenadeChassis::k_mine:
-            return "Mine";
-        case GrenadeChassis::k_ground_mine:
-            return "Ground Mine";
-    }
-    return "Bouncy";
-}
-
-/// \brief `payload`'s lowercase config token ("explosive"/"kinetic"/"shock") -- what the
-///   `loadouts` config domain's `loadout_N_grenade_payload` field stores on disk.
-[[nodiscard]] constexpr std::string_view grenadePayloadToken(GrenadePayload payload) {
-    switch (payload) {
-        case GrenadePayload::k_explosive:
-            return "explosive";
-        case GrenadePayload::k_kinetic:
-            return "kinetic";
-        case GrenadePayload::k_shock:
-            return "shock";
-    }
-    return "explosive";
-}
-
-/// \brief The inverse of `grenadePayloadToken`: the `GrenadePayload` whose token equals `token`, or
-///   the default (`k_explosive`) for an unrecognized token.
-[[nodiscard]] constexpr GrenadePayload grenadePayloadFromToken(std::string_view token) {
-    if (token == "kinetic") return GrenadePayload::k_kinetic;
-    if (token == "shock") return GrenadePayload::k_shock;
-    return GrenadePayload::k_explosive;
+/// \brief The grenade payload named `name` (`weapon::name`, e.g. "impulse"), or the default
+///   (`k_explosive`) for a name that is no grenade payload -- what the `loadouts` config domain's
+///   `loadout_N_grenade_payload` field reads back.
+[[nodiscard]] constexpr weapon::PayloadType grenadePayloadFromName(std::string_view name) {
+    std::optional<weapon::PayloadType> const payload = weapon::payloadFromName(name);
+    return payload && isGrenadePayload(*payload) ? *payload : weapon::PayloadType::k_explosive;
 }
 
 /// \brief PLAN-night1-launcher-kinetic (developer 2026-09-20): the cap, as a fraction of a disc
@@ -144,7 +108,7 @@ inline constexpr double k_fired_kinetic_push_cap_vs_disc = 0.666;
 ///   unaffected by this cap. Fired from a weapon (`thrown == false`): the smaller of 200 and
 ///   `floor(100 * k_fired_kinetic_push_cap_vs_disc * disc_peak / grenade_peak)`, so a fired round's
 ///   push never exceeds `k_fired_kinetic_push_cap_vs_disc` of a disc blast's own peak impulse at
-///   the same distance. `disc_peak`/`grenade_peak` are `yieldPropertiesForProjectile(k_disc /
+///   the same distance. `disc_peak`/`grenade_peak` are `yieldPropertiesForWeapon(k_disc /
 ///   k_grenade).explosion_peak_impulse`, both read in the same momentum unit by the caller. The
 ///   result is always in `[0, 200]`; truncation towards zero is exact floor since the ratio is
 ///   never negative (see `\pre`).

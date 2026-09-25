@@ -42,8 +42,8 @@ struct ArmMotion {
 /// \brief The arm's phase from `state` alone: `arm_charge_ns > 0` -> `k_windup` with
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
 ///   `arm_cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.arm_item)` (weapon.hpp
-///   -- `weaponSpec(k_arm_throw).fire_cooldown` for a grenade/protector, the grapple's own 1.5s
-///   cycle for `k_grapple`; PLAN-arm-alternatives) and `elapsed = reload -
+///   -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the grapple's
+///   own 1.5s cycle for `k_grapple`; PLAN-arm-alternatives) and `elapsed = reload -
 ///   arm_cooldown_remaining`: `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed <
 ///   swing`, `k_return` (`(elapsed - swing) / k_arm_throw_return_ns`) while `elapsed < swing +
 ///   return`, else `k_idle`; else `k_idle`. For `state.arm_item == ArmItem::k_weapon` the arm is

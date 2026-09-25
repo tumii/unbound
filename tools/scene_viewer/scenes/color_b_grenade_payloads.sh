@@ -24,7 +24,7 @@ for cs in "side 1280x720" "side 1920x1080"; do
         --hud default --match \
         --suit heavy --ego-team 1 \
         --weapons melee,pistol,chaingun_s,disc_launcher_m,grenade_launcher_l \
-        --agent "suit=light,team=1,x=-3000,grenade=impact:kinetic" \
+        --agent "suit=light,team=1,x=-3000,grenade=impact:impulse" \
         --agent "suit=light,team=1,x=3000,grenade=impact:shock" \
         --camera "$1" \
         --distance 9000 \

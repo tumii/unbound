@@ -40,10 +40,10 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|grapple` clears
 ///   any weapon `--loadout`'s own saved config had left there. `script.grenade`, when given
 ///   (PLAN-shock-payload-flag-drop's top-level `--grenade <chassis>:<payload>`), then replaces
-///   `loadout.grenade` the same way; `nullopt` (the default) leaves the loadout's own grenade
-///   untouched, so a saved config's own custom grenade choice for `--loadout 1..9` is preserved
-///   exactly as before this flag existed. `script.agents[0].grenade` is NOT consulted here (the
-///   ego's own per-scene grenade lives in `script.grenade`, not in `agents[0]`, unlike a
+///   the loadout's arm grenade the same way; `nullopt` (the default) leaves the loadout's own
+///   grenade untouched, so a saved config's own custom grenade choice for `--loadout 1..9` is
+///   preserved exactly as before this flag existed. `script.agents[0].grenade` is NOT consulted
+///   here (the ego's own per-scene grenade lives in `script.grenade`, not in `agents[0]`, unlike a
 ///   scripted non-ego agent's, which always comes from its own `grenade=` key).
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
 
@@ -139,7 +139,7 @@ struct SceneTick {
 ///   `world.deployables` entry, one `flag` line per `world.flags` entry, then the tick's events in
 ///   the order damage, deaths, fires, explosions, despawns, melee, deployable_damage,
 ///   deployable_destroyed, flag. Every line ends with `'\n'`; every field is a plain integer (mm,
-///   mm/s, ns) or a lowercase token (`weaponConfigToken`/`armItemToken`/`projectileKindToken`), so
+///   mm/s, ns) or a lowercase token (`weaponConfigToken`/`armItemToken`/`weapon::name`), so
 ///   the whole trace is `grep`/`awk`-parseable.
 /// \detail Pure; `*out` is only ever appended to, never cleared.
 /// \pre `out` non-null.

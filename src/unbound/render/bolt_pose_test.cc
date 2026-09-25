@@ -14,8 +14,9 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-unbound::ProjectileState makeBolt(unbound::Vec3<unbound::ExactSpeed> velocity,
-                                  unbound::ProjectileKind kind = unbound::ProjectileKind::k_bolt) {
+unbound::ProjectileState makeBolt(
+    unbound::Vec3<unbound::ExactSpeed> velocity,
+    unbound::weapon::ProjectileType kind = unbound::weapon::ProjectileType::k_bolt) {
     unbound::ProjectileState p;
     p.kind = kind;
     p.position = unbound::Vec3Point<unbound::ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
@@ -62,12 +63,14 @@ TEST(BoltPoseTest, RadiusAndHalfLengthMatchTheDocumentedSize) {
 }
 
 // boltPose's own kind is never checked -- the caller only ever asks for isBoltProjectile kinds --
-// so a k_bolt_ex projectile is posed identically to a k_bolt one at the same velocity.
+// so a the ex-tip bolt projectile is posed identically to a k_bolt one at the same velocity.
 TEST(BoltPoseTest, BoltExUsesTheSamePoseShapeAsBolt) {
     unbound::Vec3<unbound::ExactSpeed> const velocity{2000 * (mm / s), 0 * (mm / s),
                                                       -1000 * (mm / s)};
-    BoltPose const bolt_pose = boltPose(makeBolt(velocity, unbound::ProjectileKind::k_bolt));
-    BoltPose const bolt_ex_pose = boltPose(makeBolt(velocity, unbound::ProjectileKind::k_bolt_ex));
+    BoltPose const bolt_pose =
+        boltPose(makeBolt(velocity, unbound::weapon::ProjectileType::k_bolt));
+    BoltPose const bolt_ex_pose =
+        boltPose(makeBolt(velocity, unbound::weapon::ProjectileType::k_bolt));
     EXPECT_DOUBLE_EQ(bolt_pose.axis.x, bolt_ex_pose.axis.x);
     EXPECT_DOUBLE_EQ(bolt_pose.axis.y, bolt_ex_pose.axis.y);
     EXPECT_DOUBLE_EQ(bolt_pose.axis.z, bolt_ex_pose.axis.z);
@@ -79,9 +82,9 @@ TEST(BoltPoseTest, BoltExUsesTheSamePoseShapeAsBolt) {
 
 TEST(IsBoltProjectileTest, TrueOnlyForBoltAndBoltEx) {
     for (std::size_t i = 0; i < unbound::k_projectile_kind_count; ++i) {
-        auto const kind = static_cast<unbound::ProjectileKind>(i);
-        bool const expected =
-            kind == unbound::ProjectileKind::k_bolt || kind == unbound::ProjectileKind::k_bolt_ex;
+        auto const kind = static_cast<unbound::weapon::ProjectileType>(i);
+        bool const expected = kind == unbound::weapon::ProjectileType::k_bolt ||
+                              kind == unbound::weapon::ProjectileType::k_bolt;
         EXPECT_EQ(isBoltProjectile(kind), expected) << static_cast<int>(kind);
     }
 }

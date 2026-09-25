@@ -339,10 +339,10 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
         projectile.position = toExactLengthPoint(hit_point);
         projectile.should_despawn = true;
         if (damage_out != nullptr) {
-            damage_out->push_back(DamageEvent{projectile.owner, projectile.owner, 0,
-                                              projectile.position, projectile.velocity,
-                                              physicsPropertiesForProjectile(projectile.kind).mass,
-                                              DamageSource::k_projectile, projectile.kind});
+            damage_out->push_back(DamageEvent{
+                projectile.owner, projectile.owner, 0, projectile.position, projectile.velocity,
+                weapon::describe(projectile.kind).mass, DamageSource::k_projectile, projectile.kind,
+                firingWeapon(projectile.kind, projectile.weapon)});
         }
     }
 }
@@ -477,7 +477,8 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
         for (ExplosionEvent const& event : explosion_events) {
             if (explosionForcedThisFlagDropInPlace(flag, event, damage_events)) continue;
             double const radius_mm =
-                toMillimetersF64(yieldPropertiesForProjectile(event.kind).explosion_radius_mm);
+                toMillimetersF64(yieldPropertiesForWeapon(firingWeapon(event.kind, event.weapon))
+                                     .explosion_radius_mm);
             if (radius_mm <= 0.0) continue;
             double const dx = com_x - static_cast<double>(toMillimeters(event.position.x));
             double const dy = com_y - static_cast<double>(toMillimeters(event.position.y));
@@ -495,7 +496,7 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
                 dir_z = dz / distance_mm;
             }
             double const push_speed_mm_s =
-                yieldPropertiesForProjectile(event.kind)
+                yieldPropertiesForWeapon(firingWeapon(event.kind, event.weapon))
                     .explosion_peak_impulse.numerical_value_in(kg * mm / s) *
                 k_flag_explosion_impulse_scale * falloff / flag_mass_kg *
                 (event.impulse_percent / 100.0);

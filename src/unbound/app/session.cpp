@@ -421,16 +421,21 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.suit_type = loadout.suit;
     state.energy = energyMaxForSuitType(loadout.suit);
     state.armor = armorMaxForSuitType(loadout.suit);
+    // The arm slot's weapon becomes the arm's item/grenade; the slot itself stays occupied only
+    // while the arm fires that weapon (ArmItem::k_weapon).
+    state.arm_item = armItem(loadout);
+    state.grenade = grenadeSpec(loadout);
     state.weapons = loadout.weapons;
-    state.current_slot = defaultSpawnSlot(loadout.weapons);
+    if (state.arm_item != ArmItem::k_weapon) {
+        state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_none;
+    }
+    state.current_slot = defaultSpawnSlot(state.weapons);
     state.slot_cooldown_remaining.fill(0 * ns);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        state.magazine_rounds[i] = weaponSpec(loadout.weapons[i]).magazine;
+        state.magazine_rounds[i] = magazineRounds(state.weapons[i]);
     }
     state.magazine_reload_remaining.fill(0 * ns);
-    state.grenade = loadout.grenade;
-    state.arm_item = loadout.arm_item;
-    state.grenades_ready = armCapacity(loadout.suit, loadout.arm_item);
+    state.grenades_ready = armCapacity(loadout.suit, state.arm_item);
     state.grenade_reload_remaining_ns = 0 * ns;
     state.spawn_hold_remaining_ns = spawn_hold;
     return state;
@@ -618,14 +623,14 @@ class SoundDiffer {
               SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (m_seen_projectiles.insert(p.id).second) {
-                queue->push(SoundEvent{SoundKind::k_fire, origin, p.kind, toSoundVec3(p.position),
-                                       play_at_ns});
+                queue->push(SoundEvent{SoundKind::k_fire, origin, firingWeapon(p.kind, p.weapon),
+                                       toSoundVec3(p.position), play_at_ns});
             }
         }
         for (Explosion const& e : explosions) {
             std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
             if (m_seen_explosions.insert(key).second) {
-                queue->push(SoundEvent{SoundKind::k_explosion, origin, e.source_projectile_kind,
+                queue->push(SoundEvent{SoundKind::k_explosion, origin, e.source_weapon,
                                        toSoundVec3(e.position), play_at_ns});
             }
         }
@@ -668,7 +673,8 @@ std::vector<PredictedExplosion> lookAheadExplosions(
         world = stepWorld(world, held_input, map, /*timing_out=*/nullptr, &events);
         for (ExplosionEvent const& e : events.explosions) {
             if (already_scheduled->insert(e.projectile_id).second) {
-                out.push_back(PredictedExplosion{e.projectile_id, offset, e.kind, e.position});
+                out.push_back(
+                    PredictedExplosion{e.projectile_id, offset, e.kind, e.weapon, e.position});
             }
         }
     }
@@ -688,19 +694,19 @@ void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int
                      std::unordered_set<std::uint64_t>* scheduled_explosions, SoundQueue* queue) {
     for (FireEvent const& f : events.fires) {
         queue->push(
-            SoundEvent{SoundKind::k_fire, origin, f.kind, toSoundVec3(f.position), play_at_ns});
+            SoundEvent{SoundKind::k_fire, origin, f.weapon, toSoundVec3(f.position), play_at_ns});
     }
     for (MeleeSwingEvent const& m : events.melee_swings) {
-        // A swing carries no ProjectileKind; k_test_ball is inert filler ignored by
-        // synthesize()'s melee branch (see SoundEvent::projectile_kind's own comment).
-        queue->push(SoundEvent{SoundKind::k_melee_swing, origin, ProjectileKind::k_test_ball,
+        // A swing carries no weapon::ProjectileType; k_ball is inert filler ignored by
+        // synthesize()'s melee branch (see SoundEvent::weapon's own comment).
+        queue->push(SoundEvent{SoundKind::k_melee_swing, origin, WeaponType::k_none,
                                toSoundVec3(m.position), play_at_ns});
     }
     for (ExplosionEvent const& e : events.explosions) {
         if (scheduled_explosions != nullptr && scheduled_explosions->erase(e.projectile_id) > 0) {
             continue;
         }
-        queue->push(SoundEvent{SoundKind::k_explosion, origin, e.kind, toSoundVec3(e.position),
+        queue->push(SoundEvent{SoundKind::k_explosion, origin, e.weapon, toSoundVec3(e.position),
                                play_at_ns});
     }
 }
@@ -715,13 +721,13 @@ void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin ori
     for (MineSoundCueOut const& cue : cues) {
         SoundVec3 const position = toSoundVec3(cue.position);
         if (cue.cue == MineSoundCue::k_armed) {
-            queue->push(SoundEvent{SoundKind::k_mine_armed, origin, ProjectileKind::k_grenade,
-                                   position, play_at_ns});
+            queue->push(SoundEvent{SoundKind::k_mine_armed, origin, WeaponType::k_none, position,
+                                   play_at_ns});
         } else {
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, ProjectileKind::k_grenade,
-                                   position, play_at_ns});
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, ProjectileKind::k_grenade,
-                                   position, play_at_ns + k_mine_alert_double_beep_gap_ns});
+            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, WeaponType::k_none, position,
+                                   play_at_ns});
+            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, WeaponType::k_none, position,
+                                   play_at_ns + k_mine_alert_double_beep_gap_ns});
         }
     }
 }
@@ -763,7 +769,7 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
         // A mispredicted lead (the projectile is later deflected and never
         // detonates) still plays its pre-scheduled sound -- an accepted rare
         // mistimed blip, never a sim effect.
-        queue->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_local, pe.kind,
+        queue->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_local, pe.weapon,
                                toSoundVec3(pe.position),
                                now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns});
     }
@@ -2259,13 +2265,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         for (NetGameEvent const& e : delivered) {
                             if (e.owner == local_id) continue;
                             if (e.kind == NetEventKind::k_fire) {
-                                sound_queue->push(SoundEvent{
-                                    SoundKind::k_fire, SoundOrigin::k_remote, e.projectile_kind,
-                                    toSoundVec3(e.position), nowNs()});
+                                sound_queue->push(SoundEvent{SoundKind::k_fire,
+                                                             SoundOrigin::k_remote, e.weapon,
+                                                             toSoundVec3(e.position), nowNs()});
                             } else if (e.kind == NetEventKind::k_explosion) {
-                                sound_queue->push(SoundEvent{
-                                    SoundKind::k_explosion, SoundOrigin::k_remote,
-                                    e.projectile_kind, toSoundVec3(e.position), nowNs()});
+                                sound_queue->push(SoundEvent{SoundKind::k_explosion,
+                                                             SoundOrigin::k_remote, e.weapon,
+                                                             toSoundVec3(e.position), nowNs()});
                             }
                         }
                         link.send(encodeEventAck(event_receiver.ackSeq()));

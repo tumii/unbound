@@ -31,8 +31,8 @@ Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
                                               : app::loadoutFromConfig(config, spec.loadout_index);
     if (spec.weapons.has_value()) loadout.weapons = *spec.weapons;
-    loadout.arm_item = spec.arm_item;
-    loadout.grenade = spec.grenade;
+    setArmChoices(loadout, spec.arm_item, spec.grenade,
+                  loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     return sanitizeLoadout(loadout);
 }
 
@@ -104,8 +104,8 @@ Loadout resolveLoadout(SceneScript const& script, GameConfig const& config) {
                           ? defaultLoadout(script.suit)
                           : app::loadoutFromConfig(config, script.loadout_index);
     if (script.weapons.has_value()) loadout.weapons = *script.weapons;
-    loadout.arm_item = script.arm_item;
-    if (script.grenade.has_value()) loadout.grenade = *script.grenade;
+    setArmChoices(loadout, script.arm_item, script.grenade.value_or(grenadeSpec(loadout)),
+                  loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     return sanitizeLoadout(loadout);
 }
 
@@ -331,7 +331,7 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
         std::snprintf(line, sizeof(line), "projectile %llu %llu %s %lld %lld %lld %lld %lld %lld",
                       static_cast<unsigned long long>(projectile.id),
                       static_cast<unsigned long long>(projectile.owner),
-                      std::string(projectileKindToken(projectile.kind)).c_str(),
+                      std::string(weapon::name(projectile.kind)).c_str(),
                       static_cast<long long>(toMillimeters(projectile.position.x)),
                       static_cast<long long>(toMillimeters(projectile.position.y)),
                       static_cast<long long>(toMillimeters(projectile.position.z)),
@@ -381,14 +381,14 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
         std::snprintf(line, sizeof(line), "event fire %llu %llu %s",
                       static_cast<unsigned long long>(event.owner),
                       static_cast<unsigned long long>(event.projectile_id),
-                      std::string(projectileKindToken(event.kind)).c_str());
+                      std::string(weapon::name(event.kind)).c_str());
         appendLine(out, line);
     }
     for (ExplosionEvent const& event : events.explosions) {
         std::snprintf(line, sizeof(line), "event explosion %llu %llu %s %lld %lld %lld",
                       static_cast<unsigned long long>(event.owner),
                       static_cast<unsigned long long>(event.projectile_id),
-                      std::string(projectileKindToken(event.kind)).c_str(),
+                      std::string(weapon::name(event.kind)).c_str(),
                       static_cast<long long>(toMillimeters(event.position.x)),
                       static_cast<long long>(toMillimeters(event.position.y)),
                       static_cast<long long>(toMillimeters(event.position.z)));
@@ -398,7 +398,7 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
         std::snprintf(line, sizeof(line), "event despawn %llu %llu %s",
                       static_cast<unsigned long long>(event.owner),
                       static_cast<unsigned long long>(event.projectile_id),
-                      std::string(projectileKindToken(event.kind)).c_str());
+                      std::string(weapon::name(event.kind)).c_str());
         appendLine(out, line);
     }
     for (MeleeSwingEvent const& event : events.melee_swings) {

@@ -2,56 +2,42 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/physics/shock.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 
-// PLAN-night8-shock-lance Test contract: meleeSpec's own \pre/\detail and k_melee_table's own doc
-// comment ("the shock lance row shares the blade's own range/arc/swing/cooldown... knocks back at
-// k_shock_impulse_percent of the blade's own knockback... costs energy_cost"). Never pins the
-// blade's own numbers or the shock lance's literal energy_cost -- only the documented relations.
+// Behavior only (never the tuning numbers): the blade removes armor for free, the shock lance
+// shocks instead, costs energy and pushes less; anything else in a melee slot swings as the blade.
 namespace unbound {
 namespace {
 
-TEST(MeleeSpecTest, BladeIsNotShockAndCostsNoEnergy) {
-    MeleeSpec const& blade = meleeSpec(WeaponType::k_melee);
-    EXPECT_FALSE(blade.shock);
+TEST(MeleeTest, BladeIsNotShockDealsArmorDamageAndCostsNoEnergy) {
+    weapon::Melee const& blade = meleeOf(WeaponType::k_melee);
+    EXPECT_FALSE(meleeIsShock(WeaponType::k_melee));
+    EXPECT_GT(blade.armor_damage, 0);
     EXPECT_EQ(blade.energy_cost, 0);
 }
 
-TEST(MeleeSpecTest, ShockLanceIsShockDealsNoDirectArmorDamageAndCostsEnergy) {
-    MeleeSpec const& lance = meleeSpec(WeaponType::k_shock_lance);
-    EXPECT_TRUE(lance.shock);
+TEST(MeleeTest, ShockLanceIsShockDealsNoDirectArmorDamageAndCostsEnergy) {
+    weapon::Melee const& lance = meleeOf(WeaponType::k_shock_lance);
+    EXPECT_TRUE(meleeIsShock(WeaponType::k_shock_lance));
     EXPECT_EQ(lance.armor_damage, 0);
     EXPECT_GT(lance.energy_cost, 0);
 }
 
-// k_melee_table's own doc: "the shock lance row... shares the blade's own range/arc/swing/
-// cooldown ('same feel')".
-TEST(MeleeSpecTest, ShockLanceSharesTheBladesRangeArcSwingAndCooldown) {
-    MeleeSpec const& blade = meleeSpec(WeaponType::k_melee);
-    MeleeSpec const& lance = meleeSpec(WeaponType::k_shock_lance);
-    EXPECT_QUANTITY_EQ(blade.range_mm, lance.range_mm);
-    EXPECT_DOUBLE_EQ(blade.half_angle_cos, lance.half_angle_cos);
-    EXPECT_EQ(blade.swing, lance.swing);
-    EXPECT_EQ(blade.cooldown, lance.cooldown);
+TEST(MeleeTest, ShockLancePushesLessThanTheBlade) {
+    EXPECT_LT(meleeOf(WeaponType::k_shock_lance).knockback, meleeOf(WeaponType::k_melee).knockback);
 }
 
-// k_melee_table's own doc: "knocks back at k_shock_impulse_percent (shock.hpp) of the blade's own
-// knockback".
-TEST(MeleeSpecTest, ShockLanceKnockbackIsTheDocumentedFractionOfTheBladesOwn) {
-    MeleeSpec const& blade = meleeSpec(WeaponType::k_melee);
-    MeleeSpec const& lance = meleeSpec(WeaponType::k_shock_lance);
-    Speed const expected = blade.knockback * k_shock_impulse_percent / 100;
-    EXPECT_QUANTITY_EQ(expected, lance.knockback);
+TEST(MeleeTest, EverySwingTakesTimeAndHasACooldown) {
+    for (WeaponType const t : {WeaponType::k_melee, WeaponType::k_shock_lance}) {
+        EXPECT_GT(meleeOf(t).swing, 0 * ns);
+        EXPECT_GT(meleeCooldown(t), meleeOf(t).swing);
+    }
 }
 
-// meleeSpec's own \detail: "k_melee_table has exactly two rows today".
-TEST(MeleeTableTest, HasExactlyTwoRows) { EXPECT_EQ(k_melee_table.size(), 2u); }
-
-TEST(MeleeSpecTest, EveryRowsOwnTypeMatchesWhatItIsIndexedBy) {
-    EXPECT_EQ(meleeSpec(WeaponType::k_melee).type, WeaponType::k_melee);
-    EXPECT_EQ(meleeSpec(WeaponType::k_shock_lance).type, WeaponType::k_shock_lance);
+TEST(MeleeTest, AWeaponWithoutMeleeNumbersSwingsAsTheBlade) {
+    EXPECT_EQ(meleeWeapon(WeaponType::k_none), WeaponType::k_melee);
+    EXPECT_EQ(meleeWeapon(WeaponType::k_pistol), WeaponType::k_melee);
+    EXPECT_EQ(meleeWeapon(WeaponType::k_shock_lance), WeaponType::k_shock_lance);
 }
 
 }  // namespace

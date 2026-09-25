@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/physics/projectile_kind.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {
 
@@ -37,13 +38,11 @@ struct SoundVec3 {
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
-    /// The firing/detonating projectile's kind -- selects the fire timbre and (via the sim's own
-    ///   blast figure) scales the explosion's oomph. Meaningless for k_melee_swing (a swing
-    ///   carries no projectile) and k_mine_armed/k_mine_alert (a mine's own beeps are fixed
-    ///   tones, PLAN-mine-behaviour): synthesize()'s melee/mine branches never read it, so
-    ///   producers pass k_test_ball or k_grenade there as inert filler, not a claim about what
-    ///   swung or which mine.
-    ProjectileKind projectile_kind = ProjectileKind::k_test_ball;
+    /// The weapon that fired the round or detonated (`firingWeapon`) -- selects the fire timbre
+    ///   (by its projectile) and, via its own `weapon::Explosion`, scales the explosion's oomph.
+    ///   Meaningless for k_melee_swing and k_mine_armed/k_mine_alert (fixed tones,
+    ///   PLAN-mine-behaviour): producers pass k_none there.
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
     SoundVec3 source_position;  // where it happened, world mm -- for spatialization
     /// When the sound should start, as steady_clock ns (producers convert the sim tick to
     ///   wall-clock). A past time -- or 0 -- plays as soon as possible; events predicted a few
@@ -65,7 +64,7 @@ struct ToneSpec {
 
 /// \brief Maps a sound event to the ToneSpec that synthesizes it.
 /// \detail Dispatches on `event.kind` to the per-projectile fire timbre, the melee whoosh, the
-///   blast-scaled explosion tone, or (PLAN-mine-behaviour, `event.projectile_kind` ignored for
+///   blast-scaled explosion tone, or (PLAN-mine-behaviour, `event.weapon` ignored for
 ///   both) one of the mine's own fixed beeps: `k_mine_armed` a single 880 Hz/60 ms/0.25-amplitude
 ///   tone, `k_mine_alert` the same tone a musical fifth higher (1320 Hz) -- the caller (the
 ///   producer, `app::MineSoundEdges`'s consumer) is what turns one `k_mine_alert` cue into the

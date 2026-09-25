@@ -380,7 +380,7 @@ void applyCrashDamage(PlayerState& target, PlayerState const& other,
                                                toward_other.z.numerical_value_in(mm)});
     damage_out->push_back(DamageEvent{other.agent_id, target.agent_id, removed, target.position,
                                       target.velocity, 0.0 * kg, DamageSource::k_collision,
-                                      ProjectileKind::k_test_ball});
+                                      weapon::ProjectileType::k_ball});
 }
 
 }  // namespace
@@ -485,8 +485,10 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
     for (std::size_t a = 0; a < count; ++a) {
         PlayerState const& attacker = (*agents)[a];
         if (!attacker.melee_requested_this_tick) continue;
-        MeleeSpec const& spec =
-            meleeSpec(attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+        WeaponType const melee_weapon =
+            attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        weapon::Melee const& spec = meleeOf(melee_weapon);
+        bool const shock = meleeIsShock(melee_weapon);
         double const swing_yaw = yawFromQuantum(attacker.melee_swing_yaw);
         double const swing_pitch = pitchFromQuantum(attacker.melee_swing_pitch);
         Vec3<double> const swing_forward = aimDirFromYawPitch(swing_yaw, swing_pitch);
@@ -497,7 +499,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
         for (std::size_t t = 0; t < count; ++t) {
             if (t == a) continue;
             Vec3<Length> const delta = centers[t] - centers[a];
-            if (magnitude(delta) > spec.range_mm + volumes[t].radiusMm()) continue;
+            if (magnitude(delta) > spec.range + volumes[t].radiusMm()) continue;
 
             Length const normal_offset = dot(swing_normal, delta);
             Vec3<Length> const in_plane = delta - swing_normal * normal_offset;
@@ -518,14 +520,15 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
             // attribution pointed at whichever attacker actually finished the target off.
             if (target.armor <= 0) continue;
-            // PLAN-night8-shock-lance: a `spec.shock` hit replaces the flat `armor_damage` with an
-            // energy-proportional one (physics/shock.hpp's `shockHitpoints`, fraction 1.0 -- a
-            // direct hit) and overcharges the target for at least `k_overcharge_ns`, EVEN WHEN that
-            // damage is 0 (a zero-energy target still gets grounded) -- same rule the shock grenade
-            // payload follows. Never lowers an overcharge already longer than `k_overcharge_ns`.
+            // PLAN-night8-shock-lance: a shock hit (`meleeIsShock`) replaces the flat
+            // `armor_damage` with an energy-proportional one (physics/shock.hpp's `shockHitpoints`,
+            // fraction 1.0 -- a direct hit) and overcharges the target for at least
+            // `k_overcharge_ns`, EVEN WHEN that damage is 0 (a zero-energy target still gets
+            // grounded) -- same rule the shock grenade payload follows. Never lowers an overcharge
+            // already longer than `k_overcharge_ns`.
             std::int32_t const damage =
-                spec.shock ? shockHitpoints(target.energy, 1.0) : spec.armor_damage;
-            if (spec.shock) {
+                shock ? shockHitpoints(target.energy, 1.0) : spec.armor_damage;
+            if (shock) {
                 target.overcharge_remaining_ns =
                     std::max(target.overcharge_remaining_ns, k_overcharge_ns);
             }
@@ -540,7 +543,8 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, TickPoint now,
                 damage_out->push_back(
                     DamageEvent{attacker_id, target.agent_id, removed, target.position,
                                 toExactSpeedVec(swing_forward * spec.knockback), 0.0 * kg,
-                                DamageSource::k_melee, ProjectileKind::k_test_ball});
+                                DamageSource::k_melee, weapon::ProjectileType::k_none,
+                                meleeWeapon(melee_weapon)});
             }
         }
     }
@@ -575,10 +579,10 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
     return {next_charge, next_cooldown, launch};
 }
 
-MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
+MagazineTick stepMagazine(weapon::WeaponDescription const& spec, std::uint8_t rounds,
                           NanosecondI64 reload_remaining, bool equipped, bool swapped_in,
                           bool reload_pressed, NanosecondI64 dt) {
-    if (spec.magazine == 0) return {0, 0 * ns, true};
+    if (magazineRounds(spec.type) == 0) return {0, 0 * ns, true};
 
     double const rate = equipped ? 1.0 : 0.5;
     NanosecondI64 const decay =
@@ -586,15 +590,17 @@ MagazineTick stepMagazine(WeaponSpec const& spec, std::uint8_t rounds,
     NanosecondI64 const decayed_reload = std::max<NanosecondI64>(0 * ns, reload_remaining - decay);
 
     std::uint8_t next_rounds = rounds;
-    if (decayed_reload == 0 * ns && reload_remaining > 0 * ns) next_rounds = spec.magazine;
+    if (decayed_reload == 0 * ns && reload_remaining > 0 * ns)
+        next_rounds = magazineRounds(spec.type);
 
     NanosecondI64 next_reload = decayed_reload;
     if (swapped_in && next_rounds > 0 && decayed_reload > 0 * ns) next_reload = 0 * ns;
     if (next_reload == 0 * ns) {
         bool const empty = next_rounds == 0;
-        bool const offhand_partial = !equipped && next_rounds < spec.magazine;
-        bool const manual_partial = equipped && reload_pressed && next_rounds < spec.magazine;
-        if (empty || offhand_partial || manual_partial) next_reload = spec.magazine_reload;
+        bool const offhand_partial = !equipped && next_rounds < magazineRounds(spec.type);
+        bool const manual_partial =
+            equipped && reload_pressed && next_rounds < magazineRounds(spec.type);
+        if (empty || offhand_partial || manual_partial) next_reload = magazineReload(spec.type);
     }
 
     bool const can_fire = next_rounds > 0 && next_reload == 0 * ns;
@@ -1547,8 +1553,8 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // energy currently banked than `energy_cost` is ignored outright (no swing, no cooldown), same
     // as an arm press during cooldown. While the swing is out (including the commit tick) it locks
     // the hand weapon's fire rule and the arm's launch below.
-    MeleeSpec const& melee_spec =
-        meleeSpec(prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    WeaponType const melee_weapon = prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::Melee const& melee_spec = meleeOf(melee_weapon);
     NanosecondI64 const decayed_melee_cooldown =
         std::max<NanosecondI64>(0 * ns, prev.melee_cooldown_remaining - tick_dt);
     NanosecondI64 const decayed_melee_swing =
@@ -1561,7 +1567,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
                                prev.energy >= melee_spec.energy_cost;
     NanosecondI64 const new_melee_swing = melee_commits ? melee_spec.swing : decayed_melee_swing;
     NanosecondI64 const new_melee_cooldown =
-        melee_commits ? melee_spec.cooldown : decayed_melee_cooldown;
+        melee_commits ? meleeCooldown(melee_weapon) : decayed_melee_cooldown;
     std::uint16_t const new_melee_swing_yaw = melee_commits ? input.view_yaw : prev.melee_swing_yaw;
     std::int16_t const new_melee_swing_pitch =
         melee_commits ? input.view_pitch : prev.melee_swing_pitch;
@@ -1590,11 +1596,11 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // fire decision, so a reload that starts this tick already blocks a fire this tick (rule 2's
     // `can_fire` folds straight into the fire gate below) and a fire that empties the magazine
     // starts its reload on the NEXT tick (rule 2a sees `rounds == 0` then, not this one). A row
-    // whose weapon isn't a magazine weapon (`spec.magazine == 0`) always ticks to `{0, 0, true}`,
-    // so it never touches the fire gate.
+    // whose weapon isn't a magazine weapon (`magazineRounds(spec.type) == 0`) always ticks to `{0,
+    // 0, true}`, so it never touches the fire gate.
     std::array<MagazineTick, k_inventory_slot_count> magazine_ticks{};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        magazine_ticks[i] = stepMagazine(weaponSpec(prev.weapons[i]), prev.magazine_rounds[i],
+        magazine_ticks[i] = stepMagazine(weapon::describe(prev.weapons[i]), prev.magazine_rounds[i],
                                          prev.magazine_reload_remaining[i], i == new_current_slot,
                                          i == new_current_slot && i != prev.current_slot,
                                          input.reload_pressed, tick_dt);
@@ -1619,7 +1625,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
     // other refused press already leaves it.
     WeaponType const new_current_weapon = prev.weapons[new_current_slot];
     bool const fire_rising_edge = input.fire_pressed;
-    bool const is_automatic_weapon = weaponSpec(new_current_weapon).automatic;
+    bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
     bool const railgun_has_ammo =
         new_current_weapon != WeaponType::k_railgun || prev.grenades_ready > 0;
     bool const arm_slot_overcharge_blocked =
@@ -1638,7 +1644,7 @@ PlayerState step(PlayerState const& prev, PlayerInputState const& raw_input, Gam
         new_magazine_rounds[i] = magazine_ticks[i].rounds;
         new_magazine_reload_remaining[i] = magazine_ticks[i].reload_remaining;
     }
-    if (fire_requested && weaponSpec(new_current_weapon).magazine > 0) {
+    if (fire_requested && magazineRounds(new_current_weapon) > 0) {
         --new_magazine_rounds[new_current_slot];
     }
 

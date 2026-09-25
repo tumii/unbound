@@ -20,12 +20,13 @@ struct BoltPose {
 /// \brief The bolt for `p`: `axis = normalize(velocity)`, falling back to world `+x` when
 ///   `|velocity| < 1 mm/s`; `radius_mm = 15`, `half_length_mm = 200`. Pure; defined for every `p`
 ///   (kind is not checked -- the caller only asks for `isBoltProjectile` kinds: `k_bolt` or
-///   `k_bolt_ex`).
+///   the ex-tip impaler's bolt).
 [[nodiscard]] BoltPose boltPose(unbound::ProjectileState const& p);
 
-/// \brief Whether `kind` is drawn with `boltPose`: `k_bolt` or `k_bolt_ex`.
-[[nodiscard]] constexpr bool isBoltProjectile(unbound::ProjectileKind kind) {
-    return kind == unbound::ProjectileKind::k_bolt || kind == unbound::ProjectileKind::k_bolt_ex;
+/// \brief Whether `kind` is drawn with `boltPose`: `k_bolt` or the ex-tip impaler's bolt.
+[[nodiscard]] constexpr bool isBoltProjectile(unbound::weapon::ProjectileType kind) {
+    return kind == unbound::weapon::ProjectileType::k_bolt ||
+           kind == unbound::weapon::ProjectileType::k_bolt;
 }
 
 }  // namespace unbound::render

@@ -681,7 +681,7 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
 
         for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
             WeaponType const w = static_cast<WeaponType>(i);
-            if (w == WeaponType::k_arm_throw || w == WeaponType::k_none) continue;
+            if (isArmItemWeapon(w) || w == WeaponType::k_none) continue;
             std::string const token = "\"" + std::string(weaponConfigToken(w)) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing weapon token: " << token;
@@ -703,28 +703,27 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
         // listed as a choosable arm item.
         EXPECT_EQ(response->find("\"flag\""), std::string::npos) << *response;
 
-        for (std::size_t i = 0; i < k_grenade_chassis_count; ++i) {
-            std::string const token =
-                "\"" + std::string(grenadeChassisToken(static_cast<GrenadeChassis>(i))) + "\"";
+        for (weapon::ImpactBehavior const behavior : k_grenade_behaviors) {
+            std::string const token = "\"" + std::string(weapon::name(behavior)) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing chassis token: " << token;
         }
-        for (std::size_t i = 0; i < k_grenade_payload_count; ++i) {
+        for (std::size_t i = 0; i < k_grenade_payloads.size(); ++i) {
             std::string const token =
-                "\"" + std::string(grenadePayloadToken(static_cast<GrenadePayload>(i))) + "\"";
+                "\"" + std::string(weapon::name(k_grenade_payloads[i])) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing payload token: " << token;
         }
     });
 }
 
-// physics/loadout_stats.hpp's weaponStats has its own \pre: "weaponSpec(t).pellets > 0". Neither
-// k_melee nor k_shock_lance satisfies that (physics/weapon_table.hpp's own \detail: pellets == 0
-// for both), so neither token's own WeaponStats-shaped object can legitimately sit inside this
-// endpoint's "weapons" array (config_server.hpp's own doc: that array holds exactly the WeaponStats
-// field set) -- even though the broader substring check above finds both tokens SOMEWHERE in the
-// response (their own melee entry, PLAN-night8-shock-lance; config_server.hpp's own Doxygen for
-// this endpoint does not yet name that entry, so its own shape is not pinned here).
+// physics/loadout_stats.hpp's weaponStats has its own \pre: "weapon::describe(t).firing.pellets >
+// 0". Neither k_melee nor k_shock_lance satisfies that (physics/weapon_table.hpp's own \detail:
+// pellets == 0 for both), so neither token's own WeaponStats-shaped object can legitimately sit
+// inside this endpoint's "weapons" array (config_server.hpp's own doc: that array holds exactly the
+// WeaponStats field set) -- even though the broader substring check above finds both tokens
+// SOMEWHERE in the response (their own melee entry, PLAN-night8-shock-lance; config_server.hpp's
+// own Doxygen for this endpoint does not yet name that entry, so its own shape is not pinned here).
 TEST(ConfigServerTest, LoadoutTablesWeaponsArraySpecificallyExcludesTheMeleeCategoryTokens) {
     std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_weapons_array");
     withPanel(config_dir, [&](std::uint16_t port) {
@@ -861,10 +860,9 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
         std::string const chassis = jsonArray(*response, "chassis");
         ASSERT_FALSE(chassis.empty()) << *response;
         std::size_t pos = 0;
-        for (std::size_t i = 0; i < k_grenade_chassis_count; ++i) {
-            auto const c = static_cast<GrenadeChassis>(i);
+        for (weapon::ImpactBehavior const c : k_grenade_behaviors) {
             std::string const object =
-                "{\"token\":" + jsonString(std::string(grenadeChassisToken(c))) +
+                "{\"token\":" + jsonString(std::string(weapon::name(c))) +
                 ",\"description\":" + jsonString(grenadeChassisDescription(c)) + "}";
             std::size_t const found = chassis.find(object, pos);
             ASSERT_NE(found, std::string::npos) << object << "\nin " << chassis;
@@ -874,10 +872,9 @@ TEST(ConfigServerTest, LoadoutTablesCarryChassisAndPayloadObjectsWithDescription
         std::string const payloads = jsonArray(*response, "payloads");
         ASSERT_FALSE(payloads.empty()) << *response;
         pos = 0;
-        for (std::size_t i = 0; i < k_grenade_payload_count; ++i) {
-            auto const p = static_cast<GrenadePayload>(i);
+        for (weapon::PayloadType const p : k_grenade_payloads) {
             std::string const object =
-                "{\"token\":" + jsonString(std::string(grenadePayloadToken(p))) +
+                "{\"token\":" + jsonString(std::string(weapon::name(p))) +
                 ",\"description\":" + jsonString(grenadePayloadDescription(p)) + "}";
             std::size_t const found = payloads.find(object, pos);
             ASSERT_NE(found, std::string::npos) << object << "\nin " << payloads;

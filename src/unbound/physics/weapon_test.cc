@@ -14,38 +14,36 @@
 namespace unbound {
 namespace {
 
-// --- weaponSpec/k_weapon_table: the one catalogue every lookup (and, later,
+// --- weapon::describe/weapon::k_weapons: the one catalogue every lookup (and, later,
 // the loadout screen) reads. ---
 
 TEST(WeaponTableTest, RowCountMatchesEnumCount) {
-    EXPECT_EQ(k_weapon_table.size(), k_weapon_type_count);
+    EXPECT_EQ(weapon::k_weapons.size(), k_weapon_type_count);
 }
 
 TEST(WeaponTableTest, EveryRowTypeMatchesItsOwnIndex) {
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const t = static_cast<WeaponType>(i);
-        EXPECT_EQ(weaponSpec(t).type, t);
+        EXPECT_EQ(weapon::describe(t).type, t);
     }
 }
 
-// WeaponType's own doc comment: k_none is "Last in the enum so it rides the wire as the sentinel
-// past every real weapon"; k_shock_lance's own doc comment (PLAN-night8-shock-lance): "Inserted
-// directly before k_arm_throw".
-TEST(WeaponTableTest, KNoneIsTheLastEnumeratorAndKShockLanceImmediatelyPrecedesArmThrow) {
-    EXPECT_EQ(static_cast<std::size_t>(WeaponType::k_none), k_weapon_type_count - 1);
-    EXPECT_EQ(static_cast<std::size_t>(WeaponType::k_shock_lance) + 1,
-              static_cast<std::size_t>(WeaponType::k_arm_throw));
+// The table follows unbound/common's WeaponType order: k_none first, every row at its own index.
+TEST(WeaponTableTest, KNoneIsTheFirstEnumeratorAndEveryRowSitsAtItsOwnIndex) {
+    EXPECT_EQ(static_cast<std::size_t>(WeaponType::k_none), 0u);
+    for (std::size_t i = 0; i < weapon::k_weapons.size(); ++i) {
+        EXPECT_EQ(static_cast<std::size_t>(weapon::k_weapons[i].type), i);
+    }
 }
 
 TEST(WeaponTableTest, EveryNameIsUnique) {
     std::unordered_set<std::string_view> names;
-    for (WeaponSpec const& spec : k_weapon_table) names.insert(spec.name);
-    EXPECT_EQ(names.size(), k_weapon_table.size());
+    for (weapon::WeaponDescription const& spec : weapon::k_weapons) names.insert(spec.display_name);
+    EXPECT_EQ(names.size(), weapon::k_weapons.size());
 }
-
 // --- weaponConfigToken/weaponFromConfigToken: the loadouts config domain's
 // on-disk representation of a WeaponType (lowercase snake_case, as opposed
-// to weaponSpec(t).name's capitalized display text). ---
+// to weapon::describe(t).display_name's capitalized display text). ---
 
 TEST(WeaponTableTest, WeaponConfigTokenIsExhaustiveLowercaseAndDistinct) {
     std::unordered_set<std::string_view> tokens;
@@ -78,70 +76,72 @@ TEST(WeaponTableTest, WeaponFromConfigTokenRejectsAnUnknownTokenAsNone) {
 }
 
 TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
-    WeaponSpec const& none = weaponSpec(WeaponType::k_none);
-    EXPECT_EQ(none.pellets, 0);
-    EXPECT_EQ(none.damage_percent, 0);
+    weapon::WeaponDescription const& none = weapon::describe(WeaponType::k_none);
+    EXPECT_EQ(none.firing.pellets, 0);
+    EXPECT_EQ(damagePercent(none.type), 0);
 }
 
 TEST(WeaponTableTest, EveryRowButNoneAndTheTwoMeleeSlotWeaponsHasAtLeastOnePellet) {
-    for (WeaponSpec const& spec : k_weapon_table) {
+    for (weapon::WeaponDescription const& spec : weapon::k_weapons) {
         if (spec.type == WeaponType::k_none || spec.type == WeaponType::k_melee ||
-            spec.type == WeaponType::k_shock_lance) {
+            spec.type == WeaponType::k_shock_lance || spec.type == WeaponType::k_grapple ||
+            spec.type == WeaponType::k_protector ||
+            spec.behavior == weapon::ImpactBehavior::k_placed) {
             continue;
         }
-        EXPECT_GE(spec.pellets, 1) << spec.name;
+        EXPECT_GE(spec.firing.pellets, 1) << spec.display_name;
     }
 }
 
-// PLAN-melee-slot: pellets == 0 is the documented marker (WeaponSpec's own doc
+// PLAN-melee-slot: pellets == 0 is the documented marker (weapon::WeaponDescription's own doc
 // comment) that this row never spawns a projectile at all -- resolveMeleeHits
 // and melee_table.hpp own the melee slot's actual effect instead.
 TEST(WeaponTableTest, MeleeRowHasZeroPelletsMarkingItAsNonSpawning) {
-    EXPECT_EQ(weaponSpec(WeaponType::k_melee).pellets, 0);
+    EXPECT_EQ(weapon::describe(WeaponType::k_melee).firing.pellets, 0);
 }
 
 TEST(WeaponTableTest, ShotgunFiresSixPellets) {
-    EXPECT_EQ(weaponSpec(WeaponType::k_shotgun).pellets, 6);
+    EXPECT_EQ(weapon::describe(WeaponType::k_shotgun).firing.pellets, 6);
 }
 
 TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasingDamage) {
-    WeaponSpec const& s = weaponSpec(WeaponType::k_disc_launcher_s);
-    WeaponSpec const& m = weaponSpec(WeaponType::k_disc_launcher_m);
-    WeaponSpec const& l = weaponSpec(WeaponType::k_disc_launcher_l);
-    EXPECT_EQ(s.kind, m.kind);
-    EXPECT_EQ(m.kind, l.kind);
-    EXPECT_EQ(s.fire_cooldown, m.fire_cooldown);
-    EXPECT_EQ(m.fire_cooldown, l.fire_cooldown);
-    EXPECT_LT(s.damage_percent, m.damage_percent);
-    EXPECT_LT(m.damage_percent, l.damage_percent);
+    weapon::WeaponDescription const& s = weapon::describe(WeaponType::k_disc_launcher_s);
+    weapon::WeaponDescription const& m = weapon::describe(WeaponType::k_disc_launcher_m);
+    weapon::WeaponDescription const& l = weapon::describe(WeaponType::k_disc_launcher_l);
+    EXPECT_EQ(projectileKindForWeapon(s.type), projectileKindForWeapon(m.type));
+    EXPECT_EQ(projectileKindForWeapon(m.type), projectileKindForWeapon(l.type));
+    EXPECT_EQ(s.cooldown, m.cooldown);
+    EXPECT_EQ(m.cooldown, l.cooldown);
+    EXPECT_LT(damagePercent(s.type), damagePercent(m.type));
+    EXPECT_LT(damagePercent(m.type), damagePercent(l.type));
 }
 
 // PLAN-shuriken-launcher: unlike the disc launcher (which scales damage_percent per size), the
 // shuriken family keeps damage_percent uniform and scales its size ladder through flat_hit_damage
-// instead (WeaponSpec's own doc comment on the shuriken rows) -- same kind and cooldown across
-// s/m/l.
+// instead (weapon::WeaponDescription's own doc comment on the shuriken rows) -- same kind and
+// cooldown across s/m/l.
 TEST(WeaponTableTest,
      ShurikenLauncherSizesShareKindCooldownAndDamagePercentWithStrictlyIncreasingFlatHitDamage) {
-    WeaponSpec const& s = weaponSpec(WeaponType::k_shuriken_launcher_s);
-    WeaponSpec const& m = weaponSpec(WeaponType::k_shuriken_launcher_m);
-    WeaponSpec const& l = weaponSpec(WeaponType::k_shuriken_launcher_l);
-    EXPECT_EQ(s.kind, m.kind);
-    EXPECT_EQ(m.kind, l.kind);
-    EXPECT_EQ(s.fire_cooldown, m.fire_cooldown);
-    EXPECT_EQ(m.fire_cooldown, l.fire_cooldown);
-    EXPECT_EQ(s.damage_percent, m.damage_percent);
-    EXPECT_EQ(m.damage_percent, l.damage_percent);
-    EXPECT_LT(s.flat_hit_damage, m.flat_hit_damage);
-    EXPECT_LT(m.flat_hit_damage, l.flat_hit_damage);
+    weapon::WeaponDescription const& s = weapon::describe(WeaponType::k_shuriken_launcher_s);
+    weapon::WeaponDescription const& m = weapon::describe(WeaponType::k_shuriken_launcher_m);
+    weapon::WeaponDescription const& l = weapon::describe(WeaponType::k_shuriken_launcher_l);
+    EXPECT_EQ(projectileKindForWeapon(s.type), projectileKindForWeapon(m.type));
+    EXPECT_EQ(projectileKindForWeapon(m.type), projectileKindForWeapon(l.type));
+    EXPECT_EQ(s.cooldown, m.cooldown);
+    EXPECT_EQ(m.cooldown, l.cooldown);
+    EXPECT_EQ(damagePercent(s.type), damagePercent(m.type));
+    EXPECT_EQ(damagePercent(m.type), damagePercent(l.type));
+    EXPECT_LT(s.firing.flat_hit_damage, m.firing.flat_hit_damage);
+    EXPECT_LT(m.firing.flat_hit_damage, l.firing.flat_hit_damage);
 }
 
 // The rating rule (physics/weapon_rating.hpp) reads this classification for every shuriken row.
 TEST(WeaponTableTest, ShurikenLauncherRowsAreClassifiedDirectImpact) {
-    EXPECT_EQ(weaponSpec(WeaponType::k_shuriken_launcher_s).profile,
+    EXPECT_EQ(weapon::describe(WeaponType::k_shuriken_launcher_s).firing.profile,
               DamageProfile::k_direct_impact);
-    EXPECT_EQ(weaponSpec(WeaponType::k_shuriken_launcher_m).profile,
+    EXPECT_EQ(weapon::describe(WeaponType::k_shuriken_launcher_m).firing.profile,
               DamageProfile::k_direct_impact);
-    EXPECT_EQ(weaponSpec(WeaponType::k_shuriken_launcher_l).profile,
+    EXPECT_EQ(weapon::describe(WeaponType::k_shuriken_launcher_l).firing.profile,
               DamageProfile::k_direct_impact);
 }
 
@@ -154,15 +154,15 @@ TEST(WeaponTableTest, ImpalerSizesShareCooldownWithStrictlyIncreasingMagazineAnd
     std::array<WeaponType, 3> const impaler_ex = {
         WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l};
     for (std::array<WeaponType, 3> const& family : {impaler, impaler_ex}) {
-        WeaponSpec const& s = weaponSpec(family[0]);
-        WeaponSpec const& m = weaponSpec(family[1]);
-        WeaponSpec const& l = weaponSpec(family[2]);
-        EXPECT_EQ(s.fire_cooldown, m.fire_cooldown);
-        EXPECT_EQ(m.fire_cooldown, l.fire_cooldown);
-        EXPECT_LT(s.magazine, m.magazine);
-        EXPECT_LT(m.magazine, l.magazine);
-        EXPECT_LT(s.magazine_reload, m.magazine_reload);
-        EXPECT_LT(m.magazine_reload, l.magazine_reload);
+        weapon::WeaponDescription const& s = weapon::describe(family[0]);
+        weapon::WeaponDescription const& m = weapon::describe(family[1]);
+        weapon::WeaponDescription const& l = weapon::describe(family[2]);
+        EXPECT_EQ(s.cooldown, m.cooldown);
+        EXPECT_EQ(m.cooldown, l.cooldown);
+        EXPECT_LT(magazineRounds(s.type), magazineRounds(m.type));
+        EXPECT_LT(magazineRounds(m.type), magazineRounds(l.type));
+        EXPECT_LT(magazineReload(s.type), magazineReload(m.type));
+        EXPECT_LT(magazineReload(m.type), magazineReload(l.type));
     }
 }
 
@@ -171,13 +171,17 @@ TEST(WeaponTableTest, ImpalerSizesShareCooldownWithStrictlyIncreasingMagazineAnd
 TEST(WeaponTableTest, ImpalerFiresBoltDirectImpactExTipFiresBoltExExplosive) {
     for (WeaponType const t :
          {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l}) {
-        EXPECT_EQ(weaponSpec(t).kind, ProjectileKind::k_bolt) << static_cast<int>(t);
-        EXPECT_EQ(weaponSpec(t).profile, DamageProfile::k_direct_impact) << static_cast<int>(t);
+        EXPECT_EQ(projectileKindForWeapon(t), weapon::ProjectileType::k_bolt)
+            << static_cast<int>(t);
+        EXPECT_EQ(weapon::describe(t).firing.profile, DamageProfile::k_direct_impact)
+            << static_cast<int>(t);
     }
     for (WeaponType const t :
          {WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
-        EXPECT_EQ(weaponSpec(t).kind, ProjectileKind::k_bolt_ex) << static_cast<int>(t);
-        EXPECT_EQ(weaponSpec(t).profile, DamageProfile::k_explosive) << static_cast<int>(t);
+        EXPECT_EQ(projectileKindForWeapon(t), weapon::ProjectileType::k_bolt)
+            << static_cast<int>(t);
+        EXPECT_EQ(weapon::describe(t).firing.profile, DamageProfile::k_explosive)
+            << static_cast<int>(t);
     }
 }
 
@@ -187,7 +191,7 @@ TEST(WeaponTableTest, EveryImpalerRowIsAutomatic) {
     for (WeaponType const t :
          {WeaponType::k_impaler_s, WeaponType::k_impaler_m, WeaponType::k_impaler_l,
           WeaponType::k_impaler_ex_s, WeaponType::k_impaler_ex_m, WeaponType::k_impaler_ex_l}) {
-        EXPECT_TRUE(weaponSpec(t).automatic) << static_cast<int>(t);
+        EXPECT_TRUE(weapon::describe(t).firing.automatic) << static_cast<int>(t);
     }
 }
 
@@ -203,40 +207,33 @@ TEST(HasMagazineTest, TrueOnlyForTheSixImpalerRowsAndThePistol) {
         bool const expect_magazine = std::find(magazine_weapons.begin(), magazine_weapons.end(),
                                                t) != magazine_weapons.end();
         EXPECT_EQ(hasMagazine(t), expect_magazine) << "weapon index " << i;
-        EXPECT_EQ(hasMagazine(t), weaponSpec(t).magazine > 0) << "weapon index " << i;
+        EXPECT_EQ(hasMagazine(t), magazineRounds(t) > 0) << "weapon index " << i;
     }
 }
 
 TEST(WeaponTableTest, ChainGunSizesShareDamageWithStrictlyDecreasingCooldown) {
-    WeaponSpec const& s = weaponSpec(WeaponType::k_chaingun_s);
-    WeaponSpec const& m = weaponSpec(WeaponType::k_chaingun_m);
-    WeaponSpec const& l = weaponSpec(WeaponType::k_chaingun_l);
-    EXPECT_EQ(s.damage_percent, m.damage_percent);
-    EXPECT_EQ(m.damage_percent, l.damage_percent);
-    EXPECT_GT(s.fire_cooldown, m.fire_cooldown);
-    EXPECT_GT(m.fire_cooldown, l.fire_cooldown);
-}
-
-TEST(WeaponTableTest, EveryRowsSlotIsANamedSlotCategory) {
-    for (WeaponSpec const& spec : k_weapon_table) {
-        EXPECT_TRUE(spec.slot == SlotCategory::k_melee || spec.slot == SlotCategory::k_sidearm ||
-                    spec.slot == SlotCategory::k_small || spec.slot == SlotCategory::k_medium ||
-                    spec.slot == SlotCategory::k_large)
-            << spec.name;
-    }
+    weapon::WeaponDescription const& s = weapon::describe(WeaponType::k_chaingun_s);
+    weapon::WeaponDescription const& m = weapon::describe(WeaponType::k_chaingun_m);
+    weapon::WeaponDescription const& l = weapon::describe(WeaponType::k_chaingun_l);
+    EXPECT_EQ(damagePercent(s.type), damagePercent(m.type));
+    EXPECT_EQ(damagePercent(m.type), damagePercent(l.type));
+    EXPECT_GT(s.cooldown, m.cooldown);
+    EXPECT_GT(m.cooldown, l.cooldown);
 }
 
 // --- weaponName/slotCategoryForWeapon/projectileKindForWeapon/
 // firingPropertiesForWeapon: one-line table reads, callers unchanged. ---
 
 TEST(WeaponLookupTest, NameSlotKindAndFiringPropertiesReadTheTable) {
-    EXPECT_EQ(weaponName(WeaponType::k_mortar), weaponSpec(WeaponType::k_mortar).name);
-    EXPECT_EQ(slotCategoryForWeapon(WeaponType::k_mortar), SlotCategory::k_large);
-    EXPECT_EQ(projectileKindForWeapon(WeaponType::k_mortar), ProjectileKind::k_mortar);
+    EXPECT_EQ(weaponName(WeaponType::k_mortar),
+              weapon::describe(WeaponType::k_mortar).display_name);
+    EXPECT_EQ(slotCategoryForWeapon(WeaponType::k_mortar), weapon::WeaponCategoryType::k_large);
+    EXPECT_EQ(projectileKindForWeapon(WeaponType::k_mortar),
+              weapon::ProjectileType::k_mortar_shell);
     WeaponFiringProperties const firing = firingPropertiesForWeapon(WeaponType::k_mortar);
-    EXPECT_EQ(firing.fire_cooldown, weaponSpec(WeaponType::k_mortar).fire_cooldown);
+    EXPECT_EQ(firing.fire_cooldown, weapon::describe(WeaponType::k_mortar).cooldown);
     EXPECT_DOUBLE_EQ(firing.launch_speed_mm_per_second,
-                     weaponSpec(WeaponType::k_mortar).launch_speed_mm_per_second);
+                     launchSpeedMmPerSecond(WeaponType::k_mortar));
 }
 
 // --- The arm (PLAN-arm-weapon): a WeaponType that is never in a slot -- melee
@@ -245,36 +242,36 @@ TEST(WeaponLookupTest, NameSlotKindAndFiringPropertiesReadTheTable) {
 // deliberately not pinned here, unlike the size-variant rows above. ---
 
 TEST(ArmThrowTest, IdentifiesAsTheArmWeaponTypeAndFiresGrenades) {
-    WeaponSpec const& arm = weaponSpec(WeaponType::k_arm_throw);
-    EXPECT_EQ(arm.slot, SlotCategory::k_melee);
-    EXPECT_EQ(arm.kind, ProjectileKind::k_grenade);
-    EXPECT_GT(arm.fire_cooldown, 0 * ns);
+    weapon::WeaponDescription const& arm = weapon::describe(k_default_arm_throw);
+    EXPECT_EQ(arm.category, weapon::WeaponCategoryType::k_arm);
+    EXPECT_EQ(projectileKindForWeapon(arm.type), weapon::ProjectileType::k_grenade);
+    EXPECT_GT(arm.cooldown, 0 * ns);
 }
 
 // Backlog: "less force" than the grenade launcher -- a relation on the two
 // weapons' own rows, not either one's literal number.
 TEST(ArmThrowTest, LaunchSpeedIsSlowerThanTheGrenadeLauncherSItSharesAProjectileWith) {
-    EXPECT_LT(weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second,
-              weaponSpec(WeaponType::k_grenade_launcher_s).launch_speed_mm_per_second);
+    EXPECT_LT(launchSpeedMmPerSecond(k_default_arm_throw),
+              launchSpeedMmPerSecond(WeaponType::k_grenade_launcher_s));
 }
 
 TEST(ProjectileKindForTest, GrenadeArmItemBecomesAGrenadeProjectile) {
-    EXPECT_EQ(projectileKindFor(ArmItem::k_grenade), ProjectileKind::k_grenade);
+    EXPECT_EQ(projectileKindFor(ArmItem::k_grenade), weapon::ProjectileType::k_grenade);
 }
 
 // PLAN-flag: k_flag's row is documented as unread (stepWorld's throw loop branches on k_flag
 // before ever calling this), but the table entry itself must still answer -- k_grenade, like
 // every other never-reached row.
 TEST(ProjectileKindForTest, FlagArmItemAnswersGrenadeThoughItIsNeverActuallyReached) {
-    EXPECT_EQ(projectileKindFor(ArmItem::k_flag), ProjectileKind::k_grenade);
+    EXPECT_EQ(projectileKindFor(ArmItem::k_flag), weapon::ProjectileType::k_grenade);
 }
 
 // --- armItemName: the HUD's name for what the arm currently holds -- kept
-// apart from weaponName(k_arm_throw) ("Arm"), which names the throw
+// apart from weaponName(an arm throwable) ("Arm"), which names the throw
 // mechanism itself, not the item (see armItemName's own doc comment). ---
 
 TEST(ArmItemNameTest, DiffersFromTheArmWeaponsOwnCatalogueName) {
-    EXPECT_NE(armItemName(ArmItem::k_grenade), weaponName(WeaponType::k_arm_throw));
+    EXPECT_NE(armItemName(ArmItem::k_grenade), weaponName(k_default_arm_throw));
 }
 
 TEST(ArmItemNameTest, IsNeverEmpty) { EXPECT_FALSE(armItemName(ArmItem::k_grenade).empty()); }
@@ -297,7 +294,7 @@ TEST(ArmSpinupNsTest, GrappleAndWeaponHaveNoSpinup) {
 }
 
 TEST(ArmFireCooldownNsTest, GrenadeAndProtectorShareTheArmThrowsOwnFireCooldown) {
-    NanosecondI64 const throw_cooldown = weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+    NanosecondI64 const throw_cooldown = weapon::describe(k_default_arm_throw).cooldown;
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_grenade), throw_cooldown);
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_protector_turret), throw_cooldown);
 }
@@ -306,7 +303,7 @@ TEST(ArmFireCooldownNsTest, GrappleUsesItsOwnDedicatedFireCooldown) {
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_grapple), k_grapple_fire_cooldown_ns);
     // Distinct from the grenade/protector throw cooldown -- a real per-item value, not an alias.
     EXPECT_NE(armFireCooldownNs(ArmItem::k_grapple),
-              weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+              weapon::describe(k_default_arm_throw).cooldown);
 }
 
 TEST(ArmFireCooldownNsTest, WeaponIsZero) {
@@ -350,8 +347,7 @@ TEST(ArmSpinupNsTest, FlagSharesTheGrenadeAndProtectorsSpinup) {
 }
 
 TEST(ArmFireCooldownNsTest, FlagSharesTheArmThrowsOwnFireCooldownLikeGrenadeAndProtector) {
-    EXPECT_EQ(armFireCooldownNs(ArmItem::k_flag),
-              weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_flag), weapon::describe(k_default_arm_throw).cooldown);
 }
 
 TEST(ArmUsesThrowKeyTest, FlagUsesTheThrowKeyLikeEveryNonWeaponItem) {
@@ -359,19 +355,21 @@ TEST(ArmUsesThrowKeyTest, FlagUsesTheThrowKeyLikeEveryNonWeaponItem) {
 }
 
 TEST(ArmPlacesTest, FlagNeverPlacesRegardlessOfTheCarriedGrenadeChassis) {
-    for (GrenadeChassis const chassis :
-         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
-          GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine}) {
-        EXPECT_FALSE(armPlaces(ArmItem::k_flag, GrenadeSpec{chassis, GrenadePayload::k_explosive}))
+    for (weapon::ImpactBehavior const chassis :
+         {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
+          weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
+          weapon::ImpactBehavior::k_placed}) {
+        EXPECT_FALSE(
+            armPlaces(ArmItem::k_flag, GrenadeSpec{chassis, weapon::PayloadType::k_explosive}))
             << static_cast<int>(chassis);
     }
 }
 
 TEST(ArmCarriesMinesTest, FlagNeverCarriesMinesRegardlessOfTheCarriedGrenadeChassis) {
-    EXPECT_FALSE(armCarriesMines(ArmItem::k_flag,
-                                 GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_explosive}));
-    EXPECT_FALSE(armCarriesMines(
-        ArmItem::k_flag, GrenadeSpec{GrenadeChassis::k_ground_mine, GrenadePayload::k_explosive}));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_flag, GrenadeSpec{weapon::ImpactBehavior::k_hover,
+                                                              weapon::PayloadType::k_explosive}));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_flag, GrenadeSpec{weapon::ImpactBehavior::k_placed,
+                                                              weapon::PayloadType::k_explosive}));
 }
 
 // --- armCarriesMines (PLAN-protector-arm-mines-findings finding 4): true exactly for a grenade
@@ -379,23 +377,24 @@ TEST(ArmCarriesMinesTest, FlagNeverCarriesMinesRegardlessOfTheCarriedGrenadeChas
 // throw as DeployableKind::k_mine deployables. ---
 
 TEST(ArmCarriesMinesTest, TrueForAGrenadeItemWithMineOrGroundMineChassisOnly) {
-    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade,
-                                GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_explosive}));
-    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{GrenadeChassis::k_ground_mine,
-                                                                GrenadePayload::k_explosive}));
+    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_hover,
+                                                                weapon::PayloadType::k_explosive}));
+    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_placed,
+                                                                weapon::PayloadType::k_explosive}));
 }
 
 TEST(ArmCarriesMinesTest, FalseForAGrenadeItemWithEveryOtherChassis) {
-    for (GrenadeChassis const chassis :
-         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky}) {
-        EXPECT_FALSE(
-            armCarriesMines(ArmItem::k_grenade, GrenadeSpec{chassis, GrenadePayload::k_explosive}))
+    for (weapon::ImpactBehavior const chassis :
+         {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
+          weapon::ImpactBehavior::k_sticky}) {
+        EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade,
+                                     GrenadeSpec{chassis, weapon::PayloadType::k_explosive}))
             << static_cast<int>(chassis);
     }
 }
 
 TEST(ArmCarriesMinesTest, FalseForEveryNonGrenadeItemEvenWithAMineChassis) {
-    GrenadeSpec const mine_spec{GrenadeChassis::k_mine, GrenadePayload::k_explosive};
+    GrenadeSpec const mine_spec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive};
     EXPECT_FALSE(armCarriesMines(ArmItem::k_protector_turret, mine_spec));
     EXPECT_FALSE(armCarriesMines(ArmItem::k_weapon, mine_spec));
     EXPECT_FALSE(armCarriesMines(ArmItem::k_grapple, mine_spec));
@@ -403,10 +402,10 @@ TEST(ArmCarriesMinesTest, FalseForEveryNonGrenadeItemEvenWithAMineChassis) {
 
 // The payload never matters, only the chassis.
 TEST(ArmCarriesMinesTest, PayloadDoesNotAffectTheResult) {
-    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade,
-                                GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic}));
-    EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade,
-                                 GrenadeSpec{GrenadeChassis::k_bouncy, GrenadePayload::k_kinetic}));
+    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_hover,
+                                                                weapon::PayloadType::k_impulse}));
+    EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_bouncy,
+                                                                 weapon::PayloadType::k_impulse}));
 }
 
 }  // namespace

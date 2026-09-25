@@ -398,8 +398,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_spawn_request: {
             SpawnRequestData request = decodeSpawnRequest(datagram);
             // A client-supplied loadout is untrusted: repair it (rather than discard it) whenever
-            // it fails validateLoadout (wrong slot for the suit, an empty melee slot, k_arm_throw
-            // in a slot, ...), so `spawn` below is always built from a legal one.
+            // it fails validateLoadout (wrong slot for the suit, an empty melee slot, an arm
+            // throwable in a slot, ...), so `spawn` below is always built from a legal one.
             // sanitizeLoadout keeps every slot that already fits and only clears the ones that
             // don't, so a benign mismatch (e.g. a stale large-slot weapon on a suit that no longer
             // has that slot) loses just that slot instead of the whole loadout.

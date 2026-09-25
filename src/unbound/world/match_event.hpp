@@ -27,8 +27,8 @@ enum class MatchEventKind : std::uint8_t {
 };
 
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was a melee swing -- above
-///   every `ProjectileKind` byte (physics/projectile_kind.hpp), so a raw projectile kind and this
-///   sentinel never collide.
+///   every `weapon::WeaponType` byte (unbound/common/weapon/weapon_type.hpp), so a raw weapon and
+///   this sentinel never collide.
 inline constexpr std::uint8_t k_kill_detail_melee = 250;
 /// \brief `MatchEventData::detail` for a k_kill whose damage cause was environmental (including
 ///   every self-kill, regardless of its actual cause -- see GameServer::advanceMatchPhase).
@@ -58,7 +58,7 @@ inline constexpr std::uint8_t k_kill_detail_collision = 252;
 ///   k_kill         subject = the victim, other = the killer (equal to subject on a suicide),
 ///                  winner_team = the killer's team, detail = k_kill_detail_melee /
 ///                  k_kill_detail_environment / k_kill_detail_collision / the raw
-///                  ProjectileKind byte
+///                  weapon::WeaponType byte (the killing weapon)
 ///   k_player_joined subject = the joining agent
 ///   k_player_left  subject = the departing agent
 ///   k_team_joined  subject = the agent, winner_team = the team it joined (k_spectator_team for

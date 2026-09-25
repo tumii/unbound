@@ -38,7 +38,7 @@ V=bazel-bin/tools/scene_viewer/scene_viewer
 "$V" \
     --out "$out" \
     --suit heavy --ego-team 1 \
-    --grenade mine:kinetic \
+    --grenade mine:impulse \
     --camera side \
     --distance 7000 \
     --size 1280x720 \

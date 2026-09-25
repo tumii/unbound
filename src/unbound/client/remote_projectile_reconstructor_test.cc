@@ -9,6 +9,7 @@
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -22,13 +23,13 @@ constexpr std::uint64_t k_remote_id = 1;
 
 // A horizontal fire event from a remote owner at the given tick.
 NetGameEvent makeFireEvent(TickPoint tick, std::uint64_t owner, std::uint64_t projectile_id,
-                           ProjectileKind kind = ProjectileKind::k_chaingun_round) {
+                           weapon::ProjectileType kind = weapon::ProjectileType::k_bullet_light) {
     NetGameEvent e;
     e.kind = NetEventKind::k_fire;
     e.tick = tick;
     e.owner = owner;
     e.projectile_id = projectile_id;
-    e.projectile_kind = kind;
+    e.weapon = referenceWeapon(kind);
     e.position = Vec3Point<ExactLength>{500'000 * mm, 500 * mm, 500'000 * mm};
     e.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
     return e;
@@ -66,7 +67,7 @@ TEST(RemoteProjectileReconstructor, TrajectoryParityWithStepProjectile) {
     ProjectileState ref;
     ref.id = fire.projectile_id;
     ref.owner = fire.owner;
-    ref.kind = fire.projectile_kind;
+    ref.kind = weapon::projectile(fire.weapon);
     ref.position = fire.position;
     ref.prev_position = fire.position;
     ref.velocity = fire.velocity;
@@ -116,7 +117,7 @@ TEST(RemoteProjectileReconstructor, CatchUpLateFireEvent) {
     ProjectileState ref;
     ref.id = fire.projectile_id;
     ref.owner = fire.owner;
-    ref.kind = fire.projectile_kind;
+    ref.kind = weapon::projectile(fire.weapon);
     ref.position = fire.position;
     ref.prev_position = fire.position;
     ref.velocity = fire.velocity;
@@ -195,7 +196,7 @@ TEST(RemoteProjectileReconstructor, TerrainImpactSelfRemoves) {
     fire.tick = fire_tick;
     fire.owner = k_remote_id;
     fire.projectile_id = 55;
-    fire.projectile_kind = ProjectileKind::k_chaingun_round;
+    fire.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     fire.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2'000 * mm};
     fire.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
 
@@ -257,7 +258,7 @@ TEST(RemoteProjectileReconstructor, KnownDeployableInThePathStopsAReconstructedR
     fire.tick = fire_tick;
     fire.owner = k_remote_id;
     fire.projectile_id = 66;
-    fire.projectile_kind = ProjectileKind::k_chaingun_round;
+    fire.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     fire.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2'000 * mm};
     fire.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -291,7 +292,7 @@ TEST(RemoteProjectileReconstructor, NoDeployablesLeavesTheRoundUnaffected) {
     fire.tick = fire_tick;
     fire.owner = k_remote_id;
     fire.projectile_id = 67;
-    fire.projectile_kind = ProjectileKind::k_chaingun_round;
+    fire.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     fire.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2'000 * mm};
     fire.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -336,7 +337,7 @@ TEST(RemoteProjectileReconstructor, RailSlugLateFireIsPresentOnceThenGoneAfterTh
     MovementConstraint const constraint;
     TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
     NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 300, ProjectileKind::k_rail_slug);
+        makeFireEvent(fire_tick, k_remote_id, 300, weapon::ProjectileType::k_rail_slug);
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
     reconstructor.ingest({fire}, constraint);
@@ -365,7 +366,7 @@ TEST(RemoteProjectileReconstructor, RailSlugFireAndDespawnInTheSameBatchStillLin
     MovementConstraint const constraint;
     TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
     NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 301, ProjectileKind::k_rail_slug);
+        makeFireEvent(fire_tick, k_remote_id, 301, weapon::ProjectileType::k_rail_slug);
     NetGameEvent const despawn = makeDespawnEvent(
         tickFromNanos(toNanos(fire_tick) + 2 * k_physics_tick_ns), fire.projectile_id);
 
@@ -386,7 +387,7 @@ TEST(RemoteProjectileReconstructor, RailSlugOnTimeFireFliesThenLingersFrozenThen
     MovementConstraint const constraint;
     TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
     NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 302, ProjectileKind::k_rail_slug);
+        makeFireEvent(fire_tick, k_remote_id, 302, weapon::ProjectileType::k_rail_slug);
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
     reconstructor.ingest({fire}, constraint);
@@ -430,8 +431,9 @@ TEST(RemoteProjectileReconstructor, RailSlugOwnShotIsNeverTracked) {
     TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
-    reconstructor.ingest({makeFireEvent(fire_tick, k_local_id, 303, ProjectileKind::k_rail_slug)},
-                         constraint);
+    reconstructor.ingest(
+        {makeFireEvent(fire_tick, k_local_id, 303, weapon::ProjectileType::k_rail_slug)},
+        constraint);
     reconstructor.step(tickFromNanos(toNanos(fire_tick) + 50 * k_physics_tick_ns), map, constraint,
                        {});
     EXPECT_EQ(reconstructor.projectiles().size(), 0u);
@@ -444,7 +446,7 @@ TEST(RemoteProjectileReconstructor, NonBeamLateFireNeverAppearsUnlikeABeamKind) 
     GameMap const map = makeFlatMap();
     MovementConstraint const constraint;
     TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
-    // Default kind (k_chaingun_round), whose own lifetime is 1.5s (150 ticks).
+    // Default kind (k_bullet_light), whose own lifetime is 1.5s (150 ticks).
     NetGameEvent const fire = makeFireEvent(fire_tick, k_remote_id, 304);
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
@@ -461,7 +463,7 @@ TEST(RemoteProjectileReconstructor, ResetClearsALingeringRailSlugRound) {
     MovementConstraint const constraint;
     TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
     NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 305, ProjectileKind::k_rail_slug);
+        makeFireEvent(fire_tick, k_remote_id, 305, weapon::ProjectileType::k_rail_slug);
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
     reconstructor.ingest({fire}, constraint);
@@ -482,12 +484,12 @@ TEST(RemoteProjectileReconstructor, RailSlugRemovedExactlyAtTheLingerBoundary) {
     MovementConstraint const constraint;
     TickPoint const fire_tick = tickFromNanos(20 * k_physics_tick_ns);
     NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 306, ProjectileKind::k_rail_slug);
+        makeFireEvent(fire_tick, k_remote_id, 306, weapon::ProjectileType::k_rail_slug);
 
     ProjectileState ref;
     ref.id = fire.projectile_id;
     ref.owner = fire.owner;
-    ref.kind = fire.projectile_kind;
+    ref.kind = weapon::projectile(fire.weapon);
     ref.position = fire.position;
     ref.prev_position = fire.position;
     ref.velocity = fire.velocity;
@@ -539,7 +541,7 @@ TEST(RemoteProjectileReconstructor,
     MovementConstraint const constraint = freeHeading();
     TickPoint const fire_tick = tickFromNanos(40 * k_physics_tick_ns);
     NetGameEvent const fire =
-        makeFireEvent(fire_tick, k_remote_id, 400, ProjectileKind::k_rail_slug);
+        makeFireEvent(fire_tick, k_remote_id, 400, weapon::ProjectileType::k_rail_slug);
     Vec3<Length> const muzzle{fire.position.x, fire.position.y, fire.position.z};
     Length const tolerance = 1e-6 * mm;
 

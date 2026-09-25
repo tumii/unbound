@@ -126,7 +126,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
         input.fire_pressed = true;
         input.fire_held = true;
         WeaponType const weapon = boss.weapons[input.desired_slot];
-        action_cooldown = weaponSpec(weapon).fire_cooldown;
+        action_cooldown = weapon::describe(weapon).cooldown;
     }
     auto const cooldown_ticks =
         static_cast<std::int32_t>(action_cooldown.numerical_value_in(ns) / k_physics_tick_ns);

@@ -131,25 +131,28 @@ std::uint8_t checkedTeam(Reader& r) {
         throw std::runtime_error("deserialize: bad team_id");
     return raw;
 }
-ProjectileKind checkedKind(Reader& r) {
+weapon::ProjectileType checkedKind(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw >= k_projectile_kind_count) throw std::runtime_error("deserialize: bad ProjectileKind");
-    return static_cast<ProjectileKind>(raw);
+    if (raw >= k_projectile_kind_count)
+        throw std::runtime_error("deserialize: bad weapon::ProjectileType");
+    return static_cast<weapon::ProjectileType>(raw);
 }
 ArmItem checkedArmItem(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_arm_item_count) throw std::runtime_error("deserialize: bad ArmItem");
     return static_cast<ArmItem>(raw);
 }
-GrenadeChassis checkedGrenadeChassis(Reader& r) {
+weapon::ImpactBehavior checkedGrenadeChassis(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw >= k_grenade_chassis_count) throw std::runtime_error("deserialize: bad GrenadeChassis");
-    return static_cast<GrenadeChassis>(raw);
+    if (raw >= toUnderlying(weapon::ImpactBehavior::k_count))
+        throw std::runtime_error("deserialize: bad weapon::ImpactBehavior");
+    return static_cast<weapon::ImpactBehavior>(raw);
 }
-GrenadePayload checkedGrenadePayload(Reader& r) {
+weapon::PayloadType checkedGrenadePayload(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw >= k_grenade_payload_count) throw std::runtime_error("deserialize: bad GrenadePayload");
-    return static_cast<GrenadePayload>(raw);
+    if (raw >= toUnderlying(weapon::PayloadType::k_count))
+        throw std::runtime_error("deserialize: bad weapon::PayloadType");
+    return static_cast<weapon::PayloadType>(raw);
 }
 ProjectileMotion checkedProjectileMotion(Reader& r) {
     std::uint8_t const raw = r.u8();

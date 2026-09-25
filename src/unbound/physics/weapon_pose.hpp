@@ -320,7 +320,7 @@ struct WeaponPartPoses {
 /// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
 ///   AND `state.slot_cooldown_remaining[slot] > 0` (the slot is cycling); then
 ///   `2*pi * ((toNanos(state.timestamp) mod period) / period)` with `period =
-///   chaingunBarrelCount(w) * toNanos(weaponSpec(w).fire_cooldown)` -- one barrel step per shot.
+///   chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)` -- one barrel step per shot.
 ///   Pure; in [0, 2*pi).
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot) {
@@ -329,7 +329,7 @@ struct WeaponPartPoses {
     if (barrels <= 0) return 0.0;
     if (state.slot_cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
 
-    std::int64_t const period_ns = barrels * toNanos(weaponSpec(weapon).fire_cooldown);
+    std::int64_t const period_ns = barrels * toNanos(weapon::describe(weapon).cooldown);
     if (period_ns <= 0) return 0.0;
     std::int64_t const t_ns = toNanos(state.timestamp);
     std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
@@ -339,11 +339,11 @@ struct WeaponPartPoses {
 
 /// \brief Crossbow spin angle in radians for the weapon in `slot` (PLAN-impaler, Design "Spin"):
 ///   0 for a non-crossbow weapon (`crossbowLimbCount(w) <= 0`) or a full magazine (`fired == 0`
-///   below). Otherwise, with `step = 2*pi / limbs` and `fired = spec.magazine -
+///   below). Otherwise, with `step = 2*pi / limbs` and `fired = magazineRounds(spec.type) -
 ///   state.magazine_rounds[slot]`: while `state.magazine_reload_remaining[slot] > 0` the angle is
 ///   frozen at `step * fired` (the crossbow rearms in place); otherwise it is `step * (fired - 1 +
-///   progress)` with `progress = spec.fire_cooldown > 0 ? 1 - state.slot_cooldown_remaining[slot]
-///   / spec.fire_cooldown : 1` -- one step advances smoothly over each burst interval. Wrapped to
+///   progress)` with `progress = spec.cooldown > 0 ? 1 - state.slot_cooldown_remaining[slot]
+///   / spec.cooldown : 1` -- one step advances smoothly over each burst interval. Wrapped to
 ///   [0, 2*pi). Positive is counter-clockwise looking along `forward` (right-hand rotation about
 ///   `forward`), matching `weaponPartPoses`' own `roll` convention. Pure.
 /// \pre `slot < k_inventory_slot_count`.
@@ -353,16 +353,17 @@ struct WeaponPartPoses {
     int const limbs = crossbowLimbCount(weapon);
     if (limbs <= 0) return 0.0;
 
-    WeaponSpec const& spec = weaponSpec(weapon);
+    weapon::WeaponDescription const& spec = weapon::describe(weapon);
     double const step = 2.0 * std::numbers::pi_v<double> / static_cast<double>(limbs);
-    std::uint8_t const fired = static_cast<std::uint8_t>(spec.magazine - state.magazine_rounds[i]);
+    std::uint8_t const fired =
+        static_cast<std::uint8_t>(magazineRounds(spec.type) - state.magazine_rounds[i]);
     if (fired == 0) return 0.0;
 
     double angle;
     if (state.magazine_reload_remaining[i] > 0 * ns) {
         angle = step * static_cast<double>(fired);
     } else {
-        std::int64_t const cooldown_ns = toNanos(spec.fire_cooldown);
+        std::int64_t const cooldown_ns = toNanos(spec.cooldown);
         std::int64_t const remaining_ns = toNanos(state.slot_cooldown_remaining[i]);
         double const progress = cooldown_ns > 0 ? 1.0 - static_cast<double>(remaining_ns) /
                                                             static_cast<double>(cooldown_ns)
@@ -479,13 +480,13 @@ struct WeaponPartPoses {
 
 /// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
 ///   `nullopt` when `state.melee_cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
-///   swing, 0, 1)` with `cooldown`/`swing` from `meleeSpec` of the weapon in the melee slot.
+///   swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
 [[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
     if (state.melee_cooldown_remaining <= 0 * ns) return std::nullopt;
-    MeleeSpec const& spec =
-        meleeSpec(state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
+    WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
-    NanosecondI64 const elapsed = spec.cooldown - state.melee_cooldown_remaining;
+    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee_cooldown_remaining;
     double const progress =
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
     return std::clamp(progress, 0.0, 1.0);
@@ -495,7 +496,7 @@ struct WeaponPartPoses {
 ///   (`state.melee_swing_yaw`, `state.melee_swing_pitch`) -- `forward =
 ///   meleeSwingDirection(swing_yaw, swing_pitch, half_angle - 2 * half_angle * progress)` (left
 ///   end at 0, right end at 1), pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning
-///   the pivot to `meleeSpec(...).range_mm` (`half_extents.z = range / 2`), blade half
+///   the pivot to `meleeOf(...).range` (`half_extents.z = range / 2`), blade half
 ///   width/height from `weaponBoxHalfExtents` of the melee slot's own occupant (PLAN-night8-shock-
 ///   lance: the shock lance shares the blade's own box, so this reads identically for either).
 ///   `up = meleeSwingNormal(swing_yaw, swing_pitch)`, `right = forward x up` -- at
@@ -504,7 +505,7 @@ struct WeaponPartPoses {
 /// \pre `progress` in [0, 1].
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    MeleeSpec const& spec = meleeSpec(melee_weapon);
+    weapon::Melee const& spec = meleeOf(melee_weapon);
     double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
     double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
@@ -517,8 +518,8 @@ struct WeaponPartPoses {
     Vec3<double> const right = cross(forward, up);
 
     Vec3<Length> const silhouette = weaponBoxHalfExtents(melee_weapon);
-    Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range_mm * 0.5};
-    Vec3<Length> const center = pivot + forward * (spec.range_mm * 0.5);
+    Vec3<Length> const half_extents{silhouette.x, silhouette.y, spec.range * 0.5};
+    Vec3<Length> const center = pivot + forward * (spec.range * 0.5);
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
 

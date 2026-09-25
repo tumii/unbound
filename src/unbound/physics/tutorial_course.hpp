@@ -290,13 +290,13 @@ struct CourseMap {
 
 /// \brief The boss's loadout: heavy, {melee, shotgun, grenade_launcher_s, disc_launcher_m,
 ///   mortar} (the draft's "mortar, medium disc, light grenade, shotgun"), arm grenade
-///   {k_sticky, k_kinetic} (the behind-the-player branch alternates sticky kinetic grenades with
+///   {k_sticky, k_impulse} (the behind-the-player branch alternates sticky kinetic grenades with
 ///   the shotgun). Satisfies validateLoadout.
 [[nodiscard]] constexpr Loadout bossLoadout() {
     return Loadout{SuitType::k_heavy,
                    {WeaponType::k_melee, WeaponType::k_shotgun, WeaponType::k_grenade_launcher_s,
-                    WeaponType::k_disc_launcher_m, WeaponType::k_mortar, WeaponType::k_none},
-                   GrenadeSpec{GrenadeChassis::k_sticky, GrenadePayload::k_kinetic}};
+                    WeaponType::k_disc_launcher_m, WeaponType::k_mortar,
+                    WeaponType::k_grenade_sticky_impulse}};
 }
 
 }  // namespace unbound::tutorial

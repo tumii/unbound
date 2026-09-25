@@ -25,25 +25,25 @@ namespace unbound {
 ///   for them is likewise unread, documented rather than left undefined. `k_flag` never reaches
 ///   this either -- `stepWorld`'s throw loop branches on `k_flag` before any projectile spawn
 ///   (`launchFlag`, physics/flag_step.hpp) -- unread, documented like `k_weapon`.
-[[nodiscard]] constexpr ProjectileKind projectileKindFor(ArmItem item) {
+[[nodiscard]] constexpr weapon::ProjectileType projectileKindFor(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
-            return ProjectileKind::k_grenade;
+            return weapon::ProjectileType::k_grenade;
         case ArmItem::k_protector_turret:
-            return ProjectileKind::k_grenade;
+            return weapon::ProjectileType::k_grenade;
         case ArmItem::k_weapon:
-            return ProjectileKind::k_grenade;
+            return weapon::ProjectileType::k_grenade;
         case ArmItem::k_grapple:
-            return ProjectileKind::k_grenade;
+            return weapon::ProjectileType::k_grenade;
         case ArmItem::k_flag:
-            return ProjectileKind::k_grenade;
+            return weapon::ProjectileType::k_grenade;
     }
-    return ProjectileKind::k_grenade;
+    return weapon::ProjectileType::k_grenade;
 }
 
 /// \brief The display name for `item`, for HUD text that names what the arm currently holds --
-///   `weaponSpec(WeaponType::k_arm_throw).name` ("Arm") names the throw mechanism, not the item,
-///   so it is looked up separately here (`ArmItem` carries no catalogue row of its own).
+///   `weapon::describe(k_default_arm_throw).display_name` ("Arm") names the throw mechanism, not
+///   the item, so it is looked up separately here (`ArmItem` carries no catalogue row of its own).
 [[nodiscard]] constexpr std::string_view armItemName(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -120,7 +120,8 @@ namespace unbound {
     return k_arm_spinup_ns;
 }
 
-/// \brief The arm's own reload after launching `item`: `weaponSpec(k_arm_throw).fire_cooldown`
+/// \brief The arm's own reload after launching `item`: `weapon::describe(an arm
+/// throwable).cooldown`
 ///   for a grenade, the protector, or the flag, `k_grapple_fire_cooldown_ns` (1.5s, draft "as
 ///   railgun") for the grapple, 0 for `k_weapon` (the arm weapon reloads through
 ///   `PlayerState::slot_cooldown_remaining[k_arm]` like any other weapon slot, not this value --
@@ -130,13 +131,13 @@ namespace unbound {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
         case ArmItem::k_flag:
-            return weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+            return weapon::describe(k_default_arm_throw).cooldown;
         case ArmItem::k_grapple:
             return k_grapple_fire_cooldown_ns;
         case ArmItem::k_weapon:
             return 0 * ns;
     }
-    return weaponSpec(WeaponType::k_arm_throw).fire_cooldown;
+    return weapon::describe(k_default_arm_throw).cooldown;
 }
 
 /// \brief Whether launching `item` is driven by the throw key (`PlayerInputState::throw_held`)
@@ -153,7 +154,7 @@ namespace unbound {
 [[nodiscard]] constexpr bool armPlaces(ArmItem item, GrenadeSpec grenade) {
     if (item == ArmItem::k_protector_turret) return true;
     if (item == ArmItem::k_flag) return false;
-    return grenade.chassis == GrenadeChassis::k_ground_mine;
+    return grenade.chassis == weapon::ImpactBehavior::k_placed;
 }
 
 /// \brief True when `item`/`grenade` is a mine loadout: `item == k_grenade` and `grenade.chassis`
@@ -162,30 +163,25 @@ namespace unbound {
 ///   throw (2026-09-07 developer finding), unlike every other chassis. Always false for `k_flag`
 ///   (falls out of the `item == k_grenade` guard).
 [[nodiscard]] constexpr bool armCarriesMines(ArmItem item, GrenadeSpec grenade) {
-    return item == ArmItem::k_grenade && (grenade.chassis == GrenadeChassis::k_mine ||
-                                          grenade.chassis == GrenadeChassis::k_ground_mine);
+    return item == ArmItem::k_grenade && (grenade.chassis == weapon::ImpactBehavior::k_hover ||
+                                          grenade.chassis == weapon::ImpactBehavior::k_placed);
 }
 
 /// \brief The display name for `weapon_type`, read straight from the catalogue
 ///   (`weapon_table.hpp`) -- the loadout screen and every HUD text read this, never a duplicated
 ///   string.
 [[nodiscard]] inline std::string_view weaponName(WeaponType weapon_type) {
-    return weaponSpec(weapon_type).name;
+    return weapon::describe(weapon_type).display_name;
 }
 
 /// \brief The inventory-slot category `weapon_type` needs to be carried in.
-[[nodiscard]] inline SlotCategory slotCategoryForWeapon(WeaponType weapon_type) {
-    return weaponSpec(weapon_type).slot;
-}
-
-/// \brief The physical projectile body `weapon_type` fires.
-[[nodiscard]] inline ProjectileKind projectileKindForWeapon(WeaponType weapon_type) {
-    return weaponSpec(weapon_type).kind;
+[[nodiscard]] inline weapon::WeaponCategoryType slotCategoryForWeapon(WeaponType weapon_type) {
+    return weapon::describe(weapon_type).category;
 }
 
 /// \brief What `main.cpp`'s fire-input handling and `step()`'s firing/cooldown-reset logic need
 ///   (cooldown gating, aim velocity) -- not needed by `stepProjectile`'s per-tick math, hence a
-///   separate lookup rather than folding into `ProjectilePhysicsProperties` (projectile.hpp).
+///   separate lookup rather than folding into `weapon::ProjectileDescription` (projectile.hpp).
 struct WeaponFiringProperties {
     NanosecondI64 fire_cooldown = 0 * ns;
     double launch_speed_mm_per_second = 0.0;
@@ -193,8 +189,8 @@ struct WeaponFiringProperties {
 
 /// \brief `weapon_type`'s cooldown and muzzle speed, read from the catalogue.
 [[nodiscard]] inline WeaponFiringProperties firingPropertiesForWeapon(WeaponType weapon_type) {
-    WeaponSpec const& spec = weaponSpec(weapon_type);
-    return {spec.fire_cooldown, spec.launch_speed_mm_per_second};
+    weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
+    return {spec.cooldown, launchSpeedMmPerSecond(spec.type)};
 }
 
 }  // namespace unbound

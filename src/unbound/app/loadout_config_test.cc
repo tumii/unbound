@@ -124,7 +124,7 @@ TEST(InstallLoadoutChoicesTest,
 }
 
 // PLAN-night8-shock-lance: installLoadoutChoices' own \detail -- "melee choices are every
-// k_weapon_table row whose own catalogue category IS melee, in table order (today: melee,
+// weapon::k_weapons row whose own catalogue category IS melee, in table order (today: melee,
 // shock_lance) -- no none entry, the melee slot may never sit empty".
 TEST(InstallLoadoutChoicesTest, MeleeChoicesAreMeleeThenShockLanceWithNoNoneEntry) {
     installLoadoutChoices();
@@ -136,7 +136,7 @@ TEST(InstallLoadoutChoicesTest, MeleeChoicesAreMeleeThenShockLanceWithNoNoneEntr
 TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens) {
     std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine",
                                                             "ground_mine"};
-    std::vector<std::string_view> const expected_payload = {"explosive", "kinetic", "shock"};
+    std::vector<std::string_view> const expected_payload = {"explosive", "impulse", "shock"};
     std::vector<std::string_view> const expected_arm_item = {"grenade", "protector", "weapon",
                                                              "grapple"};
     EXPECT_EQ(choicesFor("loadout_1_grenade_chassis"), expected_chassis);
@@ -152,10 +152,10 @@ TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens)
 TEST(LoadoutFromConfigTest, ReadsTheGrenadeChassisAndPayloadTokens) {
     GameConfig config;
     config.loadout_2_grenade_chassis = "sticky";
-    config.loadout_2_grenade_payload = "kinetic";
+    config.loadout_2_grenade_payload = "impulse";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(loadout.grenade.chassis, GrenadeChassis::k_sticky);
-    EXPECT_EQ(loadout.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_impulse);
 }
 
 TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
@@ -163,8 +163,8 @@ TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
     config.loadout_2_grenade_chassis = "not_a_chassis";
     config.loadout_2_grenade_payload = "not_a_payload";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(loadout.grenade.chassis, GrenadeChassis::k_bouncy);
-    EXPECT_EQ(loadout.grenade.payload, GrenadePayload::k_explosive);
+    EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_explosive);
 }
 
 // PLAN-deployables: loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
@@ -174,7 +174,7 @@ TEST(LoadoutFromConfigTest, ReadsTheProtectorArmItemTokenOnAnEligibleSuit) {
     config.loadout_2_suit = "heavy";
     config.loadout_2_arm_item = "protector";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(loadout.arm_item, ArmItem::k_protector_turret);
+    EXPECT_EQ(armItem(loadout), ArmItem::k_protector_turret);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -182,7 +182,7 @@ TEST(LoadoutFromConfigTest, UnrecognizedArmItemTokenReadsAsGrenade) {
     GameConfig config;
     config.loadout_2_arm_item = "not_an_arm_item";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(loadout.arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
 }
 
 // sanitizeLoadout resets a protector pick that the suit can't carry (fewer than
@@ -193,7 +193,7 @@ TEST(LoadoutFromConfigTest, ProtectorOnALightSuitIsSanitizedBackToGrenade) {
     config.loadout_2_suit = "light";
     config.loadout_2_arm_item = "protector";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(loadout.arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -293,13 +293,14 @@ TEST(LoadoutToConfigTest, RoundTripsEveryDefaultLoadoutThroughFromConfig) {
 TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_heavy);
-    original.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+    setGrenade(original,
+               GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse});
     loadoutToConfig(config, 4, "Round Trip", original);
     EXPECT_EQ(config.loadout_4_grenade_chassis, "mine");
-    EXPECT_EQ(config.loadout_4_grenade_payload, "kinetic");
+    EXPECT_EQ(config.loadout_4_grenade_payload, "impulse");
     Loadout const round = loadoutFromConfig(config, 4);
-    EXPECT_EQ(round.grenade.chassis, GrenadeChassis::k_mine);
-    EXPECT_EQ(round.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(grenadeSpec(round).chassis, weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(grenadeSpec(round).payload, weapon::PayloadType::k_impulse);
 }
 
 // PLAN-loadout-free-slots: a heavy carrying the mortar in its FIRST numbered position (not the
@@ -343,11 +344,11 @@ TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_heavy);
-    original.arm_item = ArmItem::k_protector_turret;
+    setArmItem(original, ArmItem::k_protector_turret);
     loadoutToConfig(config, 4, "Round Trip", original);
     EXPECT_EQ(config.loadout_4_arm_item, "protector");
     Loadout const round = loadoutFromConfig(config, 4);
-    EXPECT_EQ(round.arm_item, ArmItem::k_protector_turret);
+    EXPECT_EQ(armItem(round), ArmItem::k_protector_turret);
 }
 
 // PLAN-arm-alternatives: loadout_N_arm_weapon round-trips through loadoutFromConfig/
@@ -357,7 +358,7 @@ TEST(LoadoutFromConfigTest, ArmItemWeaponWithArmWeaponRailgunRoundTrips) {
     config.loadout_1_arm_item = "weapon";
     config.loadout_1_arm_weapon = "railgun";
     Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(loadout.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(armItem(loadout), ArmItem::k_weapon);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               WeaponType::k_railgun);
     EXPECT_TRUE(validateLoadout(loadout));
@@ -372,7 +373,7 @@ TEST(LoadoutFromConfigTest, ArmWeaponMortarIsRepairedToTheRailgun) {
     config.loadout_1_arm_item = "weapon";
     config.loadout_1_arm_weapon = "mortar";
     Loadout const loadout = loadoutFromConfig(config, 1);
-    EXPECT_EQ(loadout.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(armItem(loadout), ArmItem::k_weapon);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
               WeaponType::k_railgun);
     EXPECT_TRUE(validateLoadout(loadout));
@@ -381,13 +382,13 @@ TEST(LoadoutFromConfigTest, ArmWeaponMortarIsRepairedToTheRailgun) {
 TEST(LoadoutToConfigTest, RoundTripsTheArmWeaponRailgun) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_light);
-    original.arm_item = ArmItem::k_weapon;
+    setArmItem(original, ArmItem::k_weapon);
     original.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
     loadoutToConfig(config, 5, "Round Trip", original);
     EXPECT_EQ(config.loadout_5_arm_item, "weapon");
     EXPECT_EQ(config.loadout_5_arm_weapon, "railgun");
     Loadout const round = loadoutFromConfig(config, 5);
-    EXPECT_EQ(round.arm_item, ArmItem::k_weapon);
+    EXPECT_EQ(armItem(round), ArmItem::k_weapon);
     EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], WeaponType::k_railgun);
 }
 
@@ -515,7 +516,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
             }
         }
         for (ProjectileState const& p : railgun_client.state().projectiles) {
-            if (p.kind == ProjectileKind::k_rail_slug) client_saw_rail_slug = true;
+            if (p.kind == weapon::ProjectileType::k_rail_slug) client_saw_rail_slug = true;
         }
 
         PlayerInputState railgun_in;
@@ -550,7 +551,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         }
         server.tick();
         for (ProjectileState const& p : server.state().projectiles) {
-            if (p.kind == ProjectileKind::k_rail_slug) host_saw_rail_slug = true;
+            if (p.kind == weapon::ProjectileType::k_rail_slug) host_saw_rail_slug = true;
         }
         if (t == 10) {
             for (PlayerState const& a : server.state().agents) {

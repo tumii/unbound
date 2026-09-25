@@ -10,8 +10,8 @@ std::vector<float> weaponRowPipFills(PlayerState const& state, InventorySlot slo
     WeaponType const weapon = state.weapons[i];
 
     if (weapon == WeaponType::k_shotgun) {
-        WeaponSpec const& spec = weaponSpec(weapon);
-        std::int64_t const cooldown_ns = toNanos(spec.fire_cooldown);
+        weapon::WeaponDescription const& spec = weapon::describe(weapon);
+        std::int64_t const cooldown_ns = toNanos(spec.cooldown);
         std::int64_t const remaining_ns = toNanos(state.slot_cooldown_remaining[i]);
         float const fraction = cooldown_ns > 0
                                    ? std::clamp(1.0f - static_cast<float>(remaining_ns) /
@@ -22,10 +22,10 @@ std::vector<float> weaponRowPipFills(PlayerState const& state, InventorySlot slo
     }
 
     if (!hasMagazine(weapon)) return {};
-    WeaponSpec const& spec = weaponSpec(weapon);
-    if (spec.magazine > k_weapon_row_max_pips) return {};
+    weapon::WeaponDescription const& spec = weapon::describe(weapon);
+    if (magazineRounds(spec.type) > k_weapon_row_max_pips) return {};
 
-    std::vector<float> fills(spec.magazine, 0.0f);
+    std::vector<float> fills(magazineRounds(spec.type), 0.0f);
     std::uint8_t const rounds = state.magazine_rounds[i];
     for (std::size_t p = 0; p < fills.size() && p < rounds; ++p) fills[p] = 1.0f;
     return fills;
@@ -35,13 +35,13 @@ std::optional<float> weaponRowReloadOverlay(PlayerState const& state, InventoryS
     std::size_t const i = static_cast<std::size_t>(slot);
     WeaponType const weapon = state.weapons[i];
     if (!hasMagazine(weapon)) return std::nullopt;
-    WeaponSpec const& spec = weaponSpec(weapon);
-    if (spec.magazine > k_weapon_row_max_pips) return std::nullopt;
+    weapon::WeaponDescription const& spec = weapon::describe(weapon);
+    if (magazineRounds(spec.type) > k_weapon_row_max_pips) return std::nullopt;
 
     std::int64_t const reload_remaining_ns = toNanos(state.magazine_reload_remaining[i]);
     if (reload_remaining_ns <= 0) return std::nullopt;
 
-    std::int64_t const reload_ns = toNanos(spec.magazine_reload);
+    std::int64_t const reload_ns = toNanos(magazineReload(spec.type));
     float const fraction = reload_ns > 0
                                ? std::clamp(1.0f - static_cast<float>(reload_remaining_ns) /
                                                        static_cast<float>(reload_ns),

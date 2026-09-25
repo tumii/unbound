@@ -45,9 +45,9 @@ std::vector<std::string> const& loadoutFieldKeys() {
 // `setEnumFieldChoices` (see game_config_fields.hpp), never here, so this file stays free of a
 // `physics` dependency. grenade_chassis/grenade_payload/arm_item are the exception: their legal
 // values are a fixed, physics-independent literal vocabulary (physics/grenade.hpp's
-// GrenadeChassis/GrenadePayload tokens and physics/arm_item.hpp's ArmItem tokens, spelled out here
-// as plain strings), so their `EnumField`s carry real choices straight away, with no runtime fill
-// needed.
+// weapon::ImpactBehavior/weapon::PayloadType tokens and physics/arm_item.hpp's ArmItem tokens,
+// spelled out here as plain strings), so their `EnumField`s carry real choices straight away, with
+// no runtime fill needed.
 std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     std::vector<FieldDescriptor> fields;
     std::vector<std::string> const& keys = loadoutFieldKeys();
@@ -113,7 +113,7 @@ std::vector<FieldDescriptor> loadoutFieldDescriptors() {
     }};
     std::vector<std::string_view> const chassis_choices = {"impact", "bouncy", "sticky", "mine",
                                                            "ground_mine"};
-    std::vector<std::string_view> const payload_choices = {"explosive", "kinetic", "shock"};
+    std::vector<std::string_view> const payload_choices = {"explosive", "impulse", "shock"};
     std::vector<std::string_view> const arm_item_choices = {"grenade", "protector", "weapon",
                                                             "grapple"};
     for (std::size_t i = 0; i < rows.size(); ++i) {

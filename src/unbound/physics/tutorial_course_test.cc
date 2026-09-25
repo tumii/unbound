@@ -130,8 +130,8 @@ TEST(BossLoadoutTest, IsAValidHeavyLoadout) {
 // arm grenade is sticky/kinetic, not the default bouncy/explosive.
 TEST(BossLoadoutTest, ArmGrenadeIsStickyKinetic) {
     Loadout const boss = bossLoadout();
-    EXPECT_EQ(boss.grenade.chassis, GrenadeChassis::k_sticky);
-    EXPECT_EQ(boss.grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(grenadeSpec(boss).chassis, weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(grenadeSpec(boss).payload, weapon::PayloadType::k_impulse);
 }
 
 TEST(BossNameTest, IsBoss2d) { EXPECT_EQ(k_boss_name, "BOSS_2D"); }
@@ -700,7 +700,7 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
 TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjectile) {
     WorldState world;
     PlayerState boss = makeEgo(0.0, 20000.0);
-    boss.grenade = bossLoadout().grenade;
+    boss.grenade = grenadeSpec(bossLoadout());
     world.agents = {boss};
 
     bool found = false;
@@ -711,9 +711,9 @@ TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjecti
         input.agent_inputs = {in};
         world = stepWorld(world, input, tutorialMap());
         for (ProjectileState const& p : world.projectiles) {
-            if (p.kind == ProjectileKind::k_grenade) {
-                EXPECT_EQ(p.chassis, GrenadeChassis::k_sticky);
-                EXPECT_EQ(p.payload, GrenadePayload::k_kinetic);
+            if (p.kind == weapon::ProjectileType::k_grenade) {
+                EXPECT_EQ(p.chassis, weapon::ImpactBehavior::k_sticky);
+                EXPECT_EQ(p.payload, weapon::PayloadType::k_impulse);
                 found = true;
             }
         }

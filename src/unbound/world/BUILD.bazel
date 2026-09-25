@@ -223,6 +223,10 @@ cc_library(
     name = "projectile_palette",
     hdrs = ["projectile_palette.hpp"],
     visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:color",
+        "//unbound/common:weapon",
+    ],
 )
 
 # PLAN-night2-color-redesign's own Test contract: payloadHue/projectileDisplayHue's classes plus

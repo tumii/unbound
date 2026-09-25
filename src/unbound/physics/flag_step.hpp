@@ -85,7 +85,7 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
 ///   its own explosion, if its kind has one, still fires from `stepWorld`'s ordinary despawn
 ///   pipeline), and `damage_out` (optional) receives one `DamageEvent` -- `position` the segment's
 ///   earliest in-cylinder sample, `velocity` the projectile's own velocity at that sample,
-///   `impactor_mass` the projectile's own `physicsPropertiesForProjectile(kind).mass` -- which
+///   `impactor_mass` the projectile's own `weapon::describe(kind).mass` -- which
 ///   `applyFlagHits` below already knows how to consume. A `k_home`/`k_carried` flag is never a
 ///   target (a flag in someone's hand or sitting on its own stand cannot be shot off it). Each
 ///   projectile is consumed by at most the flag its path touches earliest (ties toward the lower

@@ -30,7 +30,7 @@ namespace {
 using namespace mp_units::si::unit_symbols;
 
 TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldStateRoundTrip) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
 
     PlayerState state;
     state.suit_type = SuitType::k_medium;
@@ -39,7 +39,8 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slot_switch_ticks = 5;  // mid-swap: previous_slot and current_slot both live
-    state.melee_cooldown_remaining = spec.cooldown - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+    state.melee_cooldown_remaining =
+        meleeCooldown(WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     WorldState world;
     world.agents.push_back(state);
@@ -85,10 +86,9 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_chaingun_l;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        weaponSpec(WeaponType::k_chaingun_l).fire_cooldown / 2;
+        weapon::describe(WeaponType::k_chaingun_l).cooldown / 2;
     state.view_yaw = yawToQuantum(std::numbers::pi_v<double> / 2.0);
-    state.arm_cooldown_remaining =
-        weaponSpec(WeaponType::k_arm_throw).fire_cooldown - 60'000'000 * ns;
+    state.arm_cooldown_remaining = weapon::describe(k_default_arm_throw).cooldown - 60'000'000 * ns;
 
     WorldState world;
     world.agents.push_back(state);
