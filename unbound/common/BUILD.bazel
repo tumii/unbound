@@ -45,7 +45,10 @@ cc_library(
 cc_library(
     name = "units",
     hdrs = ["units.hpp"],
-    deps = ["@mp-units"],
+    deps = [
+        ":fundamental_types",
+        "@mp-units",
+    ],
 )
 
 cc_library(
@@ -55,6 +58,8 @@ cc_library(
         "weapon/explosion.hpp",
         "weapon/fuse.hpp",
         "weapon/impact_behavior.hpp",
+        "weapon/impact_behavior_description.hpp",
+        "weapon/impact_behaviors.hpp",
         "weapon/magazine.hpp",
         "weapon/melee.hpp",
         "weapon/payload_description.hpp",
@@ -63,6 +68,8 @@ cc_library(
         "weapon/projectile_description.hpp",
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
+        "weapon/weapon_categories.hpp",
+        "weapon/weapon_category_description.hpp",
         "weapon/weapon_category_type.hpp",
         "weapon/weapon_description.hpp",
         "weapon/weapon_type.hpp",

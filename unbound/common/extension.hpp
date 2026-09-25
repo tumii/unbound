@@ -28,7 +28,7 @@ struct ExtensionTable;
 template <typename Ext>
 concept Extension = requires { ExtensionTable<Ext>::k_entries; };
 
-namespace detail {
+namespace extension_detail {
 
 inline constexpr U8 k_no_extension_row = 0xFF;
 
@@ -56,19 +56,20 @@ consteval auto makeExtensionIndex() {
 template <Extension Ext>
 inline constexpr auto k_extension_index = makeExtensionIndex<Ext>();
 
-}  // namespace detail
+}  // namespace extension_detail
 
 /// @brief The extension \p Ext of \p key, or \c nullptr if \p key has none
 /// @details one indexed load; folds to a constant for a constant \p key
 template <Extension Ext>
-[[nodiscard]] constexpr Ext const* extension(detail::ExtensionKey<Ext> key) {
-    U8 const row = detail::k_extension_index<Ext>[toUnderlying(key)];
-    return row == detail::k_no_extension_row ? nullptr : &ExtensionTable<Ext>::k_entries[row].value;
+[[nodiscard]] constexpr Ext const* extension(extension_detail::ExtensionKey<Ext> key) {
+    U8 const row = extension_detail::k_extension_index<Ext>[toUnderlying(key)];
+    return row == extension_detail::k_no_extension_row ? nullptr
+                                                       : &ExtensionTable<Ext>::k_entries[row].value;
 }
 
 /// @brief Whether \p key has the extension \p Ext
 template <Extension Ext>
-[[nodiscard]] constexpr bool hasExtension(detail::ExtensionKey<Ext> key) {
+[[nodiscard]] constexpr bool hasExtension(extension_detail::ExtensionKey<Ext> key) {
     return extension<Ext>(key) != nullptr;
 }
 
