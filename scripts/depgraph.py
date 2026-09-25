@@ -3,8 +3,8 @@
 collapse/check core (unit-tested by depgraph_test.py), and a small CLI.
 
 Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets]
-  default   one `bazel query --output=graph` over //src/..., //tools/... and
-            //third_party/..., collapsed to packages (kept at target
+  default   one `bazel query --output=graph` over //src/..., //unbound/...,
+            //tools/... and //third_party/..., collapsed to packages (kept at target
             granularity inside `render`, and left fully uncollapsed with
             --targets), written as <out>/packages.dot (+ .svg when `dot` is
             on PATH); prints the edge list with counts.
@@ -16,6 +16,15 @@ Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets]
 rules file: one line per allowed edge `pkg -> pkg` or `render:target ->
             pkg|render:target`; `#` comments; `app -> *` shorthand allowed
             for the shell only.
+naming    `//src/unbound/<pkg>[/...]:<t>` -> `<pkg>` (`render:<t>` in render);
+          `//unbound/<path>:<t>` -> `<path>`, the full package path below
+          //unbound (`//unbound/common:x` -> `common`, a future
+          `//unbound/common/sub:x` -> `common/sub`). A //unbound package
+          must not share its collapsed name with a //src/unbound package;
+          while the tree migrates such a pair would silently merge (hiding
+          its edges as self-loops), so every collapsing run (default and
+          --check, not --targets) exits 2 naming each colliding package.
+          --targets keeps full labels.
 """
 
 from __future__ import annotations
@@ -43,14 +52,36 @@ TOOL_EXEMPT_LABELS = frozenset(
 )
 
 QUERY_EXPRESSION = (
-    'kind("cc_(library|binary) rule", //src/... + //tools/... + //third_party/...)'
+    'let s = kind("cc_(library|binary) rule", '
+    "//src/... + //unbound/... + //tools/... + //third_party/...) "
+    "in deps($s) intersect $s"
 )
+r"""\brief The query selecting the graph: every cc_library/cc_binary under //src, //unbound,
+  //tools and //third_party, with exactly the direct edges among those selected targets.
+\detail `deps($s) intersect $s` keeps only edges whose both ends are selected targets, so
+  external (`@repo//...`) deps, tests and non-cc rules never appear. A plain pattern query
+  under `--output=graph` is not used because it silently drops real direct edges (e.g.
+  `//src/unbound/core:core -> //unbound/common:units`).
+"""
+
+QUERY_ARGV = ("bazel", "query", "--output=graph", "--notool_deps", QUERY_EXPRESSION)
+r"""\brief The full argv `runBazelQuery` executes.
+\detail `--notool_deps` drops exec-configuration (tool) edges, which would otherwise add the
+  shader-embed edges (`render:*_frag/_vert -> //tools/shaders:embed`) and the
+  `app:main`/`app:server_main -> world:map_compile` edges, none of which are link-time game
+  dependencies.
+"""
 
 
 def pkgOf(label: str, granular: frozenset[str] = GRANULAR_PACKAGES) -> str:
     r"""\brief Collapses one bazel label to its package name.
-    \detail Every `render` sub-target keeps `render:<target>` granularity (the intra-package
-      layering the housekeep plan enforces); every other package collapses to its bare name.
+    \pre No `//unbound/<p>` package collapses to the same name as a `//src/unbound/<p>` package
+      (`findNameCollisions` detects a violation; this function would silently merge them).
+    \detail Every `//src/unbound/render` sub-target keeps `render:<target>` granularity (the
+      intra-package layering the housekeep plan enforces); every other `//src/unbound` package
+      collapses to its bare name (`granular` applies to `//src/unbound` labels only).
+      A `//unbound/<path>:<target>` label collapses to `<path>` (e.g. `//unbound/common:x` ->
+      `common`, `//unbound/common/sub:x` -> `common/sub`).
       External labels (`@repo//...`) collapse to the repo name; anything unrecognised is
       returned unchanged so a caller can still spot it in a violation message.
     """
@@ -60,6 +91,8 @@ def pkgOf(label: str, granular: frozenset[str] = GRANULAR_PACKAGES) -> str:
         return label[len("//third_party/") :].split("/")[0].split(":")[0]
     if label.startswith("//tools/"):
         return "tools/" + label[len("//tools/") :].split("/")[0].split(":")[0]
+    if label.startswith("//unbound/"):
+        return label[len("//unbound/") :].partition(":")[0]
     if label.startswith("//src/unbound/"):
         rest = label[len("//src/unbound/") :]
         pkg_path, _, target = rest.partition(":")
@@ -89,6 +122,29 @@ def parseDot(text: str) -> list[tuple[str, str]]:
             for rhs in rhs_targets:
                 edges.append((lhs, rhs))
     return edges
+
+
+def findNameCollisions(labels: list[str] | set[str]) -> list[str]:
+    r"""\brief Names every collapsed package name that both a `//unbound/...` label and a
+      `//src/unbound/...` label in `labels` map to (the violation of `pkgOf`'s \pre).
+    \detail The `//src/unbound` side is compared by its first path segment (`render` for any
+      `//src/unbound/render:t`, regardless of granularity); the `//unbound` side by its full
+      collapsed path. Returns one message per colliding name, sorted by name, each naming the
+      name and one example label per side; empty when there is no collision or no label of
+      either tree. Other labels are ignored.
+    """
+    src_names: dict[str, str] = {}
+    top_names: dict[str, str] = {}
+    for label in sorted(labels):
+        if label.startswith("//src/unbound/"):
+            name = label[len("//src/unbound/") :].partition(":")[0].split("/")[0]
+            src_names.setdefault(name, label)
+        elif label.startswith("//unbound/"):
+            top_names.setdefault(pkgOf(label), label)
+    return [
+        f"package name collision: {name} ({top_names[name]} vs {src_names[name]})"
+        for name in sorted(set(src_names) & set(top_names))
+    ]
 
 
 def collapse(
@@ -343,11 +399,13 @@ def writeFallbackSvg(edges: set[tuple[str, str]], path: Path) -> None:
 
 
 def runBazelQuery(root: Path) -> str:
-    r"""\brief Runs the one `bazel query --output=graph` this script needs and returns its stdout.
+    r"""\brief Runs `QUERY_ARGV` in `root` and returns its stdout (a dot graph of the direct
+      edges among the selected cc targets; see `QUERY_EXPRESSION` and `QUERY_ARGV`); on a
+      non-zero bazel exit, echoes bazel's stderr and raises SystemExit with that code.
     \pre `bazel` is on PATH and `root` is a bazel workspace root.
     """
     result = subprocess.run(
-        ["bazel", "query", "--output=graph", QUERY_EXPRESSION],
+        list(QUERY_ARGV),
         cwd=root,
         capture_output=True,
         text=True,
@@ -374,6 +432,13 @@ def main(argv: list[str]) -> int:
 
     dot_text = runBazelQuery(root)
     raw_edges = parseDot(dot_text)
+
+    if not args.targets:
+        collisions = findNameCollisions({label for edge in raw_edges for label in edge})
+        if collisions:
+            for collision in collisions:
+                print(collision)
+            return 2
 
     if args.check:
         edges = collapse(raw_edges, exempt=TOOL_EXEMPT_LABELS)
