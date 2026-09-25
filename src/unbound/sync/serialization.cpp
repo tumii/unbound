@@ -155,6 +155,11 @@ weapon::PayloadType checkedGrenadePayload(Reader& r) {
         throw std::runtime_error("deserialize: bad weapon::PayloadType");
     return static_cast<weapon::PayloadType>(raw);
 }
+weapon::PayloadType checkedMinePayload(Reader& r) {
+    weapon::PayloadType const payload = checkedGrenadePayload(r);
+    if (!isGrenadePayload(payload)) throw std::runtime_error("deserialize: bad mine payload");
+    return payload;
+}
 ProjectileMotion checkedProjectileMotion(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_projectile_motion_count) {
@@ -630,7 +635,7 @@ DeployableState getDeployable(Reader& r) {
     }
     d.last_damage = getOptTick(r);
     d.kind = checkedDeployableKind(r);
-    d.payload = checkedGrenadePayload(r);
+    d.payload = checkedMinePayload(r);
     d.damage_percent = r.u8();
     std::uint8_t const mine_armed_raw = r.u8();
     if (mine_armed_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_armed");

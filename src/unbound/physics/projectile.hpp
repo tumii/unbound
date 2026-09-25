@@ -134,9 +134,11 @@ struct ProjectileState {
     // spawn. A k_impulse payload's damage_percent is already halved by the time it lands here --
     // either the arm throw's own halving (spawnThrownProjectile) or the fired weapon's own
     // catalogue row (weapon_table.hpp's k_thumper/k_grenade_launcher_s/m/l, already halved,
-    // PLAN-night1-launcher-kinetic) -- and the spawned Explosion's impulse_percent is set by
-    // world_step.cpp from the firing weapon's own weapon::Explosion::push. Left at its default
-    // for every other kind.
+    // PLAN-night1-launcher-kinetic). The blast does NOT read this field: world_step.cpp takes the
+    // Explosion's payload and impulse_percent from weapon::payload(weapon) and the weapon's own
+    // weapon::Explosion::push. This field only drives the direct-hit shock damage and the forced
+    // flag drop, until PLAN-projectile-weapon-identity removes it. Left at its default for every
+    // other kind.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
     // The projectile's current motion regime -- k_free for every kind but a sticky grenade that
     // has stuck (k_stuck) or a mine that has settled (k_hover); see ProjectileMotion's own

@@ -213,6 +213,19 @@ consteval bool exactlyExplodingWeaponsHaveExplosion() {
 static_assert(detail::exactlyExplodingWeaponsHaveExplosion(),
               "exactly the weapons with an exploding payload have an Explosion");
 
+namespace detail {
+consteval bool everyPushFitsAByte() {
+    for (auto const& e : k_explosion_extensions) {
+        auto const p = e.value.push.numerical_value_in(percent);
+        if (p < 0 || p > 255) {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace detail
+static_assert(detail::everyPushFitsAByte(), "every Explosion::push fits the wire's uint8 percent");
+
 }  // namespace weapon
 }  // namespace common
 }  // namespace unbound

@@ -15,7 +15,7 @@ namespace unbound {
 // step) surfacing WHO did WHAT to WHOM (damage/deaths) and WHAT HAPPENED WHERE
 // (fires/explosions). The server turns damage/deaths into player stats; sounds
 // and remote shot reconstruction consume fires/explosions. Depends only on
-// neutral DATA headers (core + projectile_kind, never the physics *algorithm*
+// neutral DATA headers (core + unbound/common/weapon, never the physics *algorithm*
 // headers), so the deep physics functions that know the events can emit into it
 // without an include cycle -- projectile.hpp includes this, not the reverse.
 
@@ -44,7 +44,7 @@ enum class DamageSource : std::uint8_t {
 ///   the carrier's feet, no extra impulse), `k_none` otherwise (every non-grenade kind, an
 ///   explosive-payload grenade, a splash hit, a self-hit, or a FIRED kinetic round -- the thumper,
 ///   any grenade launcher -- even though it carries the same `k_impulse` payload). "Thrown" means
-///   `ProjectileState::weapon == weapon::k_default_arm_throw`; today every `k_shock` grenade is
+///   `weapon::isArmThrowable(ProjectileState::weapon)`; today every `k_shock` grenade is
 ///   thrown (no fired weapon spawns one), so only the kinetic branch is actually gated by this. Set
 ///   only by `resolveProjectileCollisions` on `DamageEvent`; consumed by `physics/flag_step.hpp`'s
 ///   `applyForcedFlagDrops`.
@@ -141,8 +141,10 @@ struct ExplosionEvent {
     std::uint64_t owner = 0;
     std::uint64_t projectile_id = 0;
     weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
-    /// \brief The weapon that fired the round (`firingWeapon`) -- what tells a disc from a
-    ///   shuriken or a bolt from an ex-tip bolt (color, lifetime, explosion).
+    /// \brief The weapon whose table row the blast read: for a round, the weapon that fired it
+    ///   (`firingWeapon`) -- what tells a disc from a shuriken or a bolt from an ex-tip bolt; for a
+    ///   mine (`kind == k_mine`), the hover mine of the mine's payload (see
+    ///   `DeployableState::payload`), for a placed ground mine too.
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     Vec3Point<ExactLength> position;  // blast center, mm
     /// \brief Copied from the exploding `Explosion::impulse_percent` (100 = unscaled; the source
@@ -151,8 +153,9 @@ struct ExplosionEvent {
     ///   already gets from `applyExplosionForce`, instead of always assuming a full-strength
     ///   explosive blast.
     std::uint8_t impulse_percent = 100;
-    /// \brief The exploding round's or mine's payload, copied from `Explosion::payload`:
-    ///   `k_explosive` for every non-grenade kind. Presentation and remote reconstruction read
+    /// \brief The blast's payload, copied from `Explosion::payload`: `weapon::payload(weapon)`,
+    ///   i.e. the firing weapon's payload for a round and the mine's own payload (explosive,
+    ///   impulse or shock) for a mine. Presentation and remote reconstruction read
     ///   it; nothing in the sim does.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
