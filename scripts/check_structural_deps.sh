@@ -63,5 +63,12 @@ if [ -n "$out" ]; then
     fail "rdeps(//src/..., //src/unbound/physics:sim) outside physics/ has no audio/render/ui member" "$out"
 fi
 
+# 6. //unbound/common is the leaf of pure types and definitions: nothing
+# under it may depend on anything under //src (third-party only).
+out=$(bazel query 'deps(//unbound/common/...) intersect //src/...' 2>/dev/null || true)
+if [ -n "$out" ]; then
+    fail "deps(//unbound/common/...) contains no //src/... label" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0
