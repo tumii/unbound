@@ -242,7 +242,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     ProjectileState projectile;
     projectile.id = 42;
     projectile.owner = 7;
-    projectile.kind = unbound::weapon::ProjectileType::k_bullet_light;
+    projectile.weapon = unbound::referenceWeapon(unbound::weapon::ProjectileType::k_bullet_light);
     projectile.position = Vec3Point<ExactLength>{4000 * mm, 5000 * mm, 6000 * mm};
     projectile.velocity = Vec3<ExactSpeed>{1 * (mm / s), 2 * (mm / s), 3 * (mm / s)};
     world.projectiles.push_back(projectile);

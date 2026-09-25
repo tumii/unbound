@@ -244,7 +244,7 @@ TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
         world = stepWorld(world, input, map);
         int chaingun_round_count = 0;
         for (ProjectileState const& p : world.projectiles) {
-            if (p.kind == weapon::ProjectileType::k_bullet_light) ++chaingun_round_count;
+            if (projectileBody(p) == weapon::ProjectileType::k_bullet_light) ++chaingun_round_count;
         }
         if (chaingun_round_count ==
             weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets) {

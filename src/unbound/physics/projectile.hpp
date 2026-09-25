@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -21,6 +22,7 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 
@@ -119,11 +121,13 @@ struct ProjectileState {
     // weapon::ProjectileType's own numbers. 100 = unscaled; never mutated after spawn.
     std::uint8_t damage_percent = 100;
     // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
-    // spawn by spawnFiredProjectile/spawnThrownProjectile -- resolveProjectileCollisions reads
+    // spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
+    // identity: its body, impact behavior and payload are the weapon's (projectileBody,
+    // projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
     // weapon::describe(weapon).firing.flat_hit_damage to add to a direct hit's kinetic-energy
-    // damage before damage_percent scales the sum. k_none for a kind with no owning weapon row
-    // (e.g. TestBall, never weapon-fired).
-    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    // damage before damage_percent scales the sum. Never k_none on a live projectile; defaults to
+    // the ball launcher (a k_ball body).
+    weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
     // Meaningful only when kind == k_grenade (a grenade launcher round, the thumper's round, or
     // the arm's own throw) -- which of the four chassis behaviors this particular grenade is, set
     // once at spawn (see spawnFiredProjectile/spawnThrownProjectile's own comments) and read by
@@ -159,6 +163,35 @@ struct ProjectileState {
     // stepProjectile itself needing to know about DeployableState.
     std::int32_t impact_solid = -1;
 };
+
+/// \brief The body `p` flies as: `weapon::projectile(p.weapon)`.
+/// \pre `p.weapon != weapon::WeaponType::k_none` (every spawn path sets it; the default is
+///   `k_ball_launcher`). Violated: asserts in debug, returns `k_none` in release.
+[[nodiscard]] constexpr weapon::ProjectileType projectileBody(ProjectileState const& p) {
+    assert(p.weapon != weapon::WeaponType::k_none);
+    return weapon::projectile(p.weapon);
+}
+
+/// \brief How `p` reacts to contact: `weapon::behavior(p.weapon)`.
+/// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
+[[nodiscard]] constexpr weapon::ImpactBehavior projectileBehavior(ProjectileState const& p) {
+    assert(p.weapon != weapon::WeaponType::k_none);
+    return weapon::behavior(p.weapon);
+}
+
+/// \brief What `p`'s hit does: `weapon::payload(p.weapon)`.
+/// \pre as `projectileBody` (violated: asserts in debug, returns `k_none` in release).
+[[nodiscard]] constexpr weapon::PayloadType projectilePayload(ProjectileState const& p) {
+    assert(p.weapon != weapon::WeaponType::k_none);
+    return weapon::payload(p.weapon);
+}
+
+/// \brief Whether `body` is a grenade-shaped body: `k_grenade` or `k_mine` -- the bodies the
+///   grenade chassis rules (`chassisProperties`) apply to; false for every other body, `k_none`
+///   included.
+[[nodiscard]] constexpr bool isGrenadeBody(weapon::ProjectileType body) {
+    return body == weapon::ProjectileType::k_grenade || body == weapon::ProjectileType::k_mine;
+}
 
 /// \brief A thrown/fired test ball.
 /// \detail Not part of the default 1/2/3 playable loadout (nothing in weapon.hpp wields it) --

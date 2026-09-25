@@ -73,7 +73,7 @@ ProjectileState makeProjectile(weapon::ProjectileType kind, double x_mm, double 
     ProjectileState p;
     p.id = 1;
     p.owner = 99;
-    p.kind = kind;
+    p.weapon = referenceWeapon(kind);
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                         exactLengthFromMm(std::llround(y_mm)),
                                         exactLengthFromMm(std::llround(z_mm))};
@@ -603,7 +603,7 @@ double projectileRadiusMm(weapon::ProjectileType kind) {
 // asserting every tick that it is neither inside rock nor past the column where
 // the void closes to less than its own diameter. Returns how far east it got.
 double flyIntoTheWedge(GameMap const& map, ProjectileState state, char const* what) {
-    double const radius_mm = projectileRadiusMm(state.kind);
+    double const radius_mm = projectileRadiusMm(projectileBody(state));
     double const limit_mm = convergingPinchXMm(2.0 * radius_mm);
     double furthest_mm = static_cast<double>(toMillimeters(state.position.x));
     for (int t = 0; t < 200 && !state.should_despawn; ++t) {

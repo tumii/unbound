@@ -158,7 +158,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
     }
 
     for (ProjectileState& p : *projectiles) {
-        weapon::ProjectileDescription const properties = weapon::describe(p.kind);
+        weapon::ProjectileDescription const properties = weapon::describe(projectileBody(p));
         Vec3d const delta = explosionVelocityDelta(explosion, scaled_peak_impulse,
                                                    toVec3d(p.position), properties.mass);
         if (dot(delta, delta) <= 0.0) continue;

@@ -21,7 +21,6 @@ using namespace mp_units::si::unit_symbols;
 ProjectileState makeDisc(Vec3<ExactSpeed> velocity,
                          weapon::WeaponType weapon = weapon::WeaponType::k_none) {
     ProjectileState p;
-    p.kind = weapon::ProjectileType::k_disc;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     p.velocity = velocity;
     p.weapon = weapon;
@@ -98,7 +97,6 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
 // discRenderRadiusMm(p.weapon) exactly like a disc's, never a re-pinned literal.
 TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState p;
-    p.kind = weapon::ProjectileType::k_disc;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     p.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     p.weapon = weapon::WeaponType::k_shuriken_launcher_m;

@@ -331,7 +331,7 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
         std::snprintf(line, sizeof(line), "projectile %llu %llu %s %lld %lld %lld %lld %lld %lld",
                       static_cast<unsigned long long>(projectile.id),
                       static_cast<unsigned long long>(projectile.owner),
-                      std::string(weapon::name(projectile.kind)).c_str(),
+                      std::string(weapon::name(projectileBody(projectile))).c_str(),
                       static_cast<long long>(toMillimeters(projectile.position.x)),
                       static_cast<long long>(toMillimeters(projectile.position.y)),
                       static_cast<long long>(toMillimeters(projectile.position.z)),

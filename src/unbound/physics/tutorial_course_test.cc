@@ -711,9 +711,9 @@ TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjecti
         input.agent_inputs = {in};
         world = stepWorld(world, input, tutorialMap());
         for (ProjectileState const& p : world.projectiles) {
-            if (p.kind == weapon::ProjectileType::k_grenade) {
-                EXPECT_EQ(p.chassis, weapon::ImpactBehavior::k_sticky);
-                EXPECT_EQ(p.payload, weapon::PayloadType::k_impulse);
+            if (projectileBody(p) == weapon::ProjectileType::k_grenade) {
+                EXPECT_EQ(projectileBehavior(p), weapon::ImpactBehavior::k_sticky);
+                EXPECT_EQ(projectilePayload(p), weapon::PayloadType::k_impulse);
                 found = true;
             }
         }

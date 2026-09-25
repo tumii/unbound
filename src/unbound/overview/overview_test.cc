@@ -42,7 +42,7 @@ ProjectileState makeShot(std::int64_t x_mm, std::int64_t y_mm,
                          weapon::ProjectileType kind = weapon::ProjectileType::k_ball) {
     ProjectileState p;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
-    p.kind = kind;
+    p.weapon = referenceWeapon(kind);
     return p;
 }
 

@@ -18,7 +18,7 @@ unbound::ProjectileState makeBolt(
     unbound::Vec3<unbound::ExactSpeed> velocity,
     unbound::weapon::ProjectileType kind = unbound::weapon::ProjectileType::k_bolt) {
     unbound::ProjectileState p;
-    p.kind = kind;
+    p.weapon = referenceWeapon(kind);
     p.position = unbound::Vec3Point<unbound::ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     p.velocity = velocity;
     return p;

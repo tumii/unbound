@@ -69,7 +69,7 @@ WorldState worldWithImminentDisc(std::uint64_t disc_id) {
     ProjectileState disc;
     disc.id = disc_id;
     disc.owner = 7;
-    disc.kind = weapon::ProjectileType::k_disc;
+    disc.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     disc.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 200 * mm};
     disc.prev_position = disc.position;
     disc.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};

@@ -980,7 +980,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     initial.agents = {ego};
     ProjectileState round;  // owned by the first server-assigned id (the joiner)
     round.owner = 1;
-    round.kind = weapon::ProjectileType::k_bullet_light;
+    round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
     initial.projectiles = {round};
@@ -1439,12 +1439,12 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     initial.agents = {ego, ally, foe};
     ProjectileState round_on_ally;
     round_on_ally.owner = k_ego_agent_id;
-    round_on_ally.kind = weapon::ProjectileType::k_bullet_light;
+    round_on_ally.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round_on_ally.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round_on_ally.prev_position = round_on_ally.position;
     ProjectileState round_on_foe;
     round_on_foe.owner = k_ego_agent_id;
-    round_on_foe.kind = weapon::ProjectileType::k_bullet_light;
+    round_on_foe.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round_on_foe.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 100 * mm};
     round_on_foe.prev_position = round_on_foe.position;
     initial.projectiles = {round_on_ally, round_on_foe};
@@ -2621,7 +2621,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         host.tick();
 
         for (ProjectileState const& p : host.state().projectiles) {
-            if (p.owner == my_id && p.kind == weapon::ProjectileType::k_grenade)
+            if (p.owner == my_id && projectileBody(p) == weapon::ProjectileType::k_grenade)
                 grenade_in_world = true;
         }
     }
@@ -2713,7 +2713,7 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     ProjectileState round;
     round.owner = k_ego_agent_id;
-    round.kind = weapon::ProjectileType::k_bullet_light;
+    round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.position = Vec3Point<ExactLength>{19000 * mm, 0 * mm, 5000 * mm};
     round.prev_position = round.position;
     round.velocity =

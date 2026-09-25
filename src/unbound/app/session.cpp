@@ -623,8 +623,8 @@ class SoundDiffer {
               SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (m_seen_projectiles.insert(p.id).second) {
-                queue->push(SoundEvent{SoundKind::k_fire, origin, firingWeapon(p.kind, p.weapon),
-                                       toSoundVec3(p.position), play_at_ns});
+                queue->push(SoundEvent{SoundKind::k_fire, origin, p.weapon, toSoundVec3(p.position),
+                                       play_at_ns});
             }
         }
         for (Explosion const& e : explosions) {

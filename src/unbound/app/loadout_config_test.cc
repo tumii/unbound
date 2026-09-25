@@ -520,7 +520,8 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
             }
         }
         for (ProjectileState const& p : railgun_client.state().projectiles) {
-            if (p.kind == weapon::ProjectileType::k_rail_slug) client_saw_rail_slug = true;
+            if (projectileBody(p) == weapon::ProjectileType::k_rail_slug)
+                client_saw_rail_slug = true;
         }
 
         PlayerInputState railgun_in;
@@ -555,7 +556,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         }
         server.tick();
         for (ProjectileState const& p : server.state().projectiles) {
-            if (p.kind == weapon::ProjectileType::k_rail_slug) host_saw_rail_slug = true;
+            if (projectileBody(p) == weapon::ProjectileType::k_rail_slug) host_saw_rail_slug = true;
         }
         if (t == 10) {
             for (PlayerState const& a : server.state().agents) {

@@ -1103,7 +1103,7 @@ TEST(ResolveProjectileFlagHitsTest, DamageEventCarriesTheProjectilesOwnMass) {
 
     ProjectileState round;
     round.owner = 5;
-    round.kind = weapon::ProjectileType::k_bullet_light;
+    round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     round.position = pointAt(0.0, 0.0, 0.0);
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{10'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
@@ -2381,8 +2381,8 @@ TEST(StepWorldFlagIntegrationTest,
 
     ProjectileState round;  // resting exactly on the dropped flag's own position
     round.owner = 9;
-    round.kind =
-        weapon::ProjectileType::k_bullet_light;  // non-exploding: no despawn-pipeline noise
+    round.weapon = referenceWeapon(
+        weapon::ProjectileType::k_bullet_light);  // non-exploding: no despawn-pipeline noise
     round.position = pointAt(0.0, 0.0, 100.0);
     round.prev_position = round.position;
     prev.projectiles = {round};
@@ -2420,7 +2420,7 @@ TEST(StepWorldFlagIntegrationTest, OneHundredChaingunRoundsInOneTickNeverMoveAPl
     for (int i = 0; i < 100; ++i) {
         ProjectileState round;
         round.owner = static_cast<std::uint64_t>(9 + i);
-        round.kind = weapon::ProjectileType::k_bullet_light;
+        round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
         round.position = pointAt(0.0, 0.0, 100.0);
         round.prev_position = round.position;
         round.velocity = Vec3<ExactSpeed>{100'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
@@ -2479,11 +2479,8 @@ TEST(StepWorldFlagIntegrationTest,
     LightSuit const suit;
     GrenadeProjectile const grenade;
     ProjectileState round;
-    round.kind = weapon::ProjectileType::k_grenade;
-    round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = weapon::k_default_arm_throw;
+    round.weapon = weapon::WeaponType::k_grenade_impact_shock;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =
@@ -2552,11 +2549,8 @@ TEST(StepWorldFlagIntegrationTest,
     double const contact_offset_mm =
         toMillimetersF64(suit.radiusMm() + grenade.collisionVolume().radius_mm) - 10.0;
     ProjectileState round;
-    round.kind = weapon::ProjectileType::k_grenade;
-    round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = weapon::k_default_arm_throw;
+    round.weapon = weapon::WeaponType::k_grenade_impact_shock;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
     round.position = Vec3Point<ExactLength>{
@@ -2612,13 +2606,10 @@ TEST(StepWorldFlagIntegrationTest,
         prev.flags = {flag};
 
         ProjectileState round;
-        round.kind = weapon::ProjectileType::k_grenade;
-        round.chassis = weapon::ImpactBehavior::k_impact;
-        round.payload = payload;
         // A thrown (arm) kinetic/shock grenade -- the spawn-held exemption applies regardless of
         // weapon, but this keeps the fixture consistent with the file's other kinetic/shock
         // direct-hit cases (PLAN-night1-launcher-kinetic).
-        round.weapon = weapon::k_default_arm_throw;
+        round.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
         round.position =
@@ -2669,9 +2660,6 @@ TEST(StepWorldFlagIntegrationTest,
     prev.flags = {flag};
 
     ProjectileState round;
-    round.kind = weapon::ProjectileType::k_grenade;
-    round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = weapon::PayloadType::k_impulse;
     // FIRED, not thrown -- the whole point of this test.
     round.weapon = weapon::WeaponType::k_thumper;
     round.owner = 9;
@@ -2808,7 +2796,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     ProjectileState chaingun_round;
     chaingun_round.owner = 99;
     chaingun_round.spawn_timestamp = world.tick;
-    chaingun_round.kind = weapon::ProjectileType::k_bullet_light;
+    chaingun_round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     chaingun_round.position =
         Vec3Point<ExactLength>{world.flags[0].position.x, world.flags[0].position.y, 200 * mm};
     chaingun_round.prev_position = chaingun_round.position;
@@ -2831,7 +2819,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedFlyingDr
     ProjectileState disc_round;
     disc_round.owner = 99;
     disc_round.spawn_timestamp = world.tick;
-    disc_round.kind = weapon::ProjectileType::k_disc;
+    disc_round.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     disc_round.position =
         Vec3Point<ExactLength>{world.flags[0].position.x, world.flags[0].position.y, 200 * mm};
     disc_round.prev_position = disc_round.position;

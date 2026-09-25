@@ -45,7 +45,7 @@ ProjectileState makeProjectile(weapon::ProjectileType kind, std::uint64_t id, do
     ProjectileState p;
     p.id = id;
     p.owner = 99;  // no agent has this index, so it collides with everyone
-    p.kind = kind;
+    p.weapon = referenceWeapon(kind);
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
                                         exactLengthFromMm(std::llround(y_mm)),
                                         exactLengthFromMm(std::llround(z_mm))};
@@ -150,7 +150,7 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(p.velocity.x.numerical_value_in(mm / s));
         sig.push_back(p.velocity.y.numerical_value_in(mm / s));
         sig.push_back(p.velocity.z.numerical_value_in(mm / s));
-        sig.push_back(static_cast<std::int64_t>(p.kind));
+        sig.push_back(static_cast<std::int64_t>(projectileBody(p)));
         sig.push_back(p.should_despawn ? 1 : 0);
     }
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));

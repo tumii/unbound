@@ -285,11 +285,11 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     d.hitpoints_max = k_mine_hitpoints;
     d.shield = 0;
     d.shield_max = 0;
-    d.payload = projectile.payload;
+    d.payload = projectilePayload(projectile);
     d.damage_percent = projectile.damage_percent;
     d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
     d.mine_armed = false;
-    d.mine_hovers = chassisProperties(projectile.chassis).hovers;
+    d.mine_hovers = chassisProperties(projectileBehavior(projectile)).hovers;
     return d;
 }
 
@@ -416,7 +416,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
     double best_dist_sq = 0.0;
     for (std::size_t i = 0; i < projectiles.size(); ++i) {
         ProjectileState const& p = projectiles[i];
-        if (isSmall(p.kind)) continue;
+        if (isSmall(projectileBody(p))) continue;
         if (p.should_despawn) continue;
         if (p.motion != ProjectileMotion::k_free) continue;
         if (!hostileToDeployable(p, turret)) continue;
