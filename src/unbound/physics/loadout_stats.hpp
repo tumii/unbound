@@ -7,7 +7,6 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/slot.hpp"
 
@@ -15,7 +14,7 @@
 // per loadout row: the suit's own numbers, the capacity pip rows, each slot's weapon
 // readout and the arm's own line/warning -- every number read straight from the game's own tables
 // (physics/suit.hpp, physics/loadout.hpp, physics/weapon_table.hpp, physics/weapon_rating.hpp,
-// physics/projectile_properties.hpp, physics/grenade.hpp, physics/arm_item.hpp, physics/flag.hpp),
+// physics/projectile_properties.hpp, physics/loadout.hpp, physics/arm_item.hpp, physics/flag.hpp),
 // never duplicated here (GUIDELINES.md). Pure, renderer-free leaf.
 namespace unbound {
 
@@ -132,7 +131,7 @@ struct LoadoutStats {
 };
 
 /// \brief `loadout`'s stats readout, read from `suit.hpp`, `weapon::k_weapons`,
-///   `physics/weapon_rating.hpp`, `physics/grenade.hpp`'s token functions, `physics/weapon.hpp`'s
+///   `physics/weapon_rating.hpp`, `physics/loadout.hpp`'s arm throwables, `physics/weapon.hpp`'s
 ///   `armCapacity` and `physics/flag.hpp`'s `armCanHandleFlag` only.
 /// \detail `suit_name`/`mass_kg`/`armor_max`/`energy_max`/`energy_regen_per_s`/`thruster_count`/
 ///   `dash_energy_cost` are `loadout.suit`'s own concrete-suit-class accessors; `shield_max` is the

@@ -74,7 +74,7 @@ TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
 }
 
 // PLAN-weapons-balance: arm_capacity/arm_line -- the arm's own line, read straight from
-// suit.hpp/grenade.hpp's token functions, per loadoutStats' own doc comment.
+// suit.hpp/loadout.hpp's token functions, per loadoutStats' own doc comment.
 TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
     Loadout const heavy = defaultLoadout(SuitType::k_heavy);
     LoadoutStats const stats = loadoutStats(heavy);
@@ -591,7 +591,7 @@ TEST(CapacityPipRowsTest, LoadoutStatsCapacityRowsEqualCapacityPipRows) {
 // -- grenade descriptions ------------------------------------------------------------------------
 
 TEST(GrenadeDescriptionTest, EveryChassisLineStartsWithItsName) {
-    std::array<std::pair<weapon::ImpactBehavior, std::string>, k_grenade_behaviors.size()> const
+    std::array<std::pair<weapon::ImpactBehavior, std::string>, armThrowBehaviors().size()> const
         names = {{
             {weapon::ImpactBehavior::k_impact, "Impact: "},
             {weapon::ImpactBehavior::k_bouncy, "Bouncy: "},
@@ -607,7 +607,7 @@ TEST(GrenadeDescriptionTest, EveryChassisLineStartsWithItsName) {
 }
 
 TEST(GrenadeDescriptionTest, EveryPayloadLineStartsWithItsName) {
-    std::array<std::pair<weapon::PayloadType, std::string>, k_grenade_payloads.size()> const names =
+    std::array<std::pair<weapon::PayloadType, std::string>, armThrowPayloads().size()> const names =
         {{
             {weapon::PayloadType::k_explosive, "Explosive: "},
             {weapon::PayloadType::k_impulse, "Impulse: "},

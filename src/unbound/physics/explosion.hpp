@@ -7,7 +7,6 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "unbound/common/extension.hpp"

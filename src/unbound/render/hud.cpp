@@ -21,7 +21,6 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"

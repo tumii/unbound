@@ -10,7 +10,6 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/melee_table.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/shock.hpp"

@@ -6,40 +6,14 @@
 
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
-
-/// \brief The projectile body an arm item becomes when thrown.
-/// \detail `k_protector_turret` never actually reaches this: `armPlaces(k_protector_turret, ...)`
-///   is always true, so `stepWorld` places it instead of calling `spawnThrownProjectile` at all --
-///   the `k_grenade` return here is unread in that case, documented rather than left undefined.
-///   `k_weapon`/`k_grapple` never reach this either -- `stepWorld` branches on `arm_item` before
-///   ever calling this (`k_weapon` fires as an ordinary hand weapon through the fire path, not the
-///   throw path; `k_grapple`'s cast is its own function, `grappleCast`) -- the `k_grenade` return
-///   for them is likewise unread, documented rather than left undefined. `k_flag` never reaches
-///   this either -- `stepWorld`'s throw loop branches on `k_flag` before any projectile spawn
-///   (`launchFlag`, physics/flag_step.hpp) -- unread, documented like `k_weapon`.
-[[nodiscard]] constexpr weapon::ProjectileType projectileKindFor(ArmItem item) {
-    switch (item) {
-        case ArmItem::k_grenade:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_protector_turret:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_weapon:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_grapple:
-            return weapon::ProjectileType::k_grenade;
-        case ArmItem::k_flag:
-            return weapon::ProjectileType::k_grenade;
-    }
-    return weapon::ProjectileType::k_grenade;
-}
 
 /// \brief The display name for `item`, for HUD text that names what the arm currently holds --
 ///   `weapon::describe(weapon::k_default_arm_throw).display_name` ("Arm") names the throw

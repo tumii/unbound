@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "src/unbound/core/angle.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 

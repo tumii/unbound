@@ -10,8 +10,8 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/weapon/payload_type.hpp"
 
 namespace unbound {
 
@@ -152,12 +152,12 @@ struct DeployableState {
     std::int32_t shield_max = 0;
     std::optional<TickPoint> last_damage;
     DeployableKind kind = DeployableKind::k_box;
-    /// The mine's blast payload -- k_mine only, copied from the placer's/thrower's own grenade at
-    /// creation; one of `k_grenade_payloads` (explosive, impulse, shock), the only values the wire
-    /// decoder accepts. When the mine explodes, `stepWorld` reads its push and payload from the
-    /// HOVER mine row of this payload (`weapon::armThrowWeapon(k_hover, payload)`), for a placed
-    /// ground mine too; that row is also the `ExplosionEvent::weapon`. A payload outside that set
-    /// reads the explosive hover mine's row.
+    /// The mine's blast payload -- k_mine only, copied from the placer's/thrower's own arm weapon
+    /// at creation; one of `armThrowPayloads()` (explosive, impulse, shock), the only values the
+    /// wire decoder accepts. When the mine explodes, `stepWorld` reads its push and payload from
+    /// the HOVER mine row of this payload (`weapon::armThrowWeapon(k_hover, payload)`), for a
+    /// placed ground mine too; that row is also the `ExplosionEvent::weapon`. A payload outside
+    /// that set reads the explosive hover mine's row.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
     /// The mine's blast damage_percent -- k_mine only, `damagePercent(an arm throwable)`,
     /// halved for a `k_impulse` payload (see `placedDeployable`/`mineFromProjectile`).

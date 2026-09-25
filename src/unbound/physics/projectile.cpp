@@ -544,18 +544,15 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.owner = prev.owner;
     out.owner_team = prev.owner_team;
     out.spawn_timestamp = prev.spawn_timestamp;
-    out.kind = prev.kind;
     out.prev_position = prev.position;
     out.position = toExactLengthPoint(new_pos);
     out.velocity = toExactSpeedVec(new_v);
     out.should_despawn = should_despawn;
     // Set once at spawn (spawnFiredProjectile/spawnThrownProjectile) and otherwise immutable --
-    // must survive every tick's rebuild the same way owner/kind do, or a projectile's yield
+    // must survive every tick's rebuild the same way owner/weapon do, or a projectile's yield
     // scaling silently resets to 100 on its very first step.
     out.damage_percent = prev.damage_percent;
     out.weapon = prev.weapon;
-    out.chassis = prev.chassis;
-    out.payload = prev.payload;
     out.motion = motion_out;
     out.armed_remaining_ns = armed_remaining_out;
     out.impact_solid = impact_solid_out;
@@ -904,17 +901,14 @@ namespace {
 // -- instead of the hand path's `muzzlePoint`, since the arm has no held box to leave from.
 // `weapon` is the firing catalogue row (or an arm throwable for a thrown item), copied onto the
 // returned state's own `weapon` field -- resolveProjectileCollisions reads
-// weapon::describe(weapon).firing.flat_hit_damage off it. `grenade_spec` is copied onto the
-// returned state's chassis/payload fields verbatim; meaningful only when kind == k_grenade (every
-// caller of a non-grenade kind passes the default {bouncy, explosive}, which simply goes unread).
+// weapon::describe(weapon).firing.flat_hit_damage off it, and its body, behavior and payload are
+// that weapon's.
 template <SuitEntityType Suit>
 ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
                                           Suit const& suit, MovementConstraint const& constraint,
                                           WeaponFiringProperties const& firing,
-                                          weapon::ProjectileType kind,
                                           ShotgunPelletMix const& pellet_mix,
                                           std::uint8_t damage_percent, weapon::WeaponType weapon,
-                                          GrenadeSpec const& grenade_spec = GrenadeSpec{},
                                           bool is_thrown = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
@@ -997,29 +991,9 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
     out.position = toExactLengthPoint(spawn_position);
     out.prev_position = out.position;
     out.velocity = toExactSpeedVec(launch_velocity);
-    out.kind = kind;
     out.damage_percent = damage_percent;
     out.weapon = weapon;
-    out.chassis = grenade_spec.chassis;
-    out.payload = grenade_spec.payload;
     return out;
-}
-
-// The GrenadeSpec a fired (not thrown) weapon's own round spawns as, per the Design: the
-// thumper's round is always {impact, kinetic}; every grenade launcher row's round is always
-// {bouncy, kinetic} -- neither is ever configured by the loadout screen (only the arm's own
-// grenade, PlayerState::grenade, is). PLAN-night1-launcher-kinetic: every fired grenade round
-// became kinetic (half damage/double rate of fire in the table, a capped push, no forced flag
-// drop -- see the weapon's weapon::Explosion::push and the flag-drop gate below); explosive
-// grenades are thrown-only now (the arm's own throw). Returns {bouncy, kinetic} for a non-grenade
-// kind too (unread by the caller -- payload/chassis only matter when
-// weapon::projectile(spec.type) == k_grenade, which is true only for the
-// thumper/grenade-launcher rows this function actually serves).
-GrenadeSpec grenadeSpecForFiredWeapon(weapon::WeaponType weapon_type) {
-    if (weapon_type == weapon::WeaponType::k_thumper) {
-        return {weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse};
-    }
-    return {weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_impulse};
 }
 
 }  // namespace
@@ -1034,9 +1008,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
     return spawnProjectileFromWeapon(state, input, suit, constraint,
-                                     firingPropertiesForWeapon(weapon_type),
-                                     weapon::projectile(spec.type), mix, damagePercent(spec.type),
-                                     weapon_type, grenadeSpecForFiredWeapon(weapon_type));
+                                     firingPropertiesForWeapon(weapon_type), mix,
+                                     damagePercent(spec.type), weapon_type);
 }
 
 template <SuitEntityType Suit>
@@ -1049,11 +1022,8 @@ ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState
     // (unbound/common/weapon/weapons.hpp), so both the direct-hit and, later, the splash damage
     // read the halved value.
     std::uint8_t const damage_percent = damagePercent(arm_spec.type);
-    return spawnProjectileFromWeapon(
-        state, input, suit, constraint, firing, weapon::projectile(arm_weapon), ShotgunPelletMix{},
-        damage_percent, arm_weapon,
-        GrenadeSpec{weapon::behavior(arm_weapon), weapon::payload(arm_weapon)},
-        /*is_thrown=*/true);
+    return spawnProjectileFromWeapon(state, input, suit, constraint, firing, ShotgunPelletMix{},
+                                     damage_percent, arm_weapon, /*is_thrown=*/true);
 }
 
 template ProjectileState spawnFiredProjectile<LightSuit>(PlayerState const&,

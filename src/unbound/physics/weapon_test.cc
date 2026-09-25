@@ -267,17 +267,6 @@ TEST(ArmThrowTest, LaunchSpeedIsSlowerThanTheGrenadeLauncherSItSharesAProjectile
               launchSpeedMmPerSecond(weapon::WeaponType::k_grenade_launcher_s));
 }
 
-TEST(ProjectileKindForTest, GrenadeArmItemBecomesAGrenadeProjectile) {
-    EXPECT_EQ(projectileKindFor(ArmItem::k_grenade), weapon::ProjectileType::k_grenade);
-}
-
-// PLAN-flag: k_flag's row is documented as unread (stepWorld's throw loop branches on k_flag
-// before ever calling this), but the table entry itself must still answer -- k_grenade, like
-// every other never-reached row.
-TEST(ProjectileKindForTest, FlagArmItemAnswersGrenadeThoughItIsNeverActuallyReached) {
-    EXPECT_EQ(projectileKindFor(ArmItem::k_flag), weapon::ProjectileType::k_grenade);
-}
-
 // --- armItemName: the HUD's name for what the arm currently holds -- kept
 // apart from weapon::displayName(an arm throwable) ("Arm"), which names the throw
 // mechanism itself, not the item (see armItemName's own doc comment). ---

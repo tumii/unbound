@@ -55,9 +55,8 @@ struct ProjectileYieldProperties {
     return yield;
 }
 
-/// \brief The weapon a body of `kind` counts as fired by when nothing fired it (a projectile a
-///   test, the scene viewer or a debug path spawns with `weapon == k_none`): the plainest weapon
-///   firing that body -- see `firingWeapon`.
+/// \brief The plainest weapon firing a body of `kind` -- what a test or the scene viewer sets as a
+///   projectile's `weapon` when no particular weapon matters; `k_none` for a body no weapon fires.
 [[nodiscard]] constexpr weapon::WeaponType referenceWeapon(weapon::ProjectileType kind) {
     switch (kind) {
         case weapon::ProjectileType::k_ball:
@@ -81,13 +80,6 @@ struct ProjectileYieldProperties {
         default:
             return weapon::WeaponType::k_none;
     }
-}
-
-/// \brief The weapon whose data a projectile of `kind` fired by `weapon` follows: `weapon`
-///   itself, or `referenceWeapon(kind)` when nothing fired it.
-[[nodiscard]] constexpr weapon::WeaponType firingWeapon(weapon::ProjectileType kind,
-                                                        weapon::WeaponType fired_by) {
-    return fired_by != weapon::WeaponType::k_none ? fired_by : referenceWeapon(kind);
 }
 
 /// \brief Whether `kind` is drawn and reconstructed as a beam (one straight muzzle-to-end

@@ -13,7 +13,6 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -37,7 +36,6 @@ using unbound::FlagEvent;
 using unbound::FlagEventKind;
 using unbound::flatFloor;
 using unbound::GameConfig;
-using unbound::GrenadeSpec;
 using unbound::k_inventory_slot_count;
 using unbound::k_mine_arm_delay_ns;
 using unbound::k_test_tick_ns;

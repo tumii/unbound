@@ -83,8 +83,10 @@ namespace unbound {
 ///   place of its radius, projectile kind, push percent and payload, which are the weapon's.
 ///   Bumped to 41 (PLAN-projectile-weapon-identity step 3): `PlayerState::arm_weapon` (one byte,
 ///   range-checked like every `weapon::WeaponType`) takes the place of the two grenade bytes right
-///   after `arm_item`, and `stowed_arm_item` is gone.
-inline constexpr std::uint8_t k_snapshot_format_version = 41;
+///   after `arm_item`, and `stowed_arm_item` is gone. Bumped to 42 (PLAN-projectile-weapon-identity
+///   step 4): a projectile no longer carries its kind, chassis and payload bytes -- its `weapon`
+///   byte is its whole identity.
+inline constexpr std::uint8_t k_snapshot_format_version = 42;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -152,7 +154,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
 /// `grapple_miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`k_grenade_payloads`), an `Explosion::source_weapon`
+/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), an `Explosion::source_weapon`
 /// at/past `weapon::WeaponType::k_count` or without a `weapon::Explosion`, or any read past the end
 /// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
 /// count, length, or duration.

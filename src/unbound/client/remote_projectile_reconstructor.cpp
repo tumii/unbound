@@ -19,7 +19,6 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 ProjectileState ps;
                 ps.id = e.projectile_id;
                 ps.owner = e.owner;
-                ps.kind = weapon::projectile(e.weapon);
                 ps.weapon = e.weapon;
                 ps.position = e.position;
                 ps.prev_position = e.position;
