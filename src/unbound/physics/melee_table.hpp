@@ -12,24 +12,24 @@ namespace unbound {
 
 /// \brief The weapon whose melee numbers a melee slot holding `t` swings with: `t` itself when it
 ///   has a `weapon::Melee` extension (the blade, the shock lance), the blade for anything else.
-[[nodiscard]] constexpr WeaponType meleeWeapon(WeaponType t) {
-    return hasExtension<weapon::Melee>(t) ? t : WeaponType::k_melee;
+[[nodiscard]] constexpr weapon::WeaponType meleeWeapon(weapon::WeaponType t) {
+    return hasExtension<weapon::Melee>(t) ? t : weapon::WeaponType::k_melee;
 }
 
 /// \brief The melee numbers a melee slot holding `t` swings with (see `meleeWeapon`).
-[[nodiscard]] constexpr weapon::Melee const& meleeOf(WeaponType t) {
+[[nodiscard]] constexpr weapon::Melee const& meleeOf(weapon::WeaponType t) {
     return *extension<weapon::Melee>(meleeWeapon(t));
 }
 
 /// \brief Between two swings of `t` (see `meleeWeapon`).
-[[nodiscard]] constexpr NanosecondI64 meleeCooldown(WeaponType t) {
+[[nodiscard]] constexpr NanosecondI64 meleeCooldown(weapon::WeaponType t) {
     return weapon::describe(meleeWeapon(t)).cooldown;
 }
 
 /// \brief Whether a hit of `t` (see `meleeWeapon`) is a shock hit: its damage is
 ///   `shockHitpoints(target.energy, 1.0)` (physics/shock.hpp) instead of `armor_damage`, and it
 ///   raises the target's `overcharge_remaining_ns` to at least `k_overcharge_ns`.
-[[nodiscard]] constexpr bool meleeIsShock(WeaponType t) {
+[[nodiscard]] constexpr bool meleeIsShock(weapon::WeaponType t) {
     return weapon::payload(meleeWeapon(t)) == weapon::PayloadType::k_shock;
 }
 

@@ -201,7 +201,8 @@ struct PredictedExplosion {
     std::uint64_t projectile_id = 0;
     int ticks_ahead = 0;
     weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
-    WeaponType weapon = WeaponType::k_none;  ///< the detonating round's (`firingWeapon`)
+    weapon::WeaponType weapon =
+        weapon::WeaponType::k_none;  ///< the detonating round's (`firingWeapon`)
     Vec3Point<ExactLength> position;
 };
 

@@ -57,7 +57,6 @@ using unbound::toMillimeters;
 using unbound::validateLoadout;
 using unbound::Vec3;
 using unbound::Vec3Point;
-using unbound::WeaponType;
 using unbound::worldSignature;
 using unbound::WorldState;
 using unbound::WorldStepEvents;
@@ -78,6 +77,7 @@ using unbound::tools::stepScene;
 using unbound::weapon::ImpactBehavior;
 using unbound::weapon::PayloadType;
 using unbound::weapon::ProjectileType;
+using unbound::weapon::WeaponType;
 
 // -- buildSceneSetup ------------------------------------------------------------------------
 

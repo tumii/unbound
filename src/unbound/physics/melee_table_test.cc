@@ -10,34 +10,36 @@ namespace unbound {
 namespace {
 
 TEST(MeleeTest, BladeIsNotShockDealsArmorDamageAndCostsNoEnergy) {
-    weapon::Melee const& blade = meleeOf(WeaponType::k_melee);
-    EXPECT_FALSE(meleeIsShock(WeaponType::k_melee));
+    weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_melee);
+    EXPECT_FALSE(meleeIsShock(weapon::WeaponType::k_melee));
     EXPECT_GT(blade.armor_damage, 0);
     EXPECT_EQ(blade.energy_cost, 0);
 }
 
 TEST(MeleeTest, ShockLanceIsShockDealsNoDirectArmorDamageAndCostsEnergy) {
-    weapon::Melee const& lance = meleeOf(WeaponType::k_shock_lance);
-    EXPECT_TRUE(meleeIsShock(WeaponType::k_shock_lance));
+    weapon::Melee const& lance = meleeOf(weapon::WeaponType::k_shock_lance);
+    EXPECT_TRUE(meleeIsShock(weapon::WeaponType::k_shock_lance));
     EXPECT_EQ(lance.armor_damage, 0);
     EXPECT_GT(lance.energy_cost, 0);
 }
 
 TEST(MeleeTest, ShockLancePushesLessThanTheBlade) {
-    EXPECT_LT(meleeOf(WeaponType::k_shock_lance).knockback, meleeOf(WeaponType::k_melee).knockback);
+    EXPECT_LT(meleeOf(weapon::WeaponType::k_shock_lance).knockback,
+              meleeOf(weapon::WeaponType::k_melee).knockback);
 }
 
 TEST(MeleeTest, EverySwingTakesTimeAndHasACooldown) {
-    for (WeaponType const t : {WeaponType::k_melee, WeaponType::k_shock_lance}) {
+    for (weapon::WeaponType const t :
+         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
         EXPECT_GT(meleeOf(t).swing, 0 * ns);
         EXPECT_GT(meleeCooldown(t), meleeOf(t).swing);
     }
 }
 
 TEST(MeleeTest, AWeaponWithoutMeleeNumbersSwingsAsTheBlade) {
-    EXPECT_EQ(meleeWeapon(WeaponType::k_none), WeaponType::k_melee);
-    EXPECT_EQ(meleeWeapon(WeaponType::k_pistol), WeaponType::k_melee);
-    EXPECT_EQ(meleeWeapon(WeaponType::k_shock_lance), WeaponType::k_shock_lance);
+    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_none), weapon::WeaponType::k_melee);
+    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_pistol), weapon::WeaponType::k_melee);
+    EXPECT_EQ(meleeWeapon(weapon::WeaponType::k_shock_lance), weapon::WeaponType::k_shock_lance);
 }
 
 }  // namespace

@@ -162,8 +162,8 @@ class GameServer {
     ///   re-stamped from the new weapons (PLAN-impaler, same rule as a fresh spawn) -- leaving
     ///   position, velocity, energy, armor and shield untouched. The tutorial's weapon grants.
     /// \pre Between ticks. `validateLoadout(Loadout{that agent's suit_type, weapons})` holds and
-    ///   `weapons[current_slot] != WeaponType::k_none`; a violation returns false and changes
-    ///   nothing.
+    ///   `weapons[current_slot] != weapon::WeaponType::k_none`; a violation returns false and
+    ///   changes nothing.
     /// \detail Returns false when `agent_id` has no body. The change reaches a predicting client
     ///   on its next snapshot like any authoritative overwrite. Also arms a one-tick override
     ///   (consumed by the very next tick()) forcing that tick's input to carry `desired_slot ==
@@ -173,7 +173,8 @@ class GameServer {
     ///   other than current_slot" rule would read that stale input as an explicit switch and
     ///   revert the grant one tick after it was made.
     [[nodiscard]] bool setAgentWeapons(
-        std::uint64_t agent_id, std::array<WeaponType, k_inventory_slot_count> const& weapons,
+        std::uint64_t agent_id,
+        std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
         std::uint8_t current_slot);
 
     /// \brief Server-authoritative suicide: drains this agent's armor so the NEXT tick's

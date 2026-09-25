@@ -513,7 +513,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (p.payload == weapon::PayloadType::k_impulse) {
                 bool const thrown = weapon::isArmThrowable(p.weapon);
                 double const disc_peak_mm_s =
-                    yieldPropertiesForWeapon(WeaponType::k_disc_launcher_s)
+                    yieldPropertiesForWeapon(weapon::WeaponType::k_disc_launcher_s)
                         .explosion_peak_impulse.numerical_value_in(kg * mm / s);
                 double const grenade_peak_mm_s =
                     yield_props.explosion_peak_impulse.numerical_value_in(kg * mm / s);
@@ -660,7 +660,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint64_t killer = agent.agent_id;
             DamageSource cause = DamageSource::k_environment;
             weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
-            WeaponType fired_by = WeaponType::k_none;
+            weapon::WeaponType fired_by = weapon::WeaponType::k_none;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
                 if (it->target_agent == agent.agent_id && it->amount > 0) {
                     killer = it->source_owner;

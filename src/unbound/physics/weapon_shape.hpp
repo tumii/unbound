@@ -48,7 +48,8 @@ enum class WeaponMount : std::uint8_t {
 ///   and the derived envelope (`weaponBoxHalfExtents`) are regrown from this smaller value.
 inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 
-/// \brief Box half extents per `WeaponType` -- (half width along `right`, half height along `up`,
+/// \brief Box half extents per `weapon::WeaponType` -- (half width along `right`, half height along
+/// `up`,
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
 /// \detail an arm throwable (`weapon::isArmThrowable`) and `k_none` are never drawn and return (0,
 /// 0, 0); every other row is
@@ -68,48 +69,48 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 ///   the forward length (z) is unchanged. L's own height (y) keeps a margin over its own tight
 ///   bound (105 + 30 = 135) so the family stays strictly increasing s->m->l on every axis (115 <
 ///   155 < 160) rather than sitting at that bound.
-[[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
+[[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
         // The shock lance (PLAN-night8-shock-lance) shares the blade's own box -- same feel,
         // colour is the only presentation difference (render/visuals.hpp's weaponColor).
-        case WeaponType::k_melee:
-        case WeaponType::k_shock_lance:
+        case weapon::WeaponType::k_melee:
+        case weapon::WeaponType::k_shock_lance:
             return {15.0 * mm, 50.0 * mm, 350.0 * mm};
-        case WeaponType::k_pistol:
+        case weapon::WeaponType::k_pistol:
             return {25.0 * mm, 35.0 * mm, 160.0 * mm};
-        case WeaponType::k_shotgun:
+        case weapon::WeaponType::k_shotgun:
             return {60.0 * mm, 50.0 * mm, 110.0 * mm};
-        case WeaponType::k_thumper:
+        case weapon::WeaponType::k_thumper:
             return {55.0 * mm, 55.0 * mm, 130.0 * mm};
-        case WeaponType::k_ball_launcher:
+        case weapon::WeaponType::k_ball_launcher:
             return {55.0 * mm, 55.0 * mm, 130.0 * mm};
-        case WeaponType::k_chaingun_s:
+        case weapon::WeaponType::k_chaingun_s:
             return {115.0 * mm, 115.0 * mm, 200.0 * mm};
-        case WeaponType::k_chaingun_m:
+        case weapon::WeaponType::k_chaingun_m:
             return {155.0 * mm, 155.0 * mm, 260.0 * mm};
-        case WeaponType::k_chaingun_l:
+        case weapon::WeaponType::k_chaingun_l:
             return {325.0 * mm, 160.0 * mm, 320.0 * mm};
-        case WeaponType::k_disc_launcher_s:
+        case weapon::WeaponType::k_disc_launcher_s:
             return {90.0 * mm, 22.0 * mm, 200.0 * mm};
-        case WeaponType::k_disc_launcher_m:
+        case weapon::WeaponType::k_disc_launcher_m:
             return {105.0 * mm, 27.0 * mm, 250.0 * mm};
-        case WeaponType::k_disc_launcher_l:
+        case weapon::WeaponType::k_disc_launcher_l:
             return {120.0 * mm, 32.0 * mm, 300.0 * mm};
-        case WeaponType::k_shuriken_launcher_s:
+        case weapon::WeaponType::k_shuriken_launcher_s:
             return {85.0 * mm, 20.0 * mm, 190.0 * mm};
-        case WeaponType::k_shuriken_launcher_m:
+        case weapon::WeaponType::k_shuriken_launcher_m:
             return {100.0 * mm, 25.0 * mm, 240.0 * mm};
-        case WeaponType::k_shuriken_launcher_l:
+        case weapon::WeaponType::k_shuriken_launcher_l:
             return {115.0 * mm, 30.0 * mm, 290.0 * mm};
-        case WeaponType::k_grenade_launcher_s:
+        case weapon::WeaponType::k_grenade_launcher_s:
             return {65.0 * mm, 70.0 * mm, 170.0 * mm};
-        case WeaponType::k_grenade_launcher_m:
+        case weapon::WeaponType::k_grenade_launcher_m:
             return {75.0 * mm, 80.0 * mm, 220.0 * mm};
-        case WeaponType::k_grenade_launcher_l:
+        case weapon::WeaponType::k_grenade_launcher_l:
             return {85.0 * mm, 90.0 * mm, 270.0 * mm};
-        case WeaponType::k_mortar:
+        case weapon::WeaponType::k_mortar:
             return {100.0 * mm, 100.0 * mm, 360.0 * mm};
-        case WeaponType::k_railgun:
+        case weapon::WeaponType::k_railgun:
             return {60.0 * mm, 60.0 * mm, 550.0 * mm};
         // impaler / ex-tip impaler s/m/l (PLAN-impaler fix round 1): a limb is a flat box, offset
         // limb_radius out along its own rolled `up` and spanning +-limb_half_span along its own
@@ -123,17 +124,17 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
         // sqrt(180^2 + 68^2) = 192.42, sqrt(220^2 + 78^2) = 233.42, sqrt(260^2 + 88^2) = 274.49 --
         // 193/234/275 round each up with a small margin. The stock's own 220/260/300 half-length
         // is unchanged as the z half extent (crossbowLimbCount/detail::k_impaler_*_parts below).
-        case WeaponType::k_impaler_s:
-        case WeaponType::k_impaler_ex_s:
+        case weapon::WeaponType::k_impaler_s:
+        case weapon::WeaponType::k_impaler_ex_s:
             return {193.0 * mm, 193.0 * mm, 220.0 * mm};
-        case WeaponType::k_impaler_m:
-        case WeaponType::k_impaler_ex_m:
+        case weapon::WeaponType::k_impaler_m:
+        case weapon::WeaponType::k_impaler_ex_m:
             return {234.0 * mm, 234.0 * mm, 260.0 * mm};
-        case WeaponType::k_impaler_l:
-        case WeaponType::k_impaler_ex_l:
+        case weapon::WeaponType::k_impaler_l:
+        case weapon::WeaponType::k_impaler_ex_l:
             return {275.0 * mm, 275.0 * mm, 300.0 * mm};
         default:  // arm items (throwables, grapple, protector)
-        case WeaponType::k_none:
+        case weapon::WeaponType::k_none:
             break;
     }
     return {0.0 * mm, 0.0 * mm, 0.0 * mm};
@@ -185,7 +186,7 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 ///   weapon.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] constexpr WeaponMount heldMountForSlot(
-    InventorySlot slot, std::array<WeaponType, k_inventory_slot_count> const& weapons) {
+    InventorySlot slot, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
     return heldMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category);
 }
@@ -198,7 +199,7 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 ///   Keys on the WEAPON's own catalogue category, same as `heldMountForSlot`.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] constexpr WeaponMount idleMountForSlot(
-    InventorySlot slot, std::array<WeaponType, k_inventory_slot_count> const& weapons) {
+    InventorySlot slot, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
     return idleMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category);
 }
@@ -302,8 +303,8 @@ inline constexpr MilliMeterF64 k_arm_grip_inset_mm = 0.0 * mm;
 /// \brief The grapple launcher's own box envelope (`ArmItem::k_grapple`, `arm_pose.hpp`'s
 ///   `armWeaponBoxPose`) -- fix round 2 (art critic, `grapple_side_light`/`grapple_first`): there
 ///   was no launcher drawn at all, so the cord appeared to start in empty air. There is no
-///   `WeaponType` for the grapple (it never occupies an inventory slot), so this is its own named
-///   envelope rather than a `weaponBoxHalfExtents` row -- a plain box, similar scale to the
+///   `weapon::WeaponType` for the grapple (it never occupies an inventory slot), so this is its own
+///   named envelope rather than a `weaponBoxHalfExtents` row -- a plain box, similar scale to the
 ///   sidearm/small weapon boxes, grip at the hand, muzzle end exactly `grappleMuzzlePoint`.
 inline constexpr Vec3<Length> k_grapple_launcher_half_extents_mm{40.0 * mm, 40.0 * mm, 250.0 * mm};
 
@@ -555,26 +556,26 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
 ///   sitting exactly at `+half_extents.z`, the muzzle; limbs: `sqrt(limb_half_span^2 +
 ///   (limb_radius + 8)^2)` <= half width/height at every roll -- see `weaponBoxHalfExtents`'s own
 ///   derivation comment -- since a limb's own offset and basis roll together).
-[[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(WeaponType type) {
+[[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
-        case WeaponType::k_shotgun:
+        case weapon::WeaponType::k_shotgun:
             return detail::k_shotgun_parts;
-        case WeaponType::k_chaingun_s:
+        case weapon::WeaponType::k_chaingun_s:
             return detail::k_chaingun_s_parts;
-        case WeaponType::k_chaingun_m:
+        case weapon::WeaponType::k_chaingun_m:
             return detail::k_chaingun_m_parts;
-        case WeaponType::k_chaingun_l:
+        case weapon::WeaponType::k_chaingun_l:
             return detail::k_chaingun_l_parts;
-        case WeaponType::k_railgun:
+        case weapon::WeaponType::k_railgun:
             return detail::k_railgun_parts;
-        case WeaponType::k_impaler_s:
-        case WeaponType::k_impaler_ex_s:
+        case weapon::WeaponType::k_impaler_s:
+        case weapon::WeaponType::k_impaler_ex_s:
             return detail::k_impaler_s_parts;
-        case WeaponType::k_impaler_m:
-        case WeaponType::k_impaler_ex_m:
+        case weapon::WeaponType::k_impaler_m:
+        case weapon::WeaponType::k_impaler_ex_m:
             return detail::k_impaler_m_parts;
-        case WeaponType::k_impaler_l:
-        case WeaponType::k_impaler_ex_l:
+        case weapon::WeaponType::k_impaler_l:
+        case weapon::WeaponType::k_impaler_ex_l:
             return detail::k_impaler_l_parts;
         default:
             return {};
@@ -582,13 +583,13 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
 }
 
 /// \brief Barrels per cluster: chaingun s 3, m 5, l 4; 0 for every other weapon.
-[[nodiscard]] constexpr int chaingunBarrelCount(WeaponType type) {
+[[nodiscard]] constexpr int chaingunBarrelCount(weapon::WeaponType type) {
     switch (type) {
-        case WeaponType::k_chaingun_s:
+        case weapon::WeaponType::k_chaingun_s:
             return 3;
-        case WeaponType::k_chaingun_m:
+        case weapon::WeaponType::k_chaingun_m:
             return 5;
-        case WeaponType::k_chaingun_l:
+        case weapon::WeaponType::k_chaingun_l:
             return 4;
         default:
             return 0;
@@ -597,16 +598,16 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
 
 /// \brief Crossbow limbs (PLAN-impaler): impaler / ex-tip impaler s 2, m 4, l 6; 0 for every other
 ///   weapon.
-[[nodiscard]] constexpr int crossbowLimbCount(WeaponType type) {
+[[nodiscard]] constexpr int crossbowLimbCount(weapon::WeaponType type) {
     switch (type) {
-        case WeaponType::k_impaler_s:
-        case WeaponType::k_impaler_ex_s:
+        case weapon::WeaponType::k_impaler_s:
+        case weapon::WeaponType::k_impaler_ex_s:
             return 2;
-        case WeaponType::k_impaler_m:
-        case WeaponType::k_impaler_ex_m:
+        case weapon::WeaponType::k_impaler_m:
+        case weapon::WeaponType::k_impaler_ex_m:
             return 4;
-        case WeaponType::k_impaler_l:
-        case WeaponType::k_impaler_ex_l:
+        case weapon::WeaponType::k_impaler_l:
+        case weapon::WeaponType::k_impaler_ex_l:
             return 6;
         default:
             return 0;
@@ -620,7 +621,7 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
 ///   gates this on `chaingunBarrelCount` explicitly (rather than "`weaponParts` has no spinning
 ///   parts", true only before that plan) now that a crossbow's own limbs also spin -- without the
 ///   gate this would wrongly read a crossbow's own limb radius as a "ring radius". Pure, constexpr.
-[[nodiscard]] constexpr MilliMeterF64 chaingunRingRadiusMm(WeaponType type) {
+[[nodiscard]] constexpr MilliMeterF64 chaingunRingRadiusMm(weapon::WeaponType type) {
     if (chaingunBarrelCount(type) <= 0) return 0.0 * mm;
     MilliMeterF64 max_up = 0.0 * mm;
     for (WeaponPart const& part : weaponParts(type)) {
@@ -634,19 +635,19 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
 /// disc s/m/l
 ///   100/130/160 mm, shuriken s/m/l (PLAN-shuriken-launcher) 90/115/140 mm, 160 mm for any other
 ///   weapon. Never above the kind's own physics radius.
-[[nodiscard]] constexpr MilliMeterF64 discRenderRadiusMm(WeaponType weapon) {
+[[nodiscard]] constexpr MilliMeterF64 discRenderRadiusMm(weapon::WeaponType weapon) {
     switch (weapon) {
-        case WeaponType::k_disc_launcher_s:
+        case weapon::WeaponType::k_disc_launcher_s:
             return 100.0 * mm;
-        case WeaponType::k_disc_launcher_m:
+        case weapon::WeaponType::k_disc_launcher_m:
             return 130.0 * mm;
-        case WeaponType::k_disc_launcher_l:
+        case weapon::WeaponType::k_disc_launcher_l:
             return 160.0 * mm;
-        case WeaponType::k_shuriken_launcher_s:
+        case weapon::WeaponType::k_shuriken_launcher_s:
             return 90.0 * mm;
-        case WeaponType::k_shuriken_launcher_m:
+        case weapon::WeaponType::k_shuriken_launcher_m:
             return 115.0 * mm;
-        case WeaponType::k_shuriken_launcher_l:
+        case weapon::WeaponType::k_shuriken_launcher_l:
             return 140.0 * mm;
         default:
             return 160.0 * mm;

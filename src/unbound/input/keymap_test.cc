@@ -470,8 +470,12 @@ TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
     // A light-style loadout: only sidearm (index 1) and small (index 2) occupied.
-    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-                   WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    ego.weapons = {weapon::WeaponType::k_melee,
+                   weapon::WeaponType::k_pistol,
+                   weapon::WeaponType::k_disc_launcher_s,
+                   weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_none};
     ego.current_slot = 0;
 
     PlayerInputState const out =
@@ -485,8 +489,9 @@ TEST(KeyMapperWeaponsTest, SlotPressWithNoNthOccupiedNonMeleeSlotIsANoOp) {
 TEST(KeyMapperWeaponsTest, SlotPressOnALoadoutWithAGapSkipsTheEmptySlot) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons = {WeaponType::k_melee,           WeaponType::k_pistol, WeaponType::k_none,
-                   WeaponType::k_disc_launcher_m, WeaponType::k_none,   WeaponType::k_none};
+    ego.weapons = {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
+                   weapon::WeaponType::k_none,  weapon::WeaponType::k_disc_launcher_m,
+                   weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
     ego.current_slot = 0;
 
     PlayerInputState const out =
@@ -508,8 +513,9 @@ TEST(KeyMapperWeaponsTest, HoldingASlotKeyAcrossTwoFramesChangesDesiredSlotOnlyO
     PlayerInputState const first = mapAt(mapper, held, ego, KeymapSettings{}, 0);
     EXPECT_EQ(first.desired_slot, 2);
 
-    ego.weapons = {WeaponType::k_melee, WeaponType::k_none, WeaponType::k_pistol,
-                   WeaponType::k_none,  WeaponType::k_none, WeaponType::k_none};
+    ego.weapons = {weapon::WeaponType::k_melee,  weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_pistol, weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
     PlayerInputState const second = mapAt(mapper, held, ego, KeymapSettings{}, 10);
     EXPECT_EQ(second.desired_slot, ego.current_slot);
 }
@@ -546,7 +552,7 @@ TEST(KeyMapperWeaponsTest, SlotArmChangesNothing) {
 EgoContext armWeaponEgo() {
     EgoContext ego = defaultEgo();
     ego.arm_item = ArmItem::k_weapon;
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     return ego;
 }
 
@@ -610,7 +616,7 @@ TEST(KeyMapperArmWeaponTest, WeaponArmItemWithAnEmptyArmSlotBehavesLikeTheUtilit
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
     ego.arm_item = ArmItem::k_weapon;
-    ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_none;
+    ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
     ego.current_slot = 1;
 
     PlayerInputState const out =
@@ -623,8 +629,12 @@ TEST(KeyMapperArmWeaponTest, WeaponArmItemWithAnEmptyArmSlotBehavesLikeTheUtilit
 TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-                   WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    ego.weapons = {weapon::WeaponType::k_melee,
+                   weapon::WeaponType::k_pistol,
+                   weapon::WeaponType::k_disc_launcher_s,
+                   weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_none};
     ego.current_slot = 0;
 
     PlayerInputState const out =
@@ -646,8 +656,12 @@ TEST(KeyMapperWeaponsTest, WeaponNextSkipsEmptySlots) {
 TEST(KeyMapperWeaponsTest, WeaponPrevWrapsBackwardSkippingEmptySlots) {
     KeyMapper mapper;
     EgoContext ego = defaultEgo();
-    ego.weapons = {WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-                   WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    ego.weapons = {weapon::WeaponType::k_melee,
+                   weapon::WeaponType::k_pistol,
+                   weapon::WeaponType::k_disc_launcher_s,
+                   weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_none,
+                   weapon::WeaponType::k_none};
     ego.current_slot = 0;
 
     // Cycling prev from the first occupied slot wraps backward past the two

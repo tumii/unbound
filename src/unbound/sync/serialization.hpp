@@ -37,7 +37,7 @@ namespace unbound {
 ///   grapple_bend_count`, both `grapple_bends` slots (each `i32 x, y, z`, always written, zeroed
 ///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`). Bumped
 ///   to 27 (PLAN-shuriken-launcher) for no new field -- `weapon::ProjectileType::k_disc` and
-///   `WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
+///   `weapon::WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
 ///   (`toUnderlying(weapon::ProjectileType::k_count)` 6 -> 7,
 ///   `toUnderlying(weapon::WeaponType::k_count)` 18 -> 21), so an old build's decoder would reject
 ///   a byte a new build legitimately writes. Bumped to 28 (PLAN-impaler) for
@@ -66,9 +66,9 @@ namespace unbound {
 ///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
 ///   `PlayerState::melee_swing_pitch` (`i16`, landing right after `melee_swing_yaw` in
 ///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
-///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `WeaponType::k_shock_lance` grows
-///   the wire range check (`toUnderlying(weapon::WeaponType::k_count)` 27 -> 28), so an old build's
-///   decoder would reject a byte a new build legitimately writes. Bumped to 37
+///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `weapon::WeaponType::k_shock_lance`
+///   grows the wire range check (`toUnderlying(weapon::WeaponType::k_count)` 27 -> 28), so an old
+///   build's decoder would reject a byte a new build legitimately writes. Bumped to 37
 ///   (PLAN-night9-shield-flash) for `PlayerState::last_shield_block` (landing right after
 ///   `last_damage_yaw` in `putPlayer`/`getPlayer`) -- the tick a suit's shield last absorbed
 ///   damage, read by `render::shieldFlashAlpha` (render/shield_flash.hpp) to fade the world-space

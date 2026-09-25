@@ -24,11 +24,11 @@ TEST(BuildMeleeTrailTest, RestIsEmpty) {
 }
 
 TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladePose) {
-    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
     PlayerState state;
     state.suit_type = SuitType::k_light;
     state.melee_cooldown_remaining =
-        meleeCooldown(WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
     ASSERT_FALSE(slabs.empty());
@@ -61,13 +61,13 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
 // yaw) and decrease monotonically from the oldest slab down toward the newest, which sits exactly
 // at the current blade yaw.
 TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurrentBladeYaw) {
-    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     PlayerState state;
     state.suit_type = SuitType::k_light;
     state.melee_swing_yaw = 0;
     state.melee_cooldown_remaining =
-        meleeCooldown(WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
     ASSERT_FALSE(slabs.empty());
@@ -86,13 +86,13 @@ TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurren
 }
 
 TEST(BuildMeleeTrailTest, EmptyOnceElapsedReachesSwingPlusWindow) {
-    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
     PlayerState state;
     state.suit_type = SuitType::k_light;
     NanosecondI64 const elapsed =
         spec.swing + NanosecondI64{static_cast<std::int64_t>(k_melee_trail_window_ns) * ns};
-    ASSERT_LT(toNanos(elapsed), toNanos(meleeCooldown(WeaponType::k_melee)));
-    state.melee_cooldown_remaining = meleeCooldown(WeaponType::k_melee) - elapsed;
+    ASSERT_LT(toNanos(elapsed), toNanos(meleeCooldown(weapon::WeaponType::k_melee)));
+    state.melee_cooldown_remaining = meleeCooldown(weapon::WeaponType::k_melee) - elapsed;
 
     EXPECT_TRUE(buildMeleeTrail(state).empty());
 }

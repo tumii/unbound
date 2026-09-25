@@ -41,15 +41,15 @@ inline constexpr double k_rating_tolerance = 0.15;
 
 /// \brief Damage-profile factor in percent: explosive 100, direct impact 133, sustained 66,
 ///   alpha 50.
-[[nodiscard]] constexpr int profileFactorPercent(DamageProfile profile) {
+[[nodiscard]] constexpr int profileFactorPercent(weapon::DamageProfile profile) {
     switch (profile) {
-        case DamageProfile::k_explosive:
+        case weapon::DamageProfile::k_explosive:
             return 100;
-        case DamageProfile::k_direct_impact:
+        case weapon::DamageProfile::k_direct_impact:
             return 133;
-        case DamageProfile::k_sustained:
+        case weapon::DamageProfile::k_sustained:
             return 66;
-        case DamageProfile::k_alpha:
+        case weapon::DamageProfile::k_alpha:
             return 50;
         default:  // k_none: an unrated row
             return 100;
@@ -61,7 +61,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   / 100`. 0 whenever `category == weapon::WeaponCategoryType::k_melee` (`sizeFactorPercent` is 0
 ///   there).
 [[nodiscard]] constexpr double targetDps(weapon::WeaponCategoryType category,
-                                         DamageProfile profile) {
+                                         weapon::DamageProfile profile) {
     return k_baseline_dps * static_cast<double>(sizeFactorPercent(category)) / 100.0 *
            static_cast<double>(profileFactorPercent(profile)) / 100.0;
 }
@@ -74,9 +74,9 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   damage_percent / 100`, with `mass` from `weapon::describe(weapon::projectile(t))`
 ///   and `launch_speed` converted from `launchSpeedMmPerSecond(t)` to m/s. 0 for a
 ///   row with `pellets == 0` (`k_melee`, `k_none`).
-/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) <
+/// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
-[[nodiscard]] constexpr double nominalShotDamage(WeaponType t) {
+[[nodiscard]] constexpr double nominalShotDamage(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0;
     double const damage_scale = static_cast<double>(damagePercent(spec.type)) / 100.0;
@@ -95,9 +95,9 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   `magazine * nominalShotDamage(t) / cycle_s`, with `cycle_s = (magazine - 1) *
 ///   fire_cooldown_s + magazine_reload_s` -- the time to empty a full magazine at the burst
 ///   interval, then fully reload it.
-/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) <
+/// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
-[[nodiscard]] constexpr double nominalDps(WeaponType t) {
+[[nodiscard]] constexpr double nominalDps(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0 || spec.cooldown == 0 * ns) return 0.0;
     double const cooldown_ns = static_cast<double>(toNanos(spec.cooldown));
@@ -123,39 +123,39 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a magazine sidearm
 ///   tuned by the developer 2026-09-20, per-shot damage pinned to its projectile's other users
 ///   rather than the size x profile band), and `k_none` (an empty slot). True for every other row.
-/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) <
+/// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
-[[nodiscard]] constexpr bool ratingApplies(WeaponType t) {
+[[nodiscard]] constexpr bool ratingApplies(weapon::WeaponType t) {
     switch (t) {
-        case WeaponType::k_melee:
-        case WeaponType::k_shock_lance:
-        case WeaponType::k_ball_launcher:
-        case WeaponType::k_railgun:
-        case WeaponType::k_mortar:
+        case weapon::WeaponType::k_melee:
+        case weapon::WeaponType::k_shock_lance:
+        case weapon::WeaponType::k_ball_launcher:
+        case weapon::WeaponType::k_railgun:
+        case weapon::WeaponType::k_mortar:
         default:  // arm items (throwables, grapple, protector)
-        case WeaponType::k_pistol:
-        case WeaponType::k_none:
+        case weapon::WeaponType::k_pistol:
+        case weapon::WeaponType::k_none:
             return false;
-        case WeaponType::k_shotgun:
-        case WeaponType::k_thumper:
-        case WeaponType::k_chaingun_s:
-        case WeaponType::k_chaingun_m:
-        case WeaponType::k_chaingun_l:
-        case WeaponType::k_disc_launcher_s:
-        case WeaponType::k_disc_launcher_m:
-        case WeaponType::k_disc_launcher_l:
-        case WeaponType::k_shuriken_launcher_s:
-        case WeaponType::k_shuriken_launcher_m:
-        case WeaponType::k_shuriken_launcher_l:
-        case WeaponType::k_impaler_s:
-        case WeaponType::k_impaler_m:
-        case WeaponType::k_impaler_l:
-        case WeaponType::k_impaler_ex_s:
-        case WeaponType::k_impaler_ex_m:
-        case WeaponType::k_impaler_ex_l:
-        case WeaponType::k_grenade_launcher_s:
-        case WeaponType::k_grenade_launcher_m:
-        case WeaponType::k_grenade_launcher_l:
+        case weapon::WeaponType::k_shotgun:
+        case weapon::WeaponType::k_thumper:
+        case weapon::WeaponType::k_chaingun_s:
+        case weapon::WeaponType::k_chaingun_m:
+        case weapon::WeaponType::k_chaingun_l:
+        case weapon::WeaponType::k_disc_launcher_s:
+        case weapon::WeaponType::k_disc_launcher_m:
+        case weapon::WeaponType::k_disc_launcher_l:
+        case weapon::WeaponType::k_shuriken_launcher_s:
+        case weapon::WeaponType::k_shuriken_launcher_m:
+        case weapon::WeaponType::k_shuriken_launcher_l:
+        case weapon::WeaponType::k_impaler_s:
+        case weapon::WeaponType::k_impaler_m:
+        case weapon::WeaponType::k_impaler_l:
+        case weapon::WeaponType::k_impaler_ex_s:
+        case weapon::WeaponType::k_impaler_ex_m:
+        case weapon::WeaponType::k_impaler_ex_l:
+        case weapon::WeaponType::k_grenade_launcher_s:
+        case weapon::WeaponType::k_grenade_launcher_m:
+        case weapon::WeaponType::k_grenade_launcher_l:
             return true;
     }
     return true;

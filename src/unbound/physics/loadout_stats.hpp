@@ -23,14 +23,14 @@ namespace unbound {
 ///   (physics/weapon_rating.hpp), for a screen or a JSON endpoint to show without re-deriving any
 ///   of it.
 struct WeaponStats {
-    WeaponType type = WeaponType::k_none;
+    weapon::WeaponType type = weapon::WeaponType::k_none;
     std::string_view name;  ///< `weapon::describe(type).display_name`.
     weapon::WeaponCategoryType category =
         weapon::WeaponCategoryType::k_melee;  ///< `weapon::describe(type).category`.
-    DamageProfile profile =
-        DamageProfile::k_explosive;  ///< `weapon::describe(type).firing.profile`.
-    double dps = 0.0;                ///< `nominalDps(type)`.
-    double shot_damage = 0.0;        ///< `nominalShotDamage(type)`.
+    weapon::DamageProfile profile =
+        weapon::DamageProfile::k_explosive;  ///< `weapon::describe(type).firing.profile`.
+    double dps = 0.0;                        ///< `nominalDps(type)`.
+    double shot_damage = 0.0;                ///< `nominalShotDamage(type)`.
     /// `weapon::describe(type).firing.pellets * 1e9 / fire_cooldown_ns`, 0 when `fire_cooldown ==
     /// 0`. The burst-interval rate, NOT `nominalDps`'s own magazine-cycle-averaged rate for a
     /// magazine weapon (physics/weapon_rating.hpp's `nominalDps` already covers that number
@@ -82,7 +82,7 @@ struct CapacityPipRow {
 ///   left without one (a loadout `capacityHolds` rejects) is simply absent from the result. Each
 ///   position appears at most once; `filled <= pips` on every row. The melee and arm slots are
 ///   never counted. Pure.
-/// \pre `loadout.weapons`' entries are valid `WeaponType`s.
+/// \pre `loadout.weapons`' entries are valid `weapon::WeaponType`s.
 [[nodiscard]] std::vector<CapacityPipRow> capacityPipRows(Loadout const& loadout);
 
 /// \brief One display line for `chassis`: "<Name>: <what it does>" -- "Impact: ...",
@@ -149,10 +149,10 @@ struct LoadoutStats {
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
 /// `weapon::describe`,
 ///   `physics/weapon_rating.hpp` and `physics/projectile_properties.hpp`. Pure.
-/// \pre `t` is a valid `WeaponType` (`static_cast<std::size_t>(t) <
+/// \pre `t` is a valid `weapon::WeaponType` (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`) whose
 ///   `weapon::describe(t).firing.pellets > 0` (every row but `k_melee`/`k_none`).
-[[nodiscard]] WeaponStats weaponStats(WeaponType t);
+[[nodiscard]] WeaponStats weaponStats(weapon::WeaponType t);
 
 /// \brief The fixed warning shown when the loadout's arm cannot carry or return the flag.
 inline constexpr std::string_view k_arm_flag_warning =
@@ -166,6 +166,6 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   = `k_overcharge_ns` in seconds (both `physics/shock.hpp`) -- every number read off those
 ///   constants and `meleeOf(t)`, never a literal.
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
-[[nodiscard]] std::vector<std::string> meleeStatLines(WeaponType t);
+[[nodiscard]] std::vector<std::string> meleeStatLines(weapon::WeaponType t);
 
 }  // namespace unbound

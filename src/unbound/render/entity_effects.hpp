@@ -64,11 +64,12 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   file itself stays decoupled from the colour palette, same as `effect_color` above being a
 ///   parameter rather than a lookup here; `weaponColor` is the one every call site actually
 ///   passes since PLAN-night8-shock-lance, so the melee slot's own box reads cyan for the shock
-///   lance -- it is identical to `weaponColor` for every other `WeaponType`, since only the melee
-///   slot can ever hold `k_shock_lance`). A slot holding `WeaponType::k_none` draws nothing.
+///   lance -- it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the
+///   melee slot can ever hold `k_shock_lance`). A slot holding `weapon::WeaponType::k_none` draws
+///   nothing.
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
-                    SDL_FColor (*color_for_weapon)(unbound::WeaponType));
+                    SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
 ///   `physics/arm_pose.hpp`'s `armWeaponBoxPose(state, aim_dir)` expanded through
@@ -77,12 +78,12 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2, "a
 ///   grapple launcher held in the firing position"): the same `armWeaponBoxPose`, drawn as one
 ///   plain box in `k_grapple_line_color` (the cord's own colour, `render/visuals.hpp`) -- there is
-///   no `WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws nothing
-///   for any other `arm_item`.
+///   no `weapon::WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws
+///   nothing for any other `arm_item`.
 /// \pre `aim_dir` is a unit vector.
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
-                     SDL_FColor (*color_for_weapon)(unbound::WeaponType));
+                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The throwing arm (`physics/arm_pose.hpp`'s `armPose(state, aim_dir)`): three segment
 ///   cylinders (root->joint_1, joint_1->joint_2, joint_2->hand) of `segment_radius`, the first

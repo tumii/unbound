@@ -208,15 +208,15 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
 
     EXPECT_EQ(loadout.suit, SuitType::k_heavy);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              WeaponType::k_melee);
+              weapon::WeaponType::k_melee);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
-              WeaponType::k_shotgun);
+              weapon::WeaponType::k_shotgun);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
-              WeaponType::k_chaingun_s);
+              weapon::WeaponType::k_chaingun_s);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
-              WeaponType::k_disc_launcher_m);
+              weapon::WeaponType::k_disc_launcher_m);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              WeaponType::k_mortar);
+              weapon::WeaponType::k_mortar);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -228,7 +228,7 @@ TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockLance) {
     config.loadout_1_melee = "shock_lance";
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              WeaponType::k_shock_lance);
+              weapon::WeaponType::k_shock_lance);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -239,7 +239,7 @@ TEST(LoadoutFromConfigTest, UnrecognizedMeleeTokenIsRepairedToTheBlade) {
     config.loadout_1_melee = "not_a_melee_weapon";
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              WeaponType::k_melee);
+              weapon::WeaponType::k_melee);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -249,7 +249,7 @@ TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
     config.loadout_1_weapon_2 = "frobnicator";
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
-              WeaponType::k_none);
+              weapon::WeaponType::k_none);
 }
 
 TEST(LoadoutFromConfigTest, UnrecognizedSuitTokenReadsAsLight) {
@@ -267,7 +267,7 @@ TEST(LoadoutFromConfigTest, LightSuitWithALargeSlotWeaponIsSanitizedToNone) {
     config.loadout_1_weapon_4 = "mortar";
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              WeaponType::k_none);
+              weapon::WeaponType::k_none);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -310,9 +310,9 @@ TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlo
     GameConfig config;
     Loadout original;
     original.suit = SuitType::k_heavy;
-    original.weapons = {WeaponType::k_melee,           WeaponType::k_mortar,
-                        WeaponType::k_pistol,          WeaponType::k_chaingun_s,
-                        WeaponType::k_disc_launcher_m, WeaponType::k_none};
+    original.weapons = {weapon::WeaponType::k_melee,           weapon::WeaponType::k_mortar,
+                        weapon::WeaponType::k_pistol,          weapon::WeaponType::k_chaingun_s,
+                        weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none};
     ASSERT_TRUE(validateLoadout(original));
 
     loadoutToConfig(config, 6, "Front Loaded", original);
@@ -330,7 +330,8 @@ TEST(LoadoutToConfigTest, RoundTripsAHeavyWithTheMortarInSlotOneNotItsDefaultSlo
 TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_light);
-    original.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
+    original.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_shock_lance;
     ASSERT_TRUE(validateLoadout(original));
 
     loadoutToConfig(config, 3, "Lance", original);
@@ -338,7 +339,7 @@ TEST(LoadoutToConfigTest, RoundTripsTheShockLanceMeleeField) {
 
     Loadout const round = loadoutFromConfig(config, 3);
     EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              WeaponType::k_shock_lance);
+              weapon::WeaponType::k_shock_lance);
 }
 
 TEST(LoadoutToConfigTest, RoundTripsTheProtectorArmItem) {
@@ -360,7 +361,7 @@ TEST(LoadoutFromConfigTest, ArmItemWeaponWithArmWeaponRailgunRoundTrips) {
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(armItem(loadout), ArmItem::k_weapon);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              WeaponType::k_railgun);
+              weapon::WeaponType::k_railgun);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -375,7 +376,7 @@ TEST(LoadoutFromConfigTest, ArmWeaponMortarIsRepairedToTheRailgun) {
     Loadout const loadout = loadoutFromConfig(config, 1);
     EXPECT_EQ(armItem(loadout), ArmItem::k_weapon);
     EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              WeaponType::k_railgun);
+              weapon::WeaponType::k_railgun);
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
@@ -383,13 +384,15 @@ TEST(LoadoutToConfigTest, RoundTripsTheArmWeaponRailgun) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_light);
     setArmItem(original, ArmItem::k_weapon);
-    original.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    original.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
     loadoutToConfig(config, 5, "Round Trip", original);
     EXPECT_EQ(config.loadout_5_arm_item, "weapon");
     EXPECT_EQ(config.loadout_5_arm_weapon, "railgun");
     Loadout const round = loadoutFromConfig(config, 5);
     EXPECT_EQ(armItem(round), ArmItem::k_weapon);
-    EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], WeaponType::k_railgun);
+    EXPECT_EQ(round.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              weapon::WeaponType::k_railgun);
 }
 
 // --- loadoutName ---
@@ -419,7 +422,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
     Loadout const loadout = loadoutFromConfig(config, 3);
     ASSERT_EQ(loadout.suit, SuitType::k_heavy);
     ASSERT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              WeaponType::k_mortar);
+              weapon::WeaponType::k_mortar);
     ASSERT_TRUE(validateLoadout(loadout));
 
     GameMap const map = makeFlatMap();
@@ -458,7 +461,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
         found = true;
         EXPECT_EQ(a.suit_type, SuitType::k_heavy);
         EXPECT_EQ(a.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-                  WeaponType::k_mortar);
+                  weapon::WeaponType::k_mortar);
     }
     EXPECT_TRUE(found) << "the joiner's agent never showed up in the host's world";
 }
@@ -476,7 +479,8 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     PlayerState railgunner = makeAgent(0.0, 5000.0);
     railgunner.suit_type = SuitType::k_light;
     railgunner.arm_item = ArmItem::k_weapon;
-    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
     railgunner.grenades_ready = armCapacity(SuitType::k_light, ArmItem::k_weapon);
     std::uint64_t const joiner_railgun = server.addAgent(railgunner);
 

@@ -23,7 +23,7 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     view.local.state.structure_supported = true;
     view.local.state.jetting = true;
     view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        WeaponType::k_chaingun_s;
+        weapon::WeaponType::k_chaingun_s;
     view.local.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     view.local.state.suit_type = SuitType::k_heavy;
     view.local.state.arm_item = ArmItem::k_grapple;
@@ -79,7 +79,7 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
     view.local.state.grounded = true;
     view.local.state.jetting = true;
     view.local.state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        WeaponType::k_mortar;
+        weapon::WeaponType::k_mortar;
     view.local.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     view.local.state.suit_type = SuitType::k_medium;
 
@@ -89,7 +89,7 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
     EXPECT_TRUE(ego.jetting);
     EXPECT_EQ(ego.current_slot, static_cast<std::uint8_t>(InventorySlot::k_weapon_4));
     EXPECT_EQ(ego.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              WeaponType::k_mortar);
+              weapon::WeaponType::k_mortar);
     EXPECT_EQ(ego.suit_type, SuitType::k_medium);
 }
 

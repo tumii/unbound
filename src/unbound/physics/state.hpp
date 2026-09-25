@@ -190,7 +190,7 @@ struct PlayerState {
     // loadout (see loadout.hpp's Loadout) -- k_none marks an empty slot. Set once at spawn
     // (GameHost validates the requested Loadout, see server/game_host.hpp) and never mutated by
     // step() itself.
-    std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
+    std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     // Which inventory slot is currently equipped -- genuinely part of the player's state (same
     // footing as energy/armor), not a render-loop local: step() owns switching and cooldown decay
     // every tick, so the game behaves identically regardless of render frame rate. Slot 0 (melee)
@@ -226,7 +226,7 @@ struct PlayerState {
     // the projectile (see projectile.hpp's spawnFiredProjectile), since
     // step() itself never touches the projectiles vector.
     bool fire_requested_this_tick = false;
-    WeaponType fired_weapon = WeaponType::k_melee;
+    weapon::WeaponType fired_weapon = weapon::WeaponType::k_melee;
 
     /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
     /// step() applies to advance this every tick independently of current_slot/
@@ -388,7 +388,7 @@ struct PlayerState {
 
 /// \brief The weapon currently equipped by `s`: `s.weapons[s.current_slot]`.
 /// \pre `s.current_slot < k_inventory_slot_count`.
-[[nodiscard]] inline WeaponType currentWeapon(PlayerState const& s) {
+[[nodiscard]] inline weapon::WeaponType currentWeapon(PlayerState const& s) {
     return s.weapons[s.current_slot];
 }
 

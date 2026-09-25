@@ -110,11 +110,11 @@ SuitType checkedSuit(Reader& r) {
     if (raw >= k_suit_type_count) throw std::runtime_error("deserialize: bad SuitType");
     return static_cast<SuitType>(raw);
 }
-WeaponType checkedWeapon(Reader& r) {
+weapon::WeaponType checkedWeapon(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= toUnderlying(weapon::WeaponType::k_count))
-        throw std::runtime_error("deserialize: bad WeaponType");
-    return static_cast<WeaponType>(raw);
+        throw std::runtime_error("deserialize: bad weapon::WeaponType");
+    return static_cast<weapon::WeaponType>(raw);
 }
 // An inventory-slot index off the wire (PlayerState::current_slot, PlayerInputState::
 // desired_slot) indexes straight into a k_inventory_slot_count-wide array downstream -- reject
@@ -428,7 +428,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putBool(b, p.skiing);
     putU8(b, p.dash_flash_ticks);
     putNanos(b, p.jump_cooldown_remaining);
-    for (WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
+    for (weapon::WeaponType const& weapon : p.weapons) putU8(b, static_cast<std::uint8_t>(weapon));
     putU8(b, p.current_slot);
     putU8(b, p.previous_slot);
     putU8(b, p.slot_switch_ticks);
@@ -491,7 +491,7 @@ PlayerState getPlayer(Reader& r) {
     p.skiing = r.boolean();
     p.dash_flash_ticks = r.u8();
     p.jump_cooldown_remaining = checkedNonNegativeNanos(r);
-    for (WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
+    for (weapon::WeaponType& weapon : p.weapons) weapon = checkedWeapon(r);
     p.current_slot = checkedInventorySlot(r);
     p.previous_slot = checkedInventorySlot(r);
     p.slot_switch_ticks = r.u8();

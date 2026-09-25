@@ -141,7 +141,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheArmItem) {
 TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
     Loadout loadout = defaultLoadout(SuitType::k_light);
     setArmItem(loadout, ArmItem::k_weapon);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     ASSERT_TRUE(validateLoadout(loadout));
 
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
@@ -149,7 +149,7 @@ TEST(MessagesTest, SpawnRequestRoundTripsTheArmWeaponSlot) {
 
     EXPECT_EQ(armItem(got.loadout), ArmItem::k_weapon);
     EXPECT_EQ(got.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-              WeaponType::k_railgun);
+              weapon::WeaponType::k_railgun);
     EXPECT_EQ(got.loadout.weapons, loadout.weapons);
 }
 

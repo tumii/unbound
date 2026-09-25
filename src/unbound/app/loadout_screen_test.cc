@@ -43,7 +43,7 @@ TEST(OpenLoadoutScreenTest, SeedsAllNineRowsFromConfigAndOpensClean) {
     EXPECT_EQ(ambusher.name, "Ambusher");
     EXPECT_EQ(ambusher.loadout.suit, SuitType::k_heavy);
     EXPECT_EQ(ambusher.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              WeaponType::k_mortar);
+              weapon::WeaponType::k_mortar);
 }
 
 // --- loadoutRowValid ---
@@ -57,7 +57,8 @@ TEST(LoadoutRowValidTest, ADefaultLoadoutRowIsValid) {
 // slot) fails validateLoadout, so the screen's INVALID tag must read false.
 TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
     Loadout invalid = defaultLoadout(SuitType::k_light);
-    invalid.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_mortar;
+    invalid.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_mortar;
     LoadoutScreenRow row{"Broken", invalid};
     EXPECT_FALSE(loadoutRowValid(row));
 }
@@ -66,16 +67,16 @@ TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
 
 TEST(WeaponOptionsForSlotTest,
      MediumSlotOnAMediumSuitIncludesPistolChainguSAndDiscMButExcludesMortar) {
-    std::vector<WeaponType> const options =
+    std::vector<weapon::WeaponType> const options =
         weaponOptionsForSlot(defaultLoadout(SuitType::k_medium), InventorySlot::k_weapon_3);
-    auto const has = [&](WeaponType w) {
+    auto const has = [&](weapon::WeaponType w) {
         return std::find(options.begin(), options.end(), w) != options.end();
     };
-    EXPECT_TRUE(has(WeaponType::k_none)) << "k_none must be a valid (empty-slot) option";
-    EXPECT_TRUE(has(WeaponType::k_pistol));           // sidearm-category, fits the capacity ladder
-    EXPECT_TRUE(has(WeaponType::k_chaingun_s));       // small-category
-    EXPECT_TRUE(has(WeaponType::k_disc_launcher_m));  // medium's own category
-    EXPECT_FALSE(has(WeaponType::k_mortar))
+    EXPECT_TRUE(has(weapon::WeaponType::k_none)) << "k_none must be a valid (empty-slot) option";
+    EXPECT_TRUE(has(weapon::WeaponType::k_pistol));  // sidearm-category, fits the capacity ladder
+    EXPECT_TRUE(has(weapon::WeaponType::k_chaingun_s));       // small-category
+    EXPECT_TRUE(has(weapon::WeaponType::k_disc_launcher_m));  // medium's own category
+    EXPECT_FALSE(has(weapon::WeaponType::k_mortar))
         << "mortar is large-category -- must not fit a medium suit's medium slot";
 }
 
@@ -83,9 +84,9 @@ TEST(WeaponOptionsForSlotTest,
 // only the unconditional k_none entry ("k_none first", per the header's own
 // doc comment), no fitting weapon at all.
 TEST(WeaponOptionsForSlotTest, ASlotTheSuitLacksHasOnlyTheNoneOption) {
-    std::vector<WeaponType> const options =
+    std::vector<weapon::WeaponType> const options =
         weaponOptionsForSlot(defaultLoadout(SuitType::k_light), InventorySlot::k_weapon_3);
-    EXPECT_EQ(options, std::vector<WeaponType>{WeaponType::k_none});
+    EXPECT_EQ(options, std::vector<weapon::WeaponType>{weapon::WeaponType::k_none});
 }
 
 // Neither melee nor the arm-throw sentinel is ever a listed option -- not
@@ -93,9 +94,9 @@ TEST(WeaponOptionsForSlotTest, ASlotTheSuitLacksHasOnlyTheNoneOption) {
 TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            std::vector<WeaponType> const options =
+            std::vector<weapon::WeaponType> const options =
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_melee),
+            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_melee),
                       options.end());
             EXPECT_EQ(std::find(options.begin(), options.end(), weapon::k_default_arm_throw),
                       options.end());
@@ -109,9 +110,9 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
 TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-            std::vector<WeaponType> const options =
+            std::vector<weapon::WeaponType> const options =
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
-            EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_shock_lance),
+            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::WeaponType::k_shock_lance),
                       options.end());
         }
     }
@@ -123,21 +124,23 @@ TEST(WeaponOptionsForSlotTest, NeverListsTheShockLanceEither) {
 // is exhausted), even though sidearm-category options (a distinct class) stay unaffected.
 TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecondMediumElsewhere) {
     Loadout loadout{SuitType::k_medium};
-    loadout.weapons = {WeaponType::k_melee, WeaponType::k_disc_launcher_m,
-                       WeaponType::k_none,  WeaponType::k_none,
-                       WeaponType::k_none,  WeaponType::k_none};
-    auto const has_a_medium = [](std::vector<WeaponType> const& options) {
-        return std::find(options.begin(), options.end(), WeaponType::k_disc_launcher_m) !=
+    loadout.weapons = {weapon::WeaponType::k_melee, weapon::WeaponType::k_disc_launcher_m,
+                       weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
+                       weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
+    auto const has_a_medium = [](std::vector<weapon::WeaponType> const& options) {
+        return std::find(options.begin(), options.end(), weapon::WeaponType::k_disc_launcher_m) !=
                    options.end() ||
-               std::find(options.begin(), options.end(), WeaponType::k_chaingun_m) != options.end();
+               std::find(options.begin(), options.end(), weapon::WeaponType::k_chaingun_m) !=
+                   options.end();
     };
-    std::vector<WeaponType> const options_2 =
+    std::vector<weapon::WeaponType> const options_2 =
         weaponOptionsForSlot(loadout, InventorySlot::k_weapon_2);
-    std::vector<WeaponType> const options_3 =
+    std::vector<weapon::WeaponType> const options_3 =
         weaponOptionsForSlot(loadout, InventorySlot::k_weapon_3);
     EXPECT_FALSE(has_a_medium(options_2));
     EXPECT_FALSE(has_a_medium(options_3));
-    EXPECT_NE(std::find(options_2.begin(), options_2.end(), WeaponType::k_pistol), options_2.end())
+    EXPECT_NE(std::find(options_2.begin(), options_2.end(), weapon::WeaponType::k_pistol),
+              options_2.end())
         << "the sidearm class's own capacity share is untouched by the medium already placed";
 }
 
@@ -148,8 +151,10 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 // today k_melee then k_shock_lance".
 TEST(MeleeOptionsForLoadoutTest, ListsMeleeThenShockLanceInTableOrderWithNoNoneEntry) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
-        std::vector<WeaponType> const options = meleeOptionsForLoadout(defaultLoadout(suit));
-        std::vector<WeaponType> const expected = {WeaponType::k_melee, WeaponType::k_shock_lance};
+        std::vector<weapon::WeaponType> const options =
+            meleeOptionsForLoadout(defaultLoadout(suit));
+        std::vector<weapon::WeaponType> const expected = {weapon::WeaponType::k_melee,
+                                                          weapon::WeaponType::k_shock_lance};
         EXPECT_EQ(options, expected) << suitDisplayName(suit);
     }
 }

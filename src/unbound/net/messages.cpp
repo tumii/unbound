@@ -56,7 +56,7 @@ std::vector<std::byte> encodeSnapshot(WorldState const& world, SnapshotSections 
 std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(request.loadout.suit)));
-    for (WeaponType const& weapon : request.loadout.weapons) {
+    for (weapon::WeaponType const& weapon : request.loadout.weapons) {
         payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(weapon)));
     }
     auto const put_i64 = [&](std::int64_t v) {
@@ -790,7 +790,7 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
         std::uint8_t const weapon_byte = static_cast<std::uint8_t>(datagram[2 + i]);
         if (weapon_byte >= toUnderlying(weapon::WeaponType::k_count))
             throw std::runtime_error("net message: bad weapon");
-        request.loadout.weapons[i] = static_cast<WeaponType>(weapon_byte);
+        request.loadout.weapons[i] = static_cast<weapon::WeaponType>(weapon_byte);
     }
     auto const get_i64 = [&](std::size_t offset) {
         std::uint64_t u = 0;

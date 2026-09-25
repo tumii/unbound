@@ -44,7 +44,6 @@ using unbound::k_test_tick_ns;
 using unbound::SuitType;
 using unbound::toMillimeters;
 using unbound::toNanos;
-using unbound::WeaponType;
 using unbound::WorldState;
 using unbound::tools::appendTrace;
 using unbound::tools::buildSceneSetup;
@@ -58,6 +57,7 @@ using unbound::tools::stepScene;
 using unbound::weapon::ImpactBehavior;
 using unbound::weapon::PayloadType;
 using unbound::weapon::WeaponDescription;
+using unbound::weapon::WeaponType;
 
 TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterministic) {
     SceneScript script;

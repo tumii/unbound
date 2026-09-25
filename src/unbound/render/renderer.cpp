@@ -1200,7 +1200,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        WeaponType const weapon = state.weapons[i];
+        weapon::WeaponType const weapon = state.weapons[i];
         auto const slot = static_cast<InventorySlot>(i);
         double const spin_rad = chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot);
         WeaponPartPoses const parts = weaponPartPoses(*poses[i], weapon, spin_rad);
@@ -1225,9 +1225,11 @@ void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     std::optional<double> const progress = meleeSwingProgress(state);
     if (!progress.has_value()) return;
 
-    WeaponType const melee_weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    SDL_FColor const trail_color =
-        melee_weapon == WeaponType::k_shock_lance ? weaponColor(melee_weapon) : effect_color;
+    weapon::WeaponType const melee_weapon =
+        state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    SDL_FColor const trail_color = melee_weapon == weapon::WeaponType::k_shock_lance
+                                       ? weaponColor(melee_weapon)
+                                       : effect_color;
     for (render::MeleeTrailSlab const& slab : render::buildMeleeTrail(state)) {
         SDL_FColor slab_color = trail_color;
         slab_color.a = slab.alpha;
@@ -1323,7 +1325,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 // InventorySlot::k_arm, so this is the arm-slot weapon's only draw call); draws nothing while the
 // arm slot is empty. ArmItem::k_grapple (fix round 2, "a grapple launcher held in the firing
 // position"): the same armWeaponBoxPose, drawn as one plain box in k_grapple_line_color (the
-// cord's own colour) -- there is no WeaponType for the grapple. Draws nothing for any other
+// cord's own colour) -- there is no weapon::WeaponType for the grapple. Draws nothing for any other
 // arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                       PlayerState const& state, Vec3<double> const& aim_dir) {
@@ -1333,8 +1335,8 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         return;
     }
     if (state.arm_item != ArmItem::k_weapon) return;
-    WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
-    if (weapon == WeaponType::k_none) return;
+    weapon::WeaponType const weapon = state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    if (weapon == weapon::WeaponType::k_none) return;
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim_dir);
     WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0);
     SDL_FColor const color = weaponColor(weapon);
