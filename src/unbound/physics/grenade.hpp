@@ -62,25 +62,10 @@ struct GrenadeSpec {
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
 
-/// \brief The arm weapon that throws (or places) `spec`: the one `weapon::WeaponType` whose
-///   behavior and payload are `spec`'s (`unbound/common/weapon/weapons.hpp`, one weapon per
-///   combination), `k_none` for a combination no arm weapon has.
+/// \brief `weapon::armThrowWeapon(spec.chassis, spec.payload)`.
 [[nodiscard]] constexpr weapon::WeaponType armThrowWeapon(GrenadeSpec spec) {
-    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
-        if (d.category == weapon::WeaponCategoryType::k_arm && d.behavior == spec.chassis &&
-            d.payload == spec.payload &&
-            (d.projectile == weapon::ProjectileType::k_grenade ||
-             d.projectile == weapon::ProjectileType::k_mine)) {
-            return d.type;
-        }
-    }
-    return weapon::WeaponType::k_none;
+    return weapon::armThrowWeapon(spec.chassis, spec.payload);
 }
-
-/// \brief The arm weapon of the default grenade (`GrenadeSpec{}`) -- where code needs the arm
-///   throw's numbers without a particular grenade in hand.
-inline constexpr weapon::WeaponType k_default_arm_throw = armThrowWeapon(GrenadeSpec{});
-static_assert(k_default_arm_throw != weapon::WeaponType::k_none);
 
 /// \brief The grenade behavior named `name` (`weapon::name`, e.g. "mine"), or the default
 ///   (`k_bouncy`) for a name that is no grenade behavior -- what the `loadouts` config domain's

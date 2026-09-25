@@ -37,10 +37,10 @@ struct Explosion {
     // k_impulse grenade's own value is NOT a flat 200: physics/grenade.hpp's
     // kineticImpulsePercent(thrown, disc_peak, grenade_peak) is the one authoritative mapping from
     // a ProjectileState's own weapon/payload to this field -- 200 for a THROWN kinetic grenade
-    // (the arm's own throw, weapon == k_default_arm_throw, CSV "double knockback"), capped at
-    // k_fired_kinetic_push_cap_vs_disc of a disc blast's own peak impulse for a FIRED kinetic round
-    // (the thumper, any grenade launcher, PLAN-night1-launcher-kinetic) -- set at the despawning
-    // projectile's own explosion build site (world_step.cpp), never computed here.
+    // (the arm's own throw, weapon == weapon::k_default_arm_throw, CSV "double knockback"), capped
+    // at k_fired_kinetic_push_cap_vs_disc of a disc blast's own peak impulse for a FIRED kinetic
+    // round (the thumper, any grenade launcher, PLAN-night1-launcher-kinetic) -- set at the
+    // despawning projectile's own explosion build site (world_step.cpp), never computed here.
     std::uint8_t impulse_percent = 100;
     // The exploding grenade's own payload (physics/grenade.hpp's weapon::PayloadType), k_explosive
     // for every non-grenade kind: k_shock switches applyExplosionForce's damage rule from

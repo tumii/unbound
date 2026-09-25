@@ -490,9 +490,9 @@ TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
 TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[0] = k_default_arm_throw;
+    world.agents[0].weapons[0] = weapon::k_default_arm_throw;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
-              k_default_arm_throw);
+              weapon::k_default_arm_throw);
 
     world.agents[0].weapons[0] = static_cast<WeaponType>(k_weapon_type_count);  // one past k_none
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
@@ -783,9 +783,9 @@ TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
 TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].weapon = k_default_arm_throw;
+    world.projectiles[0].weapon = weapon::k_default_arm_throw;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].weapon,
-              k_default_arm_throw);
+              weapon::k_default_arm_throw);
 
     world.projectiles[0].weapon = static_cast<WeaponType>(k_weapon_type_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);

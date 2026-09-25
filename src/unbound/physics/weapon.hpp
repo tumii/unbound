@@ -42,8 +42,9 @@ namespace unbound {
 }
 
 /// \brief The display name for `item`, for HUD text that names what the arm currently holds --
-///   `weapon::describe(k_default_arm_throw).display_name` ("Arm") names the throw mechanism, not
-///   the item, so it is looked up separately here (`ArmItem` carries no catalogue row of its own).
+///   `weapon::describe(weapon::k_default_arm_throw).display_name` ("Arm") names the throw
+///   mechanism, not the item, so it is looked up separately here (`ArmItem` carries no catalogue
+///   row of its own).
 [[nodiscard]] constexpr std::string_view armItemName(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -131,13 +132,13 @@ namespace unbound {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
         case ArmItem::k_flag:
-            return weapon::describe(k_default_arm_throw).cooldown;
+            return weapon::describe(weapon::k_default_arm_throw).cooldown;
         case ArmItem::k_grapple:
             return k_grapple_fire_cooldown_ns;
         case ArmItem::k_weapon:
             return 0 * ns;
     }
-    return weapon::describe(k_default_arm_throw).cooldown;
+    return weapon::describe(weapon::k_default_arm_throw).cooldown;
 }
 
 /// \brief Whether launching `item` is driven by the throw key (`PlayerInputState::throw_held`)

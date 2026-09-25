@@ -937,7 +937,7 @@ ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_
     round.kind = weapon::ProjectileType::k_grenade;
     round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = payload;
-    round.weapon = k_default_arm_throw;
+    round.weapon = weapon::k_default_arm_throw;
     round.owner = owner;
     round.spawn_timestamp = tickFromNanos(0);
     round.position = Vec3Point<ExactLength>{
@@ -2088,7 +2088,7 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     Vec3<Speed> const fired_launch = Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity};
     double const thrown_speed = magnitude(thrown_launch).numerical_value_in(mm / s);
     double const fired_speed = magnitude(fired_launch).numerical_value_in(mm / s);
-    EXPECT_NEAR(thrown_speed, launchSpeedMmPerSecond(k_default_arm_throw), 1.0);
+    EXPECT_NEAR(thrown_speed, launchSpeedMmPerSecond(weapon::k_default_arm_throw), 1.0);
     EXPECT_NEAR(fired_speed, launchSpeedMmPerSecond(WeaponType::k_grenade_launcher_s), 1.0);
 
     // Each launch direction instead matches normalize(aim_target - its OWN spawn position) --
@@ -3325,7 +3325,7 @@ TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
     ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
-    EXPECT_EQ(thrown.weapon, k_default_arm_throw);
+    EXPECT_EQ(thrown.weapon, weapon::k_default_arm_throw);
 }
 
 TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnGrenadeSpec) {
@@ -3343,7 +3343,7 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnGrena
     EXPECT_EQ(thrown.chassis, weapon::ImpactBehavior::k_hover);
     EXPECT_EQ(thrown.payload, weapon::PayloadType::k_impulse);
     // A kinetic payload halves the arm's own catalogue damage_percent.
-    EXPECT_EQ(thrown.damage_percent, damagePercent(k_default_arm_throw) / 2);
+    EXPECT_EQ(thrown.damage_percent, damagePercent(weapon::k_default_arm_throw) / 2);
 }
 
 TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
@@ -3360,7 +3360,7 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnC
 
     EXPECT_EQ(thrown.chassis, weapon::ImpactBehavior::k_impact);
     EXPECT_EQ(thrown.payload, weapon::PayloadType::k_explosive);
-    EXPECT_EQ(thrown.damage_percent, damagePercent(k_default_arm_throw));
+    EXPECT_EQ(thrown.damage_percent, damagePercent(weapon::k_default_arm_throw));
 }
 
 // ---------------------------------------------------------------------------

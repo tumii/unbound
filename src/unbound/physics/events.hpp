@@ -44,9 +44,9 @@ enum class DamageSource : std::uint8_t {
 ///   the carrier's feet, no extra impulse), `k_none` otherwise (every non-grenade kind, an
 ///   explosive-payload grenade, a splash hit, a self-hit, or a FIRED kinetic round -- the thumper,
 ///   any grenade launcher -- even though it carries the same `k_impulse` payload). "Thrown" means
-///   `ProjectileState::weapon == k_default_arm_throw`; today every `k_shock` grenade is thrown
-///   (no fired weapon spawns one), so only the kinetic branch is actually gated by this. Set only
-///   by `resolveProjectileCollisions` on `DamageEvent`; consumed by `physics/flag_step.hpp`'s
+///   `ProjectileState::weapon == weapon::k_default_arm_throw`; today every `k_shock` grenade is
+///   thrown (no fired weapon spawns one), so only the kinetic branch is actually gated by this. Set
+///   only by `resolveProjectileCollisions` on `DamageEvent`; consumed by `physics/flag_step.hpp`'s
 ///   `applyForcedFlagDrops`.
 enum class FlagDropKind : std::uint8_t { k_none, k_conc, k_in_place };
 

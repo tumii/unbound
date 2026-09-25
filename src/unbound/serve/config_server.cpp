@@ -250,7 +250,7 @@ const k_hud_content_pad = 6;
 
 // Colour reference: hud.cpp's naturalBarColor, copied by value (the preview has no C++ to read
 // them from) -- a `color=` token still overrides. `arm` is naturalBarColor's own
-// imColorForWeapon(k_default_arm_throw), i.e. render/visuals.hpp's weaponColor(an arm throwable).
+// imColorForWeapon(weapon::k_default_arm_throw), i.e. render/visuals.hpp's weaponColor(an arm throwable).
 const k_hud_bar_colors = {
   health: '#32E65A', shield: '#78DCFF', energy: '#2896FF', speed: '#50B4FF', arm: '#FF8C1A',
 };
@@ -2072,10 +2072,10 @@ std::string loadoutTablesJson() {
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
         // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
         // category the same way it already excluded `k_melee`, plus an arm throwable
-        // (`isArmThrowable`)/`k_none`. The melee-category rows get their own "melee_weapons" list
-        // below instead.
+        // (`weapon::isArmThrowable`)/`k_none`. The melee-category rows get their own
+        // "melee_weapons" list below instead.
         if (weapon::describe(type).category == weapon::WeaponCategoryType::k_melee ||
-            isArmItemWeapon(type) || type == WeaponType::k_none) {
+            weapon::isArmItemWeapon(type) || type == WeaponType::k_none) {
             continue;
         }
         if (!first_weapon) out << ",";
@@ -2093,17 +2093,17 @@ std::string loadoutTablesJson() {
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
     }
     // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
-    // category is melee, EXCLUDING an arm throwable (`isArmThrowable`)/`k_none` (both also carry
-    // the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row, without
-    // being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp; today
-    // the remaining set is exactly the blade and the shock lance), token/name plus the shock
+    // category is melee, EXCLUDING an arm throwable (`weapon::isArmThrowable`)/`k_none` (both also
+    // carry the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row,
+    // without being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp;
+    // today the remaining set is exactly the blade and the shock lance), token/name plus the shock
     // branch's own numbers (energy_cost/shock_damage_percent/overcharge_s), 0 for the blade's own
     // `shock == false` row.
     out << "],\"melee_weapons\":[";
     bool first_melee = true;
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category != weapon::WeaponCategoryType::k_melee) continue;
-        if (isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+        if (weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
         if (!first_melee) out << ",";
         first_melee = false;
         weapon::Melee const& spec = meleeOf(row.type);

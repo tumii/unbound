@@ -198,7 +198,7 @@ TEST(WeaponFitsLoadoutTest, AnArmThrowFitsOnlyTheArmSlot) {
     Loadout const loadout = defaultLoadout(SuitType::k_heavy);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
-        EXPECT_EQ(weaponFitsLoadout(loadout, slot, k_default_arm_throw),
+        EXPECT_EQ(weaponFitsLoadout(loadout, slot, weapon::k_default_arm_throw),
                   slot == InventorySlot::k_arm)
             << "slot index " << i;
     }
@@ -274,7 +274,7 @@ TEST(ValidateLoadoutTest, AnArmThrowOutsideTheArmSlotIsRejected) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         Loadout with_arm = loadout;
-        with_arm.weapons[i] = k_default_arm_throw;
+        with_arm.weapons[i] = weapon::k_default_arm_throw;
         EXPECT_EQ(validateLoadout(with_arm), static_cast<InventorySlot>(i) == InventorySlot::k_arm)
             << "slot index " << i;
     }
@@ -476,7 +476,7 @@ TEST(SanitizeLoadoutTest, ArmThrowInAnySlotBecomesNone) {
     std::size_t const melee_index = static_cast<std::size_t>(InventorySlot::k_melee);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         Loadout with_arm = loadout;
-        with_arm.weapons[i] = k_default_arm_throw;
+        with_arm.weapons[i] = weapon::k_default_arm_throw;
         Loadout const sanitized = sanitizeLoadout(with_arm);
         // Every slot clears to k_none -- except the melee slot, which the
         // trailing "empty melee never stays empty" repair then refills with
@@ -726,12 +726,12 @@ TEST(DefaultSpawnSlotTest, MeleeIsNeverPickedWhileAnyNonMeleeSlotIsOccupied) {
 // which of the two sits at the higher index.
 TEST(DefaultSpawnSlotTest, AnArmThrowEntryNeverOutranksAGenuineWeaponElsewhere) {
     std::array<WeaponType, k_inventory_slot_count> weapons = {
-        WeaponType::k_melee, k_default_arm_throw, WeaponType::k_pistol,
-        WeaponType::k_none,  WeaponType::k_none,  WeaponType::k_none};
+        WeaponType::k_melee, weapon::k_default_arm_throw, WeaponType::k_pistol,
+        WeaponType::k_none,  WeaponType::k_none,          WeaponType::k_none};
     EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_weapon_2))
         << "arm_throw sits before the real weapon (lower index) -- the real one must still win";
 
-    weapons = {WeaponType::k_melee, WeaponType::k_pistol, k_default_arm_throw,
+    weapons = {WeaponType::k_melee, WeaponType::k_pistol, weapon::k_default_arm_throw,
                WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
     EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_weapon_1))
         << "arm_throw sits after the real weapon (higher index) -- its melee-ranked category must "
@@ -772,14 +772,14 @@ TEST(ValidateLoadoutTest, AnEmptyArmSlotIsValidAndThrowsTheDefaultGrenade) {
     Loadout const loadout = defaultLoadout(SuitType::k_light);
     ASSERT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], WeaponType::k_none);
     EXPECT_TRUE(validateLoadout(loadout));
-    EXPECT_EQ(armWeapon(loadout), k_default_arm_throw);
+    EXPECT_EQ(armWeapon(loadout), weapon::k_default_arm_throw);
     EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
 }
 
 TEST(ValidateLoadoutTest, EveryArmItemFitsTheArmSlotAndNoOtherSlot) {
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const t = static_cast<WeaponType>(i);
-        if (!isArmItemWeapon(t) && !isArmOnly(t)) continue;
+        if (!weapon::isArmItemWeapon(t) && !weapon::isArmOnly(t)) continue;
         Loadout loadout = defaultLoadout(SuitType::k_heavy);
         loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = t;
         EXPECT_TRUE(validateLoadout(loadout)) << weapon::name(t);
@@ -808,7 +808,7 @@ TEST(ValidateLoadoutTest, AMortarInTheArmSlotIsInvalidAndSanitizesToTheDefaultGr
     EXPECT_FALSE(validateLoadout(loadout));
 
     Loadout const sanitized = sanitizeLoadout(loadout);
-    EXPECT_EQ(armWeapon(sanitized), k_default_arm_throw);
+    EXPECT_EQ(armWeapon(sanitized), weapon::k_default_arm_throw);
     EXPECT_TRUE(validateLoadout(sanitized));
 }
 

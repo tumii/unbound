@@ -24,28 +24,6 @@ using weapon::WeaponType;
 ///   wire) -- the range check every wire decoder of a `WeaponType` byte rejects at or past.
 inline constexpr std::size_t k_weapon_type_count = toUnderlying(WeaponType::k_count);
 
-/// \brief Whether `t` is thrown or placed by the arm (a grenade or mine, any behavior x payload)
-///   -- what the former single an arm throwable (`isArmThrowable`) row stood for.
-[[nodiscard]] constexpr bool isArmThrowable(WeaponType t) {
-    weapon::WeaponDescription const& d = weapon::describe(t);
-    return d.category == weapon::WeaponCategoryType::k_arm &&
-           (d.projectile == weapon::ProjectileType::k_grenade ||
-            d.projectile == weapon::ProjectileType::k_mine);
-}
-
-/// \brief Whether `t` is an arm item rather than a weapon for an inventory slot (a throwable,
-///   the grapple, the protector): never a loadout slot's contents, never a weapon-select target.
-///   The railgun is arm-only too, but it is a slot weapon (`InventorySlot::k_arm`).
-[[nodiscard]] constexpr bool isArmItemWeapon(WeaponType t) {
-    return weapon::category(t) == weapon::WeaponCategoryType::k_arm && t != WeaponType::k_railgun;
-}
-
-/// \brief Whether `t` fits only `InventorySlot::k_arm` (the railgun): an arm-category weapon that
-///   is no arm item.
-[[nodiscard]] constexpr bool isArmOnly(WeaponType t) {
-    return weapon::category(t) == weapon::WeaponCategoryType::k_arm && !isArmItemWeapon(t);
-}
-
 /// \brief The body `t` fires (`weapon::projectile`).
 [[nodiscard]] constexpr weapon::ProjectileType projectileKindForWeapon(WeaponType t) {
     return weapon::projectile(t);
@@ -102,8 +80,8 @@ inline constexpr std::size_t k_weapon_type_count = toUnderlying(WeaponType::k_co
 
 /// \brief `t`'s family token: `weaponConfigToken(t)` with a trailing `_s`/`_m`/`_l` size suffix
 ///   removed (`k_disc_launcher_m` -> "disc_launcher", `k_chaingun_l` -> "chaingun"); every other
-///   weapon is its own family (`k_pistol` -> "pistol", an arm throwable (`isArmThrowable`) ->
-///   "arm", `k_railgun` -> "railgun"). What a crosshair file's `family:<token>` selector spells.
+///   weapon is its own family (`k_pistol` -> "pistol", an arm throwable (`weapon::isArmThrowable`)
+///   -> "arm", `k_railgun` -> "railgun"). What a crosshair file's `family:<token>` selector spells.
 /// \pre `t` is a valid WeaponType other than `k_none` (`k_none` has no family).
 [[nodiscard]] constexpr std::string_view weaponFamilyToken(WeaponType t) {
     return weapon::describe(t).family;

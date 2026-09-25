@@ -97,7 +97,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
             EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_melee),
                       options.end());
-            EXPECT_EQ(std::find(options.begin(), options.end(), k_default_arm_throw),
+            EXPECT_EQ(std::find(options.begin(), options.end(), weapon::k_default_arm_throw),
                       options.end());
         }
     }

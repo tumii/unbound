@@ -42,7 +42,7 @@ struct WeaponStats {
     double splash_radius_m = 0.0;
     std::uint8_t magazine = 0;       ///< `magazineRounds(type)`; 0 = no magazine.
     double magazine_reload_s = 0.0;  ///< `magazine_reload` in seconds; 0 while `magazine == 0`.
-    bool arm_only = false;           ///< `isArmOnly(type)`.
+    bool arm_only = false;           ///< `weapon::isArmOnly(type)`.
 };
 
 /// \brief The pip count of a capacity row or a weapon of `category`: sidearm 1, small 2, medium 3,

@@ -47,8 +47,8 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 
 /// \brief The combo options for inventory slot `slot` of `row`: `k_none` first, then every
 ///   `weapon::k_weapons` row (excluding every melee-category row -- `k_melee`/`k_shock_lance` today
-///   -- plus an arm throwable (`isArmThrowable`)/`k_none`) that `weaponFitsLoadout(row, slot, ...)`
-///   accepts, in table order.
+///   -- plus an arm throwable (`weapon::isArmThrowable`)/`k_none`) that `weaponFitsLoadout(row,
+///   slot, ...)` accepts, in table order.
 [[nodiscard]] std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot);
 
 /// \brief The melee slot's own combo options (PLAN-night8-shock-lance): every `weapon::k_weapons`

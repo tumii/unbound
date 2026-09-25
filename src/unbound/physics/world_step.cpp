@@ -498,8 +498,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         // knockback") -- damage_percent above already carries the halved value (set at spawn,
         // spawnThrownProjectile/the table's own halved row, PLAN-night1-launcher-kinetic), so only
         // the impulse side needs the payload check here. A thrown kinetic grenade (the arm's own
-        // throw, isArmThrowable(weapon)) keeps the full 200; a FIRED kinetic round (the thumper,
-        // any grenade launcher) is instead capped at kineticImpulsePercent's own
+        // throw, weapon::isArmThrowable(weapon)) keeps the full 200; a FIRED kinetic round (the
+        // thumper, any grenade launcher) is instead capped at kineticImpulsePercent's own
         // k_fired_kinetic_push_cap_vs_disc of a disc blast's peak impulse -- see that function's
         // own doc. A shock grenade's payload instead halves it (k_shock_impulse_percent, "drop
         // without extra impulse"); explosion.payload carries the payload itself onward so
@@ -511,7 +511,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.impulse_percent = 100;
         if (p.kind == weapon::ProjectileType::k_grenade) {
             if (p.payload == weapon::PayloadType::k_impulse) {
-                bool const thrown = isArmThrowable(p.weapon);
+                bool const thrown = weapon::isArmThrowable(p.weapon);
                 double const disc_peak_mm_s =
                     yieldPropertiesForWeapon(WeaponType::k_disc_launcher_s)
                         .explosion_peak_impulse.numerical_value_in(kg * mm / s);
@@ -542,7 +542,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // and its own stored payload/damage_percent. applyExplosionForce's deployable pass skips any
     // deployable already at hitpoints <= 0, so a chain reaction can zero but never re-damage a
     // mine that has already gone off.
-    ProjectileYieldProperties const grenade_yield = yieldPropertiesForWeapon(k_default_arm_throw);
+    ProjectileYieldProperties const grenade_yield =
+        yieldPropertiesForWeapon(weapon::k_default_arm_throw);
     std::vector<bool> mine_detonated(next.deployables.size(), false);
     bool mine_chain_progressed = true;
     while (mine_chain_progressed) {

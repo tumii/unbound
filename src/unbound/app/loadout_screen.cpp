@@ -36,7 +36,7 @@ std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot s
     std::vector<WeaponType> options = {WeaponType::k_none};
     for (weapon::WeaponDescription const& table_row : weapon::k_weapons) {
         if (table_row.category == weapon::WeaponCategoryType::k_melee ||
-            isArmItemWeapon(table_row.type) || table_row.type == WeaponType::k_none) {
+            weapon::isArmItemWeapon(table_row.type) || table_row.type == WeaponType::k_none) {
             continue;
         }
         if (weaponFitsLoadout(row, slot, table_row.type)) options.push_back(table_row.type);
@@ -86,7 +86,7 @@ float weaponComboWidthPx() {
     static float const k_width = [] {
         float longest = 0.0f;
         for (weapon::WeaponDescription const& row : weapon::k_weapons) {
-            if (isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+            if (weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
             longest =
                 std::max(longest, ImGui::CalcTextSize(std::string(row.display_name).c_str()).x);
         }

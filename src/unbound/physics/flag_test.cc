@@ -117,7 +117,7 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
     double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
-    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(k_default_arm_throw);
+    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
     Speed const expected =
         arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 
@@ -129,7 +129,8 @@ TEST(FlagThrowSpeedTest, EqualsTheArmThrowEnergyFormulaFromTheWeaponAndProjectil
 // "check if [flight] is modelled correctly like 10kg" (the backlog's own bug report) is exactly
 // this relation, not a literal number.
 TEST(FlagThrowSpeedTest, IsBelowTheGrenadesOwnArmThrowLaunchSpeed) {
-    Speed const grenade_launch_speed = launchSpeedMmPerSecond(k_default_arm_throw) * (mm / s);
+    Speed const grenade_launch_speed =
+        launchSpeedMmPerSecond(weapon::k_default_arm_throw) * (mm / s);
     EXPECT_LT(flagThrowSpeed(), grenade_launch_speed);
 }
 

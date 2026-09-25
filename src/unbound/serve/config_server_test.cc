@@ -681,7 +681,7 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
 
         for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
             WeaponType const w = static_cast<WeaponType>(i);
-            if (isArmItemWeapon(w) || w == WeaponType::k_none) continue;
+            if (weapon::isArmItemWeapon(w) || w == WeaponType::k_none) continue;
             std::string const token = "\"" + std::string(weaponConfigToken(w)) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing weapon token: " << token;

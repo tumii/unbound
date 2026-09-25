@@ -195,14 +195,14 @@ void installLoadoutChoices() {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_suit", suit_choices);
     }
     // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
-    // category IS melee, EXCLUDING an arm throwable (`isArmThrowable`)/`k_none` (both also carry
-    // the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row, without
-    // being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp), no
-    // "none" entry (the melee slot may never sit empty).
+    // category IS melee, EXCLUDING an arm throwable (`weapon::isArmThrowable`)/`k_none` (both also
+    // carry the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row,
+    // without being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp),
+    // no "none" entry (the melee slot may never sit empty).
     std::vector<std::string_view> melee_choices;
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category != weapon::WeaponCategoryType::k_melee) continue;
-        if (isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+        if (weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
         melee_choices.push_back(weaponConfigToken(row.type));
     }
     for (int i = 1; i <= 9; ++i) {
@@ -210,8 +210,8 @@ void installLoadoutChoices() {
     }
     std::vector<std::string_view> position_choices = {"none"};
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
-        if (row.category == weapon::WeaponCategoryType::k_melee || isArmItemWeapon(row.type) ||
-            row.type == WeaponType::k_none) {
+        if (row.category == weapon::WeaponCategoryType::k_melee ||
+            weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) {
             continue;
         }
         position_choices.push_back(weaponConfigToken(row.type));
@@ -227,11 +227,11 @@ void installLoadoutChoices() {
     // slots, which only touches the four numbered positions above.
     std::vector<std::string_view> arm_weapon_choices = {"none"};
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
-        if (row.category == weapon::WeaponCategoryType::k_melee || isArmItemWeapon(row.type) ||
-            row.type == WeaponType::k_none) {
+        if (row.category == weapon::WeaponCategoryType::k_melee ||
+            weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) {
             continue;
         }
-        if (isArmOnly(row.type) || row.category == weapon::WeaponCategoryType::k_side_arm ||
+        if (weapon::isArmOnly(row.type) || row.category == weapon::WeaponCategoryType::k_side_arm ||
             row.category == weapon::WeaponCategoryType::k_small) {
             arm_weapon_choices.push_back(weaponConfigToken(row.type));
         }

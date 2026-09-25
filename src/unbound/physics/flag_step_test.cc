@@ -2483,7 +2483,7 @@ TEST(StepWorldFlagIntegrationTest,
     round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = k_default_arm_throw;
+    round.weapon = weapon::k_default_arm_throw;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =
@@ -2556,7 +2556,7 @@ TEST(StepWorldFlagIntegrationTest,
     round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = weapon::PayloadType::k_shock;
     // A shock payload is thrown-only -- no fired weapon spawns one (PLAN-night1-launcher-kinetic).
-    round.weapon = k_default_arm_throw;
+    round.weapon = weapon::k_default_arm_throw;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
     round.position = Vec3Point<ExactLength>{
@@ -2618,7 +2618,7 @@ TEST(StepWorldFlagIntegrationTest,
         // A thrown (arm) kinetic/shock grenade -- the spawn-held exemption applies regardless of
         // weapon, but this keeps the fixture consistent with the file's other kinetic/shock
         // direct-hit cases (PLAN-night1-launcher-kinetic).
-        round.weapon = k_default_arm_throw;
+        round.weapon = weapon::k_default_arm_throw;
         round.owner = 9;
         round.spawn_timestamp = tickFromNanos(0);
         round.position =
@@ -2645,10 +2645,10 @@ TEST(StepWorldFlagIntegrationTest,
 }
 
 // PLAN-night1-launcher-kinetic: FlagDropKind's own doc -- "a fired kinetic round never sets this"
-// -- restricts the forced conc drop to a THROWN (isArmThrowable(weapon)) kinetic grenade. A round
-// fired from a weapon (the thumper, here) that carries the same k_impulse payload must never force
-// the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all, and
-// the flag stays exactly k_carried by the same holder.
+// -- restricts the forced conc drop to a THROWN (weapon::isArmThrowable(weapon)) kinetic grenade. A
+// round fired from a weapon (the thumper, here) that carries the same k_impulse payload must never
+// force the flag off a carrier: through the full stepWorld pipeline, no k_dropped FlagEvent at all,
+// and the flag stays exactly k_carried by the same holder.
 TEST(StepWorldFlagIntegrationTest,
      FiredKineticDirectHitOnACarrierNeverForcesTheFlagDropThroughStepWorld) {
     GameMap const map = flatFloor();

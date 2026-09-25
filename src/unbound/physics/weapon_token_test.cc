@@ -50,7 +50,7 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
 
 TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_pistol), "pistol");
-    EXPECT_EQ(weaponFamilyToken(k_default_arm_throw), "arm");
+    EXPECT_EQ(weaponFamilyToken(weapon::k_default_arm_throw), "arm");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_railgun), "railgun");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_mortar), "mortar");
     // PLAN-night8-shock-lance

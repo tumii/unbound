@@ -242,7 +242,7 @@ TEST(WeaponLookupTest, NameSlotKindAndFiringPropertiesReadTheTable) {
 // deliberately not pinned here, unlike the size-variant rows above. ---
 
 TEST(ArmThrowTest, IdentifiesAsTheArmWeaponTypeAndFiresGrenades) {
-    weapon::WeaponDescription const& arm = weapon::describe(k_default_arm_throw);
+    weapon::WeaponDescription const& arm = weapon::describe(weapon::k_default_arm_throw);
     EXPECT_EQ(arm.category, weapon::WeaponCategoryType::k_arm);
     EXPECT_EQ(projectileKindForWeapon(arm.type), weapon::ProjectileType::k_grenade);
     EXPECT_GT(arm.cooldown, 0 * ns);
@@ -251,7 +251,7 @@ TEST(ArmThrowTest, IdentifiesAsTheArmWeaponTypeAndFiresGrenades) {
 // Backlog: "less force" than the grenade launcher -- a relation on the two
 // weapons' own rows, not either one's literal number.
 TEST(ArmThrowTest, LaunchSpeedIsSlowerThanTheGrenadeLauncherSItSharesAProjectileWith) {
-    EXPECT_LT(launchSpeedMmPerSecond(k_default_arm_throw),
+    EXPECT_LT(launchSpeedMmPerSecond(weapon::k_default_arm_throw),
               launchSpeedMmPerSecond(WeaponType::k_grenade_launcher_s));
 }
 
@@ -271,7 +271,7 @@ TEST(ProjectileKindForTest, FlagArmItemAnswersGrenadeThoughItIsNeverActuallyReac
 // mechanism itself, not the item (see armItemName's own doc comment). ---
 
 TEST(ArmItemNameTest, DiffersFromTheArmWeaponsOwnCatalogueName) {
-    EXPECT_NE(armItemName(ArmItem::k_grenade), weaponName(k_default_arm_throw));
+    EXPECT_NE(armItemName(ArmItem::k_grenade), weaponName(weapon::k_default_arm_throw));
 }
 
 TEST(ArmItemNameTest, IsNeverEmpty) { EXPECT_FALSE(armItemName(ArmItem::k_grenade).empty()); }
@@ -294,7 +294,7 @@ TEST(ArmSpinupNsTest, GrappleAndWeaponHaveNoSpinup) {
 }
 
 TEST(ArmFireCooldownNsTest, GrenadeAndProtectorShareTheArmThrowsOwnFireCooldown) {
-    NanosecondI64 const throw_cooldown = weapon::describe(k_default_arm_throw).cooldown;
+    NanosecondI64 const throw_cooldown = weapon::describe(weapon::k_default_arm_throw).cooldown;
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_grenade), throw_cooldown);
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_protector_turret), throw_cooldown);
 }
@@ -303,7 +303,7 @@ TEST(ArmFireCooldownNsTest, GrappleUsesItsOwnDedicatedFireCooldown) {
     EXPECT_EQ(armFireCooldownNs(ArmItem::k_grapple), k_grapple_fire_cooldown_ns);
     // Distinct from the grenade/protector throw cooldown -- a real per-item value, not an alias.
     EXPECT_NE(armFireCooldownNs(ArmItem::k_grapple),
-              weapon::describe(k_default_arm_throw).cooldown);
+              weapon::describe(weapon::k_default_arm_throw).cooldown);
 }
 
 TEST(ArmFireCooldownNsTest, WeaponIsZero) {
@@ -347,7 +347,8 @@ TEST(ArmSpinupNsTest, FlagSharesTheGrenadeAndProtectorsSpinup) {
 }
 
 TEST(ArmFireCooldownNsTest, FlagSharesTheArmThrowsOwnFireCooldownLikeGrenadeAndProtector) {
-    EXPECT_EQ(armFireCooldownNs(ArmItem::k_flag), weapon::describe(k_default_arm_throw).cooldown);
+    EXPECT_EQ(armFireCooldownNs(ArmItem::k_flag),
+              weapon::describe(weapon::k_default_arm_throw).cooldown);
 }
 
 TEST(ArmUsesThrowKeyTest, FlagUsesTheThrowKeyLikeEveryNonWeaponItem) {

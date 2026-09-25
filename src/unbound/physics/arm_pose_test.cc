@@ -28,7 +28,7 @@ using namespace mp_units::si::unit_symbols;
 
 inline constexpr Length k_tol = 1e-6 * mm;
 
-NanosecondI64 const k_reload = weapon::describe(k_default_arm_throw).cooldown;
+NanosecondI64 const k_reload = weapon::describe(weapon::k_default_arm_throw).cooldown;
 
 std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
 std::array<Vec3<double>, 4> const k_cardinal_aims = {
