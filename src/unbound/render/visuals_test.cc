@@ -400,7 +400,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     ASSERT_EQ(events.fires.size(), 1u);
     ASSERT_EQ(world.projectiles.size(), 1u);
     ProjectileState const& round = world.projectiles.front();
-    ASSERT_EQ(round.kind, weapon::ProjectileType::k_rail_slug);
+    ASSERT_EQ(projectileBody(round), weapon::ProjectileType::k_rail_slug);
 
     Vec3<Length> const start{round.prev_position.x, round.prev_position.y, round.prev_position.z};
     Vec3<Length> const despawn_position{round.position.x, round.position.y, round.position.z};

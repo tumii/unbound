@@ -67,7 +67,7 @@ TEST(RemoteProjectileReconstructor, TrajectoryParityWithStepProjectile) {
     ProjectileState ref;
     ref.id = fire.projectile_id;
     ref.owner = fire.owner;
-    ref.kind = weapon::projectile(fire.weapon);
+    ref.weapon = referenceWeapon(weapon::projectile(fire.weapon));
     ref.position = fire.position;
     ref.prev_position = fire.position;
     ref.velocity = fire.velocity;
@@ -117,7 +117,7 @@ TEST(RemoteProjectileReconstructor, CatchUpLateFireEvent) {
     ProjectileState ref;
     ref.id = fire.projectile_id;
     ref.owner = fire.owner;
-    ref.kind = weapon::projectile(fire.weapon);
+    ref.weapon = referenceWeapon(weapon::projectile(fire.weapon));
     ref.position = fire.position;
     ref.prev_position = fire.position;
     ref.velocity = fire.velocity;
@@ -489,7 +489,7 @@ TEST(RemoteProjectileReconstructor, RailSlugRemovedExactlyAtTheLingerBoundary) {
     ProjectileState ref;
     ref.id = fire.projectile_id;
     ref.owner = fire.owner;
-    ref.kind = weapon::projectile(fire.weapon);
+    ref.weapon = referenceWeapon(weapon::projectile(fire.weapon));
     ref.position = fire.position;
     ref.prev_position = fire.position;
     ref.velocity = fire.velocity;

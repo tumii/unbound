@@ -69,7 +69,7 @@ TEST(RemoteProjectileReconstructorSmoke,
         TickPoint const client_now = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
         reconstructor.step(client_now, map, constraint, {});
         for (ProjectileState const& p : reconstructor.projectiles()) {
-            if (p.kind == weapon::ProjectileType::k_rail_slug) saw_rail_slug = true;
+            if (projectileBody(p) == weapon::ProjectileType::k_rail_slug) saw_rail_slug = true;
         }
 
         // Server side: hold the fire key down (the railgun's own cooldown throttles repeats), tick,

@@ -108,10 +108,10 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     ego.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};  // far away, uninvolved
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = weapon::ProjectileType::k_ball;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_ball);
     projectiles[0].position =
         Vec3Point<ExactLength>{1000 * mm, 0 * mm, 0 * mm};  // well inside the blast radius
-    projectiles[1].kind = weapon::ProjectileType::k_ball;
+    projectiles[1].weapon = referenceWeapon(weapon::ProjectileType::k_ball);
     projectiles[1].position =
         Vec3Point<ExactLength>{5000 * mm, 0 * mm, 0 * mm};  // outside the blast radius
 

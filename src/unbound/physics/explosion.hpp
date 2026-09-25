@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cassert>
 #include <cstdint>
 #include <vector>
 
@@ -9,6 +10,9 @@
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 
@@ -41,6 +45,29 @@ struct Explosion {
     // peak_damage*damage_percent falloff unchanged.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
+
+/// \brief The blast radius of `e`: its source weapon's `weapon::Explosion::radius`.
+/// \pre `hasExtension<weapon::Explosion>(e.source_weapon)` (asserted in debug).
+[[nodiscard]] inline MilliMeterF64 explosionRadius(Explosion const& e) {
+    weapon::Explosion const* const blast = extension<weapon::Explosion>(e.source_weapon);
+    assert(blast != nullptr);
+    return blast->radius;
+}
+
+/// \brief The push scale of `e` in percent: its source weapon's `weapon::Explosion::push` (100
+///   unscaled; an impulse payload's 200, a shock payload's 50).
+/// \pre as `explosionRadius`.
+[[nodiscard]] inline std::uint8_t explosionPushPercent(Explosion const& e) {
+    weapon::Explosion const* const blast = extension<weapon::Explosion>(e.source_weapon);
+    assert(blast != nullptr);
+    return static_cast<std::uint8_t>(blast->push.numerical_value_in(percent));
+}
+
+/// \brief The payload of `e`: `weapon::payload(e.source_weapon)` (`k_none` for a `k_none`
+///   source weapon).
+[[nodiscard]] inline weapon::PayloadType explosionPayload(Explosion const& e) {
+    return weapon::payload(e.source_weapon);
+}
 
 /// \brief One-shot outward impulse: falls off LINEARLY from peak_impulse at distance 0 to exactly
 ///   0 at explosion.radius_mm, then velocity_change = impulse_vector / mass.

@@ -375,12 +375,10 @@ TEST(PlacedDeployableTest, ProtectorFieldsMatchTheDocumentedContract) {
 
 TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     ProjectileState p;
-    p.kind = weapon::ProjectileType::k_grenade;
-    p.chassis = weapon::ImpactBehavior::k_hover;
+    p.weapon = weapon::WeaponType::k_mine_impulse;
     p.owner = 3;
     p.owner_team = 1;
     p.position = Vec3Point<ExactLength>{500 * mm, -200 * mm, 4000 * mm};
-    p.payload = weapon::PayloadType::k_impulse;
     p.damage_percent = 55;
 
     DeployableState const d = mineFromProjectile(p, 11);
@@ -1063,7 +1061,7 @@ TEST(StepProtectorTest, NoProjectilesDecaysCooldownAndFiresNothing) {
 TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner = 99;
     projectiles[0].owner_team = 2;  // hostile to the turret's team 1
     projectiles[0].motion = ProjectileMotion::k_free;
@@ -1072,7 +1070,7 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
     ProtectorTick const tick =
         stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns);
     ASSERT_TRUE(tick.round.has_value());
-    EXPECT_EQ(tick.round->kind, weapon::ProjectileType::k_bullet_light);
+    EXPECT_EQ(projectileBody(*tick.round), weapon::ProjectileType::k_bullet_light);
     EXPECT_EQ(tick.round->weapon, weapon::WeaponType::k_chaingun_s);
     EXPECT_EQ(tick.round->owner, turret.owner);
     EXPECT_EQ(tick.round->owner_team, turret.team_id);
@@ -1092,7 +1090,7 @@ TEST(StepProtectorTest, HostileDiscWithinRangeFiresAChaingunRound) {
 TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
     DeployableState const turret = makeTurret();  // aim_yaw 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 30.0 * std::numbers::pi_v<double> / 180.0;
@@ -1109,7 +1107,7 @@ TEST(StepProtectorTest, FiresAssoonAsTheLeadSolutionEntersTheWiderFireCone) {
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 1;  // same team as the turret
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
@@ -1122,7 +1120,7 @@ TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
 TEST(StepProtectorTest, TargetBeyondTrackRadiusIsIgnored) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};  // > 10m
@@ -1135,7 +1133,7 @@ TEST(StepProtectorTest, TargetBeyondTrackRadiusIsIgnored) {
 TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_bullet_light;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
@@ -1151,7 +1149,7 @@ TEST(StepProtectorTest, SmallChaingunRoundIsNeverATarget) {
 TEST(StepProtectorTest, FiredRoundSitsAtTheMuzzleAtMuzzleSpeedAndGatesTheNextTick) {
     DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};  // straight +x
@@ -1184,29 +1182,30 @@ TEST(StepProtectorTest, EveryDocumentedRejectionTogetherStillFiresNothing) {
     DeployableState const turret = makeTurret();  // owner 4, team 1, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(5);
 
-    projectiles[0].kind = weapon::ProjectileType::k_disc;  // friendly (same team)
+    projectiles[0].weapon =
+        referenceWeapon(weapon::ProjectileType::k_disc);  // friendly (same team)
     projectiles[0].owner_team = 1;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[1].kind = weapon::ProjectileType::k_bullet_light;  // small
+    projectiles[1].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);  // small
     projectiles[1].owner_team = 2;
     projectiles[1].motion = ProjectileMotion::k_free;
     projectiles[1].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[2].kind = weapon::ProjectileType::k_disc;  // past the track radius
+    projectiles[2].weapon =
+        referenceWeapon(weapon::ProjectileType::k_disc);  // past the track radius
     projectiles[2].owner_team = 2;
     projectiles[2].motion = ProjectileMotion::k_free;
     projectiles[2].position = Vec3Point<ExactLength>{11000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[3].kind = weapon::ProjectileType::k_disc;  // already despawning
+    projectiles[3].weapon = referenceWeapon(weapon::ProjectileType::k_disc);  // already despawning
     projectiles[3].owner_team = 2;
     projectiles[3].motion = ProjectileMotion::k_free;
     projectiles[3].should_despawn = true;
     projectiles[3].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
 
-    projectiles[4].kind = weapon::ProjectileType::k_grenade;  // stuck, not k_free
-    projectiles[4].chassis = weapon::ImpactBehavior::k_sticky;
+    projectiles[4].weapon = weapon::WeaponType::k_grenade_sticky_explosive;  // stuck, not k_free
     projectiles[4].owner_team = 2;
     projectiles[4].motion = ProjectileMotion::k_stuck;
     projectiles[4].position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 1000 * mm};
@@ -1223,13 +1222,13 @@ TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
     std::vector<ProjectileState> projectiles(2);
 
     // The farther target, listed FIRST (index order must not matter): along +y, 8000mm out.
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};
 
     // The closer target: along +x, 3000mm out.
-    projectiles[1].kind = weapon::ProjectileType::k_disc;
+    projectiles[1].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[1].owner_team = 2;
     projectiles[1].motion = ProjectileMotion::k_free;
     projectiles[1].position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
@@ -1251,7 +1250,7 @@ TEST(StepProtectorTest, TwoHostileTargetsAimsAtTheCloserOne) {
 TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyOverhead) {
     DeployableState const turret = makeTurret();  // centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     // Directly above the centre -- the steepest pitch stepProtector can ever be asked for.
@@ -1271,7 +1270,7 @@ TEST(StepProtectorTest, AimPitchNeverExceedsTheQuarterTurnClampForATargetNearlyO
 bool trackAndFireAtBearing(DeployableState* turret, std::int64_t* now_ns, double bearing_rad,
                            double range_mm, int max_ticks) {
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{
@@ -1365,7 +1364,7 @@ TEST(StepProtectorTurnRateTest, TwoOppositeSidesEngageFewerShotsThanASingleSide)
 TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) {
     DeployableState turret = makeTurret();  // aim_yaw 0, aim_yaw_rate 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
@@ -1401,7 +1400,7 @@ TEST(StepProtectorTurnRateTest, AimIsNotInstantYetEventuallyReachesAColdTarget) 
 TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
     DeployableState turret = makeTurret();  // aim_yaw/aim_yaw_rate start at 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;  // near-full reversal
@@ -1428,7 +1427,7 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverExceedsTheDocumentedRateCap) {
 TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAccelCapPerTick) {
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
@@ -1461,7 +1460,7 @@ TEST(StepProtectorTurnRateTest, AimYawRateNeverChangesFasterThanTheDocumentedAcc
 TEST(StepProtectorTurnRateTest, AimYawPerTickChangeNeverExceedsTheRateCap) {
     DeployableState turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 170.0 * std::numbers::pi_v<double> / 180.0;
@@ -1502,7 +1501,7 @@ TEST(StepProtectorTurnRateTest,
      CooldownStaysZeroWhileYawCatchesUpThenFiresTheInstantItIsInTheCone) {
     DeployableState turret = makeTurret();  // aim_yaw 0, fire_cooldown_remaining_ns 0
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     double const bearing_rad = 90.0 * std::numbers::pi_v<double> / 180.0;  // a quarter turn away
@@ -1541,7 +1540,7 @@ TEST(StepProtectorTurnRateTest,
 TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurstCountThenStops) {
     DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
@@ -1585,7 +1584,7 @@ TEST(StepProtectorBurstTest, KeepsFiringAtTheLastHittablePointForExactlyTheBurst
 TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingImmediately) {
     DeployableState turret = makeTurret();  // aim_yaw 0, centre (0, 0, 1000)
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = weapon::ProjectileType::k_disc;
+    projectiles[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     projectiles[0].owner_team = 2;
     projectiles[0].motion = ProjectileMotion::k_free;
     projectiles[0].position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
@@ -1611,7 +1610,7 @@ TEST(StepProtectorBurstTest, NewTargetMidBurstResetsTheBurstAndResumesTrackingIm
     ASSERT_EQ(turret.burst_remaining, k_protector_burst_shots_after_target_lost - 1);
 
     std::vector<ProjectileState> new_target(1);
-    new_target[0].kind = weapon::ProjectileType::k_disc;
+    new_target[0].weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     new_target[0].owner_team = 2;
     new_target[0].motion = ProjectileMotion::k_free;
     new_target[0].position = Vec3Point<ExactLength>{0 * mm, 8000 * mm, 1000 * mm};  // 90 deg away

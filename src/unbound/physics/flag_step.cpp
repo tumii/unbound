@@ -341,8 +341,8 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
         if (damage_out != nullptr) {
             damage_out->push_back(DamageEvent{
                 projectile.owner, projectile.owner, 0, projectile.position, projectile.velocity,
-                weapon::describe(projectile.kind).mass, DamageSource::k_projectile, projectile.kind,
-                firingWeapon(projectile.kind, projectile.weapon)});
+                weapon::describe(projectileBody(projectile)).mass, DamageSource::k_projectile,
+                projectileBody(projectile), projectile.weapon});
         }
     }
 }

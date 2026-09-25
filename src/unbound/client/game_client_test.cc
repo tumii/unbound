@@ -186,7 +186,7 @@ TEST(GameClientTest, LeanSnapshotPreservesOwnPredictedProjectiles) {
     ProjectileState shot;
     shot.id = 42;
     shot.owner = 0;
-    shot.kind = weapon::ProjectileType::k_bullet_light;
+    shot.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     shot.spawn_timestamp = tickFromNanos(0);
     shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
     shot.prev_position = shot.position;
@@ -222,7 +222,7 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
     ProjectileState shot;
     shot.id = 42;
     shot.owner = 0;
-    shot.kind = weapon::ProjectileType::k_bullet_light;
+    shot.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
     shot.spawn_timestamp = tickFromNanos(0);
     shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
     shot.prev_position = shot.position;

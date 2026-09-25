@@ -629,7 +629,7 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     disc.id = 42;
     disc.owner = 99;
     disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
-    disc.kind = weapon::ProjectileType::k_disc;
+    disc.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     disc.motion = ProjectileMotion::k_free;
     disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
     disc.prev_position = disc.position;
@@ -648,7 +648,8 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     EXPECT_TRUE(found_turret_fire);
     bool found_round = false;
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind == weapon::ProjectileType::k_bullet_light && p.owner == turret.owner) {
+        if (projectileBody(p) == weapon::ProjectileType::k_bullet_light &&
+            p.owner == turret.owner) {
             found_round = true;
         }
     }
@@ -690,7 +691,7 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
     disc.id = 42;
     disc.owner = 99;
     disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
-    disc.kind = weapon::ProjectileType::k_disc;
+    disc.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
     disc.motion = ProjectileMotion::k_free;
     disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
     disc.prev_position = disc.position;
@@ -710,7 +711,8 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
 
     bool found_round = false;
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind != weapon::ProjectileType::k_bullet_light || p.owner != turret.owner) continue;
+        if (projectileBody(p) != weapon::ProjectileType::k_bullet_light || p.owner != turret.owner)
+            continue;
         found_round = true;
         // The round's own sweep this tick is real (non-degenerate): prev_position is the muzzle
         // it fired from, exactly matching the fire event's own reported position -- the render's
@@ -760,7 +762,7 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
         WorldStepEvents events;
         world = stepWorld(world, idle_input, map, nullptr, &events);
         for (DespawnEvent const& e : events.despawns) {
-            if (e.kind == weapon::ProjectileType::k_grenade) despawn_seen = true;
+            if (weapon::behavior(e.weapon) == weapon::ImpactBehavior::k_hover) despawn_seen = true;
         }
     }
     EXPECT_TRUE(despawn_seen);
@@ -2691,7 +2693,6 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
 
     auto make_descending_bolt = [](weapon::WeaponType fired_by) {
         ProjectileState p;
-        p.kind = weapon::ProjectileType::k_bolt;
         p.weapon = fired_by;
         p.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
         p.prev_position = p.position;
@@ -2737,9 +2738,6 @@ TEST(StepWorldProjectileExplosionTest,
     GameMap const map = makeFlatTestMap();
 
     ProjectileState kinetic_round;
-    kinetic_round.kind = weapon::ProjectileType::k_grenade;
-    kinetic_round.chassis = weapon::ImpactBehavior::k_impact;
-    kinetic_round.payload = weapon::PayloadType::k_impulse;
     kinetic_round.weapon = weapon::WeaponType::k_thumper;
     kinetic_round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     kinetic_round.prev_position = kinetic_round.position;
@@ -2758,7 +2756,6 @@ TEST(StepWorldProjectileExplosionTest,
         << "the event's payload must match the Explosion built in the very same stepWorld call";
 
     ProjectileState bolt_ex;
-    bolt_ex.kind = weapon::ProjectileType::k_bolt;
     bolt_ex.weapon = weapon::WeaponType::k_impaler_ex_s;
     bolt_ex.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     bolt_ex.prev_position = bolt_ex.position;
@@ -2859,7 +2856,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
     world = stepWorld(world, input_msg, map);
 
     ASSERT_EQ(world.projectiles.size(), 1u);
-    EXPECT_EQ(world.projectiles.front().kind, weapon::ProjectileType::k_disc);
+    EXPECT_EQ(projectileBody(world.projectiles.front()), weapon::ProjectileType::k_disc);
     EXPECT_EQ(world.projectiles.front().damage_percent,
               damagePercent(weapon::WeaponType::k_disc_launcher_l));
 }
@@ -5942,7 +5939,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
 
     bool grenade_in_world_owned_by_agent = false;
     for (ProjectileState const& p : world.projectiles) {
-        if (p.kind == weapon::ProjectileType::k_grenade &&
+        if (projectileBody(p) == weapon::ProjectileType::k_grenade &&
             p.owner == world.agents.front().agent_id) {
             grenade_in_world_owned_by_agent = true;
         }
@@ -7649,7 +7646,6 @@ ProjectileState makeChainguRoundInto(DeployableState const& target, std::uint64_
     double const near_face_mm =
         toMillimeters(target.center.x) - toMillimeters(target.half_extents.x);
     ProjectileState round;
-    round.kind = weapon::ProjectileType::k_bullet_light;
     round.weapon = weapon::WeaponType::k_chaingun_s;
     round.owner = owner;
     round.position = Vec3Point<ExactLength>{static_cast<Millimeters>(near_face_mm - 100.0) * mm,
@@ -7924,7 +7920,6 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     world.agents = {teammate};
 
     ProjectileState blast;
-    blast.kind = weapon::ProjectileType::k_bolt;
     blast.weapon = weapon::WeaponType::k_impaler_ex_s;
     blast.owner = teammate.agent_id;
     blast.owner_team = teammate.team_id;
@@ -8211,11 +8206,8 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     world.agents = {owner, target};
 
     ProjectileState grenade;
-    grenade.kind = weapon::ProjectileType::k_grenade;
-    grenade.chassis = weapon::ImpactBehavior::k_sticky;
-    grenade.payload = payload;
-    // A sticky chassis is thrown-only (grenadeSpecForFiredWeapon never returns it) -- the arm
-    // throwable of this chassis and payload, whose own table push the blast reads.
+    // A sticky chassis is thrown-only -- the arm throwable of this chassis and payload, whose own
+    // table push the blast reads.
     grenade.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, payload);
     grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
@@ -8269,10 +8261,9 @@ namespace {
 // (0, 0, ~0) -- the SAME blast location for every call. A stationary light suit sits at
 // `target_x_mm` the whole time, clear of the round's own vertical fall path (LightSuit's own
 // 300mm radius, well under this test's 1500mm offset), so only the blast's SPLASH push is
-// measured, never a direct hit. `chassis` is k_impact so an exploding kind never bounces away
-// first. Returns the target's own speed once the round has fully despawned.
-double blastSpeedAtFixedDistance(GameMap const& map, weapon::ProjectileType kind,
-                                 weapon::WeaponType weapon, weapon::PayloadType payload,
+// measured, never a direct hit. Every weapon it is called with detonates on its first contact
+// (no bounce away first). Returns the target's own speed once the round has fully despawned.
+double blastSpeedAtFixedDistance(GameMap const& map, weapon::WeaponType weapon,
                                  Millimeters target_x_mm) {
     WorldState world;
     PlayerState target;
@@ -8283,9 +8274,6 @@ double blastSpeedAtFixedDistance(GameMap const& map, weapon::ProjectileType kind
     world.agents = {target};
 
     ProjectileState round;
-    round.kind = kind;
-    round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = payload;
     round.weapon = weapon;
     round.owner = 99;  // not the target, never in world.agents
     round.spawn_timestamp = world.tick;
@@ -8308,12 +8296,10 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
     GameMap const map = makeFlatTestMap();
     constexpr Millimeters k_target_x_mm = 1500;
 
-    double const grenade_speed = blastSpeedAtFixedDistance(
-        map, weapon::ProjectileType::k_grenade, weapon::WeaponType::k_thumper,
-        weapon::PayloadType::k_impulse, k_target_x_mm);
-    double const disc_speed = blastSpeedAtFixedDistance(
-        map, weapon::ProjectileType::k_disc, weapon::WeaponType::k_disc_launcher_s,
-        weapon::PayloadType::k_explosive, k_target_x_mm);
+    double const grenade_speed =
+        blastSpeedAtFixedDistance(map, weapon::WeaponType::k_thumper, k_target_x_mm);
+    double const disc_speed =
+        blastSpeedAtFixedDistance(map, weapon::WeaponType::k_disc_launcher_s, k_target_x_mm);
 
     ASSERT_GT(disc_speed, 0.0) << "test setup: the disc blast must have pushed the target";
     EXPECT_GT(grenade_speed, 0.0) << "test setup: the fired kinetic round must still push some";
@@ -8350,11 +8336,10 @@ BlastOutcome readTarget(WorldState const& world, PlayerState const& before,
     return out;
 }
 
-// Drops the round `weapon` fires straight down onto (0, 0, ~0) of a flat floor, with an impact
-// chassis so it detonates where it lands; a resting light suit waits at x = 1500 mm, clear of the
-// fall line, so only the splash reaches it.
-BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w,
-                                         std::optional<weapon::PayloadType> payload_field = {}) {
+// Drops the round `weapon` fires straight down onto (0, 0, ~0) of a flat floor; every weapon it is
+// called with detonates on its first contact, so it detonates where it lands. A resting light suit
+// waits at x = 1500 mm, clear of the fall line, so only the splash reaches it.
+BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w) {
     WorldState world;
     PlayerState target;
     target.agent_id = 1;
@@ -8364,9 +8349,6 @@ BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType 
     world.agents = {target};
 
     ProjectileState round;
-    round.kind = weapon::projectile(w);
-    round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = payload_field.value_or(weapon::payload(w));
     round.weapon = w;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
@@ -8488,24 +8470,6 @@ TEST(ExplosionEventPayloadTest, MineWithAPayloadOutsideTheGrenadeSetBlastsAsTheE
                   reference.explosions.front().impulse_percent);
         EXPECT_DOUBLE_EQ(out.target_speed_mm_s, reference.target_speed_mm_s);
     }
-}
-
-// The blast reads the weapon's row, not ProjectileState::payload: an explosive impact grenade whose
-// payload field says impulse still blasts exactly like the plain explosive one.
-TEST(BlastPushFromWeaponTest, GrenadeBlastFollowsItsWeaponNotItsPayloadField) {
-    GameMap const map = makeFlatTestMap();
-    weapon::WeaponType const w =
-        weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive);
-    BlastOutcome const matched = dropRoundNextToRestingAgent(map, w);
-    BlastOutcome const mismatched =
-        dropRoundNextToRestingAgent(map, w, weapon::PayloadType::k_impulse);
-
-    ASSERT_EQ(matched.explosions.size(), 1u);
-    ASSERT_EQ(mismatched.explosions.size(), 1u);
-    EXPECT_EQ(mismatched.explosions.front().payload, weapon::PayloadType::k_explosive);
-    EXPECT_EQ(mismatched.explosions.front().impulse_percent,
-              matched.explosions.front().impulse_percent);
-    EXPECT_DOUBLE_EQ(mismatched.target_speed_mm_s, matched.target_speed_mm_s);
 }
 
 // Smoke: an impulse arm grenade thrown at a standing bot through stepWorld pushes it away from the

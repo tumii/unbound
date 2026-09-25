@@ -1606,16 +1606,16 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         // it becomes once it settles -- its payload-coloured body plus the vertical disc's own spin
         // cue, drawn at k_mine_radius_mm rather than this kind's
         // own head radius so nothing jumps in size the instant it settles.
-        bool const is_hover_mine =
-            p.kind == weapon::ProjectileType::k_grenade && chassisProperties(p.chassis).hovers;
+        bool const is_hover_mine = projectileBehavior(p) == weapon::ImpactBehavior::k_hover;
         double const radius_mm =
-            is_hover_mine ? toMillimetersF64(k_mine_radius_mm)
-                          : sliceProjectileDrawRadiusMm(
-                                isDiscLikeProjectile(p.kind)
-                                    ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
-                                    : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm),
-                                camera.pixels_per_mm);
-        SDL_FColor const body_color = colorForProjectile(firingWeapon(p.kind, p.weapon));
+            is_hover_mine
+                ? toMillimetersF64(k_mine_radius_mm)
+                : sliceProjectileDrawRadiusMm(
+                      isDiscLikeProjectile(projectileBody(p))
+                          ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
+                          : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm),
+                      camera.pixels_per_mm);
+        SDL_FColor const body_color = colorForProjectile(p.weapon);
         double const position_z_mm = static_cast<double>(p.position.z.numerical_value_in(mm));
         drawSweptCapsule(renderer, camera, prev_s,
                          static_cast<double>(p.prev_position.z.numerical_value_in(mm)), s,
@@ -1623,7 +1623,7 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         if (is_hover_mine) {
             render::HoverMinePose const pose = render::hoverMinePose(now_ns, p.id);
             drawHoverMineSpinLine(renderer, camera, slice, s, position_z_mm, radius_mm,
-                                  pose.vertical_yaw_rad, mineCoreColor(p.payload));
+                                  pose.vertical_yaw_rad, mineCoreColor(projectilePayload(p)));
         }
     }
 }

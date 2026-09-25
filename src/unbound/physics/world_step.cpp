@@ -249,8 +249,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             // A fire event carries the muzzle state (before this tick's own
             // stepProjectile), enough to reconstruct + sound the shot.
             if (events_out != nullptr) {
-                events_out->fires.push_back(FireEvent{next.tick, fired.owner, fired.id, fired.kind,
-                                                      firingWeapon(fired.kind, fired.weapon),
+                events_out->fires.push_back(FireEvent{next.tick, fired.owner, fired.id,
+                                                      projectileBody(fired), fired.weapon,
                                                       fired.position, fired.velocity});
             }
             next.projectiles.push_back(fired);
@@ -303,8 +303,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         thrown.id = (agent.agent_id << 32) | agent.projectiles_spawned;
         ++agent.projectiles_spawned;
         if (events_out != nullptr) {
-            events_out->fires.push_back(FireEvent{next.tick, thrown.owner, thrown.id, thrown.kind,
-                                                  firingWeapon(thrown.kind, thrown.weapon),
+            events_out->fires.push_back(FireEvent{next.tick, thrown.owner, thrown.id,
+                                                  projectileBody(thrown), thrown.weapon,
                                                   thrown.position, thrown.velocity});
         }
         next.projectiles.push_back(thrown);
@@ -384,8 +384,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (!tick.round.has_value()) continue;
         ProjectileState const& round = *tick.round;
         if (events_out != nullptr) {
-            events_out->fires.push_back(FireEvent{next.tick, round.owner, round.id, round.kind,
-                                                  firingWeapon(round.kind, round.weapon),
+            events_out->fires.push_back(FireEvent{next.tick, round.owner, round.id,
+                                                  projectileBody(round), round.weapon,
                                                   round.position, round.velocity});
         }
         next.projectiles.push_back(round);
@@ -419,27 +419,24 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 
-    // Mine conversion: a thrown k_mine grenade that just settled (stepProjectile set motion to
+    // Mine conversion: a thrown hover mine that just settled (stepProjectile set motion to
     // k_hover this tick) becomes a mine deployable instead of ever surviving as a projectile --
     // no k_hover projectile is left standing past this point. Vector order, so minted ids ascend
     // in that same order.
+    auto const settled_mine = [](ProjectileState const& p) {
+        return projectileBehavior(p) == weapon::ImpactBehavior::k_hover &&
+               p.motion == ProjectileMotion::k_hover;
+    };
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind != weapon::ProjectileType::k_grenade ||
-            p.chassis != weapon::ImpactBehavior::k_hover || p.motion != ProjectileMotion::k_hover) {
-            continue;
-        }
+        if (!settled_mine(p)) continue;
         if (events_out != nullptr) {
-            events_out->despawns.push_back(DespawnEvent{
-                next.tick, p.owner, p.id, p.kind, firingWeapon(p.kind, p.weapon), p.position});
+            events_out->despawns.push_back(
+                DespawnEvent{next.tick, p.owner, p.id, projectileBody(p), p.weapon, p.position});
         }
         next.deployables.push_back(mineFromProjectile(p, next.next_deployable_id));
         ++next.next_deployable_id;
     }
-    std::erase_if(next.projectiles, [](ProjectileState const& p) {
-        return p.kind == weapon::ProjectileType::k_grenade &&
-               p.chassis == weapon::ImpactBehavior::k_hover &&
-               p.motion == ProjectileMotion::k_hover;
-    });
+    std::erase_if(next.projectiles, settled_mine);
 
     auto const collision_start = std::chrono::steady_clock::now();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
@@ -509,22 +506,21 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (ProjectileState const& p : next.projectiles) {
         if (!p.should_despawn) continue;
         if (events_out != nullptr) {
-            events_out->despawns.push_back(DespawnEvent{
-                next.tick, p.owner, p.id, p.kind, firingWeapon(p.kind, p.weapon), p.position});
+            events_out->despawns.push_back(
+                DespawnEvent{next.tick, p.owner, p.id, projectileBody(p), p.weapon, p.position});
         }
-        ProjectileYieldProperties const yield_props =
-            yieldPropertiesForWeapon(firingWeapon(p.kind, p.weapon));
+        ProjectileYieldProperties const yield_props = yieldPropertiesForWeapon(p.weapon);
         if (!yield_props.has_explosion) continue;
 
         Explosion explosion;
         explosion.position = p.position;
         explosion.radius_mm = yield_props.explosion_radius_mm;
-        explosion.source_projectile_kind = p.kind;
-        explosion.source_weapon = firingWeapon(p.kind, p.weapon);
+        explosion.source_projectile_kind = projectileBody(p);
+        explosion.source_weapon = p.weapon;
         explosion.spawn_timestamp = next.tick;
         explosion.damage_percent = p.damage_percent;
         setBlastFromSourceWeapon(explosion);
-        local_explosions.push_back(ExplosionEvent{next.tick, p.owner, p.id, p.kind,
+        local_explosions.push_back(ExplosionEvent{next.tick, p.owner, p.id, projectileBody(p),
                                                   explosion.source_weapon, explosion.position,
                                                   explosion.impulse_percent, explosion.payload});
         std::vector<DeployableDamageEvent>* deployable_damage_out =

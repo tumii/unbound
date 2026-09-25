@@ -288,8 +288,8 @@ class Renderer2d final : public Renderer {
             for (ProjectileState const& p : s.projectiles) {
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind,
-                                           firingWeapon(p.kind, p.weapon)});
+                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position),
+                                           projectileBody(p), p.weapon});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -321,7 +321,7 @@ class Renderer2d final : public Renderer {
     ///   fade-in still reads as continuous instead of snapping in from `prev_position`.
     void seedTrail(ProjectileState const& p, std::int64_t now_ns) {
         std::int64_t const age_ns = now_ns - toNanos(p.spawn_timestamp);
-        std::int64_t const window_ns = trailWindowNsForProjectile(p.kind);
+        std::int64_t const window_ns = trailWindowNsForProjectile(projectileBody(p));
         int const seed_ticks =
             std::clamp(static_cast<int>(std::min(age_ns, window_ns) / k_physics_tick_ns), 0, 50);
 
@@ -339,10 +339,9 @@ class Renderer2d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           p.kind, firingWeapon(p.kind, p.weapon)});
+                           projectileBody(p), p.weapon});
         }
-        trail.push_back(
-            TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind, firingWeapon(p.kind, p.weapon)});
+        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, projectileBody(p), p.weapon});
     }
 
     void drawSpawnMarkers(FrameScene const& s) {
