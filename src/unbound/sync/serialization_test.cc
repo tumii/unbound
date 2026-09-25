@@ -1113,6 +1113,27 @@ TEST(SerializationTest, ANonPositiveHalfExtentThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// DeployableState::payload: the three grenade payloads are the only values the decoder accepts.
+TEST(SerializationTest, DeployablePayloadAcceptsTheGrenadePayloadsAndRejectsAnyOther) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = makeDeployableAlpha();
+    for (weapon::PayloadType const p :
+         {weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
+          weapon::PayloadType::k_shock}) {
+        d.payload = p;
+        world.deployables = {d};
+        EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).deployables[0].payload, p);
+    }
+    for (weapon::PayloadType const p :
+         {weapon::PayloadType::k_none, weapon::PayloadType::k_kinetic,
+          weapon::PayloadType::k_deployable_protector, weapon::PayloadType::k_count}) {
+        d.payload = p;
+        world.deployables = {d};
+        EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error)
+            << static_cast<int>(p);
+    }
+}
+
 TEST(SerializationTest, HitpointsMaxBelowOneThrows) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();

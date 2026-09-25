@@ -8353,7 +8353,8 @@ BlastOutcome readTarget(WorldState const& world, PlayerState const& before,
 // Drops the round `weapon` fires straight down onto (0, 0, ~0) of a flat floor, with an impact
 // chassis so it detonates where it lands; a resting light suit waits at x = 1500 mm, clear of the
 // fall line, so only the splash reaches it.
-BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w) {
+BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType w,
+                                         std::optional<weapon::PayloadType> payload_field = {}) {
     WorldState world;
     PlayerState target;
     target.agent_id = 1;
@@ -8365,7 +8366,7 @@ BlastOutcome dropRoundNextToRestingAgent(GameMap const& map, weapon::WeaponType 
     ProjectileState round;
     round.kind = weapon::projectile(w);
     round.chassis = weapon::ImpactBehavior::k_impact;
-    round.payload = weapon::payload(w);
+    round.payload = payload_field.value_or(weapon::payload(w));
     round.weapon = w;
     round.owner = 99;
     round.spawn_timestamp = world.tick;
@@ -8466,7 +8467,45 @@ TEST(ExplosionEventPayloadTest, EveryMineReportsItsOwnPayload) {
         BlastOutcome const out = shootMineNextToRestingAgent(map, p);
         ASSERT_EQ(out.explosions.size(), 1u);
         EXPECT_EQ(out.explosions.front().payload, p);
+        EXPECT_EQ(out.explosions.front().weapon,
+                  weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, p));
     }
+}
+
+TEST(ExplosionEventPayloadTest, MineWithAPayloadOutsideTheGrenadeSetBlastsAsTheExplosiveHoverMine) {
+    GameMap const map = makeFlatTestMap();
+    weapon::WeaponType const explosive_mine =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
+    BlastOutcome const reference =
+        shootMineNextToRestingAgent(map, weapon::PayloadType::k_explosive);
+    for (weapon::PayloadType const p :
+         {weapon::PayloadType::k_none, weapon::PayloadType::k_kinetic}) {
+        BlastOutcome const out = shootMineNextToRestingAgent(map, p);
+        ASSERT_EQ(out.explosions.size(), 1u) << static_cast<int>(p);
+        EXPECT_EQ(out.explosions.front().weapon, explosive_mine);
+        EXPECT_EQ(out.explosions.front().payload, weapon::PayloadType::k_explosive);
+        EXPECT_EQ(out.explosions.front().impulse_percent,
+                  reference.explosions.front().impulse_percent);
+        EXPECT_DOUBLE_EQ(out.target_speed_mm_s, reference.target_speed_mm_s);
+    }
+}
+
+// The blast reads the weapon's row, not ProjectileState::payload: an explosive impact grenade whose
+// payload field says impulse still blasts exactly like the plain explosive one.
+TEST(BlastPushFromWeaponTest, GrenadeBlastFollowsItsWeaponNotItsPayloadField) {
+    GameMap const map = makeFlatTestMap();
+    weapon::WeaponType const w =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive);
+    BlastOutcome const matched = dropRoundNextToRestingAgent(map, w);
+    BlastOutcome const mismatched =
+        dropRoundNextToRestingAgent(map, w, weapon::PayloadType::k_impulse);
+
+    ASSERT_EQ(matched.explosions.size(), 1u);
+    ASSERT_EQ(mismatched.explosions.size(), 1u);
+    EXPECT_EQ(mismatched.explosions.front().payload, weapon::PayloadType::k_explosive);
+    EXPECT_EQ(mismatched.explosions.front().impulse_percent,
+              matched.explosions.front().impulse_percent);
+    EXPECT_DOUBLE_EQ(mismatched.target_speed_mm_s, matched.target_speed_mm_s);
 }
 
 // Smoke: an impulse arm grenade thrown at a standing bot through stepWorld pushes it away from the
