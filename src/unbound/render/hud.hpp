@@ -5,10 +5,10 @@
 #include <array>
 #include <cstdint>
 
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/layer_style.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
 

@@ -28,7 +28,7 @@ using namespace mp_units::si::unit_symbols;
 
 inline constexpr Length k_tol = 1e-6 * mm;
 
-NanosecondI64 const k_reload = weapon::describe(k_default_arm_throw).cooldown;
+NanosecondI64 const k_reload = weapon::describe(weapon::k_default_arm_throw).cooldown;
 
 std::array<SuitType, 3> const k_suits = {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy};
 std::array<Vec3<double>, 4> const k_cardinal_aims = {
@@ -205,7 +205,7 @@ TEST(ArmKeyframesTest, EveryItemsPoseOnEverySuitAndCardinalAimSatisfiesEveryChai
 
 // --- armWeaponBoxPose (PLAN-weapon-presentation) ---
 
-PlayerState makeArmWeaponState(SuitType suit, WeaponType arm_weapon) {
+PlayerState makeArmWeaponState(SuitType suit, weapon::WeaponType arm_weapon) {
     PlayerState state;
     state.suit_type = suit;
     state.arm_item = ArmItem::k_weapon;
@@ -219,7 +219,7 @@ PlayerState makeArmWeaponState(SuitType suit, WeaponType arm_weapon) {
 // own \detail: solvePosture's contract is "within the tolerance", not bit-exact).
 TEST(ArmWeaponBoxPoseTest,
      AtFullHeldOrientationMatchesHeldWeaponPoseAndGripIsWithinChainTolerance) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     state.slot_switch_ticks = 0;
     Vec3<double> const aim_dir = normalized(Vec3<double>{1.0, 0.2, -0.1});
@@ -250,7 +250,7 @@ TEST(ArmWeaponBoxPoseTest,
 // horizontal ("out of sight in first person") -- the plan's own >= 15 degree bound, checked loosely
 // since the actual idle tilt is much steeper.
 TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWellAboveHorizontal) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     state.slot_switch_ticks = 0;
@@ -280,7 +280,7 @@ TEST(ArmWeaponBoxPoseTest, WhenUnselectedGripEqualsTheIdleHandAndForwardTiltsWel
 // slotSwitchProgress increases from 0 to 1 -- "forward between the two (angle monotone in
 // progress)".
 TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWithProgress) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     WeaponBoxPose const held = heldWeaponPose(state, aim_dir);
@@ -310,11 +310,11 @@ TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWith
 TEST(IdleArmWeaponTopZTest, EqualsHeldRightShoulderPoseTopZOnLevelHeadingForEverySuit) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
     for (SuitType suit : k_suits) {
-        PlayerState state = makeArmWeaponState(suit, WeaponType::k_railgun);
+        PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
         WeaponBoxPose const held = weaponPose(state, heading.horizontal, InventorySlot::k_arm,
                                               WeaponMount::k_right_shoulder);
-        Vec3<Length> const half_extents = weaponBoxHalfExtents(WeaponType::k_railgun);
+        Vec3<Length> const half_extents = weaponBoxHalfExtents(weapon::WeaponType::k_railgun);
         Length const expected = held.center.z + half_extents.y;
         EXPECT_QUANTITY_NEAR(expected, idleArmWeaponTopZ(state, aim_dir), k_tol)
             << static_cast<int>(suit);
@@ -324,7 +324,7 @@ TEST(IdleArmWeaponTopZTest, EqualsHeldRightShoulderPoseTopZOnLevelHeadingForEver
 // "Invariant under aim_dir's own pitch -- only heading matters": every pitch at the SAME yaw
 // yields the identical cap.
 TEST(IdleArmWeaponTopZTest, InvariantUnderAimPitchForTheSameHeading) {
-    PlayerState state = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    PlayerState state = makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
     double const yaw_rad = 0.4;
     Length const level = idleArmWeaponTopZ(state, aimDirFromYawPitch(yaw_rad, 0.0));
     for (double pitch_deg : {-60.0, -20.0, 20.0, 60.0}) {
@@ -355,7 +355,7 @@ TEST(ArmWeaponBoxPoseTest,
     Length const one_mm = 1.0 * mm;
     for (SuitType suit : k_suits) {
         for (double pitch_deg : k_idle_pitch_degrees) {
-            PlayerState state = makeArmWeaponState(suit, WeaponType::k_railgun);
+            PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
             state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             state.slot_switch_ticks = 0;
@@ -379,7 +379,7 @@ TEST(ArmWeaponBoxPoseTest,
 TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
     for (SuitType suit : k_suits) {
         for (double pitch_deg : k_idle_pitch_degrees) {
-            PlayerState state = makeArmWeaponState(suit, WeaponType::k_railgun);
+            PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
             state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             state.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
             state.slot_switch_ticks = 0;
@@ -404,12 +404,14 @@ TEST(ArmWeaponBoxPoseTest, IdleGripEqualsArmPoseHandAcrossSuitsAndPitches) {
 TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroOrientationMatchesTheIdleBoxAndGripTracksHand) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    PlayerState becoming_current = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    PlayerState becoming_current =
+        makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
     becoming_current.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     becoming_current.slot_switch_ticks = k_slot_switch_ticks;
     ASSERT_NEAR(slotSwitchProgress(becoming_current), 0.0, 1e-9);
 
-    PlayerState never_selected = makeArmWeaponState(SuitType::k_medium, WeaponType::k_railgun);
+    PlayerState never_selected =
+        makeArmWeaponState(SuitType::k_medium, weapon::WeaponType::k_railgun);
     never_selected.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     never_selected.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     never_selected.slot_switch_ticks = 0;

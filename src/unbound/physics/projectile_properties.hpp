@@ -4,7 +4,6 @@
 #include <cstddef>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
@@ -64,7 +63,6 @@ struct ProjectileYieldProperties {
         case weapon::ProjectileType::k_ball:
             return weapon::WeaponType::k_ball_launcher;
         case weapon::ProjectileType::k_bullet_light:
-        case weapon::ProjectileType::k_bullet_heavy:
             return weapon::WeaponType::k_chaingun_s;
         case weapon::ProjectileType::k_disc:
             return weapon::WeaponType::k_disc_launcher_s;

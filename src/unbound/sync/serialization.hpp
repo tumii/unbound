@@ -37,13 +37,15 @@ namespace unbound {
 ///   grapple_bend_count`, both `grapple_bends` slots (each `i32 x, y, z`, always written, zeroed
 ///   past `grapple_bend_count`), `u8 grapple_miss`, `grapple_cast_origin` (`i32 x, y, z`). Bumped
 ///   to 27 (PLAN-shuriken-launcher) for no new field -- `weapon::ProjectileType::k_disc` and
-///   `WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
-///   (`k_projectile_kind_count` 6 -> 7, `k_weapon_type_count` 18 -> 21), so an old build's decoder
-///   would reject a byte a new build legitimately writes. Bumped to 28 (PLAN-impaler) for
+///   `weapon::WeaponType::k_shuriken_launcher_{s,m,l}` grow the wire range checks
+///   (`toUnderlying(weapon::ProjectileType::k_count)` 6 -> 7,
+///   `toUnderlying(weapon::WeaponType::k_count)` 18 -> 21), so an old build's decoder would reject
+///   a byte a new build legitimately writes. Bumped to 28 (PLAN-impaler) for
 ///   `PlayerState::magazine_rounds`/`magazine_reload_remaining` (landing right after
 ///   `slot_cooldown_remaining` in `putPlayer`/`getPlayer`), `PlayerInputState::reload_pressed`
 ///   (landing right after `desired_slot` in `putInput`/`getInput`), and the further-grown wire
-///   range checks (`k_projectile_kind_count` 7 -> 9, `k_weapon_type_count` 21 -> 27). Bumped to 29
+///   range checks (`toUnderlying(weapon::ProjectileType::k_count)` 7 -> 9,
+///   `toUnderlying(weapon::WeaponType::k_count)` 21 -> 27). Bumped to 29
 ///   (PLAN-shock-payload-flag-drop) for `weapon::PayloadType::k_shock` (then `k_grenade_payloads` 2
 ///   -> 3, read by the existing `weapon::PayloadType` range checks -- no new wire field there),
 ///   `PlayerState::overcharge_remaining_ns` (landing right after `stowed_arm_item` in
@@ -64,17 +66,20 @@ namespace unbound {
 ///   never read by `stepMine` or any other sim rule. Bumped to 35 (PLAN-night7-melee-pitch) for
 ///   `PlayerState::melee_swing_pitch` (`i16`, landing right after `melee_swing_yaw` in
 ///   `putPlayer`/`getPlayer`; range-checked like `view_pitch` via the same `checkedViewPitch`).
-///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `WeaponType::k_shock_lance` grows
-///   the wire range check (`k_weapon_type_count` 27 -> 28), so an old build's decoder would reject
-///   a byte a new build legitimately writes. Bumped to 37 (PLAN-night9-shield-flash) for
-///   `PlayerState::last_shield_block` (landing right after `last_damage_yaw` in
-///   `putPlayer`/`getPlayer`) -- the tick a suit's shield last absorbed damage, read by
-///   `render::shieldFlashAlpha` (render/shield_flash.hpp) to fade the world-space shield shell in
-///   from a block instead of leaving it permanently drawn. Bumped to 38 (PLAN-night10-ski-jump-
-///   exploit fix round 2) for `PlayerState::jump_cooldown_remaining` (landing right after
-///   `dash_flash_ticks` in `putPlayer`/`getPlayer`) -- the jump rate limit's own countdown,
-///   range-checked non-negative like `spawn_hold_remaining_ns`/`overcharge_remaining_ns`.
-inline constexpr std::uint8_t k_snapshot_format_version = 38;
+///   Bumped to 36 (PLAN-night8-shock-lance) for no new field -- `weapon::WeaponType::k_shock_lance`
+///   grows the wire range check (`toUnderlying(weapon::WeaponType::k_count)` 27 -> 28), so an old
+///   build's decoder would reject a byte a new build legitimately writes. Bumped to 37
+///   (PLAN-night9-shield-flash) for `PlayerState::last_shield_block` (landing right after
+///   `last_damage_yaw` in `putPlayer`/`getPlayer`) -- the tick a suit's shield last absorbed
+///   damage, read by `render::shieldFlashAlpha` (render/shield_flash.hpp) to fade the world-space
+///   shield shell in from a block instead of leaving it permanently drawn. Bumped to 38
+///   (PLAN-night10-ski-jump- exploit fix round 2) for `PlayerState::jump_cooldown_remaining`
+///   (landing right after `dash_flash_ticks` in `putPlayer`/`getPlayer`) -- the jump rate limit's
+///   own countdown, range-checked non-negative like
+///   `spawn_hold_remaining_ns`/`overcharge_remaining_ns`. Bumped to 39
+///   (PLAN-weapon-common-cleanup) for no new field -- the heavy-bullet `weapon::ProjectileType` is
+///   gone, so every later `ProjectileType` byte shifts down by one.
+inline constexpr std::uint8_t k_snapshot_format_version = 39;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.
@@ -141,9 +146,10 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `DeployableState::burst_remaining` above `k_protector_burst_shots_after_target_lost`, a
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
-/// `grapple_miss` at/past `k_grapple_miss_kind_count`, or any read past the end of `bytes` -- the
-/// decode path assumes hostile/corrupt input and never trusts a wire-supplied count, length, or
-/// duration.
+/// `grapple_miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
+/// `k_explosive`, `k_impulse` or `k_shock` (`k_grenade_payloads`), or any read past the end of
+/// `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied count,
+/// length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.

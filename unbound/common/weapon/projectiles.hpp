@@ -41,15 +41,6 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .mass = 0.15 * kg,
          .air_drag = 5e-8 / mm},
         {//
-         // TODO(review): reserved; body copied from the light bullet until heavy bullets land
-         .type = ProjectileType::k_bullet_heavy,
-         .name = "bullet_heavy",
-         .display_name = "Heavy Bullet",
-         .color = Color{255, 160, 60, 255},
-         .radius = 60.0 * mm,
-         .mass = 0.15 * kg,
-         .air_drag = 5e-8 / mm},
-        {//
          .type = ProjectileType::k_disc,
          .name = "disc",
          .display_name = "Disc",

@@ -127,7 +127,7 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
                          static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
     fired.kind = weapon::ProjectileType::k_bullet_light;
-    fired.weapon = WeaponType::k_chaingun_s;
+    fired.weapon = weapon::WeaponType::k_chaingun_s;
     fired.damage_percent = damagePercent(spec.type);
     return fired;
 }
@@ -358,7 +358,7 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     }
 
     double const blast_radius_mm =
-        toMillimetersF64(yieldPropertiesForWeapon(k_default_arm_throw).explosion_radius_mm);
+        toMillimetersF64(yieldPropertiesForWeapon(weapon::k_default_arm_throw).explosion_radius_mm);
     double const capture_radius_mm = blast_radius_mm * k_mine_arm_fraction_percent / 100.0;
     bool const alert = static_cast<double>(nearest_mm) <= capture_radius_mm;
     next.mine_alert = alert;
@@ -435,7 +435,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
     }
 
     std::optional<ProjectileState> round;
-    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_chaingun_s);
+    weapon::WeaponDescription const& spec = weapon::describe(weapon::WeaponType::k_chaingun_s);
     if (best_index != projectiles.size()) {
         ProjectileState const& target = projectiles[best_index];
         Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.position.x)),

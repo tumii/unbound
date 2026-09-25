@@ -10,10 +10,10 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/grenade.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 // The flag: the map-side ObjectiveKind::k_flag_stand's runtime state -- data plus the pure
 // predicates every consumer (the sim, the server, both renderers) shares. Depends only on core +
@@ -144,7 +144,7 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
     double const grenade_mass_kg =
         weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
     double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
-    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(k_default_arm_throw);
+    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(weapon::k_default_arm_throw);
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 }
 

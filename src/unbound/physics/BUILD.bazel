@@ -62,7 +62,6 @@ cc_library(
         "movement_constraint.hpp",
         "physics_world.hpp",
         "projectile.hpp",
-        "projectile_kind.hpp",
         "projectile_properties.hpp",
         "shock.hpp",
         "sim_constants.hpp",
@@ -122,6 +121,8 @@ cc_library(
     deps = [
         ":types",
         "//src/unbound/world:jet_clearance",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
     ],
 )
 
@@ -348,10 +349,11 @@ cc_test(
 )
 
 cc_test(
-    name = "projectile_kind_test",
-    srcs = ["projectile_kind_test.cc"],
+    name = "projectile_type_test",
+    srcs = ["projectile_type_test.cc"],
     deps = [
-        ":types",
+        "//unbound/common:enum",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -363,6 +365,7 @@ cc_test(
     name = "projectile_properties_test",
     srcs = ["projectile_properties_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -488,6 +491,7 @@ cc_test(
     name = "flag_step_test",
     srcs = ["flag_step_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":sim",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",

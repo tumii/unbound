@@ -124,7 +124,7 @@ struct SceneAgentSpec {
     SuitType suit = SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
     int loadout_index = 0;
-    std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
+    std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     ArmItem arm_item = ArmItem::k_grenade;
     GrenadeSpec grenade;
     double x_mm = 0.0;
@@ -185,14 +185,14 @@ struct SceneScript {
     /// absent flag) leaves it unset, matching `LoadoutScreen`'s own default (no weapon focused).
     /// No effect without `--menu loadout`.
     std::optional<InventorySlot> menu_focus;
-    /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weaponConfigToken`s in
+    /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weapon::name`s in
     /// `InventorySlot` order -- melee, then the four numbered weapon POSITIONS (PLAN-loadout-
     /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a
     /// per-suit capacity count), then the arm slot (PLAN-arm-alternatives) -- the rest `k_none`,
     /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
     /// `validateLoadout(Loadout{suit, weapons, GrenadeSpec{}, arm_item})`. `nullopt` = the
     /// loadout's own weapons.
-    std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
+    std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     /// `--arm-item grenade|protector|weapon|grapple` (PLAN-arm-alternatives): replaces the
     /// loadout's `arm_item` after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout`
     /// then runs `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of

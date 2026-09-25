@@ -427,7 +427,7 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.grenade = grenadeSpec(loadout);
     state.weapons = loadout.weapons;
     if (state.arm_item != ArmItem::k_weapon) {
-        state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_none;
+        state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
     }
     state.current_slot = defaultSpawnSlot(state.weapons);
     state.slot_cooldown_remaining.fill(0 * ns);
@@ -699,7 +699,7 @@ void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int
     for (MeleeSwingEvent const& m : events.melee_swings) {
         // A swing carries no weapon::ProjectileType; k_ball is inert filler ignored by
         // synthesize()'s melee branch (see SoundEvent::weapon's own comment).
-        queue->push(SoundEvent{SoundKind::k_melee_swing, origin, WeaponType::k_none,
+        queue->push(SoundEvent{SoundKind::k_melee_swing, origin, weapon::WeaponType::k_none,
                                toSoundVec3(m.position), play_at_ns});
     }
     for (ExplosionEvent const& e : events.explosions) {
@@ -721,13 +721,13 @@ void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin ori
     for (MineSoundCueOut const& cue : cues) {
         SoundVec3 const position = toSoundVec3(cue.position);
         if (cue.cue == MineSoundCue::k_armed) {
-            queue->push(SoundEvent{SoundKind::k_mine_armed, origin, WeaponType::k_none, position,
-                                   play_at_ns});
+            queue->push(SoundEvent{SoundKind::k_mine_armed, origin, weapon::WeaponType::k_none,
+                                   position, play_at_ns});
         } else {
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, WeaponType::k_none, position,
-                                   play_at_ns});
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, WeaponType::k_none, position,
-                                   play_at_ns + k_mine_alert_double_beep_gap_ns});
+            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, weapon::WeaponType::k_none,
+                                   position, play_at_ns});
+            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, weapon::WeaponType::k_none,
+                                   position, play_at_ns + k_mine_alert_double_beep_gap_ns});
         }
     }
 }

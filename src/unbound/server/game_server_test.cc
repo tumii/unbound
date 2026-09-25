@@ -1871,7 +1871,7 @@ TEST(GameServerTest, TickPrunesADestroyedDeployableAndNamesItInEvents) {
 
     ProjectileState round;
     round.kind = weapon::ProjectileType::k_bullet_light;
-    round.weapon = WeaponType::k_chaingun_s;
+    round.weapon = weapon::WeaponType::k_chaingun_s;
     round.owner = 99;
     round.position = Vec3Point<ExactLength>{2300 * mm, 0 * mm, 1000 * mm};
     round.prev_position = round.position;
@@ -1908,7 +1908,7 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
 
     ProjectileState round;
     round.kind = weapon::ProjectileType::k_bullet_light;
-    round.weapon = WeaponType::k_chaingun_s;
+    round.weapon = weapon::WeaponType::k_chaingun_s;
     round.owner = shooter.agent_id;
     round.position = Vec3Point<ExactLength>{2300 * mm, 0 * mm, 1000 * mm};
     round.prev_position = round.position;
@@ -2057,9 +2057,10 @@ TEST(GameServerTest, ResetAgentToAnotherMineLoadoutLeavesLiveMinesUntouched) {
 
 // --- setAgentWeapons (PLAN-tutorial-map's weapon grants) -----------------
 
-std::array<WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {
-    WeaponType::k_melee, WeaponType::k_ball_launcher, WeaponType::k_chaingun_s,
-    WeaponType::k_none,  WeaponType::k_none,          WeaponType::k_none};
+std::array<weapon::WeaponType, k_inventory_slot_count> const k_valid_light_loadout = {
+    weapon::WeaponType::k_melee,      weapon::WeaponType::k_ball_launcher,
+    weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_none,
+    weapon::WeaponType::k_none,       weapon::WeaponType::k_none};
 
 TEST(SetAgentWeaponsTest, ReplacesWeaponsAndCurrentSlotZerosCooldownsLeavesEverythingElse) {
     GameServer server(makeFlatMap(), Slice{}, 16);
@@ -2103,9 +2104,9 @@ TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     initial.magazine_reload_remaining[2] = 500'000'000 * ns;
     std::uint64_t const id = server.addAgent(initial);
 
-    std::array<WeaponType, k_inventory_slot_count> const impaler_loadout = {
-        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_impaler_s,
-        WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    std::array<weapon::WeaponType, k_inventory_slot_count> const impaler_loadout = {
+        weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol, weapon::WeaponType::k_impaler_s,
+        weapon::WeaponType::k_none,  weapon::WeaponType::k_none,   weapon::WeaponType::k_none};
     EXPECT_TRUE(server.setAgentWeapons(id, impaler_loadout, /*current_slot=*/1));
 
     PlayerState const* agent = nullptr;
@@ -2142,9 +2143,10 @@ TEST(SetAgentWeaponsTest, ALoadoutThatFailsValidateLoadoutIsRejectedAndChangesNo
     std::uint64_t const id = server.addAgent(initial);
 
     // A medium-category weapon does not fit the light suit's small slot.
-    std::array<WeaponType, k_inventory_slot_count> const invalid_for_light = {
-        WeaponType::k_melee, WeaponType::k_none, WeaponType::k_disc_launcher_m, WeaponType::k_none,
-        WeaponType::k_none};
+    std::array<weapon::WeaponType, k_inventory_slot_count> const invalid_for_light = {
+        weapon::WeaponType::k_melee, weapon::WeaponType::k_none,
+        weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none,
+        weapon::WeaponType::k_none};
     EXPECT_FALSE(server.setAgentWeapons(id, invalid_for_light, /*current_slot=*/0));
 
     PlayerState const* agent = nullptr;

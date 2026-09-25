@@ -136,7 +136,7 @@ std::string hudBarUnitCaption(HudBarStat stat, SpeedUnit unit) {
 }
 
 float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
-    WeaponType const weapon = snap.weapons[slot];
+    weapon::WeaponType const weapon = snap.weapons[slot];
     if (hasMagazine(weapon)) {
         std::int64_t const reload = toNanos(magazineReload(weapon));
         std::int64_t const remaining = toNanos(snap.magazine_reload_remaining[slot]);
@@ -152,7 +152,7 @@ float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
 }
 
 std::string weaponRowMagazineText(PlayerState const& snap, std::uint8_t slot) {
-    WeaponType const weapon = snap.weapons[slot];
+    weapon::WeaponType const weapon = snap.weapons[slot];
     if (!hasMagazine(weapon)) return "";
     char text[16];
     std::snprintf(text, sizeof(text), "%d/%d", snap.magazine_rounds[slot], magazineRounds(weapon));

@@ -21,8 +21,7 @@ struct Explosion {
 
 /// @brief \ref Explosion of every weapon whose payload explodes
 /// @details numbers mirrored from src/unbound/physics/projectile_properties.hpp; mines explode
-///          like grenades. TODO(review): src caps a fired impulse round's push at 66.6% of a disc
-///          blast; with today's numbers that cap is above 200%, so fired impulse rounds carry 200
+///          like grenades
 inline constexpr std::array k_explosion_extensions =
     std::to_array<ExtensionEntry<WeaponType, Explosion>>(  //
         {
@@ -213,6 +212,19 @@ consteval bool exactlyExplodingWeaponsHaveExplosion() {
 }  // namespace detail
 static_assert(detail::exactlyExplodingWeaponsHaveExplosion(),
               "exactly the weapons with an exploding payload have an Explosion");
+
+namespace detail {
+consteval bool everyPushFitsAByte() {
+    for (auto const& e : k_explosion_extensions) {
+        auto const p = e.value.push.numerical_value_in(percent);
+        if (p < 0 || p > 255) {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace detail
+static_assert(detail::everyPushFitsAByte(), "every Explosion::push fits the wire's uint8 percent");
 
 }  // namespace weapon
 }  // namespace common

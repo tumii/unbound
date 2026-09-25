@@ -250,7 +250,7 @@ const k_hud_content_pad = 6;
 
 // Colour reference: hud.cpp's naturalBarColor, copied by value (the preview has no C++ to read
 // them from) -- a `color=` token still overrides. `arm` is naturalBarColor's own
-// imColorForWeapon(k_default_arm_throw), i.e. render/visuals.hpp's weaponColor(an arm throwable).
+// imColorForWeapon(weapon::k_default_arm_throw), i.e. render/visuals.hpp's weaponColor(an arm throwable).
 const k_hud_bar_colors = {
   health: '#32E65A', shield: '#78DCFF', energy: '#2896FF', speed: '#50B4FF', arm: '#FF8C1A',
 };
@@ -1979,21 +1979,23 @@ std::string crosshairsJson(std::string const& config_dir) {
 }
 
 // GET /crosshair_selectors: the browser's own copy of the crosshair cascade
-// (render/hud_layout.hpp's crosshairCandidates), one row per WeaponType but k_none, in enum order.
+// (render/hud_layout.hpp's crosshairCandidates), one row per weapon::WeaponType but k_none, in enum
+// order.
 std::string crosshairSelectorsJson() {
     std::ostringstream out;
     out << "{\"weapons\":[";
     bool first_weapon = true;
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-        auto const type = static_cast<WeaponType>(i);
-        if (type == WeaponType::k_none) continue;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (type == weapon::WeaponType::k_none) continue;
         if (!first_weapon) out << ",";
         first_weapon = false;
         weapon::WeaponDescription const& spec = weapon::describe(type);
-        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(type)))
-            << ",\"family\":" << jsonString(std::string(weaponFamilyToken(type))) << ",\"kind\":";
+        out << "{\"token\":" << jsonString(std::string(weapon::name(type)))
+            << ",\"family\":" << jsonString(std::string(weapon::describe(type).family))
+            << ",\"kind\":";
         if (spec.firing.pellets > 0) {
-            out << jsonString(std::string(weapon::name(projectileKindForWeapon(spec.type))));
+            out << jsonString(std::string(weapon::name(weapon::projectile(spec.type))));
         } else {
             out << "null";
         }
@@ -2003,22 +2005,22 @@ std::string crosshairSelectorsJson() {
     return out.str();
 }
 
-// weapon::WeaponCategoryType/DamageProfile carry no physics-owned config token of their own (unlike
-// WeaponType/ ArmItem/weapon::ImpactBehavior/weapon::PayloadType) -- these two mirror the
-// enumerators' own names for loadoutTablesJson's "category"/"profile" fields only.
+// weapon::WeaponCategoryType/weapon::DamageProfile carry no physics-owned config token of their own
+// (unlike weapon::WeaponType/ ArmItem/weapon::ImpactBehavior/weapon::PayloadType) -- these two
+// mirror the enumerators' own names for loadoutTablesJson's "category"/"profile" fields only.
 std::string_view slotCategoryToken(weapon::WeaponCategoryType category) {
     return weapon::name(category);
 }
 
-std::string_view damageProfileToken(DamageProfile profile) {
+std::string_view damageProfileToken(weapon::DamageProfile profile) {
     switch (profile) {
-        case DamageProfile::k_explosive:
+        case weapon::DamageProfile::k_explosive:
             return "explosive";
-        case DamageProfile::k_direct_impact:
+        case weapon::DamageProfile::k_direct_impact:
             return "direct_impact";
-        case DamageProfile::k_sustained:
+        case weapon::DamageProfile::k_sustained:
             return "sustained";
-        case DamageProfile::k_alpha:
+        case weapon::DamageProfile::k_alpha:
             return "alpha";
         default:  // k_none: an unrated row
             return "none";
@@ -2067,21 +2069,21 @@ std::string loadoutTablesJson() {
     }
     out << "],\"weapons\":[";
     bool first_weapon = true;
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-        auto const type = static_cast<WeaponType>(i);
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
         // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
         // category the same way it already excluded `k_melee`, plus an arm throwable
-        // (`isArmThrowable`)/`k_none`. The melee-category rows get their own "melee_weapons" list
-        // below instead.
+        // (`weapon::isArmThrowable`)/`k_none`. The melee-category rows get their own
+        // "melee_weapons" list below instead.
         if (weapon::describe(type).category == weapon::WeaponCategoryType::k_melee ||
-            isArmItemWeapon(type) || type == WeaponType::k_none) {
+            weapon::isArmItemWeapon(type) || type == weapon::WeaponType::k_none) {
             continue;
         }
         if (!first_weapon) out << ",";
         first_weapon = false;
         WeaponStats const w = weaponStats(type);
-        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(type)))
+        out << "{\"token\":" << jsonString(std::string(weapon::name(type)))
             << ",\"name\":" << jsonString(std::string(w.name))
             << ",\"category\":" << jsonString(std::string(slotCategoryToken(w.category)))
             << ",\"profile\":" << jsonString(std::string(damageProfileToken(w.profile)))
@@ -2093,22 +2095,22 @@ std::string loadoutTablesJson() {
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
     }
     // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
-    // category is melee, EXCLUDING an arm throwable (`isArmThrowable`)/`k_none` (both also carry
-    // the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row, without
-    // being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp; today
-    // the remaining set is exactly the blade and the shock lance), token/name plus the shock
+    // category is melee, EXCLUDING an arm throwable (`weapon::isArmThrowable`)/`k_none` (both also
+    // carry the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row,
+    // without being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp;
+    // today the remaining set is exactly the blade and the shock lance), token/name plus the shock
     // branch's own numbers (energy_cost/shock_damage_percent/overcharge_s), 0 for the blade's own
     // `shock == false` row.
     out << "],\"melee_weapons\":[";
     bool first_melee = true;
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category != weapon::WeaponCategoryType::k_melee) continue;
-        if (isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+        if (weapon::isArmItemWeapon(row.type) || row.type == weapon::WeaponType::k_none) continue;
         if (!first_melee) out << ",";
         first_melee = false;
         weapon::Melee const& spec = meleeOf(row.type);
         double const overcharge_s = static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9;
-        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(row.type)))
+        out << "{\"token\":" << jsonString(std::string(weapon::name(row.type)))
             << ",\"name\":" << jsonString(std::string(row.display_name))
             << ",\"shock\":" << (meleeIsShock(row.type) ? "true" : "false")
             << ",\"energy_cost\":" << spec.energy_cost << ",\"shock_damage_percent\":"
@@ -2263,7 +2265,7 @@ std::string overviewAgentColorHex(std::uint8_t team_id) {
 // channel" shape the JS side already expects, never a second, hand-duplicated table.
 std::string overviewProjectileRgbJs() {
     std::ostringstream out;
-    for (std::size_t kind = 0; kind < k_projectile_kind_count; ++kind) {
+    for (std::size_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
         if (kind != 0) out << ", ";
         ProjectileHue const hue = projectileHue(static_cast<weapon::ProjectileType>(kind));
         out << "[" << hueByteChannel(hue.r) << ", " << hueByteChannel(hue.g) << ", "

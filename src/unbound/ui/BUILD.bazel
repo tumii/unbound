@@ -271,6 +271,7 @@ cc_test(
     name = "event_log_test",
     srcs = ["event_log_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":event_log",
         "//src/unbound/physics:types",
         "//src/unbound/render:speed_unit",
@@ -312,6 +313,7 @@ cc_test(
     name = "session_derivations_test",
     srcs = ["session_derivations_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":event_log",
         ":flag_announcement",
         ":session_derivations",

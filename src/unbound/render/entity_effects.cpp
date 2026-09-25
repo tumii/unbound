@@ -200,9 +200,9 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
     std::optional<double> const progress = unbound::meleeSwingProgress(state);
     if (!progress.has_value()) return;
 
-    unbound::WeaponType const melee_weapon =
+    unbound::weapon::WeaponType const melee_weapon =
         state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
-    SDL_FColor const trail_color = melee_weapon == unbound::WeaponType::k_shock_lance
+    SDL_FColor const trail_color = melee_weapon == unbound::weapon::WeaponType::k_shock_lance
                                        ? unbound::weaponColor(melee_weapon)
                                        : effect_color;
     for (MeleeTrailSlab const& slab : buildMeleeTrail(state)) {
@@ -217,12 +217,12 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
-                    SDL_FColor (*color_for_weapon)(unbound::WeaponType)) {
+                    SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
     std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
         unbound::weaponBoxPoses(state, aim_dir);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
-        unbound::WeaponType const weapon = state.weapons[i];
+        unbound::weapon::WeaponType const weapon = state.weapons[i];
         auto const slot = static_cast<unbound::InventorySlot>(i);
         double const spin_rad =
             unbound::chaingunSpinAngle(state, slot) + unbound::crossbowSpinAngle(state, slot);
@@ -272,7 +272,7 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::Vec3<double> const& aim_dir,
-                     SDL_FColor (*color_for_weapon)(unbound::WeaponType)) {
+                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
     if (state.arm_item == unbound::ArmItem::k_grapple) {
         unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
         addWeaponPart(entity_renderer,
@@ -281,9 +281,9 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
         return;
     }
     if (state.arm_item != unbound::ArmItem::k_weapon) return;
-    unbound::WeaponType const weapon =
+    unbound::weapon::WeaponType const weapon =
         state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
-    if (weapon == unbound::WeaponType::k_none) return;
+    if (weapon == unbound::weapon::WeaponType::k_none) return;
     unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim_dir);
     unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(pose, weapon, 0.0);
     SDL_FColor const color = color_for_weapon(weapon);

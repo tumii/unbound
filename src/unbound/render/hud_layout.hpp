@@ -245,18 +245,19 @@ struct HudRect {
                                      float content_w, float content_h);
 
 /// \brief Whether `group` is a crosshair selector: exactly `default`, or `kind:<t>` with `t` a
-///   weapon::name, `family:<t>` with `t` a weaponFamilyToken of some WeaponType other than
-///   k_none, or `weapon:<t>` with `t` a weaponConfigToken other than "none". Case-sensitive, no
-///   whitespace tolerance; "" is false. Pure.
+///   weapon::name, `family:<t>` with `t` the `weapon::describe(w).family` of some
+///   weapon::WeaponType `w` other than k_none, or `weapon:<t>` with `t` a weapon::name other than
+///   "none". Case-sensitive, no whitespace tolerance; "" is false. Pure.
 [[nodiscard]] bool isCrosshairSelector(std::string_view group);
 
 /// \brief The selector groups that may draw for `weapon`, most specific first:
-///   `weapon:<weaponConfigToken>`, `family:<weaponFamilyToken>`, `kind:<weapon::name of
-///   projectileKindForWeapon(w)>` (this one only when `weapon::describe(w).firing.pellets > 0` --
-///   melee fires nothing), then `default`. For `std::nullopt` (no body) or `WeaponType::k_none` the
-///   list is just
+///   `weapon:<weapon::name>`, `family:<weapon::describe(t).family>`, `kind:<weapon::name of
+///   weapon::projectile(w)>` (this one only when `weapon::describe(w).firing.pellets > 0` --
+///   melee fires nothing), then `default`. For `std::nullopt` (no body) or
+///   `weapon::WeaponType::k_none` the list is just
 ///   {"default"}. Pure.
-[[nodiscard]] std::vector<std::string> crosshairCandidates(std::optional<WeaponType> weapon);
+[[nodiscard]] std::vector<std::string> crosshairCandidates(
+    std::optional<weapon::WeaponType> weapon);
 
 /// \brief One parsed crosshair file: every element that parsed, in file order (each with
 ///   `type` in {k_line, k_circle, k_text}, `anchor == pivot == k_center`, and `group` a crosshair
@@ -284,7 +285,7 @@ struct CrosshairSet {
 ///   `group`; "" when none does (nothing draws). Disabled elements never satisfy a candidate.
 ///   Pure.
 [[nodiscard]] std::string resolveCrosshairGroup(CrosshairSet const& set,
-                                                std::optional<WeaponType> weapon);
+                                                std::optional<weapon::WeaponType> weapon);
 
 /// \brief The lines the shipped `configs/default.crosshair.cfg` carries, in this order: the four
 ///   `group=default` arms (today's crosshair: arms from ±3 to ±11 px, thickness 1.5, color

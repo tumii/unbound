@@ -59,10 +59,10 @@ TEST(HealthBarsVisibleForPhaseTest, FalseBeforeFireTrueFromFireOn) {
 TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
     for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(Phase::k_fire); ++i) {
         Phase const p = static_cast<Phase>(i);
-        std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
-        EXPECT_EQ(weapons[0], WeaponType::k_melee) << +i;
+        std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
+        EXPECT_EQ(weapons[0], weapon::WeaponType::k_melee) << +i;
         for (std::size_t s = 1; s < weapons.size(); ++s) {
-            EXPECT_EQ(weapons[s], WeaponType::k_none) << +i << " slot " << s;
+            EXPECT_EQ(weapons[s], weapon::WeaponType::k_none) << +i << " slot " << s;
         }
         EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << +i;
         EXPECT_EQ(spawnSlotForPhase(p), 0) << +i;
@@ -71,10 +71,10 @@ TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
 
 TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
     for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_shielded}) {
-        std::array<WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
-        EXPECT_EQ(weapons[0], WeaponType::k_melee) << static_cast<int>(p);
-        EXPECT_EQ(weapons[1], WeaponType::k_pistol) << static_cast<int>(p);
-        EXPECT_EQ(weapons[2], WeaponType::k_none) << static_cast<int>(p);
+        std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
+        EXPECT_EQ(weapons[0], weapon::WeaponType::k_melee) << static_cast<int>(p);
+        EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << static_cast<int>(p);
+        EXPECT_EQ(weapons[2], weapon::WeaponType::k_none) << static_cast<int>(p);
         EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << static_cast<int>(p);
         EXPECT_EQ(spawnSlotForPhase(p), 1) << static_cast<int>(p);
     }
@@ -82,15 +82,15 @@ TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
 
 TEST(WeaponsForPhaseTest, PistolAndDiscLauncherFromDiscOnNeverABallLauncher) {
     for (std::uint8_t i = static_cast<std::uint8_t>(Phase::k_disc); i < k_phase_count; ++i) {
-        std::array<WeaponType, k_inventory_slot_count> const weapons =
+        std::array<weapon::WeaponType, k_inventory_slot_count> const weapons =
             weaponsForPhase(static_cast<Phase>(i));
-        EXPECT_EQ(weapons[1], WeaponType::k_pistol) << +i;
-        EXPECT_EQ(weapons[2], WeaponType::k_disc_launcher_s) << +i;
+        EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << +i;
+        EXPECT_EQ(weapons[2], weapon::WeaponType::k_disc_launcher_s) << +i;
         EXPECT_TRUE(validateLoadout(Loadout{SuitType::k_light, weapons})) << +i;
     }
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
-        for (WeaponType const w : weaponsForPhase(static_cast<Phase>(i))) {
-            EXPECT_NE(w, WeaponType::k_ball_launcher) << +i;
+        for (weapon::WeaponType const w : weaponsForPhase(static_cast<Phase>(i))) {
+            EXPECT_NE(w, weapon::WeaponType::k_ball_launcher) << +i;
         }
     }
     EXPECT_EQ(spawnSlotForPhase(Phase::k_disc), 2);

@@ -17,11 +17,12 @@ namespace unbound {
 ///   arm weapon fits only an arm slot; `k_none` fits nothing.
 constexpr bool slotMeetsCapacity(weapon::WeaponCategoryType required,
                                  weapon::WeaponCategoryType available) {
-    using weapon::WeaponCategoryType;
-    if (required == WeaponCategoryType::k_none || available == WeaponCategoryType::k_none) {
+    if (required == weapon::WeaponCategoryType::k_none ||
+        available == weapon::WeaponCategoryType::k_none) {
         return false;
     }
-    if (required == WeaponCategoryType::k_arm || available == WeaponCategoryType::k_arm) {
+    if (required == weapon::WeaponCategoryType::k_arm ||
+        available == weapon::WeaponCategoryType::k_arm) {
         return required == available;
     }
     return toUnderlying(available) >= toUnderlying(required);

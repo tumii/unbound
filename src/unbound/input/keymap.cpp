@@ -18,12 +18,12 @@ bool risingEdge(bool level, bool prev_level) { return level && !prev_level; }
 
 // The next/previous OCCUPIED slot, cyclically, skipping empty ones -- returns `current`
 // unchanged if no other slot is occupied.
-std::uint8_t nextOccupiedSlot(std::array<WeaponType, k_inventory_slot_count> const& weapons,
+std::uint8_t nextOccupiedSlot(std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
                               std::uint8_t current, int direction) {
     int const n = static_cast<int>(k_inventory_slot_count);
     for (int step = 1; step < n; ++step) {
         int const next = ((static_cast<int>(current) + direction * step) % n + n) % n;
-        if (weapons[static_cast<std::size_t>(next)] != WeaponType::k_none) {
+        if (weapons[static_cast<std::size_t>(next)] != weapon::WeaponType::k_none) {
             return static_cast<std::uint8_t>(next);
         }
     }
@@ -100,7 +100,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     out.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
     bool const arm_is_weapon =
         ego.arm_item == ArmItem::k_weapon &&
-        ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] != WeaponType::k_none;
+        ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] != weapon::WeaponType::k_none;
     out.throw_held = at(InputAction::k_throw) && !arm_is_weapon;
 
     if (m_seen_ego_slot && ego.current_slot != m_prev_ego_slot) {

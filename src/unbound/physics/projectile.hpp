@@ -12,7 +12,6 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume.hpp"
@@ -21,13 +20,14 @@
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 
 // Forward-declared, not included: this header only ever uses PlayerState/
 // PlayerInputState by pointer or reference in declarations below (never
 // accesses a member), so it doesn't need state.hpp's full definitions --
-// and mustn't include it, since state.hpp needs WeaponType (weapon.hpp),
+// and mustn't include it, since state.hpp needs weapon::WeaponType (weapon.hpp),
 // which needs weapon::ProjectileType (this file), which would otherwise cycle
 // back here. The .cpp includes state.hpp directly for the actual member
 // access.
@@ -118,12 +118,12 @@ struct ProjectileState {
     // exploding kind, the splash damage applyExplosionForce deals) relative to its
     // weapon::ProjectileType's own numbers. 100 = unscaled; never mutated after spawn.
     std::uint8_t damage_percent = 100;
-    // The firing weapon's own catalogue row (weapon_table.hpp's WeaponType), set once at spawn by
-    // spawnFiredProjectile/spawnThrownProjectile -- resolveProjectileCollisions reads
+    // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
+    // spawn by spawnFiredProjectile/spawnThrownProjectile -- resolveProjectileCollisions reads
     // weapon::describe(weapon).firing.flat_hit_damage to add to a direct hit's kinetic-energy
     // damage before damage_percent scales the sum. k_none for a kind with no owning weapon row
     // (e.g. TestBall, never weapon-fired).
-    WeaponType weapon = WeaponType::k_none;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
     // Meaningful only when kind == k_grenade (a grenade launcher round, the thumper's round, or
     // the arm's own throw) -- which of the four chassis behaviors this particular grenade is, set
     // once at spawn (see spawnFiredProjectile/spawnThrownProjectile's own comments) and read by
@@ -134,10 +134,11 @@ struct ProjectileState {
     // spawn. A k_impulse payload's damage_percent is already halved by the time it lands here --
     // either the arm throw's own halving (spawnThrownProjectile) or the fired weapon's own
     // catalogue row (weapon_table.hpp's k_thumper/k_grenade_launcher_s/m/l, already halved,
-    // PLAN-night1-launcher-kinetic) -- and the spawned Explosion's impulse_percent is set by
-    // world_step.cpp via kineticImpulsePercent (grenade.hpp): 200 when `weapon ==
-    // k_default_arm_throw` (thrown), capped lower otherwise (fired). Left at its default for
-    // every other kind.
+    // PLAN-night1-launcher-kinetic). The blast does NOT read this field: world_step.cpp takes the
+    // Explosion's payload and impulse_percent from weapon::payload(weapon) and the weapon's own
+    // weapon::Explosion::push. This field only drives the direct-hit shock damage and the forced
+    // flag drop, until PLAN-projectile-weapon-identity removes it. Left at its default for every
+    // other kind.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
     // The projectile's current motion regime -- k_free for every kind but a sticky grenade that
     // has stuck (k_stuck) or a mine that has settled (k_hover); see ProjectileMotion's own
@@ -721,8 +722,8 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   `k_impulse` for every other `k_grenade`-kind row (a grenade launcher round) --
 ///   PLAN-night1-launcher-kinetic: every fired grenade round is kinetic (the table's own row
 ///   already carries the halved damage_percent/cooldown; the spawned Explosion's impulse and the
-///   forced-flag-drop rule both key off `weapon != k_default_arm_throw` to treat this as
-///   FIRED, not thrown -- see `kineticImpulsePercent`, grenade.hpp, and `FlagDropKind`,
+///   forced-flag-drop rule both key off `weapon != weapon::k_default_arm_throw` to treat this as
+///   FIRED, not thrown -- see the weapon's `weapon::Explosion::push` and `FlagDropKind`,
 ///   events.hpp) -- neither chassis nor payload is ever configurable from the loadout screen,
 ///   unlike the arm's own grenade (see spawnThrownProjectile). Called by runPhysicsThread/stepWorld
 ///   exactly when
@@ -747,7 +748,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   launch direction is still re-derived from THAT throw origin toward `aim_target`, the same
 ///   correction as the hand path. Stamps the returned state's `owner_team` from `state.team_id`,
 ///   same as spawnFiredProjectile. Sets
-///   the returned state's `weapon` to an arm throwable (`isArmThrowable`) (never
+///   the returned state's `weapon` to an arm throwable (`weapon::isArmThrowable`) (never
 ///   `currentWeapon(state)`) and, for a `k_grenade` item, `chassis`/`payload` copied straight from
 ///   `state.grenade` (the player's own loadout-chosen grenade, unlike spawnFiredProjectile's two
 ///   fixed chassis/payload pairs) -- a `k_impulse` payload additionally halves the arm's own

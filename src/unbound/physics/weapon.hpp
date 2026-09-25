@@ -8,10 +8,10 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 
@@ -42,8 +42,9 @@ namespace unbound {
 }
 
 /// \brief The display name for `item`, for HUD text that names what the arm currently holds --
-///   `weapon::describe(k_default_arm_throw).display_name` ("Arm") names the throw mechanism, not
-///   the item, so it is looked up separately here (`ArmItem` carries no catalogue row of its own).
+///   `weapon::describe(weapon::k_default_arm_throw).display_name` ("Arm") names the throw
+///   mechanism, not the item, so it is looked up separately here (`ArmItem` carries no catalogue
+///   row of its own).
 [[nodiscard]] constexpr std::string_view armItemName(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
@@ -131,13 +132,13 @@ namespace unbound {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
         case ArmItem::k_flag:
-            return weapon::describe(k_default_arm_throw).cooldown;
+            return weapon::describe(weapon::k_default_arm_throw).cooldown;
         case ArmItem::k_grapple:
             return k_grapple_fire_cooldown_ns;
         case ArmItem::k_weapon:
             return 0 * ns;
     }
-    return weapon::describe(k_default_arm_throw).cooldown;
+    return weapon::describe(weapon::k_default_arm_throw).cooldown;
 }
 
 /// \brief Whether launching `item` is driven by the throw key (`PlayerInputState::throw_held`)
@@ -167,18 +168,6 @@ namespace unbound {
                                           grenade.chassis == weapon::ImpactBehavior::k_placed);
 }
 
-/// \brief The display name for `weapon_type`, read straight from the catalogue
-///   (`weapon_table.hpp`) -- the loadout screen and every HUD text read this, never a duplicated
-///   string.
-[[nodiscard]] inline std::string_view weaponName(WeaponType weapon_type) {
-    return weapon::describe(weapon_type).display_name;
-}
-
-/// \brief The inventory-slot category `weapon_type` needs to be carried in.
-[[nodiscard]] inline weapon::WeaponCategoryType slotCategoryForWeapon(WeaponType weapon_type) {
-    return weapon::describe(weapon_type).category;
-}
-
 /// \brief What `main.cpp`'s fire-input handling and `step()`'s firing/cooldown-reset logic need
 ///   (cooldown gating, aim velocity) -- not needed by `stepProjectile`'s per-tick math, hence a
 ///   separate lookup rather than folding into `weapon::ProjectileDescription` (projectile.hpp).
@@ -188,7 +177,8 @@ struct WeaponFiringProperties {
 };
 
 /// \brief `weapon_type`'s cooldown and muzzle speed, read from the catalogue.
-[[nodiscard]] inline WeaponFiringProperties firingPropertiesForWeapon(WeaponType weapon_type) {
+[[nodiscard]] inline WeaponFiringProperties firingPropertiesForWeapon(
+    weapon::WeaponType weapon_type) {
     weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     return {spec.cooldown, launchSpeedMmPerSecond(spec.type)};
 }

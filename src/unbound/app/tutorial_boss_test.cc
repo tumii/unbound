@@ -19,7 +19,7 @@
 namespace unbound::app {
 namespace {
 
-std::int32_t cooldownTicks(WeaponType weapon) {
+std::int32_t cooldownTicks(weapon::WeaponType weapon) {
     return static_cast<std::int32_t>(weapon::describe(weapon).cooldown.numerical_value_in(ns) /
                                      k_physics_tick_ns);
 }
@@ -191,7 +191,7 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
     std::array<Action, 4> const actions = {{
         {true, k_boss_settle_ticks},
         {false, armSpinupTicks() + k_boss_volley_gap_ticks},
-        {true, cooldownTicks(WeaponType::k_shotgun) + k_boss_volley_gap_ticks},
+        {true, cooldownTicks(weapon::WeaponType::k_shotgun) + k_boss_volley_gap_ticks},
         {false, armSpinupTicks() + k_boss_volley_gap_ticks},
     }};
     for (std::size_t i = 0; i < actions.size(); ++i) {
@@ -246,7 +246,8 @@ TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
         for (ProjectileState const& p : world.projectiles) {
             if (p.kind == weapon::ProjectileType::k_bullet_light) ++chaingun_round_count;
         }
-        if (chaingun_round_count == weapon::describe(WeaponType::k_shotgun).firing.pellets) {
+        if (chaingun_round_count ==
+            weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets) {
             found_shotgun_volley = true;
         }
     }

@@ -682,28 +682,28 @@ bool isCrosshairSelector(std::string_view group) {
     if (group.starts_with("family:")) {
         std::string_view const token = group.substr(7);
         if (token.empty()) return false;
-        for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-            auto const t = static_cast<WeaponType>(i);
-            if (t != WeaponType::k_none && weaponFamilyToken(t) == token) return true;
+        for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+            auto const t = static_cast<weapon::WeaponType>(i);
+            if (t != weapon::WeaponType::k_none && weapon::describe(t).family == token) return true;
         }
         return false;
     }
     if (group.starts_with("weapon:")) {
-        std::optional<WeaponType> const t = weaponTypeFromConfigToken(group.substr(7));
-        return t.has_value() && *t != WeaponType::k_none;
+        std::optional<weapon::WeaponType> const t = weapon::weaponFromName(group.substr(7));
+        return t.has_value() && *t != weapon::WeaponType::k_none;
     }
     return false;
 }
 
-std::vector<std::string> crosshairCandidates(std::optional<WeaponType> weapon) {
-    if (!weapon.has_value() || *weapon == WeaponType::k_none) return {"default"};
-    WeaponType const w = *weapon;
+std::vector<std::string> crosshairCandidates(std::optional<weapon::WeaponType> weapon) {
+    if (!weapon.has_value() || *weapon == weapon::WeaponType::k_none) return {"default"};
+    weapon::WeaponType const w = *weapon;
     std::vector<std::string> out;
-    out.push_back("weapon:" + std::string(weaponConfigToken(w)));
-    out.push_back("family:" + std::string(weaponFamilyToken(w)));
+    out.push_back("weapon:" + std::string(weapon::name(w)));
+    out.push_back("family:" + std::string(weapon::describe(w).family));
     weapon::WeaponDescription const& spec = weapon::describe(w);
     if (spec.firing.pellets > 0)
-        out.push_back("kind:" + std::string(weapon::name(projectileKindForWeapon(spec.type))));
+        out.push_back("kind:" + std::string(weapon::name(weapon::projectile(spec.type))));
     out.push_back("default");
     return out;
 }
@@ -761,7 +761,8 @@ CrosshairSet parseCrosshairFile(std::string_view text) {
     return set;
 }
 
-std::string resolveCrosshairGroup(CrosshairSet const& set, std::optional<WeaponType> weapon) {
+std::string resolveCrosshairGroup(CrosshairSet const& set,
+                                  std::optional<weapon::WeaponType> weapon) {
     for (std::string const& candidate : crosshairCandidates(weapon)) {
         bool const has_enabled =
             std::any_of(set.elements.begin(), set.elements.end(),

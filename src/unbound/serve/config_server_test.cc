@@ -679,10 +679,10 @@ TEST(ConfigServerTest, LoadoutTablesListsEveryWeaponSuitArmItemAndGrenadeToken) 
         EXPECT_NE(response->find("application/json"), std::string::npos);
         EXPECT_NE(response->find("\"warning\""), std::string::npos) << *response;
 
-        for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
-            WeaponType const w = static_cast<WeaponType>(i);
-            if (isArmItemWeapon(w) || w == WeaponType::k_none) continue;
-            std::string const token = "\"" + std::string(weaponConfigToken(w)) + "\"";
+        for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+            weapon::WeaponType const w = static_cast<weapon::WeaponType>(i);
+            if (weapon::isArmItemWeapon(w) || w == weapon::WeaponType::k_none) continue;
+            std::string const token = "\"" + std::string(weapon::name(w)) + "\"";
             EXPECT_NE(response->find(token), std::string::npos)
                 << "missing weapon token: " << token;
         }

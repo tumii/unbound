@@ -259,12 +259,13 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
                 return "--agent: at most " + std::to_string(k_inventory_slot_count) +
                        " weapon slots";
             }
-            std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
-            weapons.fill(WeaponType::k_none);
+            std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
+            weapons.fill(weapon::WeaponType::k_none);
             for (std::size_t i = 0; i < tokens.size(); ++i) {
                 std::string const token(tokens[i]);
-                WeaponType const weapon = weaponFromConfigToken(token);
-                if (weapon == WeaponType::k_none && token != "none") {
+                weapon::WeaponType const weapon =
+                    weapon::weaponFromName(token).value_or(weapon::WeaponType::k_none);
+                if (weapon == weapon::WeaponType::k_none && token != "none") {
                     return "--agent: unknown weapon '" + token + "'";
                 }
                 weapons[i] = weapon;
@@ -501,12 +502,13 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             if (tokens.size() > k_inventory_slot_count) {
                 return "--weapons: at most " + std::to_string(k_inventory_slot_count) + " slots";
             }
-            std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
-            weapons.fill(WeaponType::k_none);
+            std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
+            weapons.fill(weapon::WeaponType::k_none);
             for (std::size_t i = 0; i < tokens.size(); ++i) {
                 std::string const token(tokens[i]);
-                WeaponType const weapon = weaponFromConfigToken(token);
-                if (weapon == WeaponType::k_none && token != "none") {
+                weapon::WeaponType const weapon =
+                    weapon::weaponFromName(token).value_or(weapon::WeaponType::k_none);
+                if (weapon == weapon::WeaponType::k_none && token != "none") {
                     return "unknown weapon '" + token + "'";
                 }
                 weapons[i] = weapon;

@@ -19,6 +19,9 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 
@@ -84,6 +87,32 @@ ProjectileState spawnThrownAnySuit(PlayerState const& state, PlayerInputState co
             return spawnThrownProjectile(state, input, HeavySuit{}, constraint);
     }
     return spawnThrownProjectile(state, input, LightSuit{}, constraint);
+}
+
+/// \brief Sets `explosion.impulse_percent` and `explosion.payload` from the table data of
+///   `explosion.source_weapon`: its `weapon::Explosion::push` and its `weapon::payload`.
+/// \pre `explosion.source_weapon` has a `weapon::Explosion` extension (every weapon whose
+///   payload explodes has one, see the `static_assert` in unbound/common/weapon/explosion.hpp):
+///   the projectile site only calls this after `has_explosion`, the mine site only with
+///   `mineBlastWeapon`'s result, which always explodes.
+void setBlastFromSourceWeapon(Explosion& explosion) {
+    weapon::Explosion const* const blast = extension<weapon::Explosion>(explosion.source_weapon);
+    explosion.impulse_percent = static_cast<std::uint8_t>(blast->push.numerical_value_in(percent));
+    explosion.payload = weapon::payload(explosion.source_weapon);
+}
+
+/// \brief The weapon whose table row a mine blast of `payload` reads (push, payload, source
+///   weapon of the event): the hover mine of that payload, `weapon::armThrowWeapon(k_hover,
+///   payload)`, for placed (ground) and hover mines alike.
+/// \detail A payload no hover mine carries (`k_none`, `k_kinetic`, `k_deployable_protector`, never
+///   produced by the sim and rejected by the wire decoder) falls back to the explosive hover mine,
+///   so the result always has a `weapon::Explosion` extension.
+weapon::WeaponType mineBlastWeapon(weapon::PayloadType payload) {
+    weapon::WeaponType const own = weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, payload);
+    return own != weapon::WeaponType::k_none
+               ? own
+               : weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
+                                        weapon::PayloadType::k_explosive);
 }
 
 std::int64_t microsSince(std::chrono::steady_clock::time_point start) {
@@ -494,35 +523,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.source_weapon = firingWeapon(p.kind, p.weapon);
         explosion.spawn_timestamp = next.tick;
         explosion.damage_percent = p.damage_percent;
-        // A kinetic grenade's payload boosts the blast's knockback (CSV "half damage, double
-        // knockback") -- damage_percent above already carries the halved value (set at spawn,
-        // spawnThrownProjectile/the table's own halved row, PLAN-night1-launcher-kinetic), so only
-        // the impulse side needs the payload check here. A thrown kinetic grenade (the arm's own
-        // throw, isArmThrowable(weapon)) keeps the full 200; a FIRED kinetic round (the thumper,
-        // any grenade launcher) is instead capped at kineticImpulsePercent's own
-        // k_fired_kinetic_push_cap_vs_disc of a disc blast's peak impulse -- see that function's
-        // own doc. A shock grenade's payload instead halves it (k_shock_impulse_percent, "drop
-        // without extra impulse"); explosion.payload carries the payload itself onward so
-        // applyExplosionForce's shock damage rule applies (k_explosive for every non-grenade
-        // kind, unaffected).
-        explosion.payload = p.kind == weapon::ProjectileType::k_grenade
-                                ? p.payload
-                                : weapon::PayloadType::k_explosive;
-        explosion.impulse_percent = 100;
-        if (p.kind == weapon::ProjectileType::k_grenade) {
-            if (p.payload == weapon::PayloadType::k_impulse) {
-                bool const thrown = isArmThrowable(p.weapon);
-                double const disc_peak_mm_s =
-                    yieldPropertiesForWeapon(WeaponType::k_disc_launcher_s)
-                        .explosion_peak_impulse.numerical_value_in(kg * mm / s);
-                double const grenade_peak_mm_s =
-                    yield_props.explosion_peak_impulse.numerical_value_in(kg * mm / s);
-                explosion.impulse_percent =
-                    kineticImpulsePercent(thrown, disc_peak_mm_s, grenade_peak_mm_s);
-            } else if (p.payload == weapon::PayloadType::k_shock) {
-                explosion.impulse_percent = k_shock_impulse_percent;
-            }
-        }
+        setBlastFromSourceWeapon(explosion);
         local_explosions.push_back(ExplosionEvent{next.tick, p.owner, p.id, p.kind,
                                                   explosion.source_weapon, explosion.position,
                                                   explosion.impulse_percent, explosion.payload});
@@ -542,7 +543,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // and its own stored payload/damage_percent. applyExplosionForce's deployable pass skips any
     // deployable already at hitpoints <= 0, so a chain reaction can zero but never re-damage a
     // mine that has already gone off.
-    ProjectileYieldProperties const grenade_yield = yieldPropertiesForWeapon(k_default_arm_throw);
+    ProjectileYieldProperties const grenade_yield =
+        yieldPropertiesForWeapon(weapon::k_default_arm_throw);
     std::vector<bool> mine_detonated(next.deployables.size(), false);
     bool mine_chain_progressed = true;
     while (mine_chain_progressed) {
@@ -558,17 +560,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             explosion.position = mine.center;
             explosion.radius_mm = grenade_yield.explosion_radius_mm;
             explosion.source_projectile_kind = weapon::ProjectileType::k_mine;
-            explosion.source_weapon =
-                armThrowWeapon(GrenadeSpec{weapon::ImpactBehavior::k_hover, mine.payload});
+            explosion.source_weapon = mineBlastWeapon(mine.payload);
             explosion.spawn_timestamp = next.tick;
             explosion.damage_percent = mine.damage_percent;
-            explosion.payload = mine.payload;
-            explosion.impulse_percent = 100;
-            if (mine.payload == weapon::PayloadType::k_impulse) {
-                explosion.impulse_percent = 200;
-            } else if (mine.payload == weapon::PayloadType::k_shock) {
-                explosion.impulse_percent = k_shock_impulse_percent;
-            }
+            setBlastFromSourceWeapon(explosion);
             local_explosions.push_back(
                 ExplosionEvent{next.tick, mine.owner, deployableProjectileId(mine.id, 0),
                                explosion.source_projectile_kind, explosion.source_weapon,
@@ -659,7 +654,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint64_t killer = agent.agent_id;
             DamageSource cause = DamageSource::k_environment;
             weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
-            WeaponType fired_by = WeaponType::k_none;
+            weapon::WeaponType fired_by = weapon::WeaponType::k_none;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
                 if (it->target_agent == agent.agent_id && it->amount > 0) {
                     killer = it->source_owner;

@@ -1,5 +1,3 @@
-#include "src/unbound/physics/projectile_kind.hpp"
-
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -7,19 +5,22 @@
 #include <set>
 #include <string_view>
 
+#include "unbound/common/enum.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
+
 namespace unbound {
 namespace {
 
-TEST(ProjectileKindTokenTest, RoundTripsEveryEnumerator) {
-    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+TEST(ProjectileTypeTokenTest, RoundTripsEveryEnumerator) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
         EXPECT_EQ(weapon::projectileTypeFromName(weapon::name(kind)), kind);
     }
 }
 
-TEST(ProjectileKindTokenTest, TokensAreDistinctAndLowercase) {
+TEST(ProjectileTypeTokenTest, TokensAreDistinctAndLowercase) {
     std::set<std::string_view> tokens;
-    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         std::string_view const token = weapon::name(static_cast<weapon::ProjectileType>(i));
         for (char c : token) {
             EXPECT_FALSE(c >= 'A' && c <= 'Z');
@@ -29,7 +30,7 @@ TEST(ProjectileKindTokenTest, TokensAreDistinctAndLowercase) {
     }
 }
 
-TEST(ProjectileKindTokenTest, FromTokenRejectsUnknownOrMistypedInput) {
+TEST(ProjectileTypeTokenTest, FromTokenRejectsUnknownOrMistypedInput) {
     EXPECT_EQ(weapon::projectileTypeFromName(""), std::nullopt);
     EXPECT_EQ(weapon::projectileTypeFromName("Disc"), std::nullopt);
     EXPECT_EQ(weapon::projectileTypeFromName(" disc"), std::nullopt);

@@ -334,7 +334,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
 
     PlayerState shooter = makeAgent(0.0, 5000.0);
     shooter.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        WeaponType::k_disc_launcher_s;
+        weapon::WeaponType::k_disc_launcher_s;
     std::uint64_t const ego = server.addAgent(shooter);
     GameClient client(map, ego, server.state(), 512);
 

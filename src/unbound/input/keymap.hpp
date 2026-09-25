@@ -88,7 +88,7 @@ struct EgoContext {
     bool attached = false;
     bool jetting = false;
     /// The ego's own inventory (PlayerState::weapons) -- k_none marks an empty slot.
-    std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
+    std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     /// The ego's own equipped slot (PlayerState::current_slot).
     std::uint8_t current_slot = 0;
     /// The ego's own arm item (PlayerState::arm_item) -- PLAN-arm-alternatives: when this is
@@ -139,17 +139,17 @@ struct MouseLookAngles {
 ///   weapon), `k_weapon_last` recalling the slot equipped just before the most recent change to
 ///   `ego.current_slot`, and otherwise equals `ego.current_slot`. PLAN-arm-alternatives: with `bool
 ///   const arm_is_weapon = ego.arm_item == ArmItem::k_weapon && ego.weapons[InventorySlot::k_arm]
-///   != WeaponType::k_none`, a rising edge of EITHER `k_throw` or `k_weapon_slot_arm` additionally
-///   sets `desired_slot = InventorySlot::k_arm` (a weapon-select event) when `arm_is_weapon`;
-///   otherwise (the utility arm) `k_weapon_slot_arm`'s rising edge changes nothing, as before.
-///   `throw_held` is `levels[k_throw] && !arm_is_weapon` -- with the arm a weapon slot, F never
-///   drives `stepArm` (the throw key instead only selects the slot; fire fires it), with no edge of
-///   its own otherwise: the arm's charge/cooldown state (PlayerState, see physics_world.hpp's
-///   stepArm) is the edge detector, so this is unaffected by `reset()` -- a still-held throw key
-///   reads `throw_held == true` on the very next `map()` after a `reset()`. `aim_target` rounds
-///   `aim_world_target` to the nearest millimetre; `view_yaw`/`view_pitch` are `view` quantized
-///   the same way the SDL sampler used to. Pure with respect to its arguments and its own state;
-///   never reads devices, clocks or config.
+///   != weapon::WeaponType::k_none`, a rising edge of EITHER `k_throw` or `k_weapon_slot_arm`
+///   additionally sets `desired_slot = InventorySlot::k_arm` (a weapon-select event) when
+///   `arm_is_weapon`; otherwise (the utility arm) `k_weapon_slot_arm`'s rising edge changes
+///   nothing, as before. `throw_held` is `levels[k_throw] && !arm_is_weapon` -- with the arm a
+///   weapon slot, F never drives `stepArm` (the throw key instead only selects the slot; fire fires
+///   it), with no edge of its own otherwise: the arm's charge/cooldown state (PlayerState, see
+///   physics_world.hpp's stepArm) is the edge detector, so this is unaffected by `reset()` -- a
+///   still-held throw key reads `throw_held == true` on the very next `map()` after a `reset()`.
+///   `aim_target` rounds `aim_world_target` to the nearest millimetre; `view_yaw`/`view_pitch` are
+///   `view` quantized the same way the SDL sampler used to. Pure with respect to its arguments and
+///   its own state; never reads devices, clocks or config.
 class KeyMapper {
    public:
     [[nodiscard]] PlayerInputState map(ActionLevels const& levels, EgoContext const& ego,

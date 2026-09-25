@@ -32,7 +32,7 @@ inline constexpr std::uint8_t k_weapon_row_max_pips = 12;
 /// \brief Pip fill fractions for inventory slot `slot` of `state`, left to right, every value in
 ///   [0, 1].
 /// \detail Size: the equipped weapon has a magazine (`hasMagazine`) -> its `magazine` capacity;
-///   `WeaponType::k_shotgun` -> 2; anything else, and any magazine larger than
+///   `weapon::WeaponType::k_shotgun` -> 2; anything else, and any magazine larger than
 ///   `k_weapon_row_max_pips`, -> an empty vector (the caller draws the plain reload bar).
 ///   Magazine, reloading or not: the first `magazine_rounds[slot]` pips are 1.0, the rest 0.0 --
 ///   the reload's progress is NOT in the pips, it is `weaponRowReloadOverlay`. Shotgun: both pips

@@ -24,11 +24,6 @@ inline constexpr int k_shock_damage_percent_of_energy = 25;
 ///   shock-only constant of the same shape). See `PlayerState::overcharge_remaining_ns`.
 inline constexpr NanosecondI64 k_overcharge_ns = 1'000'000'000 * ns;
 
-/// \brief A shock blast's knockback as a percent of an explosive blast's own
-///   (`Explosion::impulse_percent`) -- CSV "drop without extra impulse": half of an explosive
-///   grenade's push, never the kinetic payload's double.
-inline constexpr int k_shock_impulse_percent = 50;
-
 /// \brief Hitpoints a shock hit at blast falloff `fraction` (1 = a direct/centre hit, 0 = exactly
 ///   the blast's own edge) removes from a target with `energy`: `energy *
 ///   k_shock_damage_percent_of_energy / 100 * fraction`, rounded half away from zero (matching
