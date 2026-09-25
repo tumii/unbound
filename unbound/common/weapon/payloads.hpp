@@ -1,10 +1,10 @@
 #pragma once
 
 #include <array>        // for array, to_array
-#include <optional>     // for optional, nullopt
+#include <optional>     // for nullopt
 #include <string_view>  // for string_view
 
-#include "unbound/common/color.hpp"                       // for Color, mix
+#include "unbound/common/color.hpp"                       // for Color
 #include "unbound/common/enum.hpp"                        // for toUnderlying, isKeyedByIndex
 #include "unbound/common/weapon/payload_description.hpp"  // for PayloadDescription
 
@@ -13,41 +13,58 @@ inline namespace common {
 namespace weapon {
 
 /// @brief All payloads and their properties, indexed by \ref PayloadType
-/// @details explosive is the reference: projectile colors are defined for it, so it has no tint
+/// @details explosive is the reference: projectile colors are defined for it, so it does not tint
 inline constexpr std::array k_payloads = std::to_array<PayloadDescription>(  //
     {
         {//
          .type = PayloadType::k_none,
-         .name = "None",
-         .tint = std::nullopt},
+         .name = "none",
+         .display_name = "None",
+         .color = std::nullopt,
+         .tints_projectile = false},
         {//
          .type = PayloadType::k_explosive,
-         .name = "Explosive",
-         .tint = std::nullopt},
+         .name = "explosive",
+         .display_name = "Explosive",
+         .color = Color{230, 31, 26, 255},
+         .tints_projectile = false},
         {//
          .type = PayloadType::k_kinetic,
-         .name = "Kinetic",
-         .tint = Color{255, 255, 255, 255}},
+         .name = "kinetic",
+         .display_name = "Kinetic",
+         .color = Color{255, 255, 255, 255},
+         .tints_projectile = true},
+        {//
+         .type = PayloadType::k_impulse,
+         .name = "impulse",
+         .display_name = "Impulse",
+         .color = Color{255, 140, 26, 255},
+         .tints_projectile = true},
         {//
          .type = PayloadType::k_shock,
-         .name = "Shock",
-         .tint = Color{0, 255, 255, 255}},
+         .name = "shock",
+         .display_name = "Shock",
+         .color = Color{51, 242, 255, 255},
+         .tints_projectile = true},
+        {//
+         .type = PayloadType::k_deployable_protector,
+         .name = "protector",
+         .display_name = "Protector",
+         .color = Color{180, 180, 180, 255},
+         .tints_projectile = false},
     });
 
 static_assert(k_payloads.size() == toUnderlying(PayloadType::k_count), "one entry per PayloadType");
 static_assert(isKeyedByIndex(k_payloads), "k_payloads must be ordered like PayloadType");
 
-/// @brief all static properties of \p p
+/// @brief all static properties of \ref PayloadType \p p
 [[nodiscard]] constexpr PayloadDescription const& describe(PayloadType p) {  //
     return k_payloads[toUnderlying(p)];
 }
 
 [[nodiscard]] constexpr std::string_view name(PayloadType p) { return describe(p).name; }
-
-/// @brief \p base as modified by payload \p p: unchanged without a tint, else mixed 50/50 with it
-[[nodiscard]] constexpr Color tinted(Color const& base, PayloadType p) {
-    auto const& tint = describe(p).tint;
-    return tint ? mix(base, *tint) : base;
+[[nodiscard]] constexpr std::string_view displayName(PayloadType p) {
+    return describe(p).display_name;
 }
 
 }  // namespace weapon

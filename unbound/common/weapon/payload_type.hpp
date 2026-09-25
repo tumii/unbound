@@ -8,9 +8,11 @@ namespace weapon {
 /// @brief What a hit does, independent of what carries it (\ref ProjectileType or melee)
 enum class PayloadType : U8 {
     k_none = 0,
-    k_explosive,
-    k_kinetic,
-    k_shock,
+    k_explosive,             ///< splash damage at the weapon's own numbers
+    k_kinetic,               ///< direct hit only, no splash (shuriken, bolt, bullets)
+    k_impulse,               ///< half damage, boosted push (formerly the "kinetic" grenade)
+    k_shock,                 ///< energy-proportional damage plus overcharge
+    k_deployable_protector,  ///< places a protector turret instead of hitting anything
     //
     k_count  ///< sentinel for size check (must stay last)
 };

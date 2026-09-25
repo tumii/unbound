@@ -6,24 +6,18 @@
 
 #include <cstdint>
 
-namespace unbound {
+// The unit types the weapon descriptions need (plus the bare unit symbols) live in //unbound/common
+// and are re-exported here; the rest of this header is still to be migrated.
+#include "unbound/common/units.hpp"  // IWYU pragma: export
 
-// Bare unit symbols (kg, m, mm, s, ...) available unqualified throughout
-// unbound, e.g. `100.0 * kg` -- mp-units requires the unit spelled at every
-// construction site, so this using-directive supplies that unqualified.
-using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces)
+namespace unbound {
 
 // mp-units quantity aliases for this project's physics types, always used
 // through one of these rather than `mp_units::quantity<...>` spelled out.
 // Naming convention: `UnitNameRepType`, e.g. `MilliMeterF64` for
 // `quantity<si::milli<si::metre>, double>`. Add a new alias here the first
 // time a unit/representation combination is actually needed.
-using KilogramF64 = mp_units::quantity<mp_units::si::kilogram, double>;
 using SecondF64 = mp_units::quantity<mp_units::si::second, double>;
-// A duration (time delta) -- fuse/bounce windows, cooldowns, the difference
-// of two timestamps -- not an absolute timestamp; see TickPoint below for
-// that. The int64 nanosecond rep preserves exact deterministic tick counting.
-using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second>, std::int64_t>;
 
 // Affine origin for simulation time ("tick 0"); there is no wall-clock
 // epoch in the deterministic model, timestamps are tick_index * 10ms from here.
@@ -43,16 +37,11 @@ using TickPoint =
 // mp-units converts between them automatically where they meet.
 using ExactLength = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, std::int64_t>;
 using Length = mp_units::quantity<mp_units::si::metre, double>;
-// Floating millimetres, for fixed *dimension* data (suit/projectile/volume
-// radii, blast radii, sampled ground height) authored as mm magnitudes --
-// distinct from ExactLength (authoritative state) and Length (derived math).
-using MilliMeterF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, double>;
 // Speed mirrors the Length pair: `ExactSpeed` is integer mm/s (authoritative
 // velocity state), `Speed` is double m/s (derived math).
 using ExactSpeed =
     mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second,
                        std::int64_t>;
-using Speed = mp_units::quantity<mp_units::si::metre / mp_units::si::second, double>;
 // m/s^2, double -- the natural result of differentiating Speed by a duration.
 using Acceleration =
     mp_units::quantity<mp_units::si::metre / (mp_units::si::second * mp_units::si::second), double>;
@@ -68,20 +57,10 @@ using SquareMeterPerSecondSquaredF64 = mp_units::quantity<
 using PerSecondF64 = mp_units::quantity<mp_units::one / mp_units::si::second, double>;
 using PerSecondSquaredF64 =
     mp_units::quantity<mp_units::one / (mp_units::si::second * mp_units::si::second), double>;
-using PerMilliMeterF64 =
-    mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, double>;
 
 // Force, double newtons -- the grapple cord's spring pull (PLAN-grapple-physics); multiplying by
 // a SecondF64 duration gives a MomentumF64 impulse.
 using NewtonF64 = mp_units::quantity<mp_units::si::newton, double>;
-
-// Momentum (impulse): mass x velocity. E.g. the explosion system's
-// peak_impulse (kg*mm/s); dividing by a KilogramF64 mass yields a
-// MilliMeterF64-per-second velocity delta.
-using MomentumF64 =
-    mp_units::quantity<mp_units::si::kilogram * mp_units::si::milli<mp_units::si::metre> /
-                           mp_units::si::second,
-                       double>;
 
 // Boundary helpers for code outside `namespace unbound` (chrono interop, the
 // deliberately-untyped render/trail layer) that works in raw int64/double
