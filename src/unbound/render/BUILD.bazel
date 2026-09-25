@@ -268,6 +268,7 @@ cc_library(
     hdrs = ["visuals.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         "//src/unbound/physics:types",
         "//src/unbound/world:chat",
         "//src/unbound/world:game_mode",
@@ -349,6 +350,7 @@ cc_test(
     name = "entity_visual_tuning_test",
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":entity_visual_tuning",
         "//src/unbound/physics:types",
         "@googletest//:gtest",
@@ -850,6 +852,7 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         ":api",
         ":compass_layout",
         ":hud_bar_values",

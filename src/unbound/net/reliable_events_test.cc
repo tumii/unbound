@@ -13,7 +13,7 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 namespace unbound {
 namespace {

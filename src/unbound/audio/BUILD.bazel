@@ -9,6 +9,7 @@ cc_library(
     hdrs = ["sound.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         # For ProjectileKind (named across the edge, per GUIDELINES) and the
         # projectile blast figures the explosion timbre scales from --
         # yieldPropertiesForProjectile() is a constexpr table

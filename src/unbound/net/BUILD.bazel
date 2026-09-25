@@ -113,6 +113,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":messages",
         "//src/unbound/overview",
         "//src/unbound/physics:types",
@@ -151,6 +152,7 @@ cc_library(
     hdrs = ["reliable_events.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         ":messages",
         "//src/unbound/core",
         "//src/unbound/physics:types",
@@ -161,6 +163,7 @@ cc_test(
     name = "reliable_events_test",
     srcs = ["reliable_events_test.cc"],
     deps = [
+        "//unbound/common:weapon",
         ":messages",
         ":reliable_events",
         "//src/unbound/core",

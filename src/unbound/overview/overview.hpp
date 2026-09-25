@@ -13,7 +13,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 // The renderer-free, wire-friendly top-down read of a world: what a HUD
 // minimap, a future spawn map or a browser watch view draws. No SDL, no

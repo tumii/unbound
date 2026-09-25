@@ -14,6 +14,7 @@ cc_library(
     hdrs = ["overview.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:weapon",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/world",

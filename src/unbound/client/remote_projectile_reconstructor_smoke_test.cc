@@ -14,7 +14,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
-#include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
 
 // PLAN-rail-beam-visibility smoke test: the whole production pipeline for a remote railgun shot --
 // GameServer fires it, the reliable event channel carries it across a LATENCY-BEARING LoopbackLink
