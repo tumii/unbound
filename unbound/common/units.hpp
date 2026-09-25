@@ -3,7 +3,7 @@
 #include <mp-units/framework.h>   // for quantity
 #include <mp-units/systems/si.h>  // for si units, si::unit_symbols
 
-#include <cstdint>  // for int64_t
+#include "unbound/common/fundamental_types.hpp"  // for I32, F64
 
 namespace unbound {
 inline namespace common {
@@ -13,39 +13,38 @@ inline namespace common {
 using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces)
 
 // Naming convention: `UnitNameRepType`, e.g. `MilliMeterF64` for
-// `quantity<si::milli<si::metre>, double>`. Add an alias the first time a combination is needed.
+// `quantity<si::milli<si::metre>, F64>`. Add an alias the first time a combination is needed.
 
 /// @brief The percent unit, e.g. <tt>150 * percent</tt>
 using mp_units::percent;
 
 /// @brief A ratio in percent (damage scaling, push scaling); integer so tables stay exact
-using PercentI32 = mp_units::quantity<mp_units::percent, std::int32_t>;
+using PercentI32 = mp_units::quantity<mp_units::percent, I32>;
 
 /// @brief Mass in kilograms
-using KilogramF64 = mp_units::quantity<mp_units::si::kilogram, double>;
+using KilogramF64 = mp_units::quantity<mp_units::si::kilogram, F64>;
 
 /// @brief A duration, not an absolute timestamp;
-using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second>, std::int64_t>;
+using NanosecondI64 = mp_units::quantity<mp_units::si::nano<mp_units::si::second>, I64t>;
 
 /// @brief Floating millimetres, for fixed dimension data (radii, blast radii, reach)
-using MilliMeterF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, double>;
+using MilliMeterF64 = mp_units::quantity<mp_units::si::milli<mp_units::si::metre>, F64>;
 
-/// @brief Floating millimetres per second, for authored speeds (launch speed)
-using MilliMeterPerSecondF64 =
-    mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second, double>;
+/// @brief Integer millimetres per second, for authored speeds (launch speed); covers up to
+///        ~2147 km/s, far above the fastest projectile (rail slug, 5 km/s)
+using MilliMeterPerSecondI32 =
+    mp_units::quantity<mp_units::si::milli<mp_units::si::metre> / mp_units::si::second, I32>;
 
 /// @brief Floating metres per second, for derived math (knockback)
-using Speed = mp_units::quantity<mp_units::si::metre / mp_units::si::second, double>;
+using Speed = mp_units::quantity<mp_units::si::metre / mp_units::si::second, F64>;
 
 /// @brief Air-drag coefficient: multiplied by speed * velocity it gives an acceleration
 using PerMilliMeterF64 =
-    mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, double>;
+    mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, F64>;
 
 /// @brief Momentum (impulse) in kg*mm/s, e.g. an explosion's peak impulse
-using MomentumF64 =
-    mp_units::quantity<mp_units::si::kilogram * mp_units::si::milli<mp_units::si::metre> /
-                           mp_units::si::second,
-                       double>;
+using MomentumF64 = mp_units::quantity<
+    mp_units::si::kilogram * mp_units::si::milli<mp_units::si::metre> / mp_units::si::second, F64>;
 
 }  // namespace common
 }  // namespace unbound

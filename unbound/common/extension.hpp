@@ -18,7 +18,7 @@ struct ExtensionEntry {
 };
 
 /// @brief Registers the sparse table holding extension \p Ext
-/// @details specialize with <tt>static constexpr auto const& entries = k_my_table;</tt>, where
+/// @details specialize with <tt>static constexpr auto const& k_entries = k_my_table;</tt>, where
 ///          the table is a <tt>std::array</tt> of \ref ExtensionEntry; the key enum must have a
 ///          \c k_count sentinel
 template <typename Ext>
@@ -26,20 +26,20 @@ struct ExtensionTable;
 
 /// @brief \p Ext is an extension with a registered table
 template <typename Ext>
-concept Extension = requires { ExtensionTable<Ext>::entries; };
+concept Extension = requires { ExtensionTable<Ext>::k_entries; };
 
 namespace detail {
 
 inline constexpr U8 k_no_extension_row = 0xFF;
 
 template <Extension Ext>
-using ExtensionKey = std::remove_cvref_t<decltype(ExtensionTable<Ext>::entries[0].key)>;
+using ExtensionKey = std::remove_cvref_t<decltype(ExtensionTable<Ext>::k_entries[0].key)>;
 
 /// @brief dense key -> row index map of the sparse table of \p Ext; a key listed twice does not
 ///        compile
 template <Extension Ext>
 consteval auto makeExtensionIndex() {
-    constexpr auto const& k_entries = ExtensionTable<Ext>::entries;
+    constexpr auto const& k_entries = ExtensionTable<Ext>::k_entries;
     static_assert(k_entries.size() < k_no_extension_row, "extension table too large for U8 index");
     std::array<U8, toUnderlying(ExtensionKey<Ext>::k_count)> index{};
     index.fill(k_no_extension_row);
@@ -63,7 +63,7 @@ inline constexpr auto k_extension_index = makeExtensionIndex<Ext>();
 template <Extension Ext>
 [[nodiscard]] constexpr Ext const* extension(detail::ExtensionKey<Ext> key) {
     U8 const row = detail::k_extension_index<Ext>[toUnderlying(key)];
-    return row == detail::k_no_extension_row ? nullptr : &ExtensionTable<Ext>::entries[row].value;
+    return row == detail::k_no_extension_row ? nullptr : &ExtensionTable<Ext>::k_entries[row].value;
 }
 
 /// @brief Whether \p key has the extension \p Ext

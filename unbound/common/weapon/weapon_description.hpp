@@ -42,7 +42,7 @@ struct WeaponDescription {
     ImpactBehavior behavior;    ///< how it reacts to contact
     PayloadType payload;        ///< what a hit does
     NanosecondI64 cooldown;     ///< between two shots (melee: between two swings)
-    MilliMeterPerSecondF64 launch_speed = 0.0 * mm / s;  ///< 0 when nothing flies
+    MilliMeterPerSecondI32 launch_speed = 0 * mm / s;  ///< 0 when nothing flies
     NanosecondI64 lifetime;  ///< of what the weapon puts into the world; 0 when nothing spawns,
                              ///< \ref k_infinite_lifetime for what stays until removed
     Firing firing{};

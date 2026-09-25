@@ -182,7 +182,7 @@ inline constexpr std::array k_explosion_extensions =
 /// @brief registers \ref weapon::k_explosion_extensions
 template <>
 struct ExtensionTable<weapon::Explosion> {
-    static constexpr auto const& entries = weapon::k_explosion_extensions;
+    static constexpr auto const& k_entries = weapon::k_explosion_extensions;
 };
 
 namespace weapon {
