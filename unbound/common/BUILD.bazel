@@ -93,3 +93,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "arm_weapon_test",
+    srcs = ["weapon/arm_weapons_test.cc"],
+    deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
