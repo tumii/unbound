@@ -256,3 +256,10 @@ Settings: `./play --host` and `./play --connect 127.0.0.1` with a named config (
 Settings: `./play`, local game, map `testbed` unless stated, HUD speed readout on. Reference numbers are in the plan's Design table (git history of `docs/plans/PLAN-physical-damage.md`); they are guides, not pass/fail lines.
 
 617. **Teammate crash.** Tdm, same team, friendly fire off: crash hard into a teammate. Correct: both bounce, neither loses armor. Wrong: armor loss, or passing through each other.
+
+## DN. Blast push from the weapon table (PLAN-weapon-common-cleanup, merged 2026-09-26 `0363c91`; push and payload per exploding round and per mine payload tested through `stepWorld`; no feel change intended)
+
+Settings: `./play`, local game, map `testbed`, heavy suit, a bot standing still 5 m away.
+
+618. **Arm grenade push order.** Loadout arm set to an impulse grenade, then an explosive one, then a shock one; throw each so it lands just short of the bot. Correct: impulse throws the bot visibly furthest, shock least, same as before. Wrong: all three push the same, or the order changed. Over-corrected: the impulse grenade launches the bot far beyond what it did before.
+619. **Mine push order.** Same three payloads as hover mines, set off under the bot with a chaingun round. Correct: the same order as 618. Wrong: a mine that does not explode or pushes like another payload.

@@ -22,7 +22,8 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
                                                          ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
 input:keymap <- core, physics:types      app depends on everything
-common (//unbound/common) <- core, world, physics
+common (//unbound/common) <- core, world, physics, audio, net, overview, ui, client,
+                              render:hud, render:visuals, tools/scene_viewer
 ```
 
 - Leaves: `common` (`//unbound/common`: pure types and definitions, no
@@ -54,6 +55,20 @@ common (//unbound/common) <- core, world, physics
 - Nothing above `platform/` may `#ifdef` on the OS.
 
 ## Packages
+
+- **`unbound/common`** (`//unbound/common`, one Bazel package; a leaf, depends on nothing in
+  `src/`): pure types and definitions shared by every layer. `fundamental_types.hpp`,
+  `units.hpp` (mp-units quantities), `enum.hpp`, `extension.hpp` (per-row optional
+  extensions), `color.hpp`, `namespace.hpp`; `weapon/` (`:weapon`): `weapon_type.hpp`,
+  `projectile_type.hpp`, `payload_type.hpp`, `impact_behavior.hpp`, the category and
+  description headers, the tables `weapons.hpp` (`weapon::describe`, arm predicates
+  `isArmThrowable`/`isArmItemWeapon`/`isArmOnly`, `armThrowWeapon`, `k_default_arm_throw`,
+  `weaponFromName`), `projectiles.hpp`, `payloads.hpp`, `impact_behaviors.hpp`, and the
+  per-row extensions `explosion.hpp` (push, every push fits a byte), `fuse.hpp`,
+  `magazine.hpp`, `melee.hpp`, `damage_profile.hpp`. Include the narrowest header (the enum
+  header when only the type is named) and give the including target a direct
+  `//unbound/common:*` dep so `scripts/dependency-graph.sh` sees the edge. Human review
+  pending after the 2026-09-25 refactor series.
 
 ### core
 Dependency-free value types and helpers. `types.hpp` (Vec2/3 doubles),
@@ -100,8 +115,7 @@ The deterministic simulation. `:types` headers: `state.hpp` (`PlayerState`,
 `weapon_table.hpp` (the constexpr weapon catalogue with a `DamageProfile` per row, data leaf), `weapon_rating.hpp` (the size × profile dps rating: `targetDps`, `nominalDps`, `ratingApplies`; pure, `:types`),
 `melee_table.hpp` (the melee spec, data leaf) and `loadout.hpp` (weapon positions 1–4 + melee + arm, `Loadout`, `suitCapacity`/`capacityHolds`/`weaponFitsLoadout`, `validateLoadout`, `sanitizeLoadout`, `defaultLoadout`; data +
 `loadout_stats.hpp` (pure suit/weapon/capacity/arm readout for the loadout screen and `serve`'s `/loadout_tables`; the `:types` target's one `.cpp`);
-pure checks) under `weapon.hpp` (table reads), `projectile_kind.hpp` (ball, chaingun round, disc, grenade, mortar, rail slug, shuriken, bolt, explosive-tip bolt; data
-leaf), `projectile_properties.hpp` (constexpr physics/yield table per kind —
+pure checks) under `weapon.hpp` (table reads), `unbound/common/weapon/projectile_type.hpp` (`weapon::ProjectileType`, the enum; `projectiles.hpp` its table), `projectile_properties.hpp` (constexpr physics/yield table per kind —
 what `audio` and `render` read, so they stay on `:types`) / `projectile.hpp`
 (algorithms, `:sim`),
 `explosion.hpp`, `bot_name.hpp` (`botDisplayName`, the one bot-name table for server and clients, deps `suit.hpp` only), `shock.hpp` (the shock payload's constants and `shockHitpoints`, deps `core` only), `impact_damage.hpp` (`:types`, header-only, deps `core` only: `surfaceImpactEnergy`, `impactHitpoints`, `crashEnergies`, the impact speeds and the `k_crash_energy_split` tuning flag, PLAN-physical-damage), `grapple_state.hpp` (`GrappleTargetKind`, `GrappleCastOutcome`, `GrappleMissKind`, data leaf), `grapple_step.hpp` (`:sim`, pure: `grappleMaxLength`, `tetherImpulse`, `updateGrappleBends`, `applyGrappleTethers` — the tether's spring/hard-stop impulses, wrapped around structures), `grapple.hpp` (`grappleCast`: the grappling hook's swept attachment cast with ground/miss outcomes, `:sim`), `grapple_pose.hpp` (`:types`, `grappleRopeGeometry` — the rope polyline both renderers draw), `events.hpp` (`WorldStepEvents`: damage with cause and `FlagDropKind`, deaths, fire),
