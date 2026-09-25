@@ -11,6 +11,9 @@ cc_binary(
 cc_test(
     name = "embed_test",
     srcs = ["embed_test.cc"],
+    # POSIX-only (posix_spawn/waitpid); skipped on Windows until it is ported to
+    # a process API that exists there.
+    target_compatible_with = ["@platforms//os:linux"],
     data = [":embed"],
     deps = [
         "@bazel_tools//tools/cpp/runfiles",
