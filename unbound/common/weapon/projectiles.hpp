@@ -50,8 +50,6 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .mass = 0.15 * kg,
          .air_drag = 5e-8 / mm},
         {//
-         // TODO(review): src's shuriken had its own lighter body (140mm, 4kg); it now flies as this
-         // disc, which raises its kinetic hit damage
          .type = ProjectileType::k_disc,
          .name = "disc",
          .display_name = "Disc",
@@ -140,6 +138,17 @@ static_assert(isKeyedByIndex(k_projectiles), "k_projectiles must be ordered like
 [[nodiscard]] constexpr std::string_view name(ProjectileType p) { return describe(p).name; }
 [[nodiscard]] constexpr std::string_view displayName(ProjectileType p) {
     return describe(p).display_name;
+}
+
+/// @brief The projectile whose \ref ProjectileDescription::name is \p name, if any
+[[nodiscard]] constexpr std::optional<ProjectileType> projectileTypeFromName(
+    std::string_view name) {
+    for (auto const& p : k_projectiles) {
+        if (p.name == name) {
+            return p.type;
+        }
+    }
+    return std::nullopt;
 }
 
 }  // namespace weapon

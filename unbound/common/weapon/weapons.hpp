@@ -102,7 +102,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .lifetime = 3'000'000'000 * ns,
          .firing = {.damage = 75 * percent, .profile = DamageProfile::k_explosive}},
         {//
-         // TODO(review): src draws this weapon in its own (230, 217, 102); the ball is white now
          .type = WeaponType::k_ball_launcher,
          .name = "ball_launcher",
          .display_name = "Ball Launcher",
@@ -199,6 +198,10 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
          .firing = {.damage = 150 * percent, .profile = DamageProfile::k_explosive}},
+        // shuriken rebalance: the shuriken now flies as the disc body (6 kg instead of its former
+        // own 4 kg), which adds k_damage_per_joule * 0.5 * 2 kg * (138.889 m/s)^2 ~= 1.1 hp of
+        // kinetic damage per hit at muzzle speed -- taken off flat_hit_damage so a hit deals what
+        // it did before. The bigger body (160 mm instead of 140 mm) hits slightly more easily.
         {//
          .type = WeaponType::k_shuriken_launcher_s,
          .name = "shuriken_launcher_s",
@@ -211,7 +214,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 500'000'000 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.flat_hit_damage = 498.0, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.flat_hit_damage = 496.9, .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_shuriken_launcher_m,
          .name = "shuriken_launcher_m",
@@ -224,7 +227,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 500'000'000 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.flat_hit_damage = 623.0, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.flat_hit_damage = 621.9, .profile = DamageProfile::k_direct_impact}},
         {//
          .type = WeaponType::k_shuriken_launcher_l,
          .name = "shuriken_launcher_l",
@@ -237,7 +240,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 500'000'000 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.flat_hit_damage = 748.0, .profile = DamageProfile::k_direct_impact}},
+         .firing = {.flat_hit_damage = 746.9, .profile = DamageProfile::k_direct_impact}},
         {//
          // sticky is new (was a despawning impact); stays stuck until its lifetime runs out
          .type = WeaponType::k_impaler_s,

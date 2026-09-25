@@ -1,7 +1,8 @@
 #pragma once
 
 #include <array>        // for array, to_array
-#include <optional>     // for nullopt
+#include <cstddef>      // for size_t
+#include <optional>     // for optional, nullopt
 #include <string_view>  // for string_view
 
 #include "unbound/common/color.hpp"                       // for Color
@@ -65,6 +66,16 @@ static_assert(isKeyedByIndex(k_payloads), "k_payloads must be ordered like Paylo
 [[nodiscard]] constexpr std::string_view name(PayloadType p) { return describe(p).name; }
 [[nodiscard]] constexpr std::string_view displayName(PayloadType p) {
     return describe(p).display_name;
+}
+
+/// @brief The payload whose \ref PayloadDescription::name is \p name, if any
+[[nodiscard]] constexpr std::optional<PayloadType> payloadFromName(std::string_view name) {
+    for (auto const& p : k_payloads) {
+        if (p.name == name) {
+            return p.type;
+        }
+    }
+    return std::nullopt;
 }
 
 }  // namespace weapon
