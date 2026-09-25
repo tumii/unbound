@@ -22,10 +22,17 @@ core  <- world <- physics(:types | :sim) <- sync <- net <- server
                                                          ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
 input:keymap <- core, physics:types      app depends on everything
+common (//unbound/common) <- core, world, physics
 ```
 
-- Leaves: `core` (no deps), `world` (core only), `platform` (OS only),
+- Leaves: `common` (`//unbound/common`: pure types and definitions, no
+  out-edge to `src/`; enforced by `check_structural_deps.sh` assertion 6),
+  `core` (common only), `world` (core, common), `platform` (OS only),
   `config` (world only, for `ModeKind`).
+- `//unbound/<path>:<t>` shows in the graph as package `<path>`; a name that
+  collides with a `//src/unbound` package makes the script exit 2. The query
+  keeps every direct edge among cc targets (the pre-2026-09-25 query hid
+  about 50), but not exec/tool deps (shader embedding, `map_compile`).
 - `physics:types` is data and declarations; `physics:sim` is the kernel. Anything
   that only reads or transports `WorldState`/`PlayerInputState` depends on
   `:types`; only code that *advances* the world (server, client prediction,
@@ -323,8 +330,10 @@ Test-only support: `quantity_matchers.hpp` (`EXPECT_QUANTITY_EQ/NEAR`),
   integer-only state trace (format documented in STATUS "Scene trajectories").
   `scene_viewer` depends on
   `app` (`frame_scene`, `session`, `screenshot_writer`), `render:backend_3d`,
-  `render:api`, `render:view_tuning`, `physics`, `world`, `config`,
-  `platform`, `testing`; never `net`/`serve`.
+  `render:api`, `render:view_tuning`, `render:hud_common`,
+  `render:hud_layout`, `render:speed_unit`, `render:visuals`, `ui`,
+  `overview`, `physics`, `world`, `core`, `config`, `platform`, `testing`;
+  never `net`/`serve`.
 - `tools/`: `format_and_tidy.sh` (pre-commit), `gen_compile_commands.py`,
   `shaders/` (GLSL to SPIR-V embedding), `toolchain/` (compiler selection,
   Windows notes). `scripts/`: `dependency-graph.sh` (package graph to SVG),
