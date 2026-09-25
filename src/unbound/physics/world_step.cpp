@@ -92,11 +92,27 @@ ProjectileState spawnThrownAnySuit(PlayerState const& state, PlayerInputState co
 /// \brief Sets `explosion.impulse_percent` and `explosion.payload` from the table data of
 ///   `explosion.source_weapon`: its `weapon::Explosion::push` and its `weapon::payload`.
 /// \pre `explosion.source_weapon` has a `weapon::Explosion` extension (every weapon whose
-///   payload explodes has one, see the `static_assert` in unbound/common/weapon/explosion.hpp).
+///   payload explodes has one, see the `static_assert` in unbound/common/weapon/explosion.hpp):
+///   the projectile site only calls this after `has_explosion`, the mine site only with
+///   `mineBlastWeapon`'s result, which always explodes.
 void setBlastFromSourceWeapon(Explosion& explosion) {
     weapon::Explosion const* const blast = extension<weapon::Explosion>(explosion.source_weapon);
     explosion.impulse_percent = static_cast<std::uint8_t>(blast->push.numerical_value_in(percent));
     explosion.payload = weapon::payload(explosion.source_weapon);
+}
+
+/// \brief The weapon whose table row a mine blast of `payload` reads (push, payload, source
+///   weapon of the event): the hover mine of that payload, `weapon::armThrowWeapon(k_hover,
+///   payload)`, for placed (ground) and hover mines alike.
+/// \detail A payload no hover mine carries (`k_none`, `k_kinetic`, `k_deployable_protector`, never
+///   produced by the sim and rejected by the wire decoder) falls back to the explosive hover mine,
+///   so the result always has a `weapon::Explosion` extension.
+weapon::WeaponType mineBlastWeapon(weapon::PayloadType payload) {
+    weapon::WeaponType const own = weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, payload);
+    return own != weapon::WeaponType::k_none
+               ? own
+               : weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
+                                        weapon::PayloadType::k_explosive);
 }
 
 std::int64_t microsSince(std::chrono::steady_clock::time_point start) {
@@ -544,8 +560,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             explosion.position = mine.center;
             explosion.radius_mm = grenade_yield.explosion_radius_mm;
             explosion.source_projectile_kind = weapon::ProjectileType::k_mine;
-            explosion.source_weapon =
-                weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, mine.payload);
+            explosion.source_weapon = mineBlastWeapon(mine.payload);
             explosion.spawn_timestamp = next.tick;
             explosion.damage_percent = mine.damage_percent;
             setBlastFromSourceWeapon(explosion);

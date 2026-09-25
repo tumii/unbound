@@ -38,11 +38,11 @@ inline constexpr std::array k_grenade_behaviors{
 
 /// \brief The payloads an arm grenade/mine may carry (`GrenadeSpec::payload`), in loadout-screen
 ///   order: `k_explosive` is pure damage; `k_impulse` halves the damage and boosts the push (a
-///   THROWN one doubles it and its direct hit "concs" a carried flag away, a FIRED one -- thumper,
-///   grenade launcher -- takes its push from its own `weapon::Explosion::push`, and never forces a
-///   flag drop);
-///   `k_shock` deals energy-proportional damage plus overcharge (`physics/shock.hpp`) and its
-///   thrown direct hit drops a carried flag in place. See `unbound/common/weapon/payloads.hpp`.
+///   THROWN one's push is its own `weapon::Explosion::push` and its direct hit "concs" a carried
+///   flag away, a FIRED one -- thumper, grenade launcher -- takes its push from its own
+///   `weapon::Explosion::push`, and never forces a flag drop); `k_shock` deals energy-proportional
+///   damage plus overcharge (`physics/shock.hpp`) and its thrown direct hit drops a carried flag in
+///   place. See `unbound/common/weapon/payloads.hpp`.
 inline constexpr std::array k_grenade_payloads{
     weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse, weapon::PayloadType::k_shock};
 
