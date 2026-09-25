@@ -6,10 +6,10 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 // event_log.hpp's own Doxygen: eventLogLineFor's exact texts/tones per MatchEventKind and viewer
 // relation (own team / enemy / teamless), killWeaponName's melee/environment/projectile mapping,
@@ -121,7 +121,7 @@ TEST(EventLogLineForTest, SuicideOrEnvironmentDeathReadsKoedOutRegardlessOfWeapo
 }
 
 // A melee kill's weapon segment carries no tint (only a raw weapon::ProjectileType byte below
-// k_projectile_kind_count is tinted).
+// toUnderlying(weapon::ProjectileType::k_count) is tinted).
 TEST(EventLogLineForTest, MeleeKillsWeaponSegmentIsUntinted) {
     MatchEventData const event = makeEvent(MatchEventKind::k_kill, /*subject=*/9, /*other=*/4,
                                            /*winner_team=*/1, k_kill_detail_melee);
@@ -327,8 +327,9 @@ TEST(EventLogLineForTest, FlagDroppedAndThrownTextsToneAndNulloptWithNoSubject) 
 
 // Every real weapon::ProjectileType byte tints the kill weapon segment k_projectile with that exact
 // byte (not just k_disc, as KillNamesTheWeaponAndTonesByViewerRelation above already checks); every
-// byte at or past k_projectile_kind_count (k_kill_detail_melee, k_kill_detail_environment, and the
-// boundary value k_projectile_kind_count itself) leaves it untinted.
+// byte at or past toUnderlying(weapon::ProjectileType::k_count) (k_kill_detail_melee,
+// k_kill_detail_environment, and the boundary value toUnderlying(weapon::ProjectileType::k_count)
+// itself) leaves it untinted.
 TEST(EventLogLineForTest, EveryProjectileKindTintsTheKillWeaponUntintedAtAndPastTheKindCount) {
     EventActors const actors{"victim", "killer", 2, 1, ""};
 

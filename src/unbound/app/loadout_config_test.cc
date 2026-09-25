@@ -221,7 +221,7 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
 }
 
 // PLAN-night8-shock-lance: loadoutFromConfig's own \detail -- the melee field's token maps through
-// weaponConfigToken the same way the four hand-slot fields do.
+// weapon::name the same way the four hand-slot fields do.
 TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockLance) {
     GameConfig config;
     config.loadout_1_suit = "light";

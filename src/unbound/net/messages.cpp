@@ -788,7 +788,8 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     request.loadout.suit = static_cast<SuitType>(suit_byte);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         std::uint8_t const weapon_byte = static_cast<std::uint8_t>(datagram[2 + i]);
-        if (weapon_byte >= k_weapon_type_count) throw std::runtime_error("net message: bad weapon");
+        if (weapon_byte >= toUnderlying(weapon::WeaponType::k_count))
+            throw std::runtime_error("net message: bad weapon");
         request.loadout.weapons[i] = static_cast<WeaponType>(weapon_byte);
     }
     auto const get_i64 = [&](std::size_t offset) {
@@ -916,7 +917,7 @@ OverviewFrame decodeOverview(std::vector<std::byte> const& datagram) {
         shot.x_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
         shot.y_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
         std::uint8_t const kind_byte = getU8(datagram, &pos);
-        if (kind_byte >= k_projectile_kind_count) {
+        if (kind_byte >= toUnderlying(weapon::ProjectileType::k_count)) {
             throw std::runtime_error("net message: overview bad kind");
         }
         shot.kind = static_cast<weapon::ProjectileType>(kind_byte);
@@ -935,7 +936,7 @@ OverviewFrame decodeOverview(std::vector<std::byte> const& datagram) {
         blast.radius_mm = static_cast<std::int32_t>(getU32le(datagram, &pos));
         blast.age_ns = static_cast<std::int64_t>(getU64le(datagram, &pos));
         std::uint8_t const blast_kind_byte = getU8(datagram, &pos);
-        if (blast_kind_byte >= k_projectile_kind_count) {
+        if (blast_kind_byte >= toUnderlying(weapon::ProjectileType::k_count)) {
             throw std::runtime_error("net message: overview bad kind");
         }
         blast.kind = static_cast<weapon::ProjectileType>(blast_kind_byte);

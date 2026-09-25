@@ -185,7 +185,7 @@ struct SceneScript {
     /// absent flag) leaves it unset, matching `LoadoutScreen`'s own default (no weapon focused).
     /// No effect without `--menu loadout`.
     std::optional<InventorySlot> menu_focus;
-    /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weaponConfigToken`s in
+    /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weapon::name`s in
     /// `InventorySlot` order -- melee, then the four numbered weapon POSITIONS (PLAN-loadout-
     /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a
     /// per-suit capacity count), then the arm slot (PLAN-arm-alternatives) -- the rest `k_none`,

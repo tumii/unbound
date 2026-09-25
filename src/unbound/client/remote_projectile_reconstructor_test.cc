@@ -8,12 +8,12 @@
 #include "src/unbound/net/reliable_events.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/projectile.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 namespace {

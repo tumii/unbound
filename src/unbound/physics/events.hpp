@@ -6,7 +6,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/grenade.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 

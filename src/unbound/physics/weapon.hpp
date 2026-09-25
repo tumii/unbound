@@ -8,10 +8,10 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 
@@ -166,18 +166,6 @@ namespace unbound {
 [[nodiscard]] constexpr bool armCarriesMines(ArmItem item, GrenadeSpec grenade) {
     return item == ArmItem::k_grenade && (grenade.chassis == weapon::ImpactBehavior::k_hover ||
                                           grenade.chassis == weapon::ImpactBehavior::k_placed);
-}
-
-/// \brief The display name for `weapon_type`, read straight from the catalogue
-///   (`weapon_table.hpp`) -- the loadout screen and every HUD text read this, never a duplicated
-///   string.
-[[nodiscard]] inline std::string_view weaponName(WeaponType weapon_type) {
-    return weapon::describe(weapon_type).display_name;
-}
-
-/// \brief The inventory-slot category `weapon_type` needs to be carried in.
-[[nodiscard]] inline weapon::WeaponCategoryType slotCategoryForWeapon(WeaponType weapon_type) {
-    return weapon::describe(weapon_type).category;
 }
 
 /// \brief What `main.cpp`'s fire-input handling and `step()`'s firing/cooldown-reset logic need

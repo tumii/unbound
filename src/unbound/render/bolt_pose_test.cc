@@ -81,7 +81,7 @@ TEST(BoltPoseTest, BoltExUsesTheSamePoseShapeAsBolt) {
 // --- isBoltProjectile ---
 
 TEST(IsBoltProjectileTest, TrueOnlyForBoltAndBoltEx) {
-    for (std::size_t i = 0; i < unbound::k_projectile_kind_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<unbound::weapon::ProjectileType>(i);
         bool const expected = kind == unbound::weapon::ProjectileType::k_bolt ||
                               kind == unbound::weapon::ProjectileType::k_bolt;

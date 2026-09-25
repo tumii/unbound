@@ -263,7 +263,8 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
             weapons.fill(WeaponType::k_none);
             for (std::size_t i = 0; i < tokens.size(); ++i) {
                 std::string const token(tokens[i]);
-                WeaponType const weapon = weaponFromConfigToken(token);
+                WeaponType const weapon =
+                    weapon::weaponFromName(token).value_or(weapon::WeaponType::k_none);
                 if (weapon == WeaponType::k_none && token != "none") {
                     return "--agent: unknown weapon '" + token + "'";
                 }
@@ -505,7 +506,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             weapons.fill(WeaponType::k_none);
             for (std::size_t i = 0; i < tokens.size(); ++i) {
                 std::string const token(tokens[i]);
-                WeaponType const weapon = weaponFromConfigToken(token);
+                WeaponType const weapon =
+                    weapon::weaponFromName(token).value_or(weapon::WeaponType::k_none);
                 if (weapon == WeaponType::k_none && token != "none") {
                     return "unknown weapon '" + token + "'";
                 }

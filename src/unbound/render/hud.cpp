@@ -197,7 +197,8 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                             static_cast<long long>(snapshot.velocity.y.numerical_value_in(mm / s)),
                             static_cast<long long>(snapshot.velocity.z.numerical_value_in(mm / s)));
                 ImGui::Text("grounded=%d jetting=%d", snapshot.grounded, snapshot.jetting);
-                std::string_view const current_weapon_name = weaponName(currentWeapon(snapshot));
+                std::string_view const current_weapon_name =
+                    weapon::displayName(currentWeapon(snapshot));
                 ImGui::Text("weapon: %.*s", static_cast<int>(current_weapon_name.size()),
                             current_weapon_name.data());
             }
@@ -777,7 +778,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             float const reload_fraction =
                 cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
                              : 1.0f;
-            draw_row(row_index, weaponName(arm_weapon), is_active, reload_fraction,
+            draw_row(row_index, weapon::displayName(arm_weapon), is_active, reload_fraction,
                      arm_dead ? k_item_unavailable_color : imColorForWeapon(arm_weapon),
                      hud_state.weapon_keys.arm,
                      /*overcharge_overlay=*/true);
@@ -889,7 +890,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             render::weaponRowPipFills(snap, static_cast<InventorySlot>(slot));
         std::optional<float> const reload_overlay =
             render::weaponRowReloadOverlay(snap, static_cast<InventorySlot>(slot));
-        std::string row_name(weaponName(weapon_type));
+        std::string row_name(weapon::displayName(weapon_type));
         if (pip_fills.empty()) {
             std::string const magazine_text = render::weaponRowMagazineText(snap, slot);
             if (!magazine_text.empty()) row_name += " " + magazine_text;

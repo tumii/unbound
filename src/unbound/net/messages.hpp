@@ -440,9 +440,9 @@ JoinRefusalReason decodeJoinRefused(std::vector<std::byte> const& datagram);
 /// \detail Throws std::runtime_error on a wrong type tag, a truncated payload, a count above its
 ///   cap (k_overview_agent_cap/k_overview_shot_cap/k_overview_blast_cap/k_overview_flag_cap),
 ///   `suit >= k_suit_type_count`, `team_id > k_max_teams` (agents and flags), a shot's or a
-///   blast's `kind >= k_projectile_kind_count` (the same range check applies to both), or a
-///   flag's `at_home` byte other than 0/1. Round-trip identity holds for any frame within the
-///   caps.
+///   blast's `kind >= toUnderlying(weapon::ProjectileType::k_count)` (the same range check applies
+///   to both), or a flag's `at_home` byte other than 0/1. Round-trip identity holds for any frame
+///   within the caps.
 OverviewFrame decodeOverview(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_overview_terrain datagram.
 /// \detail Throws std::runtime_error on a wrong tag, cols or rows outside [1, 128], or a payload

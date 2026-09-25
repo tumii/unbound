@@ -1984,16 +1984,17 @@ std::string crosshairSelectorsJson() {
     std::ostringstream out;
     out << "{\"weapons\":[";
     bool first_weapon = true;
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<WeaponType>(i);
         if (type == WeaponType::k_none) continue;
         if (!first_weapon) out << ",";
         first_weapon = false;
         weapon::WeaponDescription const& spec = weapon::describe(type);
-        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(type)))
-            << ",\"family\":" << jsonString(std::string(weaponFamilyToken(type))) << ",\"kind\":";
+        out << "{\"token\":" << jsonString(std::string(weapon::name(type)))
+            << ",\"family\":" << jsonString(std::string(weapon::describe(type).family))
+            << ",\"kind\":";
         if (spec.firing.pellets > 0) {
-            out << jsonString(std::string(weapon::name(projectileKindForWeapon(spec.type))));
+            out << jsonString(std::string(weapon::name(weapon::projectile(spec.type))));
         } else {
             out << "null";
         }
@@ -2067,7 +2068,7 @@ std::string loadoutTablesJson() {
     }
     out << "],\"weapons\":[";
     bool first_weapon = true;
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
         // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
@@ -2081,7 +2082,7 @@ std::string loadoutTablesJson() {
         if (!first_weapon) out << ",";
         first_weapon = false;
         WeaponStats const w = weaponStats(type);
-        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(type)))
+        out << "{\"token\":" << jsonString(std::string(weapon::name(type)))
             << ",\"name\":" << jsonString(std::string(w.name))
             << ",\"category\":" << jsonString(std::string(slotCategoryToken(w.category)))
             << ",\"profile\":" << jsonString(std::string(damageProfileToken(w.profile)))
@@ -2108,7 +2109,7 @@ std::string loadoutTablesJson() {
         first_melee = false;
         weapon::Melee const& spec = meleeOf(row.type);
         double const overcharge_s = static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9;
-        out << "{\"token\":" << jsonString(std::string(weaponConfigToken(row.type)))
+        out << "{\"token\":" << jsonString(std::string(weapon::name(row.type)))
             << ",\"name\":" << jsonString(std::string(row.display_name))
             << ",\"shock\":" << (meleeIsShock(row.type) ? "true" : "false")
             << ",\"energy_cost\":" << spec.energy_cost << ",\"shock_damage_percent\":"
@@ -2263,7 +2264,7 @@ std::string overviewAgentColorHex(std::uint8_t team_id) {
 // channel" shape the JS side already expects, never a second, hand-duplicated table.
 std::string overviewProjectileRgbJs() {
     std::ostringstream out;
-    for (std::size_t kind = 0; kind < k_projectile_kind_count; ++kind) {
+    for (std::size_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
         if (kind != 0) out << ", ";
         ProjectileHue const hue = projectileHue(static_cast<weapon::ProjectileType>(kind));
         out << "[" << hueByteChannel(hue.r) << ", " << hueByteChannel(hue.g) << ", "

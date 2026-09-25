@@ -139,7 +139,7 @@ struct SceneTick {
 ///   `world.deployables` entry, one `flag` line per `world.flags` entry, then the tick's events in
 ///   the order damage, deaths, fires, explosions, despawns, melee, deployable_damage,
 ///   deployable_destroyed, flag. Every line ends with `'\n'`; every field is a plain integer (mm,
-///   mm/s, ns) or a lowercase token (`weaponConfigToken`/`armItemToken`/`weapon::name`), so
+///   mm/s, ns) or a lowercase token (`weapon::name`/`armItemToken`/`weapon::name`), so
 ///   the whole trace is `grep`/`awk`-parseable.
 /// \detail Pure; `*out` is only ever appended to, never cleared.
 /// \pre `out` non-null.

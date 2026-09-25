@@ -1017,7 +1017,7 @@ ProjectileState spawnProjectileFromWeapon(
 // drop -- see kineticImpulsePercent, grenade.hpp, and the flag-drop gate below); explosive
 // grenades are thrown-only now (the arm's own throw). Returns {bouncy, kinetic} for a non-grenade
 // kind too (unread by the caller -- payload/chassis only matter when
-// projectileKindForWeapon(spec.type) == k_grenade, which is true only for the
+// weapon::projectile(spec.type) == k_grenade, which is true only for the
 // thumper/grenade-launcher rows this function actually serves).
 GrenadeSpec grenadeSpecForFiredWeapon(WeaponType weapon_type) {
     if (weapon_type == WeaponType::k_thumper) {
@@ -1037,10 +1037,10 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
     ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
                                      : ShotgunPelletMix{};
-    return spawnProjectileFromWeapon(
-        state, input, suit, constraint, firingPropertiesForWeapon(weapon_type),
-        projectileKindForWeapon(spec.type), mix, damagePercent(spec.type), weapon_type,
-        grenadeSpecForFiredWeapon(weapon_type));
+    return spawnProjectileFromWeapon(state, input, suit, constraint,
+                                     firingPropertiesForWeapon(weapon_type),
+                                     weapon::projectile(spec.type), mix, damagePercent(spec.type),
+                                     weapon_type, grenadeSpecForFiredWeapon(weapon_type));
 }
 
 template <SuitEntityType Suit>

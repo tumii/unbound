@@ -67,14 +67,15 @@ inline constexpr double k_rating_tolerance = 0.15;
 }
 
 /// \brief The hitpoints ONE projectile of `t` nominally deals. For an exploding kind
-///   (`yieldPropertiesForWeapon(projectileKindForWeapon(t)).has_explosion`), the blast's
+///   (`yieldPropertiesForWeapon(weapon::projectile(t)).has_explosion`), the blast's
 ///   `explosion_peak_damage * damage_percent / 100` (the direct-hit extras a splash-driven kind
 ///   also carries are ignored -- the splash is the weapon's yield). Otherwise the direct hit at
 ///   muzzle speed: `(k_damage_per_joule * 0.5 * mass * launch_speed^2 + flat_hit_damage) *
-///   damage_percent / 100`, with `mass` from `weapon::describe(projectileKindForWeapon(t))`
+///   damage_percent / 100`, with `mass` from `weapon::describe(weapon::projectile(t))`
 ///   and `launch_speed` converted from `launchSpeedMmPerSecond(t)` to m/s. 0 for a
 ///   row with `pellets == 0` (`k_melee`, `k_none`).
-/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) <
+/// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr double nominalShotDamage(WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0;
@@ -82,7 +83,7 @@ inline constexpr double k_rating_tolerance = 0.15;
     ProjectileYieldProperties const yield = yieldPropertiesForWeapon(spec.type);
     if (yield.has_explosion) return yield.explosion_peak_damage * damage_scale;
     double const mass_kg =
-        weapon::describe(projectileKindForWeapon(spec.type)).mass.numerical_value_in(kg);
+        weapon::describe(weapon::projectile(spec.type)).mass.numerical_value_in(kg);
     double const speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;
     double const kinetic_hp = k_damage_per_joule * 0.5 * mass_kg * speed_m_s * speed_m_s;
     return (kinetic_hp + spec.firing.flat_hit_damage) * damage_scale;
@@ -94,7 +95,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   `magazine * nominalShotDamage(t) / cycle_s`, with `cycle_s = (magazine - 1) *
 ///   fire_cooldown_s + magazine_reload_s` -- the time to empty a full magazine at the burst
 ///   interval, then fully reload it.
-/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) <
+/// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr double nominalDps(WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0 || spec.cooldown == 0 * ns) return 0.0;
@@ -121,7 +123,8 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   hand-tuned throw), `k_pistol` (PLAN-night4-weapon-pips-pistol-magazine: a magazine sidearm
 ///   tuned by the developer 2026-09-20, per-shot damage pinned to its projectile's other users
 ///   rather than the size x profile band), and `k_none` (an empty slot). True for every other row.
-/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) < k_weapon_type_count`).
+/// \pre `t` is a valid WeaponType (`static_cast<std::size_t>(t) <
+/// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr bool ratingApplies(WeaponType t) {
     switch (t) {
         case WeaponType::k_melee:

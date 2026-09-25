@@ -494,13 +494,15 @@ TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
               weapon::k_default_arm_throw);
 
-    world.agents[0].weapons[0] = static_cast<WeaponType>(k_weapon_type_count);  // one past k_none
+    world.agents[0].weapons[0] =
+        static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));  // one past k_none
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN-shuriken-launcher: k_none (the last legal WeaponType byte, k_weapon_type_count - 1) still
-// round-trips and k_weapon_type_count itself (one past it, grown from 18 to 21 by the three new
-// shuriken launcher rows) is still rejected.
+// PLAN-shuriken-launcher: k_none (the last legal WeaponType byte,
+// toUnderlying(weapon::WeaponType::k_count) - 1) still round-trips and
+// toUnderlying(weapon::WeaponType::k_count) itself (one past it, grown from 18 to 21 by the three
+// new shuriken launcher rows) is still rejected.
 TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -508,7 +510,7 @@ TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
               WeaponType::k_none);
 
-    world.agents[0].weapons[0] = static_cast<WeaponType>(k_weapon_type_count);
+    world.agents[0].weapons[0] = static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -539,8 +541,8 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
 }
 
 // PLAN-night8-shock-lance: k_shock_lance (inserted directly before an arm throwable, growing
-// k_weapon_type_count 27 -> 28) round-trips both as a plain weapon byte and as the melee slot's own
-// occupant.
+// toUnderlying(weapon::WeaponType::k_count) 27 -> 28) round-trips both as a plain weapon byte and
+// as the melee slot's own occupant.
 TEST(SerializationTest, WeaponByteAcceptsShockLance) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -787,7 +789,8 @@ TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) 
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].weapon,
               weapon::k_default_arm_throw);
 
-    world.projectiles[0].weapon = static_cast<WeaponType>(k_weapon_type_count);
+    world.projectiles[0].weapon =
+        static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -1524,8 +1527,9 @@ TEST(SerializationTest, ArmItemAcceptsGrappleAndRejectsKArmItemCount) {
 }
 
 // projectile_kind.hpp's own range check: k_rail_slug (5) is a legal weapon::ProjectileType value,
-// so it must round-trip; k_projectile_kind_count -- one past the LAST legal value -- must be
-// rejected (PLAN-shuriken-launcher grew that last value/count to the shuriken/7, checked below).
+// so it must round-trip; toUnderlying(weapon::ProjectileType::k_count) -- one past the LAST legal
+// value -- must be rejected (PLAN-shuriken-launcher grew that last value/count to the shuriken/7,
+// checked below).
 TEST(SerializationTest, ProjectileKindAcceptsRailSlugAndRejectsKProjectileKindCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
@@ -1533,13 +1537,15 @@ TEST(SerializationTest, ProjectileKindAcceptsRailSlugAndRejectsKProjectileKindCo
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
               weapon::ProjectileType::k_rail_slug);
 
-    world.projectiles[0].kind = static_cast<weapon::ProjectileType>(k_projectile_kind_count);
+    world.projectiles[0].kind =
+        static_cast<weapon::ProjectileType>(toUnderlying(weapon::ProjectileType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 // PLAN-shuriken-launcher: the shuriken is now the last legal weapon::ProjectileType value
-// (k_projectile_kind_count - 1); it must round-trip, and k_projectile_kind_count itself (grown
-// from 6 to 7) must still be rejected one past it.
+// (toUnderlying(weapon::ProjectileType::k_count) - 1); it must round-trip, and
+// toUnderlying(weapon::ProjectileType::k_count) itself (grown from 6 to 7) must still be rejected
+// one past it.
 TEST(SerializationTest, ProjectileKindAcceptsShurikenAndRejectsKProjectileKindCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
@@ -1547,7 +1553,8 @@ TEST(SerializationTest, ProjectileKindAcceptsShurikenAndRejectsKProjectileKindCo
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
               weapon::ProjectileType::k_disc);
 
-    world.projectiles[0].kind = static_cast<weapon::ProjectileType>(k_projectile_kind_count);
+    world.projectiles[0].kind =
+        static_cast<weapon::ProjectileType>(toUnderlying(weapon::ProjectileType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -1864,8 +1871,9 @@ TEST(SerializationTest, PlayerInputReloadPressedRoundTrips) {
     EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).reload_pressed);
 }
 
-// the ex-tip bolt is now the last legal weapon::ProjectileType value (k_projectile_kind_count - 1);
-// it must round-trip, and k_projectile_kind_count itself (grown from 7 to 9) must still be rejected
+// the ex-tip bolt is now the last legal weapon::ProjectileType value
+// (toUnderlying(weapon::ProjectileType::k_count) - 1); it must round-trip, and
+// toUnderlying(weapon::ProjectileType::k_count) itself (grown from 7 to 9) must still be rejected
 // one past it.
 TEST(SerializationTest, ProjectileKindAcceptsBoltExAndRejectsKProjectileKindCount) {
     WorldState world = makeVariedWorld();
@@ -1874,7 +1882,8 @@ TEST(SerializationTest, ProjectileKindAcceptsBoltExAndRejectsKProjectileKindCoun
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
               weapon::ProjectileType::k_bolt);
 
-    world.projectiles[0].kind = static_cast<weapon::ProjectileType>(k_projectile_kind_count);
+    world.projectiles[0].kind =
+        static_cast<weapon::ProjectileType>(toUnderlying(weapon::ProjectileType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -1891,8 +1900,8 @@ TEST(SerializationTest, BoltExProjectileKindAndWeaponRoundTrip) {
     EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_impaler_ex_l);
 }
 
-// A loadout carrying a k_impaler_l in the large slot round-trips (k_weapon_type_count grew from
-// 21 to 27 for the six new impaler rows).
+// A loadout carrying a k_impaler_l in the large slot round-trips
+// (toUnderlying(weapon::WeaponType::k_count) grew from 21 to 27 for the six new impaler rows).
 TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
