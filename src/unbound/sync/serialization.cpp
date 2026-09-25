@@ -704,22 +704,25 @@ FlagState getFlag(Reader& r) {
 
 void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
-    putF64(b, e.radius_mm.numerical_value_in(mm));
-    putU8(b, static_cast<std::uint8_t>(e.source_projectile_kind));
+    putU8(b, static_cast<std::uint8_t>(e.source_weapon));
     putTick(b, e.spawn_timestamp);
     putU8(b, e.damage_percent);
-    putU8(b, e.impulse_percent);
-    putU8(b, static_cast<std::uint8_t>(e.payload));
+}
+// An explosion's radius, push and payload are read off its source weapon's weapon::Explosion
+// (explosionRadius et al.), so a source weapon without one is rejected like any bad enum byte.
+weapon::WeaponType checkedExplosionWeapon(Reader& r) {
+    weapon::WeaponType const w = checkedWeapon(r);
+    if (!yieldPropertiesForWeapon(w).has_explosion) {
+        throw std::runtime_error("deserialize: explosion source weapon does not explode");
+    }
+    return w;
 }
 Explosion getExplosion(Reader& r) {
     Explosion e;
     e.position = getPoint(r);
-    e.radius_mm = r.f64() * mm;
-    e.source_projectile_kind = checkedKind(r);
+    e.source_weapon = checkedExplosionWeapon(r);
     e.spawn_timestamp = getTick(r);
     e.damage_percent = r.u8();
-    e.impulse_percent = r.u8();
-    e.payload = checkedGrenadePayload(r);
     return e;
 }
 

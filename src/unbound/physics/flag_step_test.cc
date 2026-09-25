@@ -24,6 +24,8 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 
 // PLAN-flag: physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
@@ -1144,7 +1146,7 @@ ExplosionEvent explosionEventAt(Vec3Point<ExactLength> const& position,
                                 weapon::ProjectileType kind) {
     ExplosionEvent event;
     event.position = position;
-    event.kind = kind;
+    event.weapon = referenceWeapon(kind);
     return event;
 }
 
@@ -1376,8 +1378,8 @@ TEST(ApplyFlagHitsTest, ExplosionBelowTheComLiftsADroppedFlagStraightUp) {
     EXPECT_EQ(next.flags[0].velocity.y, 0 * mm / s);
 }
 
-// The distance from the flag's own centre of mass a grenade blast (default, unscaled,
-// impulse_percent == 100) must sit at to contribute exactly `target_mm_per_s` (pre-clamp) --
+// The distance from the flag's own centre of mass a grenade blast (default, unscaled push
+// == 100) must sit at to contribute exactly `target_mm_per_s` (pre-clamp) --
 // applyFlagHits' own documented formula, solved for distance, computed independently from the
 // same public tables applyFlagHits reads (yieldPropertiesForWeapon,
 // k_flag_explosion_impulse_scale, k_flag_mass_kg), used to place blasts at an exact distance
@@ -1692,33 +1694,42 @@ TEST(ApplyFlagHitsTest, MapWithNoFlagsIsANoOp) {
     EXPECT_TRUE(next.flags.empty());
 }
 
-// PLAN-shock-payload-flag-drop fix round 1: ExplosionEvent::impulse_percent scales the flag's own
-// blast push exactly like it scales an agent's/deployable's (100 = unscaled, 50 = half a blast's
-// push) -- half the impulse_percent must halve the flag's own velocity gain at the same distance.
-// Uses a k_flying flag so PLAN-flag-physics-2's unearth threshold (which only gates a k_dropped
-// flag) never interferes with the ratio being tested.
-TEST(ApplyFlagHitsTest, ExplosionImpulsePercentScalesTheFlagsOwnPush) {
-    auto const lift_at = [](std::uint8_t impulse_percent) {
+// PLAN-shock-payload-flag-drop fix round 1: the blast weapon's weapon::Explosion::push scales the
+// flag's own blast push exactly like it scales an agent's/deployable's -- two grenades whose rows
+// differ only in push move the flag in the ratio of their pushes at the same distance. Uses a
+// k_flying flag so PLAN-flag-physics-2's unearth threshold (which only gates a k_dropped flag)
+// never interferes with the ratio being tested.
+TEST(ApplyFlagHitsTest, ExplosionWeaponPushScalesTheFlagsOwnPush) {
+    auto const lift_of = [](weapon::WeaponType w) {
         WorldState next;
         FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
         flag.phase = FlagPhase::k_flying;
         next.flags = {flag};
 
         std::vector<DamageEvent> const damage_events;
-        ExplosionEvent event =
-            explosionEventAt(pointAt(0.0, 0.0, -1000.0), weapon::ProjectileType::k_grenade);
-        event.impulse_percent = impulse_percent;
+        ExplosionEvent event;
+        event.position = pointAt(0.0, 0.0, -1000.0);
+        event.weapon = w;
         std::vector<ExplosionEvent> const explosion_events = {event};
 
         applyFlagHits(&next, damage_events, explosion_events);
         return next.flags[0].velocity.z.numerical_value_in(mm / s);
     };
+    weapon::WeaponType const full = weapon::WeaponType::k_grenade_bouncy_explosive;
+    weapon::WeaponType const scaled = weapon::WeaponType::k_grenade_bouncy_shock;
+    weapon::Explosion const& full_blast = *extension<weapon::Explosion>(full);
+    weapon::Explosion const& scaled_blast = *extension<weapon::Explosion>(scaled);
+    ASSERT_EQ(full_blast.radius, scaled_blast.radius) << "test setup: only the push may differ";
+    ASSERT_EQ(full_blast.peak_impulse, scaled_blast.peak_impulse);
+    ASSERT_NE(full_blast.push, scaled_blast.push);
 
-    double const at_100 = lift_at(100);
-    double const at_50 = lift_at(50);
+    double const full_lift = lift_of(full);
+    double const scaled_lift = lift_of(scaled);
 
-    EXPECT_GT(at_100, 0.0);
-    EXPECT_NEAR(at_50, at_100 * 0.5, 1.0);
+    EXPECT_GT(full_lift, 0.0);
+    double const push_ratio = static_cast<double>(scaled_blast.push.numerical_value_in(percent)) /
+                              static_cast<double>(full_blast.push.numerical_value_in(percent));
+    EXPECT_NEAR(scaled_lift, full_lift * push_ratio, 1.0);
 }
 
 // PLAN-shock-payload-flag-drop fix round 1: an ExplosionEvent that matches (by owner + position) a
@@ -1745,7 +1756,7 @@ TEST(ApplyFlagHitsTest,
     ExplosionEvent explosion;
     explosion.owner = 5;
     explosion.position = pointAt(0.0, 0.0, 0.0);
-    explosion.kind = weapon::ProjectileType::k_grenade;
+    explosion.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     std::vector<ExplosionEvent> const explosion_events = {explosion};
 
     applyFlagHits(&next, damage_events, explosion_events);

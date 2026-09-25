@@ -8,11 +8,12 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/play_bounds.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 
 namespace unbound {
 
@@ -339,10 +340,10 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
         projectile.position = toExactLengthPoint(hit_point);
         projectile.should_despawn = true;
         if (damage_out != nullptr) {
-            damage_out->push_back(DamageEvent{
-                projectile.owner, projectile.owner, 0, projectile.position, projectile.velocity,
-                weapon::describe(projectileBody(projectile)).mass, DamageSource::k_projectile,
-                projectileBody(projectile), projectile.weapon});
+            damage_out->push_back(DamageEvent{projectile.owner, projectile.owner, 0,
+                                              projectile.position, projectile.velocity,
+                                              weapon::describe(projectileBody(projectile)).mass,
+                                              DamageSource::k_projectile, projectile.weapon});
         }
     }
 }
@@ -476,9 +477,9 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
                              toMillimetersF64(k_flag_com_height_mm);
         for (ExplosionEvent const& event : explosion_events) {
             if (explosionForcedThisFlagDropInPlace(flag, event, damage_events)) continue;
-            double const radius_mm =
-                toMillimetersF64(yieldPropertiesForWeapon(firingWeapon(event.kind, event.weapon))
-                                     .explosion_radius_mm);
+            weapon::Explosion const* const blast = extension<weapon::Explosion>(event.weapon);
+            if (blast == nullptr) continue;
+            double const radius_mm = toMillimetersF64(blast->radius);
             if (radius_mm <= 0.0) continue;
             double const dx = com_x - static_cast<double>(toMillimeters(event.position.x));
             double const dy = com_y - static_cast<double>(toMillimeters(event.position.y));
@@ -496,10 +497,9 @@ void applyFlagHits(WorldState* next, std::vector<DamageEvent> const& damage_even
                 dir_z = dz / distance_mm;
             }
             double const push_speed_mm_s =
-                yieldPropertiesForWeapon(firingWeapon(event.kind, event.weapon))
-                    .explosion_peak_impulse.numerical_value_in(kg * mm / s) *
+                blast->peak_impulse.numerical_value_in(kg * mm / s) *
                 k_flag_explosion_impulse_scale * falloff / flag_mass_kg *
-                (event.impulse_percent / 100.0);
+                (static_cast<double>(blast->push.numerical_value_in(percent)) / 100.0);
             // A sub-threshold blast leaves a planted flag exactly as it was; each blast is
             // evaluated alone against was_dropped, never against an accumulated total.
             if (was_dropped && push_speed_mm_s < unearth_threshold_mm_s) continue;

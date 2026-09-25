@@ -381,14 +381,14 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
         std::snprintf(line, sizeof(line), "event fire %llu %llu %s",
                       static_cast<unsigned long long>(event.owner),
                       static_cast<unsigned long long>(event.projectile_id),
-                      std::string(weapon::name(event.kind)).c_str());
+                      std::string(weapon::name(weapon::projectile(event.weapon))).c_str());
         appendLine(out, line);
     }
     for (ExplosionEvent const& event : events.explosions) {
         std::snprintf(line, sizeof(line), "event explosion %llu %llu %s %lld %lld %lld",
                       static_cast<unsigned long long>(event.owner),
                       static_cast<unsigned long long>(event.projectile_id),
-                      std::string(weapon::name(event.kind)).c_str(),
+                      std::string(weapon::name(weapon::projectile(event.weapon))).c_str(),
                       static_cast<long long>(toMillimeters(event.position.x)),
                       static_cast<long long>(toMillimeters(event.position.y)),
                       static_cast<long long>(toMillimeters(event.position.z)));
@@ -398,7 +398,7 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
         std::snprintf(line, sizeof(line), "event despawn %llu %llu %s",
                       static_cast<unsigned long long>(event.owner),
                       static_cast<unsigned long long>(event.projectile_id),
-                      std::string(weapon::name(event.kind)).c_str());
+                      std::string(weapon::name(weapon::projectile(event.weapon))).c_str());
         appendLine(out, line);
     }
     for (MeleeSwingEvent const& event : events.melee_swings) {

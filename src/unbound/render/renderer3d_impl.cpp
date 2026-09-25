@@ -574,8 +574,7 @@ class Renderer3d final : public Renderer {
                 }
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position),
-                                           projectileBody(p), p.weapon});
+                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -683,9 +682,9 @@ class Renderer3d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           projectileBody(p), p.weapon});
+                           p.weapon});
         }
-        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, projectileBody(p), p.weapon});
+        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.weapon});
     }
 
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
@@ -796,7 +795,7 @@ class Renderer3d final : public Renderer {
     // to the HUD minimap and the 2D bird's-eye -- just placed by perspective-projecting each
     // symbol's world point (at terrain height, groundLift) through the map-select camera instead
     // of the flat affine math those two use, since this camera is a real 3D view. A blast's ring
-    // stays at the fixed floor radius rather than growing with Explosion::radius_mm the way the
+    // stays at the fixed floor radius rather than growing with explosionRadius the way the
     // flat views do: this camera has no single mm -> px ratio to convert through, and at the scale
     // a whole map is viewed from, a real blast radius is well under that floor almost always
     // anyway. Agent discs read at `render::overviewAgentRadiusPx`'s readable floor only (this
@@ -1409,7 +1408,7 @@ class Renderer3d final : public Renderer {
         // anchor one, only the frozen last-known trail.
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
-            weapon::ProjectileType const kind = entries.back().kind;
+            weapon::ProjectileType const kind = weapon::projectile(entries.back().weapon);
             weapon::WeaponType const fired_by = entries.back().weapon;
             double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
             SDL_FColor const color = colorForProjectile(fired_by);
@@ -1441,10 +1440,10 @@ class Renderer3d final : public Renderer {
                 static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
             SDL_FColor color = colorForProjectile(explosion.source_weapon);
             color.a = 1.0f - age_fraction;
-            m_entity->addTranslucentSphere(
-                toRenderVec3(explosion.position),
-                explosion.radius_mm.numerical_value_in(mm) * static_cast<double>(age_fraction),
-                color);
+            m_entity->addTranslucentSphere(toRenderVec3(explosion.position),
+                                           explosionRadius(explosion).numerical_value_in(mm) *
+                                               static_cast<double>(age_fraction),
+                                           color);
         }
     }
 

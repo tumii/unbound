@@ -114,34 +114,34 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
 ///   have any bounce ... easy to shoot it very far away with chain gun even") to a `k_flying` flag
 ///   ONLY; a `k_dropped` (planted) flag gains nothing at all from a direct hit -- the round is
 ///   still consumed upstream by `resolveProjectileFlagHits`, only its momentum is discarded here.
-///   (b) EXPLOSIONS: each `ExplosionEvent` whose kind has `explosion_radius_mm > 0` and whose
-///   centre is within that radius of the flag's own centre of mass `com = position + (0, 0,
-///   k_flag_com_height_mm)` has a contribution `normalize(com - centre) * (explosion_peak_impulse
-///   * k_flag_explosion_impulse_scale * (1 - distance / radius) * (event.impulse_percent / 100) /
-///   k_flag_mass_kg)` (`ẑ` when `com == centre`) -- PLAN-shock-payload-flag-drop fix round 1:
-///   `event.impulse_percent` (copied from the exploding `Explosion::impulse_percent`, 100 =
-///   unscaled, the source weapon's `weapon::Explosion::push`) gives the flag the SAME payload-
-///   scaled blast discount every agent/deployable already gets from `applyExplosionForce`, rather
-///   than always assuming a full-strength blast. That contribution is added to a `k_flying` flag
-///   unconditionally, but to a `k_dropped` (planted) flag ONLY when its own magnitude (before the
-///   `k_flag_hit_max_delta_mm_s` clamp below) is `>= k_flag_unearth_min_delta_mm_s`
-///   (PLAN-flag-physics-2, "an explosion can unearth it, lift it and move it") -- a sub-threshold
-///   blast leaves a planted flag exactly as it was, and several sub-threshold blasts in the same
-///   tick never accumulate toward the threshold (each is evaluated alone). An unearthing blast
-///   additionally raises the flag's own resulting `velocity.z` to at least
-///   `k_flag_unearth_min_lift_mm_s` (so a blast level with the flag's own centre of mass still
-///   clears the ground instead of `advanceFlags` re-planting it the very next tick) and the flag
-///   becomes `k_flying`. EXCEPT: an `ExplosionEvent` skips a flag entirely (before either of the
-///   above) when `damage_events` shows that exact detonation (matched by `(owner, position)`, bit-
-///   identical for the same grenade's contact-then-blast) is what `applyForcedFlagDrops` used to
-///   drop THIS flag `k_in_place` this same tick -- a shock hit's "drop without extra impulse" must
-///   hold in the full tick, not just in `applyForcedFlagDrops`'s own zero-velocity assignment,
-///   which the co-located detonation would otherwise immediately override; a DIFFERENT flag within
-///   the same blast radius (not the one that detonation dropped) is never exempted. Each single
-///   APPLIED contribution (direct hit, or explosion once the `k_dropped` threshold check above has
-///   passed) is clamped to `k_flag_hit_max_delta_mm_s` before it is added; contributions
-///   accumulate (two qualifying hits/blasts in one tick add twice). `return_remaining_ns` is never
-///   changed here.
+///   (b) EXPLOSIONS: each `ExplosionEvent` whose `weapon` has a `weapon::Explosion` with
+///   `radius > 0` and whose centre is within that radius of the flag's own centre of mass `com =
+///   position + (0, 0, k_flag_com_height_mm)` has a contribution `normalize(com - centre) *
+///   (peak_impulse * k_flag_explosion_impulse_scale * (1 - distance / radius) * (push / 100) /
+///   k_flag_mass_kg)` (`ẑ` when `com == centre`), `radius`, `peak_impulse` and `push` being that
+///   weapon's `weapon::Explosion` -- PLAN-shock-payload-flag-drop fix round 1: `push` (100 =
+///   unscaled) gives the flag the SAME payload-scaled blast discount every agent/deployable
+///   already gets from `applyExplosionForce`, rather than always assuming a full-strength blast.
+///   An event whose weapon has no `weapon::Explosion` (never emitted by `stepWorld`) is skipped.
+///   That contribution is added to a `k_flying` flag unconditionally, but to a `k_dropped`
+///   (planted) flag ONLY when its own magnitude (before the `k_flag_hit_max_delta_mm_s` clamp
+///   below) is `>= k_flag_unearth_min_delta_mm_s` (PLAN-flag-physics-2, "an explosion can unearth
+///   it, lift it and move it") -- a sub-threshold blast leaves a planted flag exactly as it was,
+///   and several sub-threshold blasts in the same tick never accumulate toward the threshold (each
+///   is evaluated alone). An unearthing blast additionally raises the flag's own resulting
+///   `velocity.z` to at least `k_flag_unearth_min_lift_mm_s` (so a blast level with the flag's own
+///   centre of mass still clears the ground instead of `advanceFlags` re-planting it the very next
+///   tick) and the flag becomes `k_flying`. EXCEPT: an `ExplosionEvent` skips a flag entirely
+///   (before either of the above) when `damage_events` shows that exact detonation (matched by
+///   `(owner, position)`, bit- identical for the same grenade's contact-then-blast) is what
+///   `applyForcedFlagDrops` used to drop THIS flag `k_in_place` this same tick -- a shock hit's
+///   "drop without extra impulse" must hold in the full tick, not just in `applyForcedFlagDrops`'s
+///   own zero-velocity assignment, which the co-located detonation would otherwise immediately
+///   override; a DIFFERENT flag within the same blast radius (not the one that detonation dropped)
+///   is never exempted. Each single APPLIED contribution (direct hit, or explosion once the
+///   `k_dropped` threshold check above has passed) is clamped to `k_flag_hit_max_delta_mm_s` before
+///   it is added; contributions accumulate (two qualifying hits/blasts in one tick add twice).
+///   `return_remaining_ns` is never changed here.
 /// \detail `damage_events`/`explosion_events` are the records `stepWorld` collects this tick
 ///   regardless of whether its own caller asked for `WorldStepEvents` back (events are otherwise
 ///   a side channel that never feeds back into `WorldState` -- this is the one exception, so the

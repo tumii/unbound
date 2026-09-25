@@ -274,7 +274,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     FireEvent fire;
     fire.owner = 7;
     fire.projectile_id = 42;
-    fire.kind = unbound::weapon::ProjectileType::k_bullet_light;
+    fire.weapon = unbound::referenceWeapon(unbound::weapon::ProjectileType::k_bullet_light);
     events.fires.push_back(fire);
 
     std::string trace;
