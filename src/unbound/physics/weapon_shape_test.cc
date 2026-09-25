@@ -306,7 +306,7 @@ TEST(ChaingunRingRadiusMmTest, SMLEqualTheMaxUpOffsetAmongTheirOwnSpinningPartsA
 }
 
 TEST(ChaingunRingRadiusMmTest, IsZeroForEveryNonChaingunWeapon) {
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<WeaponType>(i);
         if (type == WeaponType::k_chaingun_s || type == WeaponType::k_chaingun_m ||
             type == WeaponType::k_chaingun_l) {
@@ -355,7 +355,7 @@ TEST(DiscRenderRadiusMmTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWea
 
 TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
     Length const physics_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<WeaponType>(i);
         EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
     }
@@ -374,7 +374,7 @@ TEST(DiscRenderRadiusMmTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysi
 // --- isDiscLikeProjectile ---
 
 TEST(IsDiscLikeProjectileTest, TrueOnlyForDiscAndShuriken) {
-    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
         bool const expected =
             kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;

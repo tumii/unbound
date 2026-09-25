@@ -2025,11 +2025,11 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
          {WeaponType::k_pistol, WeaponType::k_shotgun, WeaponType::k_chaingun_s,
           WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
         weapon::WeaponDescription const& spec = weapon::describe(t);
-        ASSERT_EQ(projectileKindForWeapon(spec.type), weapon::ProjectileType::k_bullet_light)
+        ASSERT_EQ(weapon::projectile(spec.type), weapon::ProjectileType::k_bullet_light)
             << static_cast<int>(t);
 
         ProjectileState shot;
-        shot.kind = projectileKindForWeapon(spec.type);
+        shot.kind = weapon::projectile(spec.type);
         shot.weapon = t;
         shot.damage_percent = damagePercent(spec.type);
         double const muzzle_speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;

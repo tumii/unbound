@@ -37,7 +37,7 @@ struct WeaponStats {
     /// separately).
     double shots_per_second = 0.0;
     double muzzle_speed_kph = 0.0;  ///< `launch_speed_mm_per_second * 3.6 / 1000`.
-    /// `yieldPropertiesForWeapon(projectileKindForWeapon(type)).explosion_radius_mm / 1000`, 0 when
+    /// `yieldPropertiesForWeapon(weapon::projectile(type)).explosion_radius_mm / 1000`, 0 when
     /// that kind has no explosion.
     double splash_radius_m = 0.0;
     std::uint8_t magazine = 0;       ///< `magazineRounds(type)`; 0 = no magazine.
@@ -149,7 +149,8 @@ struct LoadoutStats {
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
 /// `weapon::describe`,
 ///   `physics/weapon_rating.hpp` and `physics/projectile_properties.hpp`. Pure.
-/// \pre `t` is a valid `WeaponType` (`static_cast<std::size_t>(t) < k_weapon_type_count`) whose
+/// \pre `t` is a valid `WeaponType` (`static_cast<std::size_t>(t) <
+/// toUnderlying(weapon::WeaponType::k_count)`) whose
 ///   `weapon::describe(t).firing.pellets > 0` (every row but `k_melee`/`k_none`).
 [[nodiscard]] WeaponStats weaponStats(WeaponType t);
 

@@ -4,7 +4,6 @@
 #include <cstddef>
 
 #include "src/unbound/core/units.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectiles.hpp"

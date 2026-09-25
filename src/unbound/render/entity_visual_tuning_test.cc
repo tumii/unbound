@@ -4,7 +4,7 @@
 
 #include <cstddef>
 
-#include "src/unbound/physics/projectile_kind.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 // PLAN-chaingun-tracer: k_bullet_light switches to the cone tracer with its own brighter head
 // alpha and point-tail radius scale; every other kind keeps the general sphere-streak table. The
@@ -15,7 +15,7 @@ namespace unbound::render {
 namespace {
 
 TEST(UsesConeTracerTest, TrueOnlyForChaingunRoundAcrossEveryKind) {
-    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
         EXPECT_EQ(usesConeTracer(kind), kind == weapon::ProjectileType::k_bullet_light)
             << "kind index " << i;
@@ -28,7 +28,7 @@ TEST(TracerHeadAlphaForProjectileTest, ChaingunRoundIsBrighterThanTheGeneralStre
 }
 
 TEST(TracerHeadAlphaForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
-    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
         if (kind == weapon::ProjectileType::k_bullet_light) continue;
         EXPECT_EQ(tracerHeadAlphaForProjectile(kind), k_tracer_head_alpha) << "kind index " << i;
@@ -44,7 +44,7 @@ TEST(TracerTailRadiusScaleForProjectileTest, ChaingunRoundTapersToAPoint) {
 }
 
 TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStreakDefault) {
-    for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
         auto const kind = static_cast<weapon::ProjectileType>(i);
         if (kind == weapon::ProjectileType::k_bullet_light) continue;
         EXPECT_EQ(tracerTailRadiusScaleForProjectile(kind), k_tracer_tail_radius_scale)

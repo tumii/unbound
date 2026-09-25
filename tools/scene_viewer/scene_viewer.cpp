@@ -32,7 +32,6 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/flag.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -49,6 +48,7 @@
 #include "src/unbound/world/projectile_palette.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the

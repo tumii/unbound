@@ -174,7 +174,7 @@ SuitType suitFromConfigName(std::string_view name) {
     return SuitType::k_light;
 }
 
-std::string weaponConfigName(WeaponType weapon) { return std::string(weaponConfigToken(weapon)); }
+std::string weaponConfigName(WeaponType weapon) { return std::string(weapon::name(weapon)); }
 
 // The four config-facing numbered weapon positions paired with the config key suffix
 // installLoadoutChoices writes into, in the order Loadout::weapons indexes them.
@@ -203,7 +203,7 @@ void installLoadoutChoices() {
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category != weapon::WeaponCategoryType::k_melee) continue;
         if (weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
-        melee_choices.push_back(weaponConfigToken(row.type));
+        melee_choices.push_back(weapon::name(row.type));
     }
     for (int i = 1; i <= 9; ++i) {
         setEnumFieldChoices("loadout_" + std::to_string(i) + "_melee", melee_choices);
@@ -214,7 +214,7 @@ void installLoadoutChoices() {
             weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) {
             continue;
         }
-        position_choices.push_back(weaponConfigToken(row.type));
+        position_choices.push_back(weapon::name(row.type));
     }
     for (char const* suffix : k_weapon_slot_suffixes) {
         for (int i = 1; i <= 9; ++i) {
@@ -233,7 +233,7 @@ void installLoadoutChoices() {
         }
         if (weapon::isArmOnly(row.type) || row.category == weapon::WeaponCategoryType::k_side_arm ||
             row.category == weapon::WeaponCategoryType::k_small) {
-            arm_weapon_choices.push_back(weaponConfigToken(row.type));
+            arm_weapon_choices.push_back(weapon::name(row.type));
         }
     }
     for (int i = 1; i <= 9; ++i) {
@@ -246,21 +246,22 @@ Loadout loadoutFromConfig(GameConfig const& config, int i) {
     Loadout loadout;
     loadout.suit = suitFromConfigName(config.*refs.suit);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weaponFromConfigToken(config.*refs.melee);
+        weapon::weaponFromName(config.*refs.melee).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weaponFromConfigToken(config.*refs.weapon_1);
+        weapon::weaponFromName(config.*refs.weapon_1).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weaponFromConfigToken(config.*refs.weapon_2);
+        weapon::weaponFromName(config.*refs.weapon_2).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        weaponFromConfigToken(config.*refs.weapon_3);
+        weapon::weaponFromName(config.*refs.weapon_3).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        weaponFromConfigToken(config.*refs.weapon_4);
+        weapon::weaponFromName(config.*refs.weapon_4).value_or(weapon::WeaponType::k_none);
     // The file keeps the loadout screen's separate arm choices; the loadout holds the one arm
     // weapon they name.
-    setArmChoices(loadout, armItemFromToken(config.*refs.arm_item),
-                  GrenadeSpec{grenadeBehaviorFromName(config.*refs.grenade_chassis),
-                              grenadePayloadFromName(config.*refs.grenade_payload)},
-                  weaponFromConfigToken(config.*refs.arm_weapon));
+    setArmChoices(
+        loadout, armItemFromToken(config.*refs.arm_item),
+        GrenadeSpec{grenadeBehaviorFromName(config.*refs.grenade_chassis),
+                    grenadePayloadFromName(config.*refs.grenade_payload)},
+        weapon::weaponFromName(config.*refs.arm_weapon).value_or(weapon::WeaponType::k_none));
     return sanitizeLoadout(loadout);
 }
 

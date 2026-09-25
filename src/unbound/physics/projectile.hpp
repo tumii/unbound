@@ -12,7 +12,6 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/volume.hpp"
@@ -21,6 +20,7 @@
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 namespace unbound {
 

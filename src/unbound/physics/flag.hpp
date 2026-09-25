@@ -10,10 +10,10 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/grenade.hpp"
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 
 // The flag: the map-side ObjectiveKind::k_flag_stand's runtime state -- data plus the pure
 // predicates every consumer (the sim, the server, both renderers) shares. Depends only on core +

@@ -332,8 +332,7 @@ TEST(LoadoutStatsTest, WeaponStatsForAMagazineWeaponReadsMagazineAndReloadSecond
 TEST(LoadoutStatsTest, WeaponStatsForASplashWeaponReadsTheExplosionRadiusInMetres) {
     WeaponStats const stats = weaponStats(WeaponType::k_disc_launcher_m);
     double const expected_m =
-        yieldPropertiesForWeapon(
-            referenceWeapon(projectileKindForWeapon(WeaponType::k_disc_launcher_m)))
+        yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(WeaponType::k_disc_launcher_m)))
             .explosion_radius_mm.numerical_value_in(mm) /
         1000.0;
     EXPECT_DOUBLE_EQ(stats.splash_radius_m, expected_m);

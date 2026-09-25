@@ -39,7 +39,7 @@ TEST(WeaponColorTest, MeleeIsWhite) {
 SDL_FColor hueToColor(ProjectileHue const& hue) { return SDL_FColor{hue.r, hue.g, hue.b, 1.0f}; }
 
 TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<WeaponType>(i);
         EXPECT_TRUE(sameColor(weaponColor(type), colorForProjectile(type))) << "weapon index " << i;
         EXPECT_EQ(weaponColor(type).a, 1.0f) << "weapon index " << i;

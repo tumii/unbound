@@ -112,7 +112,8 @@ SuitType checkedSuit(Reader& r) {
 }
 WeaponType checkedWeapon(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw >= k_weapon_type_count) throw std::runtime_error("deserialize: bad WeaponType");
+    if (raw >= toUnderlying(weapon::WeaponType::k_count))
+        throw std::runtime_error("deserialize: bad WeaponType");
     return static_cast<WeaponType>(raw);
 }
 // An inventory-slot index off the wire (PlayerState::current_slot, PlayerInputState::
@@ -133,7 +134,7 @@ std::uint8_t checkedTeam(Reader& r) {
 }
 weapon::ProjectileType checkedKind(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw >= k_projectile_kind_count)
+    if (raw >= toUnderlying(weapon::ProjectileType::k_count))
         throw std::runtime_error("deserialize: bad weapon::ProjectileType");
     return static_cast<weapon::ProjectileType>(raw);
 }

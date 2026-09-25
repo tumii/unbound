@@ -18,7 +18,7 @@ namespace unbound::app {
 ///   lists from the same constant tables every call.
 /// \detail Suit choices are `light`/`medium`/`heavy`. Each of the four numbered positions'
 ///   choices is the SAME list (PLAN-loadout-free-slots: a position carries no size of its own):
-///   `none` plus the `weaponConfigToken` (physics/weapon_table.hpp -- a lowercase snake_case
+///   `none` plus the `weapon::name` (physics/weapon_table.hpp -- a lowercase snake_case
 ///   token, e.g. "disc_launcher_s", NOT `weapon::WeaponDescription::name`'s capitalized display
 ///   text) of every `weapon::k_weapons` row whose own catalogue category is NOT melee, in table
 ///   order, excluding an arm throwable (`weapon::isArmThrowable`) and `k_none` (`none` already
@@ -33,13 +33,13 @@ namespace unbound::app {
 void installLoadoutChoices();
 
 /// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit,
-///   melee and weapon-slot token fields (`weaponConfigToken`) mapped through the tables (an
+///   melee and weapon-slot token fields (`weapon::name`) mapped through the tables (an
 ///   unrecognized suit token reads as `k_light`, an unrecognized weapon or melee token as
 ///   `k_none` -- `sanitizeLoadout` below then repairs an empty melee slot back to `k_melee`, the
 ///   blade, per its own PLAN-night8-shock-lance rule), the grenade chassis/payload fields mapped
 ///   through `grenadeChassisFromToken`/`grenadePayloadFromToken` (an unrecognized token reads as
 ///   the default `k_bouncy`/`k_explosive`), `arm_item` through `armItemFromToken` and
-///   `weapons[InventorySlot::k_arm]` from `arm_weapon` (`weaponFromConfigToken`, read
+///   `weapons[InventorySlot::k_arm]` from `arm_weapon` (`weapon::weaponFromName`, read
 ///   unconditionally -- it is simply ignored downstream when `arm_item != k_weapon`), then passed
 ///   through `sanitizeLoadout` so the result always satisfies `validateLoadout` even for a
 ///   hand-edited or ill-fitting file (an ill-fitting `arm_weapon`, or one present while

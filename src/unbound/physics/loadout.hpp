@@ -291,7 +291,7 @@ constexpr void setGrenade(Loadout& loadout, GrenadeSpec grenade) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
         WeaponType const w = loadout.weapons[i];
-        if (static_cast<std::size_t>(w) >= k_weapon_type_count) return false;
+        if (static_cast<std::size_t>(w) >= toUnderlying(weapon::WeaponType::k_count)) return false;
         if (!suitHasSlot(loadout.suit, slot)) {
             if (w != WeaponType::k_none) return false;
             continue;
@@ -332,7 +332,8 @@ constexpr void setGrenade(Loadout& loadout, GrenadeSpec grenade) {
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         auto const slot = static_cast<InventorySlot>(i);
         WeaponType& w = result.weapons[i];
-        if (static_cast<std::size_t>(w) >= k_weapon_type_count || !suitHasSlot(result.suit, slot)) {
+        if (static_cast<std::size_t>(w) >= toUnderlying(weapon::WeaponType::k_count) ||
+            !suitHasSlot(result.suit, slot)) {
             w = WeaponType::k_none;
             continue;
         }

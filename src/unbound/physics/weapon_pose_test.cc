@@ -490,7 +490,7 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
         }
     }
 
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<WeaponType>(i);
         if (w == weapon::k_default_arm_throw || w == WeaponType::k_none ||
             w == WeaponType::k_railgun) {

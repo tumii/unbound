@@ -283,7 +283,7 @@ TEST(ValidateLoadoutTest, AnArmThrowOutsideTheArmSlotIsRejected) {
 TEST(ValidateLoadoutTest, AWeaponByteAtOrPastKWeaponTypeCountIsRejected) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        static_cast<WeaponType>(k_weapon_type_count);
+        static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     EXPECT_FALSE(validateLoadout(loadout));
 }
 
@@ -506,7 +506,7 @@ TEST(SanitizeLoadoutTest, ShockGrenadePayloadIsKeptAsIs) {
 TEST(SanitizeLoadoutTest, AnOutOfRangeWeaponByteBecomesNone) {
     Loadout loadout = defaultLoadout(SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        static_cast<WeaponType>(k_weapon_type_count);
+        static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     Loadout const sanitized = sanitizeLoadout(loadout);
     EXPECT_EQ(sanitized.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_none);
@@ -547,7 +547,8 @@ bool sameLoadout(Loadout const& a, Loadout const& b) {
 // the full space.
 TEST(SanitizeLoadoutTest, IsIdempotentAndAlwaysValidatesOverASeededSampleOfPositionCombinations) {
     std::mt19937 rng(0xC0FFEEu);
-    std::uniform_int_distribution<int> weapon_byte(0, static_cast<int>(k_weapon_type_count) - 1);
+    std::uniform_int_distribution<int> weapon_byte(
+        0, static_cast<int>(toUnderlying(weapon::WeaponType::k_count)) - 1);
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         for (int sample = 0; sample < 2000; ++sample) {
             Loadout loadout;
@@ -576,7 +577,7 @@ TEST(SanitizeLoadoutTest, ResultAlwaysValidatesEvenForGarbageInput) {
     Loadout garbage;
     garbage.suit = SuitType::k_light;
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        garbage.weapons[i] = static_cast<WeaponType>(k_weapon_type_count);
+        garbage.weapons[i] = static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     }
     EXPECT_TRUE(validateLoadout(sanitizeLoadout(garbage)));
 
@@ -777,7 +778,7 @@ TEST(ValidateLoadoutTest, AnEmptyArmSlotIsValidAndThrowsTheDefaultGrenade) {
 }
 
 TEST(ValidateLoadoutTest, EveryArmItemFitsTheArmSlotAndNoOtherSlot) {
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<WeaponType>(i);
         if (!weapon::isArmItemWeapon(t) && !weapon::isArmOnly(t)) continue;
         Loadout loadout = defaultLoadout(SuitType::k_heavy);

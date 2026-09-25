@@ -52,12 +52,11 @@ TEST(WeaponRatingTest, TargetDpsIsZeroForAnyMeleeProfile) {
 TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheScaledBlastPeak) {
     weapon::WeaponDescription const& disc_s = weapon::describe(WeaponType::k_disc_launcher_s);
     weapon::WeaponDescription const& disc_m = weapon::describe(WeaponType::k_disc_launcher_m);
-    ASSERT_EQ(projectileKindForWeapon(disc_s.type), projectileKindForWeapon(disc_m.type));
-    ASSERT_TRUE(yieldPropertiesForWeapon(referenceWeapon(projectileKindForWeapon(disc_s.type)))
-                    .has_explosion);
-    double const peak =
-        yieldPropertiesForWeapon(referenceWeapon(projectileKindForWeapon(disc_s.type)))
-            .explosion_peak_damage;
+    ASSERT_EQ(weapon::projectile(disc_s.type), weapon::projectile(disc_m.type));
+    ASSERT_TRUE(
+        yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type))).has_explosion);
+    double const peak = yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type)))
+                            .explosion_peak_damage;
     EXPECT_DOUBLE_EQ(nominalShotDamage(WeaponType::k_disc_launcher_s),
                      peak * damagePercent(disc_s.type) / 100.0);
     EXPECT_DOUBLE_EQ(nominalShotDamage(WeaponType::k_disc_launcher_m),
@@ -68,7 +67,7 @@ TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheScaledBlastPeak) {
 // only the relation is checked, never chaingun S's retuned flat_hit_damage literal itself.
 TEST(WeaponRatingTest, NominalShotDamageOfABulletKindAddsAModestKineticTermToFlatDamage) {
     weapon::WeaponDescription const& chaingun_s = weapon::describe(WeaponType::k_chaingun_s);
-    ASSERT_FALSE(yieldPropertiesForWeapon(referenceWeapon(projectileKindForWeapon(chaingun_s.type)))
+    ASSERT_FALSE(yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(chaingun_s.type)))
                      .has_explosion);
     double const damage_scale = static_cast<double>(damagePercent(chaingun_s.type)) / 100.0;
     double const flat_scaled = chaingun_s.firing.flat_hit_damage * damage_scale;
@@ -140,7 +139,7 @@ TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndT
         WeaponType::k_railgun, WeaponType::k_mortar,      WeaponType::k_pistol,
         WeaponType::k_none,
     };
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<WeaponType>(i);
         // every arm item (throwables, grapple, protector) is exempt too
         bool const is_exempt = std::find(exempt.begin(), exempt.end(), t) != exempt.end() ||
@@ -167,7 +166,7 @@ TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
 // k_rating_tolerance of the rule's own targetDps for its slot/profile. Only the relation is
 // checked -- never a rated row's own retuned flat_hit_damage/cooldown literal.
 TEST(WeaponRatingTest, EveryRatedRowIsWithinToleranceOfItsTargetDps) {
-    for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<WeaponType>(i);
         if (!ratingApplies(t)) continue;
         weapon::WeaponDescription const& spec = weapon::describe(t);
