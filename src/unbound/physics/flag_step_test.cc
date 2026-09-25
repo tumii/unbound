@@ -1693,10 +1693,10 @@ TEST(ApplyFlagHitsTest, MapWithNoFlagsIsANoOp) {
 }
 
 // PLAN-shock-payload-flag-drop fix round 1: ExplosionEvent::impulse_percent scales the flag's own
-// blast push exactly like it scales an agent's/deployable's (100 = unscaled, 50 = a shock grenade's
-// own k_shock_impulse_percent) -- half the impulse_percent must halve the flag's own velocity gain
-// at the same distance. Uses a k_flying flag so PLAN-flag-physics-2's unearth threshold (which only
-// gates a k_dropped flag) never interferes with the ratio being tested.
+// blast push exactly like it scales an agent's/deployable's (100 = unscaled, 50 = half a blast's
+// push) -- half the impulse_percent must halve the flag's own velocity gain at the same distance.
+// Uses a k_flying flag so PLAN-flag-physics-2's unearth threshold (which only gates a k_dropped
+// flag) never interferes with the ratio being tested.
 TEST(ApplyFlagHitsTest, ExplosionImpulsePercentScalesTheFlagsOwnPush) {
     auto const lift_at = [](std::uint8_t impulse_percent) {
         WorldState next;

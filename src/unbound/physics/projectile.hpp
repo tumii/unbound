@@ -135,8 +135,7 @@ struct ProjectileState {
     // either the arm throw's own halving (spawnThrownProjectile) or the fired weapon's own
     // catalogue row (weapon_table.hpp's k_thumper/k_grenade_launcher_s/m/l, already halved,
     // PLAN-night1-launcher-kinetic) -- and the spawned Explosion's impulse_percent is set by
-    // world_step.cpp via kineticImpulsePercent (grenade.hpp): 200 when `weapon ==
-    // weapon::k_default_arm_throw` (thrown), capped lower otherwise (fired). Left at its default
+    // world_step.cpp from the firing weapon's own weapon::Explosion::push. Left at its default
     // for every other kind.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
     // The projectile's current motion regime -- k_free for every kind but a sticky grenade that
@@ -722,7 +721,7 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   PLAN-night1-launcher-kinetic: every fired grenade round is kinetic (the table's own row
 ///   already carries the halved damage_percent/cooldown; the spawned Explosion's impulse and the
 ///   forced-flag-drop rule both key off `weapon != weapon::k_default_arm_throw` to treat this as
-///   FIRED, not thrown -- see `kineticImpulsePercent`, grenade.hpp, and `FlagDropKind`,
+///   FIRED, not thrown -- see the weapon's `weapon::Explosion::push` and `FlagDropKind`,
 ///   events.hpp) -- neither chassis nor payload is ever configurable from the loadout screen,
 ///   unlike the arm's own grenade (see spawnThrownProjectile). Called by runPhysicsThread/stepWorld
 ///   exactly when

@@ -120,7 +120,7 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
 ///   * k_flag_explosion_impulse_scale * (1 - distance / radius) * (event.impulse_percent / 100) /
 ///   k_flag_mass_kg)` (`ẑ` when `com == centre`) -- PLAN-shock-payload-flag-drop fix round 1:
 ///   `event.impulse_percent` (copied from the exploding `Explosion::impulse_percent`, 100 =
-///   unscaled, 200 kinetic, `k_shock_impulse_percent` (50) shock) gives the flag the SAME payload-
+///   unscaled, the source weapon's `weapon::Explosion::push`) gives the flag the SAME payload-
 ///   scaled blast discount every agent/deployable already gets from `applyExplosionForce`, rather
 ///   than always assuming a full-strength blast. That contribution is added to a `k_flying` flag
 ///   unconditionally, but to a `k_dropped` (planted) flag ONLY when its own magnitude (before the

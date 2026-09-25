@@ -23,7 +23,7 @@ struct Melee {
 
 /// @brief \ref Melee of every melee weapon
 /// @details numbers mirrored from src/unbound/physics/melee_table.hpp; the shock lance's knockback
-///          is the blade's at src's k_shock_impulse_percent (50)
+///          is the blade's at the shock payload's push (50%)
 inline constexpr std::array k_melee_extensions =
     std::to_array<ExtensionEntry<WeaponType, Melee>>(  //
         {

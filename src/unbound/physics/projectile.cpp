@@ -1017,7 +1017,7 @@ ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputS
 // {bouncy, kinetic} -- neither is ever configured by the loadout screen (only the arm's own
 // grenade, PlayerState::grenade, is). PLAN-night1-launcher-kinetic: every fired grenade round
 // became kinetic (half damage/double rate of fire in the table, a capped push, no forced flag
-// drop -- see kineticImpulsePercent, grenade.hpp, and the flag-drop gate below); explosive
+// drop -- see the weapon's weapon::Explosion::push and the flag-drop gate below); explosive
 // grenades are thrown-only now (the arm's own throw). Returns {bouncy, kinetic} for a non-grenade
 // kind too (unread by the caller -- payload/chassis only matter when
 // weapon::projectile(spec.type) == k_grenade, which is true only for the
