@@ -29,6 +29,102 @@ class PkgOfTest(unittest.TestCase):
     def testCollapsesThirdParty(self):
         self.assertEqual(depgraph.pkgOf("//third_party/stb:stb_image"), "stb")
 
+    def testCollapsesTopLevelUnboundPackage(self):
+        self.assertEqual(depgraph.pkgOf("//unbound/common:x"), "common")
+
+    def testTopLevelUnboundSubPackageKeepsItsPath(self):
+        self.assertEqual(depgraph.pkgOf("//unbound/common/sub:x"), "common/sub")
+
+    def testTopLevelUnboundTargetsOfOnePackageCollapseTogether(self):
+        self.assertEqual(
+            depgraph.pkgOf("//unbound/common:a"), depgraph.pkgOf("//unbound/common:b")
+        )
+
+    def testTopLevelUnboundSubPackageDistinctFromParent(self):
+        self.assertNotEqual(
+            depgraph.pkgOf("//unbound/common/sub:x"), depgraph.pkgOf("//unbound/common:x")
+        )
+
+    def testGranularityAppliesToSrcUnboundOnly(self):
+        granular = frozenset({"common"})
+        self.assertEqual(depgraph.pkgOf("//unbound/common:x", granular), "common")
+
+    def testUnrecognisedLabelReturnedUnchanged(self):
+        self.assertEqual(depgraph.pkgOf("//elsewhere/pkg:t"), "//elsewhere/pkg:t")
+
+
+class QueryExpressionTest(unittest.TestCase):
+    def testCoversTopLevelUnboundTree(self):
+        self.assertIn("//unbound/...", depgraph.QUERY_EXPRESSION)
+
+    def testStillCoversSrcTree(self):
+        self.assertIn("//src/...", depgraph.QUERY_EXPRESSION)
+
+    def testCoversToolsAndThirdPartyTrees(self):
+        self.assertIn("//tools/...", depgraph.QUERY_EXPRESSION)
+        self.assertIn("//third_party/...", depgraph.QUERY_EXPRESSION)
+
+    def testKeepsOnlyEdgesAmongSelectedTargets(self):
+        self.assertIn("intersect", depgraph.QUERY_EXPRESSION)
+
+
+class QueryArgvTest(unittest.TestCase):
+    def testIsABazelGraphQuery(self):
+        self.assertEqual(depgraph.QUERY_ARGV[:2], ("bazel", "query"))
+        self.assertIn("--output=graph", depgraph.QUERY_ARGV)
+
+    def testDropsToolDeps(self):
+        self.assertIn("--notool_deps", depgraph.QUERY_ARGV)
+
+    def testRunsTheQueryExpression(self):
+        self.assertEqual(depgraph.QUERY_ARGV[-1], depgraph.QUERY_EXPRESSION)
+
+
+class FindNameCollisionsTest(unittest.TestCase):
+    def testEmptyWithoutLabels(self):
+        self.assertEqual(depgraph.findNameCollisions([]), [])
+
+    def testEmptyWhenNamesDiffer(self):
+        labels = ["//unbound/common:units", "//src/unbound/core:core"]
+        self.assertEqual(depgraph.findNameCollisions(labels), [])
+
+    def testEmptyWhenOnlyOneTreePresent(self):
+        labels = ["//src/unbound/core:a", "//src/unbound/core:b"]
+        self.assertEqual(depgraph.findNameCollisions(labels), [])
+
+    def testReportsSharedName(self):
+        labels = ["//unbound/core:x", "//src/unbound/core:y"]
+        collisions = depgraph.findNameCollisions(labels)
+        self.assertEqual(len(collisions), 1)
+        self.assertIn("core", collisions[0])
+        self.assertIn("//unbound/core:x", collisions[0])
+        self.assertIn("//src/unbound/core:y", collisions[0])
+
+    def testRenderComparedByPackageNotTarget(self):
+        labels = ["//unbound/render:x", "//src/unbound/render:api"]
+        self.assertEqual(len(depgraph.findNameCollisions(labels)), 1)
+
+    def testUnboundSubPackageComparedByFullPath(self):
+        labels = ["//unbound/core/sub:x", "//src/unbound/core:y"]
+        self.assertEqual(depgraph.findNameCollisions(labels), [])
+
+    def testOneMessagePerNameSortedByName(self):
+        labels = [
+            "//unbound/world:a",
+            "//src/unbound/world:b",
+            "//unbound/audio:c",
+            "//unbound/audio:d",
+            "//src/unbound/audio:e",
+        ]
+        collisions = depgraph.findNameCollisions(labels)
+        self.assertEqual(len(collisions), 2)
+        self.assertIn("audio", collisions[0])
+        self.assertIn("world", collisions[1])
+
+    def testIgnoresOtherLabels(self):
+        labels = ["@core//:core", "//third_party/core:x", "//unbound/stb:x"]
+        self.assertEqual(depgraph.findNameCollisions(labels), [])
+
 
 class ParseDotTest(unittest.TestCase):
     def testExpandsMergedNodes(self):
