@@ -2031,8 +2031,8 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 
 // --- spawnThrownProjectile (PLAN-weapon-models-2): same aim/velocity
 // derivation as spawnFiredProjectile, but through the arm's own catalogue
-// row (weapon::describe(an arm throwable)) and projectileKindFor(state.arm_item)
-// instead of currentWeapon(state), and its own spawn origin --
+// row (weapon::describe(state.arm_weapon)) instead of currentWeapon(state), and its own spawn
+// origin --
 // weapon_pose.hpp's throwOrigin(state, aim_direction), the eye-frame
 // top-right offset (suit-scaled, no surface cast). ---
 
@@ -2933,8 +2933,8 @@ TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayin
     EXPECT_TRUE(state.should_despawn);
 }
 
-// --- mine (PLAN-mine-behaviour): no gravity while k_free, decelerates under
-// k_mine_air_drag_coeff, settles to a stationary hover once its speed drops below
+// --- mine (PLAN-mine-behaviour): no gravity while k_free, decelerates under its k_mine body's
+// heavy drag, settles to a stationary hover once its speed drops below
 // k_mine_settle_speed_mm_s or k_mine_settle_max_ns elapses (whichever first), stays put with no
 // gravity once hovering, and has no lifetime of its own. ---
 //
@@ -2989,7 +2989,7 @@ TEST(StepProjectileChassisTest, MineSettlesAtTheBackstopEvenWhenStillFasterThanT
     // Set directly (not decayed from a real throw's own history) so it is still comfortably above
     // k_mine_settle_speed_mm_s (1000mm/s) after just one tick's drag -- isolating the backstop
     // clause of the "speed OR backstop" settle rule from the speed clause the previous test
-    // already covers. At today's k_mine_air_drag_coeff a real throw's own decay always crosses the
+    // already covers. At today's k_mine body drag a real throw's own decay always crosses the
     // speed threshold well before k_mine_settle_max_ns elapses (see that constant's own doc
     // comment), so this exact combination cannot arise from an ordinary throw.
     state.velocity = Vec3<ExactSpeed>{5'000 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -3275,7 +3275,7 @@ TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
     EXPECT_EQ(thrown.weapon, weapon::k_default_arm_throw);
 }
 
-TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnGrenadeSpec) {
+TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWeapon) {
     LightSuit const suit;
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};

@@ -1,10 +1,12 @@
 #include "src/unbound/sync/serialization.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -15,8 +17,9 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/projectile_motion.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -132,32 +135,24 @@ std::uint8_t checkedTeam(Reader& r) {
         throw std::runtime_error("deserialize: bad team_id");
     return raw;
 }
-weapon::ProjectileType checkedKind(Reader& r) {
-    std::uint8_t const raw = r.u8();
-    if (raw >= toUnderlying(weapon::ProjectileType::k_count))
-        throw std::runtime_error("deserialize: bad weapon::ProjectileType");
-    return static_cast<weapon::ProjectileType>(raw);
-}
 ArmItem checkedArmItem(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_arm_item_count) throw std::runtime_error("deserialize: bad ArmItem");
     return static_cast<ArmItem>(raw);
 }
-weapon::ImpactBehavior checkedGrenadeChassis(Reader& r) {
-    std::uint8_t const raw = r.u8();
-    if (raw >= toUnderlying(weapon::ImpactBehavior::k_count))
-        throw std::runtime_error("deserialize: bad weapon::ImpactBehavior");
-    return static_cast<weapon::ImpactBehavior>(raw);
-}
-weapon::PayloadType checkedGrenadePayload(Reader& r) {
+weapon::PayloadType checkedPayload(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= toUnderlying(weapon::PayloadType::k_count))
         throw std::runtime_error("deserialize: bad weapon::PayloadType");
     return static_cast<weapon::PayloadType>(raw);
 }
+// A mine carries the payload of an arm throwable (armThrowPayloads: explosive, impulse, shock).
 weapon::PayloadType checkedMinePayload(Reader& r) {
-    weapon::PayloadType const payload = checkedGrenadePayload(r);
-    if (!isGrenadePayload(payload)) throw std::runtime_error("deserialize: bad mine payload");
+    weapon::PayloadType const payload = checkedPayload(r);
+    std::span<weapon::PayloadType const> const payloads = armThrowPayloads();
+    if (std::find(payloads.begin(), payloads.end(), payload) == payloads.end()) {
+        throw std::runtime_error("deserialize: bad mine payload");
+    }
     return payload;
 }
 ProjectileMotion checkedProjectileMotion(Reader& r) {
@@ -538,12 +533,9 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putPoint(b, p.position);
     putPoint(b, p.prev_position);
     putVel(b, p.velocity);
-    putU8(b, static_cast<std::uint8_t>(p.kind));
     putBool(b, p.should_despawn);
     putU8(b, p.damage_percent);
     putU8(b, static_cast<std::uint8_t>(p.weapon));
-    putU8(b, static_cast<std::uint8_t>(p.chassis));
-    putU8(b, static_cast<std::uint8_t>(p.payload));
     putU8(b, static_cast<std::uint8_t>(p.motion));
     putNanos(b, p.armed_remaining_ns);
 }
@@ -556,12 +548,9 @@ ProjectileState getProjectile(Reader& r) {
     p.position = getPoint(r);
     p.prev_position = getPoint(r);
     p.velocity = getVel(r);
-    p.kind = checkedKind(r);
     p.should_despawn = r.boolean();
     p.damage_percent = r.u8();
     p.weapon = checkedWeapon(r);
-    p.chassis = checkedGrenadeChassis(r);
-    p.payload = checkedGrenadePayload(r);
     p.motion = checkedProjectileMotion(r);
     p.armed_remaining_ns = getNanos(r);
     return p;

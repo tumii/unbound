@@ -857,8 +857,8 @@ TEST(ValidateLoadoutTest, AMortarInTheArmSlotIsInvalidAndSanitizesToTheDefaultGr
 }
 
 TEST(ArmChoicesTest, EveryGrenadeCombinationRoundTripsThroughItsArmWeapon) {
-    for (weapon::ImpactBehavior const behavior : k_grenade_behaviors) {
-        for (weapon::PayloadType const payload : k_grenade_payloads) {
+    for (weapon::ImpactBehavior const behavior : armThrowBehaviors()) {
+        for (weapon::PayloadType const payload : armThrowPayloads()) {
             Loadout loadout = defaultLoadout(SuitType::k_medium);
             setGrenade(loadout, weapon::armThrowWeapon(behavior, payload));
             EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
@@ -887,6 +887,55 @@ TEST(DefaultSpawnSlotTest, NeverReturnsTheArmSlotEvenWhenItIsTheOnlyOccupiedNonM
         weapon::WeaponType::k_melee, weapon::WeaponType::k_none, weapon::WeaponType::k_none,
         weapon::WeaponType::k_none,  weapon::WeaponType::k_none, weapon::WeaponType::k_railgun};
     EXPECT_EQ(defaultSpawnSlot(weapons), static_cast<std::uint8_t>(InventorySlot::k_melee));
+}
+
+// --- armThrowFromNames: the config/scene-viewer name grammar, moved from grenade_test.cc (the
+// former grenadeBehaviorFromName/grenadePayloadFromName cases). ---
+
+TEST(ArmThrowFromNamesTest, EveryChassisRoundTripsThroughItsToken) {
+    for (weapon::ImpactBehavior const chassis : armThrowBehaviors()) {
+        EXPECT_EQ(weapon::behavior(armThrowFromNames(weapon::name(chassis), "explosive")), chassis)
+            << weapon::name(chassis);
+    }
+}
+
+// The tokens are what config/loadouts.cfg stores on disk -- the literal spelling is part of the
+// config contract.
+TEST(ArmThrowFromNamesTest, ChassisTokensAreTheDocumentedLowercaseSpellings) {
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_impact), "impact");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_bouncy), "bouncy");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_sticky), "sticky");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_hover), "mine");
+    EXPECT_EQ(weapon::name(weapon::ImpactBehavior::k_placed), "ground_mine");
+}
+
+TEST(ArmThrowFromNamesTest, UnrecognizedChassisTokenReadsAsTheDefaultBouncy) {
+    EXPECT_EQ(weapon::behavior(armThrowFromNames("frobnicator", "explosive")),
+              weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(weapon::behavior(armThrowFromNames("", "explosive")),
+              weapon::ImpactBehavior::k_bouncy);
+}
+
+TEST(ArmThrowFromNamesTest, EveryPayloadRoundTripsThroughItsToken) {
+    for (weapon::PayloadType const payload : armThrowPayloads()) {
+        EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", weapon::name(payload))), payload)
+            << weapon::name(payload);
+    }
+}
+
+TEST(ArmThrowFromNamesTest, PayloadTokensAreTheDocumentedLowercaseSpellings) {
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_explosive), "explosive");
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_impulse), "impulse");
+    EXPECT_EQ(weapon::name(weapon::PayloadType::k_shock), "shock");
+}
+
+TEST(ArmThrowFromNamesTest, UnrecognizedPayloadTokenReadsAsTheDefaultExplosive) {
+    EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", "frobnicator")),
+              weapon::PayloadType::k_explosive);
+    EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", "")), weapon::PayloadType::k_explosive);
+    // a real payload that no throwable carries reads as the default too
+    EXPECT_EQ(weapon::payload(armThrowFromNames("bouncy", "kinetic")),
+              weapon::PayloadType::k_explosive);
 }
 
 }  // namespace

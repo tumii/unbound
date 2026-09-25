@@ -8,7 +8,7 @@
 #include <optional>
 
 #include "src/unbound/physics/constants.hpp"
-#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -77,7 +77,7 @@ TEST(ColorForProjectileTest, GrenadeColourDependsOnPayloadAlone) {
 }
 
 TEST(MineCoreColorTest, MatchesPayloadHueConvertedToSDLFColor) {
-    for (weapon::PayloadType const payload : k_grenade_payloads) {
+    for (weapon::PayloadType const payload : armThrowPayloads()) {
         EXPECT_TRUE(sameColor(mineCoreColor(payload), hueToColor(payloadHue(payload))))
             << "payload " << static_cast<int>(payload);
     }

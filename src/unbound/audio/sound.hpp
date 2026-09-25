@@ -38,7 +38,7 @@ struct SoundVec3 {
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
-    /// The weapon that fired the round or detonated (`firingWeapon`) -- selects the fire timbre
+    /// The weapon that fired the round or detonated -- selects the fire timbre
     ///   (by its projectile) and, via its own `weapon::Explosion`, scales the explosion's oomph.
     ///   Meaningless for k_melee_swing and k_mine_armed/k_mine_alert (fixed tones,
     ///   PLAN-mine-behaviour): producers pass k_none there.

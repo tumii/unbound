@@ -9,7 +9,6 @@
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
-#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/sim_constants.hpp"  // k_shield_max_hitpoints only -- NOT the tuning
                                                   // knobs, so retuning never rebuilds state.hpp's
@@ -374,7 +373,7 @@ struct PlayerState {
     /// START of a tick (see `isOvercharged`), makes the arm inert for that whole tick. Raised to
     /// `k_overcharge_ns` by: a landing shock hit, whether a direct hit
     /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
-    /// `physics/grenade.hpp`'s `weapon::PayloadType::k_shock` -- taking the max of itself and
+    /// `weapon::PayloadType::k_shock` -- taking the max of itself and
     /// `k_overcharge_ns` (never lowered by a hit); or the agent's OWN dash (`step()`), which raises
     /// it to at least the suit's `dashOverchargeNs()` (never lowering it). Authoritative, rides the
     /// wire.

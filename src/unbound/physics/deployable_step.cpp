@@ -126,7 +126,6 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
         Vec3<ExactSpeed>{static_cast<Millimeters>(std::llround(velocity_mm_s.x)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
-    fired.kind = weapon::ProjectileType::k_bullet_light;
     fired.weapon = weapon::WeaponType::k_chaingun_s;
     fired.damage_percent = damagePercent(spec.type);
     return fired;
