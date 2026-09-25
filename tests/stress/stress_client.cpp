@@ -26,7 +26,7 @@ WeaponType weaponForSuit(SuitType suit) {
 }
 
 int fireCooldownTicks(WeaponType weapon) {
-    std::int64_t const ticks = toNanos(weaponSpec(weapon).fire_cooldown) / k_tick_ns;
+    std::int64_t const ticks = toNanos(weapon::describe(weapon).cooldown) / k_tick_ns;
     return static_cast<int>(std::max<std::int64_t>(1, ticks));
 }
 
@@ -94,7 +94,7 @@ PlayerInputState StressClient::buildInput() {
     // (medium/heavy's chaingun), otherwise fire once per cooldown, gated on the server's own
     // fire-event ack (m_last_fire_ack_tick) rather than the locally predicted tick.
     in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    if (weaponSpec(m_weapon).automatic) {
+    if (weapon::describe(m_weapon).firing.automatic) {
         in.fire_held = true;
     } else {
         int const cooldown = fireCooldownTicks(m_weapon);

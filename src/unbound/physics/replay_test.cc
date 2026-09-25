@@ -40,8 +40,8 @@ PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z
     return s;
 }
 
-ProjectileState makeProjectile(ProjectileKind kind, std::uint64_t id, double x_mm, double y_mm,
-                               double z_mm, double vx, double vy, double vz) {
+ProjectileState makeProjectile(weapon::ProjectileType kind, std::uint64_t id, double x_mm,
+                               double y_mm, double z_mm, double vx, double vy, double vz) {
     ProjectileState p;
     p.id = id;
     p.owner = 99;  // no agent has this index, so it collides with everyone
@@ -68,10 +68,10 @@ WorldState makeInitialWorld() {
     // A grenade falling onto the forward bot (exercises fuse/proximity ->
     // explosion -> splash) and a bouncing test ball moving down the slice.
     // High ids so they don't alias the ego's owner-scoped shot ids.
-    w.projectiles.push_back(makeProjectile(ProjectileKind::k_grenade, 1'000'001, 1500.0, 0.0,
-                                           8000.0, 0.0, 0.0, -2000.0));
-    w.projectiles.push_back(
-        makeProjectile(ProjectileKind::k_test_ball, 1'000'002, 0.0, 0.0, 6000.0, 1000.0, 0.0, 0.0));
+    w.projectiles.push_back(makeProjectile(weapon::ProjectileType::k_grenade, 1'000'001, 1500.0,
+                                           0.0, 8000.0, 0.0, 0.0, -2000.0));
+    w.projectiles.push_back(makeProjectile(weapon::ProjectileType::k_ball, 1'000'002, 0.0, 0.0,
+                                           6000.0, 1000.0, 0.0, 0.0));
     return w;
 }
 
@@ -345,13 +345,14 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
         for (FireEvent const& f : events.fires) {
             ++fire_count;
             EXPECT_EQ(toNanos(f.tick), toNanos(world.tick));  // stamped with its tick
-            if (f.owner == 0 && f.kind == ProjectileKind::k_chaingun_round) ++ego_chaingun_fires;
+            if (f.owner == 0 && f.kind == weapon::ProjectileType::k_bullet_light)
+                ++ego_chaingun_fires;
         }
         for (ExplosionEvent const& e : events.explosions) {
             ++explosion_count;
             EXPECT_EQ(toNanos(e.tick), toNanos(world.tick));
             EXPECT_NE(e.projectile_id, 0u);  // the detonating projectile's stable id, populated
-            if (e.kind == ProjectileKind::k_grenade) {
+            if (e.kind == weapon::ProjectileType::k_grenade) {
                 grenade_exploded = true;
                 EXPECT_EQ(e.projectile_id, 1'000'001u);  // the grenade from makeInitialWorld
             }
@@ -938,10 +939,10 @@ TEST(ReplayTest, StepWorldEmitsDespawnEvents) {
                 }
             }
 
-            if (d.kind == ProjectileKind::k_chaingun_round && !has_matching_explosion) {
+            if (d.kind == weapon::ProjectileType::k_bullet_light && !has_matching_explosion) {
                 chaingun_despawn_without_explosion = true;
             }
-            if (d.kind == ProjectileKind::k_grenade && has_matching_explosion) {
+            if (d.kind == weapon::ProjectileType::k_grenade && has_matching_explosion) {
                 grenade_despawn_with_explosion = true;
             }
         }
@@ -1008,11 +1009,11 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
 // without depending on any LATER tick's own pitch value.
 TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     GameMap const map = makeFlatMap();
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
 
     auto const first_pitch = static_cast<std::int16_t>(((0 * 137) % 12000) - 6000);
     Vec3<double> const first_aim = aimDirFromYawPitch(0.0, pitchFromQuantum(first_pitch));
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.6;
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.6;
 
     WorldState initial;
     initial.slice = Slice{};
@@ -1064,7 +1065,7 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
 }
 
 // PLAN-inventory-system: a shotgun volley's multi-pellet spawn (world_step.cpp's
-// own fire loop, one call per weaponSpec(...).pellets) must be exactly as
+// own fire loop, one call per weapon::describe(...).firing.pellets) must be exactly as
 // reproducible as a single-projectile weapon -- replaying the identical
 // (initial, input) pair twice must yield byte-identical pellet ids and
 // positions, not just the same COUNT of pellets.
@@ -1121,7 +1122,7 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     initial.agents.push_back(protector_placer);
 
     PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, SuitType::k_light);
-    mine_placer.grenade.chassis = GrenadeChassis::k_ground_mine;
+    mine_placer.grenade.chassis = weapon::ImpactBehavior::k_placed;
     mine_placer.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     initial.agents.push_back(mine_placer);
 
@@ -1139,8 +1140,8 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     initial.deployables.push_back(existing_mine);
     initial.next_deployable_id = 501;
 
-    ProjectileState disc =
-        makeProjectile(ProjectileKind::k_disc, 1'000'003, 6000.0, 0.0, 5000.0, 0.0, 0.0, 0.0);
+    ProjectileState disc = makeProjectile(weapon::ProjectileType::k_disc, 1'000'003, 6000.0, 0.0,
+                                          5000.0, 0.0, 0.0, 0.0);
     disc.owner_team = 3;  // hostile to any team-0 turret
     disc.motion = ProjectileMotion::k_free;
     initial.projectiles.push_back(disc);

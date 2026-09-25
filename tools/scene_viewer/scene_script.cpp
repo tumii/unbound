@@ -259,7 +259,7 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
                 return "--agent: at most " + std::to_string(k_inventory_slot_count) +
                        " weapon slots";
             }
-            std::array<WeaponType, k_inventory_slot_count> weapons{};
+            std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
             weapons.fill(WeaponType::k_none);
             for (std::size_t i = 0; i < tokens.size(); ++i) {
                 std::string const token(tokens[i]);
@@ -287,8 +287,8 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
             if (colon == std::string_view::npos) {
                 return std::string("--agent: grenade needs chassis:payload");
             }
-            spec.grenade.chassis = grenadeChassisFromToken(val.substr(0, colon));
-            spec.grenade.payload = grenadePayloadFromToken(val.substr(colon + 1));
+            spec.grenade.chassis = grenadeBehaviorFromName(val.substr(0, colon));
+            spec.grenade.payload = grenadePayloadFromName(val.substr(colon + 1));
         } else if (key == "x") {
             auto const d = parseF64(std::string(val));
             if (!d) return "--agent: invalid x '" + std::string(val) + "'";
@@ -493,15 +493,15 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 return std::string("--grenade needs chassis:payload");
             }
             GrenadeSpec grenade_spec;
-            grenade_spec.chassis = grenadeChassisFromToken(value.substr(0, colon));
-            grenade_spec.payload = grenadePayloadFromToken(value.substr(colon + 1));
+            grenade_spec.chassis = grenadeBehaviorFromName(value.substr(0, colon));
+            grenade_spec.payload = grenadePayloadFromName(value.substr(colon + 1));
             script.grenade = grenade_spec;
         } else if (flag == "--weapons") {
             std::vector<std::string_view> const tokens = splitOnChar(value, ',');
             if (tokens.size() > k_inventory_slot_count) {
                 return "--weapons: at most " + std::to_string(k_inventory_slot_count) + " slots";
             }
-            std::array<WeaponType, k_inventory_slot_count> weapons{};
+            std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
             weapons.fill(WeaponType::k_none);
             for (std::size_t i = 0; i < tokens.size(); ++i) {
                 std::string const token(tokens[i]);
@@ -566,9 +566,13 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     }
 
     if (!have_out) return std::string("--out is required");
-    if (script.weapons.has_value() &&
-        !validateLoadout(Loadout{script.suit, *script.weapons, GrenadeSpec{}, script.arm_item})) {
-        return "--weapons do not fit suit " + std::string(suitDisplayName(script.suit));
+    if (script.weapons.has_value()) {
+        Loadout loadout{script.suit, *script.weapons};
+        setArmChoices(loadout, script.arm_item, GrenadeSpec{},
+                      loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
+        if (!validateLoadout(loadout)) {
+            return "--weapons do not fit suit " + std::string(suitDisplayName(script.suit));
+        }
     }
     if (script.verify_determinism && script.trace_path == "-") {
         return std::string(

@@ -81,7 +81,7 @@ TEST(CollisionPerformanceTest, BallVsBallResolutionFitsTickBudgetAt1024Projectil
     std::vector<ProjectileState> projectiles(k_projectile_count);
     for (int i = 0; i < k_projectile_count; ++i) {
         projectiles[i].id = static_cast<std::uint64_t>(i);
-        projectiles[i].kind = ProjectileKind::k_test_ball;
+        projectiles[i].kind = weapon::ProjectileType::k_ball;
         projectiles[i].prev_position = toPoint(starts[i]);
         projectiles[i].position = toPoint(ends[i]);
     }

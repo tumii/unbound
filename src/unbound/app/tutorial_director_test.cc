@@ -723,7 +723,8 @@ TEST(TutorialDirectorTest, TheBossSpawnsInsideTheBossSpawnZone) {
 
 // The player stands in front of the boss (smaller x, same y) -- the in-front volley runs slots
 // {4, 3, 2, 1}, the shotgun last. Over three full boss cycles, some tick must carry a whole
-// shotgun volley: weaponSpec(k_shotgun).pellets FireEvents from the boss, all k_chaingun_round.
+// shotgun volley: weapon::describe(k_shotgun).firing.pellets FireEvents from the boss, all
+// k_bullet_light.
 TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_boss);
@@ -733,7 +734,7 @@ TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
     ASSERT_TRUE(boss.has_value()) << "test setup: the boss never spawned";
     double const boss_x_mm = xMm(*boss);
 
-    std::size_t const pellets = weaponSpec(WeaponType::k_shotgun).pellets;
+    std::size_t const pellets = weapon::describe(WeaponType::k_shotgun).firing.pellets;
     std::int32_t const cycle_ticks = k_boss_launch_ticks + 1000;
     bool volley_seen = false;
     for (std::int32_t t = 0; t < 3 * cycle_ticks && !volley_seen; ++t) {
@@ -746,7 +747,7 @@ TEST(TutorialDirectorTest, BossFiresAShotgunVolleyAtAnEgoInFront) {
         std::size_t boss_rounds = 0;
         for (FireEvent const& f : h.server.events().fires) {
             if (f.owner == tutorial::k_boss_agent_id &&
-                f.kind == ProjectileKind::k_chaingun_round) {
+                f.kind == weapon::ProjectileType::k_bullet_light) {
                 ++boss_rounds;
             }
         }

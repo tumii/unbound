@@ -24,10 +24,11 @@ TEST(BuildMeleeTrailTest, RestIsEmpty) {
 }
 
 TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladePose) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     PlayerState state;
     state.suit_type = SuitType::k_light;
-    state.melee_cooldown_remaining = spec.cooldown - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+    state.melee_cooldown_remaining =
+        meleeCooldown(WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
     ASSERT_FALSE(slabs.empty());
@@ -37,7 +38,7 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
         EXPECT_LE(slab.alpha, k_melee_trail_alpha);
         EXPECT_QUANTITY_NEAR(k_melee_trail_half_thickness_mm * mm, slab.pose.half_extents.x,
                              1e-6 * mm);
-        EXPECT_QUANTITY_NEAR(spec.range_mm * 0.5, slab.pose.half_extents.z, 1e-6 * mm);
+        EXPECT_QUANTITY_NEAR(spec.range * 0.5, slab.pose.half_extents.z, 1e-6 * mm);
     }
 
     // Alphas are non-decreasing oldest (index 0) -> newest (last index), i.e. non-increasing
@@ -60,12 +61,13 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
 // yaw) and decrease monotonically from the oldest slab down toward the newest, which sits exactly
 // at the current blade yaw.
 TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurrentBladeYaw) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     PlayerState state;
     state.suit_type = SuitType::k_light;
     state.melee_swing_yaw = 0;
-    state.melee_cooldown_remaining = spec.cooldown - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+    state.melee_cooldown_remaining =
+        meleeCooldown(WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
     ASSERT_FALSE(slabs.empty());
@@ -84,13 +86,13 @@ TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurren
 }
 
 TEST(BuildMeleeTrailTest, EmptyOnceElapsedReachesSwingPlusWindow) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     PlayerState state;
     state.suit_type = SuitType::k_light;
     NanosecondI64 const elapsed =
         spec.swing + NanosecondI64{static_cast<std::int64_t>(k_melee_trail_window_ns) * ns};
-    ASSERT_LT(toNanos(elapsed), toNanos(spec.cooldown));
-    state.melee_cooldown_remaining = spec.cooldown - elapsed;
+    ASSERT_LT(toNanos(elapsed), toNanos(meleeCooldown(WeaponType::k_melee)));
+    state.melee_cooldown_remaining = meleeCooldown(WeaponType::k_melee) - elapsed;
 
     EXPECT_TRUE(buildMeleeTrail(state).empty());
 }

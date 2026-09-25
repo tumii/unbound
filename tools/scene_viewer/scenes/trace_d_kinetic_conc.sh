@@ -29,7 +29,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 args=(
     --agent "suit=light,team=2,x=4000,flag=1"
-    --suit light --ego-team 1 --grenade impact:kinetic
+    --suit light --ego-team 1 --grenade impact:impulse
     --do "0:aim_at:1@0,0:throw_hold:600@0"
     --until 1500
 )

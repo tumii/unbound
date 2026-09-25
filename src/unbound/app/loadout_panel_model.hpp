@@ -50,7 +50,7 @@ struct LoadoutPanelModel {
     /// field's own doc for the exact per-item text).
     std::vector<std::string> arm_lines;
     /// `{grenadeChassisDescription(chassis), grenadePayloadDescription(payload)}` of the row's own
-    /// grenade while `row.loadout.arm_item == ArmItem::k_grenade`; empty for every other arm item.
+    /// grenade while `row.armItem(loadout) == ArmItem::k_grenade`; empty for every other arm item.
     std::vector<std::string> grenade_lines;
     /// `unbound::k_arm_flag_warning` when `!LoadoutStats::arm_can_handle_flag`, else unset.
     std::optional<std::string> warning;

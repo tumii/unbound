@@ -39,7 +39,7 @@ PlayerState withVelocity(PlayerState p, std::int64_t vx_mm_s, std::int64_t vy_mm
 }
 
 ProjectileState makeShot(std::int64_t x_mm, std::int64_t y_mm,
-                         ProjectileKind kind = ProjectileKind::k_test_ball) {
+                         weapon::ProjectileType kind = weapon::ProjectileType::k_ball) {
     ProjectileState p;
     p.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
     p.kind = kind;
@@ -47,7 +47,7 @@ ProjectileState makeShot(std::int64_t x_mm, std::int64_t y_mm,
 }
 
 Explosion makeBlast(std::int64_t x_mm, std::int64_t y_mm, double radius_mm, TickPoint spawn,
-                    ProjectileKind kind = ProjectileKind::k_test_ball) {
+                    weapon::ProjectileType kind = weapon::ProjectileType::k_ball) {
     Explosion e;
     e.position = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(y_mm), 0 * mm};
     e.radius_mm = radius_mm * mm;
@@ -163,14 +163,15 @@ TEST(BuildOverviewFrameTest, AgentsOverTheCapAreTruncatedKeepingTheFirstEntries)
 
 TEST(BuildOverviewFrameTest, OneShotCopiesPositionAndKind) {
     GameMap const map = makeFlatMap();
-    std::vector<ProjectileState> const shots = {makeShot(4321, -1111, ProjectileKind::k_mortar)};
+    std::vector<ProjectileState> const shots = {
+        makeShot(4321, -1111, weapon::ProjectileType::k_mortar_shell)};
     OverviewSource source;
     source.projectiles = shots;
     OverviewFrame const frame = buildOverviewFrame(source, map);
     ASSERT_EQ(frame.shots.size(), 1u);
     EXPECT_EQ(frame.shots[0].x_mm, 4321);
     EXPECT_EQ(frame.shots[0].y_mm, -1111);
-    EXPECT_EQ(frame.shots[0].kind, ProjectileKind::k_mortar);
+    EXPECT_EQ(frame.shots[0].kind, weapon::ProjectileType::k_mortar_shell);
 }
 
 TEST(BuildOverviewFrameTest, ShotOrderIsPreservedAndOverTheCapIsTruncatedKeepingTheFirstEntries) {
@@ -207,13 +208,14 @@ TEST(BuildOverviewFrameTest, BlastCopiesPositionAndRoundsRadius) {
 TEST(BuildOverviewFrameTest, BlastCopiesItsExplodingProjectilesOwnKind) {
     GameMap const map = makeFlatMap();
     TickPoint const now = tickFromNanos(1'000'000'000);
-    std::vector<Explosion> const blasts = {makeBlast(0, 0, 10.0, now, ProjectileKind::k_mortar)};
+    std::vector<Explosion> const blasts = {
+        makeBlast(0, 0, 10.0, now, weapon::ProjectileType::k_mortar_shell)};
     OverviewSource source;
     source.now = now;
     source.explosions = blasts;
     OverviewFrame const frame = buildOverviewFrame(source, map);
     ASSERT_EQ(frame.blasts.size(), 1u);
-    EXPECT_EQ(frame.blasts[0].kind, ProjectileKind::k_mortar);
+    EXPECT_EQ(frame.blasts[0].kind, weapon::ProjectileType::k_mortar_shell);
 }
 
 TEST(BuildOverviewFrameTest, BlastAgeIsNowMinusSpawnAndMayBeNegative) {
@@ -330,7 +332,7 @@ TEST(BuildOverviewFrameTest, WorldStateOverloadMatchesTheSpanOverloadOnTheSameDa
     world.tick = tickFromNanos(2'000'000'000);
     world.agents = {makePlayer(0, 100, 200, SuitType::k_medium, 1),
                     makePlayer(1, -100, -200, SuitType::k_light, 2)};
-    world.projectiles = {makeShot(50, 60, ProjectileKind::k_disc)};
+    world.projectiles = {makeShot(50, 60, weapon::ProjectileType::k_disc)};
     world.explosions = {makeBlast(10, 20, 500.0, tickFromNanos(1'900'000'000))};
     world.flags = {makeFlagHome(1, 1000, 2000)};
 

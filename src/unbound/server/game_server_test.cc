@@ -260,7 +260,7 @@ TEST(GameServerTest, EventStreamAccumulatesKillDamageAndTopSpeedStats) {
     initial.agents = {victim, attacker};
     ProjectileState round;  // owned by 7, overlapping the victim at the origin
     round.owner = 7;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
     initial.projectiles = {round};
@@ -301,7 +301,7 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
     initial.agents = {victim, attacker};
     ProjectileState round;
     round.owner = 7;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
     initial.projectiles = {round};
@@ -322,7 +322,9 @@ TEST(GameServerTest, KillEmitsExactlyOneKillEventNamingVictimKillerTeamAndWeapon
     EXPECT_EQ(kills[0].subject_agent, 2u);
     EXPECT_EQ(kills[0].other_agent, 7u);
     EXPECT_EQ(kills[0].winner_team, 1u);
-    EXPECT_EQ(kills[0].detail, static_cast<std::uint8_t>(ProjectileKind::k_chaingun_round));
+    // the killing weapon (the round below is a bullet no weapon fired: its reference weapon)
+    EXPECT_EQ(kills[0].detail,
+              static_cast<std::uint8_t>(referenceWeapon(weapon::ProjectileType::k_bullet_light)));
 }
 
 // Stable per-player uid (config/game_config.hpp `player_uid`, carried as
@@ -346,7 +348,7 @@ void addDamagingHit(WorldState& world, std::uint64_t attacker_id, double lane_of
     world.agents.push_back(attacker);
     ProjectileState round;
     round.owner = attacker_id;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position =
         Vec3Point<ExactLength>{exactLengthFromMm(std::llround(lane_offset_mm)), 0 * mm, 100 * mm};
     round.prev_position = round.position;
@@ -765,7 +767,7 @@ TEST(GameServerTest, RoamIsUnchangedByTheMatchClock) {
     initial.agents = {victim, attacker};
     ProjectileState round;
     round.owner = 7;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
     initial.projectiles = {round};
@@ -795,7 +797,7 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     initial.agents = {victim, attacker};
     ProjectileState round;
     round.owner = 7;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
     initial.projectiles = {round};
@@ -1207,7 +1209,7 @@ std::unique_ptr<GameServer> serverWithTeamKillCounts(int team1_kills, int team2_
         initial.agents.push_back(victim);
         ProjectileState round;
         round.owner = killer_id;
-        round.kind = ProjectileKind::k_chaingun_round;
+        round.kind = weapon::ProjectileType::k_bullet_light;
         round.position =
             Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 100 * mm};
         round.prev_position = round.position;
@@ -1868,7 +1870,7 @@ TEST(GameServerTest, TickPrunesADestroyedDeployableAndNamesItInEvents) {
     initial.deployables = {d};
 
     ProjectileState round;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.weapon = WeaponType::k_chaingun_s;
     round.owner = 99;
     round.position = Vec3Point<ExactLength>{2300 * mm, 0 * mm, 1000 * mm};
@@ -1905,7 +1907,7 @@ TEST(GameServerTest, StatsAreUnaffectedByDeployableDamage) {
     initial.deployables = {d};
 
     ProjectileState round;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.weapon = WeaponType::k_chaingun_s;
     round.owner = shooter.agent_id;
     round.position = Vec3Point<ExactLength>{2300 * mm, 0 * mm, 1000 * mm};
@@ -1950,7 +1952,7 @@ TEST(GameServerTest, StatsAreUnaffectedByAFlagHit) {
     initial.flag_return_ns = 30'000'000'000 * ns;
 
     ProjectileState round;  // resting exactly on the dropped flag's own position, owned by 7
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.owner = shooter.agent_id;
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
@@ -2009,7 +2011,7 @@ TEST(GameServerTest, ResetAgentToANonMineLoadoutDetonatesOnlyThatAgentsOwnLiveMi
 
     PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
     respawned.arm_item = ArmItem::k_grenade;
-    respawned.grenade.chassis = GrenadeChassis::k_bouncy;  // not a mine loadout
+    respawned.grenade.chassis = weapon::ImpactBehavior::k_bouncy;  // not a mine loadout
     server.resetAgent(owner_id, respawned);
 
     // resetAgent's own doc: "every one of agent_id's own live DeployableKind::k_mine deployables
@@ -2040,7 +2042,7 @@ TEST(GameServerTest, ResetAgentToAnotherMineLoadoutLeavesLiveMinesUntouched) {
 
     PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
     respawned.arm_item = ArmItem::k_grenade;
-    respawned.grenade.chassis = GrenadeChassis::k_ground_mine;  // still a mine loadout
+    respawned.grenade.chassis = weapon::ImpactBehavior::k_placed;  // still a mine loadout
     server.resetAgent(owner_id, respawned);
 
     bool found = false;
@@ -2112,8 +2114,7 @@ TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     }
     ASSERT_NE(agent, nullptr);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        EXPECT_EQ(agent->magazine_rounds[i], weaponSpec(impaler_loadout[i]).magazine)
-            << "slot " << i;
+        EXPECT_EQ(agent->magazine_rounds[i], magazineRounds(impaler_loadout[i])) << "slot " << i;
         EXPECT_EQ(agent->magazine_reload_remaining[i], 0 * ns) << "slot " << i;
     }
 }
@@ -2374,7 +2375,7 @@ TEST(GameServerTest, ResetWorldClearsStatsAndScoresButKeepsRosterAndChatAndResee
     // Owned by 7, overlapping the victim: a kill, for stats().
     ProjectileState killing_round;
     killing_round.owner = 7;
-    killing_round.kind = ProjectileKind::k_chaingun_round;
+    killing_round.kind = weapon::ProjectileType::k_bullet_light;
     killing_round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     killing_round.prev_position = killing_round.position;
     initial.projectiles = {killing_round};
@@ -2782,9 +2783,10 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
 
     ProjectileState shock;  // resting exactly on the carrier: zero relative velocity
     shock.owner = 7;
-    shock.kind = ProjectileKind::k_grenade;
-    shock.chassis = GrenadeChassis::k_impact;  // explodes on first contact, never bounces past it
-    shock.payload = GrenadePayload::k_shock;
+    shock.kind = weapon::ProjectileType::k_grenade;
+    shock.chassis =
+        weapon::ImpactBehavior::k_impact;  // explodes on first contact, never bounces past it
+    shock.payload = weapon::PayloadType::k_shock;
     shock.position = Vec3Point<ExactLength>{-2000 * mm, 0 * mm, 900 * mm};
     shock.prev_position = shock.position;
     shock.velocity = Vec3<ExactSpeed>{600'000 * mm / s, 0 * mm / s, 0 * mm / s};

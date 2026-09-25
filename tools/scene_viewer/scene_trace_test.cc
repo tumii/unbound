@@ -37,8 +37,6 @@ using unbound::FlagEvent;
 using unbound::FlagEventKind;
 using unbound::flatFloor;
 using unbound::GameConfig;
-using unbound::GrenadeChassis;
-using unbound::GrenadePayload;
 using unbound::GrenadeSpec;
 using unbound::k_inventory_slot_count;
 using unbound::k_mine_arm_delay_ns;
@@ -46,8 +44,6 @@ using unbound::k_test_tick_ns;
 using unbound::SuitType;
 using unbound::toMillimeters;
 using unbound::toNanos;
-using unbound::weaponSpec;
-using unbound::WeaponSpec;
 using unbound::WeaponType;
 using unbound::WorldState;
 using unbound::tools::appendTrace;
@@ -59,6 +55,9 @@ using unbound::tools::SceneScript;
 using unbound::tools::SceneSetup;
 using unbound::tools::SceneTick;
 using unbound::tools::stepScene;
+using unbound::weapon::ImpactBehavior;
+using unbound::weapon::PayloadType;
+using unbound::weapon::WeaponDescription;
 
 TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterministic) {
     SceneScript script;
@@ -125,7 +124,8 @@ TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterminist
 // (light, team 2, standing still 15m out on +x) from tick 0, switches to the large slot, and
 // fires once at 50ms. Expect exactly the direct-hit damage line (>= 700 hp, the L row's own
 // flat_hit_damage of 748) and NO explosion line at all (the shuriken has no splash --
-// yieldPropertiesForProjectile(k_shuriken).has_explosion is false), and a deterministic replay.
+// yieldPropertiesForWeapon(referenceWeapon(the shuriken)).has_explosion is false), and a
+// deterministic replay.
 TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion) {
     SceneScript script;
     // The ego's (agents[0]) own suit/weapons are resolved through resolveLoadout off the
@@ -245,11 +245,13 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
         world = stepped.world;
     }
 
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    std::int64_t const cooldown_ticks = toNanos(spec.fire_cooldown) / k_test_tick_ns;
+    unbound::weapon::WeaponDescription const& spec =
+        unbound::weapon::describe(WeaponType::k_impaler_m);
+    std::int64_t const cooldown_ticks = toNanos(spec.cooldown) / k_test_tick_ns;
     std::int64_t const fire_start_tick = fire_start_ms / 10;
 
-    ASSERT_EQ(fire_ticks.size(), static_cast<std::size_t>(spec.magazine)) << trace;
+    ASSERT_EQ(fire_ticks.size(), static_cast<std::size_t>(unbound::magazineRounds(spec.type)))
+        << trace;
     for (std::size_t i = 0; i < fire_ticks.size(); ++i) {
         EXPECT_EQ(fire_ticks[i], fire_start_tick + static_cast<std::int64_t>(i) * cooldown_ticks)
             << "shot " << i << "\n"
@@ -270,7 +272,8 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
         ls >> sub;
         if (sub == "fire") ++fire_line_count;
     }
-    EXPECT_EQ(fire_line_count, static_cast<std::int64_t>(spec.magazine)) << trace;
+    EXPECT_EQ(fire_line_count, static_cast<std::int64_t>(unbound::magazineRounds(spec.type)))
+        << trace;
 
     EXPECT_EQ(firstDivergingTick(script, flatFloor(), config, last_tick), std::nullopt);
 }
@@ -283,10 +286,10 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
 // direct hit forces the flag out (`event flag dropped 1 1 0`, FlagEventKind::k_dropped, agent 1,
 // flag_team 1) -- this shared runner collects the flag's own x position every tick plus every tick
 // a matching FlagEvent fires, for either payload.
-SceneScript buildKineticOrShockFlagDropScript(GrenadePayload payload) {
+SceneScript buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType payload) {
     SceneScript script;
     script.suit = SuitType::k_light;
-    script.grenade = GrenadeSpec{GrenadeChassis::k_impact, payload};
+    script.grenade = GrenadeSpec{unbound::weapon::ImpactBehavior::k_impact, payload};
     script.agents.resize(2);
     script.agents[0].team = 1;
     script.agents[1].suit = SuitType::k_light;
@@ -326,7 +329,8 @@ KineticOrShockDropRun runKineticOrShockFlagDropScene(SceneScript const& script,
 }
 
 TEST(SceneTraceSmokeTest, KineticGrenadeDirectHitConcsTheFlagFartherThanOneMetreWithinFiftyTicks) {
-    SceneScript const script = buildKineticOrShockFlagDropScript(GrenadePayload::k_kinetic);
+    SceneScript const script =
+        buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType::k_impulse);
     GameConfig const config;
     std::int64_t const last_tick = lastSceneTick(script);
 
@@ -346,7 +350,8 @@ TEST(SceneTraceSmokeTest, KineticGrenadeDirectHitConcsTheFlagFartherThanOneMetre
 }
 
 TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTicks) {
-    SceneScript const script = buildKineticOrShockFlagDropScript(GrenadePayload::k_shock);
+    SceneScript const script =
+        buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType::k_shock);
     GameConfig const config;
     std::int64_t const last_tick = lastSceneTick(script);
 
@@ -378,7 +383,8 @@ TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTic
 TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat) {
     SceneScript script;
     script.suit = SuitType::k_heavy;
-    script.grenade = GrenadeSpec{GrenadeChassis::k_ground_mine, GrenadePayload::k_explosive};
+    script.grenade = GrenadeSpec{unbound::weapon::ImpactBehavior::k_placed,
+                                 unbound::weapon::PayloadType::k_explosive};
     script.agents.resize(2);
     script.agents[0].team = 1;
     script.agents[1].suit = SuitType::k_light;

@@ -311,15 +311,15 @@ TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
     EXPECT_EQ(log.size(), k_event_log_max_visible);
 }
 
-// PLAN-event-feed-polish: a kill line's weapon segment (ui::TextSegment::tint == k_projectile)
-// resolves to world::projectileHue(tint_value) converted to a plain 0-255 SegmentColor, not the
+// PLAN-event-feed-polish: a kill line's weapon segment (ui::TextSegment::tint == k_weapon)
+// resolves to world::weaponHue(tint_value) converted to a plain 0-255 SegmentColor, not the
 // line's own tone colour.
-TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheProjectilePaletteColour) {
+TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     MatchEventData event;
     event.kind = MatchEventKind::k_kill;
     event.subject_agent = 1;
     event.other_agent = 2;
-    event.detail = static_cast<std::uint8_t>(ProjectileKind::k_disc);
+    event.detail = static_cast<std::uint8_t>(WeaponType::k_disc_launcher_s);
     std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
 
     std::vector<HudAnnouncement> const log =
@@ -329,11 +329,13 @@ TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheProjectilePaletteColo
     ASSERT_EQ(log.size(), 1u);
     HudTextSegment const* weapon_segment = nullptr;
     for (HudTextSegment const& segment : log[0].segments) {
-        if (segment.text == projectileKindName(ProjectileKind::k_disc)) weapon_segment = &segment;
+        if (segment.text == weapon::displayName(WeaponType::k_disc_launcher_s)) {
+            weapon_segment = &segment;
+        }
     }
     ASSERT_NE(weapon_segment, nullptr);
     ASSERT_TRUE(weapon_segment->color.has_value());
-    ProjectileHue const expected = projectileHue(static_cast<std::uint8_t>(ProjectileKind::k_disc));
+    ProjectileHue const expected = weaponHue(WeaponType::k_disc_launcher_s);
     EXPECT_EQ(weapon_segment->color->r, static_cast<std::uint8_t>(expected.r * 255.0f));
     EXPECT_EQ(weapon_segment->color->g, static_cast<std::uint8_t>(expected.g * 255.0f));
     EXPECT_EQ(weapon_segment->color->b, static_cast<std::uint8_t>(expected.b * 255.0f));
@@ -377,10 +379,9 @@ TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAge
     EXPECT_EQ(name_segment->color->b, 7);
 }
 
-// Every real ProjectileKind byte resolves to that exact palette entry, not just k_disc (the case
-// AKillLinesWeaponSegmentResolvesToTheProjectilePaletteColour above already covers).
-TEST(EventLogFromTest, EveryProjectileKindWeaponSegmentResolvesToItsOwnPaletteColour) {
-    for (std::uint8_t kind = 0; kind < k_projectile_kind_count; ++kind) {
+// Every weapon byte resolves to that weapon's own colour, not just the disc launcher's.
+TEST(EventLogFromTest, EveryWeaponsKillSegmentResolvesToItsOwnColour) {
+    for (std::uint8_t kind = 0; kind < toUnderlying(WeaponType::k_count); ++kind) {
         MatchEventData event;
         event.kind = MatchEventKind::k_kill;
         event.subject_agent = 1;
@@ -393,7 +394,7 @@ TEST(EventLogFromTest, EveryProjectileKindWeaponSegmentResolvesToItsOwnPaletteCo
         ASSERT_EQ(log.size(), 1u) << "kind " << static_cast<int>(kind);
         HudTextSegment const& weapon = log[0].segments.back();
         ASSERT_TRUE(weapon.color.has_value()) << "kind " << static_cast<int>(kind);
-        ProjectileHue const expected = projectileHue(kind);
+        ProjectileHue const expected = weaponHue(static_cast<WeaponType>(kind));
         EXPECT_EQ(weapon.color->r, static_cast<std::uint8_t>(expected.r * 255.0f))
             << "kind " << static_cast<int>(kind);
         EXPECT_EQ(weapon.color->g, static_cast<std::uint8_t>(expected.g * 255.0f))

@@ -562,7 +562,7 @@ class Renderer3d final : public Renderer {
         Vec3 start{};
         Vec3 end{};
         std::int64_t spawn_ns = 0;
-        ProjectileKind kind = ProjectileKind::k_rail_slug;
+        weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug;
     };
 
     void updateTrails(FrameScene const& s) {
@@ -574,8 +574,8 @@ class Renderer3d final : public Renderer {
                 }
                 auto& trail = m_projectile_trails[p.id];
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
-                trail.push_back(
-                    TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind, p.payload});
+                trail.push_back(TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.kind,
+                                           firingWeapon(p.kind, p.weapon)});
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -683,9 +683,10 @@ class Renderer3d final : public Renderer {
                            Vec3i{prev.x - static_cast<Millimeters>(std::llround(vx * back_s)),
                                  prev.y - static_cast<Millimeters>(std::llround(vy * back_s)),
                                  prev.z - static_cast<Millimeters>(std::llround(vz * back_s))},
-                           p.kind, p.payload});
+                           p.kind, firingWeapon(p.kind, p.weapon)});
         }
-        trail.push_back(TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind, p.payload});
+        trail.push_back(
+            TrailEntry{now_ns - k_physics_tick_ns, prev, p.kind, firingWeapon(p.kind, p.weapon)});
     }
 
     [[nodiscard]] Vec3 groundLift(Vec3d const& p) const {
@@ -1163,7 +1164,7 @@ class Renderer3d final : public Renderer {
                 double const remote_yaw = yawFromQuantum(agent.state.view_yaw);
                 render::addThrusters(*m_entity, *m_map, agent.state, remote_yaw, color, effect);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, meleeBladeColor);
+                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, weaponColor);
                 render::addArm(*m_entity, agent.state, remote_aim, color, effect);
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
@@ -1219,7 +1220,7 @@ class Renderer3d final : public Renderer {
                     s.view_mode == ViewMode::k_side
                         ? weaponAimDirFromWorldPoint3d(s.ego, s.slice, m_last_aim)
                         : aimDirFromYawPitch(s.look_heading_yaw, s.look_view_pitch);
-                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, meleeBladeColor);
+                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, weaponColor);
                 render::addArm(*m_entity, s.ego, ego_aim, player_color, player_effect_color);
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
@@ -1287,21 +1288,21 @@ class Renderer3d final : public Renderer {
         color.a = alpha;
         m_entity->addTranslucentOrientedCylinder(
             cache.start + diff * 0.5, diff * (1.0 / length_mm),
-            physicsPropertiesForProjectile(cache.kind).radius_mm.numerical_value_in(mm),
-            length_mm * 0.5, color);
+            weapon::describe(cache.kind).radius.numerical_value_in(mm), length_mm * 0.5, color);
     }
 
     /// \brief Draws `kind`'s own tracer along `path_head_first` (newest first, `render::visuals`'
     ///   `TrailEntry`/`ui::TracerPathPoint` head-first convention) at `sim_now_ns`, `radius_mm` the
     ///   kind's own head/streak radius (already resolved by the caller -- `discRenderRadiusMm` for
     ///   a disc-like kind, `projectileHeadRenderRadiusMm` otherwise), in `color`.
-    /// \detail `render::usesConeTracer(kind)` (currently only `k_chaingun_round`, including its
+    /// \detail `render::usesConeTracer(kind)` (currently only `k_bullet_light`, including its
     ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
     ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
     ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
     ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer.
-    void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first, ProjectileKind kind,
-                    double radius_mm, std::int64_t sim_now_ns, SDL_FColor const& color) {
+    void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
+                    weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
+                    SDL_FColor const& color) {
         ui::TracerParams const params{
             radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
             render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
@@ -1349,11 +1350,11 @@ class Renderer3d final : public Renderer {
             }
             bool const is_disc = isDiscLikeProjectile(p.kind);
             bool const is_hover_mine =
-                p.kind == ProjectileKind::k_grenade && chassisProperties(p.chassis).hovers;
+                p.kind == weapon::ProjectileType::k_grenade && chassisProperties(p.chassis).hovers;
             double const radius_mm =
                 is_disc ? discRenderRadiusMm(p.weapon).numerical_value_in(mm)
                         : projectileHeadRenderRadiusMm(p.kind).numerical_value_in(mm);
-            SDL_FColor const color = colorForProjectile(p.kind, p.payload);
+            SDL_FColor const color = colorForProjectile(firingWeapon(p.kind, p.weapon));
             Vec3 const head =
                 ui::lerpVec3(toRenderVec3(p.prev_position), toRenderVec3(p.position), frac);
 
@@ -1382,15 +1383,16 @@ class Renderer3d final : public Renderer {
                 // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade draws the SAME
                 // two-disc figure (same k_mine_radius_mm/half_thickness the settled deployable
                 // uses, not the grenade's own head radius above -- so nothing jumps in size the
-                // instant it settles) at the same body/core colours (k_mine_color, no blink state
-                // in flight; mineCoreColor for the payload). The tracer streak above is unaffected
+                // instant it settles) at the same payload colour as the settled mine (no blink
+                // state in flight). The tracer streak above is unaffected
                 // ("Its trail stays as is").
                 render::HoverMinePose const pose = render::hoverMinePose(sim_now_ns, p.id);
                 HoverMineDiscAxes const axes = hoverMineDiscAxes(pose);
                 double const mine_radius_mm = toMillimetersF64(k_mine_radius_mm);
                 double const mine_half_thickness_mm = toMillimetersF64(k_mine_half_thickness_mm);
                 m_entity->addOrientedCylinder(head, toVec3(axes.horizontal), mine_radius_mm,
-                                              mine_half_thickness_mm * 0.5, k_mine_color);
+                                              mine_half_thickness_mm * 0.5,
+                                              mineCoreColor(p.payload));
                 m_entity->addOrientedCylinder(head, toVec3(axes.vertical), mine_radius_mm,
                                               mine_half_thickness_mm * 0.5,
                                               mineCoreColor(p.payload));
@@ -1409,10 +1411,10 @@ class Renderer3d final : public Renderer {
         // anchor one, only the frozen last-known trail.
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
-            ProjectileKind const kind = entries.back().kind;
-            GrenadePayload const payload = entries.back().payload;
+            weapon::ProjectileType const kind = entries.back().kind;
+            WeaponType const fired_by = entries.back().weapon;
             double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
-            SDL_FColor const color = colorForProjectile(kind, payload);
+            SDL_FColor const color = colorForProjectile(fired_by);
 
             std::vector<ui::TracerPathPoint> path;
             path.reserve(entries.size());
@@ -1439,8 +1441,7 @@ class Renderer3d final : public Renderer {
             if (age_ns < 0 || age_ns >= k_explosion_visual_lifetime_ns) continue;
             float const age_fraction =
                 static_cast<float>(age_ns) / static_cast<float>(k_explosion_visual_lifetime_ns);
-            SDL_FColor color =
-                colorForProjectile(explosion.source_projectile_kind, explosion.payload);
+            SDL_FColor color = colorForProjectile(explosion.source_weapon);
             color.a = 1.0f - age_fraction;
             m_entity->addTranslucentSphere(
                 toRenderVec3(explosion.position),

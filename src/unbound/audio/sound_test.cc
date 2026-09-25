@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/physics/projectile_properties.hpp"
 
 // The sound vocabulary: a pure per-weapon/per-load timbre map, a pure
 // distance+pan spatializer, a stereo mixer, and the continuous loop voices.
@@ -27,13 +28,13 @@ TEST(SoundTest, LocalAndRemoteVariantsDiffer) {
 // Phase 2: each weapon's fired projectile has a distinct fire timbre, ordered
 // by mass/size -- the chaingun's round cracks high, the mortar's coughs low.
 TEST(SoundTest, PerWeaponFireTimbresDiffer) {
-    auto const fire = [](ProjectileKind kind) {
-        return synthesize({SoundKind::k_fire, SoundOrigin::k_local, kind});
+    auto const fire = [](weapon::ProjectileType kind) {
+        return synthesize({SoundKind::k_fire, SoundOrigin::k_local, referenceWeapon(kind)});
     };
-    double const chaingun = fire(ProjectileKind::k_chaingun_round).freq_hz;
-    double const disc = fire(ProjectileKind::k_disc).freq_hz;
-    double const grenade = fire(ProjectileKind::k_grenade).freq_hz;
-    double const mortar = fire(ProjectileKind::k_mortar).freq_hz;
+    double const chaingun = fire(weapon::ProjectileType::k_bullet_light).freq_hz;
+    double const disc = fire(weapon::ProjectileType::k_disc).freq_hz;
+    double const grenade = fire(weapon::ProjectileType::k_grenade).freq_hz;
+    double const mortar = fire(weapon::ProjectileType::k_mortar_shell).freq_hz;
     EXPECT_GT(chaingun, disc);
     EXPECT_GT(disc, grenade);
     EXPECT_GT(grenade, mortar);
@@ -42,22 +43,23 @@ TEST(SoundTest, PerWeaponFireTimbresDiffer) {
 // PLAN-shuriken-launcher: the shuriken's own fire timbre is distinct from the disc's -- never pin
 // the exact frequency (an engineering choice, not a documented contract number).
 TEST(SoundTest, ShurikenFireTimbreDiffersFromTheDiscs) {
-    auto const fire = [](ProjectileKind kind) {
-        return synthesize({SoundKind::k_fire, SoundOrigin::k_local, kind});
+    auto const fire = [](weapon::WeaponType fired_by) {
+        return synthesize({SoundKind::k_fire, SoundOrigin::k_local, fired_by});
     };
-    EXPECT_NE(fire(ProjectileKind::k_shuriken).freq_hz, fire(ProjectileKind::k_disc).freq_hz);
+    EXPECT_NE(fire(weapon::WeaponType::k_shuriken_launcher_s).freq_hz,
+              fire(weapon::WeaponType::k_disc_launcher_s).freq_hz);
 }
 
 // Phase 2: explosion oomph scales monotonically from the projectile's OWN blast
 // figure (grenade load 300 < disc 500 < mortar 1000): a bigger load lowers the
 // fundamental and lengthens/loudens the decay.
 TEST(SoundTest, ExplosionOomphScalesWithLoad) {
-    auto const boom = [](ProjectileKind kind) {
-        return synthesize({SoundKind::k_explosion, SoundOrigin::k_local, kind});
+    auto const boom = [](weapon::ProjectileType kind) {
+        return synthesize({SoundKind::k_explosion, SoundOrigin::k_local, referenceWeapon(kind)});
     };
-    ToneSpec const grenade = boom(ProjectileKind::k_grenade);
-    ToneSpec const disc = boom(ProjectileKind::k_disc);
-    ToneSpec const mortar = boom(ProjectileKind::k_mortar);
+    ToneSpec const grenade = boom(weapon::ProjectileType::k_grenade);
+    ToneSpec const disc = boom(weapon::ProjectileType::k_disc);
+    ToneSpec const mortar = boom(weapon::ProjectileType::k_mortar_shell);
     // Lower fundamental for a bigger load.
     EXPECT_GT(grenade.freq_hz, disc.freq_hz);
     EXPECT_GT(disc.freq_hz, mortar.freq_hz);
@@ -77,13 +79,16 @@ TEST(SoundTest, MineArmedAndAlertTonesAreDistinctFromEachOtherAndEveryOtherKind)
     EXPECT_NE(armed.freq_hz, alert.freq_hz);
 
     // Fire/explosion timbres are per-projectile-kind (PerWeaponFireTimbresDiffer above), so "every
-    // other kind" is checked against every REAL weapon-fired projectile kind, not k_test_ball --
+    // other kind" is checked against every REAL weapon-fired projectile kind, not k_ball --
     // its own doc comment (projectile.hpp) says it is not part of any playable loadout, kept only
     // because other existing tests construct one directly.
-    for (ProjectileKind kind : {ProjectileKind::k_chaingun_round, ProjectileKind::k_disc,
-                                ProjectileKind::k_grenade, ProjectileKind::k_mortar}) {
-        ToneSpec const fire = synthesize({SoundKind::k_fire, SoundOrigin::k_local, kind});
-        ToneSpec const explosion = synthesize({SoundKind::k_explosion, SoundOrigin::k_local, kind});
+    for (weapon::ProjectileType kind :
+         {weapon::ProjectileType::k_bullet_light, weapon::ProjectileType::k_disc,
+          weapon::ProjectileType::k_grenade, weapon::ProjectileType::k_mortar_shell}) {
+        ToneSpec const fire =
+            synthesize({SoundKind::k_fire, SoundOrigin::k_local, referenceWeapon(kind)});
+        ToneSpec const explosion =
+            synthesize({SoundKind::k_explosion, SoundOrigin::k_local, referenceWeapon(kind)});
         EXPECT_NE(armed.freq_hz, fire.freq_hz) << "kind=" << static_cast<int>(kind);
         EXPECT_NE(alert.freq_hz, fire.freq_hz) << "kind=" << static_cast<int>(kind);
         EXPECT_NE(armed.freq_hz, explosion.freq_hz) << "kind=" << static_cast<int>(kind);
@@ -97,12 +102,12 @@ TEST(SoundTest, MineArmedAndAlertTonesAreDistinctFromEachOtherAndEveryOtherKind)
 // SoundEvent::projectile_kind's own doc comment: "meaningless for ... k_mine_armed/k_mine_alert
 // ... synthesize()'s ... mine branches never read it".
 TEST(SoundTest, MineTonesIgnoreProjectileKind) {
-    auto const armed_with = [](ProjectileKind kind) {
-        return synthesize({SoundKind::k_mine_armed, SoundOrigin::k_local, kind});
+    auto const armed_with = [](weapon::ProjectileType kind) {
+        return synthesize({SoundKind::k_mine_armed, SoundOrigin::k_local, referenceWeapon(kind)});
     };
-    ToneSpec const with_test_ball = armed_with(ProjectileKind::k_test_ball);
-    ToneSpec const with_grenade = armed_with(ProjectileKind::k_grenade);
-    ToneSpec const with_mortar = armed_with(ProjectileKind::k_mortar);
+    ToneSpec const with_test_ball = armed_with(weapon::ProjectileType::k_ball);
+    ToneSpec const with_grenade = armed_with(weapon::ProjectileType::k_grenade);
+    ToneSpec const with_mortar = armed_with(weapon::ProjectileType::k_mortar_shell);
     EXPECT_EQ(with_test_ball.freq_hz, with_grenade.freq_hz);
     EXPECT_EQ(with_test_ball.freq_hz, with_mortar.freq_hz);
     EXPECT_EQ(with_test_ball.duration_ms, with_grenade.duration_ms);

@@ -23,7 +23,7 @@ struct MeleeTrailSlab {
 ///   slabs at yaws `q_i = progress * i / N`, `i = 1..N`, each `meleeBladePose(state, q_i)` with
 ///   `half_extents.x = k_melee_trail_half_thickness_mm`, alpha `k_melee_trail_alpha * max(0, 1 -
 ///   age / k_melee_trail_window_ns)`, `age = (progress - q_i) * swing + max(0, elapsed - swing)`
-///   (`swing`/`elapsed` from `meleeSpec` of the melee slot's weapon). Slabs whose alpha would be
+///   (`swing`/`elapsed` from `meleeOf` of the melee slot's weapon). Slabs whose alpha would be
 ///   0 are omitted. Alphas are non-increasing from the newest slab (`i = N`) to the oldest
 ///   (`i = 1`).
 [[nodiscard]] std::vector<MeleeTrailSlab> buildMeleeTrail(unbound::PlayerState const& state);

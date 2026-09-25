@@ -110,7 +110,8 @@ YawTurn stepYawTowardTarget(double current_yaw_rad, double current_rate_rad_per_
 ///   `turret.rounds_fired` sources; `spec` is the chaingun-S catalogue row the round's own
 ///   launch speed/damage read from. Pure.
 ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const& center,
-                               Vec3<double> const& dir, WeaponSpec const& spec, TickPoint now) {
+                               Vec3<double> const& dir, weapon::WeaponDescription const& spec,
+                               TickPoint now) {
     double const muzzle_mm = toMillimetersF64(k_protector_muzzle_mm);
     ProjectileState fired;
     fired.id = deployableProjectileId(turret.id, turret.rounds_fired);
@@ -120,14 +121,14 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
     fired.position = toExactPointMm(center.x + dir.x * muzzle_mm, center.y + dir.y * muzzle_mm,
                                     center.z + dir.z * muzzle_mm);
     fired.prev_position = fired.position;
-    Vec3<double> const velocity_mm_s = dir * spec.launch_speed_mm_per_second;
+    Vec3<double> const velocity_mm_s = dir * launchSpeedMmPerSecond(spec.type);
     fired.velocity =
         Vec3<ExactSpeed>{static_cast<Millimeters>(std::llround(velocity_mm_s.x)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
-    fired.kind = ProjectileKind::k_chaingun_round;
+    fired.kind = weapon::ProjectileType::k_bullet_light;
     fired.weapon = WeaponType::k_chaingun_s;
-    fired.damage_percent = spec.damage_percent;
+    fired.damage_percent = damagePercent(spec.type);
     return fired;
 }
 
@@ -252,11 +253,8 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.shield = 0;
             d.shield_max = 0;
             d.payload = placer.grenade.payload;
-            std::uint8_t damage_percent = weaponSpec(WeaponType::k_arm_throw).damage_percent;
-            if (placer.grenade.payload == GrenadePayload::k_kinetic) {
-                damage_percent = static_cast<std::uint8_t>(damage_percent / 2);
-            }
-            d.damage_percent = damage_percent;
+            // already halved for an impulse payload (unbound/common/weapon/weapons.hpp)
+            d.damage_percent = damagePercent(armThrowWeapon(placer.grenade));
             d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
             d.mine_armed = false;
             break;
@@ -359,8 +357,8 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
         return {next, true};
     }
 
-    double const blast_radius_mm = toMillimetersF64(
-        yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm);
+    double const blast_radius_mm =
+        toMillimetersF64(yieldPropertiesForWeapon(k_default_arm_throw).explosion_radius_mm);
     double const capture_radius_mm = blast_radius_mm * k_mine_arm_fraction_percent / 100.0;
     bool const alert = static_cast<double>(nearest_mm) <= capture_radius_mm;
     next.mine_alert = alert;
@@ -437,7 +435,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
     }
 
     std::optional<ProjectileState> round;
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_chaingun_s);
     if (best_index != projectiles.size()) {
         ProjectileState const& target = projectiles[best_index];
         Vec3<double> const target_pos{static_cast<double>(toMillimeters(target.position.x)),
@@ -447,8 +445,8 @@ ProtectorTick stepProtector(DeployableState const& turret,
             static_cast<double>(target.velocity.x.numerical_value_in(mm / s)),
             static_cast<double>(target.velocity.y.numerical_value_in(mm / s)),
             static_cast<double>(target.velocity.z.numerical_value_in(mm / s))};
-        Vec3<double> const dir =
-            protectorAimDirection(center, target_pos, target_vel, spec.launch_speed_mm_per_second);
+        Vec3<double> const dir = protectorAimDirection(center, target_pos, target_vel,
+                                                       launchSpeedMmPerSecond(spec.type));
 
         double const desired_yaw = std::atan2(dir.y, dir.x);
         double const dt_s = static_cast<double>(toNanos(dt)) / 1e9;
@@ -466,7 +464,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
         if (aimed_at_target && next.fire_cooldown_remaining_ns <= 0 * ns) {
             round = protectorRound(turret, center, dir, spec, now);
             next.rounds_fired = turret.rounds_fired + 1;
-            next.fire_cooldown_remaining_ns = spec.fire_cooldown;
+            next.fire_cooldown_remaining_ns = spec.cooldown;
         }
     } else if (turret.burst_remaining > 0 && next.fire_cooldown_remaining_ns <= 0 * ns) {
         double const yaw_rad = yawFromQuantum(turret.aim_yaw);
@@ -475,7 +473,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
                                std::cos(pitch_rad) * std::sin(yaw_rad), std::sin(pitch_rad)};
         round = protectorRound(turret, center, dir, spec, now);
         next.rounds_fired = turret.rounds_fired + 1;
-        next.fire_cooldown_remaining_ns = spec.fire_cooldown;
+        next.fire_cooldown_remaining_ns = spec.cooldown;
         next.burst_remaining = static_cast<std::uint8_t>(turret.burst_remaining - 1);
     }
 

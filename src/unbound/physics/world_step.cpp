@@ -168,7 +168,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                           static_cast<double>(lost.z.numerical_value_in(mm / s))});
                 damage_out->push_back(DamageEvent{
                     stepped.agent_id, stepped.agent_id, removed, stepped.position, stepped.velocity,
-                    0.0 * kg, DamageSource::k_environment, ProjectileKind::k_test_ball});
+                    0.0 * kg, DamageSource::k_environment, weapon::ProjectileType::k_ball});
             }
         }
         next.agents.push_back(std::move(stepped));
@@ -204,10 +204,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (!agent.fire_requested_this_tick) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
-        // One fire request spawns weaponSpec(currentWeapon(agent)).pellets projectiles (1 for
-        // every weapon but the shotgun's 6) -- each its own id (consecutive, off the same
+        // One fire request spawns weapon::describe(currentWeapon(agent)).firing.pellets projectiles
+        // (1 for every weapon but the shotgun's 6) -- each its own id (consecutive, off the same
         // per-agent counter) and its own FireEvent.
-        std::uint8_t const pellets = weaponSpec(currentWeapon(agent)).pellets;
+        std::uint8_t const pellets = weapon::describe(currentWeapon(agent)).firing.pellets;
         for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
             ProjectileState fired = spawnFiredAnySuit(agent, in, constraint, pellet);
             // Deterministic, owner-scoped id: high half is the firer's stable
@@ -221,6 +221,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             // stepProjectile), enough to reconstruct + sound the shot.
             if (events_out != nullptr) {
                 events_out->fires.push_back(FireEvent{next.tick, fired.owner, fired.id, fired.kind,
+                                                      firingWeapon(fired.kind, fired.weapon),
                                                       fired.position, fired.velocity});
             }
             next.projectiles.push_back(fired);
@@ -274,6 +275,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         ++agent.projectiles_spawned;
         if (events_out != nullptr) {
             events_out->fires.push_back(FireEvent{next.tick, thrown.owner, thrown.id, thrown.kind,
+                                                  firingWeapon(thrown.kind, thrown.weapon),
                                                   thrown.position, thrown.velocity});
         }
         next.projectiles.push_back(thrown);
@@ -354,6 +356,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         ProjectileState const& round = *tick.round;
         if (events_out != nullptr) {
             events_out->fires.push_back(FireEvent{next.tick, round.owner, round.id, round.kind,
+                                                  firingWeapon(round.kind, round.weapon),
                                                   round.position, round.velocity});
         }
         next.projectiles.push_back(round);
@@ -392,19 +395,20 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // no k_hover projectile is left standing past this point. Vector order, so minted ids ascend
     // in that same order.
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind != ProjectileKind::k_grenade || p.chassis != GrenadeChassis::k_mine ||
-            p.motion != ProjectileMotion::k_hover) {
+        if (p.kind != weapon::ProjectileType::k_grenade ||
+            p.chassis != weapon::ImpactBehavior::k_hover || p.motion != ProjectileMotion::k_hover) {
             continue;
         }
         if (events_out != nullptr) {
-            events_out->despawns.push_back(
-                DespawnEvent{next.tick, p.owner, p.id, p.kind, p.position});
+            events_out->despawns.push_back(DespawnEvent{
+                next.tick, p.owner, p.id, p.kind, firingWeapon(p.kind, p.weapon), p.position});
         }
         next.deployables.push_back(mineFromProjectile(p, next.next_deployable_id));
         ++next.next_deployable_id;
     }
     std::erase_if(next.projectiles, [](ProjectileState const& p) {
-        return p.kind == ProjectileKind::k_grenade && p.chassis == GrenadeChassis::k_mine &&
+        return p.kind == weapon::ProjectileType::k_grenade &&
+               p.chassis == weapon::ImpactBehavior::k_hover &&
                p.motion == ProjectileMotion::k_hover;
     });
 
@@ -476,49 +480,52 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (ProjectileState const& p : next.projectiles) {
         if (!p.should_despawn) continue;
         if (events_out != nullptr) {
-            events_out->despawns.push_back(
-                DespawnEvent{next.tick, p.owner, p.id, p.kind, p.position});
+            events_out->despawns.push_back(DespawnEvent{
+                next.tick, p.owner, p.id, p.kind, firingWeapon(p.kind, p.weapon), p.position});
         }
-        ProjectileYieldProperties const yield_props = yieldPropertiesForProjectile(p.kind);
+        ProjectileYieldProperties const yield_props =
+            yieldPropertiesForWeapon(firingWeapon(p.kind, p.weapon));
         if (!yield_props.has_explosion) continue;
 
         Explosion explosion;
         explosion.position = p.position;
         explosion.radius_mm = yield_props.explosion_radius_mm;
         explosion.source_projectile_kind = p.kind;
+        explosion.source_weapon = firingWeapon(p.kind, p.weapon);
         explosion.spawn_timestamp = next.tick;
         explosion.damage_percent = p.damage_percent;
         // A kinetic grenade's payload boosts the blast's knockback (CSV "half damage, double
         // knockback") -- damage_percent above already carries the halved value (set at spawn,
         // spawnThrownProjectile/the table's own halved row, PLAN-night1-launcher-kinetic), so only
         // the impulse side needs the payload check here. A thrown kinetic grenade (the arm's own
-        // throw, weapon == k_arm_throw) keeps the full 200; a FIRED kinetic round (the thumper, any
-        // grenade launcher) is instead capped at kineticImpulsePercent's own
+        // throw, isArmThrowable(weapon)) keeps the full 200; a FIRED kinetic round (the thumper,
+        // any grenade launcher) is instead capped at kineticImpulsePercent's own
         // k_fired_kinetic_push_cap_vs_disc of a disc blast's peak impulse -- see that function's
         // own doc. A shock grenade's payload instead halves it (k_shock_impulse_percent, "drop
         // without extra impulse"); explosion.payload carries the payload itself onward so
         // applyExplosionForce's shock damage rule applies (k_explosive for every non-grenade
         // kind, unaffected).
-        explosion.payload =
-            p.kind == ProjectileKind::k_grenade ? p.payload : GrenadePayload::k_explosive;
+        explosion.payload = p.kind == weapon::ProjectileType::k_grenade
+                                ? p.payload
+                                : weapon::PayloadType::k_explosive;
         explosion.impulse_percent = 100;
-        if (p.kind == ProjectileKind::k_grenade) {
-            if (p.payload == GrenadePayload::k_kinetic) {
-                bool const thrown = p.weapon == WeaponType::k_arm_throw;
+        if (p.kind == weapon::ProjectileType::k_grenade) {
+            if (p.payload == weapon::PayloadType::k_impulse) {
+                bool const thrown = isArmThrowable(p.weapon);
                 double const disc_peak_mm_s =
-                    yieldPropertiesForProjectile(ProjectileKind::k_disc)
+                    yieldPropertiesForWeapon(WeaponType::k_disc_launcher_s)
                         .explosion_peak_impulse.numerical_value_in(kg * mm / s);
                 double const grenade_peak_mm_s =
                     yield_props.explosion_peak_impulse.numerical_value_in(kg * mm / s);
                 explosion.impulse_percent =
                     kineticImpulsePercent(thrown, disc_peak_mm_s, grenade_peak_mm_s);
-            } else if (p.payload == GrenadePayload::k_shock) {
+            } else if (p.payload == weapon::PayloadType::k_shock) {
                 explosion.impulse_percent = k_shock_impulse_percent;
             }
         }
         local_explosions.push_back(ExplosionEvent{next.tick, p.owner, p.id, p.kind,
-                                                  explosion.position, explosion.impulse_percent,
-                                                  explosion.payload});
+                                                  explosion.source_weapon, explosion.position,
+                                                  explosion.impulse_percent, explosion.payload});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
@@ -535,8 +542,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // and its own stored payload/damage_percent. applyExplosionForce's deployable pass skips any
     // deployable already at hitpoints <= 0, so a chain reaction can zero but never re-damage a
     // mine that has already gone off.
-    ProjectileYieldProperties const grenade_yield =
-        yieldPropertiesForProjectile(ProjectileKind::k_grenade);
+    ProjectileYieldProperties const grenade_yield = yieldPropertiesForWeapon(k_default_arm_throw);
     std::vector<bool> mine_detonated(next.deployables.size(), false);
     bool mine_chain_progressed = true;
     while (mine_chain_progressed) {
@@ -551,20 +557,22 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             Explosion explosion;
             explosion.position = mine.center;
             explosion.radius_mm = grenade_yield.explosion_radius_mm;
-            explosion.source_projectile_kind = ProjectileKind::k_grenade;
+            explosion.source_projectile_kind = weapon::ProjectileType::k_mine;
+            explosion.source_weapon =
+                armThrowWeapon(GrenadeSpec{weapon::ImpactBehavior::k_hover, mine.payload});
             explosion.spawn_timestamp = next.tick;
             explosion.damage_percent = mine.damage_percent;
             explosion.payload = mine.payload;
             explosion.impulse_percent = 100;
-            if (mine.payload == GrenadePayload::k_kinetic) {
+            if (mine.payload == weapon::PayloadType::k_impulse) {
                 explosion.impulse_percent = 200;
-            } else if (mine.payload == GrenadePayload::k_shock) {
+            } else if (mine.payload == weapon::PayloadType::k_shock) {
                 explosion.impulse_percent = k_shock_impulse_percent;
             }
             local_explosions.push_back(
                 ExplosionEvent{next.tick, mine.owner, deployableProjectileId(mine.id, 0),
-                               ProjectileKind::k_grenade, explosion.position,
-                               explosion.impulse_percent, explosion.payload});
+                               explosion.source_projectile_kind, explosion.source_weapon,
+                               explosion.position, explosion.impulse_percent, explosion.payload});
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(explosion, grenade_yield.explosion_peak_impulse,
@@ -650,16 +658,18 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             if (agent.armor > 0) continue;
             std::uint64_t killer = agent.agent_id;
             DamageSource cause = DamageSource::k_environment;
-            ProjectileKind kind = ProjectileKind::k_test_ball;
+            weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
+            WeaponType fired_by = WeaponType::k_none;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
                 if (it->target_agent == agent.agent_id && it->amount > 0) {
                     killer = it->source_owner;
                     cause = it->source;
                     kind = it->kind;
+                    fired_by = it->weapon;
                     break;
                 }
             }
-            events_out->deaths.push_back(DeathEvent{killer, agent.agent_id, cause, kind});
+            events_out->deaths.push_back(DeathEvent{killer, agent.agent_id, cause, kind, fired_by});
         }
         events_out->damage = std::move(local_damage);
         events_out->explosions = std::move(local_explosions);

@@ -130,7 +130,7 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
 
         if (!damageLands(source_owner, source_team, agent, friendly_fire)) continue;
         double damage = 0.0;
-        if (explosion.payload == GrenadePayload::k_shock) {
+        if (explosion.payload == weapon::PayloadType::k_shock) {
             double const fraction =
                 explosionDamageFalloffFraction(explosion, toVec3d(agent.position));
             if (fraction > 0.0) {
@@ -150,14 +150,15 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
             recordDamageDirection(agent, Vec3<double>{toward_blast.x, toward_blast.y, 0.0});
         }
         if (damage_out != nullptr && removed > 0) {
-            damage_out->push_back(DamageEvent{
-                source_owner, agent.agent_id, removed, agent.position, Vec3<ExactSpeed>{}, 0.0 * kg,
-                DamageSource::k_explosion, explosion.source_projectile_kind});
+            damage_out->push_back(
+                DamageEvent{source_owner, agent.agent_id, removed, agent.position,
+                            Vec3<ExactSpeed>{}, 0.0 * kg, DamageSource::k_explosion,
+                            explosion.source_projectile_kind, explosion.source_weapon});
         }
     }
 
     for (ProjectileState& p : *projectiles) {
-        ProjectilePhysicsProperties const properties = physicsPropertiesForProjectile(p.kind);
+        weapon::ProjectileDescription const properties = weapon::describe(p.kind);
         Vec3d const delta = explosionVelocityDelta(explosion, scaled_peak_impulse,
                                                    toVec3d(p.position), properties.mass);
         if (dot(delta, delta) <= 0.0) continue;

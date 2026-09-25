@@ -73,11 +73,11 @@ ImU32 imColorForWeapon(WeaponType weapon_type) {
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
 }
 
-// ImU32 conversion of `render/visuals.hpp`'s `meleeBladeColor` (PLAN-night8-shock-lance): the
+// ImU32 conversion of `render/visuals.hpp`'s `weaponColor` (PLAN-night8-shock-lance): the
 // melee row's own bar/active-outline colour -- cyan for the shock lance, `imColorForWeapon`'s
 // white for the blade, unchanged.
 ImU32 imColorForMeleeBlade(WeaponType weapon_type) {
-    SDL_FColor const c = meleeBladeColor(weapon_type);
+    SDL_FColor const c = weaponColor(weapon_type);
     return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
 }
@@ -92,7 +92,7 @@ constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 // ImU32 conversion of `render/visuals.hpp`'s `mineCoreColor` (PLAN-night2-color-redesign): the
 // arm row's own grenade pips take the payload's hue instead of the flat orange every arm item
 // used to share.
-ImU32 imColorForGrenadePayload(GrenadePayload payload) {
+ImU32 imColorForGrenadePayload(weapon::PayloadType payload) {
     SDL_FColor const c = mineCoreColor(payload);
     return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
@@ -353,7 +353,7 @@ ImU32 naturalBarColor(render::HudBarStat stat) {
         case render::HudBarStat::k_speed:
             return IM_COL32(80, 180, 255, 255);
         case render::HudBarStat::k_arm:
-            return imColorForWeapon(WeaponType::k_arm_throw);
+            return imColorForWeapon(k_default_arm_throw);
         case render::HudBarStat::k_health:
             return IM_COL32(50, 230, 90, 255);
     }
@@ -748,7 +748,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // `imColorForGrenadePayload(snap.grenade.payload)` while `snap.arm_item == ArmItem::k_grenade`
     // (explosive red, kinetic orange, shock cyan), the same payload palette the world draws a
     // thrown grenade/mine in -- protector and grapple pip rows keep the flat
-    // `imColorForWeapon(WeaponType::k_arm_throw)` they always used, since neither carries a
+    // `imColorForWeapon(k_default_arm_throw)` they always used, since neither carries a
     // payload. PLAN-prenet-visual-fixes: the railgun pouch (`snap.arm_item == ArmItem::k_weapon`)
     // instead reads `imColorForWeapon(WeaponType::k_railgun)`, the beam's own bright hue, matching
     // the active-slot outline just below (which already used it) rather than the generic
@@ -772,7 +772,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         bool const arm_dead = isOvercharged(snap);
         if (snap.arm_item == ArmItem::k_weapon && arm_weapon != WeaponType::k_railgun) {
             bool const is_active = arm_index == snap.current_slot;
-            std::int64_t const cooldown = toNanos(weaponSpec(arm_weapon).fire_cooldown);
+            std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
             std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
             float const reload_fraction =
                 cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
@@ -793,8 +793,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         if (snap.arm_item == ArmItem::k_weapon) {
             item_name = "Railgun";
         } else if (snap.arm_item == ArmItem::k_grenade) {
-            item_name = std::string(grenadeChassisDisplayName(snap.grenade.chassis)) + " " +
-                        capitalizedToken(grenadePayloadToken(snap.grenade.payload));
+            item_name = std::string(weapon::displayName(snap.grenade.chassis)) + " " +
+                        capitalizedToken(weapon::name(snap.grenade.payload));
         } else {
             item_name = std::string(armItemName(snap.arm_item));
         }
@@ -815,7 +815,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImU32 const pip_item_color =
             snap.arm_item == ArmItem::k_grenade  ? imColorForGrenadePayload(snap.grenade.payload)
             : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(WeaponType::k_railgun)
-                                                 : imColorForWeapon(WeaponType::k_arm_throw);
+                                                 : imColorForWeapon(k_default_arm_throw);
         if (pip_count > 0) {
             drawPipRow(
                 draw_list, bar_origin, bar_end, std::span<float const>(fills.data(), pip_count),
@@ -833,7 +833,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 });
         }
         if (snap.arm_item == ArmItem::k_weapon) {
-            std::int64_t const cooldown = toNanos(weaponSpec(WeaponType::k_railgun).fire_cooldown);
+            std::int64_t const cooldown = toNanos(weapon::describe(WeaponType::k_railgun).cooldown);
             std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
             if (remaining > 0 && cooldown > 0) {
                 float const cook_fraction =
@@ -904,7 +904,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                               ? imColorForMeleeBlade(weapon_type)
                               : imColorForWeapon(weapon_type);
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
-            MeleeSpec const& melee_spec = meleeSpec(weapon_type);
+            weapon::Melee const& melee_spec = meleeOf(weapon_type);
             if (melee_spec.energy_cost > 0 && snap.energy < melee_spec.energy_cost) {
                 bar_color = k_item_unavailable_color;
             }
@@ -1727,13 +1727,13 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
 }
 
 void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
-                            ProjectileKind kind) {
+                            weapon::ProjectileType kind) {
     SDL_FColor const color = colorForProjectileKind(kind);
     draw_list->AddCircleFilled(center, radius_px, colorU32FromSDL(color, color.a));
 }
 
 void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
-                             ProjectileKind kind, float alpha) {
+                             weapon::ProjectileType kind, float alpha) {
     draw_list->AddCircle(center, radius_px, colorU32FromSDL(colorForProjectileKind(kind), alpha));
 }
 

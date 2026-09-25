@@ -38,7 +38,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
 ///   holds the shock lance (PLAN-night8-shock-lance), when the trail draws in
-///   `render/visuals.hpp`'s `meleeBladeColor` (cyan) instead: the blade's trail personalizes to
+///   `render/visuals.hpp`'s `weaponColor` (cyan) instead: the blade's trail personalizes to
 ///   the wielder, the lance's announces the payload. Draws nothing when no swing is in flight or
 ///   fading (`meleeSwingProgress` is `nullopt`). The blade slab itself is not drawn here --
 ///   `addWeaponBoxes`' `weaponBoxPoses` already puts it at `meleeBladePose` for the melee slot
@@ -60,9 +60,9 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   drives every hand/shoulder/side/back pose's orientation -- the caller supplies it (the ego's
 ///   own input-derived aim for itself; a remote agent's authoritative aim comes off the wire, see
 ///   `physics/weapon_pose.hpp`'s `aimDirFromViewAngles`). `color_for_weapon` resolves each part's
-///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` or `meleeBladeColor` -- this
+///   colour (the caller passes `render/visuals.hpp`'s `weaponColor` or `weaponColor` -- this
 ///   file itself stays decoupled from the colour palette, same as `effect_color` above being a
-///   parameter rather than a lookup here; `meleeBladeColor` is the one every call site actually
+///   parameter rather than a lookup here; `weaponColor` is the one every call site actually
 ///   passes since PLAN-night8-shock-lance, so the melee slot's own box reads cyan for the shock
 ///   lance -- it is identical to `weaponColor` for every other `WeaponType`, since only the melee
 ///   slot can ever hold `k_shock_lance`). A slot holding `WeaponType::k_none` draws nothing.

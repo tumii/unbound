@@ -250,7 +250,7 @@ const k_hud_content_pad = 6;
 
 // Colour reference: hud.cpp's naturalBarColor, copied by value (the preview has no C++ to read
 // them from) -- a `color=` token still overrides. `arm` is naturalBarColor's own
-// imColorForWeapon(WeaponType::k_arm_throw), i.e. render/visuals.hpp's weaponColor(k_arm_throw).
+// imColorForWeapon(k_default_arm_throw), i.e. render/visuals.hpp's weaponColor(an arm throwable).
 const k_hud_bar_colors = {
   health: '#32E65A', shield: '#78DCFF', energy: '#2896FF', speed: '#50B4FF', arm: '#FF8C1A',
 };
@@ -1666,8 +1666,8 @@ async function queryServer() {
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
 // panel process -- the browser-side form of the HUD minimap (overview/overview.hpp), same terrain
 // grid, same agent/shot/blast shapes, drawn from JSON instead of ImGui.
-// world/projectile_palette.hpp's projectileHue, indexed by the raw ProjectileKind byte
-// (physics/projectile_kind.hpp: 0 test_ball, 1 chaingun_round, 2 disc, 3 grenade, 4 mortar) --
+// world/projectile_palette.hpp's projectileHue, indexed by the raw weapon::ProjectileType byte
+// (unbound/common/weapon/projectile_type.hpp) --
 // the browser's own SDL-free read of the same palette the HUD minimap draws its shot dots and
 // blast rings in. Filled in server-side (overviewProjectileRgbJs) so this is never a second,
 // hand-duplicated table.
@@ -1989,37 +1989,25 @@ std::string crosshairSelectorsJson() {
         if (type == WeaponType::k_none) continue;
         if (!first_weapon) out << ",";
         first_weapon = false;
-        WeaponSpec const& spec = weaponSpec(type);
+        weapon::WeaponDescription const& spec = weapon::describe(type);
         out << "{\"token\":" << jsonString(std::string(weaponConfigToken(type)))
             << ",\"family\":" << jsonString(std::string(weaponFamilyToken(type))) << ",\"kind\":";
-        if (spec.pellets > 0) {
-            out << jsonString(std::string(projectileKindToken(spec.kind)));
+        if (spec.firing.pellets > 0) {
+            out << jsonString(std::string(weapon::name(projectileKindForWeapon(spec.type))));
         } else {
             out << "null";
         }
-        out << ",\"name\":" << jsonString(std::string(spec.name)) << "}";
+        out << ",\"name\":" << jsonString(std::string(spec.display_name)) << "}";
     }
     out << "]}";
     return out.str();
 }
 
-// SlotCategory/DamageProfile carry no physics-owned config token of their own (unlike WeaponType/
-// ArmItem/GrenadeChassis/GrenadePayload) -- these two mirror the enumerators' own names for
-// loadoutTablesJson's "category"/"profile" fields only.
-std::string_view slotCategoryToken(SlotCategory category) {
-    switch (category) {
-        case SlotCategory::k_melee:
-            return "melee";
-        case SlotCategory::k_sidearm:
-            return "sidearm";
-        case SlotCategory::k_small:
-            return "small";
-        case SlotCategory::k_medium:
-            return "medium";
-        case SlotCategory::k_large:
-            return "large";
-    }
-    return "melee";
+// weapon::WeaponCategoryType/DamageProfile carry no physics-owned config token of their own (unlike
+// WeaponType/ ArmItem/weapon::ImpactBehavior/weapon::PayloadType) -- these two mirror the
+// enumerators' own names for loadoutTablesJson's "category"/"profile" fields only.
+std::string_view slotCategoryToken(weapon::WeaponCategoryType category) {
+    return weapon::name(category);
 }
 
 std::string_view damageProfileToken(DamageProfile profile) {
@@ -2032,8 +2020,9 @@ std::string_view damageProfileToken(DamageProfile profile) {
             return "sustained";
         case DamageProfile::k_alpha:
             return "alpha";
+        default:  // k_none: an unrated row
+            return "none";
     }
-    return "explosive";
 }
 
 // SuitType likewise carries no physics-owned config token (app/loadout_config.cpp's is app-local,
@@ -2053,7 +2042,7 @@ std::string_view suitConfigToken(SuitType suit) {
 // GET /loadout_tables: PLAN-loadout-screen-v2 -- the browser panel's own copy of the suit/weapon/
 // melee/arm-item/grenade tables the in-game loadout screen reads, built entirely from
 // physics/loadout_stats.hpp's loadoutStats/weaponStats, physics/loadout.hpp's suitCapacity,
-// physics/melee_table.hpp's meleeSpec (PLAN-night8-shock-lance) and physics/flag.hpp's
+// physics/melee_table.hpp's meleeOf (PLAN-night8-shock-lance) and physics/flag.hpp's
 // armCanHandleFlag -- no number typed here.
 std::string loadoutTablesJson() {
     std::ostringstream out;
@@ -2082,10 +2071,11 @@ std::string loadoutTablesJson() {
         auto const type = static_cast<WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
         // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
-        // category the same way it already excluded `k_melee`, plus `k_arm_throw`/`k_none`. The
-        // melee-category rows get their own "melee_weapons" list below instead.
-        if (weaponSpec(type).slot == SlotCategory::k_melee || type == WeaponType::k_arm_throw ||
-            type == WeaponType::k_none) {
+        // category the same way it already excluded `k_melee`, plus an arm throwable
+        // (`isArmThrowable`)/`k_none`. The melee-category rows get their own "melee_weapons" list
+        // below instead.
+        if (weapon::describe(type).category == weapon::WeaponCategoryType::k_melee ||
+            isArmItemWeapon(type) || type == WeaponType::k_none) {
             continue;
         }
         if (!first_weapon) out << ",";
@@ -2103,26 +2093,27 @@ std::string loadoutTablesJson() {
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
     }
     // PLAN-night8-shock-lance: the melee slot's own choice list -- every row whose own catalogue
-    // category is melee, EXCLUDING `k_arm_throw`/`k_none` (both also carry the neutral
-    // `SlotCategory::k_melee` filler value on their own row, without being real melee-slot
-    // occupants -- see their own rows' comments in weapon_table.hpp; today the remaining set is
-    // exactly the blade and the shock lance), token/name plus the shock branch's own numbers
-    // (energy_cost/shock_damage_percent/overcharge_s), 0 for the blade's own `shock == false` row.
+    // category is melee, EXCLUDING an arm throwable (`isArmThrowable`)/`k_none` (both also carry
+    // the neutral `weapon::WeaponCategoryType::k_melee` filler value on their own row, without
+    // being real melee-slot occupants -- see their own rows' comments in weapon_table.hpp; today
+    // the remaining set is exactly the blade and the shock lance), token/name plus the shock
+    // branch's own numbers (energy_cost/shock_damage_percent/overcharge_s), 0 for the blade's own
+    // `shock == false` row.
     out << "],\"melee_weapons\":[";
     bool first_melee = true;
-    for (WeaponSpec const& row : k_weapon_table) {
-        if (row.slot != SlotCategory::k_melee) continue;
-        if (row.type == WeaponType::k_arm_throw || row.type == WeaponType::k_none) continue;
+    for (weapon::WeaponDescription const& row : weapon::k_weapons) {
+        if (row.category != weapon::WeaponCategoryType::k_melee) continue;
+        if (isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
         if (!first_melee) out << ",";
         first_melee = false;
-        MeleeSpec const& spec = meleeSpec(row.type);
+        weapon::Melee const& spec = meleeOf(row.type);
         double const overcharge_s = static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9;
         out << "{\"token\":" << jsonString(std::string(weaponConfigToken(row.type)))
-            << ",\"name\":" << jsonString(std::string(row.name))
-            << ",\"shock\":" << (spec.shock ? "true" : "false")
-            << ",\"energy_cost\":" << spec.energy_cost
-            << ",\"shock_damage_percent\":" << (spec.shock ? k_shock_damage_percent_of_energy : 0)
-            << ",\"overcharge_s\":" << (spec.shock ? overcharge_s : 0.0) << "}";
+            << ",\"name\":" << jsonString(std::string(row.display_name))
+            << ",\"shock\":" << (meleeIsShock(row.type) ? "true" : "false")
+            << ",\"energy_cost\":" << spec.energy_cost << ",\"shock_damage_percent\":"
+            << (meleeIsShock(row.type) ? k_shock_damage_percent_of_energy : 0)
+            << ",\"overcharge_s\":" << (meleeIsShock(row.type) ? overcharge_s : 0.0) << "}";
     }
     out << "],\"arm_items\":[";
     bool first_arm_item = true;
@@ -2136,21 +2127,23 @@ std::string loadoutTablesJson() {
     }
     out << "],\"chassis\":[";
     bool first_chassis = true;
-    for (GrenadeChassis const chassis :
-         {GrenadeChassis::k_impact, GrenadeChassis::k_bouncy, GrenadeChassis::k_sticky,
-          GrenadeChassis::k_mine, GrenadeChassis::k_ground_mine}) {
+    for (weapon::ImpactBehavior const chassis :
+         {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
+          weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
+          weapon::ImpactBehavior::k_placed}) {
         if (!first_chassis) out << ",";
         first_chassis = false;
-        out << "{\"token\":" << jsonString(std::string(grenadeChassisToken(chassis)))
+        out << "{\"token\":" << jsonString(std::string(weapon::name(chassis)))
             << ",\"description\":" << jsonString(grenadeChassisDescription(chassis)) << "}";
     }
     out << "],\"payloads\":[";
     bool first_payload = true;
-    for (GrenadePayload const payload :
-         {GrenadePayload::k_explosive, GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+    for (weapon::PayloadType const payload :
+         {weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
+          weapon::PayloadType::k_shock}) {
         if (!first_payload) out << ",";
         first_payload = false;
-        out << "{\"token\":" << jsonString(std::string(grenadePayloadToken(payload)))
+        out << "{\"token\":" << jsonString(std::string(weapon::name(payload)))
             << ",\"description\":" << jsonString(grenadePayloadDescription(payload)) << "}";
     }
     out << "],\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
@@ -2265,14 +2258,14 @@ std::string overviewAgentColorHex(std::uint8_t team_id) {
     return std::string(buf);
 }
 
-// The page's `overviewProjectileRgb` JS array, one `[r, g, b]` row per ProjectileKind byte in
-// ascending order: world/projectile_palette.hpp's projectileHue read into the same "0-255 per
+// The page's `overviewProjectileRgb` JS array, one `[r, g, b]` row per weapon::ProjectileType byte
+// in ascending order: world/projectile_palette.hpp's projectileHue read into the same "0-255 per
 // channel" shape the JS side already expects, never a second, hand-duplicated table.
 std::string overviewProjectileRgbJs() {
     std::ostringstream out;
-    for (std::uint8_t kind = 0; kind < k_projectile_hue_count; ++kind) {
+    for (std::size_t kind = 0; kind < k_projectile_kind_count; ++kind) {
         if (kind != 0) out << ", ";
-        ProjectileHue const hue = projectileHue(kind);
+        ProjectileHue const hue = projectileHue(static_cast<weapon::ProjectileType>(kind));
         out << "[" << hueByteChannel(hue.r) << ", " << hueByteChannel(hue.g) << ", "
             << hueByteChannel(hue.b) << "]";
     }

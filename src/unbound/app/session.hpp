@@ -200,7 +200,8 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 struct PredictedExplosion {
     std::uint64_t projectile_id = 0;
     int ticks_ahead = 0;
-    ProjectileKind kind = ProjectileKind::k_test_ball;
+    weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
+    WeaponType weapon = WeaponType::k_none;  ///< the detonating round's (`firingWeapon`)
     Vec3Point<ExactLength> position;
 };
 
@@ -249,11 +250,11 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   LARGEST-category weapon (sidearm < small < medium < large; ties go to the higher slot index),
 ///   so a fresh spawn always draws its biggest gun regardless of which slot it sits in -- and every
 ///   slot's cooldown starts at zero. PLAN-impaler: `magazine_rounds[i]` is stamped to
-///   `weaponSpec(loadout.weapons[i]).magazine` (0 for a non-magazine weapon) and
-///   `magazine_reload_remaining` starts all-zero. Also copies `loadout.grenade` (the arm's modular
-///   grenade), sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch), and
-///   zeros `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
-///   threads' world composition, and the host's server-side spawn factory. Delegates to
+///   `magazineRounds(loadout.weapons[i])` (0 for a non-magazine weapon) and
+///   `magazine_reload_remaining` starts all-zero. Also copies `grenadeSpec(loadout)` (the arm's
+///   modular grenade), sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)` (a full pouch),
+///   and zeros `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the
+///   session threads' world composition, and the host's server-side spawn factory. Delegates to
 ///   `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage` and
 ///   `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited
 ///   from a previous life.

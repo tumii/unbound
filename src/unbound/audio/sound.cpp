@@ -44,42 +44,43 @@ double nextNoise(std::uint32_t* state) {
 
 // The per-weapon fire timbre (local flavor); the remote variant is derived in
 // synthesize().
-ToneSpec fireTone(ProjectileKind kind) {
-    switch (kind) {
-        case ProjectileKind::k_chaingun_round:
+ToneSpec fireTone(weapon::WeaponType fired_by) {
+    switch (weapon::projectile(fired_by)) {
+        case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_bullet_heavy:
             return {780.0, 45, 0.22, 2, 0.0, 0.05};  // rapid high crack
-        case ProjectileKind::k_disc:
+        case weapon::ProjectileType::k_disc:
+            // shuriken (PLAN-shuriken-launcher, a kinetic disc): a short bright tone one octave
+            // above the disc's own fire tone (340.0 Hz -> 680.0 Hz), same shape otherwise.
+            if (weapon::payload(fired_by) == weapon::PayloadType::k_kinetic) {
+                return {680.0, 70, 0.28, 2, 0.15, 0.0};
+            }
             return {340.0, 70, 0.28, 2, 0.15, 0.0};  // punchy launch
-        case ProjectileKind::k_grenade:
+        case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_mine:
             return {240.0, 90, 0.26, 3, 0.10, 0.0};  // low thonk
-        case ProjectileKind::k_mortar:
+        case weapon::ProjectileType::k_mortar_shell:
             return {160.0, 120, 0.30, 4, 0.25, 0.0};  // heavy artillery cough
-        case ProjectileKind::k_test_ball:
-            return {880.0, 55, 0.25, 2, 0.0, 0.0};  // neutral blip
-        case ProjectileKind::k_rail_slug:
+        case weapon::ProjectileType::k_rail_slug:
             return {1600.0, 120, 0.32, 2, 0.05, 0.10};  // sharp high crack, short tail
-        // shuriken (PLAN-shuriken-launcher): a short bright tone one octave above the disc's own
-        // fire tone (340.0 Hz -> 680.0 Hz), same duration/amplitude/shape otherwise.
-        case ProjectileKind::k_shuriken:
-            return {680.0, 70, 0.28, 2, 0.15, 0.0};
-        // bolt / bolt_ex (PLAN-impaler): a short, high, snappy "thwip" -- distinct from every
-        // other kind (higher and shorter than the shuriken's own launch tone, no sub-body).
-        case ProjectileKind::k_bolt:
-        case ProjectileKind::k_bolt_ex:
+        // bolt (PLAN-impaler): a short, high, snappy "thwip" -- distinct from every other kind
+        // (higher and shorter than the shuriken's own launch tone, no sub-body).
+        case weapon::ProjectileType::k_bolt:
             return {1100.0, 35, 0.22, 1, 0.0, 0.05};
+        default:
+            return {880.0, 55, 0.25, 2, 0.0, 0.0};  // neutral blip (the ball)
     }
-    return {880.0, 55, 0.25, 2, 0.0, 0.0};
 }
 
 // The explosion timbre, its oomph scaled from the projectile's OWN blast figure
 // (the sim's single source of truth): a bigger splash-damage load lowers the
 // fundamental, lengthens the decay, and raises amplitude/body/noise.
-ToneSpec explosionTone(ProjectileKind kind) {
+ToneSpec explosionTone(weapon::WeaponType fired_by) {
     constexpr double k_reference_load = 500.0;  // the disc's peak splash damage
     constexpr double k_boom_base_freq = 150.0;
     constexpr double k_boom_base_dur = 220.0;
     constexpr double k_boom_base_amp = 0.30;
-    double const load = yieldPropertiesForProjectile(kind).explosion_peak_damage;
+    double const load = yieldPropertiesForWeapon(fired_by).explosion_peak_damage;
     double const scale = std::clamp(load / k_reference_load, 0.25, 2.5);
     ToneSpec tone;
     tone.freq_hz = k_boom_base_freq / std::sqrt(scale);
@@ -120,13 +121,13 @@ ToneSpec synthesize(SoundEvent event) {
     ToneSpec tone;
     switch (event.kind) {
         case SoundKind::k_fire:
-            tone = fireTone(event.projectile_kind);
+            tone = fireTone(event.weapon);
             break;
         case SoundKind::k_melee_swing:
             tone = meleeSwingTone();
             break;
         case SoundKind::k_explosion:
-            tone = explosionTone(event.projectile_kind);
+            tone = explosionTone(event.weapon);
             break;
         case SoundKind::k_mine_armed:
             tone = mineArmedTone();

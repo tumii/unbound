@@ -570,7 +570,7 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = GrenadeChassis::k_ground_mine;
+    agent.grenade.chassis = weapon::ImpactBehavior::k_placed;
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
@@ -592,7 +592,7 @@ TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnEx
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = GrenadeChassis::k_ground_mine;
+    agent.grenade.chassis = weapon::ImpactBehavior::k_placed;
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
@@ -629,7 +629,7 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     disc.id = 42;
     disc.owner = 99;
     disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
-    disc.kind = ProjectileKind::k_disc;
+    disc.kind = weapon::ProjectileType::k_disc;
     disc.motion = ProjectileMotion::k_free;
     disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
     disc.prev_position = disc.position;
@@ -641,14 +641,14 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
 
     bool found_turret_fire = false;
     for (FireEvent const& e : events.fires) {
-        if (e.owner == turret.owner && e.kind == ProjectileKind::k_chaingun_round) {
+        if (e.owner == turret.owner && e.kind == weapon::ProjectileType::k_bullet_light) {
             found_turret_fire = true;
         }
     }
     EXPECT_TRUE(found_turret_fire);
     bool found_round = false;
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind == ProjectileKind::k_chaingun_round && p.owner == turret.owner) {
+        if (p.kind == weapon::ProjectileType::k_bullet_light && p.owner == turret.owner) {
             found_round = true;
         }
     }
@@ -690,7 +690,7 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
     disc.id = 42;
     disc.owner = 99;
     disc.owner_team = 2;  // FFA (turret owner has no team): different owner is hostile
-    disc.kind = ProjectileKind::k_disc;
+    disc.kind = weapon::ProjectileType::k_disc;
     disc.motion = ProjectileMotion::k_free;
     disc.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
     disc.prev_position = disc.position;
@@ -702,7 +702,7 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
 
     std::optional<Vec3Point<ExactLength>> fire_event_position;
     for (FireEvent const& e : events.fires) {
-        if (e.owner == turret.owner && e.kind == ProjectileKind::k_chaingun_round) {
+        if (e.owner == turret.owner && e.kind == weapon::ProjectileType::k_bullet_light) {
             fire_event_position = e.position;
         }
     }
@@ -710,7 +710,7 @@ TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPosit
 
     bool found_round = false;
     for (ProjectileState const& p : next.projectiles) {
-        if (p.kind != ProjectileKind::k_chaingun_round || p.owner != turret.owner) continue;
+        if (p.kind != weapon::ProjectileType::k_bullet_light || p.owner != turret.owner) continue;
         found_round = true;
         // The round's own sweep this tick is real (non-degenerate): prev_position is the muzzle
         // it fired from, exactly matching the fire event's own reported position -- the render's
@@ -730,7 +730,7 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = GrenadeChassis::k_mine;
+    agent.grenade.chassis = weapon::ImpactBehavior::k_hover;
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
     world.agents.push_back(agent);
@@ -760,7 +760,7 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
         WorldStepEvents events;
         world = stepWorld(world, idle_input, map, nullptr, &events);
         for (DespawnEvent const& e : events.despawns) {
-            if (e.kind == ProjectileKind::k_grenade) despawn_seen = true;
+            if (e.kind == weapon::ProjectileType::k_grenade) despawn_seen = true;
         }
     }
     EXPECT_TRUE(despawn_seen);
@@ -1837,7 +1837,7 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     // PLAN-night4-weapon-pips-pistol-magazine: the pistol now gates fire on its own magazine --
     // seed it full, mirroring how a real spawn stamps it (GameServer::setAgentWeapons).
     state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weaponSpec(WeaponType::k_pistol).magazine;
+        magazineRounds(WeaponType::k_pistol);
 
     PlayerInputState pressed_input;
     pressed_input.fire_held = true;
@@ -1857,7 +1857,7 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
     EXPECT_TRUE(state.fire_requested_this_tick);
 }
 
-// The pistol is semi-auto (weaponSpec's own `automatic == false`): a single
+// The pistol is semi-auto (weapon::describe's own `automatic == false`): a single
 // press, held down for many ticks with no further rising edge, must still
 // fire exactly once -- mirrors SemiAutoWeaponDoesNotFireOnFireHeldAloneWith-
 // outFirePressed, but through a real hand-weapon slot rather than melee's
@@ -1870,7 +1870,7 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
     state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weaponSpec(WeaponType::k_pistol).magazine;
+        magazineRounds(WeaponType::k_pistol);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -1889,8 +1889,8 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
 
 // PLAN-night4-weapon-pips-pistol-magazine Test contract: "pistol refires exactly at its table
 // cooldown" -- a press one tick before slot_cooldown_remaining reaches 0 must not fire, but the
-// very next tick (cooldown at exactly 0) does. Read entirely from weaponSpec(k_pistol), never the
-// 100ms literal.
+// very next tick (cooldown at exactly 0) does. Read entirely from weapon::describe(k_pistol), never
+// the 100ms literal.
 TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarlier) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
@@ -1898,9 +1898,9 @@ TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarl
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     state.weapons[slot] = WeaponType::k_pistol;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.magazine_rounds[slot] = weaponSpec(WeaponType::k_pistol).magazine;
+    state.magazine_rounds[slot] = magazineRounds(WeaponType::k_pistol);
 
-    NanosecondI64 const cooldown = weaponSpec(WeaponType::k_pistol).fire_cooldown;
+    NanosecondI64 const cooldown = weapon::describe(WeaponType::k_pistol).cooldown;
     ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
         << "test setup: the cooldown must be an exact multiple of the tick for a clean boundary";
 
@@ -1941,7 +1941,7 @@ TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarl
 // Automatic weapons fire every tick their own cooldown allows: chaingun M's
 // 50ms cooldown recovers in exactly 5 ticks at the equipped (full-rate)
 // decay, chaingun S's 66.7ms in exactly 7 (ceil of 6.67) -- both read
-// straight from weaponSpec, not a duplicated constant here.
+// straight from weapon::describe, not a duplicated constant here.
 TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
@@ -1989,8 +1989,8 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
 }
 
 // PLAN-chaingun-mass-mortar-unique: the mortar is a unique, unrated weapon on the developer's own
-// cooldown (weaponSpec's own automatic == false, semi-auto like the pistol) -- refire must be
-// gated by weaponSpec(k_mortar).fire_cooldown through the real fire path exactly like every other
+// cooldown (weapon::describe's own automatic == false, semi-auto like the pistol) -- refire must be
+// gated by weapon::describe(k_mortar).cooldown through the real fire path exactly like every other
 // weapon's slot_cooldown_remaining, never a hardcoded tick count or "1.8s" literal: fires again on
 // the tick the cooldown recovers, not one tick earlier.
 TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
@@ -2005,7 +2005,7 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     input.fire_held = true;
     input.fire_pressed = true;
 
-    NanosecondI64 const cooldown = weaponSpec(WeaponType::k_mortar).fire_cooldown;
+    NanosecondI64 const cooldown = weapon::describe(WeaponType::k_mortar).cooldown;
     ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
         << "test setup: the cooldown must be an exact multiple of the tick for a clean cadence";
     int const cooldown_ticks = static_cast<int>(toNanos(cooldown) / k_physics_tick_ns);
@@ -2024,7 +2024,7 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
 }
 
 // PLAN-night1-launcher-kinetic: the thumper's own cooldown was halved in the table (damage_percent
-// halved alongside it, DPS kept) -- refire must still be gated by weaponSpec(k_thumper).
+// halved alongside it, DPS kept) -- refire must still be gated by weapon::describe(k_thumper).
 // fire_cooldown through the real fire path, never a hardcoded tick count, same idiom as the
 // mortar's own cadence test above.
 TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
@@ -2039,7 +2039,7 @@ TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     input.fire_held = true;
     input.fire_pressed = true;
 
-    NanosecondI64 const cooldown = weaponSpec(WeaponType::k_thumper).fire_cooldown;
+    NanosecondI64 const cooldown = weapon::describe(WeaponType::k_thumper).cooldown;
     ASSERT_EQ(toNanos(cooldown) % k_physics_tick_ns, 0)
         << "test setup: the cooldown must be an exact multiple of the tick for a clean cadence";
     int const cooldown_ticks = static_cast<int>(toNanos(cooldown) / k_physics_tick_ns);
@@ -2100,8 +2100,8 @@ TEST(WeaponFireTest, OffHandSlotCooldownDecaysAtHalfTheEquippedSlotsRate) {
 // ---------------------------------------------------------------------------
 
 TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
-    ASSERT_EQ(spec.magazine, 0);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_chaingun_s);
+    ASSERT_EQ(magazineRounds(spec.type), 0);
     MagazineTick const t = stepMagazine(spec, /*rounds=*/0, /*reload_remaining=*/0 * ns,
                                         /*equipped=*/true, /*swapped_in=*/false,
                                         /*reload_pressed=*/true, 10'000'000 * ns);
@@ -2111,47 +2111,49 @@ TEST(StepMagazineTest, NoMagazineWeaponAlwaysReturnsTheZeroTripleAndCanFire) {
 }
 
 TEST(StepMagazineTest, FullEquippedNoPressIsUnchangedAndCanFire) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t =
-        stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
-                     /*reload_pressed=*/false, 10'000'000 * ns);
-    EXPECT_EQ(t.rounds, spec.magazine);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    MagazineTick const t = stepMagazine(spec, magazineRounds(spec.type), 0 * ns, /*equipped=*/true,
+                                        /*swapped_in=*/false,
+                                        /*reload_pressed=*/false, 10'000'000 * ns);
+    EXPECT_EQ(t.rounds, magazineRounds(spec.type));
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_TRUE(t.can_fire);
 }
 
 TEST(StepMagazineTest, EmptyMagazineStartsAReloadAndCannotFire) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     MagazineTick const t =
         stepMagazine(spec, /*rounds=*/0, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
                      /*reload_pressed=*/false, 10'000'000 * ns);
-    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    EXPECT_EQ(t.reload_remaining, magazineReload(spec.type));
     EXPECT_FALSE(t.can_fire);
 }
 
 // Off-hand: a slot short of a full magazine starts reloading even with no press at all -- the
 // off-hand auto-reload rule.
 TEST(StepMagazineTest, OffHandPartialMagazineStartsAReloadEvenWithoutAPress) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
-                                        /*equipped=*/false, /*swapped_in=*/false,
-                                        /*reload_pressed=*/false, 10'000'000 * ns);
-    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    MagazineTick const t =
+        stepMagazine(spec, static_cast<std::uint8_t>(magazineRounds(spec.type) - 1), 0 * ns,
+                     /*equipped=*/false, /*swapped_in=*/false,
+                     /*reload_pressed=*/false, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, magazineReload(spec.type));
     EXPECT_FALSE(t.can_fire);
 }
 
 TEST(StepMagazineTest, EquippedPartialWithPressStartsAReload) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t = stepMagazine(spec, static_cast<std::uint8_t>(spec.magazine - 1), 0 * ns,
-                                        /*equipped=*/true, /*swapped_in=*/false,
-                                        /*reload_pressed=*/true, 10'000'000 * ns);
-    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    MagazineTick const t =
+        stepMagazine(spec, static_cast<std::uint8_t>(magazineRounds(spec.type) - 1), 0 * ns,
+                     /*equipped=*/true, /*swapped_in=*/false,
+                     /*reload_pressed=*/true, 10'000'000 * ns);
+    EXPECT_EQ(t.reload_remaining, magazineReload(spec.type));
     EXPECT_FALSE(t.can_fire);
 }
 
 TEST(StepMagazineTest, EquippedPartialWithoutPressDoesNotStartAReload) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    auto const rounds = static_cast<std::uint8_t>(magazineRounds(spec.type) - 1);
     MagazineTick const t =
         stepMagazine(spec, rounds, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
                      /*reload_pressed=*/false, 10'000'000 * ns);
@@ -2161,28 +2163,28 @@ TEST(StepMagazineTest, EquippedPartialWithoutPressDoesNotStartAReload) {
 }
 
 TEST(StepMagazineTest, PressWhileAlreadyReloadingJustDecaysTheTimer) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    NanosecondI64 const remaining = spec.magazine_reload / 2;
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    NanosecondI64 const remaining = magazineReload(spec.type) / 2;
     MagazineTick const t = stepMagazine(
-        spec, static_cast<std::uint8_t>(spec.magazine - 2), remaining,
+        spec, static_cast<std::uint8_t>(magazineRounds(spec.type) - 2), remaining,
         /*equipped=*/true, /*swapped_in=*/false, /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, remaining - 10'000'000 * ns);
     EXPECT_FALSE(t.can_fire);
 }
 
 TEST(StepMagazineTest, PressAtFullMagazineDoesNothing) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    MagazineTick const t =
-        stepMagazine(spec, spec.magazine, 0 * ns, /*equipped=*/true, /*swapped_in=*/false,
-                     /*reload_pressed=*/true, 10'000'000 * ns);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    MagazineTick const t = stepMagazine(spec, magazineRounds(spec.type), 0 * ns, /*equipped=*/true,
+                                        /*swapped_in=*/false,
+                                        /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
-    EXPECT_EQ(t.rounds, spec.magazine);
+    EXPECT_EQ(t.rounds, magazineRounds(spec.type));
     EXPECT_TRUE(t.can_fire);
 }
 
 TEST(StepMagazineTest, EquippedDecaysAtTwiceTheOffHandRate) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    NanosecondI64 const remaining = spec.magazine_reload / 2;
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    NanosecondI64 const remaining = magazineReload(spec.type) / 2;
     MagazineTick const equipped_tick = stepMagazine(spec, 0, remaining, /*equipped=*/true,
                                                     /*swapped_in=*/false, false, 10'000'000 * ns);
     MagazineTick const off_hand_tick = stepMagazine(spec, 0, remaining, /*equipped=*/false,
@@ -2194,12 +2196,12 @@ TEST(StepMagazineTest, EquippedDecaysAtTwiceTheOffHandRate) {
 }
 
 TEST(StepMagazineTest, ReachingZeroRefillsRoundsToTheFullMagazine) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     MagazineTick const t =
         stepMagazine(spec, 0, /*reload_remaining=*/5'000'000 * ns,
                      /*equipped=*/true, /*swapped_in=*/false, false, 10'000'000 * ns);
     ASSERT_EQ(t.reload_remaining, 0 * ns) << "test setup: dt must exceed the remaining reload";
-    EXPECT_EQ(t.rounds, spec.magazine);
+    EXPECT_EQ(t.rounds, magazineRounds(spec.type));
     EXPECT_TRUE(t.can_fire);
 }
 
@@ -2207,12 +2209,13 @@ TEST(StepMagazineTest, ReachingZeroRefillsRoundsToTheFullMagazine) {
 
 // (a) Swap-in with rounds left cancels a reload that would not finish this tick.
 TEST(StepMagazineTest, SwapInWithRoundsLeftCancelsARunningReloadAndCanFire) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    auto const rounds = static_cast<std::uint8_t>(magazineRounds(spec.type) - 1);
     NanosecondI64 const dt = 10'000'000 * ns;
-    ASSERT_GT(spec.magazine_reload / 2, dt) << "test setup: the reload must outlast this tick";
-    MagazineTick const t = stepMagazine(spec, rounds, spec.magazine_reload / 2, /*equipped=*/true,
-                                        /*swapped_in=*/true, /*reload_pressed=*/false, dt);
+    ASSERT_GT(magazineReload(spec.type) / 2, dt) << "test setup: the reload must outlast this tick";
+    MagazineTick const t =
+        stepMagazine(spec, rounds, magazineReload(spec.type) / 2, /*equipped=*/true,
+                     /*swapped_in=*/true, /*reload_pressed=*/false, dt);
     EXPECT_EQ(t.rounds, rounds);
     EXPECT_EQ(t.reload_remaining, 0 * ns);
     EXPECT_TRUE(t.can_fire);
@@ -2220,8 +2223,8 @@ TEST(StepMagazineTest, SwapInWithRoundsLeftCancelsARunningReloadAndCanFire) {
 
 // (b) Swap-in with an empty magazine keeps reloading, at the equipped rate.
 TEST(StepMagazineTest, SwapInWithAnEmptyMagazineKeepsReloadingAtTheEquippedRate) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    NanosecondI64 const remaining = spec.magazine_reload / 2;
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    NanosecondI64 const remaining = magazineReload(spec.type) / 2;
     NanosecondI64 const dt = 10'000'000 * ns;
     MagazineTick const swapped = stepMagazine(spec, 0, remaining, /*equipped=*/true,
                                               /*swapped_in=*/true, /*reload_pressed=*/false, dt);
@@ -2235,12 +2238,13 @@ TEST(StepMagazineTest, SwapInWithAnEmptyMagazineKeepsReloadingAtTheEquippedRate)
 
 // (c) A reload reaching 0 on the swap-in tick completes and refills.
 TEST(StepMagazineTest, SwapInOnTheTickTheReloadFinishesRefillsTheMagazine) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    for (std::uint8_t rounds : {std::uint8_t{0}, static_cast<std::uint8_t>(spec.magazine - 1)}) {
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    for (std::uint8_t rounds :
+         {std::uint8_t{0}, static_cast<std::uint8_t>(magazineRounds(spec.type) - 1)}) {
         MagazineTick const t = stepMagazine(spec, rounds, /*reload_remaining=*/5'000'000 * ns,
                                             /*equipped=*/true, /*swapped_in=*/true,
                                             /*reload_pressed=*/false, 10'000'000 * ns);
-        EXPECT_EQ(t.rounds, spec.magazine) << "from " << static_cast<int>(rounds);
+        EXPECT_EQ(t.rounds, magazineRounds(spec.type)) << "from " << static_cast<int>(rounds);
         EXPECT_EQ(t.reload_remaining, 0 * ns) << "from " << static_cast<int>(rounds);
         EXPECT_TRUE(t.can_fire) << "from " << static_cast<int>(rounds);
     }
@@ -2248,10 +2252,11 @@ TEST(StepMagazineTest, SwapInOnTheTickTheReloadFinishesRefillsTheMagazine) {
 
 // (d) Swap-in with no reload running is identical to an ordinary equipped tick.
 TEST(StepMagazineTest, SwapInWithNoReloadRunningChangesNothing) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     NanosecondI64 const dt = 10'000'000 * ns;
     for (std::uint8_t rounds :
-         {std::uint8_t{0}, static_cast<std::uint8_t>(spec.magazine - 1), spec.magazine}) {
+         {std::uint8_t{0}, static_cast<std::uint8_t>(magazineRounds(spec.type) - 1),
+          magazineRounds(spec.type)}) {
         for (bool pressed : {false, true}) {
             MagazineTick const swapped =
                 stepMagazine(spec, rounds, 0 * ns, true, /*swapped_in=*/true, pressed, dt);
@@ -2267,20 +2272,20 @@ TEST(StepMagazineTest, SwapInWithNoReloadRunningChangesNothing) {
 
 // (e) Swap-in plus a reload press on a partial magazine starts a fresh full reload.
 TEST(StepMagazineTest, SwapInWithAReloadPressOnAPartialMagazineStartsAFreshReload) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    auto const rounds = static_cast<std::uint8_t>(spec.magazine - 1);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    auto const rounds = static_cast<std::uint8_t>(magazineRounds(spec.type) - 1);
     MagazineTick const t =
-        stepMagazine(spec, rounds, spec.magazine_reload / 2, /*equipped=*/true,
+        stepMagazine(spec, rounds, magazineReload(spec.type) / 2, /*equipped=*/true,
                      /*swapped_in=*/true, /*reload_pressed=*/true, 10'000'000 * ns);
     EXPECT_EQ(t.rounds, rounds);
-    EXPECT_EQ(t.reload_remaining, spec.magazine_reload);
+    EXPECT_EQ(t.reload_remaining, magazineReload(spec.type));
     EXPECT_FALSE(t.can_fire);
 }
 
 // (f) A no-magazine row returns the zero triple on a swap-in too.
 TEST(StepMagazineTest, NoMagazineWeaponReturnsTheZeroTripleOnASwapIn) {
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_chaingun_s);
-    ASSERT_EQ(spec.magazine, 0);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_chaingun_s);
+    ASSERT_EQ(magazineRounds(spec.type), 0);
     for (bool pressed : {false, true}) {
         MagazineTick const t = stepMagazine(spec, 0, 0 * ns, /*equipped=*/true,
                                             /*swapped_in=*/true, pressed, 10'000'000 * ns);
@@ -2301,13 +2306,13 @@ TEST(StepMagazineTest, NoMagazineWeaponReturnsTheZeroTripleOnASwapIn) {
 TEST(StepMagazineIntegrationTest,
      HoldingFireEmptiesTheMagazineThenPausesForTheReloadThenFiresAgain) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
     state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        spec.magazine;  // as if freshly spawned/reloaded
+        magazineRounds(spec.type);  // as if freshly spawned/reloaded
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -2315,26 +2320,26 @@ TEST(StepMagazineIntegrationTest,
 
     std::vector<int> fire_ticks;
     std::int64_t const total_ticks =
-        (spec.magazine - 1) * toNanos(spec.fire_cooldown) / 10'000'000 +
-        toNanos(spec.magazine_reload) / 10'000'000 + 2 * toNanos(spec.fire_cooldown) / 10'000'000 +
+        (magazineRounds(spec.type) - 1) * toNanos(spec.cooldown) / 10'000'000 +
+        toNanos(magazineReload(spec.type)) / 10'000'000 + 2 * toNanos(spec.cooldown) / 10'000'000 +
         20;
     for (std::int64_t t = 1; t <= total_ticks; ++t) {
         state = step(state, input, map, LightSuit{});
         if (state.fire_requested_this_tick) fire_ticks.push_back(static_cast<int>(t));
     }
 
-    ASSERT_GE(fire_ticks.size(), static_cast<std::size_t>(spec.magazine) + 1)
+    ASSERT_GE(fire_ticks.size(), static_cast<std::size_t>(magazineRounds(spec.type)) + 1)
         << "not enough fires in the window to see a second burst start";
     // The first `magazine` fires are the first burst, one per cooldown.
-    for (std::size_t i = 1; i < static_cast<std::size_t>(spec.magazine); ++i) {
-        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], toNanos(spec.fire_cooldown) / 10'000'000)
+    for (std::size_t i = 1; i < static_cast<std::size_t>(magazineRounds(spec.type)); ++i) {
+        EXPECT_EQ(fire_ticks[i] - fire_ticks[i - 1], toNanos(spec.cooldown) / 10'000'000)
             << "burst fire " << i;
     }
     // The gap to the second burst's first shot is strictly longer than one cooldown -- the reload
     // actually ran.
-    std::size_t const magazine_index = static_cast<std::size_t>(spec.magazine);
+    std::size_t const magazine_index = static_cast<std::size_t>(magazineRounds(spec.type));
     EXPECT_GT(fire_ticks[magazine_index] - fire_ticks[magazine_index - 1],
-              toNanos(spec.fire_cooldown) / 10'000'000);
+              toNanos(spec.cooldown) / 10'000'000);
 }
 
 // A reload that starts this tick blocks a fire the SAME tick: the last round empties the
@@ -2343,12 +2348,14 @@ TEST(StepMagazineIntegrationTest,
 // alone would otherwise allow one.
 TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_s);  // magazine 2, simplest case
+    weapon::WeaponDescription const& spec =
+        weapon::describe(WeaponType::k_impaler_s);  // magazine 2, simplest case
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_impaler_s;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = spec.magazine;
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        magazineRounds(spec.type);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -2373,30 +2380,32 @@ TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick
     EXPECT_FALSE(next.fire_requested_this_tick)
         << "the tick right after the magazine empties starts the reload and must not fire";
     EXPECT_EQ(next.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
-              spec.magazine_reload);
+              magazineReload(spec.type));
 }
 
 // Off-hand: an impaler with rounds short of a full magazine in a non-equipped slot reloads at
 // half the equipped rate and eventually reaches full, with no press at all.
 TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWithNoPress) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);  // impaler off-hand
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = spec.magazine - 1;
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        magazineRounds(spec.type) - 1;
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
 
-    std::int64_t const off_hand_reload_ticks = 2 * toNanos(spec.magazine_reload) / 10'000'000 + 5;
+    std::int64_t const off_hand_reload_ticks =
+        2 * toNanos(magazineReload(spec.type)) / 10'000'000 + 5;
     for (std::int64_t t = 0; t < off_hand_reload_ticks; ++t) {
         state = step(state, input, map, LightSuit{});
     }
     EXPECT_EQ(state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
-              spec.magazine);
+              magazineRounds(spec.type));
     EXPECT_EQ(state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               0 * ns);
 }
@@ -2408,23 +2417,25 @@ TEST(StepMagazineIntegrationTest, OffHandPartialMagazineReachesFullAtHalfRateWit
 // rather than the impaler.
 TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfRateWithNoPress) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_pistol);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_pistol);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_pistol;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_chaingun_s;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // pistol off-hand
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = spec.magazine - 1;
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        magazineRounds(spec.type) - 1;
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
 
-    std::int64_t const off_hand_reload_ticks = 2 * toNanos(spec.magazine_reload) / 10'000'000 + 5;
+    std::int64_t const off_hand_reload_ticks =
+        2 * toNanos(magazineReload(spec.type)) / 10'000'000 + 5;
     for (std::int64_t t = 0; t < off_hand_reload_ticks; ++t) {
         state = step(state, input, map, LightSuit{});
     }
     EXPECT_EQ(state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
-              spec.magazine);
+              magazineRounds(spec.type));
     EXPECT_EQ(state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
               0 * ns);
 }
@@ -2433,18 +2444,18 @@ TEST(StepMagazineIntegrationTest, PistolOffHandPartialMagazineReachesFullAtHalfR
 // window fires nothing; after magazine_reload it fires again" -- empties a full pistol magazine
 // one semi-auto press per cooldown, confirms the next press (mid-reload) fires nothing, then
 // confirms a press once the reload has fully elapsed fires again. Every count/duration is read
-// from weaponSpec(k_pistol), never the 12/100ms/1s literals.
+// from weapon::describe(k_pistol), never the 12/100ms/1s literals.
 TEST(StepMagazineIntegrationTest,
      PistolEmptiesItsMagazineThenAPressDuringReloadFiresNothingButAfterReloadItFiresAgain) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_pistol);
-    ASSERT_GT(spec.magazine, 1) << "test setup: needs a real magazine to empty";
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_pistol);
+    ASSERT_GT(magazineRounds(spec.type), 1) << "test setup: needs a real magazine to empty";
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     state.weapons[slot] = WeaponType::k_pistol;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    state.magazine_rounds[slot] = spec.magazine;  // fresh, as if just spawned/reloaded
+    state.magazine_rounds[slot] = magazineRounds(spec.type);  // fresh, as if just spawned/reloaded
 
     PlayerInputState pressed;
     pressed.desired_slot = state.current_slot;
@@ -2453,7 +2464,7 @@ TEST(StepMagazineIntegrationTest,
     PlayerInputState idle = pressed;
     idle.fire_pressed = false;
 
-    for (std::uint8_t shot = 0; shot < spec.magazine; ++shot) {
+    for (std::uint8_t shot = 0; shot < magazineRounds(spec.type); ++shot) {
         state = step(state, pressed, map, LightSuit{});
         ASSERT_TRUE(state.fire_requested_this_tick) << "shot " << static_cast<int>(shot);
         while (state.slot_cooldown_remaining[slot] > 0 * ns) {
@@ -2472,7 +2483,7 @@ TEST(StepMagazineIntegrationTest,
     while (state.magazine_reload_remaining[slot] > 0 * ns) {
         state = step(state, idle, map, LightSuit{});
     }
-    ASSERT_EQ(state.magazine_rounds[slot], spec.magazine)
+    ASSERT_EQ(state.magazine_rounds[slot], magazineRounds(spec.type))
         << "test setup: the reload must have refilled the magazine";
     PlayerState const after_reload = step(state, pressed, map, LightSuit{});
     EXPECT_TRUE(after_reload.fire_requested_this_tick)
@@ -2483,12 +2494,13 @@ TEST(StepMagazineIntegrationTest,
 // of the full documented duration; pressing again at full, or mid-reload, changes nothing.
 TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFullOrMidReload) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = spec.magazine - 1;
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        magazineRounds(spec.type) - 1;
 
     PlayerInputState reload_input;
     reload_input.desired_slot = state.current_slot;
@@ -2497,24 +2509,25 @@ TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFu
     PlayerState const reloading = step(state, reload_input, map, LightSuit{});
     EXPECT_EQ(
         reloading.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
-        spec.magazine_reload);
+        magazineReload(spec.type));
 
     // A second press mid-reload changes nothing beyond the ordinary decay.
     PlayerState const mid_reload = step(reloading, reload_input, map, LightSuit{});
-    NanosecondI64 const expected_after_one_tick = spec.magazine_reload - 10'000'000 * ns;
+    NanosecondI64 const expected_after_one_tick = magazineReload(spec.type) - 10'000'000 * ns;
     EXPECT_EQ(
         mid_reload.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
         expected_after_one_tick);
 
     // A press at a full magazine does nothing.
     PlayerState full_state = state;
-    full_state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = spec.magazine;
+    full_state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        magazineRounds(spec.type);
     PlayerState const still_full = step(full_state, reload_input, map, LightSuit{});
     EXPECT_EQ(
         still_full.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
         0 * ns);
     EXPECT_EQ(still_full.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
-              spec.magazine);
+              magazineRounds(spec.type));
 }
 
 // Criterion 9: fire part of a magazine, switch away until the off-hand reload runs, switch back:
@@ -2522,8 +2535,8 @@ TEST(StepMagazineIntegrationTest, ManualReloadStartsOnAPartialMagazineButNotAtFu
 // magazine, not after a refill.
 void expectSwapBackCancelsThePassiveReloadAndFires(WeaponType weapon) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(weapon);
-    ASSERT_GT(spec.magazine, 2) << "test setup: needs rounds to spare";
+    weapon::WeaponDescription const& spec = weapon::describe(weapon);
+    ASSERT_GT(magazineRounds(spec.type), 2) << "test setup: needs rounds to spare";
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     std::size_t const other = static_cast<std::size_t>(InventorySlot::k_weapon_2);
     PlayerState state;
@@ -2531,7 +2544,7 @@ void expectSwapBackCancelsThePassiveReloadAndFires(WeaponType weapon) {
     state.weapons[slot] = weapon;
     state.weapons[other] = WeaponType::k_chaingun_s;
     state.current_slot = static_cast<std::uint8_t>(slot);
-    state.magazine_rounds[slot] = spec.magazine;
+    state.magazine_rounds[slot] = magazineRounds(spec.type);
 
     PlayerInputState pressed;
     pressed.desired_slot = static_cast<std::uint8_t>(slot);
@@ -2545,7 +2558,7 @@ void expectSwapBackCancelsThePassiveReloadAndFires(WeaponType weapon) {
     ASSERT_TRUE(state.fire_requested_this_tick) << "test setup: the first shot must fire";
     auto const partial = state.magazine_rounds[slot];
     ASSERT_GT(partial, 0);
-    ASSERT_LT(partial, spec.magazine);
+    ASSERT_LT(partial, magazineRounds(spec.type));
 
     PlayerInputState away = idle;
     away.desired_slot = static_cast<std::uint8_t>(other);
@@ -2557,7 +2570,7 @@ void expectSwapBackCancelsThePassiveReloadAndFires(WeaponType weapon) {
 
     bool swapped_back = false;
     bool fired = false;
-    std::int64_t const guard_ticks = 2 * toNanos(spec.magazine_reload) / k_physics_tick_ns;
+    std::int64_t const guard_ticks = 2 * toNanos(magazineReload(spec.type)) / k_physics_tick_ns;
     for (std::int64_t t = 0; t < guard_ticks && !fired; ++t) {
         state = step(state, pressed, map, LightSuit{});
         if (!swapped_back && state.current_slot == slot) {
@@ -2585,20 +2598,20 @@ TEST(StepMagazineIntegrationTest, PistolSwapBackCancelsThePassiveReloadAndFires)
 // every tick to completion and only then refills.
 TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion) {
     GameMap const map = makeFlatTestMap();
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_3);
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.weapons[slot] = WeaponType::k_impaler_m;
     state.current_slot = static_cast<std::uint8_t>(slot);
-    auto const partial = static_cast<std::uint8_t>(spec.magazine - 1);
+    auto const partial = static_cast<std::uint8_t>(magazineRounds(spec.type) - 1);
     state.magazine_rounds[slot] = partial;
 
     PlayerInputState reload;
     reload.desired_slot = state.current_slot;
     reload.reload_pressed = true;
     state = step(state, reload, map, LightSuit{});
-    ASSERT_EQ(state.magazine_reload_remaining[slot], spec.magazine_reload);
+    ASSERT_EQ(state.magazine_reload_remaining[slot], magazineReload(spec.type));
 
     PlayerInputState stay;
     stay.desired_slot = state.current_slot;
@@ -2617,7 +2630,7 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
     no_fire.desired_slot = state.current_slot;
     state = step(state, no_fire, map, LightSuit{});
     EXPECT_EQ(state.magazine_reload_remaining[slot], 0 * ns);
-    EXPECT_EQ(state.magazine_rounds[slot], spec.magazine);
+    EXPECT_EQ(state.magazine_rounds[slot], magazineRounds(spec.type));
 }
 
 // Non-magazine weapons: magazine_rounds/magazine_reload_remaining stay 0 forever, and their fire
@@ -2651,12 +2664,13 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
 // could ever reach it.
 TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashButPlainBoltDoesNot) {
     GameMap const map = makeFlatTestMap();
-    ASSERT_TRUE(yieldPropertiesForProjectile(ProjectileKind::k_bolt_ex).has_explosion);
-    ASSERT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_bolt).has_explosion);
+    ASSERT_TRUE(yieldPropertiesForWeapon(WeaponType::k_impaler_ex_s).has_explosion);
+    ASSERT_FALSE(yieldPropertiesForWeapon(WeaponType::k_impaler_s).has_explosion);
 
-    auto make_descending_bolt = [](ProjectileKind kind) {
+    auto make_descending_bolt = [](WeaponType fired_by) {
         ProjectileState p;
-        p.kind = kind;
+        p.kind = weapon::ProjectileType::k_bolt;
+        p.weapon = fired_by;
         p.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
         p.prev_position = p.position;
         p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -2668,19 +2682,20 @@ TEST(StepWorldProjectileExplosionTest, BoltExExplodesOnGroundContactWithSplashBu
     nearby.prev_position = nearby.position;
 
     WorldState ex_world;
-    ex_world.projectiles = {make_descending_bolt(ProjectileKind::k_bolt_ex)};
+    ex_world.projectiles = {make_descending_bolt(WeaponType::k_impaler_ex_s)};
     ex_world.agents = {nearby};
     WorldStepEvents ex_events;
     WorldState const ex_next = stepWorld(ex_world, WorldInput{}, map, nullptr, &ex_events);
 
     ASSERT_EQ(ex_events.explosions.size(), 1u);
-    EXPECT_EQ(ex_events.explosions.front().kind, ProjectileKind::k_bolt_ex);
+    EXPECT_EQ(ex_events.explosions.front().kind, weapon::ProjectileType::k_bolt);
+    EXPECT_EQ(ex_events.explosions.front().weapon, WeaponType::k_impaler_ex_s);
     ASSERT_EQ(ex_next.agents.size(), 1u);
     EXPECT_LT(ex_next.agents[0].shield + ex_next.agents[0].armor, nearby.shield + nearby.armor)
         << "the nearby agent must take splash damage from the bolt_ex's blast";
 
     WorldState plain_world;
-    plain_world.projectiles = {make_descending_bolt(ProjectileKind::k_bolt)};
+    plain_world.projectiles = {make_descending_bolt(WeaponType::k_impaler_s)};
     plain_world.agents = {nearby};
     WorldStepEvents plain_events;
     WorldState const plain_next = stepWorld(plain_world, WorldInput{}, map, nullptr, &plain_events);
@@ -2700,9 +2715,9 @@ TEST(StepWorldProjectileExplosionTest,
     GameMap const map = makeFlatTestMap();
 
     ProjectileState kinetic_round;
-    kinetic_round.kind = ProjectileKind::k_grenade;
-    kinetic_round.chassis = GrenadeChassis::k_impact;
-    kinetic_round.payload = GrenadePayload::k_kinetic;
+    kinetic_round.kind = weapon::ProjectileType::k_grenade;
+    kinetic_round.chassis = weapon::ImpactBehavior::k_impact;
+    kinetic_round.payload = weapon::PayloadType::k_impulse;
     kinetic_round.weapon = WeaponType::k_thumper;
     kinetic_round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     kinetic_round.prev_position = kinetic_round.position;
@@ -2715,13 +2730,14 @@ TEST(StepWorldProjectileExplosionTest,
         stepWorld(grenade_world, WorldInput{}, map, nullptr, &grenade_events);
 
     ASSERT_EQ(grenade_events.explosions.size(), 1u);
-    EXPECT_EQ(grenade_events.explosions.front().payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(grenade_events.explosions.front().payload, weapon::PayloadType::k_impulse);
     ASSERT_EQ(grenade_next.explosions.size(), 1u);
     EXPECT_EQ(grenade_next.explosions.front().payload, grenade_events.explosions.front().payload)
         << "the event's payload must match the Explosion built in the very same stepWorld call";
 
     ProjectileState bolt_ex;
-    bolt_ex.kind = ProjectileKind::k_bolt_ex;
+    bolt_ex.kind = weapon::ProjectileType::k_bolt;
+    bolt_ex.weapon = WeaponType::k_impaler_ex_s;
     bolt_ex.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     bolt_ex.prev_position = bolt_ex.position;
     bolt_ex.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -2732,12 +2748,12 @@ TEST(StepWorldProjectileExplosionTest,
     WorldState const bolt_next = stepWorld(bolt_world, WorldInput{}, map, nullptr, &bolt_events);
 
     ASSERT_EQ(bolt_events.explosions.size(), 1u);
-    EXPECT_EQ(bolt_events.explosions.front().payload, GrenadePayload::k_explosive)
+    EXPECT_EQ(bolt_events.explosions.front().payload, weapon::PayloadType::k_explosive)
         << "a non-grenade exploding kind always reports the default payload";
 }
 
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
-// spawns weaponSpec(...).pellets projectiles per fire request, one FireEvent
+// spawns weapon::describe(...).firing.pellets projectiles per fire request, one FireEvent
 // each, with the spec's damage_percent copied onto every one of them -- this
 // is stepWorld's loop, not step()'s or spawnFiredProjectile's own contract
 // (see projectile_test.cc for that). ---
@@ -2782,7 +2798,7 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     Vec3d const aim_dir{1.0, 0.0, 0.0};
     std::vector<Vec3d> dirs;
     for (ProjectileState const& p : world.projectiles) {
-        EXPECT_EQ(p.damage_percent, weaponSpec(WeaponType::k_shotgun).damage_percent);
+        EXPECT_EQ(p.damage_percent, damagePercent(WeaponType::k_shotgun));
         Vec3d const v{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
                       static_cast<double>(p.velocity.y.numerical_value_in(mm / s)),
                       static_cast<double>(p.velocity.z.numerical_value_in(mm / s))};
@@ -2820,9 +2836,9 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
     world = stepWorld(world, input_msg, map);
 
     ASSERT_EQ(world.projectiles.size(), 1u);
-    EXPECT_EQ(world.projectiles.front().kind, ProjectileKind::k_disc);
+    EXPECT_EQ(world.projectiles.front().kind, weapon::ProjectileType::k_disc);
     EXPECT_EQ(world.projectiles.front().damage_percent,
-              weaponSpec(WeaponType::k_disc_launcher_l).damage_percent);
+              damagePercent(WeaponType::k_disc_launcher_l));
 }
 
 // Smoke test, through the same stepWorld() entry point the app uses: a fired projectile carries
@@ -5721,7 +5737,7 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     EXPECT_FALSE(state.throw_requested_this_tick)
         << "the throw commits on the release tick but the thrown object leaves later, on the "
            "swing's own end";
-    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown);
+    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown);
 
     std::int64_t const swing_ticks = armSwingTicksAfterCommit();
     for (std::int64_t t = 1; t < swing_ticks; ++t) {
@@ -5734,7 +5750,7 @@ TEST(StepArmIntegrationTest, HoldingPastSpinupThenReleasingLaunchesOnlyOnRelease
     state = step(state, input, map, LightSuit{});  // one tick later
     EXPECT_FALSE(state.throw_requested_this_tick);
     EXPECT_EQ(state.arm_charge_ns, 0 * ns);
-    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown -
+    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown -
                                                 (swing_ticks + 1) * k_physics_tick_ns * ns);
 }
 
@@ -5757,7 +5773,7 @@ TEST(StepArmIntegrationTest, TapLaunchesExactlyWhenChargeReachesSpinupNeverEarli
         EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns) << "committed too early at tick " << t;
     }
     state = step(state, input, map, LightSuit{});  // the spinup_ticks-th call overall
-    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+    EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
         << "never committed on the tick charge reaches spin-up";
 
     // The thrown object itself leaves later still, on the swing's own end (see
@@ -5784,7 +5800,7 @@ TEST(StepArmIntegrationTest, PressDuringCooldownNeverLaunchesButOneAfterCooldown
     for (std::int64_t t = 0; t < spinup_ticks; ++t) state = step(state, input, map, LightSuit{});
     input.throw_held = false;
     state = step(state, input, map, LightSuit{});
-    ASSERT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
         << "test setup: the first throw never committed";
     for (std::int64_t t = 1; t < armSwingTicksAfterCommit(); ++t) {
         state = step(state, input, map, LightSuit{});
@@ -5839,7 +5855,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
         WorldStepEvents events;
         world = stepWorld(world, input_msg, map, nullptr, &events);
         for (FireEvent const& f : events.fires) {
-            if (f.kind == ProjectileKind::k_chaingun_round) ++chaingun_fires;
+            if (f.kind == weapon::ProjectileType::k_bullet_light) ++chaingun_fires;
         }
     }
     EXPECT_GT(chaingun_fires, 1) << "the chaingun never kept auto-firing while the arm charged";
@@ -5880,11 +5896,11 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     std::uint64_t chaingun_id = 0;
     std::uint64_t grenade_id = 0;
     for (FireEvent const& f : swing_end_events.fires) {
-        if (f.kind == ProjectileKind::k_chaingun_round) {
+        if (f.kind == weapon::ProjectileType::k_bullet_light) {
             saw_chaingun = true;
             chaingun_id = f.projectile_id;
         }
-        if (f.kind == ProjectileKind::k_grenade) {
+        if (f.kind == weapon::ProjectileType::k_grenade) {
             saw_grenade = true;
             grenade_id = f.projectile_id;
         }
@@ -5902,7 +5918,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
 
     bool grenade_in_world_owned_by_agent = false;
     for (ProjectileState const& p : world.projectiles) {
-        if (p.kind == ProjectileKind::k_grenade && p.owner == world.agents.front().agent_id) {
+        if (p.kind == weapon::ProjectileType::k_grenade &&
+            p.owner == world.agents.front().agent_id) {
             grenade_in_world_owned_by_agent = true;
         }
     }
@@ -6356,7 +6373,7 @@ TEST(ResolveMeleeHitsTest, LandedHitRecordsTargetsLastDamageYawTowardTheAttacker
 }
 
 TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDamageEvent) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     std::vector<PlayerState> agents = {
         meleeAttackerAt(1, 0.0, 0),
         meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
@@ -6380,7 +6397,7 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
 // one).
 TEST(ResolveMeleeHitsTest,
      DamageEventCarriesTheAttackersPositionOffsetTowardTheTargetAndTheKnockback) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     PlayerState const attacker = meleeAttackerAt(1, 0.0, 0);
     std::vector<PlayerState> agents = {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm})};
@@ -6425,7 +6442,7 @@ TEST(ResolveMeleeHitsTest, TargetBehindTheAttackerIsNotHit) {
 }
 
 TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const half_angle_rad = std::acos(spec.half_angle_cos);
     double const offset_rad = 10.0 * std::numbers::pi / 180.0;
     ASSERT_GT(half_angle_rad, offset_rad)
@@ -6450,9 +6467,9 @@ TEST(ResolveMeleeHitsTest, TargetInsideTheHalfAngleIsHitJustOutsideItIsNot) {
 }
 
 TEST(ResolveMeleeHitsTest, TargetPastRangePlusItsOwnRadiusIsNotHit) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const boundary_mm =
-        spec.range_mm.numerical_value_in(mm) + LightSuit::radiusMm().numerical_value_in(mm) + 1.0;
+        spec.range.numerical_value_in(mm) + LightSuit::radiusMm().numerical_value_in(mm) + 1.0;
 
     std::vector<PlayerState> agents = {
         meleeAttackerAt(1, 0.0, 0),
@@ -6601,7 +6618,7 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOverch
     EXPECT_TRUE(dmg.empty()) << "no DamageEvent is appended when removed == 0";
 }
 
-// meleeSpec's own \detail: a shock hit "raises t.overcharge_remaining_ns to at least
+// meleeOf's own \detail: a shock hit "raises t.overcharge_remaining_ns to at least
 // k_overcharge_ns (never lowers it)".
 TEST(ResolveMeleeHitsTest, ShockHitNeverLowersAnAlreadyLongerOvercharge) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
@@ -6671,11 +6688,11 @@ TEST(ResolveMeleeHitsTest, ShockHitIsSuppressedByFriendlyFireJustLikeTheBlade) {
     EXPECT_LT(on_agents[1].armor, 500);
 }
 
-// k_melee_table's own doc: the lance's knockback is k_shock_impulse_percent of the blade's --
+// k_melee_extensions's own doc: the lance's knockback is k_shock_impulse_percent of the blade's --
 // melee_table_test.cc pins that relation directly on the table; this pins that the value actually
 // APPLIED by resolveMeleeHits is that same row's own knockback.
 TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
-    MeleeSpec const& lance = meleeSpec(WeaponType::k_shock_lance);
+    weapon::Melee const& lance = meleeOf(WeaponType::k_shock_lance);
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_shock_lance;
     std::vector<PlayerState> agents = {
@@ -6727,11 +6744,11 @@ Vec3Point<ExactLength> pointFromOrigin(Vec3<double> const& direction, double dis
 // exactly on the latched aim ray, well within reach, so only the arc/thickness tests (not reach)
 // could gate it.
 TEST(ResolveMeleeHitsTest, PitchedUpSwingHitsATargetAlongTheLatchedAimDirection) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const pitch = std::numbers::pi / 3.0;  // 60 degrees up
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.75;
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.75;
 
     std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
     std::vector<DamageEvent> dmg;
@@ -6744,10 +6761,10 @@ TEST(ResolveMeleeHitsTest, PitchedUpSwingHitsATargetAlongTheLatchedAimDirection)
 // out that the tilted plane's thickness test (not the arc, see the arc check below) is what must
 // fail it.
 TEST(ResolveMeleeHitsTest, PitchedUpSwingMissesALevelTargetAtTheSameHorizontalHeading) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const pitch = std::numbers::pi / 3.0;  // 60 degrees up
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.8;
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.8;
 
     std::vector<PlayerState> agents = {
         attacker,
@@ -6762,10 +6779,10 @@ TEST(ResolveMeleeHitsTest, PitchedUpSwingMissesALevelTargetAtTheSameHorizontalHe
 // Acceptance criteria: "Looking level: the hovering target is not hit" -- the SAME point the
 // up-look test above lands a hit on, now attacked from a level (pitch 0) swing.
 TEST(ResolveMeleeHitsTest, LevelSwingMissesTheTargetThatAnUpLookWouldHaveHit) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const pitch = std::numbers::pi / 3.0;
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.75;
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.75;
     Vec3Point<ExactLength> const hovering_target = pointFromOrigin(f, distance_mm);
 
     PlayerState const level_attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, 0.0);
@@ -6779,11 +6796,11 @@ TEST(ResolveMeleeHitsTest, LevelSwingMissesTheTargetThatAnUpLookWouldHaveHit) {
 // Mirrors the up-look case with a downward pitch (Design: "a downward-pitched swing knocks the
 // target down as well as back").
 TEST(ResolveMeleeHitsTest, PitchedDownSwingHitsATargetAlongTheLatchedAimDirection) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const pitch = -std::numbers::pi / 3.0;  // 60 degrees down
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.75;
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.75;
 
     std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
     std::vector<DamageEvent> dmg;
@@ -6798,8 +6815,8 @@ TEST(ResolveMeleeHitsTest, PitchedDownSwingHitsATargetAlongTheLatchedAimDirectio
 // now tested at the vertical extreme the plan's meleeSwingDirection contract calls out
 // separately ("pitch +/-pi/2 stays finite and unit").
 TEST(ResolveMeleeHitsTest, TargetDirectlyOverheadIsHitOnlyByAStraightUpPitchedSwing) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.9;
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.9;
     Vec3Point<ExactLength> const overhead{0 * mm, 0 * mm,
                                           static_cast<Millimeters>(distance_mm) * mm};
 
@@ -6824,12 +6841,12 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyOverheadIsHitOnlyByAStraightUpPitchedSw
 // reach test would (wrongly) still land the "just outside" case here, since its horizontal
 // component alone is far short of range.
 TEST(ResolveMeleeHitsTest, ReachIsAFull3DDistanceAlongTheTiltedAimDirection) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const pitch = std::numbers::pi / 3.0;
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, 0.0, pitch);
     Vec3<double> const f = aimDirFromYawPitch(0.0, pitch);
     double const boundary_mm =
-        spec.range_mm.numerical_value_in(mm) + LightSuit::radiusMm().numerical_value_in(mm);
+        spec.range.numerical_value_in(mm) + LightSuit::radiusMm().numerical_value_in(mm);
 
     std::vector<PlayerState> agents = {attacker,
                                        meleeTargetAt(2, pointFromOrigin(f, boundary_mm - 1.0)),
@@ -6845,14 +6862,14 @@ TEST(ResolveMeleeHitsTest, ReachIsAFull3DDistanceAlongTheTiltedAimDirection) {
 // meleeSwingDirection itself (the swing frame's own parametrization) at the half-angle +/- a
 // margin lands exactly in-plane (v.n == 0), isolating the arc test from thickness.
 TEST(ResolveMeleeHitsTest, ArcBoundaryHoldsInTheTiltedSwingPlane) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const half_angle_rad = std::acos(spec.half_angle_cos);
     double const offset_rad = 10.0 * std::numbers::pi / 180.0;
     ASSERT_GT(half_angle_rad, offset_rad)
         << "the table's half-angle is too narrow for this test's fixed 10-degree margin";
     double const yaw = 0.3;
     double const pitch = 0.7;
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.5;
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.5;
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, yaw, pitch);
 
     std::vector<PlayerState> agents = {
@@ -6899,12 +6916,12 @@ TEST(ResolveMeleeHitsTest, ThicknessBoundaryHoldsAlongTheSwingNormalAndCountsAsI
 // direction, not just its horizontal component -- including a vertical component with the same
 // sign as the pitch.
 TEST(ResolveMeleeHitsTest, KnockbackFollowsTheLatched3DSwingDirection) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const yaw = 0.2;
     double const pitch = std::numbers::pi / 4.0;
     PlayerState const attacker = meleeAttackerWithPitchAt(1, 0.0, 0.0, 0.0, yaw, pitch);
     Vec3<double> const f = aimDirFromYawPitch(yaw, pitch);
-    double const distance_mm = spec.range_mm.numerical_value_in(mm) * 0.6;
+    double const distance_mm = spec.range.numerical_value_in(mm) * 0.6;
 
     std::vector<PlayerState> agents = {attacker, meleeTargetAt(2, pointFromOrigin(f, distance_mm))};
     std::vector<DamageEvent> dmg;
@@ -6928,7 +6945,7 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
     GameMap const map = makeFlatTestMap();
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
 
     PlayerInputState input;
     input.melee_pressed = true;
@@ -6938,7 +6955,7 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
 
     EXPECT_TRUE(next.melee_requested_this_tick);
     EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
-    EXPECT_EQ(next.melee_cooldown_remaining, spec.cooldown);
+    EXPECT_EQ(next.melee_cooldown_remaining, meleeCooldown(WeaponType::k_melee));
     EXPECT_EQ(next.melee_swing_yaw, 12345);
 }
 
@@ -6989,7 +7006,7 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
     state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weaponSpec(WeaponType::k_pistol).magazine;
+        magazineRounds(WeaponType::k_pistol);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -7016,7 +7033,7 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     // PLAN-night4-weapon-pips-pistol-magazine: seed a full magazine, same as a real spawn.
     state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weaponSpec(WeaponType::k_pistol).magazine;
+        magazineRounds(WeaponType::k_pistol);
 
     PlayerInputState input;
     input.desired_slot = state.current_slot;
@@ -7073,8 +7090,7 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
             EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns)
                 << "the arm must not commit while the melee swing locks it";
         } else {
-            EXPECT_EQ(state.arm_cooldown_remaining,
-                      weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+            EXPECT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
                 << "the deferred commit must land the tick the melee swing ends";
             committed = true;
         }
@@ -7147,7 +7163,7 @@ TEST(StepMeleeTest,
 
 // ---------------------------------------------------------------------------
 // PLAN-night8-shock-lance: step()'s melee commit energy gate -- "prev.energy >=
-// meleeSpec(...).energy_cost" (0, always true, for the blade); a commit that clears the gate also
+// meleeOf(...).energy_cost" (0, always true, for the blade); a commit that clears the gate also
 // pays energy_cost out of this tick's own pool, whether or not the swing goes on to hit anything.
 // ---------------------------------------------------------------------------
 
@@ -7169,7 +7185,7 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
     state.energy = LightSuit::energyMax();
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_shock_lance);
     ASSERT_GT(spec.energy_cost, 0) << "test setup: the lance must actually cost energy";
 
     PlayerInputState input;
@@ -7179,7 +7195,7 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
 
     EXPECT_TRUE(next.melee_requested_this_tick);
     EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
-    EXPECT_EQ(next.melee_cooldown_remaining, spec.cooldown);
+    EXPECT_EQ(next.melee_cooldown_remaining, meleeCooldown(WeaponType::k_shock_lance));
     EXPECT_EQ(next.energy, LightSuit::energyMax() - spec.energy_cost);
 }
 
@@ -7191,7 +7207,7 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
 TEST(StepMeleeTest, MeleePressedWithExactlyTheCostBankedCommitsAndEmptiesThePool) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_shock_lance);
     state.energy = spec.energy_cost;
     state.overcharge_remaining_ns = k_overcharge_ns;
 
@@ -7209,7 +7225,7 @@ TEST(StepMeleeTest, MeleePressedWithExactlyTheCostBankedCommitsAndEmptiesThePool
 TEST(StepMeleeTest, MeleePressedWithLessThanTheCostBankedNeitherCommitsNorStartsACooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_shock_lance);
     ASSERT_GT(spec.energy_cost, 0);
     state.energy = spec.energy_cost - 1;
 
@@ -7229,7 +7245,7 @@ TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLate
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
     state.energy = LightSuit::energyMax();
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_shock_lance);
 
     PlayerInputState input;
     input.melee_pressed = true;
@@ -7237,7 +7253,7 @@ TEST(StepMeleeTest, MeleeEnergyCostIsPaidAtCommitRegardlessOfWhetherTheSwingLate
     ASSERT_EQ(next.energy, LightSuit::energyMax() - spec.energy_cost);
 
     // A target well outside range: the swing must miss.
-    double const far_mm = spec.range_mm.numerical_value_in(mm) * 3.0;
+    double const far_mm = spec.range.numerical_value_in(mm) * 3.0;
     std::vector<PlayerState> agents = {
         next, meleeTargetAt(2, Vec3Point<ExactLength>{static_cast<Millimeters>(far_mm) * mm, 0 * mm,
                                                       0 * mm})};
@@ -7256,7 +7272,7 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
     GameMap const map = makeFlatTestMap();
     PlayerState state = shockLanceState();
     state.energy = LightSuit::energyMax();
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_shock_lance);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_shock_lance);
 
     PlayerInputState input;
     input.melee_pressed = true;
@@ -7409,7 +7425,7 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutRefillStopsAtCapacityMinusLiveMinesCount
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = GrenadeChassis::k_mine;
+    state.grenade.chassis = weapon::ImpactBehavior::k_hover;
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7433,7 +7449,7 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutNeverRefillsWhenLiveMinesCountIsAtOrAbov
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = GrenadeChassis::k_ground_mine;
+    state.grenade.chassis = weapon::ImpactBehavior::k_placed;
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7452,7 +7468,7 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = GrenadeChassis::k_bouncy;  // not a mine loadout
+    state.grenade.chassis = weapon::ImpactBehavior::k_bouncy;  // not a mine loadout
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7476,7 +7492,7 @@ TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = GrenadeChassis::k_mine;
+    state.grenade.chassis = weapon::ImpactBehavior::k_hover;
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7544,7 +7560,7 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     PlayerState target;
     target.agent_id = 2;
     target.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
-    target.armor = meleeSpec(WeaponType::k_melee).armor_damage;  // exactly lethal for this one hit
+    target.armor = meleeOf(WeaponType::k_melee).armor_damage;  // exactly lethal for this one hit
     world.agents = {attacker, target};
 
     PlayerInputState attacker_input;
@@ -7595,7 +7611,7 @@ ProjectileState makeChainguRoundInto(DeployableState const& target, std::uint64_
     double const near_face_mm =
         toMillimeters(target.center.x) - toMillimeters(target.half_extents.x);
     ProjectileState round;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.weapon = WeaponType::k_chaingun_s;
     round.owner = owner;
     round.position = Vec3Point<ExactLength>{static_cast<Millimeters>(near_face_mm - 100.0) * mm,
@@ -7789,7 +7805,7 @@ TEST(StepWorldDeployablesTest, MineDrivenToZeroHitpointsExplodesDamagesNearbyAge
     WorldState const next = stepWorld(world, WorldInput{}, map, nullptr, &events);
 
     ASSERT_EQ(events.explosions.size(), 1u);
-    EXPECT_EQ(events.explosions.front().kind, ProjectileKind::k_grenade);
+    EXPECT_EQ(events.explosions.front().kind, weapon::ProjectileType::k_mine);
     EXPECT_EQ(events.explosions.front().projectile_id, deployableProjectileId(mine.id, 0));
 
     ASSERT_EQ(next.agents.size(), 1u);
@@ -7841,11 +7857,11 @@ TEST(StepWorldDeployablesTest, TeammatesChaingunRoundDestroysATeammatesMineWithF
 
 // Same rule through the splash-damage path instead of a direct hit: a bolt_ex exploding on ground
 // contact near the mine (never touching it directly -- see the x offset below, well within
-// k_bolt_ex's own 3000mm blast radius per projectile_properties.hpp) still destroys it via its
-// blast, fired by a fellow team member, with friendly fire off.
+// the ex-tip bolt's own 3000mm blast radius per projectile_properties.hpp) still destroys it via
+// its blast, fired by a fellow team member, with friendly fire off.
 TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyFireOff) {
     GameMap const map = makeFlatTestMap();
-    ASSERT_TRUE(yieldPropertiesForProjectile(ProjectileKind::k_bolt_ex).has_explosion);
+    ASSERT_TRUE(yieldPropertiesForWeapon(WeaponType::k_impaler_ex_s).has_explosion);
     WorldState world;
     world.friendly_fire = false;
 
@@ -7870,7 +7886,8 @@ TEST(StepWorldDeployablesTest, TeammatesBlastDestroysATeammatesMineWithFriendlyF
     world.agents = {teammate};
 
     ProjectileState blast;
-    blast.kind = ProjectileKind::k_bolt_ex;
+    blast.kind = weapon::ProjectileType::k_bolt;
+    blast.weapon = WeaponType::k_impaler_ex_s;
     blast.owner = teammate.agent_id;
     blast.owner_team = teammate.team_id;
     blast.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
@@ -8026,7 +8043,7 @@ TEST(StepWorldDeployablesTest, ShockMineBlastOverchargesTheNearbyAgentItDamages)
     DeployableState mine;
     mine.id = 9;
     mine.kind = DeployableKind::k_mine;
-    mine.payload = GrenadePayload::k_shock;
+    mine.payload = weapon::PayloadType::k_shock;
     mine.center = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1000 * mm};
     mine.half_extents = deployableHalfExtents(DeployableKind::k_mine);
     mine.hitpoints = k_mine_hitpoints;
@@ -8097,7 +8114,8 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
     double const heavy_radius_mm = toMillimetersF64(suitRadiusMm(SuitType::k_heavy));
     double const capture_radius_mm =
         toMillimetersF64(
-            yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm) *
+            yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade))
+                .explosion_radius_mm) *
         k_mine_arm_fraction_percent / 100.0;
     double const alert_ds_mm = capture_radius_mm * 0.5;
     ASSERT_GT(alert_ds_mm, toMillimetersF64(k_mine_radius_mm))
@@ -8140,7 +8158,7 @@ struct StickyFuseResult {
     double velocity_after_mm_s = 0.0;
 };
 
-StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, GrenadePayload payload,
+StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType payload,
                                         std::uint8_t damage_percent) {
     WorldState world;
     PlayerState owner;
@@ -8155,13 +8173,13 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, GrenadePayload paylo
     world.agents = {owner, target};
 
     ProjectileState grenade;
-    grenade.kind = ProjectileKind::k_grenade;
-    grenade.chassis = GrenadeChassis::k_sticky;
+    grenade.kind = weapon::ProjectileType::k_grenade;
+    grenade.chassis = weapon::ImpactBehavior::k_sticky;
     grenade.payload = payload;
     // A sticky chassis is thrown-only (grenadeSpecForFiredWeapon never returns it) -- weapon ==
-    // k_arm_throw keeps this fixture's kinetic case at the full (thrown) 200 impulse_percent,
+    // an arm throwable keeps this fixture's kinetic case at the full (thrown) 200 impulse_percent,
     // PLAN-night1-launcher-kinetic's flag-drop/impulse gate.
-    grenade.weapon = WeaponType::k_arm_throw;
+    grenade.weapon = k_default_arm_throw;
     grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
     grenade.spawn_timestamp = world.tick;
@@ -8188,8 +8206,9 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndRoughlyDoublesKnockbac
     GameMap const map = makeFlatTestMap();
 
     StickyFuseResult const explosive =
-        runStickyGrenadeToFuse(map, GrenadePayload::k_explosive, 100);
-    StickyFuseResult const kinetic = runStickyGrenadeToFuse(map, GrenadePayload::k_kinetic, 50);
+        runStickyGrenadeToFuse(map, weapon::PayloadType::k_explosive, 100);
+    StickyFuseResult const kinetic =
+        runStickyGrenadeToFuse(map, weapon::PayloadType::k_impulse, 50);
 
     ASSERT_GT(explosive.shield_lost, 0) << "test setup: the explosive fixture must have exploded";
     EXPECT_EQ(kinetic.shield_lost, explosive.shield_lost / 2);
@@ -8215,8 +8234,8 @@ namespace {
 // 300mm radius, well under this test's 1500mm offset), so only the blast's SPLASH push is
 // measured, never a direct hit. `chassis` is k_impact so an exploding kind never bounces away
 // first. Returns the target's own speed once the round has fully despawned.
-double blastSpeedAtFixedDistance(GameMap const& map, ProjectileKind kind, WeaponType weapon,
-                                 GrenadePayload payload, Millimeters target_x_mm) {
+double blastSpeedAtFixedDistance(GameMap const& map, weapon::ProjectileType kind, WeaponType weapon,
+                                 weapon::PayloadType payload, Millimeters target_x_mm) {
     WorldState world;
     PlayerState target;
     target.agent_id = 1;
@@ -8227,7 +8246,7 @@ double blastSpeedAtFixedDistance(GameMap const& map, ProjectileKind kind, Weapon
 
     ProjectileState round;
     round.kind = kind;
-    round.chassis = GrenadeChassis::k_impact;
+    round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = payload;
     round.weapon = weapon;
     round.owner = 99;  // not the target, never in world.agents
@@ -8253,11 +8272,11 @@ TEST(SmokeTest,
     constexpr Millimeters k_target_x_mm = 1500;
 
     double const grenade_speed =
-        blastSpeedAtFixedDistance(map, ProjectileKind::k_grenade, WeaponType::k_thumper,
-                                  GrenadePayload::k_kinetic, k_target_x_mm);
-    double const disc_speed =
-        blastSpeedAtFixedDistance(map, ProjectileKind::k_disc, WeaponType::k_disc_launcher_s,
-                                  GrenadePayload::k_explosive, k_target_x_mm);
+        blastSpeedAtFixedDistance(map, weapon::ProjectileType::k_grenade, WeaponType::k_thumper,
+                                  weapon::PayloadType::k_impulse, k_target_x_mm);
+    double const disc_speed = blastSpeedAtFixedDistance(
+        map, weapon::ProjectileType::k_disc, WeaponType::k_disc_launcher_s,
+        weapon::PayloadType::k_explosive, k_target_x_mm);
 
     ASSERT_GT(disc_speed, 0.0) << "test setup: the disc blast must have pushed the target";
     EXPECT_GT(grenade_speed, 0.0) << "test setup: the fired kinetic round must still push some";
@@ -8325,7 +8344,7 @@ TEST(ArmWeaponSlotTest, FiringWithThreeShotsReadyConsumesOneAndSetsTheRailgunsOw
     EXPECT_EQ(state.fired_weapon, WeaponType::k_railgun);
     EXPECT_EQ(state.grenades_ready, 2);
     EXPECT_EQ(state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_arm)],
-              weaponSpec(WeaponType::k_railgun).fire_cooldown);
+              weapon::describe(WeaponType::k_railgun).cooldown);
 }
 
 TEST(ArmWeaponSlotTest, FiringWithAnEmptyPouchNeverFires) {
@@ -8580,8 +8599,8 @@ TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
 
 // Test contract (b): "grenade throw, mine, ... flag throw" all commit through the same
 // arm_charge_ns/throw_requested_this_tick mechanism regardless of WHAT arm_item names (mine vs.
-// grenade is a GrenadeChassis choice step() never inspects) -- so every throwable ArmItem is one
-// data point of the identical step()-level rule.
+// grenade is a weapon::ImpactBehavior choice step() never inspects) -- so every throwable ArmItem
+// is one data point of the identical step()-level rule.
 TEST(StepArmOverchargeGateTest,
      HeldChargeNeverAdvancesOrRequestsAThrowWhileOverchargedForEveryThrowableArmItem) {
     GameMap const map = makeFlatTestMap();
@@ -8659,7 +8678,7 @@ TEST(
 
     input.throw_held = false;  // the commit tick: cooldown starts, the pouch is spent here
     state = step(state, input, map, LightSuit{});
-    ASSERT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown)
+    ASSERT_EQ(state.arm_cooldown_remaining, weapon::describe(k_default_arm_throw).cooldown)
         << "test setup: must actually have committed";
     std::uint8_t const ready_after_commit = state.grenades_ready;
 
@@ -8681,8 +8700,8 @@ TEST(
         << "overcharge must suppress the release itself, not just a fresh commit";
     EXPECT_EQ(state.grenades_ready, ready_after_commit)
         << "the pouch cost already paid at commit is never refunded";
-    EXPECT_EQ(state.arm_cooldown_remaining, weaponSpec(WeaponType::k_arm_throw).fire_cooldown -
-                                                swing_ticks * k_physics_tick_ns * ns)
+    EXPECT_EQ(state.arm_cooldown_remaining,
+              weapon::describe(k_default_arm_throw).cooldown - swing_ticks * k_physics_tick_ns * ns)
         << "the cooldown keeps decaying on schedule despite the missed release";
 }
 
@@ -8868,14 +8887,14 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
 
     ASSERT_EQ(events.fires.size(), 1u);
     FireEvent const& fire = events.fires.front();
-    EXPECT_EQ(fire.kind, ProjectileKind::k_rail_slug);
+    EXPECT_EQ(fire.kind, weapon::ProjectileType::k_rail_slug);
     EXPECT_EQ(fire.owner, agent.agent_id);
 
     double const speed_mm_s =
         magnitude(Vec3<double>{static_cast<double>(fire.velocity.x.numerical_value_in(mm / s)),
                                static_cast<double>(fire.velocity.y.numerical_value_in(mm / s)),
                                static_cast<double>(fire.velocity.z.numerical_value_in(mm / s))});
-    EXPECT_NEAR(speed_mm_s, weaponSpec(WeaponType::k_railgun).launch_speed_mm_per_second, 1.0);
+    EXPECT_NEAR(speed_mm_s, launchSpeedMmPerSecond(WeaponType::k_railgun), 1.0);
 
     // The right-shoulder mount sits ABOVE eye height (mirrors the shoulder mount's own "+up"
     // offset) -- unlike the hand mount, which sits below it -- so the muzzle the slug left from

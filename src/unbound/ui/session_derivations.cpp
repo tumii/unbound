@@ -70,14 +70,17 @@ std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
     return SegmentColor{255, 255, 255};
 }
 
-// ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_projectile` ->
-// world::projectileHue(tint_value) (the raw ProjectileKind byte); `k_team` -> world::teamHue
+// ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_weapon` ->
+// world::weaponHue(tint_value) (the raw weapon::WeaponType byte); `k_team` -> world::teamHue
 // (white for a tint_value teamHue does not know, e.g. 0 or the spectator sentinel); `k_none` ->
 // nullopt (the line's own tone colour).
 std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_value) {
     switch (tint) {
-        case SegmentTint::k_projectile: {
-            ProjectileHue const hue = projectileHue(tint_value);
+        case SegmentTint::k_weapon: {
+            if (tint_value >= toUnderlying(weapon::WeaponType::k_count)) {
+                return toSegmentColor(1.0f, 1.0f, 1.0f);
+            }
+            ProjectileHue const hue = weaponHue(static_cast<weapon::WeaponType>(tint_value));
             return toSegmentColor(hue.r, hue.g, hue.b);
         }
         case SegmentTint::k_team: {

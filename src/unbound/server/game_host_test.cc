@@ -980,7 +980,7 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     initial.agents = {ego};
     ProjectileState round;  // owned by the first server-assigned id (the joiner)
     round.owner = 1;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
     initial.projectiles = {round};
@@ -1438,12 +1438,12 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     initial.agents = {ego, ally, foe};
     ProjectileState round_on_ally;
     round_on_ally.owner = k_ego_agent_id;
-    round_on_ally.kind = ProjectileKind::k_chaingun_round;
+    round_on_ally.kind = weapon::ProjectileType::k_bullet_light;
     round_on_ally.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round_on_ally.prev_position = round_on_ally.position;
     ProjectileState round_on_foe;
     round_on_foe.owner = k_ego_agent_id;
-    round_on_foe.kind = ProjectileKind::k_chaingun_round;
+    round_on_foe.kind = weapon::ProjectileType::k_bullet_light;
     round_on_foe.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 100 * mm};
     round_on_foe.prev_position = round_on_foe.position;
     initial.projectiles = {round_on_ally, round_on_foe};
@@ -2603,7 +2603,7 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
             if (dg.empty() || messageType(dg) != MessageType::k_events) continue;
             for (NetGameEvent const& ev : decodeDeliveredEvents(dg, &receiver)) {
                 if (ev.owner == my_id && ev.kind == NetEventKind::k_fire &&
-                    ev.projectile_kind == ProjectileKind::k_grenade) {
+                    weapon::projectile(ev.weapon) == weapon::ProjectileType::k_grenade) {
                     grenade_fire_delivered = true;
                 }
             }
@@ -2620,7 +2620,8 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         host.tick();
 
         for (ProjectileState const& p : host.state().projectiles) {
-            if (p.owner == my_id && p.kind == ProjectileKind::k_grenade) grenade_in_world = true;
+            if (p.owner == my_id && p.kind == weapon::ProjectileType::k_grenade)
+                grenade_in_world = true;
         }
     }
 
@@ -2711,7 +2712,7 @@ TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
     initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
     ProjectileState round;
     round.owner = k_ego_agent_id;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = Vec3Point<ExactLength>{19000 * mm, 0 * mm, 5000 * mm};
     round.prev_position = round.position;
     round.velocity =

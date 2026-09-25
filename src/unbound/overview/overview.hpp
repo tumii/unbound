@@ -50,7 +50,7 @@ struct OverviewAgent {
 struct OverviewShot {
     std::int32_t x_mm = 0;
     std::int32_t y_mm = 0;
-    ProjectileKind kind = ProjectileKind::k_test_ball;
+    weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
     friend bool operator==(OverviewShot const&, OverviewShot const&) = default;
 };
 
@@ -62,7 +62,7 @@ struct OverviewBlast {
     std::int64_t age_ns = 0;
     /// The exploding projectile's own kind (Explosion::source_projectile_kind), so the ring draws
     /// in that projectile's colour -- the same colorForProjectileKind lookup a shot's dot uses.
-    ProjectileKind kind = ProjectileKind::k_test_ball;
+    weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
     friend bool operator==(OverviewBlast const&, OverviewBlast const&) = default;
 };
 

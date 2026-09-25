@@ -492,7 +492,7 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
 
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const w = static_cast<WeaponType>(i);
-        if (w == WeaponType::k_arm_throw || w == WeaponType::k_none || w == WeaponType::k_railgun) {
+        if (w == k_default_arm_throw || w == WeaponType::k_none || w == WeaponType::k_railgun) {
             continue;
         }
         check_fits(SuitType::k_heavy, InventorySlot::k_weapon_4, w);
@@ -786,17 +786,17 @@ TEST(MeleeSwingNormalTest, IsOrthogonalToTheSwingDirectionForEverySweep) {
 // --- meleeSwingProgress / meleeBladePose ---
 
 TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughTheFade) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
 
     PlayerState state;
     state.melee_cooldown_remaining = 0 * ns;
     EXPECT_FALSE(meleeSwingProgress(state).has_value());
 
-    state.melee_cooldown_remaining = spec.cooldown;
+    state.melee_cooldown_remaining = meleeCooldown(WeaponType::k_melee);
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 0.0, 1e-9);
 
-    state.melee_cooldown_remaining = spec.cooldown - spec.swing;
+    state.melee_cooldown_remaining = meleeCooldown(WeaponType::k_melee) - spec.swing;
     ASSERT_TRUE(meleeSwingProgress(state).has_value());
     EXPECT_NEAR(*meleeSwingProgress(state), 1.0, 1e-9);
 
@@ -806,7 +806,7 @@ TEST(MeleeSwingProgressTest, RestIsNulloptCommitIsZeroAndItStaysAValueThroughThe
 }
 
 TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) {
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
 
     PlayerState state;
@@ -821,17 +821,17 @@ TEST(MeleeBladePoseTest, SweepsFromTheLeftEndToTheRightEndAndSpansPivotToRange) 
     EXPECT_NEAR(at_end.forward.x, std::cos(-half_angle), 1e-9);
     EXPECT_NEAR(at_end.forward.y, std::sin(-half_angle), 1e-9);
 
-    EXPECT_QUANTITY_NEAR(spec.range_mm * 0.5, at_start.half_extents.z, k_tol);
+    EXPECT_QUANTITY_NEAR(spec.range * 0.5, at_start.half_extents.z, k_tol);
     Vec3<Length> const pivot =
         eyePoint(state) - Vec3<Length>{0.0 * mm, 0.0 * mm, k_melee_pivot_below_eye_mm};
-    EXPECT_QUANTITY_NEAR(spec.range_mm * 0.5, magnitude(at_start.center - pivot), k_tol);
+    EXPECT_QUANTITY_NEAR(spec.range * 0.5, magnitude(at_start.center - pivot), k_tol);
     EXPECT_QUANTITY_NEAR(eyeHeightMm(SuitType::k_light) - k_melee_pivot_below_eye_mm, pivot.z,
                          k_tol);
 }
 
 // meleeBladePose's own \detail (PLAN-night8-shock-lance): "blade half width/height from
 // weaponBoxHalfExtents of the melee slot's own occupant" -- reads state.weapons[k_melee], not a
-// hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeSpec(k_shock_lance) happen to share
+// hardcoded k_melee. weaponBoxHalfExtents(k_shock_lance)/meleeOf(k_shock_lance) happen to share
 // the blade's own numbers today (weapon_shape_test.cc/melee_table_test.cc pin that relation
 // directly), so this test names the equipped weapon explicitly rather than a literal, to stay a
 // real regression pin regardless.
@@ -842,11 +842,11 @@ TEST(MeleeBladePoseTest, UsesTheEquippedMeleeWeaponsOwnSpecAndBox) {
     state.melee_swing_yaw = 0;
 
     WeaponType const equipped = state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
-    MeleeSpec const& spec = meleeSpec(equipped);
+    weapon::Melee const& spec = meleeOf(equipped);
     Vec3<Length> const silhouette = weaponBoxHalfExtents(equipped);
 
     WeaponBoxPose const pose = meleeBladePose(state, 0.5);
-    EXPECT_QUANTITY_NEAR(spec.range_mm * 0.5, pose.half_extents.z, k_tol);
+    EXPECT_QUANTITY_NEAR(spec.range * 0.5, pose.half_extents.z, k_tol);
     EXPECT_QUANTITY_EQ(silhouette.x, pose.half_extents.x);
     EXPECT_QUANTITY_EQ(silhouette.y, pose.half_extents.y);
 }
@@ -924,7 +924,7 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
         idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_2);
     WeaponBoxPose const expected_sidearm_held =
         weaponPose(state, aim_dir, InventorySlot::k_weapon_1,
-                   heldMount(weaponSpec(WeaponType::k_pistol).slot));
+                   heldMount(weapon::describe(WeaponType::k_pistol).category));
     EXPECT_QUANTITY_NEAR(expected_small_idle.center.x,
                          poses[static_cast<std::size_t>(InventorySlot::k_weapon_2)]->center.x,
                          k_tol);
@@ -937,7 +937,7 @@ TEST(WeaponBoxPosesTest, EmptySlotsAreNulloptAndSwapInProgressShowsBothEnds) {
         weaponBoxPoses(state, aim_dir);
     WeaponBoxPose const expected_small_held =
         weaponPose(state, aim_dir, InventorySlot::k_weapon_2,
-                   heldMount(weaponSpec(WeaponType::k_chaingun_s).slot));
+                   heldMount(weapon::describe(WeaponType::k_chaingun_s).category));
     WeaponBoxPose const expected_sidearm_idle =
         idleWeaponPose(state, aim_dir, InventorySlot::k_weapon_1);
     EXPECT_QUANTITY_NEAR(expected_small_held.center.x,
@@ -981,8 +981,9 @@ TEST(WeaponBoxPosesTest, EveryOtherOccupiedSlotStaysAtItsIdlePoseDuringASwap) {
 
 TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
     PlayerState state = makeState(SuitType::k_light);
-    MeleeSpec const& spec = meleeSpec(WeaponType::k_melee);
-    state.melee_cooldown_remaining = spec.cooldown - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+    weapon::Melee const& spec = meleeOf(WeaponType::k_melee);
+    state.melee_cooldown_remaining =
+        meleeCooldown(WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -1282,7 +1283,7 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
         state.timestamp = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
 
         double const angle_before = chaingunSpinAngle(state, slot);
-        state.timestamp = state.timestamp + weaponSpec(type).fire_cooldown;
+        state.timestamp = state.timestamp + weapon::describe(type).cooldown;
         double const angle_after = chaingunSpinAngle(state, slot);
 
         double const two_pi = 2.0 * std::numbers::pi_v<double>;
@@ -1298,7 +1299,7 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         5'000'000 * ns;
     std::int64_t const period_ns = chaingunBarrelCount(WeaponType::k_chaingun_m) *
-                                   toNanos(weaponSpec(WeaponType::k_chaingun_m).fire_cooldown);
+                                   toNanos(weapon::describe(WeaponType::k_chaingun_m).cooldown);
     state.timestamp = tickFromNanos(period_ns * 3);
     EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_3), 0.0, 1e-9);
 }
@@ -1315,7 +1316,7 @@ TEST(CrossbowSpinAngleTest, FullMagazineIsZero) {
     PlayerState state;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
     state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        weaponSpec(WeaponType::k_impaler_m).magazine;
+        magazineRounds(WeaponType::k_impaler_m);
     EXPECT_EQ(crossbowSpinAngle(state, InventorySlot::k_weapon_3), 0.0);
 }
 
@@ -1324,10 +1325,11 @@ TEST(CrossbowSpinAngleTest, FullMagazineIsZero) {
 TEST(CrossbowSpinAngleTest, OneRoundFiredMidCooldownIsStrictlyBetweenZeroAndOneStep) {
     PlayerState state;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = spec.magazine - 1;
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        magazineRounds(spec.type) - 1;
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        spec.fire_cooldown / 2;
+        spec.cooldown / 2;
 
     double const angle = crossbowSpinAngle(state, InventorySlot::k_weapon_3);
     double const step =
@@ -1341,10 +1343,10 @@ TEST(CrossbowSpinAngleTest, OneRoundFiredMidCooldownIsStrictlyBetweenZeroAndOneS
 TEST(CrossbowSpinAngleTest, ReloadingWithEveryRoundFiredWrapsToZero) {
     PlayerState state;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = 0;
     state.magazine_reload_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        spec.magazine_reload;
+        magazineReload(spec.type);
 
     EXPECT_NEAR(crossbowSpinAngle(state, InventorySlot::k_weapon_3), 0.0, 1e-9);
 }
@@ -1357,16 +1359,15 @@ TEST(CrossbowSpinAngleTest, ReloadingWithEveryRoundFiredWrapsToZero) {
 TEST(CrossbowSpinAngleTest, AngleNeverDecreasesWhileFiringThroughAMagazine) {
     PlayerState state;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] = WeaponType::k_impaler_m;
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_m);
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_m);
     std::size_t const slot = static_cast<std::size_t>(InventorySlot::k_weapon_3);
 
     double previous_angle = -1.0;
-    for (std::uint8_t fired = 1; fired < spec.magazine; ++fired) {
-        state.magazine_rounds[slot] = static_cast<std::uint8_t>(spec.magazine - fired);
+    for (std::uint8_t fired = 1; fired < magazineRounds(spec.type); ++fired) {
+        state.magazine_rounds[slot] = static_cast<std::uint8_t>(magazineRounds(spec.type) - fired);
         for (int step10 = 0; step10 <= 10; ++step10) {
-            std::int64_t const elapsed_ns = toNanos(spec.fire_cooldown) * step10 / 10;
-            state.slot_cooldown_remaining[slot] =
-                spec.fire_cooldown - NanosecondI64{elapsed_ns * ns};
+            std::int64_t const elapsed_ns = toNanos(spec.cooldown) * step10 / 10;
+            state.slot_cooldown_remaining[slot] = spec.cooldown - NanosecondI64{elapsed_ns * ns};
             double const angle = crossbowSpinAngle(state, InventorySlot::k_weapon_3);
             EXPECT_GE(angle + 1e-9, previous_angle)
                 << "fired " << static_cast<int>(fired) << " step10 " << step10;
@@ -1380,12 +1381,13 @@ TEST(CrossbowSpinAngleTest, AngleNeverDecreasesWhileFiringThroughAMagazine) {
 TEST(CrossbowSpinAngleTest, SignIsPositiveJustAfterAStepBoundary) {
     PlayerState state;
     state.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_impaler_s;
-    WeaponSpec const& spec = weaponSpec(WeaponType::k_impaler_s);
-    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = spec.magazine - 1;
+    weapon::WeaponDescription const& spec = weapon::describe(WeaponType::k_impaler_s);
+    state.magazine_rounds[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        magazineRounds(spec.type) - 1;
     // Just past the fire tick: almost the full cooldown still remaining, i.e. progress just above
     // 0 -- the very start of the first step.
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        spec.fire_cooldown - NanosecondI64{1'000'000 * ns};
+        spec.cooldown - NanosecondI64{1'000'000 * ns};
 
     EXPECT_GT(crossbowSpinAngle(state, InventorySlot::k_weapon_2), 0.0);
 }

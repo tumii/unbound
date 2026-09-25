@@ -416,10 +416,11 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
     }
 
     for (ProjectileState const& p : server.state().projectiles) {
-        EXPECT_NE(p.kind, ProjectileKind::k_disc) << "a disc the turret shot down must not linger";
+        EXPECT_NE(p.kind, weapon::ProjectileType::k_disc)
+            << "a disc the turret shot down must not linger";
     }
     for (ProjectileState const& p : client.state().projectiles) {
-        EXPECT_NE(p.kind, ProjectileKind::k_disc)
+        EXPECT_NE(p.kind, weapon::ProjectileType::k_disc)
             << "the client's synced world must reflect the host-side explosion too";
     }
 }
@@ -672,7 +673,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
     int mortar_count = 0;
     for (ProjectileState const& p : server.state().projectiles) {
         if (p.owner != joiner) continue;
-        EXPECT_EQ(p.kind, ProjectileKind::k_mortar);
+        EXPECT_EQ(p.kind, weapon::ProjectileType::k_mortar_shell);
         ++mortar_count;
     }
     EXPECT_EQ(mortar_count, 1)
@@ -1335,7 +1336,7 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     ProjectileState round;  // owned by the joiner's own (predictable) id 3 -- ids continue past
                             // the seeded bot's id 2 (GameServer's own doc)
     round.owner = 3;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     round.prev_position = round.position;
     initial.projectiles = {round};

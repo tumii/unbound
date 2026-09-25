@@ -20,7 +20,7 @@ namespace unbound::app {
 namespace {
 
 std::int32_t cooldownTicks(WeaponType weapon) {
-    return static_cast<std::int32_t>(weaponSpec(weapon).fire_cooldown.numerical_value_in(ns) /
+    return static_cast<std::int32_t>(weapon::describe(weapon).cooldown.numerical_value_in(ns) /
                                      k_physics_tick_ns);
 }
 
@@ -221,7 +221,7 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
 
 // Integration check (real stepWorld, not just bossInput in isolation): the behind-target branch's
 // sidearm action actually fires the shotgun bossLoadout() carries in InventorySlot::k_weapon_1 --
-// a six-pellet volley, all ProjectileKind::k_chaingun_round (the shotgun's own catalogue row,
+// a six-pellet volley, all weapon::ProjectileType::k_bullet_light (the shotgun's own catalogue row,
 // physics/weapon_table.hpp), the unique signature six simultaneous same-kind projectiles from one
 // fire_requested tick gives among every weapon in bossLoadout().
 TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
@@ -244,9 +244,9 @@ TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
         world = stepWorld(world, input, map);
         int chaingun_round_count = 0;
         for (ProjectileState const& p : world.projectiles) {
-            if (p.kind == ProjectileKind::k_chaingun_round) ++chaingun_round_count;
+            if (p.kind == weapon::ProjectileType::k_bullet_light) ++chaingun_round_count;
         }
-        if (chaingun_round_count == weaponSpec(WeaponType::k_shotgun).pellets) {
+        if (chaingun_round_count == weapon::describe(WeaponType::k_shotgun).firing.pellets) {
             found_shotgun_volley = true;
         }
     }

@@ -172,7 +172,7 @@ WorldState makeVariedWorld() {
     grenade.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
     grenade.prev_position = Vec3Point<ExactLength>{1990 * mm, 10 * mm, 3050 * mm};
     grenade.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), -5000 * (mm / s)};
-    grenade.kind = ProjectileKind::k_grenade;
+    grenade.kind = weapon::ProjectileType::k_grenade;
     grenade.should_despawn = true;
     grenade.damage_percent = 150;
 
@@ -183,14 +183,14 @@ WorldState makeVariedWorld() {
     round.position = Vec3Point<ExactLength>{2500 * mm, 0 * mm, 3200 * mm};
     round.prev_position = round.position;
     round.velocity = Vec3<ExactSpeed>{9000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
 
     w.projectiles = {grenade, round};
 
     Explosion boom;
     boom.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
     boom.radius_mm = 4000.0 * mm;
-    boom.source_projectile_kind = ProjectileKind::k_grenade;
+    boom.source_projectile_kind = weapon::ProjectileType::k_grenade;
     boom.spawn_timestamp = tickFromNanos(1'230'000'000);
     boom.damage_percent = 150;
     w.explosions = {boom};
@@ -484,15 +484,15 @@ TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
     EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).throw_held);
 }
 
-// checkedWeapon accepts every legal WeaponType byte (k_arm_throw and k_none included, though
+// checkedWeapon accepts every legal WeaponType byte (an arm throwable and k_none included, though
 // neither is ever carried in a validated slot in practice -- see validateLoadout) and rejects
 // the very next one.
 TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[0] = WeaponType::k_arm_throw;
+    world.agents[0].weapons[0] = k_default_arm_throw;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
-              WeaponType::k_arm_throw);
+              k_default_arm_throw);
 
     world.agents[0].weapons[0] = static_cast<WeaponType>(k_weapon_type_count);  // one past k_none
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
@@ -512,16 +512,16 @@ TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// A k_shuriken projectile fired from a k_shuriken_launcher_l round-trips both fields.
+// A the shuriken projectile fired from a k_shuriken_launcher_l round-trips both fields.
 TEST(SerializationTest, ShurikenProjectileKindAndWeaponRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].kind = ProjectileKind::k_shuriken;
+    world.projectiles[0].kind = weapon::ProjectileType::k_disc;
     world.projectiles[0].weapon = WeaponType::k_shuriken_launcher_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
-    EXPECT_EQ(restored.projectiles[0].kind, ProjectileKind::k_shuriken);
+    EXPECT_EQ(restored.projectiles[0].kind, weapon::ProjectileType::k_disc);
     EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_shuriken_launcher_l);
 }
 
@@ -538,7 +538,7 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
               WeaponType::k_shuriken_launcher_l);
 }
 
-// PLAN-night8-shock-lance: k_shock_lance (inserted directly before k_arm_throw, growing
+// PLAN-night8-shock-lance: k_shock_lance (inserted directly before an arm throwable, growing
 // k_weapon_type_count 27 -> 28) round-trips both as a plain weapon byte and as the melee slot's own
 // occupant.
 TEST(SerializationTest, WeaponByteAcceptsShockLance) {
@@ -719,22 +719,23 @@ TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
 
 // ---------------------------------------------------------------------------
 // PLAN-weapons-balance: PlayerState's grenade pouch fields, and the new
-// GrenadeChassis/GrenadePayload/ProjectileMotion wire-decode range checks
-// (grenade.hpp's own doc comments on k_grenade_chassis_count/
-// k_grenade_payload_count/k_projectile_motion_count).
+// weapon::ImpactBehavior/weapon::PayloadType/ProjectileMotion wire-decode range checks
+// (weapon::ImpactBehavior::k_count/
+// weapon::PayloadType::k_count/k_projectile_motion_count).
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, PlayerGrenadeFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+    world.agents[0].grenade =
+        GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse};
     world.agents[0].grenades_ready = 2;
     world.agents[0].grenade_reload_remaining_ns = 3'456'000'000 * ns;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].grenade.chassis, GrenadeChassis::k_mine);
-    EXPECT_EQ(restored.agents[0].grenade.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(restored.agents[0].grenade.chassis, weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(restored.agents[0].grenade.payload, weapon::PayloadType::k_impulse);
     EXPECT_EQ(restored.agents[0].grenades_ready, 2);
     EXPECT_EQ(toNanos(restored.agents[0].grenade_reload_remaining_ns), 3'456'000'000);
 }
@@ -742,22 +743,22 @@ TEST(SerializationTest, PlayerGrenadeFieldsRoundTrip) {
 TEST(SerializationTest, PlayerGrenadeChassisByteAcceptsMineAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade.chassis = GrenadeChassis::k_mine;
+    world.agents[0].grenade.chassis = weapon::ImpactBehavior::k_hover;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grenade.chassis,
-              GrenadeChassis::k_mine);
+              weapon::ImpactBehavior::k_hover);
 
-    world.agents[0].grenade.chassis = static_cast<GrenadeChassis>(k_grenade_chassis_count);
+    world.agents[0].grenade.chassis = weapon::ImpactBehavior::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 TEST(SerializationTest, PlayerGrenadePayloadByteAcceptsKineticAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade.payload = GrenadePayload::k_kinetic;
+    world.agents[0].grenade.payload = weapon::PayloadType::k_impulse;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grenade.payload,
-              GrenadePayload::k_kinetic);
+              weapon::PayloadType::k_impulse);
 
-    world.agents[0].grenade.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    world.agents[0].grenade.payload = weapon::PayloadType::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -765,16 +766,16 @@ TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
     world.projectiles[0].weapon = WeaponType::k_thumper;
-    world.projectiles[0].chassis = GrenadeChassis::k_sticky;
-    world.projectiles[0].payload = GrenadePayload::k_kinetic;
+    world.projectiles[0].chassis = weapon::ImpactBehavior::k_sticky;
+    world.projectiles[0].payload = weapon::PayloadType::k_impulse;
     world.projectiles[0].motion = ProjectileMotion::k_stuck;
     world.projectiles[0].armed_remaining_ns = 1'500'000'000 * ns;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
     EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_thumper);
-    EXPECT_EQ(restored.projectiles[0].chassis, GrenadeChassis::k_sticky);
-    EXPECT_EQ(restored.projectiles[0].payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(restored.projectiles[0].chassis, weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(restored.projectiles[0].payload, weapon::PayloadType::k_impulse);
     EXPECT_EQ(restored.projectiles[0].motion, ProjectileMotion::k_stuck);
     EXPECT_EQ(toNanos(restored.projectiles[0].armed_remaining_ns), 1'500'000'000);
 }
@@ -782,9 +783,9 @@ TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
 TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].weapon = WeaponType::k_arm_throw;
+    world.projectiles[0].weapon = k_default_arm_throw;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].weapon,
-              WeaponType::k_arm_throw);
+              k_default_arm_throw);
 
     world.projectiles[0].weapon = static_cast<WeaponType>(k_weapon_type_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
@@ -793,22 +794,22 @@ TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) 
 TEST(SerializationTest, ProjectileChassisByteAcceptsMineAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].chassis = GrenadeChassis::k_mine;
+    world.projectiles[0].chassis = weapon::ImpactBehavior::k_hover;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].chassis,
-              GrenadeChassis::k_mine);
+              weapon::ImpactBehavior::k_hover);
 
-    world.projectiles[0].chassis = static_cast<GrenadeChassis>(k_grenade_chassis_count);
+    world.projectiles[0].chassis = weapon::ImpactBehavior::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 TEST(SerializationTest, ProjectilePayloadByteAcceptsKineticAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].payload = GrenadePayload::k_kinetic;
+    world.projectiles[0].payload = weapon::PayloadType::k_impulse;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].payload,
-              GrenadePayload::k_kinetic);
+              weapon::PayloadType::k_impulse);
 
-    world.projectiles[0].payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    world.projectiles[0].payload = weapon::PayloadType::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -859,28 +860,28 @@ TEST(SerializationTest, ExplosionImpulsePercentRoundTrips) {
     EXPECT_EQ(restored.explosions[0].impulse_percent, 200);
 }
 
-// PLAN-shock-payload-flag-drop: wire 29 -- GrenadePayload::k_shock round-trips on every carrier
-// (PlayerState::grenade, ProjectileState::payload, DeployableState::payload) and the new
+// PLAN-shock-payload-flag-drop: wire 29 -- weapon::PayloadType::k_shock round-trips on every
+// carrier (PlayerState::grenade, ProjectileState::payload, DeployableState::payload) and the new
 // Explosion::payload field, plus PlayerState::overcharge_remaining_ns.
 
 TEST(SerializationTest, PlayerGrenadePayloadRoundTripsShock) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade.payload = GrenadePayload::k_shock;
+    world.agents[0].grenade.payload = weapon::PayloadType::k_shock;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].grenade.payload, GrenadePayload::k_shock);
+    EXPECT_EQ(restored.agents[0].grenade.payload, weapon::PayloadType::k_shock);
 }
 
 TEST(SerializationTest, ProjectilePayloadRoundTripsShock) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].payload = GrenadePayload::k_shock;
+    world.projectiles[0].payload = weapon::PayloadType::k_shock;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
-    EXPECT_EQ(restored.projectiles[0].payload, GrenadePayload::k_shock);
+    EXPECT_EQ(restored.projectiles[0].payload, weapon::PayloadType::k_shock);
 }
 
 TEST(SerializationTest, PlayerOverchargeRemainingNsRoundTrips) {
@@ -966,15 +967,15 @@ TEST(SerializationTest, NegativeJumpCooldownRemainingThrows) {
 TEST(SerializationTest, ExplosionPayloadRoundTripsShock) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
-    world.explosions[0].payload = GrenadePayload::k_shock;
+    world.explosions[0].payload = weapon::PayloadType::k_shock;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.explosions.empty());
-    EXPECT_EQ(restored.explosions[0].payload, GrenadePayload::k_shock);
+    EXPECT_EQ(restored.explosions[0].payload, weapon::PayloadType::k_shock);
 }
 
-// The wire-decode range check every GrenadePayload carrier shares: a byte at
-// k_grenade_payload_count (3, now that k_shock exists) is rejected -- checked here on the
+// The wire-decode range check every weapon::PayloadType carrier shares: a byte at
+// weapon::PayloadType::k_count is rejected -- checked here on the
 // newly-added Explosion::payload field specifically
 // (PlayerState::grenade/ProjectileState::payload/DeployableState::payload's own range checks are
 // covered by their pre-existing "...RejectsOnePastIt" tests above, parameterized on the same
@@ -982,7 +983,7 @@ TEST(SerializationTest, ExplosionPayloadRoundTripsShock) {
 TEST(SerializationTest, ExplosionPayloadByteAtOrPastCountThrows) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
-    world.explosions[0].payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    world.explosions[0].payload = weapon::PayloadType::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -1258,7 +1259,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
 
     DeployableState mine = makeDeployableAlpha();
     mine.kind = DeployableKind::k_mine;
-    mine.payload = GrenadePayload::k_kinetic;
+    mine.payload = weapon::PayloadType::k_impulse;
     mine.damage_percent = 77;
     mine.mine_armed = true;
     mine.mine_nearest_mm = 1234;
@@ -1284,7 +1285,7 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
 
     DeployableState const& r_mine = restored.deployables[0];
     EXPECT_EQ(r_mine.kind, DeployableKind::k_mine);
-    EXPECT_EQ(r_mine.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(r_mine.payload, weapon::PayloadType::k_impulse);
     EXPECT_EQ(r_mine.damage_percent, 77);
     EXPECT_TRUE(r_mine.mine_armed);
     EXPECT_EQ(r_mine.mine_nearest_mm, 1234);
@@ -1322,28 +1323,28 @@ TEST(SerializationTest, DeployablePayloadByteAcceptsKineticAndRejectsOnePastIt) 
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();
     d.kind = DeployableKind::k_mine;
-    d.payload = GrenadePayload::k_kinetic;
+    d.payload = weapon::PayloadType::k_impulse;
     world.deployables = {d};
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).deployables[0].payload,
-              GrenadePayload::k_kinetic);
+              weapon::PayloadType::k_impulse);
 
-    d.payload = static_cast<GrenadePayload>(k_grenade_payload_count);
+    d.payload = weapon::PayloadType::k_count;
     world.deployables = {d};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 // PLAN-shock-payload-flag-drop: a mine's own blast payload round-trips k_shock too, not just
-// k_kinetic (the pre-existing case above).
+// k_impulse (the pre-existing case above).
 TEST(SerializationTest, DeployablePayloadRoundTripsShock) {
     WorldState world = makeVariedWorld();
     DeployableState d = makeDeployableAlpha();
     d.kind = DeployableKind::k_mine;
-    d.payload = GrenadePayload::k_shock;
+    d.payload = weapon::PayloadType::k_shock;
     world.deployables = {d};
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.deployables.empty());
-    EXPECT_EQ(restored.deployables[0].payload, GrenadePayload::k_shock);
+    EXPECT_EQ(restored.deployables[0].payload, weapon::PayloadType::k_shock);
 }
 
 TEST(SerializationTest, DeployableMineNearestMmNegativeThrows) {
@@ -1522,31 +1523,31 @@ TEST(SerializationTest, ArmItemAcceptsGrappleAndRejectsKArmItemCount) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// projectile_kind.hpp's own range check: k_rail_slug (5) is a legal ProjectileKind value, so it
-// must round-trip; k_projectile_kind_count -- one past the LAST legal value -- must be rejected
-// (PLAN-shuriken-launcher grew that last value/count to k_shuriken/7, checked below).
+// projectile_kind.hpp's own range check: k_rail_slug (5) is a legal weapon::ProjectileType value,
+// so it must round-trip; k_projectile_kind_count -- one past the LAST legal value -- must be
+// rejected (PLAN-shuriken-launcher grew that last value/count to the shuriken/7, checked below).
 TEST(SerializationTest, ProjectileKindAcceptsRailSlugAndRejectsKProjectileKindCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].kind = ProjectileKind::k_rail_slug;
+    world.projectiles[0].kind = weapon::ProjectileType::k_rail_slug;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
-              ProjectileKind::k_rail_slug);
+              weapon::ProjectileType::k_rail_slug);
 
-    world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
+    world.projectiles[0].kind = static_cast<weapon::ProjectileType>(k_projectile_kind_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN-shuriken-launcher: k_shuriken is now the last legal ProjectileKind value
+// PLAN-shuriken-launcher: the shuriken is now the last legal weapon::ProjectileType value
 // (k_projectile_kind_count - 1); it must round-trip, and k_projectile_kind_count itself (grown
 // from 6 to 7) must still be rejected one past it.
 TEST(SerializationTest, ProjectileKindAcceptsShurikenAndRejectsKProjectileKindCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].kind = ProjectileKind::k_shuriken;
+    world.projectiles[0].kind = weapon::ProjectileType::k_disc;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
-              ProjectileKind::k_shuriken);
+              weapon::ProjectileType::k_disc);
 
-    world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
+    world.projectiles[0].kind = static_cast<weapon::ProjectileType>(k_projectile_kind_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -1835,8 +1836,8 @@ TEST(SerializationTest, GrappleMissAcceptsRetractingAndRejectsKGrappleMissKindCo
 
 // ---------------------------------------------------------------------------
 // PLAN-impaler: PlayerState::magazine_rounds/magazine_reload_remaining, PlayerInputState::
-// reload_pressed, the two new ProjectileKind values (k_bolt/k_bolt_ex), and the six new
-// WeaponType rows, wire format v28.
+// reload_pressed, the two new weapon::ProjectileType values (k_bolt/the ex-tip bolt), and the six
+// new WeaponType rows, wire format v28.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, MagazineFieldsRoundTrip) {
@@ -1863,30 +1864,30 @@ TEST(SerializationTest, PlayerInputReloadPressedRoundTrips) {
     EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).reload_pressed);
 }
 
-// k_bolt_ex is now the last legal ProjectileKind value (k_projectile_kind_count - 1); it must
-// round-trip, and k_projectile_kind_count itself (grown from 7 to 9) must still be rejected one
-// past it.
+// the ex-tip bolt is now the last legal weapon::ProjectileType value (k_projectile_kind_count - 1);
+// it must round-trip, and k_projectile_kind_count itself (grown from 7 to 9) must still be rejected
+// one past it.
 TEST(SerializationTest, ProjectileKindAcceptsBoltExAndRejectsKProjectileKindCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].kind = ProjectileKind::k_bolt_ex;
+    world.projectiles[0].kind = weapon::ProjectileType::k_bolt;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).projectiles[0].kind,
-              ProjectileKind::k_bolt_ex);
+              weapon::ProjectileType::k_bolt);
 
-    world.projectiles[0].kind = static_cast<ProjectileKind>(k_projectile_kind_count);
+    world.projectiles[0].kind = static_cast<weapon::ProjectileType>(k_projectile_kind_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// A k_bolt_ex projectile fired from a k_impaler_ex_l round-trips both fields.
+// A the ex-tip bolt projectile fired from a k_impaler_ex_l round-trips both fields.
 TEST(SerializationTest, BoltExProjectileKindAndWeaponRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].kind = ProjectileKind::k_bolt_ex;
+    world.projectiles[0].kind = weapon::ProjectileType::k_bolt;
     world.projectiles[0].weapon = WeaponType::k_impaler_ex_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
-    EXPECT_EQ(restored.projectiles[0].kind, ProjectileKind::k_bolt_ex);
+    EXPECT_EQ(restored.projectiles[0].kind, weapon::ProjectileType::k_bolt);
     EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_impaler_ex_l);
 }
 

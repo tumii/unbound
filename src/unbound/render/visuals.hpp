@@ -47,64 +47,33 @@ namespace unbound {
 
 // --- Projectile palette -----------------------------------------------
 
-/// \brief Tracer/explosion color per projectile body. Ground truth: projectile colors come from
-///   world/projectile_palette.hpp's `projectileHue`, never re-hardcoded here or anywhere else
-///   (the browser watch view's JS colour table is generated from the same leaf).
-/// \detail A `k_grenade` body/trail/explosion should use `colorForProjectile` (below) instead,
-///   which carries the payload -- this overload still exists for every non-grenade call site
-///   (weaponColor, the beam trail, the overview symbols) that has no payload to pass.
-inline constexpr SDL_FColor colorForProjectileKind(ProjectileKind kind) {
-    ProjectileHue const hue = projectileHue(static_cast<std::uint8_t>(kind));
+/// \brief A projectile body's own color (`world/projectile_palette.hpp`'s `projectileHue`), for
+///   the call sites that know only the body (the overview symbols): white for a body without a
+///   color of its own. Everything that knows the firing weapon draws with `colorForProjectile`.
+inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) {
+    ProjectileHue const hue = projectileHue(kind);
     return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
 }
 
-/// \brief A projectile/explosion body's colour, payload-aware: `world/projectile_palette.hpp`'s
-///   `projectileDisplayHue` converted to `SDL_FColor` -- the one entry point both renderer
-///   backends use to draw a `k_grenade` round's body, trail and explosion flash in its payload's
-///   colour (PLAN-night2-color-redesign) instead of a fixed per-kind hue. `payload` is ignored for
-///   every other kind.
-/// \detail One exception (PLAN-night6-hover-mine-model): a `k_grenade` whose chassis hovers
-///   (`ChassisProperties::hovers`, physics/projectile.hpp -- today only `GrenadeChassis::k_mine`)
-///   does NOT draw its BODY with this function -- both renderers give it `k_mine_color` instead
-///   (below), matching the settled hover mine deployable it becomes; this function's own payload
-///   hue still colours that same round's TRAIL (unaffected) and its two-disc figure's vertical
-///   "core" disc (via `mineCoreColor`, not this function).
-inline constexpr SDL_FColor colorForProjectile(ProjectileKind kind, GrenadePayload payload) {
-    ProjectileHue const hue =
-        projectileDisplayHue(static_cast<std::uint8_t>(kind), static_cast<std::uint8_t>(payload));
+/// \brief A round's, its trail's and its explosion's colour: `weapon::color(fired_by)`
+///   (`world/projectile_palette.hpp`'s `weaponHue`) -- the body's color, mixed with a tinting
+///   payload's (a shuriken is a white-blue disc), or the payload's own color for a body without
+///   one (a grenade reads red/orange/cyan by payload, PLAN-night2-color-redesign).
+/// \detail A round whose behavior hovers (a mine) draws its two-disc figure in its payload's
+///   colour (`mineCoreColor`), the same as the settled hover mine deployable it becomes.
+inline constexpr SDL_FColor colorForProjectile(WeaponType fired_by) {
+    ProjectileHue const hue = weaponHue(fired_by);
     return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
 }
 
 // --- Weapon box palette ----------------------------------------------------
 
-/// \brief The weapon box's colour per `WeaponType` -- also the HUD reload bar's colour for that
-///   weapon (PLAN-weapon-models-2's "Colours" section retired the HUD's own separate palette).
-/// \detail `k_melee` is white; `k_ball_launcher` is a fixed pale yellow (its projectile,
-///   `k_test_ball`, is shared with the fallback red `colorForProjectileKind` would otherwise give
-///   it, so it gets its own colour instead); `k_none` falls back to `colorForProjectileKind`'s own
-///   fallback red (never actually drawn as a box); every other row is
-///   `colorForProjectileKind(weaponSpec(t).kind)` -- the weapon's own fired projectile colour, so
-///   a box and the round it fires read as the same colour (`k_arm_throw`, not a real inventory
-///   row, resolves to the grenade colour through the same table lookup). The brightness ladder per
-///   s/m/l size is gone (size now reads from the box silhouette, `physics/weapon_shape.hpp`'s
-///   `weaponBoxHalfExtents`).
+/// \brief The weapon box's colour per `WeaponType` -- also the HUD reload bar's and the melee
+///   swing trail's colour for that weapon: `weapon::color(type)`, the same colour its rounds fly in
+///   (melee white, the shock lance cyan, a disc launcher blue, a shuriken launcher white-blue).
+///   Size reads from the box silhouette (`physics/weapon_shape.hpp`'s `weaponBoxHalfExtents`).
 [[nodiscard]] inline constexpr SDL_FColor weaponColor(WeaponType type) {
-    if (type == WeaponType::k_melee) return SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f};
-    if (type == WeaponType::k_ball_launcher) return SDL_FColor{0.9f, 0.85f, 0.4f, 1.0f};
-    return colorForProjectileKind(weaponSpec(type).kind);
-}
-
-/// \brief The melee slot's own occupant colour (PLAN-night8-shock-lance): `world/
-///   projectile_palette.hpp`'s `k_shock_hue` cyan for `k_shock_lance`, `weaponColor(type)`
-///   otherwise -- `weaponColor(k_melee)`'s white for the default blade, unchanged. Both the blade
-///   box's own draw call and the melee swing trail's slabs use this (not `weaponColor` directly)
-///   at the melee slot specifically, so the lance reads cyan in both places while every other
-///   slot's box keeps drawing through the shared `weaponColor` table.
-[[nodiscard]] inline constexpr SDL_FColor meleeBladeColor(WeaponType type) {
-    if (type == WeaponType::k_shock_lance) {
-        return SDL_FColor{k_shock_hue.r, k_shock_hue.g, k_shock_hue.b, 1.0f};
-    }
-    return weaponColor(type);
+    return colorForProjectile(type);
 }
 
 // --- Explosions ----------------------------------------------------------
@@ -132,30 +101,27 @@ inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 
 ///   `isBeamTrailProjectile`) is `k_beam_hold_ns + k_beam_fade_ns` -- its own hold-then-fade
 ///   window, not a linear one -- so `k_trail_history_retention_ns` (which must cover every kind's
 ///   window) stays correct off this same return value.
-inline constexpr std::int64_t trailWindowNsForProjectile(ProjectileKind kind) {
+inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
-        case ProjectileKind::k_chaingun_round:
+        case weapon::ProjectileType::k_bullet_light:
             return 100'000'000;
-        case ProjectileKind::k_disc:
+        case weapon::ProjectileType::k_disc:
             return 250'000'000;
-        case ProjectileKind::k_test_ball:
+        case weapon::ProjectileType::k_ball:
             return 300'000'000;
-        case ProjectileKind::k_grenade:
+        case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_mine:
             return 500'000'000;
-        case ProjectileKind::k_mortar:
+        case weapon::ProjectileType::k_mortar_shell:
             return 800'000'000;
-        case ProjectileKind::k_rail_slug:
+        case weapon::ProjectileType::k_rail_slug:
             return k_beam_hold_ns + k_beam_fade_ns;
-        // shuriken (PLAN-shuriken-launcher): flies flat and fast like the disc, so shares its
-        // trail window.
-        case ProjectileKind::k_shuriken:
+        // bolt (PLAN-impaler): flies fast and flat like the disc, same window.
+        case weapon::ProjectileType::k_bolt:
             return 250'000'000;
-        // bolt / bolt_ex (PLAN-impaler): fly fast and flat like the shuriken, same window.
-        case ProjectileKind::k_bolt:
-        case ProjectileKind::k_bolt_ex:
-            return 250'000'000;
+        default:
+            return 300'000'000;
     }
-    return 300'000'000;
 }
 
 // Jet/ego motion trail window.
@@ -166,9 +132,9 @@ inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
 inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;  // 1.5s
 inline constexpr float k_trail_start_alpha = 0.5f;
 
-/// \brief The drawn radius of a live `k_chaingun_round`'s own head sphere AND its own trail/streak
+/// \brief The drawn radius of a live `k_bullet_light`'s own head sphere AND its own trail/streak
 ///   -- PLAN-weapon-presentation, draft "bullet may be smaller but still visible trace": thinner
-///   than the round's own physics/hit radius (`physicsPropertiesForProjectile`, unchanged, still
+///   than the round's own physics/hit radius (`weapon::describe`, unchanged, still
 ///   what the sim hits with). Fix round 2: the trail briefly kept the (much fatter) physics
 ///   radius while only the head sphere shrank, so the trace read as a chain of fat beads leading
 ///   an invisible bullet -- both now read this same, smaller radius (`projectileHeadRenderRadiusMm`
@@ -177,12 +143,12 @@ inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
 
 /// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
 ///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
-///   samples): `k_chaingun_round_draw_radius_mm` for `k_chaingun_round`, else
-///   `physicsPropertiesForProjectile(kind).radius_mm` (every other kind, unchanged -- head and
+///   samples): `k_chaingun_round_draw_radius_mm` for `k_bullet_light`, else
+///   `weapon::describe(kind).radius` (every other kind, unchanged -- head and
 ///   trail already agreed before this plan).
-[[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(ProjectileKind kind) {
-    if (kind == ProjectileKind::k_chaingun_round) return k_chaingun_round_draw_radius_mm;
-    return physicsPropertiesForProjectile(kind).radius_mm;
+[[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(weapon::ProjectileType kind) {
+    if (kind == weapon::ProjectileType::k_bullet_light) return k_chaingun_round_draw_radius_mm;
+    return weapon::describe(kind).radius;
 }
 
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
@@ -190,16 +156,18 @@ inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
 /// \detail True only for the railgun's near-hitscan slug (2026-09-07 developer finding): its
 ///   entire flight resolves within its own spawn tick, so a streak of small samples spaced along
 ///   its ~500m straight-line path reads as an invisible dim smudge rather than a visible shot.
-///   `kind` has no gravity/drag (`physicsPropertiesForProjectile`), so its path is exactly
+///   `kind` has no gravity/drag (`weapon::describe`), so its path is exactly
 ///   straight for its whole flight and one segment is always correct -- never a chain of them.
 ///   Forwards to `physics/projectile_properties.hpp`'s `isBeamProjectile` -- that is the one place
 ///   the kind list is spelled out.
-inline constexpr bool isBeamTrailProjectile(ProjectileKind kind) { return isBeamProjectile(kind); }
+inline constexpr bool isBeamTrailProjectile(weapon::ProjectileType kind) {
+    return isBeamProjectile(kind);
+}
 
 /// \brief The trail's alpha at age 0 ("head brightness"): full bright (1.0) for a beam trail
 ///   (`isBeamTrailProjectile`), the shared muted streak brightness (`k_trail_start_alpha`)
 ///   otherwise.
-inline constexpr float trailHeadAlphaForProjectile(ProjectileKind kind) {
+inline constexpr float trailHeadAlphaForProjectile(weapon::ProjectileType kind) {
     return isBeamTrailProjectile(kind) ? 1.0f : k_trail_start_alpha;
 }
 
@@ -208,7 +176,8 @@ inline constexpr float trailHeadAlphaForProjectile(ProjectileKind kind) {
 ///   negative ages), then linearly down to 0 at `k_beam_hold_ns + k_beam_fade_ns`, exactly 0 at or
 ///   beyond that combined window, and 0 for any `kind` that is not a beam trail. Callers only draw
 ///   the segment while this is greater than 0.
-[[nodiscard]] inline constexpr float beamTrailAlpha(ProjectileKind kind, std::int64_t age_ns) {
+[[nodiscard]] inline constexpr float beamTrailAlpha(weapon::ProjectileType kind,
+                                                    std::int64_t age_ns) {
     if (!isBeamTrailProjectile(kind)) return 0.0f;
     float const head_alpha = trailHeadAlphaForProjectile(kind);
     if (age_ns <= k_beam_hold_ns) return head_alpha;
@@ -464,11 +433,10 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
 }
 
 // --- Mine visuals (PLAN-mine-behaviour) --------------------------------
-// A mine no longer reads as an in-flight grenade (colorForProjectileKind's orange): dark brown at
-// rest, flashing red once right after it arms, then blinking red at 4Hz while an agent sits inside
-// its capture radius (DeployableState::mine_alert).
+// A mine reads in its payload's colour like any grenade (mineCoreColor below) at rest, flashing red
+// once right after it arms, then blinking red at 4Hz while an agent sits inside its capture radius
+// (DeployableState::mine_alert).
 
-inline constexpr SDL_FColor k_mine_color{0.36f, 0.22f, 0.10f, 1.0f};       // dark brown
 inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
 
 // PLAN-night2-color-redesign: the payload core -- the body above stays dark brown/red regardless
@@ -485,15 +453,16 @@ inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 ///   `payloadHue(payload)` converted to `SDL_FColor` -- explosive red, kinetic orange or
 ///   `k_shock_hue` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
 ///   (never instead of) `mineDisplayColor`'s body colour.
-[[nodiscard]] constexpr SDL_FColor mineCoreColor(GrenadePayload payload) {
-    ProjectileHue const hue = payloadHue(static_cast<std::uint8_t>(payload));
+[[nodiscard]] constexpr SDL_FColor mineCoreColor(weapon::PayloadType payload) {
+    ProjectileHue const hue = payloadHue(payload);
     return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
 }
 
 /// \brief How long a mine flashes k_mine_alert_color right after arming -- engineering value,
 ///   "blink red once".
 inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
-/// \brief The alert blink's full period (ns): red for its first half, k_mine_color for its second
+/// \brief The alert blink's full period (ns): red for its first half, the payload colour for its
+/// second
 ///   -- engineering value, a 4Hz blink ("blinking red repeatedly").
 inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 
@@ -502,18 +471,20 @@ inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 ///   `d.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since `d.mine_armed_at`
 ///   (the post-arm flash), or while `d.mine_alert` and the elapsed time since `mine_armed_at`
 ///   falls in the first half of every `k_mine_alert_blink_period_ns` period (the alert blink);
-///   `k_mine_color` otherwise, including the whole time a mine is still arming (`!mine_armed`).
+///   its payload's colour (`mineCoreColor(d.payload)`) otherwise, including the whole time a mine
+///   is still arming (`!mine_armed`).
 /// \pre `d.kind == k_mine`.
 [[nodiscard]] constexpr SDL_FColor mineDisplayColor(DeployableState const& d,
                                                     std::int64_t sim_now_ns) {
-    if (!d.mine_armed) return k_mine_color;
+    SDL_FColor const rest = mineCoreColor(d.payload);
+    if (!d.mine_armed) return rest;
     std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.mine_armed_at);
     if (since_armed_ns < k_mine_arm_flash_ns) return k_mine_alert_color;
     if (d.mine_alert &&
         (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2)) {
         return k_mine_alert_color;
     }
-    return k_mine_color;
+    return rest;
 }
 
 // --- HUD overlay panel background ------------------------------------------
@@ -742,13 +713,11 @@ inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
 struct TrailEntry {
     std::int64_t timestamp_ns = 0;
     Vec3i position;
-    ProjectileKind kind = ProjectileKind::k_test_ball;
-    /// The source projectile's own payload (physics/grenade.hpp's GrenadePayload) at the tick this
-    /// entry was recorded -- meaningful only when `kind` is the grenade kind (PLAN-night2-color-
-    /// redesign), so `colorForProjectile(kind, payload)` colours a grenade's trail by its payload
-    /// the same way its live body/explosion are. Left at its default (`k_explosive`) for every
-    /// other kind, where it is ignored.
-    GrenadePayload payload = GrenadePayload::k_explosive;
+    weapon::ProjectileType kind = weapon::ProjectileType::k_ball;
+    /// The weapon that fired the source projectile (`firingWeapon`), so
+    /// `colorForProjectile(weapon)` colours the trail the same way its live body/explosion are (a
+    /// grenade by its payload, a shuriken white-blue).
+    WeaponType weapon = WeaponType::k_none;
 };
 
 }  // namespace unbound

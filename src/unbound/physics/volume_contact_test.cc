@@ -68,7 +68,7 @@ PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameM
     return step<LightSuit>(s, input, map, LightSuit{}, freeHeading());
 }
 
-ProjectileState makeProjectile(ProjectileKind kind, double x_mm, double y_mm, double z_mm,
+ProjectileState makeProjectile(weapon::ProjectileType kind, double x_mm, double y_mm, double z_mm,
                                double vz_mm_per_s) {
     ProjectileState p;
     p.id = 1;
@@ -386,8 +386,8 @@ TEST(VolumeContactBoundary, TheRoundShaftHoldsOnEveryHeading) {
 // solid rock -- fired fast enough to clear the whole opening in one tick.
 TEST(VolumeContactBoundary, RoundStopsAgainstAShaftWall) {
     GameMap const map = flatSlabWithShaft();
-    ProjectileState state =
-        makeProjectile(ProjectileKind::k_test_ball, -2000.0, 0.0, k_slab_ceiling_mm + 500.0, 0.0);
+    ProjectileState state = makeProjectile(weapon::ProjectileType::k_ball, -2000.0, 0.0,
+                                           k_slab_ceiling_mm + 500.0, 0.0);
     state.velocity = Vec3<ExactSpeed>{300'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
     double const radius_mm = TestBall::collisionVolume().radiusMm().numerical_value_in(mm);
     double furthest_mm = -2000.0;
@@ -590,12 +590,13 @@ TEST(VolumeContactProperty, ABodyAlreadyInATooTightColumnIsHeldNotFlung) {
 
 // --- property: the pinch encloses a round too ---------------------------------
 
-constexpr ProjectileKind k_all_kinds[] = {ProjectileKind::k_test_ball,
-                                          ProjectileKind::k_chaingun_round, ProjectileKind::k_disc,
-                                          ProjectileKind::k_grenade, ProjectileKind::k_mortar};
+constexpr weapon::ProjectileType k_all_kinds[] = {
+    weapon::ProjectileType::k_ball, weapon::ProjectileType::k_bullet_light,
+    weapon::ProjectileType::k_disc, weapon::ProjectileType::k_grenade,
+    weapon::ProjectileType::k_mortar_shell};
 
-double projectileRadiusMm(ProjectileKind kind) {
-    return physicsPropertiesForProjectile(kind).radius_mm.numerical_value_in(mm);
+double projectileRadiusMm(weapon::ProjectileType kind) {
+    return weapon::describe(kind).radius.numerical_value_in(mm);
 }
 
 // Flies `state` into the wedge until it detonates or the ticks run out,
@@ -628,7 +629,7 @@ double flyIntoTheWedge(GameMap const& map, ProjectileState state, char const* wh
 // gravity acts on them, and the rule is blind to both.
 TEST(VolumeContactProperty, EveryProjectileKindIsEnclosedByAConvergingCavern) {
     GameMap const map = convergingGap();
-    for (ProjectileKind const kind : k_all_kinds) {
+    for (weapon::ProjectileType const kind : k_all_kinds) {
         double const radius_mm = projectileRadiusMm(kind);
         for (double const speed : {6000.0, 60'000.0, 300'000.0, 900'000.0}) {
             for (double const angle_deg : {-40.0, -12.0, 0.0, 12.0, 40.0}) {
@@ -663,8 +664,9 @@ TEST(VolumeContactProperty, ARoundIsPinchedByItsOwnExtentNotTheCapsules) {
     constexpr double k_speed_mm_per_s = 20'000.0;
     double const tick_mm = k_speed_mm_per_s * k_physics_tick.numerical_value_in(s);
 
-    for (ProjectileKind const kind : {ProjectileKind::k_test_ball, ProjectileKind::k_mortar,
-                                      ProjectileKind::k_disc, ProjectileKind::k_grenade}) {
+    for (weapon::ProjectileType const kind :
+         {weapon::ProjectileType::k_ball, weapon::ProjectileType::k_mortar_shell,
+          weapon::ProjectileType::k_disc, weapon::ProjectileType::k_grenade}) {
         double const radius_mm = projectileRadiusMm(kind);
         double const limit_mm = convergingPinchXMm(2.0 * radius_mm);
         ProjectileState state = makeProjectile(kind, -7000.0, 0.0, radius_mm, 0.0);

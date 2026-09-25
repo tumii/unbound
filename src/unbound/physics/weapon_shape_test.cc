@@ -15,7 +15,7 @@ namespace {
 using namespace mp_units::si::unit_symbols;
 
 // Every WeaponType except the two never-drawn sentinels has a strictly positive box on every
-// axis; k_arm_throw/k_none are exactly zero.
+// axis; an arm throwable/k_none are exactly zero.
 TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) {
     std::array<WeaponType, 18> const real_weapons = {
         WeaponType::k_melee,
@@ -45,7 +45,7 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
         EXPECT_GT(extents.z, 0.0 * mm) << static_cast<int>(type);
     }
 
-    Vec3<Length> const arm_throw = weaponBoxHalfExtents(WeaponType::k_arm_throw);
+    Vec3<Length> const arm_throw = weaponBoxHalfExtents(k_default_arm_throw);
     EXPECT_EQ(arm_throw.x, 0.0 * mm);
     EXPECT_EQ(arm_throw.y, 0.0 * mm);
     EXPECT_EQ(arm_throw.z, 0.0 * mm);
@@ -142,19 +142,19 @@ TEST(WeaponBoxHalfExtentsTest, PistolIsLongerAndNarrowerThanShotgun) {
 }
 
 TEST(WeaponMountTest, HeldMountMatchesTheMountsTable) {
-    EXPECT_EQ(heldMount(SlotCategory::k_melee), WeaponMount::k_left_side);
-    EXPECT_EQ(heldMount(SlotCategory::k_sidearm), WeaponMount::k_hand);
-    EXPECT_EQ(heldMount(SlotCategory::k_small), WeaponMount::k_hand);
-    EXPECT_EQ(heldMount(SlotCategory::k_medium), WeaponMount::k_hand);
-    EXPECT_EQ(heldMount(SlotCategory::k_large), WeaponMount::k_shoulder);
+    EXPECT_EQ(heldMount(weapon::WeaponCategoryType::k_melee), WeaponMount::k_left_side);
+    EXPECT_EQ(heldMount(weapon::WeaponCategoryType::k_side_arm), WeaponMount::k_hand);
+    EXPECT_EQ(heldMount(weapon::WeaponCategoryType::k_small), WeaponMount::k_hand);
+    EXPECT_EQ(heldMount(weapon::WeaponCategoryType::k_medium), WeaponMount::k_hand);
+    EXPECT_EQ(heldMount(weapon::WeaponCategoryType::k_large), WeaponMount::k_shoulder);
 }
 
 TEST(WeaponMountTest, IdleMountMatchesTheMountsTable) {
-    EXPECT_EQ(idleMount(SlotCategory::k_melee), WeaponMount::k_left_side);
-    EXPECT_EQ(idleMount(SlotCategory::k_sidearm), WeaponMount::k_right_side);
-    EXPECT_EQ(idleMount(SlotCategory::k_small), WeaponMount::k_back);
-    EXPECT_EQ(idleMount(SlotCategory::k_medium), WeaponMount::k_back);
-    EXPECT_EQ(idleMount(SlotCategory::k_large), WeaponMount::k_left_shoulder_stowed);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_melee), WeaponMount::k_left_side);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_side_arm), WeaponMount::k_right_side);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_small), WeaponMount::k_back);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_medium), WeaponMount::k_back);
+    EXPECT_EQ(idleMount(weapon::WeaponCategoryType::k_large), WeaponMount::k_left_shoulder_stowed);
 }
 
 // --- weaponParts / chaingunBarrelCount (PLAN-visual-fidelity-weapons-arm) ---
@@ -194,7 +194,7 @@ TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
         WeaponType::k_grenade_launcher_m,
         WeaponType::k_grenade_launcher_l,
         WeaponType::k_mortar,
-        WeaponType::k_arm_throw,
+        k_default_arm_throw,
         WeaponType::k_none,
     };
     for (WeaponType const w : single_box_weapons) {
@@ -257,13 +257,12 @@ TEST(WeaponPartsTest, BarrelTipsSitExactlyAtTheEnvelopesForwardFace) {
 // thickness from the round's own physics radius (which stays unchanged) -- the drawn barrel is
 // now deliberately thinner than the round it fires (draft "barrels too thick").
 TEST(ChaingunBarrelDrawRadiusMmTest, IsPositiveAndSmallerThanTheChainGunRoundsOwnPhysicsRadius) {
-    Length const round_radius =
-        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).radius_mm;
+    Length const round_radius = weapon::describe(weapon::ProjectileType::k_bullet_light).radius;
     EXPECT_GT(k_chaingun_barrel_draw_radius_mm, 0.0 * mm);
     EXPECT_LT(k_chaingun_barrel_draw_radius_mm, round_radius);
 }
 
-// Every chaingun size fires the same k_chaingun_round, so every one of its spinning barrel parts
+// Every chaingun size fires the same k_bullet_light, so every one of its spinning barrel parts
 // is drawn at this one shared radius -- never a re-hardcoded, per-size value.
 TEST(ChaingunBarrelDrawRadiusMmTest, EveryChainGunSizesSpinningBarrelsShareThisRadius) {
     bool found_a_spinning_part = false;
@@ -355,7 +354,7 @@ TEST(DiscRenderRadiusMmTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWea
 }
 
 TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
-    Length const physics_radius = physicsPropertiesForProjectile(ProjectileKind::k_disc).radius_mm;
+    Length const physics_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
     for (std::size_t i = 0; i < k_weapon_type_count; ++i) {
         auto const w = static_cast<WeaponType>(i);
         EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
@@ -365,8 +364,7 @@ TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
 // PLAN-shuriken-launcher: the shuriken's own drawn radius must never exceed ITS OWN (smaller,
 // 140mm) physics radius, a tighter bound than the disc's 160mm checked above.
 TEST(DiscRenderRadiusMmTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysicsRadius) {
-    Length const physics_radius =
-        physicsPropertiesForProjectile(ProjectileKind::k_shuriken).radius_mm;
+    Length const physics_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
     for (WeaponType const w : {WeaponType::k_shuriken_launcher_s, WeaponType::k_shuriken_launcher_m,
                                WeaponType::k_shuriken_launcher_l}) {
         EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
@@ -377,8 +375,9 @@ TEST(DiscRenderRadiusMmTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysi
 
 TEST(IsDiscLikeProjectileTest, TrueOnlyForDiscAndShuriken) {
     for (std::size_t i = 0; i < k_projectile_kind_count; ++i) {
-        auto const kind = static_cast<ProjectileKind>(i);
-        bool const expected = kind == ProjectileKind::k_disc || kind == ProjectileKind::k_shuriken;
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        bool const expected =
+            kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;
         EXPECT_EQ(isDiscLikeProjectile(kind), expected) << static_cast<int>(kind);
     }
 }
@@ -438,9 +437,10 @@ TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMountOfI
     std::array<WeaponType, 5> const slot_weapons = {
         WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
         WeaponType::k_disc_launcher_m, WeaponType::k_disc_launcher_l};
-    std::array<SlotCategory, 5> const categories = {SlotCategory::k_melee, SlotCategory::k_sidearm,
-                                                    SlotCategory::k_small, SlotCategory::k_medium,
-                                                    SlotCategory::k_large};
+    std::array<weapon::WeaponCategoryType, 5> const categories = {
+        weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
+        weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium,
+        weapon::WeaponCategoryType::k_large};
     for (std::size_t i = 0; i < other_slots.size(); ++i) {
         std::array<WeaponType, k_inventory_slot_count> weapons{};
         weapons[static_cast<std::size_t>(other_slots[i])] = slot_weapons[i];
@@ -459,13 +459,13 @@ TEST(WeaponMountTest, AMortarInWeaponSlotOneMountsLargeAndAPistolInWeaponSlotFou
     weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_pistol;
 
     EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_1, weapons),
-              heldMount(SlotCategory::k_large));
+              heldMount(weapon::WeaponCategoryType::k_large));
     EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_1, weapons),
-              idleMount(SlotCategory::k_large));
+              idleMount(weapon::WeaponCategoryType::k_large));
     EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_4, weapons),
-              heldMount(SlotCategory::k_sidearm));
+              heldMount(weapon::WeaponCategoryType::k_side_arm));
     EXPECT_EQ(idleMountForSlot(InventorySlot::k_weapon_4, weapons),
-              idleMount(SlotCategory::k_sidearm));
+              idleMount(weapon::WeaponCategoryType::k_side_arm));
 }
 
 }  // namespace

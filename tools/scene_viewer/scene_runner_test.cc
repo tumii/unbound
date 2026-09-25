@@ -46,13 +46,10 @@ using unbound::FlagPhase;
 using unbound::FlagState;
 using unbound::flatFloor;
 using unbound::GameConfig;
-using unbound::GrenadeChassis;
-using unbound::GrenadePayload;
 using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
 using unbound::Loadout;
 using unbound::PlayerState;
-using unbound::ProjectileKind;
 using unbound::ProjectileState;
 using unbound::SuitType;
 using unbound::tickFromNanos;
@@ -78,6 +75,9 @@ using unbound::tools::sceneInputsForTick;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSetup;
 using unbound::tools::stepScene;
+using unbound::weapon::ImpactBehavior;
+using unbound::weapon::PayloadType;
+using unbound::weapon::ProjectileType;
 
 // -- buildSceneSetup ------------------------------------------------------------------------
 
@@ -156,7 +156,9 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
-    Loadout const loadout{agent.suit_type, agent.weapons, agent.grenade, agent.arm_item};
+    Loadout loadout{agent.suit_type, agent.weapons};
+    setArmChoices(loadout, agent.arm_item, agent.grenade,
+                  agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     EXPECT_TRUE(validateLoadout(loadout));
     EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
               WeaponType::k_mortar);
@@ -240,7 +242,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     ProjectileState projectile;
     projectile.id = 42;
     projectile.owner = 7;
-    projectile.kind = ProjectileKind::k_chaingun_round;
+    projectile.kind = unbound::weapon::ProjectileType::k_bullet_light;
     projectile.position = Vec3Point<ExactLength>{4000 * mm, 5000 * mm, 6000 * mm};
     projectile.velocity = Vec3<ExactSpeed>{1 * (mm / s), 2 * (mm / s), 3 * (mm / s)};
     world.projectiles.push_back(projectile);
@@ -272,7 +274,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     FireEvent fire;
     fire.owner = 7;
     fire.projectile_id = 42;
-    fire.kind = ProjectileKind::k_chaingun_round;
+    fire.kind = unbound::weapon::ProjectileType::k_bullet_light;
     events.fires.push_back(fire);
 
     std::string trace;

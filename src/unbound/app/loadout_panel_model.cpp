@@ -30,20 +30,8 @@ std::string formatTwoDecimals(double value) {
     return std::string(buf);
 }
 
-std::string_view categoryLabel(SlotCategory category) {
-    switch (category) {
-        case SlotCategory::k_melee:
-            return "melee";
-        case SlotCategory::k_sidearm:
-            return "sidearm";
-        case SlotCategory::k_small:
-            return "small";
-        case SlotCategory::k_medium:
-            return "medium";
-        case SlotCategory::k_large:
-            return "large";
-    }
-    return "";
+std::string_view categoryLabel(weapon::WeaponCategoryType category) {
+    return weapon::name(category);
 }
 
 }  // namespace
@@ -101,9 +89,9 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
     }
 
     model.arm_lines = {stats.arm_line};
-    if (row.loadout.arm_item == ArmItem::k_grenade) {
-        model.grenade_lines = {grenadeChassisDescription(row.loadout.grenade.chassis),
-                               grenadePayloadDescription(row.loadout.grenade.payload)};
+    if (armItem(row.loadout) == ArmItem::k_grenade) {
+        model.grenade_lines = {grenadeChassisDescription(grenadeSpec(row.loadout).chassis),
+                               grenadePayloadDescription(grenadeSpec(row.loadout).payload)};
     }
     if (!stats.arm_can_handle_flag) model.warning = std::string(k_arm_flag_warning);
 

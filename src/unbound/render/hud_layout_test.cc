@@ -1022,9 +1022,8 @@ TEST(DefaultHudLinesTest, EventlogClearsTheScoreBarAt1280x720TooWhileTheSpeedBar
 // -- isCrosshairSelector (PLAN-hud-crosshair-file) ---------------------------------
 
 TEST(IsCrosshairSelectorTest, TrueForDefaultAndValidKindFamilyWeaponSelectors) {
-    for (char const* s :
-         {"default", "kind:chaingun_round", "kind:rail_slug", "family:disc_launcher", "family:arm",
-          "weapon:pistol", "weapon:railgun"}) {
+    for (char const* s : {"default", "kind:bullet_light", "kind:rail_slug", "family:disc_launcher",
+                          "family:arm", "weapon:pistol", "weapon:railgun"}) {
         EXPECT_TRUE(isCrosshairSelector(s)) << s;
     }
 }
@@ -1044,9 +1043,10 @@ TEST(CrosshairCandidatesTest, MostSpecificFirstIncludingKindOnlyWhenTheWeaponFir
               (std::vector<std::string>{"weapon:disc_launcher_m", "family:disc_launcher",
                                         "kind:disc", "default"}));
     EXPECT_EQ(crosshairCandidates(WeaponType::k_pistol),
-              (std::vector<std::string>{"weapon:pistol", "family:pistol", "kind:chaingun_round",
+              (std::vector<std::string>{"weapon:pistol", "family:pistol", "kind:bullet_light",
                                         "default"}));
-    // Melee fires no projectile (weaponSpec(k_melee).pellets == 0): no kind: candidate.
+    // Melee fires no projectile (weapon::describe(k_melee).firing.pellets == 0): no kind:
+    // candidate.
     EXPECT_EQ(crosshairCandidates(WeaponType::k_melee),
               (std::vector<std::string>{"weapon:melee", "family:melee", "default"}));
     EXPECT_EQ(crosshairCandidates(WeaponType::k_none), (std::vector<std::string>{"default"}));
@@ -1177,9 +1177,9 @@ TEST(ResolveCrosshairGroupTest, MostSpecificEnabledGroupWinsOverLessSpecificOnes
 
 TEST(ResolveCrosshairGroupTest, KindOnlySetMatchesEveryWeaponOfThatKindAndNothingElse) {
     CrosshairSet set;
-    set.elements = {crosshairSetElement("kind:chaingun_round")};
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "kind:chaingun_round");
-    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_shotgun), "kind:chaingun_round");
+    set.elements = {crosshairSetElement("kind:bullet_light")};
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_pistol), "kind:bullet_light");
+    EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_shotgun), "kind:bullet_light");
     EXPECT_EQ(resolveCrosshairGroup(set, WeaponType::k_mortar), "");
     EXPECT_EQ(resolveCrosshairGroup(set, std::nullopt), "");
 }

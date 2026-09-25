@@ -190,7 +190,7 @@ struct PlayerState {
     // loadout (see loadout.hpp's Loadout) -- k_none marks an empty slot. Set once at spawn
     // (GameHost validates the requested Loadout, see server/game_host.hpp) and never mutated by
     // step() itself.
-    std::array<WeaponType, k_inventory_slot_count> weapons{};
+    std::array<WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     // Which inventory slot is currently equipped -- genuinely part of the player's state (same
     // footing as energy/armor), not a render-loop local: step() owns switching and cooldown decay
     // every tick, so the game behaves identically regardless of render frame rate. Slot 0 (melee)
@@ -210,12 +210,12 @@ struct PlayerState {
     std::array<NanosecondI64, k_inventory_slot_count> slot_cooldown_remaining{};
     /// PLAN-impaler: rounds left in each slot's magazine, indexed by `InventorySlot` like
     /// `slot_cooldown_remaining` -- 0 for a slot whose weapon isn't a magazine weapon
-    /// (`weaponSpec(weapons[i]).magazine == 0`), stamped to `weaponSpec(weapons[i]).magazine` at
+    /// (`magazineRounds(weapons[i]) == 0`), stamped to `magazineRounds(weapons[i])` at
     /// spawn and on a loadout change. See `physics/physics_world.hpp`'s `stepMagazine` for the
     /// per-tick rule. Authoritative, rides the wire.
     std::array<std::uint8_t, k_inventory_slot_count> magazine_rounds{};
     /// PLAN-impaler: time left until each slot's magazine is fully reloaded, 0 = not currently
-    /// reloading (and meaningless while `weaponSpec(weapons[i]).magazine == 0`, which stays 0
+    /// reloading (and meaningless while `magazineRounds(weapons[i]) == 0`, which stays 0
     /// forever). Authoritative, rides the wire.
     std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
 
@@ -320,14 +320,14 @@ struct PlayerState {
     bool attach_refused = false;
 
     /// Time left in the current melee swing, 0 = no swing out -- see physics_world.hpp's
-    /// melee commit rule in step(): decays by dt each tick, reset to meleeSpec(...).swing on a
+    /// melee commit rule in step(): decays by dt each tick, reset to meleeOf(...).swing on a
     /// fresh commit. While positive, both the fire rule and the arm's launch are locked (step())
     /// and both renderers draw the melee wedge from this and melee_swing_yaw/melee_swing_pitch
     /// alone, so a joined client sees a remote swing without any event. Authoritative, rides the
     /// wire.
     NanosecondI64 melee_swing_remaining_ns = 0 * ns;
     /// The melee slot's own reload, independent of slot_cooldown_remaining -- decays by dt each
-    /// tick, reset to meleeSpec(...).cooldown on a fresh commit. Authoritative, rides the wire.
+    /// tick, reset to meleeCooldown(...) on a fresh commit. Authoritative, rides the wire.
     NanosecondI64 melee_cooldown_remaining = 0 * ns;
     /// The input's view_yaw at the tick the current (or most recent) swing was committed -- the
     /// wedge's facing, so every client draws the identical arc regardless of the ego's current
@@ -377,7 +377,7 @@ struct PlayerState {
     /// START of a tick (see `isOvercharged`), makes the arm inert for that whole tick. Raised to
     /// `k_overcharge_ns` by: a landing shock hit, whether a direct hit
     /// (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
-    /// `physics/grenade.hpp`'s `GrenadePayload::k_shock` -- taking the max of itself and
+    /// `physics/grenade.hpp`'s `weapon::PayloadType::k_shock` -- taking the max of itself and
     /// `k_overcharge_ns` (never lowered by a hit); or the agent's OWN dash (`step()`), which raises
     /// it to at least the suit's `dashOverchargeNs()` (never lowering it). Authoritative, rides the
     /// wire.

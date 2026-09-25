@@ -23,8 +23,9 @@ void RemoteExplosionFeed::ingest(std::vector<NetGameEvent> const& events) {
 
         Explosion explosion;
         explosion.position = e.position;
-        explosion.radius_mm = yieldPropertiesForProjectile(e.projectile_kind).explosion_radius_mm;
-        explosion.source_projectile_kind = e.projectile_kind;
+        explosion.radius_mm = yieldPropertiesForWeapon(e.weapon).explosion_radius_mm;
+        explosion.source_projectile_kind = weapon::projectile(e.weapon);
+        explosion.source_weapon = e.weapon;
         explosion.spawn_timestamp = e.tick;
         explosion.payload = e.payload;
         m_tracked.push_back(Tracked{e.projectile_id, explosion});

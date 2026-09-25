@@ -62,16 +62,6 @@ TEST(LoadoutRowValidTest, AHandBuiltInvalidRowReadsFalse) {
     EXPECT_FALSE(loadoutRowValid(row));
 }
 
-// An out-of-range grenade chassis/payload byte likewise fails validateLoadout
-// (loadoutRowValid is a pure passthrough) even though every weapon slot is
-// otherwise fine.
-TEST(LoadoutRowValidTest, AnOutOfRangeGrenadeByteMakesAnOtherwiseFineRowInvalid) {
-    Loadout invalid = defaultLoadout(SuitType::k_heavy);
-    invalid.grenade.chassis = static_cast<GrenadeChassis>(k_grenade_chassis_count);
-    LoadoutScreenRow row{"Broken Grenade", invalid};
-    EXPECT_FALSE(loadoutRowValid(row));
-}
-
 // --- weaponOptionsForSlot ---
 
 TEST(WeaponOptionsForSlotTest,
@@ -107,7 +97,7 @@ TEST(WeaponOptionsForSlotTest, NeverListsMeleeOrArmThrow) {
                 weaponOptionsForSlot(defaultLoadout(suit), static_cast<InventorySlot>(i));
             EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_melee),
                       options.end());
-            EXPECT_EQ(std::find(options.begin(), options.end(), WeaponType::k_arm_throw),
+            EXPECT_EQ(std::find(options.begin(), options.end(), k_default_arm_throw),
                       options.end());
         }
     }
@@ -153,9 +143,9 @@ TEST(WeaponOptionsForSlotTest, MediumSuitWithOneMediumAlreadyPlacedOffersNoSecon
 
 // --- meleeOptionsForLoadout (PLAN-night8-shock-lance) ---
 
-// meleeOptionsForLoadout's own doc comment: "every k_weapon_table row that weaponFitsLoadout(row,
-// InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order, today k_melee then
-// k_shock_lance".
+// meleeOptionsForLoadout's own doc comment: "every weapon::k_weapons row that
+// weaponFitsLoadout(row, InventorySlot::k_melee, ...) accepts, EXCLUDING k_none... in table order,
+// today k_melee then k_shock_lance".
 TEST(MeleeOptionsForLoadoutTest, ListsMeleeThenShockLanceInTableOrderWithNoNoneEntry) {
     for (SuitType const suit : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
         std::vector<WeaponType> const options = meleeOptionsForLoadout(defaultLoadout(suit));

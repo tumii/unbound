@@ -7,11 +7,12 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // Pure text for the right-hand event log element (render/hud_layout.hpp's k_eventlog): kills,
 // knock-outs, flag grabs/returns/captures with speed, connects, disconnects and team joins,
@@ -23,9 +24,9 @@
 namespace unbound::ui {
 
 /// \brief What colour a segment asks for besides the line's tone: a projectile's palette colour
-///   (`tint_value` = the raw `ProjectileKind` byte) or a team's palette colour (`tint_value` = the
-///   team id).
-enum class SegmentTint : std::uint8_t { k_none, k_projectile, k_team };
+///   (`tint_value` = the raw `weapon::ProjectileType` byte) or a team's palette colour
+///   (`tint_value` = the team id).
+enum class SegmentTint : std::uint8_t { k_none, k_weapon, k_team };
 
 /// \brief One run of a feed line's text: `agent != 0` marks it as the acting player's own name, to
 ///   be drawn in that player's colour, winning over `tint`; otherwise `tint` (when not `k_none`)
@@ -73,12 +74,13 @@ inline constexpr double k_event_log_fade_s = 3.0;
     return team >= 1 && team <= k_max_teams;
 }
 
-/// \brief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
-///   other byte past the last `ProjectileKind`, else `projectileKindName` of the raw kind byte.
+/// rief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
+///   other byte past the last `weapon::WeaponType`, else the weapon's display name of the raw
+///   weapon byte.
 [[nodiscard]] constexpr std::string_view killWeaponName(std::uint8_t detail) {
     if (detail == k_kill_detail_melee) return "melee";
-    if (detail < k_projectile_kind_count) {
-        return projectileKindName(static_cast<ProjectileKind>(detail));
+    if (detail < toUnderlying(weapon::WeaponType::k_count)) {
+        return weapon::displayName(static_cast<weapon::WeaponType>(detail));
     }
     return "the world";
 }
@@ -117,8 +119,8 @@ namespace detail {
 ///     the ordinary kill line.
 ///   - k_kill, otherwise: segments [other][" killed "][subject][" with "][weapon], concatenating to
 ///     "[other] killed [subject] with {killWeaponName(detail)}"; the weapon segment is tinted
-///     `k_projectile` with `tint_value = event.detail` when `event.detail <
-///     k_projectile_kind_count`, untinted (melee or "the world") otherwise; tone k_good if
+///     `k_weapon` with `tint_value = event.detail` when `event.detail` is a
+///     `weapon::WeaponType`, untinted (melee or "the world") otherwise; tone k_good if
 ///     other_agent == viewer_agent or other_team == viewer_team (numbered), k_bad if subject_team
 ///     == viewer_team (numbered), else neutral.
 ///   - k_flag_taken: "[subject] grabbed the " + tinted "flag" + " with {speed} {unit}", speed via
@@ -174,8 +176,8 @@ namespace detail {
                      TextSegment{std::string(actors.subject_name), event.subject_agent}},
                     tone};
             }
-            SegmentTint const weapon_tint = event.detail < k_projectile_kind_count
-                                                ? SegmentTint::k_projectile
+            SegmentTint const weapon_tint = event.detail < toUnderlying(weapon::WeaponType::k_count)
+                                                ? SegmentTint::k_weapon
                                                 : SegmentTint::k_none;
             return EventLogLine{{TextSegment{std::string(actors.other_name), event.other_agent},
                                  TextSegment{" killed "},

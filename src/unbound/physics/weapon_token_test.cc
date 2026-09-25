@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <optional>
 
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
 
 namespace unbound {
@@ -49,7 +50,7 @@ TEST(WeaponFamilyTokenTest, SizedFamiliesShareOneToken) {
 
 TEST(WeaponFamilyTokenTest, UnsizedWeaponsAreTheirOwnFamily) {
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_pistol), "pistol");
-    EXPECT_EQ(weaponFamilyToken(WeaponType::k_arm_throw), "arm");
+    EXPECT_EQ(weaponFamilyToken(k_default_arm_throw), "arm");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_railgun), "railgun");
     EXPECT_EQ(weaponFamilyToken(WeaponType::k_mortar), "mortar");
     // PLAN-night8-shock-lance

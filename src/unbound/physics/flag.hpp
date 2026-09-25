@@ -9,6 +9,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/arm_item.hpp"
+#include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -111,7 +112,7 @@ inline constexpr double k_flag_explosion_impulse_scale = 0.1;
 ///   receives -- PLAN-flag-physics-2, developer decision 2026-09-19 ("flag should not have any
 ///   bounce... easy to shoot it very far away with chain gun even"): same factor as
 ///   `k_flag_explosion_impulse_scale`, so a chaingun round on a flying flag nets roughly 1.2 m/s
-///   instead of the un-scaled ~12.3 m/s (PLAN-chaingun-mass-mortar-unique: k_chaingun_round is now
+///   instead of the un-scaled ~12.3 m/s (PLAN-chaingun-mass-mortar-unique: k_bullet_light is now
 ///   0.15 kg, was 0.25 kg / roughly 2 m/s scaled, ~20.3 m/s un-scaled). A `k_dropped` (planted)
 ///   flag ignores direct hits entirely -- see `applyFlagHits`.
 inline constexpr double k_flag_direct_hit_scale = 0.1;
@@ -134,17 +135,16 @@ inline constexpr MilliMeterF64 k_flag_charge_pullback_mm = 600.0 * mm;
 /// \brief Launch speed of a thrown flag: the throwing arm does the same WORK on the flag it always
 ///   does on a grenade (PLAN-flag-physics-2, developer decision 2026-09-19, "same arm energy" --
 ///   holding kinetic energy `1/2 m v^2` constant across the two masses), so the flag's own launch
-///   speed is `weaponSpec(k_arm_throw).launch_speed_mm_per_second * sqrt(grenade mass / flag
+///   speed is `launchSpeedMmPerSecond(an arm throwable) * sqrt(grenade mass / flag
 ///   mass)` -- roughly 14.4 m/s (well below the grenade's own ~41.7 m/s), a standing 45-degree
 ///   throw landing ~16 m out. Computed from the weapon table and the projectile-physics table,
 ///   never a literal, so it tracks either table if either is retuned.
 /// \detail Pure.
 [[nodiscard]] inline Speed flagThrowSpeed() {
     double const grenade_mass_kg =
-        physicsPropertiesForProjectile(ProjectileKind::k_grenade).mass.numerical_value_in(kg);
+        weapon::describe(weapon::ProjectileType::k_grenade).mass.numerical_value_in(kg);
     double const flag_mass_kg = k_flag_mass_kg.numerical_value_in(kg);
-    double const arm_launch_speed_mm_per_s =
-        weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second;
+    double const arm_launch_speed_mm_per_s = launchSpeedMmPerSecond(k_default_arm_throw);
     return arm_launch_speed_mm_per_s * std::sqrt(grenade_mass_kg / flag_mass_kg) * mm / s;
 }
 

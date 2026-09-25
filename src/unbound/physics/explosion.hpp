@@ -19,32 +19,35 @@ namespace unbound {
 struct Explosion {
     Vec3Point<ExactLength> position;
     MilliMeterF64 radius_mm = 0.0 * mm;
-    ProjectileKind source_projectile_kind = ProjectileKind::k_test_ball;
+    weapon::ProjectileType source_projectile_kind = weapon::ProjectileType::k_ball;
+    // The weapon that fired the exploding round (`firingWeapon`) -- whose `weapon::Explosion` this
+    // is.
+    weapon::WeaponType source_weapon = weapon::WeaponType::k_none;
     TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
                                                    // below is applied once, never re-applied
     // Copied from the exploding ProjectileState's own damage_percent (weapon_table.hpp's
-    // WeaponSpec) at spawn -- applyExplosionForce scales its peak_damage argument by this before
-    // applying the falloff. 100 = unscaled.
+    // weapon::WeaponDescription) at spawn -- applyExplosionForce scales its peak_damage argument by
+    // this before applying the falloff. 100 = unscaled.
     std::uint8_t damage_percent = 100;
-    // The exploding grenade's own payload knockback scale (physics/grenade.hpp's GrenadePayload):
-    // 100 for k_explosive (unscaled) or every non-grenade kind, physics/shock.hpp's
-    // k_shock_impulse_percent (50) for a k_shock grenade ("drop without extra impulse") --
-    // applyExplosionForce scales its peak_impulse argument by this BEFORE the falloff
+    // The exploding grenade's own payload knockback scale (physics/grenade.hpp's
+    // weapon::PayloadType): 100 for k_explosive (unscaled) or every non-grenade kind,
+    // physics/shock.hpp's k_shock_impulse_percent (50) for a k_shock grenade ("drop without extra
+    // impulse") -- applyExplosionForce scales its peak_impulse argument by this BEFORE the falloff
     // (damage_percent above is a separate, independent scale, never touched by this one). A
-    // k_kinetic grenade's own value is NOT a flat 200: physics/grenade.hpp's
+    // k_impulse grenade's own value is NOT a flat 200: physics/grenade.hpp's
     // kineticImpulsePercent(thrown, disc_peak, grenade_peak) is the one authoritative mapping from
     // a ProjectileState's own weapon/payload to this field -- 200 for a THROWN kinetic grenade
-    // (the arm's own throw, weapon == WeaponType::k_arm_throw, CSV "double knockback"), capped at
+    // (the arm's own throw, weapon == k_default_arm_throw, CSV "double knockback"), capped at
     // k_fired_kinetic_push_cap_vs_disc of a disc blast's own peak impulse for a FIRED kinetic round
     // (the thumper, any grenade launcher, PLAN-night1-launcher-kinetic) -- set at the despawning
     // projectile's own explosion build site (world_step.cpp), never computed here.
     std::uint8_t impulse_percent = 100;
-    // The exploding grenade's own payload (physics/grenade.hpp's GrenadePayload), k_explosive for
-    // every non-grenade kind: k_shock switches applyExplosionForce's damage rule from
+    // The exploding grenade's own payload (physics/grenade.hpp's weapon::PayloadType), k_explosive
+    // for every non-grenade kind: k_shock switches applyExplosionForce's damage rule from
     // peak_damage/damage_percent to an energy-proportional hit (physics/shock.hpp's
     // shockHitpoints) and raises the target's overcharge_remaining_ns whenever the blast reaches
-    // it; k_explosive/k_kinetic use the ordinary peak_damage*damage_percent falloff unchanged.
-    GrenadePayload payload = GrenadePayload::k_explosive;
+    // it; k_explosive/k_impulse use the ordinary peak_damage*damage_percent falloff unchanged.
+    weapon::PayloadType payload = weapon::PayloadType::k_explosive;
 };
 
 /// \brief One-shot outward impulse: falls off LINEARLY from peak_impulse at distance 0 to exactly
@@ -53,7 +56,7 @@ struct Explosion {
 ///   explosion has no mass/velocity to conserve momentum against) -- does not reuse
 ///   ResolveBodyCollision's formula. `peak_impulse`/`peak_damage` are parameters, not looked up
 ///   internally from source_projectile_kind, keeping this a pure, independently-testable physics
-///   function -- the caller passes in yieldPropertiesForProjectile()'s values. `peak_impulse` is
+///   function -- the caller passes in yieldPropertiesForWeapon()'s values. `peak_impulse` is
 ///   first scaled by `explosion.impulse_percent / 100` (100 = unscaled; see `Explosion::
 ///   impulse_percent`'s own comment for the kinetic-payload rule -- NOT a flat 200), THEN the
 ///   falloff below is applied. `peak_damage` is separately scaled by
@@ -70,7 +73,7 @@ struct Explosion {
 ///   `explosion.position` to `PlayerState::position` directly -- the capsule's own base/feet
 ///   point, NOT its volumetric center or nearest-surface point (unlike the deployable pass below,
 ///   which uses the nearest point of the deployable's own solid). Each projectile's mass is
-///   looked up via physicsPropertiesForProjectile. Only velocities (and each agent's
+///   looked up via weapon::describe. Only velocities (and each agent's
 ///   shield/armor) change, never positions. Applied exactly once, on the tick the explosion is
 ///   created -- not a sustained field; no chained detonations. `source_owner` is the stable agent
 ///   id of whoever fired the spawning projectile; `damage_out` (optional) receives one DamageEvent

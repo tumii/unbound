@@ -203,7 +203,7 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::WeaponType const melee_weapon =
         state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
     SDL_FColor const trail_color = melee_weapon == unbound::WeaponType::k_shock_lance
-                                       ? unbound::meleeBladeColor(melee_weapon)
+                                       ? unbound::weaponColor(melee_weapon)
                                        : effect_color;
     for (MeleeTrailSlab const& slab : buildMeleeTrail(state)) {
         SDL_FColor color = trail_color;

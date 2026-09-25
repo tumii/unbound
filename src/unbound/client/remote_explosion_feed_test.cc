@@ -9,20 +9,21 @@
 #include "src/unbound/physics/grenade.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/projectile_kind.hpp"
+#include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 
 namespace unbound {
 namespace {
 
 NetGameEvent makeExplosionEvent(TickPoint tick, std::uint64_t projectile_id,
-                                ProjectileKind kind = ProjectileKind::k_grenade,
-                                GrenadePayload payload = GrenadePayload::k_explosive) {
+                                weapon::ProjectileType kind = weapon::ProjectileType::k_grenade,
+                                weapon::PayloadType payload = weapon::PayloadType::k_explosive) {
     NetGameEvent e;
     e.kind = NetEventKind::k_explosion;
     e.tick = tick;
     e.owner = 1;
     e.projectile_id = projectile_id;
-    e.projectile_kind = kind;
+    e.weapon = referenceWeapon(kind);
     e.position = Vec3Point<ExactLength>{1'000 * mm, 2'000 * mm, 3'000 * mm};
     e.payload = payload;
     return e;
@@ -34,15 +35,15 @@ NetGameEvent makeFireEvent(TickPoint tick, std::uint64_t projectile_id) {
     e.tick = tick;
     e.owner = 1;
     e.projectile_id = projectile_id;
-    e.projectile_kind = ProjectileKind::k_grenade;
+    e.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     return e;
 }
 
 // One k_explosion event becomes exactly one Explosion, carrying the event's
-// position/tick/kind and the radius yieldPropertiesForProjectile derives.
+// position/tick/kind and the radius yieldPropertiesForWeapon derives.
 TEST(RemoteExplosionFeed, OneEventProducesOneExplosion) {
     TickPoint const tick = tickFromNanos(10 * k_physics_tick_ns);
-    NetGameEvent const event = makeExplosionEvent(tick, 1, ProjectileKind::k_grenade);
+    NetGameEvent const event = makeExplosionEvent(tick, 1, weapon::ProjectileType::k_grenade);
 
     RemoteExplosionFeed feed;
     feed.ingest({event});
@@ -52,24 +53,25 @@ TEST(RemoteExplosionFeed, OneEventProducesOneExplosion) {
     EXPECT_EQ(toMillimeters(explosion.position.x), toMillimeters(event.position.x));
     EXPECT_EQ(toMillimeters(explosion.position.y), toMillimeters(event.position.y));
     EXPECT_EQ(toMillimeters(explosion.position.z), toMillimeters(event.position.z));
-    EXPECT_EQ(explosion.source_projectile_kind, ProjectileKind::k_grenade);
+    EXPECT_EQ(explosion.source_projectile_kind, weapon::ProjectileType::k_grenade);
     EXPECT_EQ(toNanos(explosion.spawn_timestamp), toNanos(tick));
     EXPECT_EQ(explosion.radius_mm,
-              yieldPropertiesForProjectile(ProjectileKind::k_grenade).explosion_radius_mm);
-    EXPECT_EQ(explosion.payload, GrenadePayload::k_explosive);
+              yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade))
+                  .explosion_radius_mm);
+    EXPECT_EQ(explosion.payload, weapon::PayloadType::k_explosive);
 }
 
 // The tracked Explosion's payload is exactly the event's own payload.
 TEST(RemoteExplosionFeed, ExplosionPayloadEqualsTheEventsPayload) {
     TickPoint const tick = tickFromNanos(10 * k_physics_tick_ns);
-    NetGameEvent const event =
-        makeExplosionEvent(tick, 1, ProjectileKind::k_grenade, GrenadePayload::k_kinetic);
+    NetGameEvent const event = makeExplosionEvent(tick, 1, weapon::ProjectileType::k_grenade,
+                                                  weapon::PayloadType::k_impulse);
 
     RemoteExplosionFeed feed;
     feed.ingest({event});
 
     ASSERT_EQ(feed.explosions().size(), 1u);
-    EXPECT_EQ(feed.explosions()[0].payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(feed.explosions()[0].payload, weapon::PayloadType::k_impulse);
 }
 
 // A duplicate delivery of the same projectile_id (retransmit) is a no-op.

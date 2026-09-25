@@ -25,9 +25,9 @@ namespace unbound {
 ///   held mount, mirroring the large slot's `k_shoulder`), or behind the left shoulder
 ///   (PLAN-weapon-presentation: the large-category weapon's own idle mount, replacing `k_back` for
 ///   that category so a heavy weapon no longer stands in the back stack). Which one applies is
-///   `heldMount`/`idleMount` of the weapon's own category (`SlotCategory`) -- read straight off
-///   the melee slot's fixed category, or (PLAN-loadout-free-slots: the four numbered weapon
-///   positions carry no category of their own) off the occupying weapon's own category via
+///   `heldMount`/`idleMount` of the weapon's own category (`weapon::WeaponCategoryType`) -- read
+///   straight off the melee slot's fixed category, or (PLAN-loadout-free-slots: the four numbered
+///   weapon positions carry no category of their own) off the occupying weapon's own category via
 ///   `heldMountForSlot`/`idleMountForSlot` -- the same two functions `InventorySlot::k_arm` also
 ///   uses, forcing `k_right_shoulder` regardless of category.
 enum class WeaponMount : std::uint8_t {
@@ -40,9 +40,9 @@ enum class WeaponMount : std::uint8_t {
     k_left_shoulder_stowed
 };
 
-/// \brief A chaingun barrel's own drawn radius (every size fires the same `k_chaingun_round`, so
+/// \brief A chaingun barrel's own drawn radius (every size fires the same `k_bullet_light`, so
 ///   this is one value for s/m/l alike) -- PLAN-weapon-presentation, draft "barrels too thick":
-///   decoupled from the round's own physics radius (`physicsPropertiesForProjectile`, unchanged),
+///   decoupled from the round's own physics radius (`weapon::describe`, unchanged),
 ///   which the previous `k_chaingun_barrel_radius_mm` (round radius plus a wall clearance) was
 ///   sized to contain. Purely a drawn thickness now; the part tables (`k_chaingun_{s,m,l}_parts`)
 ///   and the derived envelope (`weaponBoxHalfExtents`) are regrown from this smaller value.
@@ -50,7 +50,8 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 
 /// \brief Box half extents per `WeaponType` -- (half width along `right`, half height along `up`,
 ///   half length along `forward`), the silhouette table (PLAN-weapon-models-2.md's Numbers table).
-/// \detail `k_arm_throw` and `k_none` are never drawn and return (0, 0, 0); every other row is
+/// \detail an arm throwable (`isArmThrowable`) and `k_none` are never drawn and return (0, 0, 0);
+/// every other row is
 ///   strictly positive in every component; within each s/m/l family (chaingun, disc launcher,
 ///   shuriken launcher, grenade launcher) every component strictly increases with size; the
 ///   pistol is longer and narrower than the shotgun (draft: "shotgun short and broad, pistol long
@@ -70,7 +71,7 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 [[nodiscard]] constexpr Vec3<Length> weaponBoxHalfExtents(WeaponType type) {
     switch (type) {
         // The shock lance (PLAN-night8-shock-lance) shares the blade's own box -- same feel,
-        // colour is the only presentation difference (render/visuals.hpp's meleeBladeColor).
+        // colour is the only presentation difference (render/visuals.hpp's weaponColor).
         case WeaponType::k_melee:
         case WeaponType::k_shock_lance:
             return {15.0 * mm, 50.0 * mm, 350.0 * mm};
@@ -131,7 +132,7 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
         case WeaponType::k_impaler_l:
         case WeaponType::k_impaler_ex_l:
             return {275.0 * mm, 275.0 * mm, 300.0 * mm};
-        case WeaponType::k_arm_throw:
+        default:  // arm items (throwables, grapple, protector)
         case WeaponType::k_none:
             break;
     }
@@ -141,39 +142,42 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 /// \brief The mount of a weapon of `category` while it is the equipped slot: melee -> left side
 ///   (a swing moves it away from there, see weapon_pose.hpp's `meleeBladePose`), sidearm/small/
 ///   medium -> hand, large -> shoulder.
-[[nodiscard]] constexpr WeaponMount heldMount(SlotCategory category) {
+[[nodiscard]] constexpr WeaponMount heldMount(weapon::WeaponCategoryType category) {
     switch (category) {
-        case SlotCategory::k_melee:
+        case weapon::WeaponCategoryType::k_melee:
             return WeaponMount::k_left_side;
-        case SlotCategory::k_sidearm:
-        case SlotCategory::k_small:
-        case SlotCategory::k_medium:
+        case weapon::WeaponCategoryType::k_side_arm:
+        case weapon::WeaponCategoryType::k_small:
+        case weapon::WeaponCategoryType::k_medium:
             return WeaponMount::k_hand;
-        case SlotCategory::k_large:
+        case weapon::WeaponCategoryType::k_large:
             return WeaponMount::k_shoulder;
+        default:
+            return WeaponMount::k_hand;
     }
-    return WeaponMount::k_hand;
 }
 
 /// \brief The mount of a weapon of `category` while it is NOT the equipped slot: melee -> left
 ///   side, sidearm -> right side, small/medium -> back, large -> behind the left shoulder
 ///   (PLAN-weapon-presentation: the large-category weapon no longer stands in the back stack).
-[[nodiscard]] constexpr WeaponMount idleMount(SlotCategory category) {
+[[nodiscard]] constexpr WeaponMount idleMount(weapon::WeaponCategoryType category) {
     switch (category) {
-        case SlotCategory::k_melee:
+        case weapon::WeaponCategoryType::k_melee:
             return WeaponMount::k_left_side;
-        case SlotCategory::k_sidearm:
+        case weapon::WeaponCategoryType::k_side_arm:
             return WeaponMount::k_right_side;
-        case SlotCategory::k_small:
-        case SlotCategory::k_medium:
+        case weapon::WeaponCategoryType::k_small:
+        case weapon::WeaponCategoryType::k_medium:
             return WeaponMount::k_back;
-        case SlotCategory::k_large:
+        case weapon::WeaponCategoryType::k_large:
             return WeaponMount::k_left_shoulder_stowed;
+        default:
+            return WeaponMount::k_back;
     }
-    return WeaponMount::k_back;
 }
 
-/// \brief `heldMount(weaponSpec(weapons[slot]).slot)`, except `slot == InventorySlot::k_arm` ->
+/// \brief `heldMount(weapon::describe(weapons[slot]).category)`, except `slot ==
+/// InventorySlot::k_arm` ->
 ///   `k_right_shoulder` (PLAN-arm-alternatives, draft: "weapon is drawn above right shoulder --
 ///   mirror large weapon slot") regardless of the arm weapon's own category. Keys on the WEAPON's
 ///   own catalogue category (PLAN-loadout-free-slots: a slot is a position, not a size), not on
@@ -183,10 +187,11 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 [[nodiscard]] constexpr WeaponMount heldMountForSlot(
     InventorySlot slot, std::array<WeaponType, k_inventory_slot_count> const& weapons) {
     if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
-    return heldMount(weaponSpec(weapons[static_cast<std::size_t>(slot)]).slot);
+    return heldMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category);
 }
 
-/// \brief `idleMount(weaponSpec(weapons[slot]).slot)`, except `slot == InventorySlot::k_arm` ->
+/// \brief `idleMount(weapon::describe(weapons[slot]).category)`, except `slot ==
+/// InventorySlot::k_arm` ->
 ///   `k_right_shoulder` (PLAN-weapon-presentation: the arm-slot weapon is never in the back stack
 ///   -- its idle presentation is the arm-held pose `arm_pose.hpp`'s `armWeaponBoxPose` computes,
 ///   not a `weaponPose` mount; this fallback only keeps the function total for a direct caller).
@@ -195,7 +200,7 @@ inline constexpr MilliMeterF64 k_chaingun_barrel_draw_radius_mm = 30.0 * mm;
 [[nodiscard]] constexpr WeaponMount idleMountForSlot(
     InventorySlot slot, std::array<WeaponType, k_inventory_slot_count> const& weapons) {
     if (slot == InventorySlot::k_arm) return WeaponMount::k_right_shoulder;
-    return idleMount(weaponSpec(weapons[static_cast<std::size_t>(slot)]).slot);
+    return idleMount(weapon::describe(weapons[static_cast<std::size_t>(slot)]).category);
 }
 
 /// \brief Ticks `PlayerState::slot_switch_ticks` starts at on a slot change (15 = 150 ms) -- CSV
@@ -625,7 +630,8 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
     return max_up;
 }
 
-/// \brief The drawn radius of a `k_disc` or `k_shuriken` launched by `weapon`: disc s/m/l
+/// \brief The drawn radius of a `k_disc` or the shuriken (a kinetic disc) launched by `weapon`:
+/// disc s/m/l
 ///   100/130/160 mm, shuriken s/m/l (PLAN-shuriken-launcher) 90/115/140 mm, 160 mm for any other
 ///   weapon. Never above the kind's own physics radius.
 [[nodiscard]] constexpr MilliMeterF64 discRenderRadiusMm(WeaponType weapon) {
@@ -647,10 +653,11 @@ inline constexpr std::array<WeaponPart, 7> k_impaler_l_parts{{
     }
 }
 
-/// \brief Whether `kind` is drawn as a flat disc (`render::discPose`): `k_disc` or `k_shuriken`
+/// \brief Whether `kind` is drawn as a flat disc (`render::discPose`): `k_disc` or the shuriken (a
+/// kinetic disc)
 ///   (PLAN-shuriken-launcher) -- everything else draws as a sphere/capsule instead.
-[[nodiscard]] constexpr bool isDiscLikeProjectile(ProjectileKind kind) {
-    return kind == ProjectileKind::k_disc || kind == ProjectileKind::k_shuriken;
+[[nodiscard]] constexpr bool isDiscLikeProjectile(weapon::ProjectileType kind) {
+    return kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;
 }
 
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius.
@@ -705,14 +712,14 @@ inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 inline constexpr MilliMeterF64 k_arm_capsule_clip_tolerance_mm = 60.0 * mm;
 
 /// \brief Throw swing (windup pose -> release) and return (release -> idle) durations after a
-///   launch; their sum must stay below `weaponSpec(k_arm_throw).fire_cooldown` (the arm's own
+///   launch; their sum must stay below `weapon::describe(an arm throwable).cooldown` (the arm's own
 ///   reload) so the arm is idle again before the next commit can start -- pinned by the
 ///   static_assert below rather than derived from any one hardcoded reload figure, since that
 ///   reload is itself tuned independently.
 inline constexpr NanosecondI64 k_arm_throw_swing_ns = 60'000'000 * ns;
 inline constexpr NanosecondI64 k_arm_throw_return_ns = 200'000'000 * ns;
 static_assert(k_arm_throw_swing_ns + k_arm_throw_return_ns <
-                  weaponSpec(WeaponType::k_arm_throw).fire_cooldown,
+                  weapon::describe(k_default_arm_throw).cooldown,
               "the throw+return cycle must finish inside one arm reload");
 
 }  // namespace unbound

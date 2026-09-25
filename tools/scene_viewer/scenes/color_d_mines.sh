@@ -24,7 +24,7 @@ for cs in "side 1280x720 8000" "top 1920x1080 5000"; do
         --out "$out/$1" \
         --suit heavy --ego-team 1 \
         --grenade ground_mine:explosive \
-        --agent "suit=light,team=1,x=-3000,grenade=ground_mine:kinetic" \
+        --agent "suit=light,team=1,x=-3000,grenade=ground_mine:impulse" \
         --agent "suit=light,team=1,x=3000,grenade=ground_mine:shock" \
         --camera "$1" \
         --distance "$3" \

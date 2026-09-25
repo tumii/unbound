@@ -99,7 +99,7 @@ void resolveEgoCollisions(PlayerState& ego, TickPoint now,
 }  // namespace
 
 // --- stepProjectile ---
-// Most of these exercise k_test_ball (the default ProjectileState::kind),
+// Most of these exercise k_ball (the default ProjectileState::kind),
 // whose behavior doesn't depend on now at all, so 0 is used throughout
 // unless a test is specifically about time-gated weapon behavior below.
 
@@ -293,7 +293,7 @@ TEST(StepProjectileTest, PlayBoundsSetStillLetsTheRealMapExtentStopIt) {
 TEST(StepProjectileTest, ChaingunRoundDespawnsWithoutBouncingOnGroundImpact) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_chaingun_round;
+    state.kind = weapon::ProjectileType::k_bullet_light;
     state.position =
         Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};  // about to hit the ground next tick
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -311,7 +311,7 @@ TEST(StepProjectileTest, ChaingunRoundDespawnsWithoutBouncingOnGroundImpact) {
 TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_disc;
+    state.kind = weapon::ProjectileType::k_disc;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
 
@@ -321,13 +321,14 @@ TEST(StepProjectileTest, DiscLauncherDespawnsOnFirstImpact) {
 }
 
 // PLAN-shuriken-launcher: like the disc/chaingun round, a non-bouncing kind
-// (yieldPropertiesForProjectile(k_shuriken).bounces_on_impact is false) despawns on its first
-// terrain contact instead of reflecting.
+// (yieldPropertiesForWeapon(referenceWeapon(the shuriken)).bounces_on_impact is false) despawns on
+// its first terrain contact instead of reflecting.
 TEST(StepProjectileTest, ShurikenDespawnsWithoutBouncingOnGroundImpact) {
-    ASSERT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_shuriken).bounces_on_impact);
+    ASSERT_FALSE(yieldPropertiesForWeapon(WeaponType::k_shuriken_launcher_s).bounces_on_impact);
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_shuriken;
+    state.kind = weapon::ProjectileType::k_disc;
+    state.weapon = WeaponType::k_shuriken_launcher_s;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
 
@@ -344,7 +345,7 @@ TEST(StepProjectileTest, ShurikenDespawnsWithoutBouncingOnGroundImpact) {
 TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState disc;
-    disc.kind = ProjectileKind::k_disc;
+    disc.kind = weapon::ProjectileType::k_disc;
     disc.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 10'000 * mm};
     disc.velocity = Vec3<ExactSpeed>{30'000 * mm / s, 0 * mm / s, 0 * mm / s};
     ProjectileState const disc_next = stepProjectile(disc, map, tickFromNanos(0));
@@ -352,7 +353,7 @@ TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
     EXPECT_EQ(toMillimeters(disc_next.position.z), 10'000);
 
     ProjectileState grenade = disc;
-    grenade.kind = ProjectileKind::k_grenade;
+    grenade.kind = weapon::ProjectileType::k_grenade;
     ProjectileState const grenade_next = stepProjectile(grenade, map, tickFromNanos(0));
     EXPECT_LT(grenade_next.velocity.z, 0 * mm / s);
 }
@@ -363,7 +364,7 @@ TEST(StepProjectileTest, DiscIgnoresGravityBallisticKindsDrop) {
 TEST(StepProjectileTest, BoltDropsUnderGravityOver100TicksAtZeroPitch) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_bolt;
+    state.kind = weapon::ProjectileType::k_bolt;
     // High up and moving fast horizontally, so it neither hits the ground nor leaves the map over
     // the whole run -- this test is purely about the z-axis actually dropping.
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
@@ -383,7 +384,8 @@ TEST(StepProjectileTest, BoltDropsUnderGravityOver100TicksAtZeroPitch) {
 TEST(StepProjectileTest, ShurikenIgnoresGravityOver200Ticks) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_shuriken;
+    state.kind = weapon::ProjectileType::k_disc;
+    state.weapon = WeaponType::k_shuriken_launcher_s;
     // High up and drifting only slowly sideways, so it neither hits the ground nor leaves the map
     // over the whole 200-tick run -- this test is purely about the z-axis staying untouched.
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
@@ -402,7 +404,7 @@ TEST(StepProjectileTest, ShurikenIgnoresGravityOver200Ticks) {
 TEST(StepProjectileTest, GrenadeBouncesNormallyBeforeBounceWindowElapses) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
+    state.kind = weapon::ProjectileType::k_grenade;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -417,7 +419,7 @@ TEST(StepProjectileTest, GrenadeBouncesNormallyBeforeBounceWindowElapses) {
 TEST(StepProjectileTest, GrenadeDespawnsWithoutBouncingOnImpactAfterBounceWindow) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
+    state.kind = weapon::ProjectileType::k_grenade;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -431,7 +433,7 @@ TEST(StepProjectileTest, GrenadeDespawnsWithoutBouncingOnImpactAfterBounceWindow
 TEST(StepProjectileTest, GrenadeHardFuseFiresMidAirWithNoImpactAtAll) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
+    state.kind = weapon::ProjectileType::k_grenade;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{
         0 * mm, 0 * mm, 50'000 * mm};  // high in the air, nowhere near the ground
@@ -460,14 +462,15 @@ TEST(IsProjectileExpiredTest, TrueAfterLifetimeElapsed) {
 }
 
 // PLAN-shuriken-launcher: "shatters after 5[s] travel time" -- data-only kind (no dedicated C++
-// entity class), so the lifetime comes straight off yieldPropertiesForProjectile rather than a
+// entity class), so the lifetime comes straight off yieldPropertiesForWeapon rather than a
 // class method. Alive one tick short of it, gone exactly at it (4.99s / 5.00s at the documented
 // 5s lifetime).
 TEST(IsProjectileExpiredTest, ShurikenAliveOneNanosecondBeforeLifetimeGoneExactlyAtIt) {
     NanosecondI64 const lifetime =
-        yieldPropertiesForProjectile(ProjectileKind::k_shuriken).lifetime;
+        yieldPropertiesForWeapon(WeaponType::k_shuriken_launcher_s).lifetime;
     ProjectileState p;
-    p.kind = ProjectileKind::k_shuriken;
+    p.kind = weapon::ProjectileType::k_disc;
+    p.weapon = WeaponType::k_shuriken_launcher_s;
     p.spawn_timestamp = tickFromNanos(1'000'000'000);
     EXPECT_FALSE(isProjectileExpired(p, p.spawn_timestamp + lifetime - 1 * ns));
     EXPECT_TRUE(isProjectileExpired(p, p.spawn_timestamp + lifetime));
@@ -520,12 +523,12 @@ TEST(ResolveProjectileCollisionsTest, BallVsBallLooksUpEachElementsOwnProperties
         asMm(round.collisionVolume().radius_mm + ball.collisionVolume().radius_mm);
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].kind = weapon::ProjectileType::k_bullet_light;
     projectiles[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
-    projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].kind = weapon::ProjectileType::k_ball;
     projectiles[1].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[1].prev_position = projectiles[1].position;
@@ -573,13 +576,13 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughAnExplosiveDetonatesB
         asMm(round.collisionVolume().radius_mm + grenade.collisionVolume().radius_mm);
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].kind = weapon::ProjectileType::k_bullet_light;
     projectiles[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
-    projectiles[1].kind = ProjectileKind::k_grenade;
-    projectiles[1].chassis = GrenadeChassis::k_bouncy;
+    projectiles[1].kind = weapon::ProjectileType::k_grenade;
+    projectiles[1].chassis = weapon::ImpactBehavior::k_bouncy;
     projectiles[1].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[1].prev_position = projectiles[1].position;
@@ -603,12 +606,12 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargeSti
         asMm(round.collisionVolume().radius_mm + ball.collisionVolume().radius_mm);
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].kind = weapon::ProjectileType::k_bullet_light;
     projectiles[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
-    projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].kind = weapon::ProjectileType::k_ball;
     projectiles[1].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[1].prev_position = projectiles[1].position;
@@ -625,24 +628,25 @@ TEST(ResolveProjectileCollisionsTest, BulletSweepingThroughANonExplosiveLargeSti
 }
 
 // PLAN-shuriken-launcher: the shuriken has no explosion
-// (yieldPropertiesForProjectile(k_shuriken).has_explosion is false), so the small-vs-exploding-
-// large mutual-despawn pair rule does NOT apply to it -- a chaingun round sweeping through one
-// bounces off like any other large non-exploding body, exactly like the test-ball case above.
+// (yieldPropertiesForWeapon(referenceWeapon(the shuriken)).has_explosion is false), so the
+// small-vs-exploding- large mutual-despawn pair rule does NOT apply to it -- a chaingun round
+// sweeping through one bounces off like any other large non-exploding body, exactly like the
+// test-ball case above.
 TEST(ResolveProjectileCollisionsTest,
      BulletSweepingThroughAShurikenStillDeflectsInsteadOfDetonating) {
-    ASSERT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_shuriken).has_explosion);
+    ASSERT_FALSE(yieldPropertiesForWeapon(WeaponType::k_shuriken_launcher_s).has_explosion);
     ChaingunRound const round;
-    MilliMeterF64 const shuriken_radius =
-        physicsPropertiesForProjectile(ProjectileKind::k_shuriken).radius_mm;
+    MilliMeterF64 const shuriken_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
     double const combined_radius = asMm(round.collisionVolume().radius_mm + shuriken_radius);
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].kind = weapon::ProjectileType::k_bullet_light;
     projectiles[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(-combined_radius / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
-    projectiles[1].kind = ProjectileKind::k_shuriken;
+    projectiles[1].kind = weapon::ProjectileType::k_disc;
+    projectiles[1].weapon = WeaponType::k_shuriken_launcher_s;
     projectiles[1].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(combined_radius / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[1].prev_position = projectiles[1].position;
@@ -666,12 +670,12 @@ TEST(ResolveProjectileCollisionsTest, TwoSmallRoundsPassThroughEachOther) {
     double const combined = 2.0 * asMm(round.collisionVolume().radius_mm);
 
     std::vector<ProjectileState> rounds(2);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(-combined / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
     rounds[0].prev_position = rounds[0].position;  // already overlapping, zero-length sweep
     rounds[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
-    rounds[1].kind = ProjectileKind::k_chaingun_round;
+    rounds[1].kind = weapon::ProjectileType::k_bullet_light;
     rounds[1].position = Vec3Point<ExactLength>{static_cast<Millimeters>(combined / 2.0 - 5.0) * mm,
                                                 0 * mm, 1000 * mm};
     rounds[1].prev_position = rounds[1].position;
@@ -697,12 +701,12 @@ TEST(ResolveProjectileCollisionsTest, SmallRoundStillDeflectsOffLargeBall) {
         asMm(round.collisionVolume().radius_mm + ball.collisionVolume().radius_mm);
 
     std::vector<ProjectileState> projectiles(2);
-    projectiles[0].kind = ProjectileKind::k_chaingun_round;
+    projectiles[0].kind = weapon::ProjectileType::k_bullet_light;
     projectiles[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(-combined / 2.0 + 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[0].prev_position = projectiles[0].position;
     projectiles[0].velocity = Vec3<ExactSpeed>{2000 * mm / s, 0 * mm / s, 0 * mm / s};
-    projectiles[1].kind = ProjectileKind::k_test_ball;
+    projectiles[1].kind = weapon::ProjectileType::k_ball;
     projectiles[1].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(combined / 2.0 - 5.0) * mm, 0 * mm, 1000 * mm};
     projectiles[1].prev_position = projectiles[1].position;
@@ -750,7 +754,7 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
             mm,
@@ -785,7 +789,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
@@ -816,7 +820,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTh
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
@@ -847,7 +851,7 @@ TEST(ResolveProjectileCollisionsTest,
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
@@ -883,7 +887,7 @@ TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProporti
     ChaingunRound const round;
     auto const hitpoints_lost_at = [&](std::uint8_t damage_percent) {
         std::vector<ProjectileState> rounds(1);
-        rounds[0].kind = ProjectileKind::k_chaingun_round;
+        rounds[0].kind = weapon::ProjectileType::k_bullet_light;
         rounds[0].owner = 7;
         rounds[0].damage_percent = damage_percent;
         rounds[0].position = Vec3Point<ExactLength>{
@@ -923,16 +927,17 @@ namespace {
 // A k_grenade round (k_impact chassis, so no bounce-window/proximity gating can muddy the direct-
 // hit sweep) overlapping the target's capsule surface, ready to resolve a direct hit -- mirrors the
 // chaingun-round-overlapping-a-suit setup used throughout this file, just with a grenade instead.
-// weapon is k_arm_throw (a THROWN grenade, PLAN-night1-launcher-kinetic's flag-drop gate) since
-// every test using this fixture exercises the arm's own kinetic/shock throw, never a fired round.
-ProjectileState grenadeOverlappingSuit(GrenadePayload payload, std::uint64_t owner) {
+// weapon is an arm throwable (a THROWN grenade, PLAN-night1-launcher-kinetic's flag-drop gate)
+// since every test using this fixture exercises the arm's own kinetic/shock throw, never a fired
+// round.
+ProjectileState grenadeOverlappingSuit(weapon::PayloadType payload, std::uint64_t owner) {
     LightSuit const suit;
     GrenadeProjectile const grenade;
     ProjectileState round;
-    round.kind = ProjectileKind::k_grenade;
-    round.chassis = GrenadeChassis::k_impact;
+    round.kind = weapon::ProjectileType::k_grenade;
+    round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = payload;
-    round.weapon = WeaponType::k_arm_throw;
+    round.weapon = k_default_arm_throw;
     round.owner = owner;
     round.spawn_timestamp = tickFromNanos(0);
     round.position = Vec3Point<ExactLength>{
@@ -950,7 +955,7 @@ ProjectileState grenadeOverlappingSuit(GrenadePayload payload, std::uint64_t own
 // A shock direct hit replaces the ordinary kinetic-energy damage with shockHitpoints(energy, 1.0)
 // (a direct/centre hit) and raises overcharge_remaining_ns to the documented window.
 TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverchargesTheTarget) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_shock, 7)};
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(weapon::PayloadType::k_shock, 7)};
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
@@ -975,7 +980,7 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
 // overcharged too.
 TEST(ResolveProjectileCollisionsTest,
      ShockDirectHitAtZeroEnergyDealsNoDamageButStillEmitsAnInPlaceFlagDropEvent) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_shock, 7)};
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(weapon::PayloadType::k_shock, 7)};
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
@@ -999,7 +1004,8 @@ TEST(ResolveProjectileCollisionsTest,
 // and the rewritten flag_drop rule explicitly excludes a spawn-held target (flag_drop == k_none)
 // -- so neither emission condition holds.
 TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNothing) {
-    for (GrenadePayload const payload : {GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+    for (weapon::PayloadType const payload :
+         {weapon::PayloadType::k_impulse, weapon::PayloadType::k_shock}) {
         std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(payload, 7)};
 
         std::vector<PlayerState> agents(1);
@@ -1018,7 +1024,8 @@ TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNo
 }
 
 TEST(ResolveProjectileCollisionsTest, KineticDirectHitSetsFlagDropConc) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_kinetic, 7)};
+    std::vector<ProjectileState> rounds = {
+        grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
@@ -1033,7 +1040,7 @@ TEST(ResolveProjectileCollisionsTest, KineticDirectHitSetsFlagDropConc) {
 }
 
 TEST(ResolveProjectileCollisionsTest, ShockDirectHitSetsFlagDropInPlace) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_shock, 7)};
+    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(weapon::PayloadType::k_shock, 7)};
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
@@ -1048,7 +1055,8 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitSetsFlagDropInPlace) {
 }
 
 TEST(ResolveProjectileCollisionsTest, ExplosivePayloadDirectHitNeverSetsFlagDrop) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_explosive, 7)};
+    std::vector<ProjectileState> rounds = {
+        grenadeOverlappingSuit(weapon::PayloadType::k_explosive, 7)};
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
@@ -1068,7 +1076,7 @@ TEST(ResolveProjectileCollisionsTest, NonGrenadeDirectHitNeverSetsFlagDrop) {
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
@@ -1092,7 +1100,8 @@ TEST(ResolveProjectileCollisionsTest, NonGrenadeDirectHitNeverSetsFlagDrop) {
 // A self-hit (source_owner == target_agent) never sets flag_drop, even for a kinetic/shock payload
 // that would otherwise conc/drop a flag.
 TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrShockPayload) {
-    for (GrenadePayload const payload : {GrenadePayload::k_kinetic, GrenadePayload::k_shock}) {
+    for (weapon::PayloadType const payload :
+         {weapon::PayloadType::k_impulse, weapon::PayloadType::k_shock}) {
         std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(payload, /*owner=*/2)};
 
         std::vector<PlayerState> agents(1);
@@ -1114,7 +1123,8 @@ TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrSh
 // at all, so no flag_drop is ever surfaced for applyForcedFlagDrops to act on: a friendly hit force
 // nothing, per the plan's own acceptance criteria.
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFlagDrop) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_kinetic, 7)};
+    std::vector<ProjectileState> rounds = {
+        grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
 
     std::vector<PlayerState> agents(2);
     agents[0].agent_id = 2;
@@ -1138,7 +1148,8 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFla
 // whole block, per resolveProjectileCollisions' own \detail, sits inside the damageLands gate) --
 // so it must leave last_shield_block untouched exactly like it leaves shield untouched above.
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLastShieldBlock) {
-    std::vector<ProjectileState> rounds = {grenadeOverlappingSuit(GrenadePayload::k_kinetic, 7)};
+    std::vector<ProjectileState> rounds = {
+        grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
 
     std::vector<PlayerState> agents(2);
     agents[0].agent_id = 2;
@@ -1167,7 +1178,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
     auto const shoot = [&](std::uint8_t shooter_team, std::uint8_t target_team,
                            bool friendly_fire) {
         std::vector<ProjectileState> rounds(1);
-        rounds[0].kind = ProjectileKind::k_chaingun_round;
+        rounds[0].kind = weapon::ProjectileType::k_bullet_light;
         rounds[0].owner = 7;
         rounds[0].position = Vec3Point<ExactLength>{
             static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) -
@@ -1211,7 +1222,7 @@ TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnIts
     LightSuit const suit;
     DiscProjectile const disc;
     ProjectileState disc_state;
-    disc_state.kind = ProjectileKind::k_disc;
+    disc_state.kind = weapon::ProjectileType::k_disc;
     disc_state.spawn_timestamp = tickFromNanos(0);
     // Overlapping the ego's own capsule, as a shot fired back through
     // yourself would be on its first tick.
@@ -1252,7 +1263,7 @@ TEST(ResolveProjectileCollisionsTest, OwnerGraceAppliesToTheFirerNotOtherAgents)
     // at `center` (owner supplied so we can point it at either agent).
     auto disc_overlapping = [&](Vec3Point<ExactLength> const& center) {
         ProjectileState d;
-        d.kind = ProjectileKind::k_disc;
+        d.kind = weapon::ProjectileType::k_disc;
         d.owner = 0;  // fired by the ego (agent 0)
         d.spawn_timestamp = tickFromNanos(0);
         d.position = Vec3Point<ExactLength>{center.x + surface_offset * mm, center.y,
@@ -1316,7 +1327,7 @@ TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstI
     // height -- it passes through the near agent (x=1000) before the far one
     // (x=3000).
     ProjectileState round;
-    round.kind = ProjectileKind::k_chaingun_round;
+    round.kind = weapon::ProjectileType::k_bullet_light;
     round.owner = 0;
     round.spawn_timestamp = tickFromNanos(0);
     round.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, mid_height * mm};
@@ -1345,7 +1356,7 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     ASSERT_LT(contact_distance, proximity_distance);  // sanity-check the two radii really differ
 
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_grenade;
+    projectiles[0].kind = weapon::ProjectileType::k_grenade;
     projectiles[0].spawn_timestamp = tickFromNanos(0);
     // Between the two radii: outside actual contact range, but inside
     // the softer proximity range.
@@ -1400,7 +1411,7 @@ TEST(ResolveProjectileCollisionsTest, FreshlySpawnedGrenadeNextToEgoDoesNotInsta
     double const spawn_distance_from_ego_surface = asMm(grenade.collisionVolume().radius_mm) + 20.0;
 
     std::vector<ProjectileState> projectiles(1);
-    projectiles[0].kind = ProjectileKind::k_grenade;
+    projectiles[0].kind = weapon::ProjectileType::k_grenade;
     projectiles[0].spawn_timestamp = tickFromNanos(0);
     projectiles[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm()) + spawn_distance_from_ego_surface) * mm,
@@ -1515,7 +1526,7 @@ static_assert(std::is_same_v<decltype(MortarShell::collisionVolume()), Sphere>);
 // instead, against the WeaponType that fires this projectile. ---
 
 TEST(TestBallTest, MatchesChosenConstants) {
-    EXPECT_EQ(TestBall::projectileKind(), ProjectileKind::k_test_ball);
+    EXPECT_EQ(TestBall::projectileKind(), weapon::ProjectileType::k_ball);
     EXPECT_EQ(TestBall::mass(), 5.0 * kg);
     EXPECT_EQ(TestBall::collisionVolume().radius_mm, 150.0 * mm);
     EXPECT_EQ(TestBall::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
@@ -1528,7 +1539,7 @@ TEST(TestBallTest, MatchesChosenConstants) {
 }
 
 TEST(ChaingunRoundTest, MatchesChosenConstants) {
-    EXPECT_EQ(ChaingunRound::projectileKind(), ProjectileKind::k_chaingun_round);
+    EXPECT_EQ(ChaingunRound::projectileKind(), weapon::ProjectileType::k_bullet_light);
     EXPECT_EQ(ChaingunRound::mass(), 0.15 * kg);  // PLAN-chaingun-mass-mortar-unique
     EXPECT_EQ(ChaingunRound::collisionVolume().radius_mm, 60.0 * mm);
     EXPECT_EQ(ChaingunRound::collisionVolume().segment_length_mm, 0.0 * mm);  // sphere
@@ -1541,7 +1552,7 @@ TEST(ChaingunRoundTest, MatchesChosenConstants) {
 }
 
 TEST(DiscProjectileTest, MatchesChosenConstants) {
-    EXPECT_EQ(DiscProjectile::projectileKind(), ProjectileKind::k_disc);
+    EXPECT_EQ(DiscProjectile::projectileKind(), weapon::ProjectileType::k_disc);
     EXPECT_EQ(DiscProjectile::mass(), 6.0 * kg);
     EXPECT_EQ(DiscProjectile::collisionVolume().radius_mm, 160.0 * mm);
     EXPECT_EQ(DiscProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
@@ -1556,7 +1567,7 @@ TEST(DiscProjectileTest, MatchesChosenConstants) {
 }
 
 TEST(GrenadeProjectileTest, MatchesChosenConstants) {
-    EXPECT_EQ(GrenadeProjectile::projectileKind(), ProjectileKind::k_grenade);
+    EXPECT_EQ(GrenadeProjectile::projectileKind(), weapon::ProjectileType::k_grenade);
     EXPECT_EQ(GrenadeProjectile::mass(), 1.2 * kg);
     EXPECT_EQ(GrenadeProjectile::collisionVolume().radius_mm, 70.0 * mm);
     EXPECT_EQ(GrenadeProjectile::collisionVolume().segment_length_mm, 0.0 * mm);
@@ -1574,7 +1585,7 @@ TEST(GrenadeProjectileTest, MatchesChosenConstants) {
 }
 
 TEST(MortarShellTest, MatchesChosenConstants) {
-    EXPECT_EQ(MortarShell::projectileKind(), ProjectileKind::k_mortar);
+    EXPECT_EQ(MortarShell::projectileKind(), weapon::ProjectileType::k_mortar_shell);
     EXPECT_EQ(MortarShell::mass(), 10.0 * kg);
     EXPECT_EQ(MortarShell::collisionVolume().radius_mm, 150.0 * mm);
     EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0 * mm);
@@ -1592,43 +1603,45 @@ TEST(MortarShellTest, MatchesChosenConstants) {
 }
 
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's
-// own accessors, for every ProjectileKind. ---
+// own accessors, for every weapon::ProjectileType. ---
 
-// Test contract (PLAN-housekeep-architecture): physicsPropertiesForProjectile
+// Test contract (PLAN-housekeep-architecture): weapon::describe
 // is required to be constexpr-evaluable -- a static_assert on one kind. If
 // this stopped compiling, the table (or the accessor) quietly stopped being a
 // real constexpr constant, which is the whole point of the projectile_properties.hpp
 // split (a neutral consumer that only reads these two lookups must not pull in
 // object code, per that header's own doc comment).
-static_assert(physicsPropertiesForProjectile(ProjectileKind::k_test_ball).mass == 5.0 * kg);
-static_assert(yieldPropertiesForProjectile(ProjectileKind::k_disc).has_explosion);
+static_assert(weapon::describe(weapon::ProjectileType::k_ball).mass == 5.0 * kg);
+static_assert(
+    yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_disc)).has_explosion);
 
-// Test contract (PLAN-housekeep-architecture): "for every ProjectileKind, the
+// Test contract (PLAN-housekeep-architecture): "for every weapon::ProjectileType, the
 // table's row equals the value the entity class reported before the move" --
 // every field, every kind, not just the spot checks below. Pinned against the
 // same CRTP accessors MatchesChosenConstants above already pins, so this is a
 // property of the *pairing*, not a second set of invented numbers.
 TEST(PhysicsPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryKind) {
-    auto const expect_matches = [](ProjectileKind kind, MilliMeterF64 radius_mm, KilogramF64 mass,
-                                   double restitution, PerMilliMeterF64 air_drag_coeff) {
-        ProjectilePhysicsProperties const props = physicsPropertiesForProjectile(kind);
-        EXPECT_EQ(props.radius_mm, radius_mm) << "kind " << static_cast<int>(kind);
+    auto const expect_matches = [](weapon::ProjectileType kind, MilliMeterF64 radius_mm,
+                                   KilogramF64 mass, double restitution,
+                                   PerMilliMeterF64 air_drag_coeff) {
+        weapon::ProjectileDescription const props = weapon::describe(kind);
+        EXPECT_EQ(props.radius, radius_mm) << "kind " << static_cast<int>(kind);
         EXPECT_EQ(props.mass, mass) << "kind " << static_cast<int>(kind);
         EXPECT_EQ(props.restitution, restitution) << "kind " << static_cast<int>(kind);
-        EXPECT_EQ(props.air_drag_coeff, air_drag_coeff) << "kind " << static_cast<int>(kind);
+        EXPECT_EQ(props.air_drag, air_drag_coeff) << "kind " << static_cast<int>(kind);
     };
-    expect_matches(ProjectileKind::k_test_ball, TestBall::collisionVolume().radius_mm,
+    expect_matches(weapon::ProjectileType::k_ball, TestBall::collisionVolume().radius_mm,
                    TestBall::mass(), TestBall::restitution(), TestBall::airDragCoeff());
-    expect_matches(ProjectileKind::k_chaingun_round, ChaingunRound::collisionVolume().radius_mm,
-                   ChaingunRound::mass(), ChaingunRound::restitution(),
-                   ChaingunRound::airDragCoeff());
-    expect_matches(ProjectileKind::k_disc, DiscProjectile::collisionVolume().radius_mm,
+    expect_matches(weapon::ProjectileType::k_bullet_light,
+                   ChaingunRound::collisionVolume().radius_mm, ChaingunRound::mass(),
+                   ChaingunRound::restitution(), ChaingunRound::airDragCoeff());
+    expect_matches(weapon::ProjectileType::k_disc, DiscProjectile::collisionVolume().radius_mm,
                    DiscProjectile::mass(), DiscProjectile::restitution(),
                    DiscProjectile::airDragCoeff());
-    expect_matches(ProjectileKind::k_grenade, GrenadeProjectile::collisionVolume().radius_mm,
-                   GrenadeProjectile::mass(), GrenadeProjectile::restitution(),
-                   GrenadeProjectile::airDragCoeff());
-    expect_matches(ProjectileKind::k_mortar, MortarShell::collisionVolume().radius_mm,
+    expect_matches(weapon::ProjectileType::k_grenade,
+                   GrenadeProjectile::collisionVolume().radius_mm, GrenadeProjectile::mass(),
+                   GrenadeProjectile::restitution(), GrenadeProjectile::airDragCoeff());
+    expect_matches(weapon::ProjectileType::k_mortar_shell, MortarShell::collisionVolume().radius_mm,
                    MortarShell::mass(), MortarShell::restitution(), MortarShell::airDragCoeff());
 
     // affected_by_gravity has no CRTP accessor of its own (it's read directly
@@ -1637,86 +1650,90 @@ TEST(PhysicsPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEver
     // ("Discs self-propel on a flat trajectory ... the one kind that ignores
     // gravity"); DiscIgnoresGravityBallisticKindsDrop above exercises the
     // behavior this flag drives.
-    EXPECT_FALSE(physicsPropertiesForProjectile(ProjectileKind::k_disc).affected_by_gravity);
-    EXPECT_TRUE(physicsPropertiesForProjectile(ProjectileKind::k_test_ball).affected_by_gravity);
-    EXPECT_TRUE(
-        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round).affected_by_gravity);
-    EXPECT_TRUE(physicsPropertiesForProjectile(ProjectileKind::k_grenade).affected_by_gravity);
-    EXPECT_TRUE(physicsPropertiesForProjectile(ProjectileKind::k_mortar).affected_by_gravity);
+    EXPECT_FALSE(weapon::describe(weapon::ProjectileType::k_disc).affected_by_gravity);
+    EXPECT_TRUE(weapon::describe(weapon::ProjectileType::k_ball).affected_by_gravity);
+    EXPECT_TRUE(weapon::describe(weapon::ProjectileType::k_bullet_light).affected_by_gravity);
+    EXPECT_TRUE(weapon::describe(weapon::ProjectileType::k_grenade).affected_by_gravity);
+    EXPECT_TRUE(weapon::describe(weapon::ProjectileType::k_mortar_shell).affected_by_gravity);
 }
 
 TEST(YieldPropertiesForProjectileTest, EveryFieldMatchesTheOwningEntityForEveryExplodingKind) {
-    auto const expect_matches = [](ProjectileKind kind, NanosecondI64 lifetime,
+    auto const expect_matches = [](weapon::ProjectileType kind, NanosecondI64 lifetime,
                                    bool bounces_on_impact) {
-        ProjectileYieldProperties const props = yieldPropertiesForProjectile(kind);
+        ProjectileYieldProperties const props = yieldPropertiesForWeapon(referenceWeapon(kind));
         EXPECT_EQ(props.lifetime, lifetime) << "kind " << static_cast<int>(kind);
         EXPECT_EQ(props.bounces_on_impact, bounces_on_impact) << "kind " << static_cast<int>(kind);
     };
-    expect_matches(ProjectileKind::k_test_ball, TestBall::lifetime(), TestBall::bouncesOnImpact());
-    expect_matches(ProjectileKind::k_chaingun_round, ChaingunRound::lifetime(),
+    expect_matches(weapon::ProjectileType::k_ball, TestBall::lifetime(),
+                   TestBall::bouncesOnImpact());
+    expect_matches(weapon::ProjectileType::k_bullet_light, ChaingunRound::lifetime(),
                    ChaingunRound::bouncesOnImpact());
-    expect_matches(ProjectileKind::k_disc, DiscProjectile::lifetime(),
+    expect_matches(weapon::ProjectileType::k_disc, DiscProjectile::lifetime(),
                    DiscProjectile::bouncesOnImpact());
-    expect_matches(ProjectileKind::k_grenade, GrenadeProjectile::lifetime(),
+    expect_matches(weapon::ProjectileType::k_grenade, GrenadeProjectile::lifetime(),
                    GrenadeProjectile::bouncesOnImpact());
-    expect_matches(ProjectileKind::k_mortar, MortarShell::lifetime(),
+    expect_matches(weapon::ProjectileType::k_mortar_shell, MortarShell::lifetime(),
                    MortarShell::bouncesOnImpact());
 
     // The non-exploding kinds' yield fields (has_explosion already covered by
     // NonExplodingKindsReportNoExplosion above) -- radius/impulse/damage stay
-    // at the struct's zero default for k_test_ball/k_chaingun_round, per
+    // at the struct's zero default for k_ball/k_bullet_light, per
     // projectile_properties.hpp's own table comment.
-    EXPECT_EQ(yieldPropertiesForProjectile(ProjectileKind::k_test_ball).explosion_radius_mm,
+    EXPECT_EQ(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_ball))
+                  .explosion_radius_mm,
               0.0 * mm);
-    EXPECT_EQ(yieldPropertiesForProjectile(ProjectileKind::k_chaingun_round).explosion_radius_mm,
+    EXPECT_EQ(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_bullet_light))
+                  .explosion_radius_mm,
               0.0 * mm);
 }
 
 TEST(PhysicsPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
-    ProjectilePhysicsProperties const ball_props =
-        physicsPropertiesForProjectile(ProjectileKind::k_test_ball);
-    EXPECT_EQ(ball_props.radius_mm, TestBall::collisionVolume().radius_mm);
+    weapon::ProjectileDescription const ball_props =
+        weapon::describe(weapon::ProjectileType::k_ball);
+    EXPECT_EQ(ball_props.radius, TestBall::collisionVolume().radius_mm);
     EXPECT_EQ(ball_props.mass, TestBall::mass());
     EXPECT_EQ(ball_props.restitution, TestBall::restitution());
-    EXPECT_EQ(ball_props.air_drag_coeff, TestBall::airDragCoeff());
+    EXPECT_EQ(ball_props.air_drag, TestBall::airDragCoeff());
 
-    ProjectilePhysicsProperties const round_props =
-        physicsPropertiesForProjectile(ProjectileKind::k_chaingun_round);
-    EXPECT_EQ(round_props.radius_mm, ChaingunRound::collisionVolume().radius_mm);
+    weapon::ProjectileDescription const round_props =
+        weapon::describe(weapon::ProjectileType::k_bullet_light);
+    EXPECT_EQ(round_props.radius, ChaingunRound::collisionVolume().radius_mm);
     EXPECT_EQ(round_props.mass, ChaingunRound::mass());
 
-    ProjectilePhysicsProperties const disc_props =
-        physicsPropertiesForProjectile(ProjectileKind::k_disc);
-    EXPECT_EQ(disc_props.radius_mm, DiscProjectile::collisionVolume().radius_mm);
+    weapon::ProjectileDescription const disc_props =
+        weapon::describe(weapon::ProjectileType::k_disc);
+    EXPECT_EQ(disc_props.radius, DiscProjectile::collisionVolume().radius_mm);
     EXPECT_EQ(disc_props.mass, DiscProjectile::mass());
 
-    ProjectilePhysicsProperties const grenade_props =
-        physicsPropertiesForProjectile(ProjectileKind::k_grenade);
-    EXPECT_EQ(grenade_props.radius_mm, GrenadeProjectile::collisionVolume().radius_mm);
+    weapon::ProjectileDescription const grenade_props =
+        weapon::describe(weapon::ProjectileType::k_grenade);
+    EXPECT_EQ(grenade_props.radius, GrenadeProjectile::collisionVolume().radius_mm);
     EXPECT_EQ(grenade_props.mass, GrenadeProjectile::mass());
 
-    ProjectilePhysicsProperties const mortar_props =
-        physicsPropertiesForProjectile(ProjectileKind::k_mortar);
-    EXPECT_EQ(mortar_props.radius_mm, MortarShell::collisionVolume().radius_mm);
+    weapon::ProjectileDescription const mortar_props =
+        weapon::describe(weapon::ProjectileType::k_mortar_shell);
+    EXPECT_EQ(mortar_props.radius, MortarShell::collisionVolume().radius_mm);
     EXPECT_EQ(mortar_props.mass, MortarShell::mass());
 }
 
 TEST(IsSmallTest, OnlyChaingunRoundIsSmall) {
-    EXPECT_TRUE(isSmall(ProjectileKind::k_chaingun_round));
-    EXPECT_FALSE(isSmall(ProjectileKind::k_test_ball));
-    EXPECT_FALSE(isSmall(ProjectileKind::k_disc));
-    EXPECT_FALSE(isSmall(ProjectileKind::k_grenade));
-    EXPECT_FALSE(isSmall(ProjectileKind::k_mortar));
+    EXPECT_TRUE(isSmall(weapon::ProjectileType::k_bullet_light));
+    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_ball));
+    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_disc));
+    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_grenade));
+    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_mortar_shell));
 }
 
 TEST(YieldPropertiesForProjectileTest, NonExplodingKindsReportNoExplosion) {
-    EXPECT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_test_ball).has_explosion);
-    EXPECT_FALSE(yieldPropertiesForProjectile(ProjectileKind::k_chaingun_round).has_explosion);
+    EXPECT_FALSE(
+        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_ball)).has_explosion);
+    EXPECT_FALSE(yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_bullet_light))
+                     .has_explosion);
 }
 
 TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     ProjectileYieldProperties const disc_props =
-        yieldPropertiesForProjectile(ProjectileKind::k_disc);
+        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_disc));
     EXPECT_TRUE(disc_props.has_explosion);
     EXPECT_EQ(disc_props.explosion_radius_mm, DiscProjectile::explosionRadiusMm());
     EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
@@ -1725,7 +1742,7 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_FALSE(disc_props.bounces_on_impact);
 
     ProjectileYieldProperties const grenade_props =
-        yieldPropertiesForProjectile(ProjectileKind::k_grenade);
+        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_grenade));
     EXPECT_TRUE(grenade_props.has_explosion);
     EXPECT_EQ(grenade_props.explosion_radius_mm, GrenadeProjectile::explosionRadiusMm());
     EXPECT_EQ(grenade_props.explosion_peak_impulse, GrenadeProjectile::explosionPeakImpulse());
@@ -1733,7 +1750,7 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_TRUE(grenade_props.bounces_on_impact);
 
     ProjectileYieldProperties const mortar_props =
-        yieldPropertiesForProjectile(ProjectileKind::k_mortar);
+        yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_mortar_shell));
     EXPECT_TRUE(mortar_props.has_explosion);
     EXPECT_EQ(mortar_props.explosion_radius_mm, MortarShell::explosionRadiusMm());
     EXPECT_EQ(mortar_props.explosion_peak_impulse, MortarShell::explosionPeakImpulse());
@@ -1742,14 +1759,14 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
 }
 
 TEST(FusePropertiesTest, ReturnsGrenadesBounceWindowFuseAndProximityTrio) {
-    FuseProperties const fuse = fuseProperties(ProjectileKind::k_grenade);
+    FuseProperties const fuse = fuseProperties(weapon::ProjectileType::k_grenade);
     EXPECT_EQ(fuse.bounce_window, 1'000'000'000 * ns);
     EXPECT_EQ(fuse.fuse, 2'000'000'000 * ns);
     EXPECT_EQ(fuse.proximity_radius_mm, 500.0 * mm);
 }
 
 TEST(FusePropertiesTest, ReturnsMortarsBounceWindowFuseAndProximityTrio) {
-    FuseProperties const fuse = fuseProperties(ProjectileKind::k_mortar);
+    FuseProperties const fuse = fuseProperties(weapon::ProjectileType::k_mortar_shell);
     EXPECT_EQ(fuse.bounce_window, 500'000'000 * ns);
     EXPECT_EQ(fuse.fuse, 20'000'000'000 * ns);  // per a manual tuning pass
     EXPECT_EQ(fuse.proximity_radius_mm, 900.0 * mm);
@@ -1760,8 +1777,9 @@ TEST(FusePropertiesTest, ReturnsMortarsBounceWindowFuseAndProximityTrio) {
 // however that fuse gets retuned, or isProjectileExpired silently removes
 // it (no explosion at all) before the fuse ever gets a chance to fire.
 TEST(FusePropertiesTest, LifetimeBackstopAlwaysOutlivesItsOwnFuse) {
-    EXPECT_GT(GrenadeProjectile::lifetime(), fuseProperties(ProjectileKind::k_grenade).fuse);
-    EXPECT_GT(MortarShell::lifetime(), fuseProperties(ProjectileKind::k_mortar).fuse);
+    EXPECT_GT(GrenadeProjectile::lifetime(),
+              fuseProperties(weapon::ProjectileType::k_grenade).fuse);
+    EXPECT_GT(MortarShell::lifetime(), fuseProperties(weapon::ProjectileType::k_mortar_shell).fuse);
 }
 
 // --- stepProjectile vs. structures ---
@@ -1808,7 +1826,7 @@ TEST(StepProjectileTest, DiscDespawnsOnAStructureWall) {
     map.structures.push_back(wallBox(3000, 0, 1000, 500, 2000, 2000));  // -x face at x=2500
 
     ProjectileState state;
-    state.kind = ProjectileKind::k_disc;
+    state.kind = weapon::ProjectileType::k_disc;
     state.position = Vec3Point<ExactLength>{2400 * mm, 0 * mm, 1000 * mm};
     state.velocity =
         Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};  // crosses in a tick
@@ -1833,7 +1851,7 @@ TEST(StepProjectileSolidsOverloadTest, ImpactSolidNamesTheIndexOfTheHitSolid) {
     };
 
     ProjectileState state;
-    state.kind = ProjectileKind::k_disc;
+    state.kind = weapon::ProjectileType::k_disc;
     state.position = Vec3Point<ExactLength>{2400 * mm, 0 * mm, 1000 * mm};
     state.velocity =
         Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};  // crosses in a tick
@@ -1865,7 +1883,7 @@ TEST(StepProjectileSolidsOverloadTest, FourArgFormNamesTheMapStructureIndex) {
     map.structures.push_back(wallBox(3000, 0, 1000, 500, 2000, 2000));      // index 1, hit
 
     ProjectileState state;
-    state.kind = ProjectileKind::k_disc;
+    state.kind = weapon::ProjectileType::k_disc;
     state.position = Vec3Point<ExactLength>{2400 * mm, 0 * mm, 1000 * mm};
     state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
@@ -1880,7 +1898,7 @@ TEST(StepProjectileSolidsOverloadTest, ImpactSolidIsMinusOneAgainOnANoContactTic
     GameMap const map = makeFlatGroundMap();
     std::vector<StructurePrimitive> const solids = {wallBox(3000, 0, 1000, 500, 2000, 2000)};
 
-    ProjectileState state;  // default kind (k_test_ball): bounces instead of despawning
+    ProjectileState state;  // default kind (k_ball): bounces instead of despawning
     state.position = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 1000 * mm};
     state.velocity =
         Vec3<ExactSpeed>{5000 * mm / s, 0 * mm / s, 0 * mm / s};  // heading into the wall
@@ -1909,7 +1927,7 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
     LightSuit const suit;
     ChaingunRound const round;
     ProjectileState shot;
-    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.kind = weapon::ProjectileType::k_bullet_light;
     shot.weapon = WeaponType::k_chaingun_s;
     shot.owner = 7;
     shot.position = Vec3Point<ExactLength>{
@@ -1938,14 +1956,14 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
 
 TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsFlooredFlatDamage) {
     ProjectileState shot;
-    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.kind = weapon::ProjectileType::k_bullet_light;
     shot.weapon = WeaponType::k_chaingun_s;
     shot.damage_percent = 100;
 
     std::int32_t const expected = std::max<std::int32_t>(
-        1,
-        static_cast<std::int32_t>(std::llround(
-            weaponSpec(WeaponType::k_chaingun_s).flat_hit_damage * shot.damage_percent / 100.0)));
+        1, static_cast<std::int32_t>(
+               std::llround(weapon::describe(WeaponType::k_chaingun_s).firing.flat_hit_damage *
+                            shot.damage_percent / 100.0)));
     EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}),
               expected);
 }
@@ -1953,7 +1971,7 @@ TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsFlooredFlatDamage) {
 TEST(ProjectileImpactDamageTest, DamagePercentScalesTheResultProportionally) {
     auto const damage_at = [](std::uint8_t damage_percent) {
         ProjectileState shot;
-        shot.kind = ProjectileKind::k_chaingun_round;
+        shot.kind = weapon::ProjectileType::k_bullet_light;
         shot.weapon = WeaponType::k_chaingun_s;
         shot.damage_percent = damage_percent;
         // Fast enough to be well clear of the floor-at-1 minimum.
@@ -1968,7 +1986,7 @@ TEST(ProjectileImpactDamageTest, DamagePercentScalesTheResultProportionally) {
 
 TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
     ProjectileState shot;
-    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.kind = weapon::ProjectileType::k_bullet_light;
     shot.weapon = WeaponType::k_none;  // no flat_hit_damage contribution
     shot.damage_percent = 1;
     EXPECT_GE(
@@ -1982,11 +2000,10 @@ TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
 // monotone relation projectileImpactDamage's own formula promises.
 TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
     ProjectileState shot;
-    shot.kind = ProjectileKind::k_chaingun_round;
+    shot.kind = weapon::ProjectileType::k_bullet_light;
     shot.weapon = WeaponType::k_chaingun_s;
-    shot.damage_percent = weaponSpec(WeaponType::k_chaingun_s).damage_percent;
-    double const muzzle_speed_m_s =
-        weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second / 1000.0;
+    shot.damage_percent = damagePercent(WeaponType::k_chaingun_s);
+    double const muzzle_speed_m_s = launchSpeedMmPerSecond(WeaponType::k_chaingun_s) / 1000.0;
 
     std::int32_t const at_muzzle = projectileImpactDamage(
         shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
@@ -1999,21 +2016,23 @@ TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
 
 // PLAN-chaingun-mass-mortar-unique test contract: projectileImpactDamage at a row's own muzzle
 // speed must equal nominalShotDamage(t) (rounded, floored at 1) for every row firing
-// k_chaingun_round -- the same formula, stated twice in the two headers' own Doxygen. Covers the
+// k_bullet_light -- the same formula, stated twice in the two headers' own Doxygen. Covers the
 // pistol/shotgun/chaingun s/m/l compensation together with the protector turret (which fires
-// through weaponSpec(k_chaingun_s), PLAN-deployables) and the shotgun's own pellets (same kind).
+// through weapon::describe(k_chaingun_s), PLAN-deployables) and the shotgun's own pellets (same
+// kind).
 TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEveryChaingunRoundRow) {
     for (WeaponType const t :
          {WeaponType::k_pistol, WeaponType::k_shotgun, WeaponType::k_chaingun_s,
           WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
-        WeaponSpec const& spec = weaponSpec(t);
-        ASSERT_EQ(spec.kind, ProjectileKind::k_chaingun_round) << static_cast<int>(t);
+        weapon::WeaponDescription const& spec = weapon::describe(t);
+        ASSERT_EQ(projectileKindForWeapon(spec.type), weapon::ProjectileType::k_bullet_light)
+            << static_cast<int>(t);
 
         ProjectileState shot;
-        shot.kind = spec.kind;
+        shot.kind = projectileKindForWeapon(spec.type);
         shot.weapon = t;
-        shot.damage_percent = spec.damage_percent;
-        double const muzzle_speed_m_s = spec.launch_speed_mm_per_second / 1000.0;
+        shot.damage_percent = damagePercent(spec.type);
+        double const muzzle_speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;
         std::int32_t const predicted = projectileImpactDamage(
             shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
 
@@ -2027,7 +2046,7 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 
 // --- spawnThrownProjectile (PLAN-weapon-models-2): same aim/velocity
 // derivation as spawnFiredProjectile, but through the arm's own catalogue
-// row (weaponSpec(k_arm_throw)) and projectileKindFor(state.arm_item)
+// row (weapon::describe(an arm throwable)) and projectileKindFor(state.arm_item)
 // instead of currentWeapon(state), and its own spawn origin --
 // weapon_pose.hpp's throwOrigin(state, aim_direction), the eye-frame
 // top-right offset (suit-scaled, no surface cast). ---
@@ -2045,7 +2064,7 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 3'000 * mm, 6'000 * mm};
 
     ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
-    EXPECT_EQ(thrown.kind, ProjectileKind::k_grenade);
+    EXPECT_EQ(thrown.kind, weapon::ProjectileType::k_grenade);
 
     PlayerState fired_state = state;
     fired_state.weapons[0] = WeaponType::k_grenade_launcher_s;
@@ -2069,9 +2088,8 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     Vec3<Speed> const fired_launch = Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.velocity};
     double const thrown_speed = magnitude(thrown_launch).numerical_value_in(mm / s);
     double const fired_speed = magnitude(fired_launch).numerical_value_in(mm / s);
-    EXPECT_NEAR(thrown_speed, weaponSpec(WeaponType::k_arm_throw).launch_speed_mm_per_second, 1.0);
-    EXPECT_NEAR(fired_speed,
-                weaponSpec(WeaponType::k_grenade_launcher_s).launch_speed_mm_per_second, 1.0);
+    EXPECT_NEAR(thrown_speed, launchSpeedMmPerSecond(k_default_arm_throw), 1.0);
+    EXPECT_NEAR(fired_speed, launchSpeedMmPerSecond(WeaponType::k_grenade_launcher_s), 1.0);
 
     // Each launch direction instead matches normalize(aim_target - its OWN spawn position) --
     // the property this fix exists to guarantee: the trajectory passes through the crosshair
@@ -2234,7 +2252,7 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
 // --- spawnFiredProjectile: damage_percent and the shotgun's pellet_index. ---
 
 // Doc contract (projectile.hpp): "Sets the returned state's damage_percent
-// from weaponSpec(currentWeapon(state)).damage_percent" -- read straight off
+// from damagePercent(currentWeapon(state))" -- read straight off
 // the firing weapon's own catalogue row, not left at the struct's 100
 // default.
 TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
@@ -2249,7 +2267,7 @@ TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
 
     ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
 
-    EXPECT_EQ(fired.damage_percent, weaponSpec(WeaponType::k_pistol).damage_percent);
+    EXPECT_EQ(fired.damage_percent, damagePercent(WeaponType::k_pistol));
 }
 
 // A weapon with a different damage_percent from the pistol's must produce a
@@ -2269,10 +2287,9 @@ TEST(SpawnFiredProjectileTest,
 
     ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
 
-    ASSERT_NE(weaponSpec(WeaponType::k_shotgun).damage_percent,
-              weaponSpec(WeaponType::k_pistol).damage_percent)
+    ASSERT_NE(damagePercent(WeaponType::k_shotgun), damagePercent(WeaponType::k_pistol))
         << "test setup: the two weapons must differ for this to be a meaningful check";
-    EXPECT_EQ(fired.damage_percent, weaponSpec(WeaponType::k_shotgun).damage_percent);
+    EXPECT_EQ(fired.damage_percent, damagePercent(WeaponType::k_shotgun));
 }
 
 // pellet_index > 0 rotates the aim by k_shotgun_pattern's (small) right/up
@@ -2299,8 +2316,8 @@ TEST(SpawnFiredProjectileTest, PelletIndexRotatesTheAimAwayFromButCloseToTheCent
     };
     Vec3d const centre_dir = launch_dir(centre);
 
-    for (std::size_t pellet_index = 1; pellet_index < weaponSpec(WeaponType::k_shotgun).pellets;
-         ++pellet_index) {
+    for (std::size_t pellet_index = 1;
+         pellet_index < weapon::describe(WeaponType::k_shotgun).firing.pellets; ++pellet_index) {
         ProjectileState const pellet =
             spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
         double const cos_to_centre = dot(launch_dir(pellet), centre_dir);
@@ -2418,7 +2435,7 @@ void expectRailgunMuzzleAndDirectionForPitch(Suit const& suit, SuitType suit_typ
         exactLengthFromMm(static_cast<std::int64_t>(std::llround(dz * k_aim_distance_mm)))};
 
     ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
-    ASSERT_EQ(fired.kind, ProjectileKind::k_rail_slug);
+    ASSERT_EQ(fired.kind, weapon::ProjectileType::k_rail_slug);
 
     Vec3<Length> const capsule_center = capsuleCenterOf(state, suit.heightMm());
     Vec3<Length> const aim_target{input.aim_target.x, input.aim_target.y, input.aim_target.z};
@@ -2474,7 +2491,7 @@ TEST(SpawnFiredProjectileTest, ShotgunPelletsAllSpawnAtTheSharedMuzzle) {
     Vec3<double> const base_dir = normalized(aim_target - capsule_center);
     Vec3<Length> const expected_muzzle = muzzlePoint(state, base_dir);
 
-    std::uint8_t const pellets = weaponSpec(WeaponType::k_shotgun).pellets;
+    std::uint8_t const pellets = weapon::describe(WeaponType::k_shotgun).firing.pellets;
     ASSERT_EQ(pellets, 6);
     for (std::size_t pellet_index = 0; pellet_index < pellets; ++pellet_index) {
         ProjectileState const pellet =
@@ -2569,7 +2586,7 @@ void expectFiredRayPassesThroughAimTarget(WeaponType weapon, InventorySlot slot,
 
     Length const distance = distanceFromRayToPoint(
         asVec3Length(fired.position), launchDirectionOf(fired), asVec3Length(aim_target));
-    EXPECT_LE(distance, 1.0 * mm) << suit.name() << " / " << weaponSpec(weapon).name;
+    EXPECT_LE(distance, 1.0 * mm) << suit.name() << " / " << weapon::describe(weapon).display_name;
 }
 
 template <SuitEntityType Suit>
@@ -2591,9 +2608,9 @@ void expectThrownRayPassesThroughAimTarget(Vec3Point<ExactLength> const& aim_tar
 }
 
 // Hand (a sidearm -- k_hand mount), shoulder (the mortar, the only weapon whose own catalogue row
-// is SlotCategory::k_large -- weapon_shape.hpp's heldMount maps that to k_shoulder, a DIFFERENT
-// eye-frame offset than the hand's), and a throw (weapon_pose.hpp's throwOrigin, no held box at
-// all) -- the three distinct spawn origins spawnFiredProjectile/spawnThrownProjectile's doc
+// is weapon::WeaponCategoryType::k_large -- weapon_shape.hpp's heldMount maps that to k_shoulder, a
+// DIFFERENT eye-frame offset than the hand's), and a throw (weapon_pose.hpp's throwOrigin, no held
+// box at all) -- the three distinct spawn origins spawnFiredProjectile/spawnThrownProjectile's doc
 // comment names.
 template <SuitEntityType Suit>
 void expectRayPassesThroughAimTargetForHandShoulderAndThrow(
@@ -2656,8 +2673,8 @@ TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsR
     EXPECT_LE(distanceFromRayToPoint(asVec3Length(centre.position), corrected_dir, aim_target),
               1.0 * mm);
 
-    for (std::size_t pellet_index = 1; pellet_index < weaponSpec(WeaponType::k_shotgun).pellets;
-         ++pellet_index) {
+    for (std::size_t pellet_index = 1;
+         pellet_index < weapon::describe(WeaponType::k_shotgun).firing.pellets; ++pellet_index) {
         ProjectileState const pellet =
             spawnFiredProjectile(state, input, suit, MovementConstraint{}, pellet_index);
         Vec3<double> const pellet_dir = launchDirectionOf(pellet);
@@ -2804,20 +2821,20 @@ TEST(StepProjectileTest, LateralKickBlastsARestingBallOffABoxTop) {
 // ---------------------------------------------------------------------------
 
 TEST(ChassisPropertiesTest, ImpactNeverBouncesAndHasAFiveSecondHardFuse) {
-    ChassisProperties const p = chassisProperties(GrenadeChassis::k_impact);
+    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_impact);
     EXPECT_FALSE(p.bounces);
     EXPECT_EQ(p.hard_fuse, 5'000'000'000 * ns);
 }
 
 TEST(ChassisPropertiesTest, BouncyHasAOneSecondBounceWindowAndATwoSecondFuse) {
-    ChassisProperties const p = chassisProperties(GrenadeChassis::k_bouncy);
+    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_bouncy);
     EXPECT_TRUE(p.bounces);
     EXPECT_EQ(p.bounce_window, 1'000'000'000 * ns);
     EXPECT_EQ(p.hard_fuse, 2'000'000'000 * ns);
 }
 
 TEST(ChassisPropertiesTest, StickyArmsATwoSecondFuseAfterImpactAndNeverBounces) {
-    ChassisProperties const p = chassisProperties(GrenadeChassis::k_sticky);
+    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_sticky);
     EXPECT_FALSE(p.bounces);
     EXPECT_EQ(p.fuse_after_impact, 2'000'000'000 * ns);
 }
@@ -2827,7 +2844,7 @@ TEST(ChassisPropertiesTest, StickyArmsATwoSecondFuseAfterImpactAndNeverBounces) 
 // k_mine_settle_speed_mm_s/k_mine_settle_max_ns), and it now bounces off terrain/structures (like
 // a wall) for as long as it stays k_free, unlike the old "never bounces" mine.
 TEST(ChassisPropertiesTest, MineHoversBouncesUntilItSettlesAndHasNoTimedSettleOrLifetimeOfItsOwn) {
-    ChassisProperties const p = chassisProperties(GrenadeChassis::k_mine);
+    ChassisProperties const p = chassisProperties(weapon::ImpactBehavior::k_hover);
     EXPECT_TRUE(p.hovers);
     EXPECT_TRUE(p.bounces);
     EXPECT_EQ(p.settle, 0 * ns);
@@ -2846,8 +2863,8 @@ TEST(ChassisPropertiesTest, MineHoversBouncesUntilItSettlesAndHasNoTimedSettleOr
 TEST(StepProjectileChassisTest, ImpactExplodesOnFirstGroundContactRegardlessOfHowSoonAfterSpawn) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_impact;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_impact;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -2866,8 +2883,8 @@ TEST(StepProjectileChassisTest, ImpactExplodesOnFirstGroundContactRegardlessOfHo
 TEST(StepProjectileChassisTest, ImpactHardFuseFiresAtFiveSecondsMidAirWithNoImpact) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_impact;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_impact;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
     state.velocity = Vec3<ExactSpeed>{1000 * mm / s, 0 * mm / s, 0 * mm / s};
@@ -2885,8 +2902,8 @@ TEST(StepProjectileChassisTest, ImpactHardFuseFiresAtFiveSecondsMidAirWithNoImpa
 TEST(StepProjectileChassisTest, StickySticksOnFirstContactZeroingVelocityAndArmingTheFuse) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_sticky;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_sticky;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     state.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
@@ -2899,22 +2916,23 @@ TEST(StepProjectileChassisTest, StickySticksOnFirstContactZeroingVelocityAndArmi
     EXPECT_EQ(next.velocity.y, 0 * mm / s);
     EXPECT_EQ(next.velocity.z, 0 * mm / s);
     EXPECT_EQ(next.armed_remaining_ns,
-              chassisProperties(GrenadeChassis::k_sticky).fuse_after_impact);
+              chassisProperties(weapon::ImpactBehavior::k_sticky).fuse_after_impact);
 }
 
 TEST(StepProjectileChassisTest, StickyExplodesTwoSecondsAfterStickingWhileStayingPutInBetween) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_sticky;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_sticky;
     state.motion = ProjectileMotion::k_stuck;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 70 * mm};
-    state.armed_remaining_ns = chassisProperties(GrenadeChassis::k_sticky).fuse_after_impact;
+    state.armed_remaining_ns =
+        chassisProperties(weapon::ImpactBehavior::k_sticky).fuse_after_impact;
 
-    std::int64_t const ticks_to_fuse =
-        chassisProperties(GrenadeChassis::k_sticky).fuse_after_impact.numerical_value_in(ns) /
-        k_physics_tick_ns;
+    std::int64_t const ticks_to_fuse = chassisProperties(weapon::ImpactBehavior::k_sticky)
+                                           .fuse_after_impact.numerical_value_in(ns) /
+                                       k_physics_tick_ns;
     for (std::int64_t t = 0; t < ticks_to_fuse - 1; ++t) {
         state = stepProjectile(state, map, tickFromNanos(0));
         EXPECT_FALSE(state.should_despawn) << "tick " << t;
@@ -2939,8 +2957,8 @@ TEST(StepProjectileChassisTest,
      MineHasNoGravityDeceleratesMonotonicallyAndSettlesBelowTheSpeedThresholdWithinTwoSeconds) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_mine;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_hover;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};  // high in the air
     // The arm throw's own launch speed (41.7 m/s), level (zero pitch).
@@ -2975,8 +2993,8 @@ TEST(StepProjectileChassisTest,
 TEST(StepProjectileChassisTest, MineSettlesAtTheBackstopEvenWhenStillFasterThanTheSpeedThreshold) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_mine;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_hover;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
     // Set directly (not decayed from a real throw's own history) so it is still comfortably above
@@ -3000,8 +3018,8 @@ TEST(StepProjectileChassisTest, MineSettlesAtTheBackstopEvenWhenStillFasterThanT
 TEST(StepProjectileChassisTest, MineBouncesOffAWallWhileStillFlyingInsteadOfDespawning) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_mine;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_hover;
     state.spawn_timestamp = tickFromNanos(0);
     // Flying straight at the map's own +x edge (100m half-width, minus the grenade's own 70mm
     // radius): one tick crosses it.
@@ -3018,8 +3036,8 @@ TEST(StepProjectileChassisTest,
      MineStaysPutOnceHoveringNoGravityDriftOverManyTicksAndNeverExpires) {
     GameMap const map = makeFlatGroundMap();
     ProjectileState state;
-    state.kind = ProjectileKind::k_grenade;
-    state.chassis = GrenadeChassis::k_mine;
+    state.kind = weapon::ProjectileType::k_grenade;
+    state.chassis = weapon::ImpactBehavior::k_hover;
     state.motion = ProjectileMotion::k_hover;
     state.spawn_timestamp = tickFromNanos(0);
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 50'000 * mm};
@@ -3055,8 +3073,8 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
     GrenadeProjectile const grenade;
     auto const make_grenade = [&] {
         ProjectileState p;
-        p.kind = ProjectileKind::k_grenade;
-        p.chassis = GrenadeChassis::k_impact;
+        p.kind = weapon::ProjectileType::k_grenade;
+        p.chassis = weapon::ImpactBehavior::k_impact;
         p.owner = 0;  // the same id as the agent below -- its own owner
         p.spawn_timestamp = tickFromNanos(0);
         p.position = Vec3Point<ExactLength>{
@@ -3082,7 +3100,7 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapons-balance: direct-hit damage gains WeaponSpec::flat_hit_damage,
+// PLAN-weapons-balance: direct-hit damage gains weapon::WeaponDescription::flat_hit_damage,
 // added to the kinetic-energy term BEFORE damage_percent scales the sum (see
 // ProjectileState::weapon's own doc comment). Bullet-firing rows (chaingun/
 // pistol) carry a nonzero flat_hit_damage; every exploding kind's is 0.
@@ -3096,17 +3114,17 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
     LightSuit const suit;
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].weapon = WeaponType::k_chaingun_s;
-    rounds[0].damage_percent = weaponSpec(WeaponType::k_chaingun_s).damage_percent;
+    rounds[0].damage_percent = damagePercent(WeaponType::k_chaingun_s);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
             mm,
         0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
-    auto const speed_mm_s = static_cast<std::int64_t>(
-        std::llround(weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second));
+    auto const speed_mm_s =
+        static_cast<std::int64_t>(std::llround(launchSpeedMmPerSecond(WeaponType::k_chaingun_s)));
     rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<PlayerState> agents(1);
@@ -3127,17 +3145,17 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     LightSuit const suit;
     ChaingunRound const round;  // the pistol fires the same physical round kind
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].weapon = WeaponType::k_pistol;
-    rounds[0].damage_percent = weaponSpec(WeaponType::k_pistol).damage_percent;
+    rounds[0].damage_percent = damagePercent(WeaponType::k_pistol);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + round.collisionVolume().radius_mm) - 10.0) *
             mm,
         0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
-    auto const speed_mm_s = static_cast<std::int64_t>(
-        std::llround(weaponSpec(WeaponType::k_pistol).launch_speed_mm_per_second));
+    auto const speed_mm_s =
+        static_cast<std::int64_t>(std::llround(launchSpeedMmPerSecond(WeaponType::k_pistol)));
     rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<PlayerState> agents(1);
@@ -3155,16 +3173,16 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
 }
 
 // The same round, but tagged with a weapon whose flat_hit_damage is 0 (every
-// exploding kind's, per weaponSpec's own doc comment): the direct hit falls
+// exploding kind's, per weapon::describe's own doc comment): the direct hit falls
 // back to the kinetic-energy-only term alone, well under the bullet weapons'
 // own damage above.
 TEST(DirectHitFlatDamageTest, ARoundTaggedWithAZeroFlatHitDamageWeaponDealsMuchLessThanChaingunS) {
     LightSuit const suit;
     ChaingunRound const round;
-    ASSERT_DOUBLE_EQ(weaponSpec(WeaponType::k_disc_launcher_s).flat_hit_damage, 0.0);
+    ASSERT_DOUBLE_EQ(weapon::describe(WeaponType::k_disc_launcher_s).firing.flat_hit_damage, 0.0);
 
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_chaingun_round;
+    rounds[0].kind = weapon::ProjectileType::k_bullet_light;
     rounds[0].weapon = WeaponType::k_disc_launcher_s;
     rounds[0].damage_percent = 100;
     rounds[0].owner = 7;
@@ -3173,8 +3191,8 @@ TEST(DirectHitFlatDamageTest, ARoundTaggedWithAZeroFlatHitDamageWeaponDealsMuchL
             mm,
         0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
-    auto const speed_mm_s = static_cast<std::int64_t>(
-        std::llround(weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second));
+    auto const speed_mm_s =
+        static_cast<std::int64_t>(std::llround(launchSpeedMmPerSecond(WeaponType::k_chaingun_s)));
     rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<PlayerState> agents(1);
@@ -3197,21 +3215,22 @@ TEST(DirectHitFlatDamageTest, ARoundTaggedWithAZeroFlatHitDamageWeaponDealsMuchL
 // which PLAN-weapons-rating-baseline leaves free for the coder to retune.
 TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfItsFlatHitDamage) {
     LightSuit const suit;
-    double const flat_hit_damage = weaponSpec(WeaponType::k_shuriken_launcher_l).flat_hit_damage;
-    MilliMeterF64 const shuriken_radius =
-        physicsPropertiesForProjectile(ProjectileKind::k_shuriken).radius_mm;
+    double const flat_hit_damage =
+        weapon::describe(WeaponType::k_shuriken_launcher_l).firing.flat_hit_damage;
+    MilliMeterF64 const shuriken_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
 
     std::vector<ProjectileState> rounds(1);
-    rounds[0].kind = ProjectileKind::k_shuriken;
+    rounds[0].kind = weapon::ProjectileType::k_disc;
+    rounds[0].weapon = WeaponType::k_shuriken_launcher_s;
     rounds[0].weapon = WeaponType::k_shuriken_launcher_l;
-    rounds[0].damage_percent = weaponSpec(WeaponType::k_shuriken_launcher_l).damage_percent;
+    rounds[0].damage_percent = damagePercent(WeaponType::k_shuriken_launcher_l);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit.radiusMm() + shuriken_radius) - 10.0) * mm, 0 * mm,
         static_cast<Millimeters>(asMm(suit.heightMm()) / 2.0) * mm};
     rounds[0].prev_position = rounds[0].position;
     auto const speed_mm_s = static_cast<std::int64_t>(
-        std::llround(weaponSpec(WeaponType::k_shuriken_launcher_l).launch_speed_mm_per_second));
+        std::llround(launchSpeedMmPerSecond(WeaponType::k_shuriken_launcher_l)));
     rounds[0].velocity = Vec3<ExactSpeed>{-speed_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::vector<PlayerState> agents(1);
@@ -3250,8 +3269,8 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
 }
 
 // spawnFiredProjectile's own doc comment: for a k_grenade-kind row, the thumper spawns
-// k_impact/k_kinetic specifically -- unlike every other k_grenade-kind row (a grenade launcher),
-// which spawns k_bouncy/k_kinetic (PLAN-night1-launcher-kinetic: every fired grenade round is
+// k_impact/k_impulse specifically -- unlike every other k_grenade-kind row (a grenade launcher),
+// which spawns k_bouncy/k_impulse (PLAN-night1-launcher-kinetic: every fired grenade round is
 // kinetic now).
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     LightSuit const suit;
@@ -3264,13 +3283,13 @@ TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
     ProjectileState const fired = spawnFiredProjectile(state, input, suit, MovementConstraint{});
-    EXPECT_EQ(fired.kind, ProjectileKind::k_grenade);
+    EXPECT_EQ(fired.kind, weapon::ProjectileType::k_grenade);
     EXPECT_EQ(fired.weapon, WeaponType::k_thumper);
-    EXPECT_EQ(fired.chassis, GrenadeChassis::k_impact);
-    EXPECT_EQ(fired.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(fired.chassis, weapon::ImpactBehavior::k_impact);
+    EXPECT_EQ(fired.payload, weapon::PayloadType::k_impulse);
 }
 
-// Every OTHER k_grenade-kind row (a grenade launcher, S/M/L alike) spawns k_bouncy/k_kinetic --
+// Every OTHER k_grenade-kind row (a grenade launcher, S/M/L alike) spawns k_bouncy/k_impulse --
 // never configurable from the loadout screen, unlike the arm's own grenade.
 TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassisAndPayload) {
     LightSuit const suit;
@@ -3286,10 +3305,13 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
 
         ProjectileState const fired =
             spawnFiredProjectile(state, input, suit, MovementConstraint{});
-        EXPECT_EQ(fired.kind, ProjectileKind::k_grenade) << weaponSpec(w).name;
-        EXPECT_EQ(fired.weapon, w) << weaponSpec(w).name;
-        EXPECT_EQ(fired.chassis, GrenadeChassis::k_bouncy) << weaponSpec(w).name;
-        EXPECT_EQ(fired.payload, GrenadePayload::k_kinetic) << weaponSpec(w).name;
+        EXPECT_EQ(fired.kind, weapon::ProjectileType::k_grenade)
+            << weapon::describe(w).display_name;
+        EXPECT_EQ(fired.weapon, w) << weapon::describe(w).display_name;
+        EXPECT_EQ(fired.chassis, weapon::ImpactBehavior::k_bouncy)
+            << weapon::describe(w).display_name;
+        EXPECT_EQ(fired.payload, weapon::PayloadType::k_impulse)
+            << weapon::describe(w).display_name;
     }
 }
 
@@ -3303,7 +3325,7 @@ TEST(SpawnThrownProjectileTest, SetsWeaponFieldToArmThrow) {
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
     ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
-    EXPECT_EQ(thrown.weapon, WeaponType::k_arm_throw);
+    EXPECT_EQ(thrown.weapon, k_default_arm_throw);
 }
 
 TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnGrenadeSpec) {
@@ -3311,17 +3333,17 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnGrena
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade = GrenadeSpec{GrenadeChassis::k_mine, GrenadePayload::k_kinetic};
+    state.grenade = GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse};
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
     ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
 
-    EXPECT_EQ(thrown.chassis, GrenadeChassis::k_mine);
-    EXPECT_EQ(thrown.payload, GrenadePayload::k_kinetic);
+    EXPECT_EQ(thrown.chassis, weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(thrown.payload, weapon::PayloadType::k_impulse);
     // A kinetic payload halves the arm's own catalogue damage_percent.
-    EXPECT_EQ(thrown.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent / 2);
+    EXPECT_EQ(thrown.damage_percent, damagePercent(k_default_arm_throw) / 2);
 }
 
 TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
@@ -3329,16 +3351,16 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnC
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade = GrenadeSpec{GrenadeChassis::k_impact, GrenadePayload::k_explosive};
+    state.grenade = GrenadeSpec{weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_explosive};
 
     PlayerInputState input;
     input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
     ProjectileState const thrown = spawnThrownProjectile(state, input, suit, MovementConstraint{});
 
-    EXPECT_EQ(thrown.chassis, GrenadeChassis::k_impact);
-    EXPECT_EQ(thrown.payload, GrenadePayload::k_explosive);
-    EXPECT_EQ(thrown.damage_percent, weaponSpec(WeaponType::k_arm_throw).damage_percent);
+    EXPECT_EQ(thrown.chassis, weapon::ImpactBehavior::k_impact);
+    EXPECT_EQ(thrown.payload, weapon::PayloadType::k_explosive);
+    EXPECT_EQ(thrown.damage_percent, damagePercent(k_default_arm_throw));
 }
 
 // ---------------------------------------------------------------------------
@@ -3370,7 +3392,7 @@ TEST(StepProjectileTest, GroundCrossingOnASlopedRampLandsOnTheSegmentNotTheEndOf
     double const start_z_mm =
         k_sloped_fixture_slope * start_x_mm + radius_mm + 500.0;  // 500mm clear of the ramp
     ProjectileState state;
-    state.kind = ProjectileKind::k_disc;
+    state.kind = weapon::ProjectileType::k_disc;
     state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(start_x_mm) * mm,
                                             static_cast<Millimeters>(start_y_mm) * mm,
                                             static_cast<Millimeters>(start_z_mm) * mm};
@@ -3427,7 +3449,7 @@ TEST(StepProjectileTest, CeilingCrossingOnASlopedRoofLandsOnTheSegmentNotTheEndO
     double const start_z_mm =
         ceiling_at_start_mm - radius_mm - 500.0;  // 500mm clear, below the ceiling
     ProjectileState state;
-    state.kind = ProjectileKind::k_disc;
+    state.kind = weapon::ProjectileType::k_disc;
     state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(start_x_mm) * mm,
                                             static_cast<Millimeters>(start_y_mm) * mm,
                                             static_cast<Millimeters>(start_z_mm) * mm};
@@ -3520,15 +3542,14 @@ TEST(ResolveProjectileCollisionsTest,
     LightSuit const suit;
 
     ProjectileState fired;
-    fired.kind = ProjectileKind::k_chaingun_round;
+    fired.kind = weapon::ProjectileType::k_bullet_light;
     fired.owner = 7;
     fired.spawn_timestamp = tickFromNanos(0);
     fired.position = Vec3Point<ExactLength>{
         0 * mm, 0 * mm, static_cast<Millimeters>(asMm(suit.heightMm()) + 2000.0) * mm};
     fired.velocity = Vec3<ExactSpeed>{
         0 * mm / s, 0 * mm / s,
-        static_cast<Millimeters>(-weaponSpec(WeaponType::k_chaingun_s).launch_speed_mm_per_second) *
-            mm / s};
+        static_cast<Millimeters>(-launchSpeedMmPerSecond(WeaponType::k_chaingun_s)) * mm / s};
 
     TickPoint const now = tickFromNanos(300'000'000);  // past k_owner_collision_grace
     ProjectileState const stepped = stepProjectile(fired, map, now);

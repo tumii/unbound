@@ -112,7 +112,7 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
 /// \detail Filled circle, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) --
 ///   the same per-kind palette the minimap's blast rings and every other projectile drawer read.
 void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
-                            ProjectileKind kind);
+                            weapon::ProjectileType kind);
 
 /// \brief Draws one explosion's fading overview ring at an already-resolved screen point.
 /// \detail Unfilled ring, colour `render::colorForProjectileKind(kind)` (render/visuals.hpp) at
@@ -120,7 +120,7 @@ void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_p
 ///   disappear).
 /// \pre 0 <= alpha <= 1.
 void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
-                             ProjectileKind kind, float alpha);
+                             weapon::ProjectileType kind, float alpha);
 
 /// \brief Draws a flag (`filled`) or a flagstand (`!filled`) pennant standing at `base`.
 /// \detail Geometry from render::overviewFlagSymbol(base, height_px). Filled: pennant filled with
