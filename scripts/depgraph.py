@@ -3,8 +3,8 @@
 collapse/check core (unit-tested by depgraph_test.py), and a small CLI.
 
 Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets]
-  default   one `bazel query --output=graph` over //src/..., //tools/... and
-            //third_party/..., collapsed to packages (kept at target
+  default   one `bazel query --output=graph` over //src/..., //unbound/...,
+            //tools/... and //third_party/..., collapsed to packages (kept at target
             granularity inside `render`, and left fully uncollapsed with
             --targets), written as <out>/packages.dot (+ .svg when `dot` is
             on PATH); prints the edge list with counts.
@@ -16,6 +16,14 @@ Usage: scripts/dependency-graph.sh [--check] [--out <dir>] [--targets]
 rules file: one line per allowed edge `pkg -> pkg` or `render:target ->
             pkg|render:target`; `#` comments; `app -> *` shorthand allowed
             for the shell only.
+naming    `//src/unbound/<pkg>[/...]:<t>` -> `<pkg>` (`render:<t>` in render);
+          `//unbound/<path>:<t>` -> `<path>`, the full package path below
+          //unbound (`//unbound/common:x` -> `common`, a future
+          `//unbound/common/sub:x` -> `common/sub`). The top-level //unbound
+          tree holds only packages whose names no src/unbound package uses
+          (today just `common`), so the bare path stays unambiguous; a
+          sub-package keeps its slash so it never collides with a
+          src/unbound name. --targets keeps full labels.
 """
 
 from __future__ import annotations
@@ -43,7 +51,9 @@ TOOL_EXEMPT_LABELS = frozenset(
 )
 
 QUERY_EXPRESSION = (
-    'kind("cc_(library|binary) rule", //src/... + //tools/... + //third_party/...)'
+    'let s = kind("cc_(library|binary) rule", '
+    "//src/... + //unbound/... + //tools/... + //third_party/...) "
+    "in deps($s) intersect $s"
 )
 
 
@@ -51,6 +61,8 @@ def pkgOf(label: str, granular: frozenset[str] = GRANULAR_PACKAGES) -> str:
     r"""\brief Collapses one bazel label to its package name.
     \detail Every `render` sub-target keeps `render:<target>` granularity (the intra-package
       layering the housekeep plan enforces); every other package collapses to its bare name.
+      A `//unbound/<path>:<target>` label collapses to `<path>` (e.g. `//unbound/common:x` ->
+      `common`, `//unbound/common/sub:x` -> `common/sub`).
       External labels (`@repo//...`) collapse to the repo name; anything unrecognised is
       returned unchanged so a caller can still spot it in a violation message.
     """
@@ -60,6 +72,8 @@ def pkgOf(label: str, granular: frozenset[str] = GRANULAR_PACKAGES) -> str:
         return label[len("//third_party/") :].split("/")[0].split(":")[0]
     if label.startswith("//tools/"):
         return "tools/" + label[len("//tools/") :].split("/")[0].split(":")[0]
+    if label.startswith("//unbound/"):
+        return label[len("//unbound/") :].partition(":")[0]
     if label.startswith("//src/unbound/"):
         rest = label[len("//src/unbound/") :]
         pkg_path, _, target = rest.partition(":")
@@ -347,7 +361,7 @@ def runBazelQuery(root: Path) -> str:
     \pre `bazel` is on PATH and `root` is a bazel workspace root.
     """
     result = subprocess.run(
-        ["bazel", "query", "--output=graph", QUERY_EXPRESSION],
+        ["bazel", "query", "--output=graph", "--notool_deps", QUERY_EXPRESSION],
         cwd=root,
         capture_output=True,
         text=True,
