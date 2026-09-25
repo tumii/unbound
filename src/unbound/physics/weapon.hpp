@@ -177,7 +177,8 @@ struct WeaponFiringProperties {
 };
 
 /// \brief `weapon_type`'s cooldown and muzzle speed, read from the catalogue.
-[[nodiscard]] inline WeaponFiringProperties firingPropertiesForWeapon(WeaponType weapon_type) {
+[[nodiscard]] inline WeaponFiringProperties firingPropertiesForWeapon(
+    weapon::WeaponType weapon_type) {
     weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     return {spec.cooldown, launchSpeedMmPerSecond(spec.type)};
 }

@@ -174,7 +174,9 @@ SuitType suitFromConfigName(std::string_view name) {
     return SuitType::k_light;
 }
 
-std::string weaponConfigName(WeaponType weapon) { return std::string(weapon::name(weapon)); }
+std::string weaponConfigName(weapon::WeaponType weapon) {
+    return std::string(weapon::name(weapon));
+}
 
 // The four config-facing numbered weapon positions paired with the config key suffix
 // installLoadoutChoices writes into, in the order Loadout::weapons indexes them.
@@ -202,7 +204,7 @@ void installLoadoutChoices() {
     std::vector<std::string_view> melee_choices;
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category != weapon::WeaponCategoryType::k_melee) continue;
-        if (weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+        if (weapon::isArmItemWeapon(row.type) || row.type == weapon::WeaponType::k_none) continue;
         melee_choices.push_back(weapon::name(row.type));
     }
     for (int i = 1; i <= 9; ++i) {
@@ -211,7 +213,7 @@ void installLoadoutChoices() {
     std::vector<std::string_view> position_choices = {"none"};
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category == weapon::WeaponCategoryType::k_melee ||
-            weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) {
+            weapon::isArmItemWeapon(row.type) || row.type == weapon::WeaponType::k_none) {
             continue;
         }
         position_choices.push_back(weapon::name(row.type));
@@ -228,7 +230,7 @@ void installLoadoutChoices() {
     std::vector<std::string_view> arm_weapon_choices = {"none"};
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category == weapon::WeaponCategoryType::k_melee ||
-            weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) {
+            weapon::isArmItemWeapon(row.type) || row.type == weapon::WeaponType::k_none) {
             continue;
         }
         if (weapon::isArmOnly(row.type) || row.category == weapon::WeaponCategoryType::k_side_arm ||
@@ -284,8 +286,8 @@ void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout c
     config.*refs.grenade_chassis = std::string(weapon::name(grenade.chassis));
     config.*refs.grenade_payload = std::string(weapon::name(grenade.payload));
     config.*refs.arm_item = std::string(armItemToken(item));
-    config.*refs.arm_weapon =
-        weaponConfigName(item == ArmItem::k_weapon ? armWeapon(loadout) : WeaponType::k_none);
+    config.*refs.arm_weapon = weaponConfigName(
+        item == ArmItem::k_weapon ? armWeapon(loadout) : weapon::WeaponType::k_none);
 }
 
 std::string loadoutName(GameConfig const& config, int i) {

@@ -124,7 +124,7 @@ struct SceneAgentSpec {
     SuitType suit = SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
     int loadout_index = 0;
-    std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
+    std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     ArmItem arm_item = ArmItem::k_grenade;
     GrenadeSpec grenade;
     double x_mm = 0.0;
@@ -192,7 +192,7 @@ struct SceneScript {
     /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
     /// `validateLoadout(Loadout{suit, weapons, GrenadeSpec{}, arm_item})`. `nullopt` = the
     /// loadout's own weapons.
-    std::optional<std::array<WeaponType, k_inventory_slot_count>> weapons;
+    std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     /// `--arm-item grenade|protector|weapon|grapple` (PLAN-arm-alternatives): replaces the
     /// loadout's `arm_item` after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout`
     /// then runs `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of

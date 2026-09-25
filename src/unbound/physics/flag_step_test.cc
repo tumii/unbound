@@ -2673,7 +2673,7 @@ TEST(StepWorldFlagIntegrationTest,
     round.chassis = weapon::ImpactBehavior::k_impact;
     round.payload = weapon::PayloadType::k_impulse;
     // FIRED, not thrown -- the whole point of this test.
-    round.weapon = WeaponType::k_thumper;
+    round.weapon = weapon::WeaponType::k_thumper;
     round.owner = 9;
     round.spawn_timestamp = tickFromNanos(0);
     round.position =

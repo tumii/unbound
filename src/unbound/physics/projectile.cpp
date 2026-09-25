@@ -915,11 +915,14 @@ namespace {
 // returned state's chassis/payload fields verbatim; meaningful only when kind == k_grenade (every
 // caller of a non-grenade kind passes the default {bouncy, explosive}, which simply goes unread).
 template <SuitEntityType Suit>
-ProjectileState spawnProjectileFromWeapon(
-    PlayerState const& state, PlayerInputState const& input, Suit const& suit,
-    MovementConstraint const& constraint, WeaponFiringProperties const& firing,
-    weapon::ProjectileType kind, ShotgunPelletMix const& pellet_mix, std::uint8_t damage_percent,
-    WeaponType weapon, GrenadeSpec const& grenade_spec = GrenadeSpec{}, bool is_thrown = false) {
+ProjectileState spawnProjectileFromWeapon(PlayerState const& state, PlayerInputState const& input,
+                                          Suit const& suit, MovementConstraint const& constraint,
+                                          WeaponFiringProperties const& firing,
+                                          weapon::ProjectileType kind,
+                                          ShotgunPelletMix const& pellet_mix,
+                                          std::uint8_t damage_percent, weapon::WeaponType weapon,
+                                          GrenadeSpec const& grenade_spec = GrenadeSpec{},
+                                          bool is_thrown = false) {
     Vec3<Length> const ego_position = toLengthVec(state.position);
     Capsule const ego_volume = suit.collisionVolume();
     MilliMeterF64 const ego_height_mm = ego_volume.heightMm();
@@ -1019,8 +1022,8 @@ ProjectileState spawnProjectileFromWeapon(
 // kind too (unread by the caller -- payload/chassis only matter when
 // weapon::projectile(spec.type) == k_grenade, which is true only for the
 // thumper/grenade-launcher rows this function actually serves).
-GrenadeSpec grenadeSpecForFiredWeapon(WeaponType weapon_type) {
-    if (weapon_type == WeaponType::k_thumper) {
+GrenadeSpec grenadeSpecForFiredWeapon(weapon::WeaponType weapon_type) {
+    if (weapon_type == weapon::WeaponType::k_thumper) {
         return {weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse};
     }
     return {weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_impulse};
@@ -1032,7 +1035,7 @@ template <SuitEntityType Suit>
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,
                                      Suit const& suit, MovementConstraint const& constraint,
                                      std::size_t pellet_index) {
-    WeaponType const weapon_type = currentWeapon(state);
+    weapon::WeaponType const weapon_type = currentWeapon(state);
     weapon::WeaponDescription const& spec = weapon::describe(weapon_type);
     ShotgunPelletMix const mix = pellet_index < k_shotgun_pattern.size()
                                      ? k_shotgun_pattern[pellet_index]
@@ -1046,7 +1049,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 template <SuitEntityType Suit>
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,
                                       Suit const& suit, MovementConstraint const& constraint) {
-    WeaponType const arm_weapon = armThrowWeapon(state.grenade);
+    weapon::WeaponType const arm_weapon = armThrowWeapon(state.grenade);
     weapon::WeaponDescription const& arm_spec = weapon::describe(arm_weapon);
     WeaponFiringProperties const firing{arm_spec.cooldown, launchSpeedMmPerSecond(arm_spec.type)};
     weapon::ProjectileType const kind = projectileKindFor(state.arm_item);

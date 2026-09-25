@@ -49,13 +49,14 @@ void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config);
 ///   `weapon::k_weapons` row (excluding every melee-category row -- `k_melee`/`k_shock_lance` today
 ///   -- plus an arm throwable (`weapon::isArmThrowable`)/`k_none`) that `weaponFitsLoadout(row,
 ///   slot, ...)` accepts, in table order.
-[[nodiscard]] std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot);
+[[nodiscard]] std::vector<weapon::WeaponType> weaponOptionsForSlot(Loadout const& row,
+                                                                   InventorySlot slot);
 
 /// \brief The melee slot's own combo options (PLAN-night8-shock-lance): every `weapon::k_weapons`
 ///   row that `weaponFitsLoadout(row, InventorySlot::k_melee, ...)` accepts, EXCLUDING `k_none`
 ///   (that rule's own "k_none always fits" clause would otherwise list it too, but the melee slot
 ///   may never sit empty) -- in table order, today `k_melee` then `k_shock_lance`.
-[[nodiscard]] std::vector<WeaponType> meleeOptionsForLoadout(Loadout const& row);
+[[nodiscard]] std::vector<weapon::WeaponType> meleeOptionsForLoadout(Loadout const& row);
 
 /// \brief Records that row `row`'s own weapon-slot combo for `slot` just changed: makes `row` the
 ///   screen's `selected_row` and `slot` its `focused_slot` -- the pure half of

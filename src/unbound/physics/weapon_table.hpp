@@ -16,35 +16,34 @@
 
 namespace unbound {
 
-using weapon::DamageProfile;
-using weapon::WeaponType;
-
 /// \brief `t`'s launch speed in mm/s, as the double the projectile spawn math works in.
-[[nodiscard]] constexpr double launchSpeedMmPerSecond(WeaponType t) {
+[[nodiscard]] constexpr double launchSpeedMmPerSecond(weapon::WeaponType t) {
     return static_cast<double>(weapon::describe(t).launch_speed.numerical_value_in(mm / s));
 }
 
 /// \brief `t`'s damage scale in percent (`weapon::WeaponDescription::Firing::damage`), as the
 ///   byte a projectile/deployable state carries.
-[[nodiscard]] constexpr std::uint8_t damagePercent(WeaponType t) {
+[[nodiscard]] constexpr std::uint8_t damagePercent(weapon::WeaponType t) {
     return static_cast<std::uint8_t>(weapon::describe(t).firing.damage.numerical_value_in(percent));
 }
 
 /// \brief Rounds a fresh magazine of `t` holds, 0 for a weapon without magazine.
-[[nodiscard]] constexpr std::uint8_t magazineRounds(WeaponType t) {
+[[nodiscard]] constexpr std::uint8_t magazineRounds(weapon::WeaponType t) {
     weapon::Magazine const* const magazine = extension<weapon::Magazine>(t);
     return magazine != nullptr ? static_cast<std::uint8_t>(magazine->rounds) : 0;
 }
 
 /// \brief Time a fully spent magazine of `t` takes to refill, 0 for a weapon without magazine.
-[[nodiscard]] constexpr NanosecondI64 magazineReload(WeaponType t) {
+[[nodiscard]] constexpr NanosecondI64 magazineReload(weapon::WeaponType t) {
     weapon::Magazine const* const magazine = extension<weapon::Magazine>(t);
     return magazine != nullptr ? magazine->reload : NanosecondI64{0 * ns};
 }
 
 /// \brief Whether `t` is a magazine weapon -- see `physics/physics_world.hpp`'s `stepMagazine`
 ///   for the per-tick rule this gates.
-[[nodiscard]] constexpr bool hasMagazine(WeaponType t) { return hasExtension<weapon::Magazine>(t); }
+[[nodiscard]] constexpr bool hasMagazine(weapon::WeaponType t) {
+    return hasExtension<weapon::Magazine>(t);
+}
 
 /// \brief One shotgun pellet's aim offset, as mixes of the fire direction's right/up basis
 ///   (see `spawnFiredProjectile`'s `pellet_index`) -- baked as small `tan`-like fractions rather

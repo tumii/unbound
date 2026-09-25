@@ -67,7 +67,7 @@ std::string_view nameForSuitType(SuitType suit_type) {
 // ImU32 conversion of `render/visuals.hpp`'s `weaponColor` (the SDL_FColor -> ImU32 crossing
 // every ImGui call site needs) -- PLAN-weapon-models-2 retired this file's own separate
 // weaponHudColor palette in favour of that one shared table.
-ImU32 imColorForWeapon(WeaponType weapon_type) {
+ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
     SDL_FColor const c = weaponColor(weapon_type);
     return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
@@ -76,7 +76,7 @@ ImU32 imColorForWeapon(WeaponType weapon_type) {
 // ImU32 conversion of `render/visuals.hpp`'s `weaponColor` (PLAN-night8-shock-lance): the
 // melee row's own bar/active-outline colour -- cyan for the shock lance, `imColorForWeapon`'s
 // white for the blade, unchanged.
-ImU32 imColorForMeleeBlade(WeaponType weapon_type) {
+ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
     SDL_FColor const c = weaponColor(weapon_type);
     return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
                     static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
@@ -629,7 +629,7 @@ std::size_t weaponsRowCount(HudState const& hud_state) {
         // The arm slot (PLAN-arm-alternatives) never gets its own occupied-slot row here -- it
         // draws as the fixed arm row below, whatever it holds (grenade/protector/weapon/grapple).
         if (i == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
-        if (snap.weapons[i] != WeaponType::k_none) ++occupied_count;
+        if (snap.weapons[i] != weapon::WeaponType::k_none) ++occupied_count;
     }
     return occupied_count + arm_row;
 }
@@ -647,7 +647,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             continue;
         }
         if (i == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
-        if (snap.weapons[i] != WeaponType::k_none) {
+        if (snap.weapons[i] != weapon::WeaponType::k_none) {
             occupied_slots[occupied_count++] = static_cast<std::uint8_t>(i);
         }
     }
@@ -751,8 +751,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // thrown grenade/mine in -- protector and grapple pip rows keep the flat
     // `imColorForWeapon(weapon::k_default_arm_throw)` they always used, since neither carries a
     // payload. PLAN-prenet-visual-fixes: the railgun pouch (`snap.arm_item == ArmItem::k_weapon`)
-    // instead reads `imColorForWeapon(WeaponType::k_railgun)`, the beam's own bright hue, matching
-    // the active-slot outline just below (which already used it) rather than the generic
+    // instead reads `imColorForWeapon(weapon::WeaponType::k_railgun)`, the beam's own bright hue,
+    // matching the active-slot outline just below (which already used it) rather than the generic
     // arm-throw orange -- this branch is only reached once `k_weapon` with a non-railgun weapon
     // has already returned via the ordinary `draw_row` above, so `snap.arm_item ==
     // ArmItem::k_weapon` here always means the railgun.
@@ -769,9 +769,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // competing with an already-saturated item colour for the same hue.
     auto const draw_arm_row = [&](std::size_t row_index) {
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
-        WeaponType const arm_weapon = snap.weapons[arm_index];
+        weapon::WeaponType const arm_weapon = snap.weapons[arm_index];
         bool const arm_dead = isOvercharged(snap);
-        if (snap.arm_item == ArmItem::k_weapon && arm_weapon != WeaponType::k_railgun) {
+        if (snap.arm_item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
             bool const is_active = arm_index == snap.current_slot;
             std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
             std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
@@ -815,7 +815,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
         ImU32 const pip_item_color =
             snap.arm_item == ArmItem::k_grenade  ? imColorForGrenadePayload(snap.grenade.payload)
-            : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(WeaponType::k_railgun)
+            : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
                                                  : imColorForWeapon(weapon::k_default_arm_throw);
         if (pip_count > 0) {
             drawPipRow(
@@ -834,7 +834,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 });
         }
         if (snap.arm_item == ArmItem::k_weapon) {
-            std::int64_t const cooldown = toNanos(weapon::describe(WeaponType::k_railgun).cooldown);
+            std::int64_t const cooldown =
+                toNanos(weapon::describe(weapon::WeaponType::k_railgun).cooldown);
             std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
             if (remaining > 0 && cooldown > 0) {
                 float const cook_fraction =
@@ -845,7 +846,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             if (arm_index == snap.current_slot) {
                 draw_list->AddRect(ImVec2(bar_origin.x - 4.0f, row_top - 3.0f),
                                    ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f),
-                                   imColorForWeapon(WeaponType::k_railgun), 0.0f, 0, 2.0f);
+                                   imColorForWeapon(weapon::WeaponType::k_railgun), 0.0f, 0, 2.0f);
             }
         } else if (snap.arm_item == ArmItem::k_grapple) {
             std::int64_t const cooldown = toNanos(armFireCooldownNs(ArmItem::k_grapple));
@@ -877,7 +878,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     std::uint8_t weapon_slot_rank = 0;
     for (std::size_t i = 0; i < occupied_count; ++i) {
         std::uint8_t const slot = occupied_slots[i];
-        WeaponType const weapon_type = snap.weapons[slot];
+        weapon::WeaponType const weapon_type = snap.weapons[slot];
         bool const is_active = slot == snap.current_slot;
         float const reload_fraction = render::weaponRowFill(snap, slot);
         std::string_view key_label;
@@ -1003,9 +1004,9 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect, float viewport_w,
                           float viewport_h) {
     if (hud_state.crosshair == nullptr) return;
-    std::optional<WeaponType> const weapon = hud_state.has_player_state
-                                                 ? std::optional{currentWeapon(hud_state.snapshot)}
-                                                 : std::nullopt;
+    std::optional<weapon::WeaponType> const weapon =
+        hud_state.has_player_state ? std::optional{currentWeapon(hud_state.snapshot)}
+                                   : std::nullopt;
     std::string const group = render::resolveCrosshairGroup(*hud_state.crosshair, weapon);
     if (group.empty()) return;
     if (hud_state.has_player_state) {

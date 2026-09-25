@@ -27,7 +27,7 @@ namespace unbound {
 // Forward-declared, not included: this header only ever uses PlayerState/
 // PlayerInputState by pointer or reference in declarations below (never
 // accesses a member), so it doesn't need state.hpp's full definitions --
-// and mustn't include it, since state.hpp needs WeaponType (weapon.hpp),
+// and mustn't include it, since state.hpp needs weapon::WeaponType (weapon.hpp),
 // which needs weapon::ProjectileType (this file), which would otherwise cycle
 // back here. The .cpp includes state.hpp directly for the actual member
 // access.
@@ -118,12 +118,12 @@ struct ProjectileState {
     // exploding kind, the splash damage applyExplosionForce deals) relative to its
     // weapon::ProjectileType's own numbers. 100 = unscaled; never mutated after spawn.
     std::uint8_t damage_percent = 100;
-    // The firing weapon's own catalogue row (weapon_table.hpp's WeaponType), set once at spawn by
-    // spawnFiredProjectile/spawnThrownProjectile -- resolveProjectileCollisions reads
+    // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
+    // spawn by spawnFiredProjectile/spawnThrownProjectile -- resolveProjectileCollisions reads
     // weapon::describe(weapon).firing.flat_hit_damage to add to a direct hit's kinetic-energy
     // damage before damage_percent scales the sum. k_none for a kind with no owning weapon row
     // (e.g. TestBall, never weapon-fired).
-    WeaponType weapon = WeaponType::k_none;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
     // Meaningful only when kind == k_grenade (a grenade launcher round, the thumper's round, or
     // the arm's own throw) -- which of the four chassis behaviors this particular grenade is, set
     // once at spawn (see spawnFiredProjectile/spawnThrownProjectile's own comments) and read by

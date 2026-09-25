@@ -15,7 +15,7 @@ std::vector<MeleeTrailSlab> buildMeleeTrail(unbound::PlayerState const& state) {
     std::optional<double> const progress = unbound::meleeSwingProgress(state);
     if (!progress.has_value()) return {};
 
-    unbound::WeaponType const melee_weapon =
+    unbound::weapon::WeaponType const melee_weapon =
         state.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)];
     unbound::weapon::Melee const& spec = unbound::meleeOf(melee_weapon);
     double const swing_ns = static_cast<double>(unbound::toNanos(spec.swing));

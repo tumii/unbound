@@ -1979,14 +1979,15 @@ std::string crosshairsJson(std::string const& config_dir) {
 }
 
 // GET /crosshair_selectors: the browser's own copy of the crosshair cascade
-// (render/hud_layout.hpp's crosshairCandidates), one row per WeaponType but k_none, in enum order.
+// (render/hud_layout.hpp's crosshairCandidates), one row per weapon::WeaponType but k_none, in enum
+// order.
 std::string crosshairSelectorsJson() {
     std::ostringstream out;
     out << "{\"weapons\":[";
     bool first_weapon = true;
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<WeaponType>(i);
-        if (type == WeaponType::k_none) continue;
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (type == weapon::WeaponType::k_none) continue;
         if (!first_weapon) out << ",";
         first_weapon = false;
         weapon::WeaponDescription const& spec = weapon::describe(type);
@@ -2004,22 +2005,22 @@ std::string crosshairSelectorsJson() {
     return out.str();
 }
 
-// weapon::WeaponCategoryType/DamageProfile carry no physics-owned config token of their own (unlike
-// WeaponType/ ArmItem/weapon::ImpactBehavior/weapon::PayloadType) -- these two mirror the
-// enumerators' own names for loadoutTablesJson's "category"/"profile" fields only.
+// weapon::WeaponCategoryType/weapon::DamageProfile carry no physics-owned config token of their own
+// (unlike weapon::WeaponType/ ArmItem/weapon::ImpactBehavior/weapon::PayloadType) -- these two
+// mirror the enumerators' own names for loadoutTablesJson's "category"/"profile" fields only.
 std::string_view slotCategoryToken(weapon::WeaponCategoryType category) {
     return weapon::name(category);
 }
 
-std::string_view damageProfileToken(DamageProfile profile) {
+std::string_view damageProfileToken(weapon::DamageProfile profile) {
     switch (profile) {
-        case DamageProfile::k_explosive:
+        case weapon::DamageProfile::k_explosive:
             return "explosive";
-        case DamageProfile::k_direct_impact:
+        case weapon::DamageProfile::k_direct_impact:
             return "direct_impact";
-        case DamageProfile::k_sustained:
+        case weapon::DamageProfile::k_sustained:
             return "sustained";
-        case DamageProfile::k_alpha:
+        case weapon::DamageProfile::k_alpha:
             return "alpha";
         default:  // k_none: an unrated row
             return "none";
@@ -2069,14 +2070,14 @@ std::string loadoutTablesJson() {
     out << "],\"weapons\":[";
     bool first_weapon = true;
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<WeaponType>(i);
+        auto const type = static_cast<weapon::WeaponType>(i);
         // `weaponStats`' own \pre requires `pellets > 0` -- every melee-category row (the blade,
         // the shock lance, PLAN-night8-shock-lance) has none, so this list excludes the whole
         // category the same way it already excluded `k_melee`, plus an arm throwable
         // (`weapon::isArmThrowable`)/`k_none`. The melee-category rows get their own
         // "melee_weapons" list below instead.
         if (weapon::describe(type).category == weapon::WeaponCategoryType::k_melee ||
-            weapon::isArmItemWeapon(type) || type == WeaponType::k_none) {
+            weapon::isArmItemWeapon(type) || type == weapon::WeaponType::k_none) {
             continue;
         }
         if (!first_weapon) out << ",";
@@ -2104,7 +2105,7 @@ std::string loadoutTablesJson() {
     bool first_melee = true;
     for (weapon::WeaponDescription const& row : weapon::k_weapons) {
         if (row.category != weapon::WeaponCategoryType::k_melee) continue;
-        if (weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+        if (weapon::isArmItemWeapon(row.type) || row.type == weapon::WeaponType::k_none) continue;
         if (!first_melee) out << ",";
         first_melee = false;
         weapon::Melee const& spec = meleeOf(row.type);

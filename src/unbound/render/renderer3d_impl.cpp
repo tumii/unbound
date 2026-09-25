@@ -1026,10 +1026,10 @@ class Renderer3d final : public Renderer {
                             center.x + aim_dir.x * k_protector_barrel_offset_mm,
                             center.y + aim_dir.y * k_protector_barrel_offset_mm,
                             center.z + aim_dir.z * k_protector_barrel_offset_mm};
-                        m_entity->addOrientedCylinder(barrel_center, barrel_axis,
-                                                      k_protector_barrel_radius_mm,
-                                                      k_protector_barrel_half_length_mm,
-                                                      weaponColor(WeaponType::k_chaingun_s));
+                        m_entity->addOrientedCylinder(
+                            barrel_center, barrel_axis, k_protector_barrel_radius_mm,
+                            k_protector_barrel_half_length_mm,
+                            weaponColor(weapon::WeaponType::k_chaingun_s));
                         break;
                     }
                 }
@@ -1412,7 +1412,7 @@ class Renderer3d final : public Renderer {
         for (auto const& [id, entries] : m_projectile_trails) {
             if (live_ids.contains(id) || entries.empty()) continue;
             weapon::ProjectileType const kind = entries.back().kind;
-            WeaponType const fired_by = entries.back().weapon;
+            weapon::WeaponType const fired_by = entries.back().weapon;
             double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
             SDL_FColor const color = colorForProjectile(fired_by);
 

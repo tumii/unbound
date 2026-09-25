@@ -20,7 +20,6 @@ using unbound::InventorySlot;
 using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
 using unbound::SuitType;
-using unbound::WeaponType;
 using unbound::tools::aimAtTargetForTick;
 using unbound::tools::inputForTick;
 using unbound::tools::parseSceneArgs;
@@ -32,6 +31,7 @@ using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
 using unbound::weapon::ImpactBehavior;
 using unbound::weapon::PayloadType;
+using unbound::weapon::WeaponType;
 
 // -- parseSceneArgs -----------------------------------------------------
 

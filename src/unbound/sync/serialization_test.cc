@@ -74,7 +74,7 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.jetting ? 1 : 0);
     sig.push_back(static_cast<std::int64_t>(p.dash_flash_ticks));
     sig.push_back(p.skiing ? 1 : 0);
-    for (WeaponType const& w : p.weapons) sig.push_back(static_cast<std::int64_t>(w));
+    for (weapon::WeaponType const& w : p.weapons) sig.push_back(static_cast<std::int64_t>(w));
     sig.push_back(p.current_slot);
     for (NanosecondI64 const& c : p.slot_cooldown_remaining) sig.push_back(toNanos(c));
     sig.push_back(p.fire_requested_this_tick ? 1 : 0);
@@ -134,13 +134,14 @@ PlayerState makeAgentAlpha() {
     p.skiing = true;
     // A full heavy loadout, equipped on its large slot -- exercises every slot and a mixed
     // (non-uniform) cooldown array.
-    p.weapons = {WeaponType::k_melee,           WeaponType::k_shotgun, WeaponType::k_chaingun_s,
-                 WeaponType::k_disc_launcher_m, WeaponType::k_mortar,  WeaponType::k_none};
+    p.weapons = {weapon::WeaponType::k_melee,      weapon::WeaponType::k_shotgun,
+                 weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_disc_launcher_m,
+                 weapon::WeaponType::k_mortar,     weapon::WeaponType::k_none};
     p.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     p.slot_cooldown_remaining[0] = 10'000'000 * ns;
     p.slot_cooldown_remaining[2] = 250'000'000 * ns;
     p.fire_requested_this_tick = true;
-    p.fired_weapon = WeaponType::k_chaingun_l;
+    p.fired_weapon = weapon::WeaponType::k_chaingun_l;
     return p;
 }
 
@@ -484,9 +485,9 @@ TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
     EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).throw_held);
 }
 
-// checkedWeapon accepts every legal WeaponType byte (an arm throwable and k_none included, though
-// neither is ever carried in a validated slot in practice -- see validateLoadout) and rejects
-// the very next one.
+// checkedWeapon accepts every legal weapon::WeaponType byte (an arm throwable and k_none included,
+// though neither is ever carried in a validated slot in practice -- see validateLoadout) and
+// rejects the very next one.
 TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
@@ -494,23 +495,24 @@ TEST(SerializationTest, WeaponByteAcceptsArmThrowAndRejectsOnePastIt) {
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
               weapon::k_default_arm_throw);
 
-    world.agents[0].weapons[0] =
-        static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));  // one past k_none
+    world.agents[0].weapons[0] = static_cast<weapon::WeaponType>(
+        toUnderlying(weapon::WeaponType::k_count));  // one past k_none
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-// PLAN-shuriken-launcher: k_none (the last legal WeaponType byte,
+// PLAN-shuriken-launcher: k_none (the last legal weapon::WeaponType byte,
 // toUnderlying(weapon::WeaponType::k_count) - 1) still round-trips and
 // toUnderlying(weapon::WeaponType::k_count) itself (one past it, grown from 18 to 21 by the three
 // new shuriken launcher rows) is still rejected.
 TEST(SerializationTest, WeaponByteAcceptsKNoneAndRejectsKWeaponTypeCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[0] = WeaponType::k_none;
+    world.agents[0].weapons[0] = weapon::WeaponType::k_none;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
-              WeaponType::k_none);
+              weapon::WeaponType::k_none);
 
-    world.agents[0].weapons[0] = static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));
+    world.agents[0].weapons[0] =
+        static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -519,12 +521,12 @@ TEST(SerializationTest, ShurikenProjectileKindAndWeaponRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
     world.projectiles[0].kind = weapon::ProjectileType::k_disc;
-    world.projectiles[0].weapon = WeaponType::k_shuriken_launcher_l;
+    world.projectiles[0].weapon = weapon::WeaponType::k_shuriken_launcher_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
     EXPECT_EQ(restored.projectiles[0].kind, weapon::ProjectileType::k_disc);
-    EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_shuriken_launcher_l);
+    EXPECT_EQ(restored.projectiles[0].weapon, weapon::WeaponType::k_shuriken_launcher_l);
 }
 
 // A loadout carrying a k_shuriken_launcher_l in the large slot round-trips.
@@ -532,12 +534,12 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        WeaponType::k_shuriken_launcher_l;
+        weapon::WeaponType::k_shuriken_launcher_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              WeaponType::k_shuriken_launcher_l);
+              weapon::WeaponType::k_shuriken_launcher_l);
 }
 
 // PLAN-night8-shock-lance: k_shock_lance (inserted directly before an arm throwable, growing
@@ -546,21 +548,21 @@ TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
 TEST(SerializationTest, WeaponByteAcceptsShockLance) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[0] = WeaponType::k_shock_lance;
+    world.agents[0].weapons[0] = weapon::WeaponType::k_shock_lance;
     EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].weapons[0],
-              WeaponType::k_shock_lance);
+              weapon::WeaponType::k_shock_lance);
 }
 
 TEST(SerializationTest, LoadoutWithShockLanceInTheMeleeSlotRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        WeaponType::k_shock_lance;
+        weapon::WeaponType::k_shock_lance;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
-              WeaponType::k_shock_lance);
+              weapon::WeaponType::k_shock_lance);
 }
 
 // current_slot indexes straight into weapons[]/slot_cooldown_remaining[] downstream, so a byte
@@ -767,7 +769,7 @@ TEST(SerializationTest, PlayerGrenadePayloadByteAcceptsKineticAndRejectsOnePastI
 TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
-    world.projectiles[0].weapon = WeaponType::k_thumper;
+    world.projectiles[0].weapon = weapon::WeaponType::k_thumper;
     world.projectiles[0].chassis = weapon::ImpactBehavior::k_sticky;
     world.projectiles[0].payload = weapon::PayloadType::k_impulse;
     world.projectiles[0].motion = ProjectileMotion::k_stuck;
@@ -775,7 +777,7 @@ TEST(SerializationTest, ProjectileGrenadeFieldsRoundTrip) {
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
-    EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_thumper);
+    EXPECT_EQ(restored.projectiles[0].weapon, weapon::WeaponType::k_thumper);
     EXPECT_EQ(restored.projectiles[0].chassis, weapon::ImpactBehavior::k_sticky);
     EXPECT_EQ(restored.projectiles[0].payload, weapon::PayloadType::k_impulse);
     EXPECT_EQ(restored.projectiles[0].motion, ProjectileMotion::k_stuck);
@@ -790,7 +792,7 @@ TEST(SerializationTest, ProjectileWeaponByteAcceptsArmThrowAndRejectsOnePastIt) 
               weapon::k_default_arm_throw);
 
     world.projectiles[0].weapon =
-        static_cast<WeaponType>(toUnderlying(weapon::WeaponType::k_count));
+        static_cast<weapon::WeaponType>(toUnderlying(weapon::WeaponType::k_count));
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -1490,7 +1492,8 @@ TEST(SerializationTest, DeployableBurstRemainingAtTheDocumentedCapRoundTrips) {
 TEST(SerializationTest, ArmSlotWeaponCurrentSlotAndGrappleFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
     world.agents[0].current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     world.agents[0].grapple_anchor = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 890 * mm};
     world.agents[0].grapple_remaining_ns = 123 * ns;
@@ -1498,7 +1501,8 @@ TEST(SerializationTest, ArmSlotWeaponCurrentSlotAndGrappleFieldsRoundTrip) {
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     PlayerState const& agent = restored.agents.front();
-    EXPECT_EQ(agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)], WeaponType::k_railgun);
+    EXPECT_EQ(agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              weapon::WeaponType::k_railgun);
     EXPECT_EQ(agent.current_slot, static_cast<std::uint8_t>(InventorySlot::k_arm));
     EXPECT_EQ(toMillimeters(agent.grapple_anchor.x), 1234);
     EXPECT_EQ(toMillimeters(agent.grapple_anchor.y), -567);
@@ -1844,7 +1848,7 @@ TEST(SerializationTest, GrappleMissAcceptsRetractingAndRejectsKGrappleMissKindCo
 // ---------------------------------------------------------------------------
 // PLAN-impaler: PlayerState::magazine_rounds/magazine_reload_remaining, PlayerInputState::
 // reload_pressed, the two new weapon::ProjectileType values (k_bolt/the ex-tip bolt), and the six
-// new WeaponType rows, wire format v28.
+// new weapon::WeaponType rows, wire format v28.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, MagazineFieldsRoundTrip) {
@@ -1892,12 +1896,12 @@ TEST(SerializationTest, BoltExProjectileKindAndWeaponRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.projectiles.empty());
     world.projectiles[0].kind = weapon::ProjectileType::k_bolt;
-    world.projectiles[0].weapon = WeaponType::k_impaler_ex_l;
+    world.projectiles[0].weapon = weapon::WeaponType::k_impaler_ex_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.projectiles.empty());
     EXPECT_EQ(restored.projectiles[0].kind, weapon::ProjectileType::k_bolt);
-    EXPECT_EQ(restored.projectiles[0].weapon, WeaponType::k_impaler_ex_l);
+    EXPECT_EQ(restored.projectiles[0].weapon, weapon::WeaponType::k_impaler_ex_l);
 }
 
 // A loadout carrying a k_impaler_l in the large slot round-trips
@@ -1906,12 +1910,12 @@ TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        WeaponType::k_impaler_l;
+        weapon::WeaponType::k_impaler_l;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
-              WeaponType::k_impaler_l);
+              weapon::WeaponType::k_impaler_l);
 }
 
 }  // namespace

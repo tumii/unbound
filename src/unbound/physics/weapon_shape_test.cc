@@ -14,31 +14,31 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-// Every WeaponType except the two never-drawn sentinels has a strictly positive box on every
-// axis; an arm throwable/k_none are exactly zero.
+// Every weapon::WeaponType except the two never-drawn sentinels has a strictly positive box on
+// every axis; an arm throwable/k_none are exactly zero.
 TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) {
-    std::array<WeaponType, 18> const real_weapons = {
-        WeaponType::k_melee,
-        WeaponType::k_pistol,
-        WeaponType::k_shotgun,
-        WeaponType::k_thumper,
-        WeaponType::k_ball_launcher,
-        WeaponType::k_chaingun_s,
-        WeaponType::k_chaingun_m,
-        WeaponType::k_chaingun_l,
-        WeaponType::k_disc_launcher_s,
-        WeaponType::k_disc_launcher_m,
-        WeaponType::k_disc_launcher_l,
+    std::array<weapon::WeaponType, 18> const real_weapons = {
+        weapon::WeaponType::k_melee,
+        weapon::WeaponType::k_pistol,
+        weapon::WeaponType::k_shotgun,
+        weapon::WeaponType::k_thumper,
+        weapon::WeaponType::k_ball_launcher,
+        weapon::WeaponType::k_chaingun_s,
+        weapon::WeaponType::k_chaingun_m,
+        weapon::WeaponType::k_chaingun_l,
+        weapon::WeaponType::k_disc_launcher_s,
+        weapon::WeaponType::k_disc_launcher_m,
+        weapon::WeaponType::k_disc_launcher_l,
         // PLAN-shuriken-launcher
-        WeaponType::k_shuriken_launcher_s,
-        WeaponType::k_shuriken_launcher_m,
-        WeaponType::k_shuriken_launcher_l,
-        WeaponType::k_grenade_launcher_s,
-        WeaponType::k_grenade_launcher_m,
-        WeaponType::k_grenade_launcher_l,
-        WeaponType::k_mortar,
+        weapon::WeaponType::k_shuriken_launcher_s,
+        weapon::WeaponType::k_shuriken_launcher_m,
+        weapon::WeaponType::k_shuriken_launcher_l,
+        weapon::WeaponType::k_grenade_launcher_s,
+        weapon::WeaponType::k_grenade_launcher_m,
+        weapon::WeaponType::k_grenade_launcher_l,
+        weapon::WeaponType::k_mortar,
     };
-    for (WeaponType const type : real_weapons) {
+    for (weapon::WeaponType const type : real_weapons) {
         Vec3<Length> const extents = weaponBoxHalfExtents(type);
         EXPECT_GT(extents.x, 0.0 * mm) << static_cast<int>(type);
         EXPECT_GT(extents.y, 0.0 * mm) << static_cast<int>(type);
@@ -50,7 +50,7 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
     EXPECT_EQ(arm_throw.y, 0.0 * mm);
     EXPECT_EQ(arm_throw.z, 0.0 * mm);
 
-    Vec3<Length> const none = weaponBoxHalfExtents(WeaponType::k_none);
+    Vec3<Length> const none = weaponBoxHalfExtents(weapon::WeaponType::k_none);
     EXPECT_EQ(none.x, 0.0 * mm);
     EXPECT_EQ(none.y, 0.0 * mm);
     EXPECT_EQ(none.z, 0.0 * mm);
@@ -59,17 +59,17 @@ TEST(WeaponBoxHalfExtentsTest, EveryRealWeaponIsPositiveArmThrowAndNoneAreZero) 
 // weaponBoxHalfExtents' own \detail (PLAN-night8-shock-lance): "the shock lance shares the blade's
 // own box -- same feel, colour is the only presentation difference".
 TEST(WeaponBoxHalfExtentsTest, ShockLanceSharesTheBladesOwnBox) {
-    Vec3<Length> const blade = weaponBoxHalfExtents(WeaponType::k_melee);
-    Vec3<Length> const lance = weaponBoxHalfExtents(WeaponType::k_shock_lance);
+    Vec3<Length> const blade = weaponBoxHalfExtents(weapon::WeaponType::k_melee);
+    Vec3<Length> const lance = weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance);
     EXPECT_QUANTITY_EQ(blade.x, lance.x);
     EXPECT_QUANTITY_EQ(blade.y, lance.y);
     EXPECT_QUANTITY_EQ(blade.z, lance.z);
 }
 
 TEST(WeaponBoxHalfExtentsTest, ChaingunFamilyStrictlyIncreasesSToMToLInEveryComponent) {
-    Vec3<Length> const s = weaponBoxHalfExtents(WeaponType::k_chaingun_s);
-    Vec3<Length> const m = weaponBoxHalfExtents(WeaponType::k_chaingun_m);
-    Vec3<Length> const l = weaponBoxHalfExtents(WeaponType::k_chaingun_l);
+    Vec3<Length> const s = weaponBoxHalfExtents(weapon::WeaponType::k_chaingun_s);
+    Vec3<Length> const m = weaponBoxHalfExtents(weapon::WeaponType::k_chaingun_m);
+    Vec3<Length> const l = weaponBoxHalfExtents(weapon::WeaponType::k_chaingun_l);
     EXPECT_LT(s.x, m.x);
     EXPECT_LT(m.x, l.x);
     EXPECT_LT(s.y, m.y);
@@ -79,9 +79,9 @@ TEST(WeaponBoxHalfExtentsTest, ChaingunFamilyStrictlyIncreasesSToMToLInEveryComp
 }
 
 TEST(WeaponBoxHalfExtentsTest, DiscLauncherFamilyStrictlyIncreasesSToMToLInEveryComponent) {
-    Vec3<Length> const s = weaponBoxHalfExtents(WeaponType::k_disc_launcher_s);
-    Vec3<Length> const m = weaponBoxHalfExtents(WeaponType::k_disc_launcher_m);
-    Vec3<Length> const l = weaponBoxHalfExtents(WeaponType::k_disc_launcher_l);
+    Vec3<Length> const s = weaponBoxHalfExtents(weapon::WeaponType::k_disc_launcher_s);
+    Vec3<Length> const m = weaponBoxHalfExtents(weapon::WeaponType::k_disc_launcher_m);
+    Vec3<Length> const l = weaponBoxHalfExtents(weapon::WeaponType::k_disc_launcher_l);
     EXPECT_LT(s.x, m.x);
     EXPECT_LT(m.x, l.x);
     EXPECT_LT(s.y, m.y);
@@ -91,9 +91,9 @@ TEST(WeaponBoxHalfExtentsTest, DiscLauncherFamilyStrictlyIncreasesSToMToLInEvery
 }
 
 TEST(WeaponBoxHalfExtentsTest, GrenadeLauncherFamilyStrictlyIncreasesSToMToLInEveryComponent) {
-    Vec3<Length> const s = weaponBoxHalfExtents(WeaponType::k_grenade_launcher_s);
-    Vec3<Length> const m = weaponBoxHalfExtents(WeaponType::k_grenade_launcher_m);
-    Vec3<Length> const l = weaponBoxHalfExtents(WeaponType::k_grenade_launcher_l);
+    Vec3<Length> const s = weaponBoxHalfExtents(weapon::WeaponType::k_grenade_launcher_s);
+    Vec3<Length> const m = weaponBoxHalfExtents(weapon::WeaponType::k_grenade_launcher_m);
+    Vec3<Length> const l = weaponBoxHalfExtents(weapon::WeaponType::k_grenade_launcher_l);
     EXPECT_LT(s.x, m.x);
     EXPECT_LT(m.x, l.x);
     EXPECT_LT(s.y, m.y);
@@ -105,9 +105,9 @@ TEST(WeaponBoxHalfExtentsTest, GrenadeLauncherFamilyStrictlyIncreasesSToMToLInEv
 // PLAN-shuriken-launcher: "the disc launcher's own shape one step thinner on every axis, s/m/l" --
 // still its own strictly increasing family.
 TEST(WeaponBoxHalfExtentsTest, ShurikenLauncherFamilyStrictlyIncreasesSToMToLInEveryComponent) {
-    Vec3<Length> const s = weaponBoxHalfExtents(WeaponType::k_shuriken_launcher_s);
-    Vec3<Length> const m = weaponBoxHalfExtents(WeaponType::k_shuriken_launcher_m);
-    Vec3<Length> const l = weaponBoxHalfExtents(WeaponType::k_shuriken_launcher_l);
+    Vec3<Length> const s = weaponBoxHalfExtents(weapon::WeaponType::k_shuriken_launcher_s);
+    Vec3<Length> const m = weaponBoxHalfExtents(weapon::WeaponType::k_shuriken_launcher_m);
+    Vec3<Length> const l = weaponBoxHalfExtents(weapon::WeaponType::k_shuriken_launcher_l);
     EXPECT_LT(s.x, m.x);
     EXPECT_LT(m.x, l.x);
     EXPECT_LT(s.y, m.y);
@@ -119,12 +119,12 @@ TEST(WeaponBoxHalfExtentsTest, ShurikenLauncherFamilyStrictlyIncreasesSToMToLInE
 // The shuriken launcher reads alike but distinct from the disc launcher's own shape (thinner on
 // every axis, s/m/l, per weaponBoxHalfExtents's own doc comment).
 TEST(WeaponBoxHalfExtentsTest, ShurikenLauncherIsThinnerThanTheDiscLauncherAtEverySize) {
-    std::array<WeaponType, 3> const disc = {WeaponType::k_disc_launcher_s,
-                                            WeaponType::k_disc_launcher_m,
-                                            WeaponType::k_disc_launcher_l};
-    std::array<WeaponType, 3> const shuriken = {WeaponType::k_shuriken_launcher_s,
-                                                WeaponType::k_shuriken_launcher_m,
-                                                WeaponType::k_shuriken_launcher_l};
+    std::array<weapon::WeaponType, 3> const disc = {weapon::WeaponType::k_disc_launcher_s,
+                                                    weapon::WeaponType::k_disc_launcher_m,
+                                                    weapon::WeaponType::k_disc_launcher_l};
+    std::array<weapon::WeaponType, 3> const shuriken = {weapon::WeaponType::k_shuriken_launcher_s,
+                                                        weapon::WeaponType::k_shuriken_launcher_m,
+                                                        weapon::WeaponType::k_shuriken_launcher_l};
     for (std::size_t i = 0; i < disc.size(); ++i) {
         Vec3<Length> const disc_extents = weaponBoxHalfExtents(disc[i]);
         Vec3<Length> const shuriken_extents = weaponBoxHalfExtents(shuriken[i]);
@@ -135,8 +135,8 @@ TEST(WeaponBoxHalfExtentsTest, ShurikenLauncherIsThinnerThanTheDiscLauncherAtEve
 }
 
 TEST(WeaponBoxHalfExtentsTest, PistolIsLongerAndNarrowerThanShotgun) {
-    Vec3<Length> const pistol = weaponBoxHalfExtents(WeaponType::k_pistol);
-    Vec3<Length> const shotgun = weaponBoxHalfExtents(WeaponType::k_shotgun);
+    Vec3<Length> const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    Vec3<Length> const shotgun = weaponBoxHalfExtents(weapon::WeaponType::k_shotgun);
     EXPECT_GT(pistol.z, shotgun.z);
     EXPECT_LT(pistol.x, shotgun.x);
 }
@@ -160,44 +160,44 @@ TEST(WeaponMountTest, IdleMountMatchesTheMountsTable) {
 // --- weaponParts / chaingunBarrelCount (PLAN-visual-fidelity-weapons-arm) ---
 
 TEST(WeaponPartsTest, PartCountsMatchTheDesignTable) {
-    EXPECT_EQ(weaponParts(WeaponType::k_shotgun).size(), 2u);
-    EXPECT_EQ(weaponParts(WeaponType::k_chaingun_s).size(), 4u);
-    EXPECT_EQ(weaponParts(WeaponType::k_chaingun_m).size(), 6u);
-    EXPECT_EQ(weaponParts(WeaponType::k_chaingun_l).size(), 9u);
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_shotgun).size(), 2u);
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_chaingun_s).size(), 4u);
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_chaingun_m).size(), 6u);
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_chaingun_l).size(), 9u);
 }
 
 // PLAN-impaler: 1 stock + 2/4/6 limbs == 3/5/7, shared between the impaler and ex-tip impaler
 // families of the same size.
 TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusItsOwnLimbCount) {
-    EXPECT_EQ(weaponParts(WeaponType::k_impaler_s).size(), 3u);
-    EXPECT_EQ(weaponParts(WeaponType::k_impaler_m).size(), 5u);
-    EXPECT_EQ(weaponParts(WeaponType::k_impaler_l).size(), 7u);
-    EXPECT_EQ(weaponParts(WeaponType::k_impaler_ex_s).size(),
-              weaponParts(WeaponType::k_impaler_s).size());
-    EXPECT_EQ(weaponParts(WeaponType::k_impaler_ex_m).size(),
-              weaponParts(WeaponType::k_impaler_m).size());
-    EXPECT_EQ(weaponParts(WeaponType::k_impaler_ex_l).size(),
-              weaponParts(WeaponType::k_impaler_l).size());
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_impaler_s).size(), 3u);
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_impaler_m).size(), 5u);
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_impaler_l).size(), 7u);
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_impaler_ex_s).size(),
+              weaponParts(weapon::WeaponType::k_impaler_s).size());
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_impaler_ex_m).size(),
+              weaponParts(weapon::WeaponType::k_impaler_m).size());
+    EXPECT_EQ(weaponParts(weapon::WeaponType::k_impaler_ex_l).size(),
+              weaponParts(weapon::WeaponType::k_impaler_l).size());
 }
 
 // weaponParts's own \brief: EMPTY for every weapon that is one plain box.
 TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
-    std::array<WeaponType, 13> const single_box_weapons = {
-        WeaponType::k_melee,
-        WeaponType::k_pistol,
-        WeaponType::k_thumper,
-        WeaponType::k_ball_launcher,
-        WeaponType::k_disc_launcher_s,
-        WeaponType::k_disc_launcher_m,
-        WeaponType::k_disc_launcher_l,
-        WeaponType::k_grenade_launcher_s,
-        WeaponType::k_grenade_launcher_m,
-        WeaponType::k_grenade_launcher_l,
-        WeaponType::k_mortar,
+    std::array<weapon::WeaponType, 13> const single_box_weapons = {
+        weapon::WeaponType::k_melee,
+        weapon::WeaponType::k_pistol,
+        weapon::WeaponType::k_thumper,
+        weapon::WeaponType::k_ball_launcher,
+        weapon::WeaponType::k_disc_launcher_s,
+        weapon::WeaponType::k_disc_launcher_m,
+        weapon::WeaponType::k_disc_launcher_l,
+        weapon::WeaponType::k_grenade_launcher_s,
+        weapon::WeaponType::k_grenade_launcher_m,
+        weapon::WeaponType::k_grenade_launcher_l,
+        weapon::WeaponType::k_mortar,
         weapon::k_default_arm_throw,
-        WeaponType::k_none,
+        weapon::WeaponType::k_none,
     };
-    for (WeaponType const w : single_box_weapons) {
+    for (weapon::WeaponType const w : single_box_weapons) {
         EXPECT_TRUE(weaponParts(w).empty()) << static_cast<int>(w);
     }
 }
@@ -205,7 +205,7 @@ TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
 // Every part lies inside `weaponBoxHalfExtents` on the width (x) and height (y) axes; a spinning
 // part's worst case while rotating is the Design "Numbers" table's own check: ring radius + barrel
 // radius + the cluster's own axis offset.
-void expectPartsInsideEnvelope(WeaponType type) {
+void expectPartsInsideEnvelope(weapon::WeaponType type) {
     Vec3<Length> const envelope = weaponBoxHalfExtents(type);
     for (WeaponPart const& part : weaponParts(type)) {
         if (!part.spins) {
@@ -233,16 +233,17 @@ void expectPartsInsideEnvelope(WeaponType type) {
 }
 
 TEST(WeaponPartsTest, EveryPartLiesInsideItsEnvelope) {
-    expectPartsInsideEnvelope(WeaponType::k_shotgun);
-    expectPartsInsideEnvelope(WeaponType::k_chaingun_s);
-    expectPartsInsideEnvelope(WeaponType::k_chaingun_m);
-    expectPartsInsideEnvelope(WeaponType::k_chaingun_l);
+    expectPartsInsideEnvelope(weapon::WeaponType::k_shotgun);
+    expectPartsInsideEnvelope(weapon::WeaponType::k_chaingun_s);
+    expectPartsInsideEnvelope(weapon::WeaponType::k_chaingun_m);
+    expectPartsInsideEnvelope(weapon::WeaponType::k_chaingun_l);
 }
 
 // "the barrel tips sit exactly at +half_extents.z, the muzzle."
 TEST(WeaponPartsTest, BarrelTipsSitExactlyAtTheEnvelopesForwardFace) {
-    for (WeaponType const type :
-         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
         Length const envelope_z = weaponBoxHalfExtents(type).z;
         for (WeaponPart const& part : weaponParts(type)) {
             if (!part.spins) continue;
@@ -266,8 +267,9 @@ TEST(ChaingunBarrelDrawRadiusMmTest, IsPositiveAndSmallerThanTheChainGunRoundsOw
 // is drawn at this one shared radius -- never a re-hardcoded, per-size value.
 TEST(ChaingunBarrelDrawRadiusMmTest, EveryChainGunSizesSpinningBarrelsShareThisRadius) {
     bool found_a_spinning_part = false;
-    for (WeaponType const type :
-         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
         for (WeaponPart const& part : weaponParts(type)) {
             if (!part.spins) continue;
             found_a_spinning_part = true;
@@ -285,7 +287,7 @@ TEST(ChaingunBarrelDrawRadiusMmTest, EveryChainGunSizesSpinningBarrelsShareThisR
 // "the largest up offset ... among type's spinning barrel parts" -- pin the relation to the parts
 // table itself (never a raw millimetre figure), so a future re-tune of the ring layout doesn't need
 // a test rewrite.
-void expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType type) {
+void expectRingRadiusMatchesMaxSpinningPartUpOffset(weapon::WeaponType type) {
     MilliMeterF64 max_up = 0.0 * mm;
     bool found_a_spinning_part = false;
     for (WeaponPart const& part : weaponParts(type)) {
@@ -300,16 +302,16 @@ void expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType type) {
 }
 
 TEST(ChaingunRingRadiusMmTest, SMLEqualTheMaxUpOffsetAmongTheirOwnSpinningPartsAndArePositive) {
-    expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType::k_chaingun_s);
-    expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType::k_chaingun_m);
-    expectRingRadiusMatchesMaxSpinningPartUpOffset(WeaponType::k_chaingun_l);
+    expectRingRadiusMatchesMaxSpinningPartUpOffset(weapon::WeaponType::k_chaingun_s);
+    expectRingRadiusMatchesMaxSpinningPartUpOffset(weapon::WeaponType::k_chaingun_m);
+    expectRingRadiusMatchesMaxSpinningPartUpOffset(weapon::WeaponType::k_chaingun_l);
 }
 
 TEST(ChaingunRingRadiusMmTest, IsZeroForEveryNonChaingunWeapon) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<WeaponType>(i);
-        if (type == WeaponType::k_chaingun_s || type == WeaponType::k_chaingun_m ||
-            type == WeaponType::k_chaingun_l) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (type == weapon::WeaponType::k_chaingun_s || type == weapon::WeaponType::k_chaingun_m ||
+            type == weapon::WeaponType::k_chaingun_l) {
             continue;
         }
         EXPECT_QUANTITY_EQ(0.0 * mm, chaingunRingRadiusMm(type)) << static_cast<int>(type);
@@ -317,46 +319,46 @@ TEST(ChaingunRingRadiusMmTest, IsZeroForEveryNonChaingunWeapon) {
 }
 
 TEST(ChaingunBarrelCountTest, MatchesTheCsvBarrelCountsAndIsZeroForEveryOtherWeapon) {
-    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_s), 3);
-    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_m), 5);
-    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_chaingun_l), 4);
-    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_pistol), 0);
-    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_melee), 0);
-    EXPECT_EQ(chaingunBarrelCount(WeaponType::k_none), 0);
+    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_chaingun_s), 3);
+    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_chaingun_m), 5);
+    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_chaingun_l), 4);
+    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_pistol), 0);
+    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_melee), 0);
+    EXPECT_EQ(chaingunBarrelCount(weapon::WeaponType::k_none), 0);
 }
 
 // --- crossbowLimbCount (PLAN-impaler) ---
 
 TEST(CrossbowLimbCountTest, MatchesTheCsvLimbCountsForBothFamiliesAndIsZeroForEveryOtherWeapon) {
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_s), 2);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_m), 4);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_l), 6);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_ex_s), 2);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_ex_m), 4);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_impaler_ex_l), 6);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_chaingun_s), 0);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_pistol), 0);
-    EXPECT_EQ(crossbowLimbCount(WeaponType::k_none), 0);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_s), 2);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_m), 4);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_l), 6);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_s), 2);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_m), 4);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_impaler_ex_l), 6);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_chaingun_s), 0);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_pistol), 0);
+    EXPECT_EQ(crossbowLimbCount(weapon::WeaponType::k_none), 0);
 }
 
 // --- discRenderRadiusMm ---
 
 TEST(DiscRenderRadiusMmTest, MatchesTheSMLTableAndFallsBackTo160ForEveryOtherWeapon) {
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_s), 100.0 * mm);
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_m), 130.0 * mm);
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_disc_launcher_l), 160.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_s), 100.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_m), 130.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_l), 160.0 * mm);
     // PLAN-shuriken-launcher: its own documented s/m/l radii.
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_shuriken_launcher_s), 90.0 * mm);
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_shuriken_launcher_m), 115.0 * mm);
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_shuriken_launcher_l), 140.0 * mm);
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_pistol), 160.0 * mm);
-    EXPECT_EQ(discRenderRadiusMm(WeaponType::k_none), 160.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_shuriken_launcher_s), 90.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_shuriken_launcher_m), 115.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_shuriken_launcher_l), 140.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_pistol), 160.0 * mm);
+    EXPECT_EQ(discRenderRadiusMm(weapon::WeaponType::k_none), 160.0 * mm);
 }
 
 TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
     Length const physics_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const w = static_cast<WeaponType>(i);
+        auto const w = static_cast<weapon::WeaponType>(i);
         EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
     }
 }
@@ -365,8 +367,9 @@ TEST(DiscRenderRadiusMmTest, NeverExceedsTheDiscsActualPhysicsRadius) {
 // 140mm) physics radius, a tighter bound than the disc's 160mm checked above.
 TEST(DiscRenderRadiusMmTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysicsRadius) {
     Length const physics_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
-    for (WeaponType const w : {WeaponType::k_shuriken_launcher_s, WeaponType::k_shuriken_launcher_m,
-                               WeaponType::k_shuriken_launcher_l}) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_shuriken_launcher_s, weapon::WeaponType::k_shuriken_launcher_m,
+          weapon::WeaponType::k_shuriken_launcher_l}) {
         EXPECT_LE(discRenderRadiusMm(w), physics_radius) << static_cast<int>(w);
     }
 }
@@ -385,7 +388,7 @@ TEST(IsDiscLikeProjectileTest, TrueOnlyForDiscAndShuriken) {
 // --- PLAN-arm-alternatives: the railgun's own box/parts, and heldMountForSlot/idleMountForSlot ---
 
 TEST(WeaponBoxHalfExtentsTest, RailgunIsAPositiveBoxOnEveryAxis) {
-    Vec3<Length> const extents = weaponBoxHalfExtents(WeaponType::k_railgun);
+    Vec3<Length> const extents = weaponBoxHalfExtents(weapon::WeaponType::k_railgun);
     EXPECT_GT(extents.x, 0.0 * mm);
     EXPECT_GT(extents.y, 0.0 * mm);
     EXPECT_GT(extents.z, 0.0 * mm);
@@ -394,10 +397,10 @@ TEST(WeaponBoxHalfExtentsTest, RailgunIsAPositiveBoxOnEveryAxis) {
 // weaponParts's own \detail: the railgun's mock body is one cylinder filling the envelope exactly
 // (as opposed to the "empty means one implicit box" default every other single-part weapon uses).
 TEST(WeaponPartsTest, RailgunIsExactlyOneCylinderFillingItsEnvelope) {
-    std::span<WeaponPart const> const parts = weaponParts(WeaponType::k_railgun);
+    std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_railgun);
     ASSERT_EQ(parts.size(), 1u);
     EXPECT_EQ(parts[0].shape, WeaponPartShape::k_cylinder);
-    Vec3<Length> const envelope = weaponBoxHalfExtents(WeaponType::k_railgun);
+    Vec3<Length> const envelope = weaponBoxHalfExtents(weapon::WeaponType::k_railgun);
     EXPECT_NEAR(parts[0].offset.x.numerical_value_in(mm), 0.0, 1e-6);
     EXPECT_NEAR(parts[0].offset.y.numerical_value_in(mm), 0.0, 1e-6);
     EXPECT_NEAR(parts[0].offset.z.numerical_value_in(mm), 0.0, 1e-6);
@@ -410,19 +413,19 @@ TEST(WeaponPartsTest, RailgunIsExactlyOneCylinderFillingItsEnvelope) {
 }
 
 TEST(WeaponMountTest, HeldMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCategory) {
-    std::array<WeaponType, k_inventory_slot_count> weapons{};
-    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_chaingun_s;
+    std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_chaingun_s;
     EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
-    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_pistol;
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_pistol;
     EXPECT_EQ(heldMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
 }
 
 // PLAN-weapon-presentation: the arm-slot weapon is never in the back stack.
 TEST(WeaponMountTest, IdleMountForSlotIsRightShoulderForTheArmSlotRegardlessOfCategory) {
-    std::array<WeaponType, k_inventory_slot_count> weapons{};
-    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_chaingun_s;
+    std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_chaingun_s;
     EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
-    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_pistol;
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_pistol;
     EXPECT_EQ(idleMountForSlot(InventorySlot::k_arm, weapons), WeaponMount::k_right_shoulder);
 }
 
@@ -434,15 +437,16 @@ TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMountOfI
     std::array<InventorySlot, 5> const other_slots = {
         InventorySlot::k_melee, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4};
-    std::array<WeaponType, 5> const slot_weapons = {
-        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_disc_launcher_s,
-        WeaponType::k_disc_launcher_m, WeaponType::k_disc_launcher_l};
+    std::array<weapon::WeaponType, 5> const slot_weapons = {
+        weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
+        weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
+        weapon::WeaponType::k_disc_launcher_l};
     std::array<weapon::WeaponCategoryType, 5> const categories = {
         weapon::WeaponCategoryType::k_melee, weapon::WeaponCategoryType::k_side_arm,
         weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium,
         weapon::WeaponCategoryType::k_large};
     for (std::size_t i = 0; i < other_slots.size(); ++i) {
-        std::array<WeaponType, k_inventory_slot_count> weapons{};
+        std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
         weapons[static_cast<std::size_t>(other_slots[i])] = slot_weapons[i];
         EXPECT_EQ(heldMountForSlot(other_slots[i], weapons), heldMount(categories[i])) << i;
         EXPECT_EQ(idleMountForSlot(other_slots[i], weapons), idleMount(categories[i])) << i;
@@ -454,9 +458,9 @@ TEST(WeaponMountTest, EveryOtherSlotsMountForSlotMatchesThePlainCategoryMountOfI
 // k_weapon_4 still mounts like a sidearm -- the WEAPON's own category decides, never the numbered
 // position it happens to occupy.
 TEST(WeaponMountTest, AMortarInWeaponSlotOneMountsLargeAndAPistolInWeaponSlotFourMountsSidearm) {
-    std::array<WeaponType, k_inventory_slot_count> weapons{};
-    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = WeaponType::k_mortar;
-    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = WeaponType::k_pistol;
+    std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_mortar;
+    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = weapon::WeaponType::k_pistol;
 
     EXPECT_EQ(heldMountForSlot(InventorySlot::k_weapon_1, weapons),
               heldMount(weapon::WeaponCategoryType::k_large));

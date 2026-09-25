@@ -26,7 +26,7 @@ bool sameColor(SDL_FColor a, SDL_FColor b) {
 }
 
 TEST(WeaponColorTest, MeleeIsWhite) {
-    SDL_FColor const c = weaponColor(WeaponType::k_melee);
+    SDL_FColor const c = weaponColor(weapon::WeaponType::k_melee);
     EXPECT_EQ(c.r, 1.0f);
     EXPECT_EQ(c.g, 1.0f);
     EXPECT_EQ(c.b, 1.0f);
@@ -40,39 +40,40 @@ SDL_FColor hueToColor(ProjectileHue const& hue) { return SDL_FColor{hue.r, hue.g
 
 TEST(WeaponColorTest, AWeaponIsTheColourOfTheRoundsItFires) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
-        auto const type = static_cast<WeaponType>(i);
+        auto const type = static_cast<weapon::WeaponType>(i);
         EXPECT_TRUE(sameColor(weaponColor(type), colorForProjectile(type))) << "weapon index " << i;
         EXPECT_EQ(weaponColor(type).a, 1.0f) << "weapon index " << i;
     }
 }
 
 TEST(WeaponColorTest, ShockLanceIsTheSharedShockHue) {
-    EXPECT_TRUE(sameColor(weaponColor(WeaponType::k_shock_lance), hueToColor(k_shock_hue)));
+    EXPECT_TRUE(sameColor(weaponColor(weapon::WeaponType::k_shock_lance), hueToColor(k_shock_hue)));
 }
 
 TEST(ColorForProjectileTest, ExplosiveRoundsKeepTheirBodysOwnColour) {
-    EXPECT_TRUE(sameColor(colorForProjectile(WeaponType::k_disc_launcher_s),
+    EXPECT_TRUE(sameColor(colorForProjectile(weapon::WeaponType::k_disc_launcher_s),
                           colorForProjectileKind(weapon::ProjectileType::k_disc)));
-    EXPECT_TRUE(sameColor(colorForProjectile(WeaponType::k_mortar),
+    EXPECT_TRUE(sameColor(colorForProjectile(weapon::WeaponType::k_mortar),
                           colorForProjectileKind(weapon::ProjectileType::k_mortar_shell)));
 }
 
 TEST(ColorForProjectileTest, ATintingPayloadSetsTheSameBodyApart) {
-    EXPECT_FALSE(sameColor(colorForProjectile(WeaponType::k_shuriken_launcher_s),
-                           colorForProjectile(WeaponType::k_disc_launcher_s)));
-    EXPECT_FALSE(sameColor(colorForProjectile(WeaponType::k_impaler_s),
-                           colorForProjectile(WeaponType::k_impaler_ex_s)));
+    EXPECT_FALSE(sameColor(colorForProjectile(weapon::WeaponType::k_shuriken_launcher_s),
+                           colorForProjectile(weapon::WeaponType::k_disc_launcher_s)));
+    EXPECT_FALSE(sameColor(colorForProjectile(weapon::WeaponType::k_impaler_s),
+                           colorForProjectile(weapon::WeaponType::k_impaler_ex_s)));
 }
 
 TEST(ColorForProjectileTest, GrenadeColourDependsOnPayloadAlone) {
-    SDL_FColor const explosive = colorForProjectile(WeaponType::k_grenade_impact_explosive);
-    SDL_FColor const impulse = colorForProjectile(WeaponType::k_grenade_impact_impulse);
-    SDL_FColor const shock = colorForProjectile(WeaponType::k_grenade_impact_shock);
+    SDL_FColor const explosive = colorForProjectile(weapon::WeaponType::k_grenade_impact_explosive);
+    SDL_FColor const impulse = colorForProjectile(weapon::WeaponType::k_grenade_impact_impulse);
+    SDL_FColor const shock = colorForProjectile(weapon::WeaponType::k_grenade_impact_shock);
     EXPECT_FALSE(sameColor(explosive, impulse));
     EXPECT_FALSE(sameColor(explosive, shock));
     EXPECT_FALSE(sameColor(impulse, shock));
-    EXPECT_TRUE(sameColor(impulse, colorForProjectile(WeaponType::k_grenade_launcher_s)));
-    EXPECT_TRUE(sameColor(explosive, colorForProjectile(WeaponType::k_grenade_sticky_explosive)));
+    EXPECT_TRUE(sameColor(impulse, colorForProjectile(weapon::WeaponType::k_grenade_launcher_s)));
+    EXPECT_TRUE(
+        sameColor(explosive, colorForProjectile(weapon::WeaponType::k_grenade_sticky_explosive)));
 }
 
 TEST(MineCoreColorTest, MatchesPayloadHueConvertedToSDLFColor) {
@@ -364,7 +365,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
     PlayerState agent;
     agent.suit_type = SuitType::k_light;
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = WeaponType::k_railgun;
+    agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
     agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
     agent.arm_item = ArmItem::k_weapon;
 

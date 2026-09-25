@@ -46,9 +46,9 @@ struct StressClientMetrics {
 
 // The weapon defaultLoadout(suit) carries in its small inventory slot -- every suit has one, so
 // this is what a StressClient always fires.
-WeaponType weaponForSuit(SuitType suit);
+weapon::WeaponType weaponForSuit(SuitType suit);
 // Read from weapon_table.hpp's own catalogue -- never a duplicated number.
-int fireCooldownTicks(WeaponType weapon);
+int fireCooldownTicks(weapon::WeaponType weapon);
 
 class StressClient {
    public:
@@ -103,7 +103,7 @@ class StressClient {
     // State-driven input generation: every suit's own defaultLoadout small slot always holds a
     // weapon (light: a disc launcher; medium/heavy: a chaingun), so this one fixed slot is what
     // every stress client fires from -- see weaponForSuit.
-    WeaponType m_weapon = WeaponType::k_disc_launcher_s;
+    weapon::WeaponType m_weapon = weapon::WeaponType::k_disc_launcher_s;
     MovePhase m_move_phase = MovePhase::k_jet;
     int m_jump_ticks_left = 0;
     std::int32_t m_energy = 0;

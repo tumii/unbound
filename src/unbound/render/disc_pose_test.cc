@@ -18,7 +18,8 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-ProjectileState makeDisc(Vec3<ExactSpeed> velocity, WeaponType weapon = WeaponType::k_none) {
+ProjectileState makeDisc(Vec3<ExactSpeed> velocity,
+                         weapon::WeaponType weapon = weapon::WeaponType::k_none) {
     ProjectileState p;
     p.kind = weapon::ProjectileType::k_disc;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
@@ -73,20 +74,23 @@ TEST(DiscPoseTest, ZeroVelocityGivesWorldUpAxis) {
 TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState const disc_s =
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-                 WeaponType::k_disc_launcher_s);
+                 weapon::WeaponType::k_disc_launcher_s);
     ProjectileState const disc_m =
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-                 WeaponType::k_disc_launcher_m);
+                 weapon::WeaponType::k_disc_launcher_m);
     ProjectileState const disc_l =
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-                 WeaponType::k_disc_launcher_l);
+                 weapon::WeaponType::k_disc_launcher_l);
 
-    EXPECT_DOUBLE_EQ(discPose(disc_s).radius_mm,
-                     discRenderRadiusMm(WeaponType::k_disc_launcher_s).numerical_value_in(mm));
-    EXPECT_DOUBLE_EQ(discPose(disc_m).radius_mm,
-                     discRenderRadiusMm(WeaponType::k_disc_launcher_m).numerical_value_in(mm));
-    EXPECT_DOUBLE_EQ(discPose(disc_l).radius_mm,
-                     discRenderRadiusMm(WeaponType::k_disc_launcher_l).numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(
+        discPose(disc_s).radius_mm,
+        discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_s).numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(
+        discPose(disc_m).radius_mm,
+        discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_m).numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(
+        discPose(disc_l).radius_mm,
+        discRenderRadiusMm(weapon::WeaponType::k_disc_launcher_l).numerical_value_in(mm));
 }
 
 // PLAN-shuriken-launcher: discPose's own kind is never checked (the caller only ever asks for
@@ -97,17 +101,18 @@ TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     p.kind = weapon::ProjectileType::k_disc;
     p.position = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 8901 * mm};
     p.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    p.weapon = WeaponType::k_shuriken_launcher_m;
+    p.weapon = weapon::WeaponType::k_shuriken_launcher_m;
 
     DiscPose const pose = discPose(p);
-    EXPECT_DOUBLE_EQ(pose.radius_mm,
-                     discRenderRadiusMm(WeaponType::k_shuriken_launcher_m).numerical_value_in(mm));
+    EXPECT_DOUBLE_EQ(
+        pose.radius_mm,
+        discRenderRadiusMm(weapon::WeaponType::k_shuriken_launcher_m).numerical_value_in(mm));
 }
 
 TEST(DiscPoseTest, HalfThicknessIsTheDocumentedFractionOfTheRadius) {
     ProjectileState const p =
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
-                 WeaponType::k_disc_launcher_l);
+                 weapon::WeaponType::k_disc_launcher_l);
     DiscPose const pose = discPose(p);
     EXPECT_DOUBLE_EQ(pose.half_thickness_mm, k_disc_half_thickness_fraction * pose.radius_mm);
 }

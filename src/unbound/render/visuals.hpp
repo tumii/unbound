@@ -61,18 +61,19 @@ inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) 
 ///   one (a grenade reads red/orange/cyan by payload, PLAN-night2-color-redesign).
 /// \detail A round whose behavior hovers (a mine) draws its two-disc figure in its payload's
 ///   colour (`mineCoreColor`), the same as the settled hover mine deployable it becomes.
-inline constexpr SDL_FColor colorForProjectile(WeaponType fired_by) {
+inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
     ProjectileHue const hue = weaponHue(fired_by);
     return SDL_FColor{hue.r, hue.g, hue.b, 1.0f};
 }
 
 // --- Weapon box palette ----------------------------------------------------
 
-/// \brief The weapon box's colour per `WeaponType` -- also the HUD reload bar's and the melee
+/// \brief The weapon box's colour per `weapon::WeaponType` -- also the HUD reload bar's and the
+/// melee
 ///   swing trail's colour for that weapon: `weapon::color(type)`, the same colour its rounds fly in
 ///   (melee white, the shock lance cyan, a disc launcher blue, a shuriken launcher white-blue).
 ///   Size reads from the box silhouette (`physics/weapon_shape.hpp`'s `weaponBoxHalfExtents`).
-[[nodiscard]] inline constexpr SDL_FColor weaponColor(WeaponType type) {
+[[nodiscard]] inline constexpr SDL_FColor weaponColor(weapon::WeaponType type) {
     return colorForProjectile(type);
 }
 
@@ -717,7 +718,7 @@ struct TrailEntry {
     /// The weapon that fired the source projectile (`firingWeapon`), so
     /// `colorForProjectile(weapon)` colours the trail the same way its live body/explosion are (a
     /// grenade by its payload, a shuriken white-blue).
-    WeaponType weapon = WeaponType::k_none;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
 };
 
 }  // namespace unbound

@@ -292,7 +292,8 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
 TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
     GameMap const map = makeFlatMap();
     Loadout loadout = defaultLoadout(SuitType::k_light);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_impaler_s;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_impaler_s;
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
@@ -563,7 +564,8 @@ TEST(SpawnBotsTest, EveryBotCarriesTheGivenHold) {
 TEST(MakeSpawnStateTest, CurrentSlotAlwaysMatchesDefaultSpawnSlotForTheLoadout) {
     GameMap const map = makeFlatMap();
     Loadout loadout = defaultLoadout(SuitType::k_medium);
-    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = WeaponType::k_pistol;
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_pistol;
 
     PlayerState const spawn = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
 
@@ -1259,8 +1261,8 @@ std::uint64_t handshakeOn(GameHost& host, LoopbackLink& link, Channel& client) {
             std::uint64_t const id = decodeWelcomeAgentId(dg);
             if (id == k_unspawned_agent_id) {
                 // Medium's small slot holds a chaingun (automatic, ~67ms cooldown) -- these
-                // tests need the same fast, held-fire pacing the old single chaingun WeaponType
-                // gave every suit.
+                // tests need the same fast, held-fire pacing the old single chaingun
+                // weapon::WeaponType gave every suit.
                 client.send(
                     encodeSpawnRequest(SpawnRequestData{defaultLoadout(SuitType::k_medium), 0, 0}));
             } else {

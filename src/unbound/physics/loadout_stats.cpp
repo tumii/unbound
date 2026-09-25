@@ -65,8 +65,8 @@ std::vector<CapacityPipRow> capacityPipRows(Loadout const& loadout) {
     std::vector<InventorySlot> carried;
     for (InventorySlot slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-        WeaponType const w = loadout.weapons[static_cast<std::size_t>(slot)];
-        if (w == WeaponType::k_none ||
+        weapon::WeaponType const w = loadout.weapons[static_cast<std::size_t>(slot)];
+        if (w == weapon::WeaponType::k_none ||
             weapon::describe(w).category == weapon::WeaponCategoryType::k_melee)
             continue;
         carried.push_back(slot);
@@ -127,7 +127,7 @@ std::string grenadePayloadDescription(weapon::PayloadType payload) {
     return {};
 }
 
-WeaponStats weaponStats(WeaponType t) {
+WeaponStats weaponStats(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     WeaponStats stats;
     stats.type = t;
@@ -189,7 +189,7 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
     stats.capacity_rows = capacityPipRows(loadout);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        WeaponType const w = loadout.weapons[i];
+        weapon::WeaponType const w = loadout.weapons[i];
         // the arm slot is a weapon only while the arm fires it (a thrown/placed item has no stats)
         bool const arm_item_slot = i == static_cast<std::size_t>(InventorySlot::k_arm) &&
                                    armItem(loadout) != ArmItem::k_weapon;
@@ -200,11 +200,12 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
 
     stats.arm_capacity = armCapacity(loadout.suit, armItem(loadout));
     stats.arm_can_handle_flag = armCanHandleFlag(armItem(loadout));
-    WeaponType const arm_weapon = armWeapon(loadout);
+    weapon::WeaponType const arm_weapon = armWeapon(loadout);
     std::string arm_body;
     if (armItem(loadout) == ArmItem::k_protector_turret) {
         arm_body = std::to_string(stats.arm_capacity) + " x Protector turret";
-    } else if (armItem(loadout) == ArmItem::k_weapon && arm_weapon == WeaponType::k_railgun) {
+    } else if (armItem(loadout) == ArmItem::k_weapon &&
+               arm_weapon == weapon::WeaponType::k_railgun) {
         arm_body = std::to_string(stats.arm_capacity) + " shots \xC2\xB7 Railgun";
     } else if (armItem(loadout) == ArmItem::k_weapon) {
         arm_body = std::string(weapon::describe(arm_weapon).display_name);
@@ -219,7 +220,7 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
     return stats;
 }
 
-std::vector<std::string> meleeStatLines(WeaponType t) {
+std::vector<std::string> meleeStatLines(weapon::WeaponType t) {
     weapon::Melee const& spec = meleeOf(t);
     if (!meleeIsShock(t)) return {};
     double const overcharge_s = overchargeSeconds();

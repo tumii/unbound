@@ -32,11 +32,12 @@ constexpr std::array<InventorySlot, 4> k_weapon_slots = {
     InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
     InventorySlot::k_weapon_4};
 
-std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot) {
-    std::vector<WeaponType> options = {WeaponType::k_none};
+std::vector<weapon::WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot slot) {
+    std::vector<weapon::WeaponType> options = {weapon::WeaponType::k_none};
     for (weapon::WeaponDescription const& table_row : weapon::k_weapons) {
         if (table_row.category == weapon::WeaponCategoryType::k_melee ||
-            weapon::isArmItemWeapon(table_row.type) || table_row.type == WeaponType::k_none) {
+            weapon::isArmItemWeapon(table_row.type) ||
+            table_row.type == weapon::WeaponType::k_none) {
             continue;
         }
         if (weaponFitsLoadout(row, slot, table_row.type)) options.push_back(table_row.type);
@@ -44,13 +45,13 @@ std::vector<WeaponType> weaponOptionsForSlot(Loadout const& row, InventorySlot s
     return options;
 }
 
-std::vector<WeaponType> meleeOptionsForLoadout(Loadout const& row) {
-    std::vector<WeaponType> options;
+std::vector<weapon::WeaponType> meleeOptionsForLoadout(Loadout const& row) {
+    std::vector<weapon::WeaponType> options;
     for (weapon::WeaponDescription const& table_row : weapon::k_weapons) {
         // weaponFitsLoadout's own "k_none always fits a slot the suit has" rule would otherwise
         // let k_none through here too -- excluded explicitly, since the melee slot may never sit
         // empty (unlike a numbered position).
-        if (table_row.type == WeaponType::k_none) continue;
+        if (table_row.type == weapon::WeaponType::k_none) continue;
         if (weaponFitsLoadout(row, InventorySlot::k_melee, table_row.type)) {
             options.push_back(table_row.type);
         }
@@ -86,7 +87,8 @@ float weaponComboWidthPx() {
     static float const k_width = [] {
         float longest = 0.0f;
         for (weapon::WeaponDescription const& row : weapon::k_weapons) {
-            if (weapon::isArmItemWeapon(row.type) || row.type == WeaponType::k_none) continue;
+            if (weapon::isArmItemWeapon(row.type) || row.type == weapon::WeaponType::k_none)
+                continue;
             longest =
                 std::max(longest, ImGui::CalcTextSize(std::string(row.display_name).c_str()).x);
         }
@@ -110,8 +112,8 @@ void seedRows(LoadoutScreen* screen, GameConfig const& config) {
     screen->focused_slot.reset();
 }
 
-std::string weaponOptionLabel(WeaponType t) {
-    if (t == WeaponType::k_none) return "none";
+std::string weaponOptionLabel(weapon::WeaponType t) {
+    if (t == weapon::WeaponType::k_none) return "none";
     return std::string(weapon::describe(t).display_name);
 }
 
@@ -131,14 +133,14 @@ bool drawSuitRadio(SuitType* suit) {
 }
 
 bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slot,
-                     WeaponType* weapon) {
+                     weapon::WeaponType* weapon) {
     bool changed = false;
     ImGui::PushID(imgui_id);
-    std::vector<WeaponType> const options = weaponOptionsForSlot(row, slot);
+    std::vector<weapon::WeaponType> const options = weaponOptionsForSlot(row, slot);
     std::string const current_label = weaponOptionLabel(*weapon);
     ImGui::SetNextItemWidth(weaponComboWidthPx());
     if (ImGui::BeginCombo("##w", current_label.c_str())) {
-        for (WeaponType const option : options) {
+        for (weapon::WeaponType const option : options) {
             bool const selected = option == *weapon;
             std::string const label = weaponOptionLabel(option);
             if (ImGui::Selectable(label.c_str(), selected)) {
@@ -155,14 +157,14 @@ bool drawWeaponCombo(char const* imgui_id, Loadout const& row, InventorySlot slo
 
 // PLAN-night8-shock-lance: the melee slot's own combo -- meleeOptionsForLoadout's short list
 // (today: the blade, the shock lance), no k_none entry (the melee slot may never sit empty).
-bool drawMeleeCombo(Loadout const& row, WeaponType* weapon) {
+bool drawMeleeCombo(Loadout const& row, weapon::WeaponType* weapon) {
     bool changed = false;
     ImGui::PushID("melee");
-    std::vector<WeaponType> const options = meleeOptionsForLoadout(row);
+    std::vector<weapon::WeaponType> const options = meleeOptionsForLoadout(row);
     std::string const current_label = weaponOptionLabel(*weapon);
     ImGui::SetNextItemWidth(weaponComboWidthPx());
     if (ImGui::BeginCombo("##melee", current_label.c_str())) {
-        for (WeaponType const option : options) {
+        for (weapon::WeaponType const option : options) {
             bool const selected = option == *weapon;
             std::string const label = weaponOptionLabel(option);
             if (ImGui::Selectable(label.c_str(), selected)) {
@@ -337,7 +339,8 @@ void drawSelectedRowEditor(LoadoutScreen* screen, LoadoutSelectCallback const& o
     // choices that name it (item, then the grenade's chassis/payload or the fired weapon).
     ArmItem arm_item = armItem(row.loadout);
     GrenadeSpec grenade = grenadeSpec(row.loadout);
-    WeaponType fired = arm_item == ArmItem::k_weapon ? armWeapon(row.loadout) : WeaponType::k_none;
+    weapon::WeaponType fired =
+        arm_item == ArmItem::k_weapon ? armWeapon(row.loadout) : weapon::WeaponType::k_none;
     ImGui::TextUnformatted("Arm:");
     ImGui::SameLine();
     bool arm_changed = drawArmItemCombo(row.loadout.suit, &arm_item);
