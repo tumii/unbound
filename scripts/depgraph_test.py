@@ -29,6 +29,43 @@ class PkgOfTest(unittest.TestCase):
     def testCollapsesThirdParty(self):
         self.assertEqual(depgraph.pkgOf("//third_party/stb:stb_image"), "stb")
 
+    def testCollapsesTopLevelUnboundPackage(self):
+        self.assertEqual(depgraph.pkgOf("//unbound/common:x"), "common")
+
+    def testTopLevelUnboundSubPackageKeepsItsPath(self):
+        self.assertEqual(depgraph.pkgOf("//unbound/common/sub:x"), "common/sub")
+
+    def testTopLevelUnboundTargetsOfOnePackageCollapseTogether(self):
+        self.assertEqual(
+            depgraph.pkgOf("//unbound/common:a"), depgraph.pkgOf("//unbound/common:b")
+        )
+
+    def testTopLevelUnboundSubPackageDistinctFromParent(self):
+        self.assertNotEqual(
+            depgraph.pkgOf("//unbound/common/sub:x"), depgraph.pkgOf("//unbound/common:x")
+        )
+
+    def testTopLevelUnboundIsNotRenderGranular(self):
+        # granularity applies to src/unbound's render only
+        self.assertEqual(depgraph.pkgOf("//unbound/render:api"), "render")
+
+    def testUnrecognisedLabelReturnedUnchanged(self):
+        self.assertEqual(depgraph.pkgOf("//elsewhere/pkg:t"), "//elsewhere/pkg:t")
+
+
+class QueryExpressionTest(unittest.TestCase):
+    def testCoversTopLevelUnboundTree(self):
+        self.assertIn("//unbound/...", depgraph.QUERY_EXPRESSION)
+
+    def testStillCoversSrcTree(self):
+        self.assertIn("//src/...", depgraph.QUERY_EXPRESSION)
+
+    def testRestrictsDepsToTheSelectedSet(self):
+        self.assertRegex(
+            depgraph.QUERY_EXPRESSION,
+            r"^let s = kind\(.*\) in deps\(\$s\) intersect \$s$",
+        )
+
 
 class ParseDotTest(unittest.TestCase):
     def testExpandsMergedNodes(self):
