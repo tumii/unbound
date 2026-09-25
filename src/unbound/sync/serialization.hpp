@@ -154,7 +154,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `PlayerState::grapple_target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple_rest_length_mm`, a decoded `grapple_bend_count` above `k_grapple_max_bends`, a
 /// `grapple_miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), an `Explosion::source_weapon`
+/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `ProjectileState::weapon`
+/// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
+/// projectile: `k_none`, melee, the protector), an `Explosion::source_weapon`
 /// at/past `weapon::WeaponType::k_count` or without a `weapon::Explosion`, or any read past the end
 /// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
 /// count, length, or duration.

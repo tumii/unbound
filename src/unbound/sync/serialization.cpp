@@ -155,6 +155,15 @@ weapon::PayloadType checkedMinePayload(Reader& r) {
     }
     return payload;
 }
+// A projectile's body, behavior and payload are read off its weapon (projectileBody et al.), so a
+// weapon that fires no body is rejected like any bad enum byte.
+weapon::WeaponType checkedProjectileWeapon(Reader& r) {
+    weapon::WeaponType const w = checkedWeapon(r);
+    if (weapon::projectile(w) == weapon::ProjectileType::k_none) {
+        throw std::runtime_error("deserialize: projectile weapon fires no body");
+    }
+    return w;
+}
 ProjectileMotion checkedProjectileMotion(Reader& r) {
     std::uint8_t const raw = r.u8();
     if (raw >= k_projectile_motion_count) {
@@ -550,7 +559,7 @@ ProjectileState getProjectile(Reader& r) {
     p.velocity = getVel(r);
     p.should_despawn = r.boolean();
     p.damage_percent = r.u8();
-    p.weapon = checkedWeapon(r);
+    p.weapon = checkedProjectileWeapon(r);
     p.motion = checkedProjectileMotion(r);
     p.armed_remaining_ns = getNanos(r);
     return p;
