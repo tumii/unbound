@@ -50,7 +50,7 @@ inline constexpr std::array k_melee_extensions =
 /// @brief registers \ref weapon::k_melee_extensions
 template <>
 struct ExtensionTable<weapon::Melee> {
-    static constexpr auto const& entries = weapon::k_melee_extensions;
+    static constexpr auto const& k_entries = weapon::k_melee_extensions;
 };
 
 namespace weapon {
