@@ -439,13 +439,14 @@ struct GameConfig {
     // (game_config_fields.hpp's canonicalLoadoutKey/game_config.cpp's parseGameConfigDomain) -- an
     // existing personal .loadouts.cfg keeps its own picks; a save always writes the new keys only,
     // and a file naming both resolves to the new key's value. grenade_chassis/grenade_payload are
-    // the arm's modular grenade (physics/grenade.hpp's GrenadeSpec) and arm_item is what the arm
-    // currently holds (physics/arm_item.hpp's ArmItem): unlike the suit/weapon-slot fields, their
-    // choices are the fixed literal tokens "impact|bouncy|sticky|mine|ground_mine",
-    // "explosive|kinetic|shock" and "grenade|protector|weapon|grapple" (config stays physics-free
-    // without needing installLoadoutChoices for these two fields -- see game_config_fields.cpp),
-    // defaulting to "bouncy"/"explosive"/"grenade" (today's plain grenade). arm_weapon
-    // (PLAN-arm-alternatives) is the arm-slot weapon's own token when arm_item == "weapon"
+    // the arm throwable's behavior and payload (physics/loadout.hpp's armThrowFromNames) and
+    // arm_item is what the arm currently holds (physics/arm_item.hpp's ArmItem): unlike the
+    // suit/weapon-slot fields, their choices are the fixed literal tokens
+    // "impact|bouncy|sticky|mine|ground_mine", "explosive|kinetic|shock" and
+    // "grenade|protector|weapon|grapple" (config stays physics-free without needing
+    // installLoadoutChoices for these two fields -- see game_config_fields.cpp), defaulting to
+    // "bouncy"/"explosive"/"grenade" (today's plain grenade). arm_weapon (PLAN-arm-alternatives) is
+    // the arm-slot weapon's own token when arm_item == "weapon"
     // (`none` plus every weapon whose own category fits `InventorySlot::k_arm`, filled by
     // installLoadoutChoices like the four hand slots -- see app/loadout_config.hpp), read only
     // when arm_item == "weapon"; defaults to "none" (sanitizeLoadout repairs a "weapon" arm_item

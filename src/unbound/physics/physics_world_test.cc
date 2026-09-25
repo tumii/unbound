@@ -570,7 +570,8 @@ TEST(StepWorldDeployablesTest, LightWithGroundMineChassisPlacesAMineAndSpendsOne
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = weapon::ImpactBehavior::k_placed;
+    agent.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
@@ -592,7 +593,8 @@ TEST(StepWorldDeployablesTest, MinePlacedOutsidePlayBoundsIsDestroyedWithoutAnEx
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = weapon::ImpactBehavior::k_placed;
+    agent.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     world.agents.push_back(agent);
@@ -734,7 +736,8 @@ TEST(StepWorldDeployablesTest, ThrownMineGrenadeConvertsToADeployableOnSettling)
     PlayerState agent;
     agent.agent_id = 1;
     agent.suit_type = SuitType::k_light;
-    agent.grenade.chassis = weapon::ImpactBehavior::k_hover;
+    agent.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
     agent.grenades_ready = grenadeCountForSuit(SuitType::k_light);
     agent.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // airborne, well clear
     world.agents.push_back(agent);
@@ -7467,7 +7470,8 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutRefillStopsAtCapacityMinusLiveMinesCount
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_hover;
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7491,7 +7495,8 @@ TEST(StepLiveOwnedMinesTest, MineLoadoutNeverRefillsWhenLiveMinesCountIsAtOrAbov
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_placed;
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7510,7 +7515,8 @@ TEST(StepLiveOwnedMinesTest, NonMineArmItemIgnoresTheLiveOwnedMinesCountEntirely
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_bouncy;  // not a mine loadout
+    state.arm_weapon = weapon::armThrowWeapon(
+        weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive);  // not a mine loadout
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -7534,7 +7540,8 @@ TEST(StepLiveOwnedMinesTest, RefillResumesFurtherWhenTheLiveMinesCountDrops) {
     PlayerState state;
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.arm_item = ArmItem::k_grenade;
-    state.grenade.chassis = weapon::ImpactBehavior::k_hover;
+    state.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
     state.grenades_ready = 0;
     PlayerInputState const idle;
 
@@ -8485,8 +8492,7 @@ BlastOutcome throwArmGrenadeAtBot(GameMap const& map, weapon::PayloadType payloa
     PlayerState thrower;
     thrower.agent_id = 1;
     thrower.suit_type = SuitType::k_heavy;
-    thrower.grenade.chassis = weapon::ImpactBehavior::k_impact;
-    thrower.grenade.payload = payload;
+    thrower.arm_weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact, payload);
     thrower.grenades_ready = grenadeCountForSuit(SuitType::k_heavy);
     PlayerState bot;
     bot.agent_id = 2;

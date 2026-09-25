@@ -726,41 +726,24 @@ TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
 // weapon::PayloadType::k_count/k_projectile_motion_count).
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, PlayerGrenadeFieldsRoundTrip) {
+TEST(SerializationTest, PlayerArmWeaponAndPouchFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade =
-        GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse};
+    world.agents[0].arm_weapon = weapon::WeaponType::k_mine_impulse;
     world.agents[0].grenades_ready = 2;
     world.agents[0].grenade_reload_remaining_ns = 3'456'000'000 * ns;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].grenade.chassis, weapon::ImpactBehavior::k_hover);
-    EXPECT_EQ(restored.agents[0].grenade.payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(restored.agents[0].arm_weapon, weapon::WeaponType::k_mine_impulse);
     EXPECT_EQ(restored.agents[0].grenades_ready, 2);
     EXPECT_EQ(toNanos(restored.agents[0].grenade_reload_remaining_ns), 3'456'000'000);
 }
 
-TEST(SerializationTest, PlayerGrenadeChassisByteAcceptsMineAndRejectsOnePastIt) {
+TEST(SerializationTest, PlayerArmWeaponByteRejectsOnePastTheLastWeapon) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade.chassis = weapon::ImpactBehavior::k_hover;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grenade.chassis,
-              weapon::ImpactBehavior::k_hover);
-
-    world.agents[0].grenade.chassis = weapon::ImpactBehavior::k_count;
-    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
-}
-
-TEST(SerializationTest, PlayerGrenadePayloadByteAcceptsKineticAndRejectsOnePastIt) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade.payload = weapon::PayloadType::k_impulse;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].grenade.payload,
-              weapon::PayloadType::k_impulse);
-
-    world.agents[0].grenade.payload = weapon::PayloadType::k_count;
+    world.agents[0].arm_weapon = weapon::WeaponType::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -864,17 +847,17 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
 }
 
 // PLAN-shock-payload-flag-drop: wire 29 -- weapon::PayloadType::k_shock round-trips on every
-// carrier (PlayerState::grenade, ProjectileState::payload, DeployableState::payload) and the new
-// Explosion::payload field, plus PlayerState::overcharge_remaining_ns.
+// carrier (PlayerState::arm_weapon, ProjectileState::payload, DeployableState::payload), plus
+// PlayerState::overcharge_remaining_ns.
 
-TEST(SerializationTest, PlayerGrenadePayloadRoundTripsShock) {
+TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].grenade.payload = weapon::PayloadType::k_shock;
+    world.agents[0].arm_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].grenade.payload, weapon::PayloadType::k_shock);
+    EXPECT_EQ(weapon::payload(restored.agents[0].arm_weapon), weapon::PayloadType::k_shock);
 }
 
 TEST(SerializationTest, ProjectilePayloadRoundTripsShock) {
@@ -1643,15 +1626,15 @@ void appendFlag(std::vector<std::int64_t>& sig, FlagState const& f) {
 
 }  // namespace
 
-// Every phase round-trips exactly, alongside a carrier's stowed_arm_item and the world's own
+// Every phase round-trips exactly, alongside a carrier's arm_item/arm_weapon and the world's own
 // flag_return_ns -- the plan's own fixture (Test contract).
-TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersStowedArmItemRoundTrip) {
+TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersArmRoundTrip) {
     WorldState world = makeVariedWorld();
     world.flag_return_ns = 12'000'000'000 * ns;
     world.flags = {makeFlagAlpha(), makeFlagBeta(), makeFlagGamma(), makeFlagDelta()};
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].arm_item = ArmItem::k_flag;
-    world.agents[0].stowed_arm_item = ArmItem::k_protector_turret;
+    world.agents[0].arm_weapon = weapon::WeaponType::k_protector;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
 
@@ -1666,7 +1649,7 @@ TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersStowedArmItemRoundTrip) {
     }
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(restored.agents[0].arm_item, ArmItem::k_flag);
-    EXPECT_EQ(restored.agents[0].stowed_arm_item, ArmItem::k_protector_turret);
+    EXPECT_EQ(restored.agents[0].arm_weapon, weapon::WeaponType::k_protector);
 }
 
 // Flags ride even a lean (agents-only) snapshot -- a carried flag moves every tick, so it can
@@ -1725,20 +1708,6 @@ TEST(SerializationTest, FlagReturnRemainingNegativeThrows) {
     FlagState flag = makeFlagGamma();
     flag.return_remaining_ns = -1 * ns;
     world.flags = {flag};
-    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
-}
-
-// arm_item.hpp's own range check, now on PlayerState::stowed_arm_item: k_flag (4) is the last
-// legal ArmItem value, so it must round-trip there too; k_arm_item_count (5) -- one past it --
-// must be rejected.
-TEST(SerializationTest, StowedArmItemAcceptsFlagAndRejectsKArmItemCount) {
-    WorldState world = makeVariedWorld();
-    ASSERT_FALSE(world.agents.empty());
-    world.agents[0].stowed_arm_item = ArmItem::k_flag;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].stowed_arm_item,
-              ArmItem::k_flag);
-
-    world.agents[0].stowed_arm_item = static_cast<ArmItem>(k_arm_item_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 

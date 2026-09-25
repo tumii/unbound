@@ -6,7 +6,7 @@
 
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/physics/arm_item.hpp"
-#include "src/unbound/physics/grenade.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
@@ -259,10 +259,11 @@ Loadout loadoutFromConfig(GameConfig const& config, int i) {
         weapon::weaponFromName(config.*refs.weapon_4).value_or(weapon::WeaponType::k_none);
     // The file keeps the loadout screen's separate arm choices; the loadout holds the one arm
     // weapon they name.
+    weapon::WeaponType const throwable =
+        armThrowFromNames(config.*refs.grenade_chassis, config.*refs.grenade_payload);
     setArmChoices(
-        loadout, armItemFromToken(config.*refs.arm_item),
-        GrenadeSpec{grenadeBehaviorFromName(config.*refs.grenade_chassis),
-                    grenadePayloadFromName(config.*refs.grenade_payload)},
+        loadout, armItemFromToken(config.*refs.arm_item), weapon::behavior(throwable),
+        weapon::payload(throwable),
         weapon::weaponFromName(config.*refs.arm_weapon).value_or(weapon::WeaponType::k_none));
     return sanitizeLoadout(loadout);
 }
@@ -282,9 +283,11 @@ void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout c
     config.*refs.weapon_4 =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)]);
     ArmItem const item = armItem(loadout);
-    GrenadeSpec const grenade = grenadeSpec(loadout);
-    config.*refs.grenade_chassis = std::string(weapon::name(grenade.chassis));
-    config.*refs.grenade_payload = std::string(weapon::name(grenade.payload));
+    weapon::WeaponType const arm = armWeapon(loadout);
+    weapon::WeaponType const throwable =
+        weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
+    config.*refs.grenade_chassis = std::string(weapon::name(weapon::behavior(throwable)));
+    config.*refs.grenade_payload = std::string(weapon::name(weapon::payload(throwable)));
     config.*refs.arm_item = std::string(armItemToken(item));
     config.*refs.arm_weapon = weaponConfigName(
         item == ArmItem::k_weapon ? armWeapon(loadout) : weapon::WeaponType::k_none);

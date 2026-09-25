@@ -2009,7 +2009,8 @@ TEST(GameServerTest, ResetAgentToANonMineLoadoutDetonatesOnlyThatAgentsOwnLiveMi
 
     PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
     respawned.arm_item = ArmItem::k_grenade;
-    respawned.grenade.chassis = weapon::ImpactBehavior::k_bouncy;  // not a mine loadout
+    respawned.arm_weapon = weapon::armThrowWeapon(
+        weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_explosive);  // not a mine loadout
     server.resetAgent(owner_id, respawned);
 
     // resetAgent's own doc: "every one of agent_id's own live DeployableKind::k_mine deployables
@@ -2040,7 +2041,9 @@ TEST(GameServerTest, ResetAgentToAnotherMineLoadoutLeavesLiveMinesUntouched) {
 
     PlayerState respawned = makeAgent(0.0, 0.0, owner_id);
     respawned.arm_item = ArmItem::k_grenade;
-    respawned.grenade.chassis = weapon::ImpactBehavior::k_placed;  // still a mine loadout
+    respawned.arm_weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed,
+                               weapon::PayloadType::k_explosive);  // still a mine loadout
     server.resetAgent(owner_id, respawned);
 
     bool found = false;
@@ -2764,10 +2767,11 @@ TEST(GameServerTest, ShockForcedFlagDropFiresAFlagDroppedMatchEventWhileTheCarri
                                 // not the exact remainder, is asserted below
     carrier.shield = 0;
     carrier.arm_item = ArmItem::k_flag;
-    // NOT k_grenade/k_protector_turret (armCanHandleFlag): the arm the forced drop restores must
-    // not itself be grab-eligible, or the carrier (still standing exactly where an "in place" drop
-    // lands) would re-grab its own just-dropped flag within this same tick.
-    carrier.stowed_arm_item = ArmItem::k_weapon;
+    // An arm weapon whose item is NOT k_grenade/k_protector_turret (armCanHandleFlag): the arm
+    // the forced drop restores must not itself be grab-eligible, or the carrier (still standing
+    // exactly where an "in place" drop lands) would re-grab its own just-dropped flag within this
+    // same tick.
+    carrier.arm_weapon = weapon::WeaponType::k_railgun;
     PlayerState shooter = makeAgent(50'000.0, 0.0);  // far away, uninvolved otherwise
     shooter.agent_id = 7;
     initial.agents = {carrier, shooter};

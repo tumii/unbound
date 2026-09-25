@@ -445,8 +445,7 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putNanos(b, p.arm_charge_ns);
     putNanos(b, p.arm_cooldown_remaining);
     putU8(b, static_cast<std::uint8_t>(p.arm_item));
-    putU8(b, static_cast<std::uint8_t>(p.grenade.chassis));
-    putU8(b, static_cast<std::uint8_t>(p.grenade.payload));
+    putU8(b, static_cast<std::uint8_t>(p.arm_weapon));
     putU8(b, p.grenades_ready);
     putNanos(b, p.grenade_reload_remaining_ns);
     putBool(b, p.throw_requested_this_tick);
@@ -466,7 +465,6 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     putU16(b, p.view_yaw);
     putI16(b, p.view_pitch);
     putNanos(b, p.spawn_hold_remaining_ns);
-    putU8(b, static_cast<std::uint8_t>(p.stowed_arm_item));
     putNanos(b, p.overcharge_remaining_ns);
     // PlayerState::debug intentionally omitted (render-side, recomputed).
 }
@@ -508,8 +506,7 @@ PlayerState getPlayer(Reader& r) {
     p.arm_charge_ns = getNanos(r);
     p.arm_cooldown_remaining = getNanos(r);
     p.arm_item = checkedArmItem(r);
-    p.grenade.chassis = checkedGrenadeChassis(r);
-    p.grenade.payload = checkedGrenadePayload(r);
+    p.arm_weapon = checkedWeapon(r);
     p.grenades_ready = r.u8();
     p.grenade_reload_remaining_ns = getNanos(r);
     p.throw_requested_this_tick = r.boolean();
@@ -529,7 +526,6 @@ PlayerState getPlayer(Reader& r) {
     p.view_yaw = r.u16();
     p.view_pitch = checkedViewPitch(r, "view_pitch");
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
-    p.stowed_arm_item = checkedArmItem(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
     return p;
 }

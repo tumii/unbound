@@ -118,12 +118,12 @@ TEST(MessagesTest, SpawnRequestRoundTripsDirectionAndReserveOnly) {
 // payload -- a non-default chassis/payload must survive the round trip too.
 TEST(MessagesTest, SpawnRequestRoundTripsTheGrenadeChassisAndPayload) {
     Loadout loadout = defaultLoadout(SuitType::k_medium);
-    setGrenade(loadout,
-               GrenadeSpec{weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_impulse});
+    setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky,
+                                               weapon::PayloadType::k_impulse));
     std::vector<std::byte> const dg = encodeSpawnRequest(SpawnRequestData{loadout, 0, 0});
     SpawnRequestData const got = decodeSpawnRequest(dg);
-    EXPECT_EQ(grenadeSpec(got.loadout).chassis, weapon::ImpactBehavior::k_sticky);
-    EXPECT_EQ(grenadeSpec(got.loadout).payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(weapon::behavior(armWeapon(got.loadout)), weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(weapon::payload(armWeapon(got.loadout)), weapon::PayloadType::k_impulse);
 }
 
 // PLAN-deployables: Loadout::arm_item rides the same SpawnRequestData payload.

@@ -372,17 +372,19 @@ TEST(ArmPlacesTest, FlagNeverPlacesRegardlessOfTheCarriedGrenadeChassis) {
          {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
           weapon::ImpactBehavior::k_sticky, weapon::ImpactBehavior::k_hover,
           weapon::ImpactBehavior::k_placed}) {
-        EXPECT_FALSE(
-            armPlaces(ArmItem::k_flag, GrenadeSpec{chassis, weapon::PayloadType::k_explosive}))
+        EXPECT_FALSE(armPlaces(ArmItem::k_flag,
+                               weapon::armThrowWeapon(chassis, weapon::PayloadType::k_explosive)))
             << static_cast<int>(chassis);
     }
 }
 
 TEST(ArmCarriesMinesTest, FlagNeverCarriesMinesRegardlessOfTheCarriedGrenadeChassis) {
-    EXPECT_FALSE(armCarriesMines(ArmItem::k_flag, GrenadeSpec{weapon::ImpactBehavior::k_hover,
-                                                              weapon::PayloadType::k_explosive}));
-    EXPECT_FALSE(armCarriesMines(ArmItem::k_flag, GrenadeSpec{weapon::ImpactBehavior::k_placed,
-                                                              weapon::PayloadType::k_explosive}));
+    EXPECT_FALSE(armCarriesMines(
+        ArmItem::k_flag,
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive)));
+    EXPECT_FALSE(
+        armCarriesMines(ArmItem::k_flag, weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed,
+                                                                weapon::PayloadType::k_explosive)));
 }
 
 // --- armCarriesMines (PLAN-protector-arm-mines-findings finding 4): true exactly for a grenade
@@ -390,24 +392,27 @@ TEST(ArmCarriesMinesTest, FlagNeverCarriesMinesRegardlessOfTheCarriedGrenadeChas
 // throw as DeployableKind::k_mine deployables. ---
 
 TEST(ArmCarriesMinesTest, TrueForAGrenadeItemWithMineOrGroundMineChassisOnly) {
-    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_hover,
-                                                                weapon::PayloadType::k_explosive}));
-    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_placed,
-                                                                weapon::PayloadType::k_explosive}));
+    EXPECT_TRUE(armCarriesMines(
+        ArmItem::k_grenade,
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive)));
+    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade,
+                                weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed,
+                                                       weapon::PayloadType::k_explosive)));
 }
 
 TEST(ArmCarriesMinesTest, FalseForAGrenadeItemWithEveryOtherChassis) {
     for (weapon::ImpactBehavior const chassis :
          {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
           weapon::ImpactBehavior::k_sticky}) {
-        EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade,
-                                     GrenadeSpec{chassis, weapon::PayloadType::k_explosive}))
+        EXPECT_FALSE(armCarriesMines(
+            ArmItem::k_grenade, weapon::armThrowWeapon(chassis, weapon::PayloadType::k_explosive)))
             << static_cast<int>(chassis);
     }
 }
 
 TEST(ArmCarriesMinesTest, FalseForEveryNonGrenadeItemEvenWithAMineChassis) {
-    GrenadeSpec const mine_spec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive};
+    weapon::WeaponType const mine_spec =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_explosive);
     EXPECT_FALSE(armCarriesMines(ArmItem::k_protector_turret, mine_spec));
     EXPECT_FALSE(armCarriesMines(ArmItem::k_weapon, mine_spec));
     EXPECT_FALSE(armCarriesMines(ArmItem::k_grapple, mine_spec));
@@ -415,10 +420,12 @@ TEST(ArmCarriesMinesTest, FalseForEveryNonGrenadeItemEvenWithAMineChassis) {
 
 // The payload never matters, only the chassis.
 TEST(ArmCarriesMinesTest, PayloadDoesNotAffectTheResult) {
-    EXPECT_TRUE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_hover,
-                                                                weapon::PayloadType::k_impulse}));
-    EXPECT_FALSE(armCarriesMines(ArmItem::k_grenade, GrenadeSpec{weapon::ImpactBehavior::k_bouncy,
-                                                                 weapon::PayloadType::k_impulse}));
+    EXPECT_TRUE(armCarriesMines(
+        ArmItem::k_grenade,
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse)));
+    EXPECT_FALSE(armCarriesMines(
+        ArmItem::k_grenade,
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_bouncy, weapon::PayloadType::k_impulse)));
 }
 
 }  // namespace

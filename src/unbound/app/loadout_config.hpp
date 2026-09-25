@@ -37,8 +37,8 @@ void installLoadoutChoices();
 ///   unrecognized suit token reads as `k_light`, an unrecognized weapon or melee token as
 ///   `k_none` -- `sanitizeLoadout` below then repairs an empty melee slot back to `k_melee`, the
 ///   blade, per its own PLAN-night8-shock-lance rule), the grenade chassis/payload fields mapped
-///   through `grenadeChassisFromToken`/`grenadePayloadFromToken` (an unrecognized token reads as
-///   the default `k_bouncy`/`k_explosive`), `arm_item` through `armItemFromToken` and
+///   through `armThrowFromNames` to one arm throwable (a token no arm throwable's behavior/payload
+///   has reads as `k_bouncy`/`k_explosive`), `arm_item` through `armItemFromToken` and
 ///   `weapons[InventorySlot::k_arm]` from `arm_weapon` (`weapon::weaponFromName`, read
 ///   unconditionally -- it is simply ignored downstream when `arm_item != k_weapon`), then passed
 ///   through `sanitizeLoadout` so the result always satisfies `validateLoadout` even for a
@@ -48,7 +48,9 @@ void installLoadoutChoices();
 [[nodiscard]] Loadout loadoutFromConfig(GameConfig const& config, int i);
 
 /// \brief Writes `loadout` (suit, melee, weapon-slot, grenade chassis/payload, arm_item and
-///   arm_weapon config tokens) and `name` into the `i`-th loadout's fields of `config`, as the
+///   arm_weapon config tokens) and `name` into the `i`-th loadout's fields of `config` -- the
+///   grenade chassis/payload are the behavior and payload names of the arm weapon when it is an
+///   arm throwable, of `weapon::k_default_arm_throw` otherwise -- as the
 ///   same tokens `loadoutFromConfig` reads back -- so a `loadoutToConfig` followed by
 ///   `loadoutFromConfig` on the same index is the identity for every `loadout` that satisfies
 ///   `validateLoadout`.

@@ -288,8 +288,7 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
             if (colon == std::string_view::npos) {
                 return std::string("--agent: grenade needs chassis:payload");
             }
-            spec.grenade.chassis = grenadeBehaviorFromName(val.substr(0, colon));
-            spec.grenade.payload = grenadePayloadFromName(val.substr(colon + 1));
+            spec.grenade = armThrowFromNames(val.substr(0, colon), val.substr(colon + 1));
         } else if (key == "x") {
             auto const d = parseF64(std::string(val));
             if (!d) return "--agent: invalid x '" + std::string(val) + "'";
@@ -493,10 +492,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             if (colon == std::string_view::npos) {
                 return std::string("--grenade needs chassis:payload");
             }
-            GrenadeSpec grenade_spec;
-            grenade_spec.chassis = grenadeBehaviorFromName(value.substr(0, colon));
-            grenade_spec.payload = grenadePayloadFromName(value.substr(colon + 1));
-            script.grenade = grenade_spec;
+            script.grenade = armThrowFromNames(value.substr(0, colon), value.substr(colon + 1));
         } else if (flag == "--weapons") {
             std::vector<std::string_view> const tokens = splitOnChar(value, ',');
             if (tokens.size() > k_inventory_slot_count) {
@@ -570,7 +566,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     if (!have_out) return std::string("--out is required");
     if (script.weapons.has_value()) {
         Loadout loadout{script.suit, *script.weapons};
-        setArmChoices(loadout, script.arm_item, GrenadeSpec{},
+        setArmChoices(loadout, script.arm_item, weapon::ImpactBehavior::k_bouncy,
+                      weapon::PayloadType::k_explosive,
                       loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
         if (!validateLoadout(loadout)) {
             return "--weapons do not fit suit " + std::string(suitDisplayName(script.suit));

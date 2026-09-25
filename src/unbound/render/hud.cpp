@@ -746,9 +746,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // for a non-mine loadout, since a live mine can only outlive a switch away from mines for the
     // rest of that life (see GameServer::resetAgent's own detonate-on-switch).
     // \detail PLAN-night2-color-redesign: a live (non-crossed-out, non-dead) pip fills in
-    // `imColorForGrenadePayload(snap.grenade.payload)` while `snap.arm_item == ArmItem::k_grenade`
-    // (explosive red, kinetic orange, shock cyan), the same payload palette the world draws a
-    // thrown grenade/mine in -- protector and grapple pip rows keep the flat
+    // `imColorForGrenadePayload(weapon::payload(snap.arm_weapon))` while `snap.arm_item ==
+    // ArmItem::k_grenade` (explosive red, kinetic orange, shock cyan), the same payload palette the
+    // world draws a thrown grenade/mine in -- protector and grapple pip rows keep the flat
     // `imColorForWeapon(weapon::k_default_arm_throw)` they always used, since neither carries a
     // payload. PLAN-prenet-visual-fixes: the railgun pouch (`snap.arm_item == ArmItem::k_weapon`)
     // instead reads `imColorForWeapon(weapon::WeaponType::k_railgun)`, the beam's own bright hue,
@@ -794,8 +794,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         if (snap.arm_item == ArmItem::k_weapon) {
             item_name = "Railgun";
         } else if (snap.arm_item == ArmItem::k_grenade) {
-            item_name = std::string(weapon::displayName(snap.grenade.chassis)) + " " +
-                        capitalizedToken(weapon::name(snap.grenade.payload));
+            item_name = std::string(weapon::displayName(weapon::behavior(snap.arm_weapon))) + " " +
+                        capitalizedToken(weapon::name(weapon::payload(snap.arm_weapon)));
         } else {
             item_name = std::string(armItemName(snap.arm_item));
         }
@@ -814,7 +814,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::array<float, 5> const fills = grenadePipFills(snap);
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
         ImU32 const pip_item_color =
-            snap.arm_item == ArmItem::k_grenade  ? imColorForGrenadePayload(snap.grenade.payload)
+            snap.arm_item == ArmItem::k_grenade
+                ? imColorForGrenadePayload(weapon::payload(snap.arm_weapon))
             : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
                                                  : imColorForWeapon(weapon::k_default_arm_throw);
         if (pip_count > 0) {

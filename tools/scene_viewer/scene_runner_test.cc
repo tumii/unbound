@@ -157,7 +157,8 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
     Loadout loadout{agent.suit_type, agent.weapons};
-    setArmChoices(loadout, agent.arm_item, agent.grenade,
+    setArmChoices(loadout, agent.arm_item, unbound::weapon::behavior(agent.arm_weapon),
+                  unbound::weapon::payload(agent.arm_weapon),
                   agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     EXPECT_TRUE(validateLoadout(loadout));
     EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],

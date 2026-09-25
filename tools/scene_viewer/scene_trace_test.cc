@@ -289,7 +289,8 @@ TEST(SceneTraceSmokeTest, ImpalerBurstFiresExactlyOneMagazineWithinTheDocumented
 SceneScript buildKineticOrShockFlagDropScript(unbound::weapon::PayloadType payload) {
     SceneScript script;
     script.suit = SuitType::k_light;
-    script.grenade = GrenadeSpec{unbound::weapon::ImpactBehavior::k_impact, payload};
+    script.grenade =
+        unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_impact, payload);
     script.agents.resize(2);
     script.agents[0].team = 1;
     script.agents[1].suit = SuitType::k_light;
@@ -383,8 +384,8 @@ TEST(SceneTraceSmokeTest, ShockGrenadeDirectHitDropsTheFlagInPlaceWithinFiftyTic
 TEST(SceneTraceSmokeTest, GroundMineArmsOnATimerAndDetonatesOnATeammatesRetreat) {
     SceneScript script;
     script.suit = SuitType::k_heavy;
-    script.grenade = GrenadeSpec{unbound::weapon::ImpactBehavior::k_placed,
-                                 unbound::weapon::PayloadType::k_explosive};
+    script.grenade = unbound::weapon::armThrowWeapon(unbound::weapon::ImpactBehavior::k_placed,
+                                                     unbound::weapon::PayloadType::k_explosive);
     script.agents.resize(2);
     script.agents[0].team = 1;
     script.agents[1].suit = SuitType::k_light;

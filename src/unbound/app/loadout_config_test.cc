@@ -154,8 +154,8 @@ TEST(LoadoutFromConfigTest, ReadsTheGrenadeChassisAndPayloadTokens) {
     config.loadout_2_grenade_chassis = "sticky";
     config.loadout_2_grenade_payload = "impulse";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_sticky);
-    EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(weapon::behavior(armWeapon(loadout)), weapon::ImpactBehavior::k_sticky);
+    EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_impulse);
 }
 
 TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
@@ -163,8 +163,8 @@ TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
     config.loadout_2_grenade_chassis = "not_a_chassis";
     config.loadout_2_grenade_payload = "not_a_payload";
     Loadout const loadout = loadoutFromConfig(config, 2);
-    EXPECT_EQ(grenadeSpec(loadout).chassis, weapon::ImpactBehavior::k_bouncy);
-    EXPECT_EQ(grenadeSpec(loadout).payload, weapon::PayloadType::k_explosive);
+    EXPECT_EQ(weapon::behavior(armWeapon(loadout)), weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_explosive);
 }
 
 // PLAN-deployables: loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
@@ -293,14 +293,14 @@ TEST(LoadoutToConfigTest, RoundTripsEveryDefaultLoadoutThroughFromConfig) {
 TEST(LoadoutToConfigTest, RoundTripsANonDefaultGrenadeChassisAndPayload) {
     GameConfig config;
     Loadout original = defaultLoadout(SuitType::k_heavy);
-    setGrenade(original,
-               GrenadeSpec{weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_impulse});
+    setGrenade(original, weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover,
+                                                weapon::PayloadType::k_impulse));
     loadoutToConfig(config, 4, "Round Trip", original);
     EXPECT_EQ(config.loadout_4_grenade_chassis, "mine");
     EXPECT_EQ(config.loadout_4_grenade_payload, "impulse");
     Loadout const round = loadoutFromConfig(config, 4);
-    EXPECT_EQ(grenadeSpec(round).chassis, weapon::ImpactBehavior::k_hover);
-    EXPECT_EQ(grenadeSpec(round).payload, weapon::PayloadType::k_impulse);
+    EXPECT_EQ(weapon::behavior(armWeapon(round)), weapon::ImpactBehavior::k_hover);
+    EXPECT_EQ(weapon::payload(armWeapon(round)), weapon::PayloadType::k_impulse);
 }
 
 // PLAN-loadout-free-slots: a heavy carrying the mortar in its FIRST numbered position (not the
