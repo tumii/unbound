@@ -77,7 +77,7 @@ namespace unbound {
 ///   (landing right after `dash_flash_ticks` in `putPlayer`/`getPlayer`) -- the jump rate limit's
 ///   own countdown, range-checked non-negative like
 ///   `spawn_hold_remaining_ns`/`overcharge_remaining_ns`. Bumped to 39
-///   (PLAN-weapon-common-cleanup) for no new field -- `weapon::ProjectileType::k_bullet_heavy` is
+///   (PLAN-weapon-common-cleanup) for no new field -- the heavy-bullet `weapon::ProjectileType` is
 ///   gone, so every later `ProjectileType` byte shifts down by one.
 inline constexpr std::uint8_t k_snapshot_format_version = 39;
 
