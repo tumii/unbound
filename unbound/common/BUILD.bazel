@@ -1,0 +1,65 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = [
+    "//src:__subpackages__",  # legacy tree, migrating into //unbound
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+cc_library(
+    name = "common",
+    hdrs = ["namespace.hpp"],
+    deps = [
+        ":color",
+        ":enum",
+        ":fundamental_types",
+    ],
+)
+
+cc_library(
+    name = "fundamental_types",
+    hdrs = ["fundamental_types.hpp"],
+)
+
+cc_library(
+    name = "enum",
+    hdrs = ["enum.hpp"],
+)
+
+cc_library(
+    name = "color",
+    hdrs = ["color.hpp"],
+    deps = [":fundamental_types"],
+)
+
+cc_library(
+    name = "weapon",
+    hdrs = [
+        "weapon/payload_description.hpp",
+        "weapon/payload_type.hpp",
+        "weapon/payloads.hpp",
+        "weapon/projectile_description.hpp",
+        "weapon/projectile_type.hpp",
+        "weapon/projectiles.hpp",
+        "weapon/weapon_category_type.hpp",
+        "weapon/weapon_description.hpp",
+        "weapon/weapon_type.hpp",
+        "weapon/weapons.hpp",
+    ],
+    deps = [
+        ":color",
+        ":enum",
+        ":fundamental_types",
+    ],
+)
+
+cc_test(
+    name = "weapon_test",
+    srcs = ["weapon/weapons.test.cpp"],
+    deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
