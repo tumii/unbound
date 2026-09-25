@@ -35,6 +35,9 @@ cc_test(
 cc_binary(
     name = "stress_harness",
     srcs = ["stress_harness.cpp"],
+    # POSIX-only (fork/waitpid); skipped on Windows until it is ported to
+    # a process API that exists there.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":stress_client",
         "//src/unbound/app:session",

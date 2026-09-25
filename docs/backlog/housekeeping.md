@@ -24,8 +24,8 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * increase melee range to (playtest this...) 2m (may scale with suite size?)
 
 * extend server chat commands
-  * \mode sets game mode
-  * \restart restarts the map and stats
+  * \mode <tdm/ctf/...> -> sets game mode
+  * \restart -> restarts the map and stats
   * \bot spawn <team-number> <amount> <optional: l m h <- if not given, rotate through the three as before>
   * \kick <unique substring of playername> -> disconnects player
   * \spec <unique substring of playername> -> moves player to spec
@@ -51,6 +51,11 @@ playtest findings:
 * dash feels fine for the armors (will need more playtesting, but best balance yet), BUT: the upwards momentum seems not to incorporate gravity -> you gain much more by dashing upwards than you _should_ (at least from gut feeling) -> consider the amount of momentum gain against the "realistic" momentum gain if you would have jetted into that direction for that amount of energy, something seems off...
 * loadout menu (N) shall be closable/exitable with Esc, too.
 * loadout menu shall give tooltips for all the selected weapons (will lead to scrolling in low resolutions for heavy armor, accepted) and show a diff view while hovering over weapon in slot/in selection menu
+* server-side shall be able to disable 2d view or ENFORCE 2d view (at a fixed or variable (slice-wars) axis)
+* BUGs from real 2 player network over internet:
+  * joiner cannot change arm-slot weapons, always has default bouncy explosives
+  * mouse lost after map change on map selection (did also happen locally at some point)
+* projectiles that are hit sometimes get stuck in place (easily reproducible with ball launcher and protector, but happened online with mortar getting stuck mid-air when hit by ex-tip projectile)
 
 * mini features:
   * extend time in ctf for N minutes if draw at the end (if N = 0, don't extend; during extension, first cap decides; if -1 extend until one has won)

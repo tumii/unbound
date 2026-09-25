@@ -43,32 +43,6 @@ The headless test covers the mechanism; this covers it with real people.
 14. **A queued spectator is not teleported.** A player already standing when
     the ladder promotes it must not be moved or re-suited at that moment.
 
-## N. Two real machines
-
-The transport only became LAN-capable after the INADDR_ANY fix; earlier
-"two-machine" tests were same-host, so this whole section is genuinely
-unconfirmed.
-
-19. **Prediction-buffer netcode** (needs a real `--host` + `--connect` pair,
-    not simulated ping): agents glide sub-tick in both render paths with no
-    capsule/nameplate/effect decoupling; remote projectiles render at full rate
-    with correct trajectories and endings (no ghosts, no double own-shots); own
-    predicted shots do not flicker between lean and full snapshots; every
-    remote shot and blast produces a sound (~RTT delay is inherent, not a bug);
-    reconnect/rejoin still converges.
-20. **Chat**: Y/U open the field with mouselook released and nothing leaking
-    into movement or firing; Enter sends; Escape cancels without sending; lines
-    fade at a readable pace; a team line never reaches the other team; a
-    spectator still sees all-chat.
-21. **Multi-joiner hosting** with `max_players` enforced at admission, against
-    real strangers on a real link.
-54. **Join and reconnect still work over a real link.** The UDP transport now
-    requires an address-bound admission token, handled entirely inside the
-    transport with one extra round trip absorbed by the existing Hello retry.
-    It is unit-tested, but confirm on real machines that a first join, a
-    reconnect after dropping out, and a rejoin after the host restarts all
-    still succeed. A silent failure to join is the symptom to watch for.
-
 ## AK. Minimap and map overview (PLAN-add-minimap, merged 2026-09-04 `5ff0f5b`, not yet playtested; game-only — the viewer draws no HUD)
 
 Settings: `./play` (local), map `rolling_hills_1600x1600`, default `hud`
@@ -148,11 +122,8 @@ Setup: `python3 maps/tools/map_pack.py pack maps/testbed_source -o $TMPDIR/testb
 
 Setup: `bazel build //...`; `./play` and `./play --configure`.
 
-360. **Default unchanged.** Fresh config dir (move `configs/` aside, or delete `configs/default.hud.cfg` and `configs/default.crosshair.cfg` and let seeding recreate them). Spawn on `rolling_hills`, mouselook. Correct: the crosshair looks exactly as before (four 8 px arms, 3 px gap). Wrong: none, or offset from centre.
 365. **Bad line.** Add `type=panel group=default anchor=center offset=0,0 size=4,4`, save. Correct: status lists `line N: crosshair lines must be type line, circle or text`, the game log prints the same, the rest keeps drawing.
 366. **Gating and empty default.** Follow another player (or the 2D backend): the crosshair follows the `aim_hud` rule (own body only). Delete every `default` row, save: with mortar equipped nothing draws; no crash.
-367. **Old layouts.** Select `configs/tester.hud.cfg` (old 17-line layout) as the hud file: the in-game HUD tab warns "looks older than the current default.hud.cfg"; the old four lines still draw.
-368. **Legibility (ISSUES "Crosshair legibility").** On `tutorial` with the out-of-bounds grid behind the crosshair: can you see the vertical arms against a yellow grid line? Say yes/no; that decides whether the dark-halo item gets a plan.
 
 ## BI. The flag (PLAN-flag, merged 2026-09-13 `ba2ba9a`; viewer: stand, home flag, held pose in first/third person and on the light suit confirmed after two critic rounds; the tunnelled bases and the 2D backend are unphotographed)
 

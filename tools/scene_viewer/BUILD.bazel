@@ -163,6 +163,9 @@ cc_test(
 cc_test(
     name = "scene_viewer_smoke_test",
     srcs = ["scene_viewer_smoke_test.cc"],
+    # POSIX-only (posix_spawn/waitpid); skipped on Windows until it is ported to
+    # a process API that exists there.
+    target_compatible_with = ["@platforms//os:linux"],
     data = [
         ":scene_viewer",
         "//maps:dangerous_crossing_t2_fpsmap",
