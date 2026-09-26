@@ -93,61 +93,71 @@ TEST(LoadoutPanelModelTest, CapacityRowsMirrorCapacityPipRowsWithPositionAndCate
     EXPECT_TRUE(saw_free);
 }
 
-// -- weapon_lines ---------------------------------------------------------------------------------
+// -- weapon_cards ---------------------------------------------------------------------------------
 
-// A focused large-slot weapon that both explodes AND carries no magazine (the mortar, the heavy
-// default's own large-slot weapon): the "splash" line is present, the "magazine" line is not.
-TEST(LoadoutPanelModelTest, FocusedSplashWeaponShowsSplashLineButNoMagazineLine) {
-    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
-    LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_4);
-
-    EXPECT_FALSE(model.weapon_lines.empty());
-    EXPECT_TRUE(anyLineContains(model.weapon_lines, "splash"));
-    EXPECT_FALSE(anyLineContains(model.weapon_lines, "magazine"));
+WeaponCardView const* cardFor(LoadoutPanelModel const& model, InventorySlot slot) {
+    for (WeaponCardView const& card : model.weapon_cards) {
+        if (card.slot == slot) return &card;
+    }
+    return nullptr;
 }
 
-// std::nullopt leaves weapon_lines empty, per loadoutPanelModel's own \detail.
-TEST(LoadoutPanelModelTest, NoFocusedSlotLeavesWeaponLinesEmpty) {
+std::vector<std::string> cardTexts(WeaponCardView const& card) {
+    std::vector<std::string> texts;
+    for (StatLineView const& line : card.lines) texts.push_back(line.text);
+    return texts;
+}
+
+// A splash weapon without a magazine (the mortar, the heavy default's own large-slot weapon): its
+// card has a "splash" line and no "magazine" line.
+TEST(LoadoutPanelModelTest, SplashWeaponCardShowsSplashLineButNoMagazineLine) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    EXPECT_TRUE(model.weapon_lines.empty());
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_4);
+    ASSERT_NE(card, nullptr);
+    EXPECT_FALSE(card->lines.empty());
+    EXPECT_TRUE(anyLineContains(cardTexts(*card), "splash"));
+    EXPECT_FALSE(anyLineContains(cardTexts(*card), "magazine"));
 }
 
-// A focused slot whose own LoadoutStats::weapons entry is nullopt (an empty k_none slot) also
-// leaves weapon_lines empty, per loadoutPanelModel's own \detail.
-TEST(LoadoutPanelModelTest, FocusedEmptySlotLeavesWeaponLinesEmpty) {
+// An empty numbered position gets no card.
+TEST(LoadoutPanelModelTest, EmptyPositionHasNoCard) {
     Loadout const light = defaultLoadout(suit::SuitType::k_light);
     ASSERT_EQ(light.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)],
               weapon::WeaponType::k_none);
     LoadoutScreenRow const row{"Light", light};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_3);
-    EXPECT_TRUE(model.weapon_lines.empty());
+    EXPECT_EQ(cardFor(model, InventorySlot::k_weapon_3), nullptr);
 }
 
-// The melee slot's own weapon stats are nullopt (pellets == 0), so focusing it also yields no
-// weapon_lines -- the other documented "nullopt" case besides an empty slot.
-TEST(LoadoutPanelModelTest, FocusedMeleeSlotLeavesWeaponLinesEmpty) {
+// The melee card always exists; the default blade's card has no lines.
+TEST(LoadoutPanelModelTest, BladeMeleeCardHasNoLines) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
-    EXPECT_TRUE(model.weapon_lines.empty());
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
+    ASSERT_NE(card, nullptr);
+    EXPECT_TRUE(card->lines.empty());
+    EXPECT_TRUE(card->focused);
 }
 
-// PLAN-night8-shock-lance: loadoutPanelModel's own \detail -- "focused_slot == InventorySlot::
-// k_melee instead reads meleeStatLines(row.loadout.weapons[k_melee]) verbatim". With the shock
-// lance equipped that is NOT empty, unlike the default blade case above.
-TEST(LoadoutPanelModelTest, FocusedShockLanceMeleeSlotShowsMeleeStatLinesVerbatim) {
+// PLAN-night8-shock-lance: the shock lance's melee card shows meleeStatLines minus its name line.
+TEST(LoadoutPanelModelTest, ShockLanceMeleeCardShowsMeleeStatLinesWithoutName) {
     Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
     LoadoutScreenRow const row{"Heavy", loadout};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
-    EXPECT_EQ(model.weapon_lines, meleeStatLines(weapon::WeaponType::k_shock_lance));
-    EXPECT_FALSE(model.weapon_lines.empty());
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
+    ASSERT_NE(card, nullptr);
+    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_shock_lance);
+    ASSERT_FALSE(expected.empty());
+    expected.erase(expected.begin());
+    EXPECT_EQ(cardTexts(*card), expected);
+    EXPECT_FALSE(card->lines.empty());
 }
 
-// PLAN-loadout-screen-v2 fix round 1: shots_per_second now prints to two decimal places (was one)
-// so rate * per-hit visibly agrees with dps for a slow-firing weapon -- pinned here for the heavy
-// default's own large-slot weapon (the mortar), per loadoutPanelModel's own \detail.
+// PLAN-loadout-screen-v2 fix round 1: shots_per_second prints to two decimal places so rate *
+// per-hit visibly agrees with dps for a slow-firing weapon.
 TEST(LoadoutPanelModelTest, WeaponRateLinePrintsShotsPerSecondToTwoDecimalPlaces) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutStats const stats = loadoutStats(row.loadout);
@@ -159,10 +169,11 @@ TEST(LoadoutPanelModelTest, WeaponRateLinePrintsShotsPerSecondToTwoDecimalPlaces
                   << stats.weapons[large_index]->shots_per_second;
     std::string const expected = "rate " + expected_rate.str() + "/s";
 
-    LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_weapon_4);
-    EXPECT_NE(std::find(model.weapon_lines.begin(), model.weapon_lines.end(), expected),
-              model.weapon_lines.end())
-        << expected;
+    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_weapon_4);
+    ASSERT_NE(card, nullptr);
+    std::vector<std::string> const texts = cardTexts(*card);
+    EXPECT_NE(std::find(texts.begin(), texts.end(), expected), texts.end()) << expected;
 }
 
 // Acceptance criterion 2: a heavy with mediums in positions 1 and 2 reads "1 medium" fully filled
