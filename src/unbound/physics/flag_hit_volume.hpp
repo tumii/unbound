@@ -1,0 +1,63 @@
+#pragma once
+
+#include <optional>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+
+// The volume projectiles hit on a free or planted flag (PLAN-flag-hit-volume-and-mass): the drawn
+// pole as a capsule plus the drawn patch as a box, and the swept-sphere test against it. Pure
+// geometry over physics/flag.hpp's constants and physics/flag_pose.hpp's standing pose; the
+// orchestration (which rounds meet which flags) lives in projectile.cpp.
+
+namespace unbound {
+
+/// \brief The volume projectiles hit on a free or planted flag standing at pole base `base`:
+///   the pole as a capsule and the patch as a box, matching `flagPoseAt(base)`.
+struct FlagHitVolume {
+    Vec3<Length> pole_bottom;  ///< `base`
+    Vec3<Length> pole_top;     ///< `base + (0, 0, k_flag_pole_height_mm)`
+    Length pole_radius;        ///< `k_flag_pole_radius_mm`
+    StructurePrimitive patch;  ///< `k_box`, centre `flagPoseAt(base).patch_center`, half extents
+                               ///< `(k_flag_patch_mm / 2, k_flag_patch_half_thickness_mm,
+                               ///< k_flag_patch_mm / 2)`, yaw 0
+};
+
+/// \brief `base`'s flag hit volume (see `FlagHitVolume`): the pole capsule's axis runs from
+///   `base` straight up `k_flag_pole_height_mm` with radius `k_flag_pole_radius_mm`; the patch box
+///   is centred on the pole axis `k_flag_patch_mm / 2` below the pole top, so its top face is level
+///   with `pole_top`. Translation invariant in `base`. Pure.
+[[nodiscard]] FlagHitVolume flagHitVolume(Vec3<Length> const& base);
+
+/// \brief The first contact of a sphere sweeping `sphere_start -> sphere_end` with a flag whose
+///   pole base moves linearly `base_start -> base_end` over the same tick.
+struct FlagContact {
+    double hit_t = 0.0;   ///< in [0, 1] along both motions; 0 when overlapping at the start
+    Vec3<double> normal;  ///< unit, from the flag toward the sphere
+};
+
+/// \brief The first contact, over the tick, of a sphere of `radius` moving linearly
+///   `sphere_start -> sphere_end` with the hit volume (`flagHitVolume`) of a flag whose pole base
+///   moves linearly `base_start -> base_end`; nullopt when the sphere touches neither part.
+/// \pre `radius > 0`.
+/// \detail Pole: `sweptSphereCapsuleOverlap` against the moving pole capsule (normal from the pole
+///   axis toward the sphere centre). Patch: substepped like that function (samples t = 0, 1/N,
+///   ..., 1 with N = `chooseSweepSubstepCount(|relative displacement|, radius +
+///   k_flag_patch_half_thickness_mm)`, the relative displacement being the sphere's minus the
+///   base's), each sample a degenerate-capsule (`bottom == top ==` the sphere centre at t)
+///   `capsuleBoxOverlap` against the patch of `flagHitVolume` at the interpolated base, stopping at
+///   the first overlap (normal out of the patch face toward the sphere). Returns the part with the
+///   smaller `hit_t`, the pole on a tie. Both parts are sampled, not solved analytically: `hit_t`
+///   is the first sample fraction found overlapping, so the sphere at `hit_t` overlaps (never
+///   merely touches) the part it hit. A stationary flag (`base_start == base_end`) is a static
+///   obstacle; only the relative motion matters for whether a contact is found. A sphere passing
+///   beside the pole below the patch farther than `k_flag_pole_radius_mm + radius` from the axis,
+///   or beside the patch farther than `radius` from its faces, does not hit. Pure.
+[[nodiscard]] std::optional<FlagContact> sweptSphereFlagHit(Vec3<Length> const& sphere_start,
+                                                            Vec3<Length> const& sphere_end,
+                                                            Length radius,
+                                                            Vec3<Length> const& base_start,
+                                                            Vec3<Length> const& base_end);
+
+}  // namespace unbound
