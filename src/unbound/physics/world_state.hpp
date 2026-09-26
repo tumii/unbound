@@ -151,6 +151,21 @@ struct WorldStepTiming {
 ///   attributed. The agent/agent pass is `resolveAgentCollisions` with `prev.agents` as the
 ///   tick-start poses and `next.friendly_fire`; a crash death is `DeathEvent{other agent, victim,
 ///   k_collision}`.
+/// \detail Projectile pass order: carry-forward (drops last tick's despawned and expired rounds),
+///   fire/throw spawns, the protector pass, the `stepProjectile` loop, then
+///   `carryAttachedProjectiles` (after every agent has stepped and after the `stepProjectile`
+///   loop; before the mine conversion, melee, `resolveProjectileCollisions`, the forced flag
+///   drops, the flag hits, `resolveAgentCollisions` and the grapple tethers), so an attached
+///   round takes its agent's post-`step()` position and velocity. Detach timing: an agent killed
+///   in tick T by anything after that carry (melee, a projectile, an explosion, a crash) is still
+///   alive at T's carry, so its round is carried in T and the agent is pruned at the end of T; in
+///   T+1 `stepProjectile` holds the round (countdown only) and T+1's carry finds the agent
+///   missing and detaches it at T's carried position and velocity; it flies from T+2's
+///   `stepProjectile`. An agent whose own `step()` brings its armor to 0 in tick T (surface
+///   impact damage), or that is spawn-held, detaches its round in T's own carry, at the pose of
+///   the last carry that found it alive. `events_out`, when given, also receives `fires`,
+///   `attaches` (one `AttachEvent` per round that attached this tick, from
+///   `resolveProjectileCollisions`), `explosions`, `despawns`, `melee_swings` and `flags`.
 /// \detail A mine driven to `hitpoints <= 0` this tick (direct damage, its own `stepMine`
 ///   detonation, or another mine's blast in this same chain-reaction sweep) explodes through
 ///   `applyExplosionForce` (physics/explosion.hpp) with `source_owner = mine.owner` (so the kill

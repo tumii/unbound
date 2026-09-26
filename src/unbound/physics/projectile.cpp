@@ -176,7 +176,7 @@ ContactRule contactRule(ProjectileState const& p, TickPoint now) {
             break;
     }
     rule.hard_fuse_due = fuse != nullptr && fuse->hard_fuse > 0 * ns && age >= fuse->hard_fuse &&
-                         p.motion == ProjectileMotion::k_free &&
+                         p.motion == ProjectileMotion::k_free && p.armed_remaining_ns <= 0 * ns &&
                          behavior != weapon::ImpactBehavior::k_hover;
     return rule;
 }
@@ -198,6 +198,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         ProjectileState out = prev;
         out.prev_position = prev.position;
         if (prev.motion != ProjectileMotion::k_attached) out.velocity = Vec3<ExactSpeed>{};
+        out.stuck_this_tick = false;
         out.impact_solid = -1;
         out.should_despawn = false;
         if (prev.motion != ProjectileMotion::k_hover) {
@@ -477,8 +478,6 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     bool should_despawn =
         (hit_something && !should_bounce) || (countdown_running && counted_down <= 0 * ns);
 
-    // A sticky round sticks where this tick's geometry resolution stopped it; a hovering one
-    // settles wherever it is once slow enough (or at the backstop), contact or not.
     ProjectileMotion motion_out = prev.motion;
     NanosecondI64 armed_remaining_out = counted_down;
     if (rule.sticks && hit_something) {
@@ -529,6 +528,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.attached_agent = prev.attached_agent;
     out.attach_offset = prev.attach_offset;
     out.impact_solid = impact_solid_out;
+    out.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
     return out;
 }
 
@@ -637,7 +637,9 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& projectile = (*projectiles)[i];
-        if (projectile.motion != ProjectileMotion::k_free) continue;
+        bool const fresh_stick =
+            projectile.motion == ProjectileMotion::k_stuck && projectile.stuck_this_tick;
+        if (projectile.motion != ProjectileMotion::k_free && !fresh_stick) continue;
         weapon::ProjectileType const kind = projectileBody(projectile);
         NanosecondI64 const age = now - projectile.spawn_timestamp;
 
@@ -650,7 +652,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // runs for it (see ISSUES.md "Fast projectiles can tunnel past an agent above a ground
         // hit").
         ContactRule const rule = contactRule(projectile, now);
-        if (!should_despawn[i]) {
+        if (!should_despawn[i] && !fresh_stick) {
             MilliMeterF64 const proximity_radius_mm = rule.proximity_radius;
             if (proximity_radius_mm > 0.0 * mm) {
                 bool detonated = false;
@@ -670,7 +672,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                 }
             }
         }
-        bool const came_loose = rule.sticks && projectile.armed_remaining_ns > 0 * ns;
+        bool const came_loose =
+            !fresh_stick && rule.sticks && projectile.armed_remaining_ns > 0 * ns;
         if (came_loose) continue;
 
         // Direct hit: scan every agent, keep the one this projectile's swept
@@ -798,6 +801,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         std::uint64_t const projectile_id = projectile.id;
         ProjectileState& attached = (*projectiles)[i];
         attached.motion = ProjectileMotion::k_attached;
+        attached.stuck_this_tick = false;
         attached.attached_agent = agent.agent_id;
         attached.attach_offset = offset;
         attached.armed_remaining_ns = attach_fuse;
