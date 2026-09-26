@@ -254,6 +254,21 @@ TEST(LoadoutFromConfigTest, UnrecognizedWeaponTokenMapsToNone) {
               weapon::WeaponType::k_none);
 }
 
+TEST(LoadoutFromConfigTest, EverySuitNameReadsAsThatSuit) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        GameConfig config;
+        config.loadout_1_suit = std::string{suit::name(t)};
+        EXPECT_EQ(loadoutFromConfig(config, 1).suit, t) << suit::name(t);
+    }
+}
+
+TEST(LoadoutFromConfigTest, DisplayNameSuitTokenReadsAsLight) {
+    GameConfig config;
+    config.loadout_1_suit = "Heavy";
+    EXPECT_EQ(loadoutFromConfig(config, 1).suit, suit::SuitType::k_light);
+}
+
 TEST(LoadoutFromConfigTest, UnrecognizedSuitTokenReadsAsLight) {
     GameConfig config;
     config.loadout_1_suit = "not_a_suit";

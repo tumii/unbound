@@ -9293,6 +9293,78 @@ TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOver
     EXPECT_TRUE(isOvercharged(*b_after));
 }
 
+// PLAN-suit-common-table: step reads the suit from prev.suit_type alone.
+
+PlayerInputState jetStraightUpInput() {
+    PlayerInputState input;
+    input.jet_held = true;
+    input.thrust_z = 1;
+    return input;
+}
+
+TEST(StepSuitTypeTest, LightSuitGainsMoreUpwardSpeedThanHeavyFromOneJetTick) {
+    GameMap const map = makeFlatTestMap();
+    PlayerState const light = airborneAtRestWithFullEnergy(suit::SuitType::k_light);
+    PlayerState const heavy = airborneAtRestWithFullEnergy(suit::SuitType::k_heavy);
+    ASSERT_GT(thrustAccel(suit::SuitType::k_light), thrustAccel(suit::SuitType::k_heavy))
+        << "test setup: the light suit has more thrust per kg";
+
+    PlayerState const light_next = step(light, jetStraightUpInput(), map);
+    PlayerState const heavy_next = step(heavy, jetStraightUpInput(), map);
+    EXPECT_GT(light_next.velocity.z - light.velocity.z, heavy_next.velocity.z - heavy.velocity.z);
+}
+
+TEST(StepSuitTypeTest, AJetTickDrainsEnergyForEverySuit) {
+    GameMap const map = makeFlatTestMap();
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState const state = airborneAtRestWithFullEnergy(t);
+        PlayerState const next = step(state, jetStraightUpInput(), map);
+        EXPECT_LT(next.energy, state.energy) << suit::name(t);
+    }
+}
+
+// Smoke: one agent per suit, all jetting and firing through stepWorld for 100 ticks; no suit is
+// passed anywhere, and each agent's energy stays within its own suit's pool.
+TEST(StepWorldTest, ThreeSuitsJettingAndFiringStayWithinTheirOwnEnergyPools) {
+    GameMap const map = makeFlatTestMap();
+    std::array<suit::SuitType, 3> const suits{suit::SuitType::k_light, suit::SuitType::k_medium,
+                                              suit::SuitType::k_heavy};
+    WorldState world;
+    WorldInput input;
+    for (std::size_t i = 0; i < suits.size(); ++i) {
+        PlayerState agent = airborneAtRestWithFullEnergy(suits[i]);
+        agent.agent_id = i + 1;
+        agent.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 10'000 * mm, 0 * mm, 5000 * mm};
+        agent.prev_position = agent.position;
+        agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+            weapon::WeaponType::k_chaingun_s;
+        agent.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        world.agents.push_back(agent);
+
+        PlayerInputState agent_input = jetStraightUpInput();
+        agent_input.fire_held = true;
+        agent_input.desired_slot = agent.current_slot;
+        input.agent_inputs.push_back(agent_input);
+    }
+
+    std::array<int, 3> fired{};
+    for (int tick = 0; tick < 100; ++tick) {
+        world = stepWorld(world, input, map);
+        ASSERT_EQ(world.agents.size(), suits.size());
+        for (std::size_t i = 0; i < suits.size(); ++i) {
+            EXPECT_LE(world.agents[i].energy, suit::describe(suits[i]).energy)
+                << suit::name(suits[i]) << " tick " << tick;
+            if (world.agents[i].fire_requested_this_tick) ++fired[i];
+        }
+    }
+    for (std::size_t i = 0; i < suits.size(); ++i) {
+        EXPECT_EQ(world.agents[i].suit_type, suits[i]);
+        EXPECT_GT(fired[i], 0) << suit::name(suits[i]);
+    }
+}
+
 }  // namespace
 
 }  // namespace unbound

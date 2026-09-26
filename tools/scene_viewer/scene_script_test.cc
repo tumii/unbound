@@ -192,6 +192,21 @@ TEST(ParseSceneArgsTest, MissingOutIsAnError) {
     EXPECT_TRUE(std::holds_alternative<std::string>(result));
 }
 
+TEST(ParseSceneArgsTest, SuitHeavyParses) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--suit", "heavy"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).suit, unbound::suit::SuitType::k_heavy);
+}
+
+TEST(ParseSceneArgsTest, SuitDisplayNameIsAnErrorNamingTheFlag) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--suit", "Heavy"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_NE(std::get<std::string>(result).find("--suit"), std::string::npos)
+        << std::get<std::string>(result);
+}
+
 TEST(ParseSceneArgsTest, ZeroSizeIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--size", "0x0"});

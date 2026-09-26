@@ -1039,6 +1039,17 @@ TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeSuitByte) {
     EXPECT_THROW(decodeOverview(bad_suit), std::runtime_error);
 }
 
+// The boundary below the rejected k_count byte: the last valid suit decodes.
+TEST(MessagesTest, OverviewDecodeAcceptsTheLastValidSuitByte) {
+    OverviewFrame frame;
+    frame.map_width_mm = 1000;
+    frame.map_depth_mm = 1000;
+    OverviewAgent agent = makeOverviewAgent(1, false);
+    agent.suit = static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1);
+    frame.agents = {agent};
+    EXPECT_EQ(decodeOverview(encodeOverview(frame)), frame);
+}
+
 TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeTeamIdByte) {
     std::vector<std::byte> bad_team = overviewHeader(1);
     appendU64LE(bad_team, 1);
