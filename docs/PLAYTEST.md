@@ -390,3 +390,13 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 681. In `configs/default.server.cfg` set `server_clamp = no_slice`, then `./play --host`; join from a second client started in 2D. Correct: after joining, the client is in third person on the 3D backend, X does nothing, Z flips first/third. Wrong: the slice view appears, or X still cycles side views. Over-corrected: Z is blocked too, or the client is stuck in first person.
 682. The same with `server_clamp = none`: X still reaches the slice view. With `y0`: the forced slice as before, Z blocked.
 683. Leave the no-slice server and play locally: X works again. Wrong: X stays inert after leaving (the latch did not clear).
+
+## EA. Projectile map edge (PLAN-projectile-map-edge, merged 2026-09-27 `58069d1`; edge crossing, stamp, expiry, fade curve, rolling/resting/slope crossings, crossing-tick agent hit and codec tested; 3D fade photographed in `/tmp/unbound_sv/mapedge*/` (mortar from the player's eye: `mapedge3/B_mortar_first`); never photographed: the 2D slice view and the railgun past the edge)
+
+684. Local, `rolling_hills`, walk to a map edge. Fire a disc, a mortar, the chaingun and a grenade over the edge. Correct: each flies on through the boundary wall, fades within about a second, and never explodes. Wrong: a flash or blast at the edge. Over-corrected: the round vanishes at the wall instead of fading.
+685. Fire a disc at the ground right at the edge: it still explodes on the ground inside the map.
+686. Throw the flag at the edge: it stays in.
+687. 2D slice view, same test along the slice: rounds leave and fade (head and trail).
+688. Roll a bouncy grenade along the ground toward the edge (and down a slope that crosses it): it leaves and fades. Wrong: it sits at the edge and explodes at its fuse.
+689. Stand about 10 m from an edge, have a bot or a second client stand right at the edge, and hit it with the chaingun firing outward: the hits land. Wrong: rounds pass through a player standing at the edge.
+690. Railgun at 10 m from an edge, fired level and then slightly down over it: the beam leaves through the wall and runs on. Wrong: it seems to enter the ground at the edge, or a bright line hangs in the void under the terrain.
