@@ -86,6 +86,8 @@ cc_test(
         ":serialization",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -442,7 +442,7 @@ struct GameConfig {
     // the arm throwable's behavior and payload (physics/loadout.hpp's armThrowFromNames) and
     // arm_item is what the arm currently holds (physics/arm_item.hpp's ArmItem): unlike the
     // suit/weapon-slot fields, their choices are the fixed literal tokens
-    // "impact|bouncy|sticky|mine|ground_mine", "explosive|kinetic|shock" and
+    // "impact|bouncy|sticky|mine|ground_mine", "explosive|impulse|shock" and
     // "grenade|protector|weapon|grapple" (config stays physics-free without needing
     // installLoadoutChoices for these two fields -- see game_config_fields.cpp), defaulting to
     // "bouncy"/"explosive"/"grenade" (today's plain grenade). arm_weapon (PLAN-arm-alternatives) is

@@ -825,7 +825,7 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
 }
 
 // PLAN-shock-payload-flag-drop: wire 29 -- weapon::PayloadType::k_shock round-trips on every
-// carrier (PlayerState::arm_weapon, ProjectileState::payload, DeployableState::payload), plus
+// carrier (PlayerState::arm_weapon, ProjectileState::weapon, DeployableState::payload), plus
 // PlayerState::overcharge_remaining_ns.
 
 TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
