@@ -331,6 +331,9 @@ void drawBarMarkers(ImDrawList* draw_list, ImVec2 origin, ImVec2 size,
     }
 }
 
+/// \brief Draws a bar's body at `origin`/`size`: the dark track, the fill for `fraction` in
+///   `fill_color` (from the left for a `horizontal` bar, from the bottom otherwise), then
+///   `drawBarMarkers` at `markers`, then (when `box`) the light border on top.
 void drawBarShape(ImDrawList* draw_list, ImVec2 origin, ImVec2 size, float fraction,
                   ImU32 fill_color, bool horizontal, bool box, std::span<float const> markers) {
     ImVec2 const end(origin.x + size.x, origin.y + size.y);
@@ -542,22 +545,25 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
         drawOverchargePulse(draw_list, snap, hud_state.now, ImVec2(rect.x, rect.y),
                             ImVec2(rect.w, rect.h));
     }
-    // Drawn after the fill (in front of it, so it is never painted over) and INSIDE the bar's own
-    // rect, anchored to its bottom-right (south-east) corner -- just the numeric reading now (e.g.
-    // "80/100"), since the stat's name draws above per the block at the top of this function; empty
-    // for `k_arm` (no discrete number to show), which then draws no inside label at all.
-    // PLAN-overcharge-visuals fix round 1: addTextWithHalo (both diagonals, always fully opaque),
-    // not addTextWithShadow's single fixed-alpha corner -- the energy reading sits over the
-    // overcharge pulse's light, near-opaque yellow fill during the blink, where a 1px shadow alone
-    // measured as the HUD's lowest-contrast number at 720p.
+    // The numeric reading (e.g. "80/100") sits OUTSIDE the bar body (PLAN-hud-findings fix round
+    // 1: inside, it covered the energy bar's dash markers): a horizontal bar draws it
+    // right-aligned on the caption row, the same row as the left-aligned stat name, bottoms
+    // aligned just above the bar; a vertical bar (too narrow to share that row) draws it centred
+    // on the bar one row higher, directly above the stat name. Empty for `k_arm`. Haloed
+    // (addTextWithHalo) as before.
     if (e.label) {
         std::string const value = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
         if (!value.empty()) {
             ImVec2 const value_size =
                 calcTextSizeAt(value.c_str(), render::k_hud_row_value_font_px);
-            ImVec2 const value_pos(
-                rect.x + rect.w - value_size.x - render::k_hud_row_value_inset_px,
-                rect.y + rect.h - value_size.y - render::k_hud_row_value_inset_px);
+            float const caption_row_bottom = rect.y - render::k_hud_row_caption_gap_px;
+            ImVec2 value_pos(rect.x + rect.w - value_size.x, caption_row_bottom - value_size.y);
+            if (!e.horizontal) {
+                float const name_h = calcTextSizeAt("Ag", render::k_hud_row_caption_font_px).y;
+                value_pos = ImVec2(
+                    rect.x + (rect.w - value_size.x) / 2.0f,
+                    caption_row_bottom - name_h - render::k_hud_row_caption_gap_px - value_size.y);
+            }
             addTextWithHalo(draw_list, value_pos, IM_COL32(255, 255, 255, 255), value.c_str(),
                             render::k_hud_row_value_font_px);
         }
@@ -1165,13 +1171,20 @@ ImU32 whiteAt(float alpha) {
     return IM_COL32(255, 255, 255, static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f));
 }
 
-/// \brief Draws the viewer's FOV on the minimap around `center`: the white wedge between `rays`
-///   then the two rays, `thickness` px wide.
+/// \brief Black at `alpha` in [0, 1] as an ImU32.
+ImU32 blackAt(float alpha) {
+    return IM_COL32(0, 0, 0, static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f));
+}
+
+/// \brief Draws the viewer's FOV on the minimap around `center`: the dark wedge between `rays`
+///   then the two white rays, `thickness` px wide, each over a black halo.
 /// \detail The span from the rays' inner to outer end is split into `render::k_fov_bands` equal
-///   bands. Each band of the wedge is a quad between the two rays whose inner and outer vertices
-///   carry `render::minimapFovAlpha(f).fill` at their own radius fraction `f`, so the tint fades
-///   smoothly from the ego outward; each ray band is a line segment at the `.ray` alpha of its
-///   midpoint. The wedge is drawn first so the rays sit on top of it.
+///   bands. Each band of the wedge is a black quad between the two rays whose inner and outer
+///   vertices carry `render::minimapFovAlpha(f).fill` at their own radius fraction `f`, so the
+///   shade fades smoothly from the ego outward (a dark tint survives light and patterned terrain;
+///   a white one did not). Each ray band is a white segment at the `.ray` alpha of its midpoint,
+///   drawn over a black segment `thickness + 2` px wide at `.ray * k_fov_ray_halo_factor`. The
+///   wedge is drawn first, then every halo, then the rays.
 void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
                          std::array<render::MinimapFovRay, 2> const& rays, float thickness) {
     auto const at = [&](render::MinimapFovRay const& ray, float t) {
@@ -1183,8 +1196,8 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
     for (int i = 0; i < render::k_fov_bands; ++i) {
         float const t0 = static_cast<float>(i) * band;
         float const t1 = t0 + band;
-        ImU32 const near_color = whiteAt(render::minimapFovAlpha(t0).fill);
-        ImU32 const far_color = whiteAt(render::minimapFovAlpha(t1).fill);
+        ImU32 const near_color = blackAt(render::minimapFovAlpha(t0).fill);
+        ImU32 const far_color = blackAt(render::minimapFovAlpha(t1).fill);
         draw_list->PrimReserve(6, 4);
         ImDrawIdx const base = static_cast<ImDrawIdx>(draw_list->_VtxCurrentIdx);
         draw_list->PrimWriteVtx(at(rays[0], t0), uv, near_color);
@@ -1198,12 +1211,20 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
         draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 2));
         draw_list->PrimWriteIdx(static_cast<ImDrawIdx>(base + 3));
     }
-    for (render::MinimapFovRay const& ray : rays) {
-        for (int i = 0; i < render::k_fov_bands; ++i) {
-            float const t0 = static_cast<float>(i) * band;
-            float const t1 = t0 + band;
-            draw_list->AddLine(at(ray, t0), at(ray, t1),
-                               whiteAt(render::minimapFovAlpha(0.5f * (t0 + t1)).ray), thickness);
+    for (bool const halo : {true, false}) {
+        for (render::MinimapFovRay const& ray : rays) {
+            for (int i = 0; i < render::k_fov_bands; ++i) {
+                float const t0 = static_cast<float>(i) * band;
+                float const t1 = t0 + band;
+                float const alpha = render::minimapFovAlpha(0.5f * (t0 + t1)).ray;
+                if (halo) {
+                    draw_list->AddLine(at(ray, t0), at(ray, t1),
+                                       blackAt(alpha * render::k_fov_ray_halo_factor),
+                                       thickness + 2.0f);
+                } else {
+                    draw_list->AddLine(at(ray, t0), at(ray, t1), whiteAt(alpha), thickness);
+                }
+            }
         }
     }
 }
@@ -1211,12 +1232,13 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
 /// \brief Draws one agent on the HUD minimap through `drawOverviewAgentSymbol`.
 /// \detail For the viewer row with both `viewer_heading_yaw` and `viewer_fov_deg` set and a
 ///   non-zero heading, the facing is drawn as the two edges of the live horizontal FOV
-///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees) over a faint wedge
-///   (`drawMinimapFovWedge`, fading outward), white, `1.5 * scale` thick, each starting just
-///   outside the viewer ring's line and running `render::k_overview_fov_ray_length_factor *
-///   radius` further out; the symbol, drawn after, gets no centre tick. Otherwise the viewer gets
-///   the single heading tick of `render::k_overview_heading_tick_factor * radius` from
-///   `render::minimapHeadingDirection`, and a non-viewer gets no tick.
+///   (`render::minimapFovRays`, the FOV clamped to [1, 179] degrees) over a faint dark wedge
+///   (`drawMinimapFovWedge`, fading outward), white on a black halo, `1.5 * scale` thick, each
+///   starting just outside the viewer ring's line and running
+///   `render::k_overview_fov_ray_length_factor * radius` further out; the symbol, drawn after, gets
+///   no centre tick. Otherwise the viewer gets the single heading tick of
+///   `render::k_overview_heading_tick_factor * radius` from `render::minimapHeadingDirection`, and
+///   a non-viewer gets no tick.
 void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
                       OverviewAgent const& agent, float scale,
                       std::optional<double> viewer_heading_yaw,

@@ -415,22 +415,22 @@ int main(int argc, char** argv) {
     };
 
     // --match's own scripted `announce` feed (PLAN-ctf-hud fix round 2, PLAN-scoreboard-event-log
-    // fix round 1): three lines at decreasing alpha, one per AnnouncementTone -- "guy"'s name is
-    // its own segment, in team 1's colour, exactly how app/main.cpp resolves a real roster name.
+    // fix round 1): three lines at decreasing alpha, a team-1 viewer watching team 2's flag
+    // taken, returned and captured by "guy" (team 1) -- "guy"'s name and the tinted "flag" word
+    // are their own segments, exactly how app/main.cpp resolves a real line.
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
         unbound::HudTextSegment const guy{"guy", scripted_name_color(1)};
-        unbound::HudTextSegment const red_flag{"flag", scripted_name_color(2)};
-        unbound::HudTextSegment const blue_flag{"flag", scripted_name_color(1)};
+        unbound::HudTextSegment const team2_flag{"flag", scripted_name_color(2)};
         scripted_announcements.push_back(
-            unbound::HudAnnouncement{{{"the "}, red_flag, {" was taken by "}, guy},
+            unbound::HudAnnouncement{{{"the "}, team2_flag, {" was taken by "}, guy},
                                      unbound::AnnouncementTone::k_good,
                                      1.0f});
         scripted_announcements.push_back(unbound::HudAnnouncement{
-            {{"the "}, blue_flag, {" was returned"}}, unbound::AnnouncementTone::k_good, 0.6f});
+            {{"the "}, team2_flag, {" was returned"}}, unbound::AnnouncementTone::k_bad, 0.6f});
         scripted_announcements.push_back(
-            unbound::HudAnnouncement{{{"the "}, blue_flag, {" was captured by "}, guy},
-                                     unbound::AnnouncementTone::k_bad,
+            unbound::HudAnnouncement{{{"the "}, team2_flag, {" was captured by "}, guy},
+                                     unbound::AnnouncementTone::k_good,
                                      0.2f});
     }
 
