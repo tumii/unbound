@@ -582,5 +582,92 @@ TEST(RemoteProjectileReconstructor,
     }
 }
 
+// PLAN-weapon-behavior-everywhere: a k_attach for a tracked sticky round makes it ride the named
+// agent from the client's own agent list across later step calls.
+NetGameEvent makeAttachEvent(TickPoint tick, std::uint64_t projectile_id, std::uint64_t agent_id,
+                             Vec3<ExactLength> offset) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_attach;
+    e.tick = tick;
+    e.owner = k_remote_id;
+    e.projectile_id = projectile_id;
+    e.attached_agent = agent_id;
+    e.attach_offset = offset;
+    return e;
+}
+
+PlayerState agentAt(std::uint64_t id, Vec3Point<ExactLength> position) {
+    PlayerState a;
+    a.agent_id = id;
+    a.armor = 100;
+    a.position = position;
+    a.prev_position = position;
+    a.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 0 * mm / s};
+    return a;
+}
+
+TEST(RemoteProjectileReconstructor, AttachEventMakesAStickyRoundFollowTheSuppliedAgent) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint = freeHeading();
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+    NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, 77);
+    fire.weapon = weapon::WeaponType::k_impaler_ex_s;
+    ASSERT_EQ(weapon::behavior(fire.weapon), weapon::ImpactBehavior::k_sticky);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    TickPoint const attach_tick = tickFromNanos(toNanos(fire_tick) + 3 * k_physics_tick_ns);
+    reconstructor.step(attach_tick, map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+
+    constexpr std::uint64_t k_agent = 5;
+    Vec3<ExactLength> const offset{100 * mm, 0 * mm, 900 * mm};
+    reconstructor.ingest({makeAttachEvent(attach_tick, 77, k_agent, offset)}, constraint);
+
+    Vec3Point<ExactLength> const first{480'000 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const second{481'000 * mm, 200 * mm, 50 * mm};
+    std::vector<PlayerState> const others = {agentAt(9, second)};
+
+    reconstructor.step(tickFromNanos(toNanos(attach_tick) + k_physics_tick_ns), map, constraint, {},
+                       {agentAt(k_agent, first), others[0]});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    ProjectileState const& on_first = reconstructor.projectiles()[0];
+    EXPECT_EQ(on_first.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(on_first.attached_agent, k_agent);
+    Vec3Point<ExactLength> const expect_first = first + offset;
+    EXPECT_QUANTITY_EQ(expect_first.x, on_first.position.x);
+    EXPECT_QUANTITY_EQ(expect_first.z, on_first.position.z);
+
+    reconstructor.step(tickFromNanos(toNanos(attach_tick) + 2 * k_physics_tick_ns), map, constraint,
+                       {}, {agentAt(k_agent, second)});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    ProjectileState const& on_second = reconstructor.projectiles()[0];
+    EXPECT_EQ(on_second.motion, ProjectileMotion::k_attached);
+    Vec3Point<ExactLength> const expect_second = second + offset;
+    EXPECT_QUANTITY_EQ(expect_second.x, on_second.position.x);
+    EXPECT_QUANTITY_EQ(expect_second.y, on_second.position.y);
+    EXPECT_QUANTITY_EQ(expect_second.z, on_second.position.z);
+    EXPECT_QUANTITY_EQ(3000 * mm / s, on_second.velocity.x);
+}
+
+TEST(RemoteProjectileReconstructor, AttachEventForANonStickyRoundIsIgnored) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint = freeHeading();
+    TickPoint const fire_tick = tickFromNanos(10 * k_physics_tick_ns);
+    NetGameEvent const fire = makeFireEvent(fire_tick, k_remote_id, 78);
+    ASSERT_NE(weapon::behavior(fire.weapon), weapon::ImpactBehavior::k_sticky);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(fire_tick, map, constraint, {}, {});
+    reconstructor.ingest(
+        {makeAttachEvent(fire_tick, 78, 5, Vec3<ExactLength>{0 * mm, 0 * mm, 900 * mm})},
+        constraint);
+    reconstructor.step(tickFromNanos(toNanos(fire_tick) + k_physics_tick_ns), map, constraint, {},
+                       {agentAt(5, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm})});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1u);
+    EXPECT_EQ(reconstructor.projectiles()[0].motion, ProjectileMotion::k_free);
+}
+
 }  // namespace
 }  // namespace unbound
