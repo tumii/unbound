@@ -2442,7 +2442,22 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(input, &predicted_debug);
-                session_view.observeRounds(client->state());
+                {
+                    // The ledger sees what the renderer draws: remote rounds from the
+                    // reconstructor (stepped to this predicted tick; the per-loop step below is
+                    // then a no-op), own rounds from the predicted world.
+                    WorldState const& predicted_world = client->state();
+                    remote_reconstructor.step(client->tick(), *active_map,
+                                              announced_constraint.value_or(MovementConstraint{}),
+                                              predicted_world.deployables, predicted_world.agents);
+                    WorldState observed;
+                    observed.tick = predicted_world.tick;
+                    observed.projectiles = remote_reconstructor.projectiles();
+                    for (ProjectileState const& p : predicted_world.projectiles) {
+                        if (p.owner == local_id) observed.projectiles.push_back(p);
+                    }
+                    session_view.observeRounds(observed);
+                }
                 session_view.setAgentDebug(std::move(predicted_debug));
                 if (predicted.attach_refused) session_view.setAttachRefused(true);
                 input_history.push_back(predicted.controls);

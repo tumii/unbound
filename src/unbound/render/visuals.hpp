@@ -157,6 +157,16 @@ inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 12.0 * mm;
 ///   in both backends (PLAN-tracer-visibility: a little bolder than the grapple line's 2.5 px).
 inline constexpr double k_projectile_trail_min_px = 3.0;
 
+/// \brief The smallest 3D radius a non-beam projectile's head or trail sample
+///   `camera_distance_mm` from the camera is drawn at: `(k_projectile_trail_min_px / 2) *
+///   camera_distance_mm / viewport_px_per_radian`, the radius that subtends
+///   `k_projectile_trail_min_px` on screen. 0 at distance 0, linear in distance. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailFloorRadiusMm(double camera_distance_mm,
+                                                                double viewport_px_per_radian) {
+    return ((k_projectile_trail_min_px / 2.0) * camera_distance_mm / viewport_px_per_radian) * mm;
+}
+
 /// \brief The 3D draw radius of a `kind` head/trail sample `camera_distance_mm` from the camera:
 ///   `max(projectileHeadRenderRadiusMm(kind), (k_projectile_trail_min_px / 2) *
 ///   camera_distance_mm / viewport_px_per_radian)`, so the sample never subtends less than
@@ -165,8 +175,8 @@ inline constexpr double k_projectile_trail_min_px = 3.0;
 [[nodiscard]] inline MilliMeterF64 projectileTrailRadiusMm(weapon::ProjectileType kind,
                                                            double camera_distance_mm,
                                                            double viewport_px_per_radian) {
-    double const floor_mm =
-        (k_projectile_trail_min_px / 2.0) * camera_distance_mm / viewport_px_per_radian;
+    double const floor_mm = projectileTrailFloorRadiusMm(camera_distance_mm, viewport_px_per_radian)
+                                .numerical_value_in(mm);
     double const head_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
     return (head_mm > floor_mm ? head_mm : floor_mm) * mm;
 }
