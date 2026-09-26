@@ -91,8 +91,8 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -113,8 +113,8 @@ TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
-    input.jet_held = true;
-    input.move_forward = true;
+    input.controls.jet_held = true;
+    input.controls.move_forward = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map, freeHeading());
     PlayerState const next = next_step.state;
@@ -139,8 +139,8 @@ TEST(JetGroundEffectStepTest, ClampedForwardOnlyJetStillHovers) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // feet on the ground
     PlayerInputState input;
-    input.jet_held = true;
-    input.move_forward = true;
+    input.controls.jet_held = true;
+    input.controls.move_forward = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);  // default: clamped
     PlayerState const next = next_step.state;
@@ -159,8 +159,8 @@ TEST(JetGroundEffectStepTest, OneAndAHalfMetresClearanceGivesGainWithinOnePercen
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -176,8 +176,8 @@ TEST(JetGroundEffectStepTest, FiveMetresClearanceIsBeyondCastRangeAndGetsExactly
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -196,7 +196,7 @@ TEST(JetGroundEffectStepTest, HoverNearGroundStillExactlyCancelsGravity) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
     PlayerInputState input;
-    input.jet_held = true;  // no thrust_z, no move keys: hover
+    input.controls.jet_held = true;  // no thrust_z, no move keys: hover
 
     AgentStep const next_step = step(state, input, k_step_now, map);
     PlayerState const next = next_step.state;
@@ -209,8 +209,8 @@ TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState jet_input;
-    jet_input.jet_held = true;
-    jet_input.thrust_z = 1;
+    jet_input.controls.jet_held = true;
+    jet_input.controls.thrust_z = 1;
     AgentStep const jetted_step = step(state, jet_input, k_step_now, map);
     PlayerState const jetted = jetted_step.state;
     ASSERT_EQ(jetted_step.debug.jet_clearance_mm, 0.0);  // sanity: the branch actually ran
@@ -224,8 +224,8 @@ TEST(JetGroundEffectStepTest, ClearanceResetsToTheSentinelWhenNotJetting) {
 TEST(JetGroundEffectStepTest, EnergyDrainIsTheSameRegardlessOfTheGroundEffectGain) {
     GameMap const map = makeFlatGroundMap();
     PlayerInputState input;
-    input.jet_held = true;
-    input.thrust_z = 1;
+    input.controls.jet_held = true;
+    input.controls.thrust_z = 1;
 
     PlayerState grounded = freshAgent();
     grounded.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // gain 2
@@ -247,9 +247,9 @@ TEST(LastDashAtTest, DashStampsTheTickItHappened) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState input;
-    input.jet_held = true;
-    input.dash_pressed = true;
-    input.move_right = true;
+    input.controls.jet_held = true;
+    input.intents.dash_pressed = true;
+    input.controls.move_right = true;
 
     PlayerState const next = step(state, input, k_step_now, map).state;
 
@@ -263,9 +263,9 @@ TEST(LastDashAtTest, LaterTicksCarryTheStampAndTheFlameEndsAfterTheFlashTicks) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
     TickPoint now = k_step_now;
     TickPoint const dash_tick = now;
     state = step(state, dash_input, now, map).state;
@@ -288,9 +288,9 @@ TEST(LastDashAtTest, ASecondDashRestamps) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
     TickPoint now = k_step_now;
     state = step(state, dash_input, now, map).state;
 
@@ -316,8 +316,8 @@ TEST(DashFlashActiveTest, EmptyStampIsInactive) {
 TEST(JetGroundEffectSmokeTest, GroundEffectLiftsAJettingAgentHigherThanTheSameJetOutOfRange) {
     GameMap const map = makeFlatGroundMap();
     PlayerInputState jet_input;
-    jet_input.jet_held = true;
-    jet_input.thrust_z = 1;
+    jet_input.controls.jet_held = true;
+    jet_input.controls.thrust_z = 1;
     WorldInput input_msg;
     input_msg.agent_inputs.push_back(jet_input);
 

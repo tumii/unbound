@@ -296,7 +296,7 @@ void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& in
     }
     Vec3<double> const view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
-    Vec3<Length> const to_aim = toLengthVec(input.aim_target) - origin;
+    Vec3<Length> const to_aim = toLengthVec(input.intents.aim_target) - origin;
     Vec3<double> const dir = magnitude(to_aim) < 1.0 * mm ? view_dir : normalized(to_aim);
     Vec3<Speed> const launch_velocity = Vec3<Speed>{agent.body.velocity} + dir * flagThrowSpeed();
 

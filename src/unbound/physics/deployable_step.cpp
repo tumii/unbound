@@ -182,14 +182,14 @@ Vec3Point<ExactLength> deployPlacement(PlayerState const& placer, PlayerInputSta
     // The capsule centre's x/y equal the feet's (only z is offset by half the suit height), so
     // the horizontal aim below needs no z term at all -- only the ground probe (which starts
     // from the feet, not the capsule centre) reads feet_z directly.
-    double const aim_x = static_cast<double>(toMillimeters(input.aim_target.x)) - feet_x;
-    double const aim_y = static_cast<double>(toMillimeters(input.aim_target.y)) - feet_y;
+    double const aim_x = static_cast<double>(toMillimeters(input.intents.aim_target.x)) - feet_x;
+    double const aim_y = static_cast<double>(toMillimeters(input.intents.aim_target.y)) - feet_y;
     double const horizontal_len = std::sqrt(aim_x * aim_x + aim_y * aim_y);
 
     double dir_x;
     double dir_y;
     if (horizontal_len < 1.0) {
-        double const heading = yawFromQuantum(input.view_yaw);
+        double const heading = yawFromQuantum(input.controls.view_yaw);
         dir_x = std::cos(heading);
         dir_y = std::sin(heading);
     } else {
@@ -228,9 +228,9 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
     d.team_id = kind == DeployableKind::k_mine ? 0 : placer.team_id;
     d.center = center;
     d.half_extents = deployableHalfExtents(kind);
-    d.yaw = input.view_yaw;
+    d.yaw = input.controls.view_yaw;
     d.kind = kind;
-    d.aim_yaw = input.view_yaw;
+    d.aim_yaw = input.controls.view_yaw;
     d.aim_pitch = 0;
 
     switch (kind) {

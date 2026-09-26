@@ -582,11 +582,11 @@ MagazineTick stepMagazine(weapon::WeaponDescription const& spec, std::uint8_t ro
 
 PlayerInputState heldInput(PlayerInputState const& input) {
     PlayerInputState held;
-    held.timestamp = input.timestamp;
-    held.aim_target = input.aim_target;
-    held.desired_slot = input.desired_slot;
-    held.view_yaw = input.view_yaw;
-    held.view_pitch = input.view_pitch;
+    held.controls.tick = input.controls.tick;
+    held.intents.aim_target = input.intents.aim_target;
+    held.intents.select_slot = input.intents.select_slot;
+    held.controls.view_yaw = input.controls.view_yaw;
+    held.controls.view_pitch = input.controls.view_pitch;
     return held;
 }
 
@@ -635,7 +635,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // across armors.
     double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
     bool const jetting =
-        input.jet_held &&
+        input.controls.jet_held &&
         (prev.body.jetting ? prev.vitals.energy > 0
                            : static_cast<double>(prev.vitals.energy) >= jet_initiate_threshold);
     // Grounded is "at the top of the bearing interval", within the tolerance the
@@ -656,7 +656,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // floor already bears. No structures and no regions => terrain path
     // byte-unchanged.
     FaceSupport const face0 = classifyFaceSupport(
-        map, toLengthVec(prev.body.position), volume, input.attach_held,
+        map, toLengthVec(prev.body.position), volume, input.controls.attach_held,
         FaceAttachState{prev.body.structure_supported, prev.body.wall_supported},
         /*allow_region=*/!grounded, prev_v, solids);
     bool structure_support_active = false;
@@ -686,16 +686,16 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // walking/skiing, jump's directional boost, and picking the dash
     // direction.
     double dir_x = 0.0;
-    if (input.move_left && !input.move_right) dir_x = -1.0;
-    if (input.move_right && !input.move_left) dir_x = 1.0;
-    double const dir_z = static_cast<double>(input.thrust_z);
+    if (input.controls.move_left && !input.controls.move_right) dir_x = -1.0;
+    if (input.controls.move_right && !input.controls.move_left) dir_x = 1.0;
+    double const dir_z = static_cast<double>(input.controls.thrust_z);
     // Forward/back: only meaningful unclamped (clamped ignores heading/W/S
     // entirely, see the walk_direction split below), but computed here,
     // ahead of that split, because the wall-ride line engage check below
     // needs it too.
     double dir_f = 0.0;
-    if (input.move_forward && !input.move_back) dir_f = 1.0;
-    if (input.move_back && !input.move_forward) dir_f = -1.0;
+    if (input.controls.move_forward && !input.controls.move_back) dir_f = 1.0;
+    if (input.controls.move_back && !input.controls.move_forward) dir_f = -1.0;
     bool const movement_key_held = dir_x != 0.0 || dir_f != 0.0;
 
     // Surface-relative ride line for a steep structure face held this tick
@@ -715,11 +715,12 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // line (below). Holding jump routes to the into/off-face thrust maneuver
     // instead. `jetting` already implies jet held and energy > 0, so an empty
     // pool exerts nothing -- the ride falls to the non-jetting edge-hold path.
-    bool const jet_hold = attached_face && jetting && input.attach_held && input.thrust_z != 1;
+    bool const jet_hold =
+        attached_face && jetting && input.controls.attach_held && input.controls.thrust_z != 1;
     Vec3<double> wall_line{};
     if (attached_face && (movement_key_held || jet_hold)) {
         Vec3<Speed> const attach_tangential = prev_v - normal0 * dot(prev_v, normal0);
-        wall_line = wallRideLine(input.view_yaw, normal0, attach_tangential, dir_x);
+        wall_line = wallRideLine(input.controls.view_yaw, normal0, attach_tangential, dir_x);
     }
 
     // The horizontal accel direction ("walk direction") depends on the session
@@ -745,7 +746,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         slice_dir = Vec3<double>{slice.direction.x, slice.direction.y, slice.direction.z};
         walk_direction = slice_dir * dir_x;
     } else {
-        double const heading = yawFromQuantum(input.view_yaw);
+        double const heading = yawFromQuantum(input.controls.view_yaw);
         double const cos_h = std::cos(heading);
         double const sin_h = std::sin(heading);
         Vec3<double> const forward_dir{cos_h, sin_h, 0.0};  // (cos h, sin h)
@@ -762,7 +763,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // Dash: a direction held plus a jet double-tap within the window is an instant impulse in
     // that direction -- the mapper (input/keymap.hpp) already turned the double-tap into this
     // tick's dash_pressed edge, so step() only checks a direction is held and energy covers it.
-    bool const dash_triggered = input.dash_pressed &&
+    bool const dash_triggered = input.intents.dash_pressed &&
                                 (dir_x != 0.0 || dir_f != 0.0 || dir_z != 0.0) &&
                                 prev.vitals.energy >= suit_row.dash_energy_cost;
 
@@ -879,7 +880,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         // PLAN-night10-ski-jump-exploit fix round 2: a press while the cooldown is still running is
         // ignored outright (not queued/buffered), the same shape as the melee/arm cooldown gates
         // elsewhere in this function.
-        jump_rising_edge = input.jump_pressed && decayed_jump_cooldown <= 0 * ns;
+        jump_rising_edge = input.intents.jump_pressed && decayed_jump_cooldown <= 0 * ns;
 
         // The k_ski_min_speed gate exists only to stop a
         // leg-drive exploit: holding ski+direction from a dead stop
@@ -900,8 +901,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         // no direction key -- until the ski key is released or the body leaves the
         // detach band. Terrain keeps its leg-drive speed gate; only a held
         // structure face bypasses it.
-        effective_skiing =
-            input.ski_held && (!walking || tangential_speed >= k_ski_min_speed || attached_face);
+        effective_skiing = input.controls.ski_held &&
+                           (!walking || tangential_speed >= k_ski_min_speed || attached_face);
 
         if (effective_skiing) {
             // Clamped (the 2D test view) skis along the fixed slice. Attached to
@@ -929,8 +930,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
                 movement_accel = skiOmnidirectionalAccel(prev.suit_type, prev_v, normal0);
             }
         } else {
-            movement_accel =
-                groundModeAccel(prev.suit_type, prev_v, normal0, walk_direction, input.ski_held);
+            movement_accel = groundModeAccel(prev.suit_type, prev_v, normal0, walk_direction,
+                                             input.controls.ski_held);
         }
         // Leg drive is independent of which friction mode is active above, so
         // crossing the ski-engage threshold doesn't yank it away as a hard cliff
@@ -1138,7 +1139,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // long as it isn't overhanging -- there is no speed or approach requirement;
     // only the impact itself may refuse the grab. Structure faces and region
     // boundaries are grabbed on identical terms.
-    bool const grab_wanted = input.attach_held && !constraint.clamped();
+    bool const grab_wanted = input.controls.attach_held && !constraint.clamped();
     bool grab_committed = false;
     bool attach_refused = false;
 
@@ -1357,7 +1358,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         // A region boundary is vertical: a floor underfoot wins, so at most one
         // of the two latches is ever set.
         FaceSupport const face1 = classifyFaceSupport(
-            map, new_pos, volume, input.attach_held,
+            map, new_pos, volume, input.controls.attach_held,
             FaceAttachState{
                 structure_support_active || grab_committed || prev.body.structure_supported,
                 wall_support_active || grab_committed || prev.body.wall_supported},
@@ -1506,9 +1507,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // validated against the equipped suit at spawn time (see loadout.hpp's validateLoadout), so
     // step() need not re-check suit fit every tick.
     std::uint8_t new_current_slot = prev.slots.current;
-    if (input.desired_slot != prev.slots.current && input.desired_slot < k_inventory_slot_count &&
-        prev.loadout.weapons[input.desired_slot] != weapon::WeaponType::k_none) {
-        new_current_slot = input.desired_slot;
+    if (input.intents.select_slot.has_value() && *input.intents.select_slot != prev.slots.current &&
+        *input.intents.select_slot < k_inventory_slot_count &&
+        prev.loadout.weapons[*input.intents.select_slot] != weapon::WeaponType::k_none) {
+        new_current_slot = *input.intents.select_slot;
     }
     // Swap animation bookkeeping (presentation only, PLAN-weapon-models-2): a genuine slot change
     // records the slot just left and stamps this tick as the animation's start; otherwise both
@@ -1537,17 +1539,18 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     NanosecondI64 const decayed_melee_swing =
         std::max<NanosecondI64>(0 * ns, prev.melee.swing_remaining_ns - tick_dt);
     bool const melee_wants_to_swing =
-        input.melee_pressed ||
-        (input.fire_pressed &&
+        input.intents.melee_pressed ||
+        (input.intents.fire_pressed &&
          new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
     bool const melee_commits = melee_wants_to_swing && decayed_melee_cooldown <= 0 * ns &&
                                prev.vitals.energy >= melee_spec.energy_cost;
     NanosecondI64 const new_melee_swing = melee_commits ? melee_spec.swing : decayed_melee_swing;
     NanosecondI64 const new_melee_cooldown =
         melee_commits ? meleeCooldown(melee_weapon) : decayed_melee_cooldown;
-    std::uint16_t const new_melee_swing_yaw = melee_commits ? input.view_yaw : prev.melee.swing_yaw;
+    std::uint16_t const new_melee_swing_yaw =
+        melee_commits ? input.controls.view_yaw : prev.melee.swing_yaw;
     std::int16_t const new_melee_swing_pitch =
-        melee_commits ? input.view_pitch : prev.melee.swing_pitch;
+        melee_commits ? input.controls.view_pitch : prev.melee.swing_pitch;
     bool const melee_locks_other_weapons = new_melee_swing > 0 * ns;
     // PLAN-night8-shock-lance: the wielder pays `energy_cost` once per committed swing, hit or
     // miss (0 for the blade, a no-op) -- applied on top of this same tick's regen/drain, clamped
@@ -1577,10 +1580,11 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // 0, true}`, so it never touches the fire gate.
     std::array<MagazineTick, k_inventory_slot_count> magazine_ticks{};
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        magazine_ticks[i] = stepMagazine(
-            weapon::describe(prev.loadout.weapons[i]), prev.slots.magazine_rounds[i],
-            prev.slots.magazine_reload_remaining[i], i == new_current_slot,
-            i == new_current_slot && i != prev.slots.current, input.reload_pressed, tick_dt);
+        magazine_ticks[i] =
+            stepMagazine(weapon::describe(prev.loadout.weapons[i]), prev.slots.magazine_rounds[i],
+                         prev.slots.magazine_reload_remaining[i], i == new_current_slot,
+                         i == new_current_slot && i != prev.slots.current,
+                         input.intents.reload_pressed, tick_dt);
     }
 
     // Fire decision: the equipped slot's own catalogue row says whether it's full-auto (fires
@@ -1601,16 +1605,17 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // empty-cooldown press, so `new_cooldowns[k_arm]` is left untouched below, exactly as any
     // other refused press already leaves it.
     weapon::WeaponType const new_current_weapon = prev.loadout.weapons[new_current_slot];
-    bool const fire_rising_edge = input.fire_pressed;
+    bool const fire_rising_edge = input.intents.fire_pressed;
     bool const is_automatic_weapon = weapon::describe(new_current_weapon).firing.automatic;
     bool const railgun_has_ammo =
         new_current_weapon != weapon::WeaponType::k_railgun || prev.arm.items_ready > 0;
     bool const arm_slot_overcharge_blocked =
         overcharged && new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_arm);
-    bool const fire_requested = !melee_locks_other_weapons && !arm_slot_overcharge_blocked &&
-                                (is_automatic_weapon ? input.fire_held : fire_rising_edge) &&
-                                new_cooldowns[new_current_slot] <= 0 * ns && railgun_has_ammo &&
-                                magazine_ticks[new_current_slot].can_fire;
+    bool const fire_requested =
+        !melee_locks_other_weapons && !arm_slot_overcharge_blocked &&
+        (is_automatic_weapon ? input.intents.fire_held : fire_rising_edge) &&
+        new_cooldowns[new_current_slot] <= 0 * ns && railgun_has_ammo &&
+        magazine_ticks[new_current_slot].can_fire;
     if (fire_requested) {
         new_cooldowns[new_current_slot] =
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
@@ -1691,9 +1696,9 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // the old one.
     bool const grapple_attached =
         prev.arm.item == ArmItem::k_grapple && prev.grapple.target != GrappleTargetKind::k_none;
-    bool const grapple_cut = grapple_attached && (input.throw_held || overcharged);
+    bool const grapple_cut = grapple_attached && (input.intents.throw_held || overcharged);
     bool const arm_held =
-        !grapple_cut && !overcharged && input.throw_held && armUsesThrowKey(prev.arm.item);
+        !grapple_cut && !overcharged && input.intents.throw_held && armUsesThrowKey(prev.arm.item);
     NanosecondI64 const arm_reload_ns = armFireCooldownNs(prev.arm.item);
     NanosecondI64 const arm_charge_input = overcharged ? fromNanos(0) : prev.arm.charge_ns;
     ArmTick const arm_tick =
@@ -1812,8 +1817,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     out.melee.cooldown_remaining = new_melee_cooldown;
     out.melee.swing_yaw = new_melee_swing_yaw;
     out.melee.swing_pitch = new_melee_swing_pitch;
-    out.look.view_yaw = input.view_yaw;
-    out.look.view_pitch = input.view_pitch;
+    out.look.view_yaw = input.controls.view_yaw;
+    out.look.view_pitch = input.controls.view_pitch;
     PlayerDebugInfo debug;
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);

@@ -323,7 +323,7 @@ TEST(DeployPlacementTest, AimFiveMetersAheadReachesTheMaxReachAlongTheAim) {
     GameMap const map = flatFloor();
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState input;
-    input.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    input.intents.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
     Vec3Point<ExactLength> const center =
         deployPlacement(placer, input, map, DeployableKind::k_protector_turret);
     EXPECT_EQ(toMillimeters(center.x), 2000);
@@ -336,8 +336,8 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
     GameMap const map = flatFloor();
     PlayerState const placer = makePlacer(0.0, 0.0, 0.0);
     PlayerInputState input;
-    input.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, -5000 * mm};  // straight down
-    input.view_yaw = yawToQuantum(0.0);                                     // world +x
+    input.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, -5000 * mm};  // straight down
+    input.controls.view_yaw = yawToQuantum(0.0);                                    // world +x
     Vec3Point<ExactLength> const center =
         deployPlacement(placer, input, map, DeployableKind::k_mine);
     EXPECT_GT(toMillimeters(center.x), 0);
@@ -351,7 +351,7 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     placer.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_impulse);
     PlayerInputState input;
-    input.view_yaw = 1234;
+    input.controls.view_yaw = 1234;
     Vec3Point<ExactLength> const center{1000 * mm, 2000 * mm, 300 * mm};
     DeployableState const d = placedDeployable(DeployableKind::k_mine, placer, input, center, 42);
 

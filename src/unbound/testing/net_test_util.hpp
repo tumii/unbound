@@ -63,19 +63,19 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// \brief A firing, moving, jetting input pattern, deterministic per tick
 /// index `t`: `timestamp = t * k_test_tick_ns`; `move_right` true while
 /// `(t / 12) % 2 == 0` (toggles every 12 ticks); `jet_held` true except when
-/// `t % 3 == 0`; `fire_held` true while `(t % 6) < 2`; `desired_slot =
-/// InventorySlot::k_weapon_2`; `aim_target = (6000, 0, 1500)` mm.
+/// `t % 3 == 0`; `fire_held` true while `(t % 6) < 2`; `select_slot =
+/// InventorySlot::k_weapon_2` every tick; `aim_target = (6000, 0, 1500)` mm.
 /// \detail The timestamp is overwritten with the tick-tag by
 /// `GameClient::predict`; it only matters for tests that queue inputs
 /// directly.
 [[nodiscard]] inline PlayerInputState egoInput(int t) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-    in.move_right = (t / 12) % 2 == 0;
-    in.jet_held = (t % 3) != 0;
-    in.fire_held = (t % 6) < 2;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+    in.controls.move_right = (t / 12) % 2 == 0;
+    in.controls.jet_held = (t % 3) != 0;
+    in.intents.fire_held = (t % 6) < 2;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
 }
 
@@ -87,9 +87,9 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// correction has to fix.
 [[nodiscard]] inline PlayerInputState botInput(int t) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-    in.move_left = (t / 8) % 2 == 0;
-    in.jet_held = (t % 2) == 0;
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
+    in.controls.move_left = (t / 8) % 2 == 0;
+    in.controls.jet_held = (t % 2) == 0;
     return in;
 }
 

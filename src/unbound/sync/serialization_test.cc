@@ -331,21 +331,21 @@ TEST(SerializationTest, LeanSnapshotOmitsProjectilesAndExplosions) {
 TEST(SerializationTest, WorldInputRoundTrips) {
     WorldInput original;
     PlayerInputState ego;
-    ego.timestamp = tickFromNanos(990'000'000);
-    ego.move_right = true;
-    ego.move_forward = true;  // free-heading second axis
-    ego.jet_held = true;
-    ego.thrust_z = -1;
-    ego.jump_pressed = true;
-    ego.ski_held = true;
-    ego.attach_held = true;
-    ego.dash_pressed = true;
-    ego.fire_held = true;
-    ego.fire_pressed = true;
-    ego.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
-    ego.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
-    ego.view_yaw = 40000;    // arbitrary heading past the half circle
-    ego.view_pitch = -5000;  // arbitrary negative (downward) pitch
+    ego.controls.tick = tickFromNanos(990'000'000);
+    ego.controls.move_right = true;
+    ego.controls.move_forward = true;  // free-heading second axis
+    ego.controls.jet_held = true;
+    ego.controls.thrust_z = -1;
+    ego.intents.jump_pressed = true;
+    ego.controls.ski_held = true;
+    ego.controls.attach_held = true;
+    ego.intents.dash_pressed = true;
+    ego.intents.fire_held = true;
+    ego.intents.fire_pressed = true;
+    ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    ego.intents.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
+    ego.controls.view_yaw = 40000;    // arbitrary heading past the half circle
+    ego.controls.view_pitch = -5000;  // arbitrary negative (downward) pitch
     original.agent_inputs.push_back(ego);
     original.agent_inputs.push_back(PlayerInputState{});  // a default (bot) input
 
@@ -356,25 +356,25 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     for (std::size_t i = 0; i < original.agent_inputs.size(); ++i) {
         PlayerInputState const& a = original.agent_inputs[i];
         PlayerInputState const& b = restored.agent_inputs[i];
-        EXPECT_EQ(toNanos(a.timestamp), toNanos(b.timestamp));
-        EXPECT_EQ(a.move_left, b.move_left);
-        EXPECT_EQ(a.move_right, b.move_right);
-        EXPECT_EQ(a.move_forward, b.move_forward);
-        EXPECT_EQ(a.move_back, b.move_back);
-        EXPECT_EQ(a.jet_held, b.jet_held);
-        EXPECT_EQ(a.thrust_z, b.thrust_z);
-        EXPECT_EQ(a.jump_pressed, b.jump_pressed);
-        EXPECT_EQ(a.ski_held, b.ski_held);
-        EXPECT_EQ(a.attach_held, b.attach_held);
-        EXPECT_EQ(a.dash_pressed, b.dash_pressed);
-        EXPECT_EQ(a.fire_held, b.fire_held);
-        EXPECT_EQ(a.fire_pressed, b.fire_pressed);
-        EXPECT_EQ(a.desired_slot, b.desired_slot);
-        EXPECT_EQ(toMillimeters(a.aim_target.x), toMillimeters(b.aim_target.x));
-        EXPECT_EQ(toMillimeters(a.aim_target.y), toMillimeters(b.aim_target.y));
-        EXPECT_EQ(toMillimeters(a.aim_target.z), toMillimeters(b.aim_target.z));
-        EXPECT_EQ(a.view_yaw, b.view_yaw);
-        EXPECT_EQ(a.view_pitch, b.view_pitch);
+        EXPECT_EQ(toNanos(a.controls.tick), toNanos(b.controls.tick));
+        EXPECT_EQ(a.controls.move_left, b.controls.move_left);
+        EXPECT_EQ(a.controls.move_right, b.controls.move_right);
+        EXPECT_EQ(a.controls.move_forward, b.controls.move_forward);
+        EXPECT_EQ(a.controls.move_back, b.controls.move_back);
+        EXPECT_EQ(a.controls.jet_held, b.controls.jet_held);
+        EXPECT_EQ(a.controls.thrust_z, b.controls.thrust_z);
+        EXPECT_EQ(a.intents.jump_pressed, b.intents.jump_pressed);
+        EXPECT_EQ(a.controls.ski_held, b.controls.ski_held);
+        EXPECT_EQ(a.controls.attach_held, b.controls.attach_held);
+        EXPECT_EQ(a.intents.dash_pressed, b.intents.dash_pressed);
+        EXPECT_EQ(a.intents.fire_held, b.intents.fire_held);
+        EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed);
+        EXPECT_EQ(a.intents.select_slot, b.intents.select_slot);
+        EXPECT_EQ(toMillimeters(a.intents.aim_target.x), toMillimeters(b.intents.aim_target.x));
+        EXPECT_EQ(toMillimeters(a.intents.aim_target.y), toMillimeters(b.intents.aim_target.y));
+        EXPECT_EQ(toMillimeters(a.intents.aim_target.z), toMillimeters(b.intents.aim_target.z));
+        EXPECT_EQ(a.controls.view_yaw, b.controls.view_yaw);
+        EXPECT_EQ(a.controls.view_pitch, b.controls.view_pitch);
     }
 }
 
@@ -383,45 +383,45 @@ TEST(SerializationTest, WorldInputRoundTrips) {
 // PLAN-keymapping added, including the negative thrust_z branch.
 TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(555'000'000);
-    in.move_left = true;
-    in.move_right = false;
-    in.move_forward = true;
-    in.move_back = false;
-    in.jet_held = true;
-    in.thrust_z = -1;
-    in.jump_pressed = true;
-    in.ski_held = true;
-    in.attach_held = true;
-    in.dash_pressed = true;
-    in.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
-    in.fire_held = true;
-    in.fire_pressed = true;
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.view_yaw = 12345;
-    in.view_pitch = -4000;
+    in.controls.tick = tickFromNanos(555'000'000);
+    in.controls.move_left = true;
+    in.controls.move_right = false;
+    in.controls.move_forward = true;
+    in.controls.move_back = false;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = -1;
+    in.intents.jump_pressed = true;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.intents.dash_pressed = true;
+    in.intents.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
+    in.intents.fire_held = true;
+    in.intents.fire_pressed = true;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.view_yaw = 12345;
+    in.controls.view_pitch = -4000;
 
     PlayerInputState const out = deserializePlayerInput(serializePlayerInput(in));
 
-    EXPECT_EQ(toNanos(out.timestamp), toNanos(in.timestamp));
-    EXPECT_EQ(out.move_left, in.move_left);
-    EXPECT_EQ(out.move_right, in.move_right);
-    EXPECT_EQ(out.move_forward, in.move_forward);
-    EXPECT_EQ(out.move_back, in.move_back);
-    EXPECT_EQ(out.jet_held, in.jet_held);
-    EXPECT_EQ(out.thrust_z, in.thrust_z);
-    EXPECT_EQ(out.jump_pressed, in.jump_pressed);
-    EXPECT_EQ(out.ski_held, in.ski_held);
-    EXPECT_EQ(out.attach_held, in.attach_held);
-    EXPECT_EQ(out.dash_pressed, in.dash_pressed);
-    EXPECT_EQ(toMillimeters(out.aim_target.x), toMillimeters(in.aim_target.x));
-    EXPECT_EQ(toMillimeters(out.aim_target.y), toMillimeters(in.aim_target.y));
-    EXPECT_EQ(toMillimeters(out.aim_target.z), toMillimeters(in.aim_target.z));
-    EXPECT_EQ(out.fire_held, in.fire_held);
-    EXPECT_EQ(out.fire_pressed, in.fire_pressed);
-    EXPECT_EQ(out.desired_slot, in.desired_slot);
-    EXPECT_EQ(out.view_yaw, in.view_yaw);
-    EXPECT_EQ(out.view_pitch, in.view_pitch);
+    EXPECT_EQ(toNanos(out.controls.tick), toNanos(in.controls.tick));
+    EXPECT_EQ(out.controls.move_left, in.controls.move_left);
+    EXPECT_EQ(out.controls.move_right, in.controls.move_right);
+    EXPECT_EQ(out.controls.move_forward, in.controls.move_forward);
+    EXPECT_EQ(out.controls.move_back, in.controls.move_back);
+    EXPECT_EQ(out.controls.jet_held, in.controls.jet_held);
+    EXPECT_EQ(out.controls.thrust_z, in.controls.thrust_z);
+    EXPECT_EQ(out.intents.jump_pressed, in.intents.jump_pressed);
+    EXPECT_EQ(out.controls.ski_held, in.controls.ski_held);
+    EXPECT_EQ(out.controls.attach_held, in.controls.attach_held);
+    EXPECT_EQ(out.intents.dash_pressed, in.intents.dash_pressed);
+    EXPECT_EQ(toMillimeters(out.intents.aim_target.x), toMillimeters(in.intents.aim_target.x));
+    EXPECT_EQ(toMillimeters(out.intents.aim_target.y), toMillimeters(in.intents.aim_target.y));
+    EXPECT_EQ(toMillimeters(out.intents.aim_target.z), toMillimeters(in.intents.aim_target.z));
+    EXPECT_EQ(out.intents.fire_held, in.intents.fire_held);
+    EXPECT_EQ(out.intents.fire_pressed, in.intents.fire_pressed);
+    EXPECT_EQ(out.intents.select_slot, in.intents.select_slot);
+    EXPECT_EQ(out.controls.view_yaw, in.controls.view_yaw);
+    EXPECT_EQ(out.controls.view_pitch, in.controls.view_pitch);
 }
 
 TEST(SerializationTest, TruncatedBufferThrows) {
@@ -512,12 +512,12 @@ TEST(SerializationTest, ArmFieldsRoundTrip) {
 
 TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
     PlayerInputState held;
-    held.throw_held = true;
-    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(held)).throw_held);
+    held.intents.throw_held = true;
+    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(held)).intents.throw_held);
 
     PlayerInputState released;
-    released.throw_held = false;
-    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).throw_held);
+    released.intents.throw_held = false;
+    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).intents.throw_held);
 }
 
 // checkedWeapon accepts every legal weapon::WeaponType byte (an arm throwable and k_none included,
@@ -715,12 +715,12 @@ TEST(SerializationTest, MeleeSwingPitchAtTheQuarterTurnBoundsSurvives) {
 
 TEST(SerializationTest, PlayerInputMeleePressedRoundTrips) {
     PlayerInputState pressed;
-    pressed.melee_pressed = true;
-    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(pressed)).melee_pressed);
+    pressed.intents.melee_pressed = true;
+    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(pressed)).intents.melee_pressed);
 
     PlayerInputState released;
-    released.melee_pressed = false;
-    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).melee_pressed);
+    released.intents.melee_pressed = false;
+    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).intents.melee_pressed);
 }
 
 TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
@@ -1948,12 +1948,12 @@ TEST(SerializationTest, MagazineFieldsRoundTrip) {
 
 TEST(SerializationTest, PlayerInputReloadPressedRoundTrips) {
     PlayerInputState pressed;
-    pressed.reload_pressed = true;
-    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(pressed)).reload_pressed);
+    pressed.intents.reload_pressed = true;
+    EXPECT_TRUE(deserializePlayerInput(serializePlayerInput(pressed)).intents.reload_pressed);
 
     PlayerInputState released;
-    released.reload_pressed = false;
-    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).reload_pressed);
+    released.intents.reload_pressed = false;
+    EXPECT_FALSE(deserializePlayerInput(serializePlayerInput(released)).intents.reload_pressed);
 }
 
 // A the ex-tip bolt projectile fired from a k_impaler_ex_l round-trips its weapon, and with it

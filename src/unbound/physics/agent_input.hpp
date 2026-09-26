@@ -1,0 +1,71 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+
+namespace unbound {
+
+/// \brief One agent's continuous per-tick commands: movement keys, jets, skis/attach and the view
+///   angles. On the wire every tick (k_inputs), applied at their tagged `tick`, coasted when
+///   missing. Movement stays server-authoritative.
+/// \detail `tick` is the tick these controls are for (the tick they produce; GameClient::predict
+///   stamps it). `move_forward`/`move_back` are consumed only in the unclamped (free-heading) sim
+///   mode (see MovementConstraint); in clamped (slice) mode the heading is the slice direction
+///   and movement is the left/right pair. `jet_held`: jets on this tick (the sim still requires
+///   energy). `thrust_z` is the vertical thrust component in {-1, 0, +1}: the thrust vector the
+///   sim resolves is (move_x, move_f, thrust_z) in the ego frame. `ski_held` engages skis
+///   (friction minimisation and the leg-drive gate); `attach_held` wants attachment to a
+///   skiable face (a fresh grab and a continued ride both read it). `view_yaw`: uint16 turns
+///   (1/65536 of a circle, core/angle.hpp convention; every bit pattern valid, wraps).
+///   `view_pitch`: int16 turns, same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn).
+struct PlayerControls {
+    TickPoint tick = tickFromNanos(0);
+    bool move_left = false;
+    bool move_right = false;
+    bool move_forward = false;
+    bool move_back = false;
+    bool jet_held = false;
+    std::int8_t thrust_z = 0;
+    bool ski_held = false;
+    bool attach_held = false;
+    std::uint16_t view_yaw = 0;
+    std::int16_t view_pitch = 0;
+};
+
+/// \brief What the local keys asked for this tick: edges, the held fire/throw levels, the slot
+///   selection and the aim point. Never on the wire -- the sim decides actions from them.
+/// \detail `jump_pressed`/`dash_pressed`/`fire_pressed`/`melee_pressed`/`reload_pressed` are edges
+///   the mapper (input/keymap.hpp) already detected; `dash_pressed` is a jet double-tap and needs
+///   a held direction and the energy (step()). `fire_held` is the fire level (automatic weapons),
+///   `throw_held` the arm key level (stepArm is the arm's own edge detector). `melee_pressed` is
+///   the direct-use melee key; step()'s melee rule also treats `fire_pressed` as a melee request
+///   while the melee slot is equipped. `reload_pressed` starts a manual magazine reload only when
+///   the equipped slot's magazine is partial and no reload runs. `select_slot` is an EDGE: set
+///   only on the tick a slot key or cycle key resolved to a slot, empty otherwise; step()
+///   switches when it names an occupied slot other than the current one. `aim_target` is the
+///   world-space point the crosshair is on (mm, fixed-point, so client and server use the
+///   identical point); the fire direction is derived at spawn from the actual spawn position
+///   toward it (physics/projectile.hpp).
+struct PlayerIntents {
+    bool jump_pressed = false;
+    bool dash_pressed = false;
+    bool fire_held = false;
+    bool fire_pressed = false;
+    bool melee_pressed = false;
+    bool reload_pressed = false;
+    bool throw_held = false;
+    std::optional<std::uint8_t> select_slot;
+    Vec3Point<ExactLength> aim_target;
+};
+
+/// \brief One agent's sampled input for one tick -- what KeyMapper, the tutorial boss, the scene
+///   runner and the stress client produce: the continuous controls plus the local intents.
+struct PlayerInputState {
+    PlayerControls controls;
+    PlayerIntents intents;
+};
+
+}  // namespace unbound

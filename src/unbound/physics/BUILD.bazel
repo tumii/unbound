@@ -37,6 +37,7 @@ cc_library(
         "loadout_stats.cpp",
     ],
     hdrs = [
+        "agent_input.hpp",
         "arm_item.hpp",
         "arm_pose.hpp",
         "attach_grip.hpp",

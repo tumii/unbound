@@ -49,14 +49,14 @@ HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
 
 HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input) {
     HudKeyLevels keys;
-    keys.move_left = input.move_left;
-    keys.move_right = input.move_right;
-    keys.move_forward = input.move_forward;
-    keys.move_back = input.move_back;
-    keys.jump = input.jump_pressed;
-    keys.ski = input.ski_held;
-    keys.jet = input.jet_held;
-    keys.attach = input.attach_held;
+    keys.move_left = input.controls.move_left;
+    keys.move_right = input.controls.move_right;
+    keys.move_forward = input.controls.move_forward;
+    keys.move_back = input.controls.move_back;
+    keys.jump = input.intents.jump_pressed;
+    keys.ski = input.controls.ski_held;
+    keys.jet = input.controls.jet_held;
+    keys.attach = input.controls.attach_held;
     return keys;
 }
 

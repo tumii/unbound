@@ -82,9 +82,7 @@ class GameClient {
 
    private:
     // Order must match m_world.agents (WorldInput is parallel-by-index); every agent but the
-    // local one gets a no-input default, EXCEPT desired_slot, seeded from that agent's own
-    // current_slot (mirrors GameServer::tick()'s fallback) so predicting a remote never reads
-    // as "switch to slot 0" and momentarily equips melee ahead of the correcting snapshot.
+    // local one gets a no-input default (no slot selection, so a remote never switches).
     WorldInput buildInput(PlayerInputState const& local_input) const;
 
     // Applies the sticky constraint override (if set) to m_world -- see

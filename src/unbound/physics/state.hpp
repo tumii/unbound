@@ -7,6 +7,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/loadout.hpp"
@@ -338,96 +339,5 @@ struct PlayerState {
 [[nodiscard]] constexpr bool isOvercharged(PlayerState const& state) {
     return state.vitals.overcharge_remaining_ns > 0 * ns;
 }
-
-/// \brief One agent's sampled input for one tick -- what KeyMapper produces and stepWorld() reads
-///   to advance PlayerState.
-/// \detail Fields already resolved to sim-level commands (jets/jump/ski/attach/dash/fire/melee/
-///   throw/slot-select), not raw keys, plus the quantized aim/view angles -- documented per field
-///   below (edge vs. level, and which sim mode each is consumed in).
-struct PlayerInputState {
-    TickPoint timestamp = tickFromNanos(0);
-    bool move_left = false;
-    bool move_right = false;
-    // Second movement axis, consumed only in the unclamped (free-heading) sim
-    // mode (see MovementConstraint): accelerate
-    // forward/back along the input's view_yaw heading. In clamped (slice) mode
-    // the sim ignores both -- the heading is the slice direction, and movement
-    // is the 1D left/right pair above -- so sampling them is behavior-neutral
-    // today.
-    bool move_forward = false;
-    bool move_back = false;
-    /// Jets on this tick, per the mapper's elemental+composite expansion (input/keymap.hpp); the
-    /// sim still requires energy > 0 to actually apply thrust.
-    bool jet_held = false;
-    /// Vertical thrust component while jetting, in {-1, 0, +1}: the thrust vector the sim resolves
-    /// is (move_x, move_f, thrust_z) in the ego frame, exactly where dir_z fed thrust vectoring and
-    /// the dash direction before the key mapper existed.
-    std::int8_t thrust_z = 0;
-    /// A jump request this tick (already an edge, detected by the mapper); the sim jumps only if
-    /// grounded.
-    bool jump_pressed = false;
-    /// Skis engaged: friction minimisation and the leg-drive gate.
-    bool ski_held = false;
-    /// Wants attachment to a skiable face: a fresh grab and a continued ride both read this.
-    bool attach_held = false;
-    /// A dash request this tick (already an edge: a jet-key double-tap within the mapper's
-    /// dash_double_tap_window); the sim ignores it when the thrust vector is zero or energy is
-    /// short.
-    bool dash_pressed = false;
-
-    // The world-space point the crosshair is aimed at (the "target"),
-    // computed main-thread-side from camera+slice each frame (screenToWorld,
-    // render/renderer.hpp). Fixed-point (mm) so it serializes exactly and both
-    // client and server use the identical point -- pixel-perfect, with no trig.
-    // The fire *direction* is derived at spawn as normalize(aim_target - the
-    // ACTUAL spawn position, i.e. the muzzle/throw origin) -- NOT the firer's
-    // own capsule center -- so the shot's trajectory passes through aim_target
-    // despite leaving from a muzzle/throw origin offset from the eye line
-    // (physics/projectile.hpp's spawnFiredProjectile/spawnThrownProjectile).
-    // The capsule-center-relative direction is still used to place that muzzle/
-    // throw origin itself, and as the fallback when aim_target is degenerate
-    // relative to the spawn position. The aim is a {base = ego, target =
-    // aim_target} pair either way; the physics thread never touches
-    // camera/screen state. (In full 3D the target generalizes to the
-    // crosshair ray's geometry hit.)
-    Vec3Point<ExactLength> aim_target;
-    bool fire_held = false;  // current mouse-down state, level for automatic weapons
-    /// A fire request this tick (edge, for semi-auto weapons); the mapper's rising edge of
-    /// fire_held.
-    bool fire_pressed = false;
-    /// A melee (E, "always ready") request this tick -- edge, the mapper's rising edge of the
-    /// bound key. step()'s melee commit rule also treats fire_pressed as a melee request when the
-    /// melee slot is equipped (LMB with the blade in hand swings too), so this is the ADDITIONAL
-    /// direct-use shortcut, not the only way to swing.
-    bool melee_pressed = false;
-    /// PLAN-impaler: a manual-reload (R) request this tick -- edge, the mapper's rising edge of
-    /// the bound key. Only meaningful for the equipped slot, and only while it holds a magazine
-    /// weapon with rounds short of a full magazine and no reload already running (see
-    /// `physics/physics_world.hpp`'s `stepMagazine`) -- a press at any other time is a no-op, not
-    /// queued.
-    bool reload_pressed = false;
-    /// The throw (arm) key level; no edge -- the sim's arm charge in PlayerState is the edge
-    /// detector (see physics_world.hpp's stepArm), so a press mid-cooldown is naturally ignored
-    /// rather than queued.
-    bool throw_held = false;
-    /// Which inventory slot the player wants equipped: whichever slot-select key/cycle was most
-    /// recently resolved to; level, not edge. `step()` only switches when this names an occupied
-    /// slot (`< k_inventory_slot_count` and `weapons[desired_slot] != k_none`).
-    std::uint8_t desired_slot = 0;
-
-    // Quantized look/heading angles, sampled at the tick boundary like the
-    // rest of input (plain integers -- no mp-units on the wire). Convention
-    // (see core/angle.hpp): a full circle == 65536 units, so a quarter turn
-    // (90 deg) is 16384 units.
-    //
-    // view_yaw: uint16 "turns", 1/65536 of a full circle. Unsigned so
-    // wraparound at 0/2*pi is free (modular uint16 overflow) -- no clamping,
-    // every bit pattern is a valid heading.
-    std::uint16_t view_yaw = 0;
-    // view_pitch: int16 "turns", same unit as yaw but signed and CLAMPED to
-    // [-16384, +16384] (i.e. +/-90 deg / +/-quarter turn) -- looking straight
-    // down/up is the limit; values never wrap.
-    std::int16_t view_pitch = 0;
-};
 
 }  // namespace unbound

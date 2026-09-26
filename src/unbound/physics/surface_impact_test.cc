@@ -233,7 +233,7 @@ TEST(SurfaceImpactTest, ArrivingTangentToASlopeCostsNothing) {
             bodyAt(suit, x0, 0, k_slope * x0, velocityMs(30.0 / len, 0, 30.0 * k_slope / len));
         ImpactRun const run = runTicks(worldWith(body), map, 15, [](int) {
             PlayerInputState in;
-            in.ski_held = true;
+            in.controls.ski_held = true;
             return in;
         });
         PlayerState const* a = findAgent(run.world, k_id);
@@ -249,20 +249,21 @@ TEST(SurfaceImpactTest, ArrivingTangentToASlopeCostsNothing) {
 
 PlayerInputState everydayMovement(int t) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
     bool const right = (t / 150) % 2 == 0;
-    in.move_right = right;
-    in.move_left = !right;
-    in.jump_pressed = (t % 7) == 0;  // repeated jumps, pressed as often as the cooldown allows
-    in.ski_held = (t / 100) % 3 == 1;
-    in.attach_held = in.ski_held;
+    in.controls.move_right = right;
+    in.controls.move_left = !right;
+    in.intents.jump_pressed =
+        (t % 7) == 0;  // repeated jumps, pressed as often as the cooldown allows
+    in.controls.ski_held = (t / 100) % 3 == 1;
+    in.controls.attach_held = in.controls.ski_held;
     return in;
 }
 
 PlayerInputState intoTheWall(int t) {
     PlayerInputState in = everydayMovement(t);
-    in.move_right = true;
-    in.move_left = false;
+    in.controls.move_right = true;
+    in.controls.move_left = false;
     return in;
 }
 
@@ -290,9 +291,9 @@ TEST(SurfaceImpactTest, SkiGrabAtTheGrabSpeedCapCostsNoArmor) {
         PlayerState const body = bodyAt(suit, k_wall_face_x_mm - 1500.0, 0, 0, velocityMs(v, 0, 0));
         ImpactRun const run = runTicks(worldWith(body), floorWithWall(), 100, [](int t) {
             PlayerInputState in;
-            in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-            in.ski_held = true;
-            in.attach_held = true;
+            in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+            in.controls.ski_held = true;
+            in.controls.attach_held = true;
             return in;
         });
         PlayerState const* a = findAgent(run.world, k_id);
@@ -312,8 +313,8 @@ WorldState freeWorldWith(PlayerState body) {
 
 PlayerInputState skiing(int t) {
     PlayerInputState in;
-    in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-    in.ski_held = true;
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+    in.controls.ski_held = true;
     return in;
 }
 

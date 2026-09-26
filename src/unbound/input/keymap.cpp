@@ -48,22 +48,22 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     bool const attach_key = at(InputAction::k_attach);
 
     PlayerInputState out;
-    out.move_left = at(InputAction::k_move_left);
-    out.move_right = at(InputAction::k_move_right);
-    out.move_forward = at(InputAction::k_move_forward);
-    out.move_back = at(InputAction::k_move_back);
+    out.controls.move_left = at(InputAction::k_move_left);
+    out.controls.move_right = at(InputAction::k_move_right);
+    out.controls.move_forward = at(InputAction::k_move_forward);
+    out.controls.move_back = at(InputAction::k_move_back);
 
-    out.jet_held = jet;
+    out.controls.jet_held = jet;
     std::int8_t thrust_z = 0;
     if (up) thrust_z += 1;
     if (down && settings.jet_down_enabled) thrust_z -= 1;
-    out.thrust_z = thrust_z;
+    out.controls.thrust_z = thrust_z;
 
-    out.jump_pressed = risingEdge(jump, m_prev_jump);
-    out.ski_held = ski;
+    out.intents.jump_pressed = risingEdge(jump, m_prev_jump);
+    out.controls.ski_held = ski;
 
-    double const dir_x = axisValue(out.move_right, out.move_left);
-    double const dir_f = axisValue(out.move_forward, out.move_back);
+    double const dir_x = axisValue(out.controls.move_right, out.controls.move_left);
+    double const dir_f = axisValue(out.controls.move_forward, out.controls.move_back);
     double const cos_yaw = std::cos(view.yaw_radians);
     double const sin_yaw = std::sin(view.yaw_radians);
     double const move_world_x = cos_yaw * dir_f + sin_yaw * dir_x;
@@ -74,34 +74,35 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
          0.0);
     bool const engage = attach_key || (settings.attach_with_ski && ski) || facing_engage;
     if (settings.attach_mode == AttachMode::k_hold) {
-        out.attach_held = engage;
+        out.controls.attach_held = engage;
     } else {
         if (risingEdge(engage, m_prev_engage)) m_attach_toggled = !m_attach_toggled;
         if (ego.has_body && !ego.attached && m_prev_attached) m_attach_toggled = false;
-        out.attach_held = m_attach_toggled;
+        out.controls.attach_held = m_attach_toggled;
     }
 
     bool const jet_rising = risingEdge(jet, m_prev_jet);
-    out.dash_pressed = false;
+    out.intents.dash_pressed = false;
     if (jet_rising) {
         if (m_last_jet_rise.has_value() &&
             now - *m_last_jet_rise <= settings.dash_double_tap_window) {
-            out.dash_pressed = true;
+            out.intents.dash_pressed = true;
         }
         m_last_jet_rise = now;
     }
-    if (out.dash_pressed && !settings.dash_while_carrying && ego.arm_item == ArmItem::k_flag) {
-        out.dash_pressed = false;
+    if (out.intents.dash_pressed && !settings.dash_while_carrying &&
+        ego.arm_item == ArmItem::k_flag) {
+        out.intents.dash_pressed = false;
     }
 
-    out.fire_held = at(InputAction::k_fire);
-    out.fire_pressed = risingEdge(out.fire_held, m_prev_fire);
-    out.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
-    out.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
+    out.intents.fire_held = at(InputAction::k_fire);
+    out.intents.fire_pressed = risingEdge(out.intents.fire_held, m_prev_fire);
+    out.intents.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
+    out.intents.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
     bool const arm_is_weapon =
         ego.arm_item == ArmItem::k_weapon &&
         ego.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] != weapon::WeaponType::k_none;
-    out.throw_held = at(InputAction::k_throw) && !arm_is_weapon;
+    out.intents.throw_held = at(InputAction::k_throw) && !arm_is_weapon;
 
     if (m_seen_ego_slot && ego.current_slot != m_prev_ego_slot) {
         m_last_slot = m_prev_ego_slot;
@@ -151,19 +152,21 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
         desired_slot = m_last_slot;
         weapon_event = true;
     }
-    out.desired_slot = weapon_event ? desired_slot : ego.current_slot;
+    out.intents.select_slot =
+        weapon_event ? std::optional<std::uint8_t>(desired_slot) : std::nullopt;
 
-    out.timestamp = now;
-    out.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_world_target.x)),
-                                            exactLengthFromMm(std::llround(aim_world_target.y)),
-                                            exactLengthFromMm(std::llround(aim_world_target.z))};
-    out.view_yaw = yawToQuantum(view.yaw_radians);
-    out.view_pitch = pitchToQuantum(view.pitch_radians);
+    out.controls.tick = now;
+    out.intents.aim_target =
+        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_world_target.x)),
+                               exactLengthFromMm(std::llround(aim_world_target.y)),
+                               exactLengthFromMm(std::llround(aim_world_target.z))};
+    out.controls.view_yaw = yawToQuantum(view.yaw_radians);
+    out.controls.view_pitch = pitchToQuantum(view.pitch_radians);
 
     m_prev_levels = levels;
     m_prev_jump = jump;
     m_prev_jet = jet;
-    m_prev_fire = out.fire_held;
+    m_prev_fire = out.intents.fire_held;
     m_prev_melee = at(InputAction::k_melee_attack);
     m_prev_reload = at(InputAction::k_reload);
     m_prev_engage = engage;

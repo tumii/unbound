@@ -38,9 +38,7 @@ WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
             input.agent_inputs.push_back(local_input);
             continue;
         }
-        PlayerInputState fallback_input;
-        fallback_input.desired_slot = agent.slots.current;
-        input.agent_inputs.push_back(fallback_input);
+        input.agent_inputs.push_back(PlayerInputState{});
     }
     return input;
 }
@@ -51,7 +49,7 @@ PlayerInputState GameClient::predict(PlayerInputState local_input,
     // clock) is irrelevant to the sim and would desync the server's
     // application tick from ours -- overwrite it with the tick this input
     // actually produces.
-    local_input.timestamp = m_world.tick + k_physics_tick_ns * ns;
+    local_input.controls.tick = m_world.tick + k_physics_tick_ns * ns;
     WorldStepEvents events;
     m_world = stepWorld(m_world, buildInput(local_input), m_map, /*timing_out=*/nullptr, &events,
                         debug_out);

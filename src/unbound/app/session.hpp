@@ -216,17 +216,14 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     std::unordered_set<std::uint64_t>* already_scheduled);
 
 /// \brief One `WorldInput` for `agents` where the entry whose `PlayerState::agent_id` equals
-///   `ego_agent_id` carries `ego_input` and every other agent gets an otherwise no-op input whose
-///   `desired_slot` is seeded from that agent's own `PlayerState::slots.current`.
+///   `ego_agent_id` carries `ego_input` and every other agent gets a default (no-op) input (its
+///   `select_slot` is empty, so it never switches).
 /// \detail Matches by id, never by position (see `SessionViewBuilder::setWorld`'s own doc,
 ///   app/session_view.hpp, for the same rule over the published view) --
 ///   `produceAuthoritativeSounds`'s look-ahead copy needs the ego's real fire/aim/slot applied to
 ///   the EGO's own body even when a bot or a joiner sits ahead of it in `agents` (a bot death
 ///   pruning an earlier index, a joiner appended after construction), not to whichever agent
-///   happens to be first. The `desired_slot` seed mirrors `GameServer::tick()`'s no-input fallback:
-///   leaving it at `PlayerInputState`'s own default 0 would read as "switch to slot 0" for every
-///   non-ego agent whose current slot isn't already 0, so the look-ahead would predict them
-///   switching to melee each tick even though the authoritative sim never does. Pure.
+///   happens to be first. Pure.
 [[nodiscard]] WorldInput heldInputForEgo(std::span<PlayerState const> agents,
                                          std::uint64_t ego_agent_id,
                                          PlayerInputState const& ego_input);

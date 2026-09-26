@@ -566,10 +566,11 @@ int main(int argc, char** argv) {
     std::vector<unbound::AgentDebugSample> agent_debug;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot) {
-        double const look_yaw = camera_plan.scripted_look ? unbound::yawFromQuantum(in.view_yaw)
-                                                          : camera_plan.fixed_yaw;
+        double const look_yaw = camera_plan.scripted_look
+                                    ? unbound::yawFromQuantum(in.controls.view_yaw)
+                                    : camera_plan.fixed_yaw;
         double const look_pitch = camera_plan.scripted_look
-                                      ? unbound::pitchFromQuantum(in.view_pitch)
+                                      ? unbound::pitchFromQuantum(in.controls.view_pitch)
                                       : camera_plan.fixed_pitch;
         unbound::AppMode const app_mode = appModeForMenu(script.menu);
 

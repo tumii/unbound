@@ -333,9 +333,9 @@ TEST(GameClientTest,
     GameClient client(map, carrier, server.state(), 64);
 
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
 
     // Input channel over the wire, exactly like the reconciliation tests above.
     PlayerInputState const stamped = client.predict(dash_input);

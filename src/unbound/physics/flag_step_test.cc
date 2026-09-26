@@ -749,7 +749,7 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     Vec3<double> const view_dir = aimDirFromViewAngles(agent);  // level, world +x
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
     PlayerInputState input;
-    input.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
+    input.intents.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
 
     WorldStepEvents events;
     launchFlag(&next, next.agents[0], input, &events);
@@ -792,7 +792,7 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     Vec3<double> const view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const origin = throwOrigin(agent, view_dir);
     PlayerInputState input;
-    input.aim_target = roundedToMm(origin);  // exactly the origin
+    input.intents.aim_target = roundedToMm(origin);  // exactly the origin
 
     launchFlag(&next, next.agents[0], input, nullptr);
 
@@ -816,7 +816,7 @@ TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
     next.flags = {};  // inconsistent: nothing is actually held
 
     PlayerInputState input;
-    input.aim_target = pointAt(1000.0, 0.0, 0.0);
+    input.intents.aim_target = pointAt(1000.0, 0.0, 0.0);
     WorldStepEvents events;
     launchFlag(&next, next.agents[0], input, &events);
 
@@ -1236,14 +1236,14 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
 
     WorldInput input;
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = pointAt(3000.0, 0.0, 500.0);
+    held.intents.throw_held = true;
+    held.intents.aim_target = pointAt(3000.0, 0.0, 500.0);
     input.agent_inputs = {held};
     // Reach spin-up (armSpinupNs(k_flag) == k_arm_spinup_ns, 0.5s) well before releasing.
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     input.agent_inputs = {released};
 
     // The commit (release) tick starts the arm's own throw-swing cooldown; the flag actually
@@ -1283,13 +1283,13 @@ TEST(StepWorldFlagIntegrationTest, ACommittedFlagThrowSuppressedByOverchargeIsDr
 
     WorldInput input;
     PlayerInputState held;
-    held.throw_held = true;
-    held.aim_target = pointAt(3000.0, 0.0, 500.0);
+    held.intents.throw_held = true;
+    held.intents.aim_target = pointAt(3000.0, 0.0, 500.0);
     input.agent_inputs = {held};
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);  // past spin-up
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     input.agent_inputs = {released};
     world = stepWorld(world, input, map);  // the commit tick: cooldown starts, pouch spent
     ASSERT_EQ(world.agents[0].arm.item, ArmItem::k_flag) << "test setup: still mid-swing";
@@ -1362,9 +1362,9 @@ TEST(StepWorldFlagIntegrationTest, ADashDropsTheCarriedFlagTheVerySameTickItOver
     ASSERT_FALSE(isOvercharged(world.agents[0])) << "test setup: not overcharged yet";
 
     PlayerInputState dash_input;
-    dash_input.jet_held = true;
-    dash_input.dash_pressed = true;
-    dash_input.move_right = true;
+    dash_input.controls.jet_held = true;
+    dash_input.intents.dash_pressed = true;
+    dash_input.controls.move_right = true;
     WorldInput input;
     input.agent_inputs = {dash_input};
 
@@ -1733,7 +1733,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
     Vec3<double> const throw_view_dir = aimDirFromViewAngles(agent);
     Vec3<Length> const throw_origin = throwOrigin(agent, throw_view_dir);
     PlayerInputState player_input;
-    player_input.aim_target =
+    player_input.intents.aim_target =
         roundedToMm(throw_origin + Vec3<Length>{300.0 * mm, 0.0 * mm, -5000.0 * mm});
     WorldInput input;
     input.agent_inputs = {player_input};
@@ -1751,13 +1751,13 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
     ASSERT_EQ(observed.back(), FlagPhase::k_carried) << "the flag was not grabbed";
 
     // Charge the throw, then release it (armSpinupNs(k_flag) == k_arm_spinup_ns, 0.5s at 100Hz).
-    player_input.throw_held = true;
+    player_input.intents.throw_held = true;
     input.agent_inputs = {player_input};
     for (int t = 0; t < 60; ++t) {
         world = stepWorld(world, input, map);
         record();
     }
-    player_input.throw_held = false;
+    player_input.intents.throw_held = false;
     input.agent_inputs = {player_input};
     bool thrown = false;
     for (int t = 0; t < 200 && !thrown; ++t) {
@@ -1836,7 +1836,8 @@ TEST(StepWorldFlagIntegrationTest, ACtfCaptureRunCompletesWithTheCarrierNeverFas
     world.agents = {carrier, twin};
 
     PlayerInputState run_toward_home;
-    run_toward_home.move_left = true;  // slice direction is +x by default -- left runs toward -x
+    run_toward_home.controls.move_left =
+        true;  // slice direction is +x by default -- left runs toward -x
     WorldInput input;
     input.agent_inputs = {run_toward_home, run_toward_home};
 
@@ -1883,7 +1884,7 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
         ++grabbed;
 
         PlayerInputState input;
-        input.aim_target = pointAt(5000.0, 0.0, 2000.0);
+        input.intents.aim_target = pointAt(5000.0, 0.0, 2000.0);
         launchFlag(&next, next.agents[0], input, nullptr);
 
         EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying) << d.name;
@@ -2487,17 +2488,17 @@ TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeG
     world.agents = {agent};
 
     PlayerInputState player_input;
-    player_input.aim_target = pointAt(20000.0, 0.0, 2500.0);  // straight at the wall
+    player_input.intents.aim_target = pointAt(20000.0, 0.0, 2500.0);  // straight at the wall
     WorldInput input;
     input.agent_inputs = {player_input};
 
     world = stepWorld(world, input, map);
     ASSERT_EQ(world.flags[1].phase, FlagPhase::k_carried) << "the flag was not grabbed";
 
-    player_input.throw_held = true;
+    player_input.intents.throw_held = true;
     input.agent_inputs = {player_input};
     for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
-    player_input.throw_held = false;
+    player_input.intents.throw_held = false;
     input.agent_inputs = {player_input};
 
     bool thrown = false;

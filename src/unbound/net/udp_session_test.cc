@@ -103,8 +103,8 @@ TEST(UdpSessionTest, JoinerHandshakesAndConverges) {
             }
         }
         PlayerInputState in;
-        in.move_left = (t / 10) % 2 == 0;
-        in.jet_held = (t % 2) == 0;
+        in.controls.move_left = (t / 10) % 2 == 0;
+        in.controls.jet_held = (t % 2) == 0;
         // predict() stamps the input with its tick-tag; the stamped input is
         // what goes on the wire.
         PlayerInputState const stamped = client->predict(in);

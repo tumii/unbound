@@ -155,10 +155,11 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
 
     auto bot_fires = [](int t) {
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.fire_held = true;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.fire_held = true;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.intents.aim_target =
+            Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
         return in;
     };
 
@@ -215,7 +216,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
 
     auto joiner_fires = [&](int t) {
         PlayerInputState in = egoInput(t);  // has fire_held + chaingun
-        in.timestamp =
+        in.controls.tick =
             tickFromNanos(toNanos(server.state().tick) + t * k_tick_ns);  // high, wall-ish
         return in;
     };
@@ -377,11 +378,11 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         // over 400 ticks, several separate shots converge on the turret.
         PlayerInputState in;
         bool const press = (t % 10) == 1;
-        in.fire_pressed = press;
-        in.fire_held = press;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.aim_target = turret.center;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.fire_pressed = press;
+        in.intents.fire_held = press;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.intents.aim_target = turret.center;
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         PlayerInputState const stamped = client.predict(in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
@@ -407,7 +408,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
                 last_applied = toNanos(snap.tick);
             }
         }
-        idle.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        idle.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         PlayerInputState const stamped = client.predict(idle);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
@@ -537,11 +538,11 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
     // the ego moves off the old y=0 slice (which a re-clamp would snap back).
     auto free_input = [](int t) {
         PlayerInputState in;
-        in.view_yaw = static_cast<std::uint16_t>((t * 701) & 0xFFFF);
-        in.move_forward = (t % 4) < 2;
-        in.move_right = (t / 10) % 2 == 0;
-        in.jet_held = (t % 3) != 0;
-        in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        in.controls.view_yaw = static_cast<std::uint16_t>((t * 701) & 0xFFFF);
+        in.controls.move_forward = (t % 4) < 2;
+        in.controls.move_right = (t / 10) % 2 == 0;
+        in.controls.jet_held = (t % 3) != 0;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         return in;
     };
 
@@ -651,12 +652,12 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.desired_slot = mortar_slot;
-        in.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.select_slot = mortar_slot;
+        in.intents.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
         bool const press = (t == 6);  // the slot switch has settled well before this -- one click
-        in.fire_held = press;
-        in.fire_pressed = press;
+        in.intents.fire_held = press;
+        in.intents.fire_pressed = press;
         PlayerInputState const stamped = client.predict(in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
@@ -715,10 +716,10 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         // Both agents spawn 5m up (see makeAgent) and fall to the flat ground
         // under gravity; press E well after they've settled.
-        in.melee_pressed = (t == 350);
+        in.intents.melee_pressed = (t == 350);
         PlayerInputState const stamped = client.predict(in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
@@ -975,18 +976,19 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
         }
 
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.throw_held = t >= 51 && t <= 110;
-        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};  // roughly level,
-                                                                               // well clear of the
-                                                                               // grab radius once
-                                                                               // it lands
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.intents.throw_held = t >= 51 && t <= 110;
+        in.intents.aim_target =
+            Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};  // roughly level,
+                                                                   // well clear of the
+                                                                   // grab radius once
+                                                                   // it lands
         // Walk away from team 1's own stand once the flag is thrown, so the timed return can
         // actually be observed at k_home instead of the carrier re-grabbing it on the spot the
         // instant it reappears there.
         // Away from +x, the direction the flag itself was thrown in, so the escape path
         // never crosses back over where it lands.
-        in.move_left = t > 150;
+        in.controls.move_left = t > 150;
         PlayerInputState const stamped = client.predict(in);
         link.client().send(serializePlayerInput(stamped));
 
@@ -1078,7 +1080,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
             }
         }
         PlayerInputState in;
-        in.timestamp = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         PlayerInputState const stamped = client.predict(in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
@@ -1452,9 +1454,9 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     // the new coasting input" rule keeps A running for the whole window below with no per-tick
     // resend needed (an untimestamped/stale-tagged input would only be dropped as late).
     PlayerInputState move_in;
-    move_in.move_right = true;
-    move_in.jet_held = true;
-    move_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    move_in.controls.move_right = true;
+    move_in.controls.jet_held = true;
+    move_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
     a_link.send(encodeInputs({move_in}));
     for (int t = 0; t < 60; ++t) {
         link.advance();
@@ -1466,7 +1468,7 @@ TEST(NetSessionTest, StaleUidTwinFoldsAtOnceAndAnOrdinaryTimeoutLeavesADepartedR
     // top_speed_mm_s is a running MAX (physics_world.cpp never lowers it), so once the peak above
     // is reached it stays fixed for the rest of this test, however many more ticks pass.
     PlayerInputState stop_in;
-    stop_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    stop_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
     a_link.send(encodeInputs({stop_in}));
     for (int t = 0; t < 40; ++t) {
         link.advance();
@@ -1628,7 +1630,7 @@ TEST(NetSessionTest, TwoLiveJoinersWithTheSameUidBothKeepAccumulatingAndNeitherI
     for (int t = 0; t < 200 && b_id == k_unspawned_agent_id; ++t) {
         if (t % 10 == 0) {
             PlayerInputState keep_alive;
-            keep_alive.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+            keep_alive.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
             a_link.send(encodeInputs({keep_alive}));
         }
         link.advance();
@@ -1862,16 +1864,16 @@ TEST_P(NetSessionRestartMatrixTest, RestartedClientOwnsExactlyOnePresentRowWithI
     ASSERT_NE(old_id, k_unspawned_agent_id);
     old_link.send(encodePlayerInfo(identity));
     PlayerInputState move_in;
-    move_in.move_right = true;
-    move_in.jet_held = true;
-    move_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    move_in.controls.move_right = true;
+    move_in.controls.jet_held = true;
+    move_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
     old_link.send(encodeInputs({move_in}));
     for (int t = 0; t < 60; ++t) {
         step();
         (void)old_link.receive();
     }
     PlayerInputState stop_in;
-    stop_in.timestamp = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
+    stop_in.controls.tick = tickFromNanos(toNanos(host.state().tick) + 2 * k_tick_ns);
     old_link.send(encodeInputs({stop_in}));
     for (int t = 0; t < 40; ++t) {
         step();

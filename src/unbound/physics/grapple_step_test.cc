@@ -79,7 +79,7 @@ Vec3<Length> capsuleCenter(PlayerState const& p) {
 
 PlayerInputState aimAt(double x_mm, double y_mm, double z_mm) {
     PlayerInputState in;
-    in.aim_target = pointAt(x_mm, y_mm, z_mm);
+    in.intents.aim_target = pointAt(x_mm, y_mm, z_mm);
     return in;
 }
 
@@ -122,13 +122,13 @@ WorldState worldAfterCastAttempt(GameMap const& map, PlayerState const& agent,
     WorldState world;
     world.agents = {agent};
     PlayerInputState held = aim;
-    held.throw_held = true;
+    held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
     world = stepWorld(world, held_msg, map);
 
     PlayerInputState released = aim;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_msg;
     released_msg.agent_inputs = {released};
     return stepWorld(world, released_msg, map);
@@ -973,7 +973,7 @@ TEST(StepWorldGrappleSmokeTest, ReleaseOnABoxAttachesAKWorldTargetAtRoughlyTwent
     WorldState world;
     world.agents = {agent};
     PlayerInputState held = aimAt(21000.0, 0.0, 900.0);
-    held.throw_held = true;
+    held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
     world = stepWorld(world, held_msg, map);
@@ -981,7 +981,7 @@ TEST(StepWorldGrappleSmokeTest, ReleaseOnABoxAttachesAKWorldTargetAtRoughlyTwent
         << "test setup: still held, must not have cast yet";
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_msg;
     released_msg.agent_inputs = {released};
     world = stepWorld(world, released_msg, map);
@@ -1071,13 +1071,13 @@ TEST(StepWorldGrappleSmokeTest,
     WorldState world;
     world.agents = {light, heavy};
     PlayerInputState held = aimAt(10'000.0, 0.0, heavy_center_z_mm);
-    held.throw_held = true;
+    held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held, PlayerInputState{}};
     world = stepWorld(world, held_msg, map);
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_msg;
     released_msg.agent_inputs = {released, PlayerInputState{}};
     world = stepWorld(world, released_msg, map);
@@ -1108,14 +1108,14 @@ TEST(StepWorldGrappleSmokeTest, MissIntoOpenAirLeavesTheTargetNoneAndHorizontalV
     world.agents = {agent};
 
     PlayerInputState held = aimAt(0.0, 0.0, 40'000.0);  // straight up: nothing in the way
-    held.throw_held = true;
+    held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
     world = stepWorld(world, held_msg, map);
     Vec3<ExactSpeed> const velocity_before_release = world.agents.front().body.velocity;
 
     PlayerInputState released = held;
-    released.throw_held = false;
+    released.intents.throw_held = false;
     WorldInput released_msg;
     released_msg.agent_inputs = {released};
     world = stepWorld(world, released_msg, map);
@@ -1150,8 +1150,8 @@ TEST(StepWorldGrappleSmokeTest, JetStraightUpTightensASlackCordInsteadOfFreezing
     double const max_mm = grappleMaxLength(rest).numerical_value_in(mm);
 
     PlayerInputState jet;
-    jet.jet_held = true;
-    jet.thrust_z = 1;
+    jet.controls.jet_held = true;
+    jet.controls.thrust_z = 1;
     WorldInput input;
     input.agent_inputs = {jet};
 

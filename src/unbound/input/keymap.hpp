@@ -127,20 +127,23 @@ struct MouseLookAngles {
 ///   `attach_with_direction`; `attach_mode` selects between reporting that engage level directly
 ///   (`k_hold`) or toggling on its rising edge and clearing itself the frame the ego stops being
 ///   attached (`k_toggle`). `melee_pressed` is the rising edge of `k_melee_attack`, independent of
-///   `fire_pressed`/`desired_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
+///   `fire_pressed`/`select_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
 ///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
 ///   is the ADDITIONAL always-ready key, not the only way to swing). `reload_pressed` is the rising
-///   edge of `k_reload` (PLAN-impaler), independent of every other action. `desired_slot` follows
-///   `k_weapon_slot_1..4`'s rising edge via `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- a no-op
-///   when that returns nullopt (no n-th occupied non-melee, non-arm slot) --
-///   `k_weapon_slot_melee`'s rising edge setting it to 0 unconditionally (the melee slot is never
-///   empty), `k_weapon_next`/`k_weapon_prev` cycling to the next/previous slot `ego.weapons` has
-///   occupied (wrapping, skipping empty slots -- this can land on the arm slot too, when it holds a
-///   weapon), `k_weapon_last` recalling the slot equipped just before the most recent change to
-///   `ego.current_slot`, and otherwise equals `ego.current_slot`. PLAN-arm-alternatives: with `bool
-///   const arm_is_weapon = ego.arm_item == ArmItem::k_weapon && ego.weapons[InventorySlot::k_arm]
+///   edge of `k_reload` (PLAN-impaler), independent of every other action. `intents.select_slot`
+///   is an EDGE: set only on the tick a slot-select key, the arm weapon-select or a cycle key
+///   resolves, empty on every other tick, including while such a key stays held. It follows
+///   `k_weapon_slot_1..4`'s rising edge via `nthWeaponSlot(ego.weapons, n)` (n = 1..4) -- no
+///   selection when that returns nullopt (no n-th occupied non-melee, non-arm slot) --
+///   `k_weapon_slot_melee`'s rising edge selecting 0 unconditionally (the melee slot is never
+///   empty), `k_weapon_next`/`k_weapon_prev` cycling (against `ego.current_slot`) to the
+///   next/previous slot `ego.weapons` has occupied (wrapping, skipping empty slots -- this can
+///   land on the arm slot too, when it holds a weapon), `k_weapon_last` recalling the slot
+///   equipped just before the most recent change to `ego.current_slot`. PLAN-arm-alternatives: with
+///   `bool const arm_is_weapon = ego.arm_item == ArmItem::k_weapon &&
+///   ego.weapons[InventorySlot::k_arm]
 ///   != weapon::WeaponType::k_none`, a rising edge of EITHER `k_throw` or `k_weapon_slot_arm`
-///   additionally sets `desired_slot = InventorySlot::k_arm` (a weapon-select event) when
+///   additionally selects `InventorySlot::k_arm` (a weapon-select event) when
 ///   `arm_is_weapon`; otherwise (the utility arm) `k_weapon_slot_arm`'s rising edge changes
 ///   nothing, as before. `throw_held` is `levels[k_throw] && !arm_is_weapon` -- with the arm a
 ///   weapon slot, F never drives `stepArm` (the throw key instead only selects the slot; fire fires

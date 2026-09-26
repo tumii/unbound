@@ -176,12 +176,13 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
     std::int64_t const base = toNanos(host.state().tick);
     auto input_at = [&](int k, bool fire) {
         PlayerInputState s;
-        s.timestamp = tickFromNanos(base + static_cast<std::int64_t>(k + 1) * 10'000'000);
-        s.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        s.fire_held = fire;
-        s.fire_pressed = fire;  // the light default's small-slot weapon (a disc launcher) is
-                                // semi-auto: the rising edge IS the "click" this test is about.
-        s.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        s.controls.tick = tickFromNanos(base + static_cast<std::int64_t>(k + 1) * 10'000'000);
+        s.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        s.intents.fire_held = fire;
+        s.intents.fire_pressed =
+            fire;  // the light default's small-slot weapon (a disc launcher) is
+                   // semi-auto: the rising edge IS the "click" this test is about.
+        s.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         return s;
     };
     // A lone click at k=1, surrounded by held-false -- and delivered as a batch.
@@ -929,9 +930,10 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     Vec3Point<ExactLength> const position_at_spawn = spawned->body.position;
 
     PlayerInputState fire;
-    fire.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // the ego's chaingun
-    fire.fire_held = true;
-    fire.aim_target = spawned->body.position;
+    fire.intents.select_slot =
+        static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // the ego's chaingun
+    fire.intents.fire_held = true;
+    fire.intents.aim_target = spawned->body.position;
 
     // Fire continuously while the target is still held: nothing changes.
     for (int t = 0; t < 20; ++t) {
@@ -1606,7 +1608,8 @@ TEST(GameHostTest, GameHostEmitsReliableEventsUnderLoss) {
 
         // Drive the sim: the host ego fires, the bot wanders.
         PlayerInputState ego_in = egoInput(t);
-        ego_in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_test_tick_ns);
+        ego_in.controls.tick =
+            tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_test_tick_ns);
         link.client().send(encodeInputs({ego_in}));
 
         host.poll();
@@ -2633,9 +2636,9 @@ TEST(GameHostTest, JoinerThrowDeliversAGrenadeFireEventAndSpawnsItInTheWorld) {
         }
 
         PlayerInputState in;
-        in.timestamp = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * 10'000'000);
-        in.throw_held = t <= k_hold_ticks;
-        in.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
+        in.controls.tick = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * 10'000'000);
+        in.intents.throw_held = t <= k_hold_ticks;
+        in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
         link.client().send(encodeInputs({in}));
 
         host.poll();
@@ -2707,8 +2710,8 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
     double last_x_mm = 0.0;
     for (int t = 0; t < 300; ++t) {  // 3s at 100Hz, held +x
         PlayerInputState input;
-        input.timestamp = tickFromNanos(base + static_cast<std::int64_t>(t + 1) * 10'000'000);
-        input.move_right = true;
+        input.controls.tick = tickFromNanos(base + static_cast<std::int64_t>(t + 1) * 10'000'000);
+        input.controls.move_right = true;
         link.client().send(encodeInputs({input}));
         link.advance();
         host.poll();

@@ -41,7 +41,7 @@ StressClient::StressClient(StressClientConfig config) : m_config(std::move(confi
 PlayerInputState StressClient::buildInput() {
     PlayerInputState in;
     int const ticks_since_sync = m_tick - m_tick_at_sync;
-    in.timestamp =
+    in.controls.tick =
         tickFromNanos(m_server_tick_ns + (ticks_since_sync + k_input_lead_ticks) * k_tick_ns);
 
     // Circle-strafe: forward + strafe, yaw rotates at ~1 rev / 5s.
@@ -50,23 +50,23 @@ PlayerInputState StressClient::buildInput() {
     double const dir = (m_config.team_id == 1) ? 1.0 : -1.0;
     double const yaw_per_tick = dir * 65536.0 / 500.0;
     auto const raw = static_cast<std::int64_t>(base_angle + m_tick * yaw_per_tick);
-    in.view_yaw = static_cast<std::uint16_t>(((raw % 65536) + 65536) % 65536);
-    in.move_forward = true;
+    in.controls.view_yaw = static_cast<std::uint16_t>(((raw % 65536) + 65536) % 65536);
+    in.controls.move_forward = true;
     if (m_config.team_id == 1)
-        in.move_right = true;
+        in.controls.move_right = true;
     else
-        in.move_left = true;
+        in.controls.move_left = true;
 
     // Energy-driven movement phases:
     //   jet until energy empty → ski until energy full → jump+jet → repeat
     switch (m_move_phase) {
         case MovePhase::k_jet:
-            in.jet_held = true;
+            in.controls.jet_held = true;
             if (m_energy <= 0) m_move_phase = MovePhase::k_ski;
             break;
         case MovePhase::k_ski:
-            in.ski_held = true;
-            in.attach_held = true;
+            in.controls.ski_held = true;
+            in.controls.attach_held = true;
             if (m_energy >= m_energy_max) {
                 m_move_phase = MovePhase::k_jump;
                 m_jump_ticks_left = 2;
@@ -75,7 +75,7 @@ PlayerInputState StressClient::buildInput() {
         case MovePhase::k_jump:
             // Only the first of the two ticks is a rising edge -- step() no
             // longer edge-detects jump_pressed itself (input/keymap.hpp does).
-            if (m_jump_ticks_left == 2) in.jump_pressed = true;
+            if (m_jump_ticks_left == 2) in.intents.jump_pressed = true;
             --m_jump_ticks_left;
             if (m_jump_ticks_left <= 0) m_move_phase = MovePhase::k_jet;
             break;
@@ -84,24 +84,24 @@ PlayerInputState StressClient::buildInput() {
     // Always the suit's small-slot weapon (see weaponForSuit): hold fire if it's automatic
     // (medium/heavy's chaingun), otherwise fire once per cooldown, gated on the server's own
     // fire-event ack (m_last_fire_ack_tick) rather than the locally predicted tick.
-    in.desired_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     if (weapon::describe(m_weapon).firing.automatic) {
-        in.fire_held = true;
+        in.intents.fire_held = true;
     } else {
         int const cooldown = fireCooldownTicks(m_weapon);
         int const ticks_since_fire = m_tick - m_last_fire_ack_tick;
         if (!m_fire_pending && ticks_since_fire >= cooldown + 2) {
-            in.fire_held = true;
-            in.fire_pressed = true;
+            in.intents.fire_held = true;
+            in.intents.fire_pressed = true;
             m_fire_pending = true;
         } else if (m_fire_pending) {
-            in.fire_held = false;
+            in.intents.fire_held = false;
             m_fire_pending = false;
         }
     }
 
     // Aim at map center (0,0,0) — projectiles converge on the arena.
-    in.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    in.intents.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     return in;
 }
