@@ -253,8 +253,15 @@ void StressClient::processDatagrams() {
                             m_last_spawn_request = std::chrono::steady_clock::now();
                         }
                     } else {
-                        m_agent_id = id;
                         WorldState world = decodeWelcomeWorld(datagram);
+                        // The map-change Welcome arrives twice (plain and reliable): the second,
+                        // identical copy is not a new world.
+                        if (m_client && id == m_agent_id &&
+                            toNanos(world.tick) == m_last_welcome_tick_ns) {
+                            break;
+                        }
+                        m_last_welcome_tick_ns = toNanos(world.tick);
+                        m_agent_id = id;
                         m_server_tick_ns = toNanos(world.tick);
                         if (m_client) m_next_action_seq = m_client->nextActionSeq();
                         m_client.emplace(*m_config.map, id, world, k_input_log_capacity,
