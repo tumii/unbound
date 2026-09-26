@@ -39,9 +39,9 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
 
     double const armor_max = static_cast<double>(suit::describe(state.suit_type).armor);
     float const health_frac =
-        armor_max > 0.0
-            ? static_cast<float>(std::clamp(static_cast<double>(state.armor) / armor_max, 0.0, 1.0))
-            : 0.0f;
+        armor_max > 0.0 ? static_cast<float>(std::clamp(
+                              static_cast<double>(state.vitals.armor) / armor_max, 0.0, 1.0))
+                        : 0.0f;
 
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     float const b = unbound::k_status_bar_border_px;

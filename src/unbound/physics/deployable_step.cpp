@@ -316,7 +316,7 @@ MineTick stepMine(DeployableState const& mine, std::vector<PlayerState> const& a
     bool contact = false;
     bool have_agent = false;
     for (PlayerState const& agent : agents) {
-        if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
+        if (agent.vitals.armor <= 0 || agent.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
         std::int32_t const surface_mm = mineSurfaceDistanceMm(mine.center, agent);
         if (!have_agent || surface_mm < nearest_mm) {
             have_agent = true;

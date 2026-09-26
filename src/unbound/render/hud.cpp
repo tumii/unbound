@@ -67,8 +67,8 @@ ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
 // The weapon-row dim grey a bar/pip reads while its own item is unavailable -- PLAN-overcharge-
 // visuals introduced this for the arm row while `isOvercharged` (see draw_arm_row's own \detail);
 // PLAN-night8-shock-lance reuses the exact same colour for a shock-lance melee row while
-// `snap.energy` is below the swing's own `energy_cost` (the row is "unavailable" for the same
-// reason: the wielder cannot commit a swing right now).
+// `snap.vitals.energy` is below the swing's own `energy_cost` (the row is "unavailable" for the
+// same reason: the wielder cannot commit a swing right now).
 constexpr ImU32 k_item_unavailable_color = IM_COL32(90, 90, 90, 255);
 
 // ImU32 conversion of `render/visuals.hpp`'s `mineCoreColor` (PLAN-night2-color-redesign): the
@@ -419,7 +419,7 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
 ///   every vertex's own alpha is `render::hurtRingVertexAlpha(hurtRingAlpha(snap), weight,
 ///   overchargeRingAlpha(snap), hurtRingRadialFactor(t))`, `t`
 ///   its row's radial fraction and `weight` `hurtArcWeight` against the bearing
-///   `render::hurtArcScreenAngle` derives from `yawFromQuantum(snap.last_damage_yaw)` and
+///   `render::hurtArcScreenAngle` derives from `yawFromQuantum(snap.vitals.last_damage_yaw)` and
 ///   `*view_yaw_rad` (or 1, uniformly, without a view yaw -- the 2D slice view's plain,
 ///   undirected ring). Colour is `render::k_overcharge_color` while
 ///   `render::hurtRingUsesOverchargeColor(snap)`, else `render::k_hurt_ring_color`.
@@ -434,7 +434,7 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
                                                 : render::k_hurt_ring_color;
     double const arc_center_rad =
         view_yaw_rad.has_value()
-            ? render::hurtArcScreenAngle(yawFromQuantum(snap.last_damage_yaw), *view_yaw_rad)
+            ? render::hurtArcScreenAngle(yawFromQuantum(snap.vitals.last_damage_yaw), *view_yaw_rad)
             : 0.0;
     ImVec2 const white_uv = ImGui::GetFontTexUvWhitePixel();
 
@@ -884,15 +884,16 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         // PLAN-night8-shock-lance: the melee row reads `imColorForMeleeBlade` (cyan for the shock
         // lance, `imColorForWeapon`'s white for the blade, unchanged) instead of the plain
         // `imColorForWeapon` every other row uses -- and, while that row's own weapon carries an
-        // `energy_cost` the current `snap.energy` cannot cover (a swing would be ignored outright,
-        // see step()'s own melee-commit gate), dims to the same `k_item_unavailable_color` the arm
-        // row's own overcharge dimming uses instead of its item colour.
+        // `energy_cost` the current `snap.vitals.energy` cannot cover (a swing would be ignored
+        // outright, see step()'s own melee-commit gate), dims to the same
+        // `k_item_unavailable_color` the arm row's own overcharge dimming uses instead of its item
+        // colour.
         ImU32 bar_color = slot == static_cast<std::uint8_t>(InventorySlot::k_melee)
                               ? imColorForMeleeBlade(weapon_type)
                               : imColorForWeapon(weapon_type);
         if (slot == static_cast<std::uint8_t>(InventorySlot::k_melee)) {
             weapon::Melee const& melee_spec = meleeOf(weapon_type);
-            if (melee_spec.energy_cost > 0 && snap.energy < melee_spec.energy_cost) {
+            if (melee_spec.energy_cost > 0 && snap.vitals.energy < melee_spec.energy_cost) {
                 bar_color = k_item_unavailable_color;
             }
         }

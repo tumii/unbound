@@ -58,7 +58,7 @@ PlayerState makeAgent(double x_mm, double y_mm, double z_mm) {
                                             exactLengthFromMm(std::llround(y_mm)),
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
@@ -111,7 +111,7 @@ TEST(CavePlaytest, LeavingAShaftOverTheMountainNeverDropsTheBody) {
                     PlayerInputState hover;
                     hover.jet_held = true;
                     for (int t = 0; t < 120; ++t) {
-                        state.energy = suit::describe(suit::SuitType::k_light).energy;
+                        state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
                         PlayerState const before = state;
                         state = stepAgent(state, hover, map);
                         ASSERT_LE(std::abs(zMm(state) - zMm(before)), maxVerticalStepMm(before))

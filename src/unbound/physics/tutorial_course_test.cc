@@ -485,7 +485,7 @@ PlayerState makeEgo(double x_mm, double z_mm) {
     state.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm,
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 
@@ -513,7 +513,7 @@ PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
                                             exactLengthFromMm(std::llround(y_mm)),
                                             exactLengthFromMm(std::llround(z_mm))};
     state.prev_position = state.position;
-    state.energy = suit::describe(suit::SuitType::k_light).energy;
+    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return state;
 }
 

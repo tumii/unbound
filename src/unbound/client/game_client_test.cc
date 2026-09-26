@@ -98,12 +98,12 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     EXPECT_NE(worldSignature(client.state()), worldSignature(predicted));
 }
 
-// PLAN-hurt-ring: PlayerState::last_damage_yaw is authoritative and "rides the wire" (state.hpp's
-// own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts the entire
-// world" -- so a remote agent's damage bearing set by the server must survive the client's
-// reconcile exactly like every other authoritative field, not just the ones worldSignature happens
-// to dig into. Forges the bearing directly (rather than staging a real hit) since the property
-// under test is the snapshot plumbing, not the damage math (covered elsewhere).
+// PLAN-hurt-ring: PlayerState::vitals.last_damage_yaw is authoritative and "rides the wire"
+// (state.hpp's own field doc), and GameClient::applySnapshot's own doc says a full apply "adopts
+// the entire world" -- so a remote agent's damage bearing set by the server must survive the
+// client's reconcile exactly like every other authoritative field, not just the ones worldSignature
+// happens to dig into. Forges the bearing directly (rather than staging a real hit) since the
+// property under test is the snapshot plumbing, not the damage math (covered elsewhere).
 TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -118,15 +118,16 @@ TEST(GameClientTest, FullSnapshotAppliesTheAuthoritativeLastDamageYaw) {
     WorldState authoritative = client.state();
     ASSERT_EQ(authoritative.agents.size(), 2u);
     ASSERT_EQ(authoritative.agents[1].agent_id, 1u);
-    authoritative.agents[1].last_damage = authoritative.tick;
-    authoritative.agents[1].last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
+    authoritative.agents[1].vitals.last_damage = authoritative.tick;
+    authoritative.agents[1].vitals.last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
 
     client.applySnapshot(authoritative);
 
     ASSERT_EQ(client.state().agents.size(), 2u);
     ASSERT_EQ(client.state().agents[1].agent_id, 1u);
-    EXPECT_TRUE(client.state().agents[1].last_damage.has_value());
-    EXPECT_EQ(client.state().agents[1].last_damage_yaw, yawToQuantum(std::numbers::pi / 3.0));
+    EXPECT_TRUE(client.state().agents[1].vitals.last_damage.has_value());
+    EXPECT_EQ(client.state().agents[1].vitals.last_damage_yaw,
+              yawToQuantum(std::numbers::pi / 3.0));
 }
 
 // The sticky constraint override: WorldState::constraint is deliberately not
@@ -354,13 +355,13 @@ TEST(GameClientTest,
 
     ASSERT_EQ(server.state().agents.size(), 1u);
     ASSERT_EQ(server.state().agents[0].suit_type, suit::SuitType::k_light) << "test setup";
-    EXPECT_EQ(server.state().agents[0].overcharge_remaining_ns,
+    EXPECT_EQ(server.state().agents[0].vitals.overcharge_remaining_ns,
               dashOverchargeNs(suit::SuitType::k_light));
 
     ASSERT_EQ(client.state().agents.size(), 1u);
     ASSERT_EQ(client.state().flags.size(), 2u);
-    EXPECT_EQ(client.state().agents[0].overcharge_remaining_ns,
-              server.state().agents[0].overcharge_remaining_ns)
+    EXPECT_EQ(client.state().agents[0].vitals.overcharge_remaining_ns,
+              server.state().agents[0].vitals.overcharge_remaining_ns)
         << "the client must independently predict the same overcharge as the server";
     EXPECT_EQ(client.state().flags[*held_index].phase, FlagPhase::k_flying)
         << "the client must independently predict the same flag drop as the server";

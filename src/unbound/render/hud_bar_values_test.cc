@@ -26,100 +26,100 @@ namespace {
 TEST(HudBarFractionTest, HealthAtSuitsArmorMaxIsOne) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.armor = suit::describe(suit::SuitType::k_light).armor;
+    state.vitals.armor = suit::describe(suit::SuitType::k_light).armor;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, HealthAtZeroIsZero) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_medium;
-    state.armor = 0;
+    state.vitals.armor = 0;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, HealthAtHalfSuitsArmorMaxIsOneHalf) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
-    state.armor = suit::describe(suit::SuitType::k_heavy).armor / 2;
+    state.vitals.armor = suit::describe(suit::SuitType::k_heavy).armor / 2;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_health, state), 0.5f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, HealthAboveSuitsArmorMaxClampsToOne) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.armor = suit::describe(suit::SuitType::k_light).armor * 2;
+    state.vitals.armor = suit::describe(suit::SuitType::k_light).armor * 2;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, NegativeHealthClampsToZero) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.armor = -100;
+    state.vitals.armor = -100;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_health, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, EnergyAtSuitsEnergyMaxIsOne) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_medium;
-    state.energy = suit::describe(suit::SuitType::k_medium).energy;
+    state.vitals.energy = suit::describe(suit::SuitType::k_medium).energy;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, EnergyAtZeroIsZero) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_medium;
-    state.energy = 0;
+    state.vitals.energy = 0;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, EnergyAtHalfSuitsEnergyMaxIsOneHalf) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
-    state.energy = suit::describe(suit::SuitType::k_heavy).energy / 2;
+    state.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy / 2;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_energy, state), 0.5f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, EnergyAboveSuitsEnergyMaxClampsToOne) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.energy = suit::describe(suit::SuitType::k_light).energy * 2;
+    state.vitals.energy = suit::describe(suit::SuitType::k_light).energy * 2;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, NegativeEnergyClampsToZero) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.energy = -50;
+    state.vitals.energy = -50;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_energy, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, ShieldAtKShieldMaxHitpointsIsOne) {
     PlayerState state;
-    state.shield = k_shield_max_hitpoints;
+    state.vitals.shield = k_shield_max_hitpoints;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_shield, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, ShieldAtZeroIsZero) {
     PlayerState state;
-    state.shield = 0;
+    state.vitals.shield = 0;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_shield, state), 0.0f);
 }
 
 TEST(HudBarFractionTest, ShieldAtHalfKShieldMaxHitpointsIsOneHalf) {
     PlayerState state;
-    state.shield = k_shield_max_hitpoints / 2;
+    state.vitals.shield = k_shield_max_hitpoints / 2;
     EXPECT_NEAR(hudBarFraction(HudBarStat::k_shield, state), 0.5f, 1e-6f);
 }
 
 TEST(HudBarFractionTest, ShieldAboveKShieldMaxHitpointsClampsToOne) {
     PlayerState state;
-    state.shield = k_shield_max_hitpoints * 2;
+    state.vitals.shield = k_shield_max_hitpoints * 2;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_shield, state), 1.0f);
 }
 
 TEST(HudBarFractionTest, NegativeShieldClampsToZero) {
     PlayerState state;
-    state.shield = -10;
+    state.vitals.shield = -10;
     EXPECT_FLOAT_EQ(hudBarFraction(HudBarStat::k_shield, state), 0.0f);
 }
 
@@ -238,14 +238,14 @@ TEST(HudBarStatNameTest, EachStatNameIsItsOwnCaptionWord) {
 TEST(HudBarValueTextTest, HealthReadsArmorOverSuitsArmorMax) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_medium;
-    state.armor = 250;
+    state.vitals.armor = 250;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_health, state, SpeedUnit::k_kmh),
               "250/" + std::to_string(suit::describe(suit::SuitType::k_medium).armor));
 }
 
 TEST(HudBarValueTextTest, ShieldReadsShieldOverKShieldMaxHitpoints) {
     PlayerState state;
-    state.shield = 250;
+    state.vitals.shield = 250;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_shield, state, SpeedUnit::k_kmh),
               "250/" + std::to_string(k_shield_max_hitpoints));
 }
@@ -253,7 +253,7 @@ TEST(HudBarValueTextTest, ShieldReadsShieldOverKShieldMaxHitpoints) {
 TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
-    state.energy = 500;
+    state.vitals.energy = 500;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
@@ -264,8 +264,8 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
 TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
-    state.energy = 500;
-    state.overcharge_remaining_ns = 1'000'000 * ns;
+    state.vitals.energy = 500;
+    state.vitals.overcharge_remaining_ns = 1'000'000 * ns;
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
@@ -273,8 +273,8 @@ TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
 TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;
-    state.energy = 500;
-    ASSERT_EQ(state.overcharge_remaining_ns, 0 * ns);
+    state.vitals.energy = 500;
+    ASSERT_EQ(state.vitals.overcharge_remaining_ns, 0 * ns);
     EXPECT_EQ(hudBarValueText(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
@@ -285,8 +285,8 @@ TEST(HudBarValueTextTest, EnergyHasNoOCSuffixWhenNotOvercharged) {
 TEST(HudBarValueTextTest, EveryStatOtherThanEnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_medium;
-    state.armor = 250;
-    state.shield = 300;
+    state.vitals.armor = 250;
+    state.vitals.shield = 300;
     state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     std::string const health_before =
@@ -296,7 +296,7 @@ TEST(HudBarValueTextTest, EveryStatOtherThanEnergyTextIsUnaffectedByOvercharge) 
     std::string const speed_before = hudBarValueText(HudBarStat::k_speed, state, SpeedUnit::k_kmh);
     std::string const arm_before = hudBarValueText(HudBarStat::k_arm, state, SpeedUnit::k_kmh);
 
-    state.overcharge_remaining_ns = 1'000'000 * ns;
+    state.vitals.overcharge_remaining_ns = 1'000'000 * ns;
 
     EXPECT_EQ(hudBarValueText(HudBarStat::k_health, state, SpeedUnit::k_kmh), health_before);
     EXPECT_EQ(hudBarValueText(HudBarStat::k_shield, state, SpeedUnit::k_kmh), shield_before);
@@ -347,14 +347,14 @@ TEST(HudBarUnitCaptionTest, EveryOtherStatIsEmptyRegardlessOfUnit) {
 TEST(HudBarLabelTest, HealthLabelReadsArmorAndSuitsArmorMax) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.armor = 250;
+    state.vitals.armor = 250;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_health, state, SpeedUnit::k_kmh),
               "Health 250/" + std::to_string(suit::describe(suit::SuitType::k_light).armor));
 }
 
 TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {
     PlayerState state;
-    state.shield = 250;
+    state.vitals.shield = 250;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_shield, state, SpeedUnit::k_kmh),
               "Shield 250/" + std::to_string(k_shield_max_hitpoints));
 }
@@ -362,7 +362,7 @@ TEST(HudBarLabelTest, ShieldLabelReadsShieldAndKShieldMaxHitpoints) {
 TEST(HudBarLabelTest, EnergyLabelReadsEnergyAndSuitsEnergyMax) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.energy = 500;
+    state.vitals.energy = 500;
     EXPECT_EQ(hudBarLabel(HudBarStat::k_energy, state, SpeedUnit::k_kmh),
               "Energy 500/" + std::to_string(suit::describe(suit::SuitType::k_light).energy));
 }
@@ -392,7 +392,7 @@ TEST(HudBarLabelTest, ArmLabelIsAlwaysArmRegardlessOfState) {
 TEST(HudBarLabelTest, ComposesStatNameValueTextAndUnitCaptionWithSpaces) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_light;
-    state.armor = 111;
+    state.vitals.armor = 111;
     state.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
 
     for (HudBarStat const stat :

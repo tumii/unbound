@@ -53,7 +53,7 @@ struct SessionView;
 /// \detail request_id is bumped on every new request so the physics thread can tell "a new
 ///   respawn happened" apart from "the buffer still holds the last one" (SnapshotBuffer::
 ///   read() always returns *something*). `initial_state` already carries its spawn hold
-///   (PlayerState::spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
+///   (PlayerState::vitals.spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
 ///   publishes this immediately, with no separate timer. `direction` is the confirmed facing;
 ///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
 ///   reservation/marker updates, the body is left exactly as it is.

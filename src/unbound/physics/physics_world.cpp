@@ -288,31 +288,31 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
 
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
-    if (state.spawn_hold_remaining_ns > 0 * ns) return 0;
-    std::int32_t const shield_absorbed = std::min(state.shield, damage);
-    state.shield -= shield_absorbed;
+    if (state.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
+    std::int32_t const shield_absorbed = std::min(state.vitals.shield, damage);
+    state.vitals.shield -= shield_absorbed;
     std::int32_t const overflow = damage - shield_absorbed;
-    std::int32_t const armor_before = state.armor;
-    state.armor = std::max(0, state.armor - overflow);
-    state.last_damage = now;
-    if (shield_absorbed > 0) state.last_shield_block = now;
-    return shield_absorbed + (armor_before - state.armor);
+    std::int32_t const armor_before = state.vitals.armor;
+    state.vitals.armor = std::max(0, state.vitals.armor - overflow);
+    state.vitals.last_damage = now;
+    if (shield_absorbed > 0) state.vitals.last_shield_block = now;
+    return shield_absorbed + (armor_before - state.vitals.armor);
 }
 
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now) {
     if (damage <= 0) return 0;
-    if (state.spawn_hold_remaining_ns > 0 * ns) return 0;
-    std::int32_t const armor_before = state.armor;
-    state.armor = std::max(0, state.armor - damage);
-    state.last_damage = now;
-    return armor_before - state.armor;
+    if (state.vitals.spawn_hold_remaining_ns > 0 * ns) return 0;
+    std::int32_t const armor_before = state.vitals.armor;
+    state.vitals.armor = std::max(0, state.vitals.armor - damage);
+    state.vitals.last_damage = now;
+    return armor_before - state.vitals.armor;
 }
 
 void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin_mm) {
     double const horizontal_mm = std::sqrt(toward_origin_mm.x * toward_origin_mm.x +
                                            toward_origin_mm.y * toward_origin_mm.y);
     if (horizontal_mm < 1.0) return;
-    state.last_damage_yaw = yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
+    state.vitals.last_damage_yaw = yawToQuantum(std::atan2(toward_origin_mm.y, toward_origin_mm.x));
 }
 
 namespace {
@@ -491,7 +491,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             // no knockback, no last_damage touch, no event -- matches resolveProjectileCollisions'
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
             // attribution pointed at whichever attacker actually finished the target off.
-            if (target.armor <= 0) continue;
+            if (target.vitals.armor <= 0) continue;
             // PLAN-night8-shock-lance: a shock hit (`meleeIsShock`) replaces the flat
             // `armor_damage` with an energy-proportional one (physics/shock.hpp's `shockHitpoints`,
             // fraction 1.0 -- a direct hit) and overcharges the target for at least
@@ -499,10 +499,10 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             // grounded) -- same rule the shock grenade payload follows. Never lowers an overcharge
             // already longer than `k_overcharge_ns`.
             std::int32_t const damage =
-                shock ? shockHitpoints(target.energy, 1.0) : spec.armor_damage;
+                shock ? shockHitpoints(target.vitals.energy, 1.0) : spec.armor_damage;
             if (shock) {
-                target.overcharge_remaining_ns =
-                    std::max(target.overcharge_remaining_ns, k_overcharge_ns);
+                target.vitals.overcharge_remaining_ns =
+                    std::max(target.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyArmorDamage(target, damage, now);
             if (removed > 0) {
@@ -601,7 +601,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
     // unchanged either way, so the freeze is one substitution here rather than a condition on
     // every movement/jet/fire/melee/throw branch.
-    bool const held = prev.spawn_hold_remaining_ns > 0 * ns;
+    bool const held = prev.vitals.spawn_hold_remaining_ns > 0 * ns;
     PlayerInputState const held_input_storage = heldInput(raw_input);
     PlayerInputState const& input = held ? held_input_storage : raw_input;
 
@@ -631,9 +631,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
     // across armors.
     double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
-    bool const jetting = input.jet_held && (prev.jetting ? prev.energy > 0
-                                                         : static_cast<double>(prev.energy) >=
-                                                               jet_initiate_threshold);
+    bool const jetting =
+        input.jet_held &&
+        (prev.jetting ? prev.vitals.energy > 0
+                      : static_cast<double>(prev.vitals.energy) >= jet_initiate_threshold);
     // Grounded is "at the top of the bearing interval", within the tolerance the
     // classification itself rests on.
     bool grounded = contact0.ground.has_value() &&
@@ -760,7 +761,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // tick's dash_pressed edge, so step() only checks a direction is held and energy covers it.
     bool const dash_triggered = input.dash_pressed &&
                                 (dir_x != 0.0 || dir_f != 0.0 || dir_z != 0.0) &&
-                                prev.energy >= suit_row.dash_energy_cost;
+                                prev.vitals.energy >= suit_row.dash_energy_cost;
 
     // Overcharge gate (PLAN-overcharge-state): read once, from `prev`, so this whole tick is
     // wholly overcharged or not (see PlayerState::isOvercharged). Used below to freeze regen,
@@ -961,8 +962,9 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         } else {
             // Non-jetting ride: the edge is a finite, energy-fed hold. At zero
             // energy the grip cap is zero, so it exerts nothing and gravity
-            // takes the ride (mirrors the jetting gate on prev.energy).
-            Acceleration const grip_cap = prev.energy > 0 ? k_edge_hold_max_accel : 0.0 * k_gravity;
+            // takes the ride (mirrors the jetting gate on prev.vitals.energy).
+            Acceleration const grip_cap =
+                prev.vitals.energy > 0 ? k_edge_hold_max_accel : 0.0 * k_gravity;
             accel = edgeHoldFilter(accel, normal0, wall_line, k_ski_offline_accel_fraction,
                                    grip_cap, &edge_hold_exerted);
         }
@@ -1370,9 +1372,9 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
                 // funded by energy. A fresh grab this tick (grab_committed, not
                 // was_active) is not `riding`, so the grip starts the tick after
                 // the impact.
-                if (riding && !movement_key_held && prev.energy > 0) {
+                if (riding && !movement_key_held && prev.vitals.energy > 0) {
                     // Funding: the pool pays for the load it bears, one tick
-                    // ahead. At prev.energy == 0 the gate above already skips
+                    // ahead. At prev.vitals.energy == 0 the gate above already skips
                     // this; a pool only regen can fund still funds a
                     // proportionally weak hold instead of an on/off stutter.
                     Acceleration const normal_load = gripNormalLoad(required_pull);
@@ -1382,7 +1384,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
                         k_attach_grip_cost_factor;
                     double const funded =
                         cost_per_tick > 0.0
-                            ? std::min(1.0, static_cast<double>(prev.energy) / cost_per_tick)
+                            ? std::min(1.0, static_cast<double>(prev.vitals.energy) / cost_per_tick)
                             : 1.0;
                     grip_effective_load = normal_load * funded;
                     // Position correction: this tick's position was already
@@ -1403,7 +1405,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         }
     }
 
-    std::int32_t new_energy = prev.energy;
+    std::int32_t new_energy = prev.vitals.energy;
     std::int32_t new_edge_hold_millis = prev.edge_hold_drain_millis;
     std::int32_t new_jet_drain_millis = prev.jet_drain_millis;
     if (dash_triggered) new_energy -= suit_row.dash_energy_cost;
@@ -1460,7 +1462,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // `double` before narrowing to int32_t: the rate genuinely reaches
     // astronomically large values a few seconds into the curve, which
     // would be UB to truncate directly.
-    double new_shield_hp = static_cast<double>(prev.shield);
+    double new_shield_hp = static_cast<double>(prev.vitals.shield);
     {
         // No recorded damage yet means the gate has been open since tick 0, so the ramp grows
         // with the previous tick itself -- same reasoning as stepDeployableShield's own
@@ -1472,8 +1474,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         TickPoint const prev_tick = now - k_physics_tick_ns * ns;
         bool regen_open = true;
         double seconds_since_gate_opened = 0.0;
-        if (prev.last_damage.has_value()) {
-            NanosecondI64 const time_since_damage = prev_tick - *prev.last_damage;
+        if (prev.vitals.last_damage.has_value()) {
+            NanosecondI64 const time_since_damage = prev_tick - *prev.vitals.last_damage;
             regen_open = time_since_damage >= k_shield_regen_delay;
             if (regen_open) {
                 // value_cast to a double rep before asking for seconds: a direct
@@ -1518,11 +1520,11 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // Melee: E ("always ready"), or fire_pressed with the melee slot equipped, commits a fixed
     // swing independent of current_slot/slot_cooldown_remaining -- resolveMeleeHits
     // (world_step.cpp) resolves its arc against the other agents on the tick it commits. The blade
-    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.energy >= melee_spec.energy_cost`
-    // is trivially true); the shock lance (PLAN-night8-shock-lance) does -- a press with less
-    // energy currently banked than `energy_cost` is ignored outright (no swing, no cooldown), same
-    // as an arm press during cooldown. While the swing is out (including the commit tick) it locks
-    // the hand weapon's fire rule and the arm's launch below.
+    // has no energy cost (`melee_spec.energy_cost == 0`, so `prev.vitals.energy >=
+    // melee_spec.energy_cost` is trivially true); the shock lance (PLAN-night8-shock-lance) does --
+    // a press with less energy currently banked than `energy_cost` is ignored outright (no swing,
+    // no cooldown), same as an arm press during cooldown. While the swing is out (including the
+    // commit tick) it locks the hand weapon's fire rule and the arm's launch below.
     weapon::WeaponType const melee_weapon =
         prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& melee_spec = meleeOf(melee_weapon);
@@ -1535,7 +1537,7 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         (input.fire_pressed &&
          new_current_slot == static_cast<std::uint8_t>(InventorySlot::k_melee));
     bool const melee_commits = melee_wants_to_swing && decayed_melee_cooldown <= 0 * ns &&
-                               prev.energy >= melee_spec.energy_cost;
+                               prev.vitals.energy >= melee_spec.energy_cost;
     NanosecondI64 const new_melee_swing = melee_commits ? melee_spec.swing : decayed_melee_swing;
     NanosecondI64 const new_melee_cooldown =
         melee_commits ? meleeCooldown(melee_weapon) : decayed_melee_cooldown;
@@ -1736,15 +1738,18 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     // before this step), so resolveProjectileCollisions can sweep it.
     out.prev_position = prev.position;
     out.velocity = toExactSpeedVec(new_v);
-    out.energy = new_energy;
-    out.armor = prev.armor;  // step() never deals damage itself -- see applyDamage/
-                             // applyArmorDamage (resolveProjectileCollisions/applyExplosionForce/
-                             // resolveMeleeHits own that)
-    out.shield = new_shield;
-    out.last_damage = prev.last_damage;  // only applyDamage()/applyArmorDamage() ever move this
-                                         // forward
-    out.last_shield_block = prev.last_shield_block;  // only applyDamage() ever moves this forward
-    out.last_damage_yaw = prev.last_damage_yaw;      // only recordDamageDirection() ever moves this
+    out.vitals.energy = new_energy;
+    out.vitals.armor =
+        prev.vitals.armor;  // step() never deals damage itself -- see applyDamage/
+                            // applyArmorDamage (resolveProjectileCollisions/applyExplosionForce/
+                            // resolveMeleeHits own that)
+    out.vitals.shield = new_shield;
+    out.vitals.last_damage = prev.vitals.last_damage;  // only applyDamage()/applyArmorDamage() ever
+                                                       // move this forward
+    out.vitals.last_shield_block =
+        prev.vitals.last_shield_block;  // only applyDamage() ever moves this forward
+    out.vitals.last_damage_yaw =
+        prev.vitals.last_damage_yaw;  // only recordDamageDirection() ever moves this
     out.suit_type = prev.suit_type;
     out.team_id = prev.team_id;  // server-owned; the physics never changes it
     out.grounded = on_ground_out || structure_supported_out || wall_supported_out;
@@ -1776,8 +1781,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     out.arm.item = prev.arm.item;
     out.arm.weapon = prev.arm.weapon;
     NanosecondI64 const decayed_overcharge =
-        std::max<NanosecondI64>(0 * ns, prev.overcharge_remaining_ns - tick_dt);
-    out.overcharge_remaining_ns =
+        std::max<NanosecondI64>(0 * ns, prev.vitals.overcharge_remaining_ns - tick_dt);
+    out.vitals.overcharge_remaining_ns =
         dash_triggered ? std::max(decayed_overcharge, dashOverchargeNs(prev.suit_type))
                        : decayed_overcharge;
     out.arm.items_ready = new_items_ready;
@@ -1835,8 +1840,8 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         out.jetting = false;
         out.skiing = false;
     }
-    out.spawn_hold_remaining_ns =
-        std::max<NanosecondI64>(0 * ns, prev.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
+    out.vitals.spawn_hold_remaining_ns = std::max<NanosecondI64>(
+        0 * ns, prev.vitals.spawn_hold_remaining_ns - k_physics_tick_ns * ns);
 
     AgentStepOutput output;
     output.fire_requested = fire_requested;

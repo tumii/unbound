@@ -1206,8 +1206,8 @@ int main(int argc, char** argv) {
     // Confirms a spawn at `point` facing `direction`: shared tail of the click/drag bird's-eye
     // pick and the no-click "reuse the remembered spawn" confirm. Remembers the spawn and
     // publishes the RespawnRequest immediately -- there is no countdown to arm, the spawn hold is
-    // sim-side (PlayerState::spawn_hold_remaining_ns). In map-edit mode (bind_map, alive) the
-    // request is reserve_only: the reservation/marker updates, the body is untouched.
+    // sim-side (PlayerState::vitals.spawn_hold_remaining_ns). In map-edit mode (bind_map, alive)
+    // the request is reserve_only: the reservation/marker updates, the body is untouched.
     auto const confirm_respawn = [&](unbound::Vec3d const& point, unbound::Vec3d const& direction) {
         // The join funnel gates the body: a team and a loadout come first, and
         // a watcher asked for none at all. The server refuses such a spawn
@@ -2246,8 +2246,8 @@ int main(int argc, char** argv) {
             }
         }
         // The K suicide is confirmed the moment the body is actually gone.
-        if (!local_view.has_body || snapshot.armor <= 0) awaiting_suicide = false;
-        if (local_view.has_body && snapshot.armor > 0) {
+        if (!local_view.has_body || snapshot.vitals.armor <= 0) awaiting_suicide = false;
+        if (local_view.has_body && snapshot.vitals.armor > 0) {
             awaiting_respawn = false;
             // A body can also arrive without a pick of our own -- a duel
             // promotion respawns us server-side -- so leave the picker the
@@ -2624,7 +2624,7 @@ int main(int argc, char** argv) {
         // window between publishing the RespawnRequest and the first snapshot showing it.
         // Centered near the bottom, where the confirm button sat.
         if (!config_menu.open) {
-            std::int64_t const hold_ns = unbound::toNanos(snapshot.spawn_hold_remaining_ns);
+            std::int64_t const hold_ns = unbound::toNanos(snapshot.vitals.spawn_hold_remaining_ns);
             bool const holding = local_view.has_body && hold_ns > 0;
             bool const in_flight = awaiting_respawn && !local_view.has_body;
             if (holding || in_flight) {

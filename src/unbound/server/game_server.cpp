@@ -501,12 +501,12 @@ bool GameServer::setAgentWeapons(
 bool GameServer::killAgent(std::uint64_t agent_id) {
     for (PlayerState& agent : m_world.agents) {
         if (agent.agent_id != agent_id) continue;
-        if (agent.armor <= 0) return false;  // already dying this tick
+        if (agent.vitals.armor <= 0) return false;  // already dying this tick
         // Drain the armor and let the ordinary tick do the rest: stepWorld
         // prunes the body and emits the DeathEvent (killer == victim, no damage
         // event to attribute), which is what feeds stats, the ladder and the
         // announcements. No side channel around the death path.
-        agent.armor = 0;
+        agent.vitals.armor = 0;
         return true;
     }
     return false;

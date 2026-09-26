@@ -32,7 +32,7 @@ PlayerState makeState(std::uint64_t agent_id, Vec3Point<ExactLength> prev_positi
     state.prev_position = prev_position;
     state.position = position;
     state.suit_type = suit;
-    state.energy = 777;
+    state.vitals.energy = 777;
     return state;
 }
 
@@ -139,7 +139,7 @@ TEST(BuildFrameSceneTest, EgoPositionIsSubTickBlendedByAgentFrac) {
 
     EXPECT_TRUE(scene.ego_has_body);
     EXPECT_EQ(scene.ego.agent_id, 5u);
-    EXPECT_EQ(scene.ego.energy, 777);
+    EXPECT_EQ(scene.ego.vitals.energy, 777);
     EXPECT_QUANTITY_EQ(expected.x, scene.ego.position.x);
     EXPECT_QUANTITY_EQ(expected.y, scene.ego.position.y);
     EXPECT_QUANTITY_EQ(expected.z, scene.ego.position.z);

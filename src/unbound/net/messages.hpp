@@ -169,7 +169,7 @@ struct ScoreEntryData {
 ///   k_roster. Direction is a horizontal unit vector carried as milli-units (component * 1000,
 ///   rounded); position is integer world millimetres, matching the sim's fixed-point rule.
 ///   Reservations are permanent (the draft's own word) -- there is no "spawning_now" flag any
-///   more, since the spawn orb (PlayerState::spawn_hold_remaining_ns) is drawn from the
+///   more, since the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns) is drawn from the
 ///   snapshot's own hold field, not from this join-metadata message.
 struct SpawnMarkerData {
     std::int64_t x_mm = 0;

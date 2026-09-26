@@ -58,7 +58,7 @@ PlayerState lightAgentAt(double x_mm, double vx_mm_s) {
     state.prev_position = state.position;
     state.velocity = Vec3<ExactSpeed>{static_cast<std::int64_t>(std::llround(vx_mm_s)) * (mm / s),
                                       0 * (mm / s), 0 * (mm / s)};
-    state.energy = 0;  // no jets/energy, keep it a pure ground-walker
+    state.vitals.energy = 0;  // no jets/energy, keep it a pure ground-walker
     return state;
 }
 
@@ -139,7 +139,7 @@ TEST(StepStructureTest, WalkingIntoABoxStopsAtItsFace) {
     map.structures.push_back(box(5000, 0, 1000, 1000, 1000, 1000));
 
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = 1000;
+    agent.vitals.energy = 1000;
     PlayerInputState input;
     input.move_right = true;  // clamped default slice is +x
     for (int t = 0; t < 300; ++t) {
@@ -160,7 +160,7 @@ TEST(StepSolidsOverloadTest, BlocksOnASolidThatIsNotInMapStructures) {
         box(5000, 0, 1000, 1000, 1000, 1000)};  // near (-x) face at x=4000
 
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = 1000;
+    agent.vitals.energy = 1000;
     PlayerInputState input;
     input.move_right = true;
     for (int t = 0; t < 300; ++t) {
@@ -179,7 +179,7 @@ TEST(StepSolidsOverloadTest, FiveArgFormMatchesSixArgFormForwardingMapStructures
     map.structures.push_back(box(5000, 0, 1000, 1000, 1000, 1000));
 
     PlayerState five_arg = lightAgentAt(0.0, 0.0);
-    five_arg.energy = 1000;
+    five_arg.vitals.energy = 1000;
     PlayerState six_arg = five_arg;
     PlayerInputState input;
     input.move_right = true;
@@ -209,7 +209,7 @@ namespace {
 // to a resting contact (the state where the swept query reports hit_t == 0).
 PlayerState agentRestingOnBoxTop(GameMap const& map, double box_top_z) {
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = suit::describe(suit::SuitType::k_light).energy;
+    agent.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     agent.position.z =
         static_cast<std::int64_t>(std::llround(box_top_z + 100.0)) * mm;  // a hair above the top
     PlayerInputState input;
@@ -263,7 +263,7 @@ TEST(StepStructureRestingTest, AgentJetsUpAWallItIsRestingAgainst) {
     // Walk into the wall until it rests against the face (grounded, overlapping
     // at tick start), then jet up while still pressing into it.
     PlayerState agent = lightAgentAt(0.0, 0.0);
-    agent.energy = suit::describe(suit::SuitType::k_light).energy;
+    agent.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     PlayerInputState walk;
     walk.move_right = true;
     for (int t = 0; t < 200; ++t) {
@@ -525,7 +525,7 @@ TEST(StepStructureSupportTest, UpAngledWallRideDeceleratesFasterThanStraight) {
             // Re-pin at zero every tick: passive regen would otherwise fund the
             // grip brake (gated on energy > 0) a tick in, defeating this
             // fixture's "no jets/energy, keep it a pure ground-walker" intent.
-            a.energy = 0;
+            a.vitals.energy = 0;
         }
         EXPECT_TRUE(a.structure_supported);  // held the wall the whole run
         return magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
@@ -682,7 +682,7 @@ TEST(StepStructureSupportTest, NoDirectionWallRideFallsUnderFullTangentialGravit
         a = step(a, in, k_step_now, map, freeHeading()).state;
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, contradicting this test's name.
-        a.energy = 0;
+        a.vitals.energy = 0;
     }
     ASSERT_TRUE(a.structure_supported);  // still riding the wall, just falling on it
     // A plumb face puts all of gravity in the tangent plane, so the fall is free
@@ -729,7 +729,7 @@ TEST(StepStructureSupportTest, UpTheFaceDeceleratesAtGravityAndComesBackDown) {
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, damping the excursion this test
         // measures.
-        a.energy = 0;
+        a.vitals.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "left the face at tick " << t;
         double const vz = a.velocity.z.numerical_value_in(mm / s);
         if (rising && vz <= 0.0) rising = false;
@@ -858,7 +858,7 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, taxing this energy audit outside
         // the friction/drag terms it accounts for.
-        a.energy = 0;
+        a.vitals.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "left the pipe at tick " << t;
         double const speed = magnitude(Vec3<Speed>{a.velocity}).numerical_value_in(mm / s);
         dissipated += (friction * speed + drag * speed * speed) * speed * dt;
@@ -885,7 +885,7 @@ TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
     double const v0 = 12000.0;
     PlayerState a = lightAgentAt(0.0, v0);  // in the trough, running +x up the curve
     a.position.z = 2000 * mm;
-    a.energy =
+    a.vitals.energy =
         suit::describe(suit::SuitType::k_light).energy;  // funded, unlike the free-swing pin above
     a.structure_supported = true;
     a.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
@@ -978,7 +978,7 @@ PlayerState crestRiderAfter(double vx_mm_s, int ticks, bool* held) {
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, contradicting lightAgentAt's
         // "no jets/energy, keep it a pure ground-walker" fixture intent.
-        a.energy = 0;
+        a.vitals.energy = 0;
         if (!a.structure_supported) {
             *held = false;
             break;
@@ -1039,7 +1039,7 @@ TEST(StepStructureSupportTest, FlatOverhangRideHeldWithinAdhesionBudget) {
         // Re-pin at zero every tick: passive regen would otherwise fund the grip
         // brake (gated on energy > 0) a tick in, bleeding the carried speed this
         // test measures.
-        a.energy = 0;
+        a.vitals.energy = 0;
         ASSERT_TRUE(a.structure_supported) << "ceiling ride dropped at tick " << t;
     }
     // Held: no fall developed, and the ride speed is carried (minus ski bleed).
@@ -1164,7 +1164,7 @@ namespace {
 // A wall-rider carrying enough +y speed to hold the ski attach, plus jet energy.
 PlayerState jettingWallRider(double vy_mm_s) {
     PlayerState a = wallRider(vy_mm_s);
-    a.energy = suit::describe(suit::SuitType::k_light).energy;
+    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     return a;
 }
 
@@ -1248,7 +1248,7 @@ TEST(JettingWallRideTest, NoAttachmentUsesWorldSpaceVectoringUnchanged) {
     GameMap const map = flatMap();  // no structures => never attached
     PlayerState a = lightAgentAt(0.0, 0.0);
     a.position.z = 5000 * mm;  // airborne
-    a.energy = suit::describe(suit::SuitType::k_light).energy;
+    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
 
     PlayerInputState in;
     in.jet_held = true;

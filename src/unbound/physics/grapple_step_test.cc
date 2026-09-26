@@ -643,7 +643,7 @@ TEST(ApplyGrappleTethersTest, HookedAgentSpawnHeldDetachesTheOwnerAndLeavesTheTa
     owner.grapple.target_id = 2;
     owner.grapple.rest_length_mm = 5000;
     PlayerState target = agentAt(2, 6000.0, 0.0, 0.0);
-    target.spawn_hold_remaining_ns = 1'000'000'000 * ns;
+    target.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
     Vec3<ExactSpeed> const target_velocity_before = target.velocity;
     world.agents = {owner, target};
 
@@ -665,7 +665,7 @@ TEST(ApplyGrappleTethersTest, HookedAgentDeadDetachesTheOwnerAndLeavesTheTargetU
     owner.grapple.target_id = 2;
     owner.grapple.rest_length_mm = 5000;
     PlayerState target = agentAt(2, 6000.0, 0.0, 0.0);
-    target.armor = 0;
+    target.vitals.armor = 0;
     Vec3<ExactSpeed> const target_velocity_before = target.velocity;
     world.agents = {owner, target};
 
@@ -1128,7 +1128,7 @@ TEST(StepWorldGrappleSmokeTest, JetStraightUpTightensASlackCordInsteadOfFreezing
     GameMap const map = bigFlatMap();
     WorldState world;
     PlayerState agent = makeGrapplerAt(1, 0.0, 0.0, 0.0);
-    agent.energy = 1'000'000;  // isolate the tether's own behaviour from jet-fuel exhaustion
+    agent.vitals.energy = 1'000'000;  // isolate the tether's own behaviour from jet-fuel exhaustion
     double const capsule_center_z_mm =
         suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm) / 2.0;
     agent.grapple.target = GrappleTargetKind::k_world;

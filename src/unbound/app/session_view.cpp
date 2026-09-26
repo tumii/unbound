@@ -33,7 +33,7 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     // bird's-eye respawn picker explicitly. The armor zeroing stays purely for DISPLAY parity --
     // the HUD bars should read empty, not default-full, on the picker screen; no logic keys off
     // it any more.
-    if (!local.has_body) local.state.armor = 0;
+    if (!local.has_body) local.state.vitals.armor = 0;
 
     m_view.world_tick = world.tick;
     m_view.local = local;

@@ -49,11 +49,11 @@ float armFillFraction(PlayerState const& snap) {
 float hudBarFraction(HudBarStat stat, PlayerState const& snap) {
     switch (stat) {
         case HudBarStat::k_health:
-            return clampedRatio(snap.armor, suit::describe(snap.suit_type).armor);
+            return clampedRatio(snap.vitals.armor, suit::describe(snap.suit_type).armor);
         case HudBarStat::k_shield:
-            return clampedRatio(snap.shield, k_shield_max_hitpoints);
+            return clampedRatio(snap.vitals.shield, k_shield_max_hitpoints);
         case HudBarStat::k_energy:
-            return clampedRatio(snap.energy, suit::describe(snap.suit_type).energy);
+            return clampedRatio(snap.vitals.energy, suit::describe(snap.suit_type).energy);
         case HudBarStat::k_speed:
             return std::clamp(static_cast<float>(speedKph(snap) / k_hud_speed_bar_max_kph), 0.0f,
                               1.0f);
@@ -83,14 +83,14 @@ std::string hudBarValueText(HudBarStat stat, PlayerState const& snap, SpeedUnit 
     char text[32];
     switch (stat) {
         case HudBarStat::k_health:
-            std::snprintf(text, sizeof(text), "%d/%d", snap.armor,
+            std::snprintf(text, sizeof(text), "%d/%d", snap.vitals.armor,
                           suit::describe(snap.suit_type).armor);
             return text;
         case HudBarStat::k_shield:
-            std::snprintf(text, sizeof(text), "%d/%d", snap.shield, k_shield_max_hitpoints);
+            std::snprintf(text, sizeof(text), "%d/%d", snap.vitals.shield, k_shield_max_hitpoints);
             return text;
         case HudBarStat::k_energy:
-            std::snprintf(text, sizeof(text), "%d/%d", snap.energy,
+            std::snprintf(text, sizeof(text), "%d/%d", snap.vitals.energy,
                           suit::describe(snap.suit_type).energy);
             return text;
         case HudBarStat::k_speed:

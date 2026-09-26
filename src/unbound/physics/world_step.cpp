@@ -589,7 +589,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // must never win attribution over a real hit that actually did.
     if (events_out != nullptr) {
         for (PlayerState const& agent : next.agents) {
-            if (agent.armor > 0) continue;
+            if (agent.vitals.armor > 0) continue;
             std::uint64_t killer = agent.agent_id;
             DamageSource cause = DamageSource::k_environment;
             weapon::WeaponType fired_by = weapon::WeaponType::k_none;
@@ -609,10 +609,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     if (debug_out != nullptr) {
         debug_out->clear();
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
-            if (next.agents[i].armor > 0) debug_out->push_back(debug_samples[i]);
+            if (next.agents[i].vitals.armor > 0) debug_out->push_back(debug_samples[i]);
         }
     }
-    std::erase_if(next.agents, [](PlayerState const& a) { return a.armor <= 0; });
+    std::erase_if(next.agents, [](PlayerState const& a) { return a.vitals.armor <= 0; });
 
     if (timing_out != nullptr) {
         timing_out->agents_step_us = agents_step_us;

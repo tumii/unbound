@@ -742,7 +742,7 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     EXPECT_GT(speed(ego.velocity), 0.0);
     EXPECT_LT(speed(balls[0].velocity), 10000.0);  // ball slowed/reversed by the impact
     // Direct-hit damage applies on the bounce path too, not just despawn.
-    EXPECT_LT(ego.shield, k_shield_max_hitpoints);
+    EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
 }
 
 // A non-bouncing weapon hitting the ego despawns instead of bouncing
@@ -774,8 +774,8 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     EXPECT_TRUE(rounds[0].should_despawn);
     EXPECT_EQ(ego.velocity.x, 0 * mm / s);  // no knockback from the impact itself
     // Direct-hit damage applies to shield even though this kind never explodes.
-    EXPECT_LT(ego.shield, k_shield_max_hitpoints);
-    EXPECT_EQ(ego.last_damage, now);
+    EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
+    EXPECT_EQ(ego.vitals.last_damage, now);
 }
 
 // A direct hit reports a DamageEvent {projectile owner, agent id, hitpoints
@@ -807,7 +807,8 @@ TEST(ResolveProjectileCollisionsTest, DirectHitEmitsAttributedDamageEvent) {
     EXPECT_EQ(damage[0].source_owner, 7u);
     EXPECT_EQ(damage[0].target_agent, 2u);
     EXPECT_GT(damage[0].amount, 0);
-    EXPECT_EQ(damage[0].amount, k_shield_max_hitpoints - agents[0].shield);  // matches health lost
+    EXPECT_EQ(damage[0].amount,
+              k_shield_max_hitpoints - agents[0].vitals.shield);  // matches health lost
 }
 
 // PLAN-hurt-ring: a direct hit records last_damage_yaw toward where the round flew in FROM (the
@@ -835,9 +836,9 @@ TEST(ResolveProjectileCollisionsTest, DirectHitRecordsLastDamageYawTowardWhereTh
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
-    ASSERT_TRUE(agents[0].last_damage.has_value());
+    ASSERT_TRUE(agents[0].vitals.last_damage.has_value());
     int const diff =
-        static_cast<int>(agents[0].last_damage_yaw) - static_cast<int>(yawToQuantum(0.0));
+        static_cast<int>(agents[0].vitals.last_damage_yaw) - static_cast<int>(yawToQuantum(0.0));
     EXPECT_LE(std::abs(diff), 1);
 }
 
@@ -902,13 +903,13 @@ TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProporti
 
         std::vector<PlayerState> agents(1);
         agents[0].agent_id = 2;
-        agents[0].shield = 0;         // drained, so the hit reaches armor directly
-        agents[0].armor = 1'000'000;  // ample headroom -- no floor-at-0 clamp to interfere
+        agents[0].vitals.shield = 0;         // drained, so the hit reaches armor directly
+        agents[0].vitals.armor = 1'000'000;  // ample headroom -- no floor-at-0 clamp to interfere
         agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         agents[0].prev_position = agents[0].position;
 
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-        return 1'000'000 - agents[0].armor;
+        return 1'000'000 - agents[0].vitals.armor;
     };
 
     std::int32_t const at_100 = hitpoints_lost_at(100);
@@ -954,8 +955,8 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
-    agents[0].energy = 1000;
-    agents[0].shield = 0;  // drained, so the hit lands on armor where this test can see it
+    agents[0].vitals.energy = 1000;
+    agents[0].vitals.shield = 0;  // drained, so the hit lands on armor where this test can see it
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
 
@@ -964,9 +965,9 @@ TEST(ResolveProjectileCollisionsTest, ShockDirectHitDealsShockHitpointsAndOverch
 
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].amount, shockHitpoints(1000, 1.0));
-    EXPECT_EQ(suit::describe(suit::SuitType::k_light).armor - agents[0].armor,
+    EXPECT_EQ(suit::describe(suit::SuitType::k_light).armor - agents[0].vitals.armor,
               shockHitpoints(1000, 1.0));
-    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_overcharge_ns);
+    EXPECT_EQ(agents[0].vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
 
 // Even a target with no energy at all -- 0 computed hitpoints -- still gets a DamageEvent: the
@@ -980,7 +981,7 @@ TEST(ResolveProjectileCollisionsTest,
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
-    agents[0].energy = 0;
+    agents[0].vitals.energy = 0;
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
 
@@ -991,8 +992,8 @@ TEST(ResolveProjectileCollisionsTest,
         << "a landing shock hit's flag_drop must still emit an event, even at removed == 0";
     EXPECT_EQ(damage[0].amount, 0);
     EXPECT_EQ(damage[0].flag_drop, FlagDropKind::k_in_place);
-    EXPECT_EQ(agents[0].armor, suit::describe(suit::SuitType::k_light).armor);
-    EXPECT_EQ(agents[0].overcharge_remaining_ns, k_overcharge_ns);
+    EXPECT_EQ(agents[0].vitals.armor, suit::describe(suit::SuitType::k_light).armor);
+    EXPECT_EQ(agents[0].vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
 
 // A kinetic or shock direct hit on a spawn-held carrier (materialising, invulnerable) emits
@@ -1006,7 +1007,7 @@ TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNo
 
         std::vector<PlayerState> agents(1);
         agents[0].agent_id = 2;
-        agents[0].spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
+        agents[0].vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;  // still materialising
         agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         agents[0].prev_position = agents[0].position;
 
@@ -1014,7 +1015,7 @@ TEST(ResolveProjectileCollisionsTest, KineticOrShockHitOnASpawnHeldTargetEmitsNo
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage);
 
         EXPECT_TRUE(damage.empty()) << "payload " << static_cast<int>(payload);
-        EXPECT_EQ(agents[0].armor, suit::describe(suit::SuitType::k_light).armor)
+        EXPECT_EQ(agents[0].vitals.armor, suit::describe(suit::SuitType::k_light).armor)
             << "payload " << static_cast<int>(payload);
     }
 }
@@ -1138,7 +1139,7 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFla
                                 /*friendly_fire=*/false);
 
     EXPECT_TRUE(damage.empty()) << "0 hitpoints removed -- no attribution event, so no flag_drop";
-    EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints) << "the hit truly dealt no damage";
+    EXPECT_EQ(agents[0].vitals.shield, k_shield_max_hitpoints) << "the hit truly dealt no damage";
 }
 
 // PLAN-night9-shield-flash: a friendly-fire-suppressed hit never calls applyDamage at all (the
@@ -1153,7 +1154,7 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLas
     agents[0].team_id = 3;
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
-    agents[0].last_shield_block = std::nullopt;
+    agents[0].vitals.last_shield_block = std::nullopt;
     agents[1].agent_id = 7;  // the round's own firer, far away, on the same team
     agents[1].team_id = 3;
     agents[1].position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
@@ -1163,7 +1164,7 @@ TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsLas
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
                                 /*friendly_fire=*/false);
 
-    EXPECT_FALSE(agents[0].last_shield_block.has_value());
+    EXPECT_FALSE(agents[0].vitals.last_shield_block.has_value());
 }
 
 // The direct-hit path consults the same friendly-fire rule the splash does:
@@ -1200,7 +1201,7 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
         resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, &damage,
                                     friendly_fire);
         EXPECT_TRUE(rounds[0].should_despawn);  // the round always connects
-        return k_shield_max_hitpoints - agents[0].shield;
+        return k_shield_max_hitpoints - agents[0].vitals.shield;
     };
 
     EXPECT_EQ(shoot(3, 3, /*friendly_fire=*/false), 0);
@@ -1239,7 +1240,7 @@ TEST(ResolveProjectileCollisionsTest, FreshlyFiredProjectileDoesNotDetonateOnIts
     std::vector<ProjectileState> within = {disc_state};
     resolveEgoCollisions(ego, tickFromNanos(10'000'000), within);
     EXPECT_FALSE(within[0].should_despawn);
-    EXPECT_EQ(ego.shield, k_shield_max_hitpoints);
+    EXPECT_EQ(ego.vitals.shield, k_shield_max_hitpoints);
 
     // Past the grace window: the very same overlap does detonate/despawn.
     std::vector<ProjectileState> past = {disc_state};
@@ -1338,8 +1339,8 @@ TEST(ResolveProjectileCollisionsTest, ResolvesAgainstTheNearestAgentNotTheFirstI
     resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &projectiles);
 
     EXPECT_TRUE(projectiles[0].should_despawn);
-    EXPECT_LT(agents[1].shield, k_shield_max_hitpoints);  // near agent took the hit
-    EXPECT_EQ(agents[0].shield, k_shield_max_hitpoints);  // far agent untouched
+    EXPECT_LT(agents[1].vitals.shield, k_shield_max_hitpoints);  // near agent took the hit
+    EXPECT_EQ(agents[0].vitals.shield, k_shield_max_hitpoints);  // far agent untouched
 }
 
 // A grenade detonates via proximity to the ego even with zero actual
@@ -1395,7 +1396,7 @@ TEST(ResolveProjectileCollisionsTest, GrenadeDetonatesViaProximityWithoutActualC
     // direct-hit (mass-based) damage from this path. (The explosion
     // itself, applied separately via applyExplosionForce once main.cpp
     // sees should_despawn, is what deals damage here.)
-    EXPECT_EQ(ego.shield, k_shield_max_hitpoints);
+    EXPECT_EQ(ego.vitals.shield, k_shield_max_hitpoints);
 }
 
 // Regression test for the "grenade instantly explodes" bug: a grenade
@@ -3048,15 +3049,15 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
-    agents[0].shield = 0;
-    agents[0].armor = 1'000'000;
+    agents[0].vitals.shield = 0;
+    agents[0].vitals.armor = 1'000'000;
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
 
     std::int32_t const predicted =
         projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].velocity});
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-    std::int32_t const damage = 1'000'000 - agents[0].armor;
+    std::int32_t const damage = 1'000'000 - agents[0].vitals.armor;
     EXPECT_EQ(damage, predicted);
 }
 
@@ -3079,15 +3080,15 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
-    agents[0].shield = 0;
-    agents[0].armor = 1'000'000;
+    agents[0].vitals.shield = 0;
+    agents[0].vitals.armor = 1'000'000;
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
 
     std::int32_t const predicted =
         projectileImpactDamage(rounds[0], Vec3<Speed>{rounds[0].velocity});
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-    std::int32_t const damage = 1'000'000 - agents[0].armor;
+    std::int32_t const damage = 1'000'000 - agents[0].vitals.armor;
     EXPECT_EQ(damage, predicted);
 }
 
@@ -3116,13 +3117,13 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 
     std::vector<PlayerState> agents(1);
     agents[0].agent_id = 2;
-    agents[0].shield = 0;
-    agents[0].armor = 1'000'000;
+    agents[0].vitals.shield = 0;
+    agents[0].vitals.armor = 1'000'000;
     agents[0].position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     agents[0].prev_position = agents[0].position;
 
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-    std::int32_t const damage = 1'000'000 - agents[0].armor;
+    std::int32_t const damage = 1'000'000 - agents[0].vitals.armor;
     EXPECT_GE(damage, flat_hit_damage - 5.0);
     EXPECT_LE(damage, flat_hit_damage + 5.0);
 }
@@ -3452,7 +3453,7 @@ TEST(ResolveProjectileCollisionsTest,
     ASSERT_EQ(damage.size(), 1u);
     EXPECT_EQ(damage[0].target_agent, 2u);
     EXPECT_GT(damage[0].amount, 0);
-    EXPECT_LT(agents[0].shield, k_shield_max_hitpoints);
+    EXPECT_LT(agents[0].vitals.shield, k_shield_max_hitpoints);
 }
 
 }  // namespace

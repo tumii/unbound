@@ -270,7 +270,7 @@ void StressClient::processDatagrams() {
                         bool found = false;
                         for (PlayerState const& a : world.agents) {
                             if (a.agent_id == m_agent_id) {
-                                m_energy = a.energy;
+                                m_energy = a.vitals.energy;
                                 found = true;
                                 break;
                             }

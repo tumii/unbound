@@ -6,7 +6,7 @@
 namespace unbound::ui {
 
 bool spectatable(unbound::PlayerState const& agent) {
-    return agent.armor > 0 && agent.team_id != unbound::k_spectator_team;
+    return agent.vitals.armor > 0 && agent.team_id != unbound::k_spectator_team;
 }
 
 std::optional<std::uint64_t> nextSpectateTarget(std::vector<unbound::PlayerState> const& agents,

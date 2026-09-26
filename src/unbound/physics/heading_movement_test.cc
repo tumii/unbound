@@ -235,7 +235,7 @@ TEST(HeadingMovementTest, ClampedIgnoresForwardBackAndHeading) {
     EXPECT_EQ(vx(a), vx(b));
     EXPECT_EQ(vy(a), vy(b));
     EXPECT_EQ(vz(a), vz(b));
-    EXPECT_EQ(a.energy, b.energy);
+    EXPECT_EQ(a.vitals.energy, b.vitals.energy);
 }
 
 // Unclamped skiing while steering carves along the held heading axis, not down

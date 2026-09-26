@@ -96,7 +96,8 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
 
 /// \brief How long a dash suspends `t`'s energy regen: `dash_energy_cost * 1e9 /
 ///   energy_regen_per_second` ns, floored to the nanosecond (integer arithmetic).
-/// \detail Overcharge suspends regen (see `PlayerState::overcharge_remaining_ns`), so a dash's
+/// \detail Overcharge suspends regen (see `PlayerState::vitals.overcharge_remaining_ns`), so a
+/// dash's
 ///   full price is its cost plus the regen it forgoes for this long.
 /// \pre `t` valid (regen > 0 is a table invariant).
 [[nodiscard]] constexpr NanosecondI64 dashOverchargeNs(suit::SuitType t) {

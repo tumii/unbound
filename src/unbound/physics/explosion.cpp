@@ -119,9 +119,9 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, d
             double const fraction =
                 explosionDamageFalloffFraction(explosion, toVec3d(agent.position));
             if (fraction > 0.0) {
-                damage = static_cast<double>(shockHitpoints(agent.energy, fraction));
-                agent.overcharge_remaining_ns =
-                    std::max(agent.overcharge_remaining_ns, k_overcharge_ns);
+                damage = static_cast<double>(shockHitpoints(agent.vitals.energy, fraction));
+                agent.vitals.overcharge_remaining_ns =
+                    std::max(agent.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
         } else {
             double const scaled_peak_damage = peak_damage * (explosion.damage_percent / 100.0);

@@ -24,7 +24,7 @@ TEST(OverchargeColorTest, DerivedFromTheSharedShockHueRatherThanASecondLiteral) 
 TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.overcharge_remaining_ns = 0 * ns;
+    state.vitals.overcharge_remaining_ns = 0 * ns;
     for (std::int64_t const ns_value :
          {std::int64_t{0}, k_shield_blink_half_period_ns, 2 * k_shield_blink_half_period_ns,
           k_shield_blink_half_period_ns / 2, 7 * k_shield_blink_half_period_ns + 1}) {
@@ -36,7 +36,7 @@ TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
 TEST(OverchargeVisualTest, OverchargedAtTimestampZeroIsOffTheEvenHalfPeriod) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.overcharge_remaining_ns = 1'000'000 * ns;
+    state.vitals.overcharge_remaining_ns = 1'000'000 * ns;
     now = tickFromNanos(0);
     EXPECT_FALSE(overchargeBlinkOn(state, now));
 }
@@ -44,7 +44,7 @@ TEST(OverchargeVisualTest, OverchargedAtTimestampZeroIsOffTheEvenHalfPeriod) {
 TEST(OverchargeVisualTest, OverchargedBlinksOnExactlyTheOddHalfPeriods) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.overcharge_remaining_ns = 1'000'000 * ns;
+    state.vitals.overcharge_remaining_ns = 1'000'000 * ns;
 
     now = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd
     EXPECT_TRUE(overchargeBlinkOn(state, now));
@@ -67,9 +67,9 @@ TEST(OverchargeVisualTest, OverchargedBlinksOnExactlyTheOddHalfPeriods) {
 TEST(OverchargeVisualTest, NeverCoincidesWithTheShieldBlinkPhaseAcross100ConsecutiveTicks) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.overcharge_remaining_ns = 1'000'000'000 * ns;
-    state.shield = 1;
-    state.last_damage = std::nullopt;
+    state.vitals.overcharge_remaining_ns = 1'000'000'000 * ns;
+    state.vitals.shield = 1;
+    state.vitals.last_damage = std::nullopt;
     for (int tick = 0; tick < 100; ++tick) {
         now = tickFromNanos(tick * k_physics_tick_ns);
         bool const shield_phase_on = (toNanos(now) / k_shield_blink_half_period_ns) % 2 == 0;
@@ -85,10 +85,10 @@ TEST(OverchargeVisualTest, LastOverchargedTickBlinksOddWindowFirstTickAfterExpir
     PlayerState state;
     now = tickFromNanos(k_shield_blink_half_period_ns);  // n=1, odd half-period
 
-    state.overcharge_remaining_ns = 1 * ns;  // still overcharged, however briefly
+    state.vitals.overcharge_remaining_ns = 1 * ns;  // still overcharged, however briefly
     EXPECT_TRUE(overchargeBlinkOn(state, now));
 
-    state.overcharge_remaining_ns = 0 * ns;  // decayed to exactly 0: isOvercharged now false
+    state.vitals.overcharge_remaining_ns = 0 * ns;  // decayed to exactly 0: isOvercharged now false
     EXPECT_FALSE(overchargeBlinkOn(state, now));
 }
 
@@ -97,7 +97,7 @@ TEST(OverchargeVisualTest, LastOverchargedTickBlinksOddWindowFirstTickAfterExpir
 TEST(OverchargeVisualTest, OneNanosecondBeforeAnOddBoundaryIsStillOff) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.overcharge_remaining_ns = 1'000'000 * ns;
+    state.vitals.overcharge_remaining_ns = 1'000'000 * ns;
     now = tickFromNanos(k_shield_blink_half_period_ns - 1);  // n=0, even
     EXPECT_FALSE(overchargeBlinkOn(state, now));
 }
@@ -107,7 +107,7 @@ TEST(OverchargeVisualTest, OneNanosecondBeforeAnOddBoundaryIsStillOff) {
 TEST(OverchargeVisualTest, ParityHoldsAtALargeTimestampWithNoOverflowOrDrift) {
     TickPoint now = tickFromNanos(0);
     PlayerState state;
-    state.overcharge_remaining_ns = 1'000'000 * ns;
+    state.vitals.overcharge_remaining_ns = 1'000'000 * ns;
     // Odd; the resulting timestamp is ~4.5e17 ns (~14 years of sim time), far below int64's range.
     constexpr std::int64_t k_large_odd_multiplier = 3'000'000'001;
 
@@ -125,15 +125,15 @@ TEST(OverchargeVisualTest, ParityHoldsAtALargeTimestampWithNoOverflowOrDrift) {
 TEST(OverchargeVisualTest, ResultDependsOnlyOnOverchargeAndTimestampNotOnAnyOtherField) {
     TickPoint now = tickFromNanos(0);
     PlayerState baseline;
-    baseline.overcharge_remaining_ns = 1'000'000 * ns;
+    baseline.vitals.overcharge_remaining_ns = 1'000'000 * ns;
     now = tickFromNanos(k_shield_blink_half_period_ns);  // odd -> on
     ASSERT_TRUE(overchargeBlinkOn(baseline, now));
 
     PlayerState varied = baseline;
-    varied.shield = 0;
-    varied.armor = 0;
-    varied.energy = -500;
-    varied.last_damage = now;
+    varied.vitals.shield = 0;
+    varied.vitals.armor = 0;
+    varied.vitals.energy = -500;
+    varied.vitals.last_damage = now;
     varied.suit_type = suit::SuitType::k_heavy;
     varied.grapple.target = GrappleTargetKind::k_agent;
     EXPECT_TRUE(overchargeBlinkOn(varied, now));

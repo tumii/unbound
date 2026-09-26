@@ -117,8 +117,8 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
         sig.push_back(toMillimeters(a.position.z));
         sig.push_back(a.velocity.x.numerical_value_in(mm / s));
         sig.push_back(a.velocity.z.numerical_value_in(mm / s));
-        sig.push_back(a.armor);
-        sig.push_back(a.shield);
+        sig.push_back(a.vitals.armor);
+        sig.push_back(a.vitals.shield);
     }
     sig.push_back(static_cast<std::int64_t>(w.projectiles.size()));
     for (ProjectileState const& p : w.projectiles) {

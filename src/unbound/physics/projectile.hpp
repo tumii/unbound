@@ -560,8 +560,8 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   then scaled by `p.damage_percent / 100` and floored at 1 -- EXCEPT a round whose
 ///   `projectilePayload(p)` is `k_shock` (only the arm's shock throwables today), whose direct-hit
 ///   damage is
-///   instead `shockHitpoints(agent.energy, 1.0)` (physics/shock.hpp, a direct/centre hit) and
-///   which, on landing (damageLands), also raises the target's `overcharge_remaining_ns` to
+///   instead `shockHitpoints(agent.vitals.energy, 1.0)` (physics/shock.hpp, a direct/centre hit)
+///   and which, on landing (damageLands), also raises the target's `overcharge_remaining_ns` to
 ///   `k_overcharge_ns` (never lowers it), even when the computed hitpoints round to 0. Agents are
 ///   mutated in place: armor/shield damage (via applyDamage) on every body, but velocity knockback
 ///   only for a `k_ball` body (the one bouncing body, via `resolveBodyCollision` -- see
@@ -726,10 +726,10 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   `damagePercent(state.arm.weapon)` -- the table's own, already halved for a `k_impulse`
 ///   payload, so both the direct-hit damage (`resolveProjectileCollisions`) and, later, the splash
 ///   damage see the halved value; a `k_shock` throwable's own damage rule
-///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::energy` instead of
-///   this field. Called by stepWorld exactly when `AgentStepOutput::throw_released` is set,
-///   `arm_item == k_grenade` and `armPlaces` is false (so `state.arm.weapon` is a throwable that
-///   flies).
+///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::vitals.energy`
+///   instead of this field. Called by stepWorld exactly when `AgentStepOutput::throw_released` is
+///   set, `arm_item == k_grenade` and `armPlaces` is false (so `state.arm.weapon` is a throwable
+///   that flies).
 /// \pre `weapon::projectile(state.arm.weapon) != weapon::ProjectileType::k_none` (the returned
 ///   projectile's helpers assert on a body-less weapon; `PlayerState::arm.weapon`'s legal set
 ///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).

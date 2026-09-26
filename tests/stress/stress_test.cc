@@ -46,8 +46,8 @@ struct TestHarness {
         auto spawn_factory = [](Loadout const& loadout, double x, double y) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
-            p.energy = suit::describe(loadout.suit).energy;
-            p.armor = suit::describe(loadout.suit).armor;
+            p.vitals.energy = suit::describe(loadout.suit).energy;
+            p.vitals.armor = suit::describe(loadout.suit).armor;
             return p;
         };
         host = std::make_unique<GameHost>(map, std::move(world), &*host_link, spawn_factory, 256,
@@ -192,7 +192,7 @@ TEST(StressClient, EnergyCyclesJetSkiJet) {
         h.tick();
         auto const& state = h.host->state();
         if (!state.agents.empty()) {
-            std::int32_t const e = state.agents[0].energy;
+            std::int32_t const e = state.agents[0].vitals.energy;
             if (e <= 0) saw_empty = true;
             if (saw_empty && e >= jet_initiate_threshold) saw_refill_after_empty = true;
             if (saw_refill_after_empty && e <= 0) saw_second_drain = true;
@@ -302,8 +302,8 @@ TEST(StressTest, EightClientsConnectPlayAndRespawn) {
     auto spawn_factory = [](Loadout const& loadout, double x, double y) {
         PlayerState p = makeAgent(x, y, 0);
         p.suit_type = loadout.suit;
-        p.energy = suit::describe(loadout.suit).energy;
-        p.armor = suit::describe(loadout.suit).armor;
+        p.vitals.energy = suit::describe(loadout.suit).energy;
+        p.vitals.armor = suit::describe(loadout.suit).armor;
         return p;
     };
     GameHost host(map, std::move(world), &*host_link, spawn_factory, 256, k_snapshot_period);

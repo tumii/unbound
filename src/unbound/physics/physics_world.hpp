@@ -54,27 +54,27 @@ struct AgentStep {
 ///   (the previous world tick plus one tick).
 /// \detail Pure function: the same (prev, input, now, map, constraint) always produces the
 ///   same output state. `now` is the one clock step() reads: the shield regen gate below measures
-///   `now - 1 tick` against `prev.last_damage` (and, for a never-damaged agent, against tick 0).
-///   This is what makes the simulation deterministically re-computable from a recorded input stream
-///   (the map and constraint are both static for a given session). The suit is a runtime value read
-///   from the state, no template and no virtual dispatch. `constraint` selects the movement mode
-///   (see MovementConstraint). CLAMPED (the default -- implicitly built from a Slice) is the 2D
-///   behavior: `slice.direction` sets which way "left/right" move, and every tick the resulting
-///   position and horizontal velocity are *projected back onto the slice line* -- not just given a
-///   preferred direction -- because the real 3D terrain's normal generally isn't symmetric about an
-///   arbitrarily chosen line, so slope/gravity interactions would otherwise drift the player off
-///   it, silently desyncing from the 2D renderer (which only ever draws the ground along the ideal
-///   line). This is what lets the playable 2D slice be reoriented to any angle while staying
-///   internally consistent. Defaults to the original line: through the origin, along x. UNCLAMPED
-///   (free heading) instead drives movement from the input's quantized view_yaw and skips the slice
-///   projection -- see step()'s body. Jetting is a hard on/off gate, not a proportional one: every
-///   jetting branch gets full thrust or none. A directed jet accelerates by the unit jet direction
-///   times `thrustAccel(prev.suit_type)` (physics/suit.hpp) -- in free flight additionally times
-///   the ground-effect gain (physics/jet_ground_effect.hpp), attached to a face without it; a hover
-///   or a jet hold instead cancels gravity exactly. Every jetting tick drains
-///   `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain across
-///   ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already
-///   running
+///   `now - 1 tick` against `prev.vitals.last_damage` (and, for a never-damaged agent, against tick
+///   0). This is what makes the simulation deterministically re-computable from a recorded input
+///   stream (the map and constraint are both static for a given session). The suit is a runtime
+///   value read from the state, no template and no virtual dispatch. `constraint` selects the
+///   movement mode (see MovementConstraint). CLAMPED (the default -- implicitly built from a Slice)
+///   is the 2D behavior: `slice.direction` sets which way "left/right" move, and every tick the
+///   resulting position and horizontal velocity are *projected back onto the slice line* -- not
+///   just given a preferred direction -- because the real 3D terrain's normal generally isn't
+///   symmetric about an arbitrarily chosen line, so slope/gravity interactions would otherwise
+///   drift the player off it, silently desyncing from the 2D renderer (which only ever draws the
+///   ground along the ideal line). This is what lets the playable 2D slice be reoriented to any
+///   angle while staying internally consistent. Defaults to the original line: through the origin,
+///   along x. UNCLAMPED (free heading) instead drives movement from the input's quantized view_yaw
+///   and skips the slice projection -- see step()'s body. Jetting is a hard on/off gate, not a
+///   proportional one: every jetting branch gets full thrust or none. A directed jet accelerates by
+///   the unit jet direction times `thrustAccel(prev.suit_type)` (physics/suit.hpp) -- in free
+///   flight additionally times the ground-effect gain (physics/jet_ground_effect.hpp), attached to
+///   a face without it; a hover or a jet hold instead cancels gravity exactly. Every jetting tick
+///   drains `k_energy_drain_per_second` per second (a milli-energy remainder carries sub-unit drain
+///   across ticks). The gate itself is an INITIATE/CONTINUE split, not a bare `energy > 0`: a burn
+///   already running
 ///   (`prev.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a fresh
 ///   press (`!prev.jetting`) instead needs at least `k_energy_drain_per_second * (k_jet_initiate_ms
 ///   / 1000)` banked -- enough for `k_jet_initiate_ms` (constants.hpp) of full-rate drain, so the
@@ -99,25 +99,25 @@ struct AgentStep {
 ///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
 ///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
 ///   (`prev.melee.cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
-///   `prev.energy >= meleeOf(...).energy_cost` (0 for the blade, always true there;
+///   `prev.vitals.energy >= meleeOf(...).energy_cost` (0 for the blade, always true there;
 ///   PLAN-night8-shock-lance's shock lance carries a real cost) -- a press while still on cooldown,
 ///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
-///   `prev.energy`, the START-of-tick pool, never this same tick's own regenerated/drained value;
-///   a commit that clears it instead pays `energy_cost` out of `new_energy` AFTER this tick's own
-///   regen/drain and its own `std::clamp(..., 0, suit::describe(prev.suit_type).energy)` have
-///   already run (re-clamped the same way), whether or not the swing goes on to hit anything (0 for
-///   the blade, a no-op either way). Unlike the arm (PLAN-overcharge-state, `isOvercharged(prev)`
-///   below), an overcharged agent can still commit a melee swing and pay its cost -- overcharge
-///   suspends energy regen and freezes the arm only, never the melee gate. A commit resets
-///   `melee.swing_remaining_ns`/`melee.cooldown_remaining` to
+///   `prev.vitals.energy`, the START-of-tick pool, never this same tick's own regenerated/drained
+///   value; a commit that clears it instead pays `energy_cost` out of `new_energy` AFTER this
+///   tick's own regen/drain and its own `std::clamp(..., 0, suit::describe(prev.suit_type).energy)`
+///   have already run (re-clamped the same way), whether or not the swing goes on to hit anything
+///   (0 for the blade, a no-op either way). Unlike the arm (PLAN-overcharge-state,
+///   `isOvercharged(prev)` below), an overcharged agent can still commit a melee swing and pay its
+///   cost -- overcharge suspends energy regen and freezes the arm only, never the melee gate. A
+///   commit resets `melee.swing_remaining_ns`/`melee.cooldown_remaining` to
 ///   `meleeOf(...).swing`/`.cooldown` and LATCHES `melee.swing_yaw`/`melee.swing_pitch` from
 ///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
 ///   `prev`'s own values forward unchanged, so the swing (and the tilted plane `resolveMeleeHits`
 ///   tests it against, PLAN-night7-melee-pitch) holds at whatever facing/pitch was looked at the
 ///   instant it was committed until the next commit, however far the ego's live view moves in
 ///   between. Shield regen (shieldRegenRateHpPerSecond) gates on
-///   `prev.last_damage`: a never-damaged agent below max shield has its regen gate open since
-///   tick 0 and regenerates from tick 0, exactly like a never-damaged DeployableState
+///   `prev.vitals.last_damage`: a never-damaged agent below max shield has its regen gate open
+///   since tick 0 and regenerates from tick 0, exactly like a never-damaged DeployableState
 ///   (stepDeployableShield, deployable_step.hpp) -- it is not treated as "damaged exactly
 ///   k_shield_regen_delay ago, forever", which would freeze the ramp's elapsed-time input at 0
 ///   and stall the shield at whatever value it started at. A body with `prev.
@@ -161,13 +161,13 @@ struct AgentStep {
 ///   that earlier commit tick and is never refunded; the cooldown keeps counting down on its own
 ///   schedule regardless, so the reload still completes on time, but no
 ///   projectile/deployable/flag-throw ever spawns for that missed release). A triggered dash
-///   (`dash_triggered`, from `input.dash_pressed`, a held direction and `prev.energy >=
+///   (`dash_triggered`, from `input.dash_pressed`, a held direction and `prev.vitals.energy >=
 ///   suit::describe(prev.suit_type).dash_energy_cost`) deducts exactly that `dash_energy_cost` from
 ///   this tick's energy. The
 ///   dash tick itself still regenerates exactly as any tick whose `prev` is not overcharged would,
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
-///   tick's own `out.overcharge_remaining_ns` to the larger of the decayed remaining time and
-///   `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
+///   tick's own `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time
+///   and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
 ///   running. PLAN-physical-damage: every impact resolution this tick (the map-edge walls, a
 ///   structure, deployable or region-boundary face including a ski grab, the pinch clip, the
 ///   ceiling and the ground) adds `surfaceImpactEnergy(before, after)` (physics/impact_damage.hpp)
@@ -346,13 +346,13 @@ double shieldRegenRateHpPerSecond(double seconds_since_gate_opened);
 ///   armor (shield already at 0) leaves it untouched; render::shieldFlashAlpha
 ///   (render/shield_flash.hpp) is the sole reader. A no-op returning 0 -- shield, armor,
 ///   `last_damage` and `last_shield_block` all untouched -- while
-///   `state.spawn_hold_remaining_ns > 0` (the spawn orb is invulnerable); suicide bypasses this by
-///   writing armor directly (GameServer::killAgent). Shared by resolveProjectileCollisions's
-///   direct-hit damage and applyExplosionForce's splash damage (both physics-thread-side, never
-///   main.cpp directly), so the shield/armor/regen-gate bookkeeping lives in exactly one place.
-///   Returns the hitpoints ACTUALLY removed (shield absorbed + armor lost, after clamping) -- the
-///   caller that knows the source records the DamageEvent for attribution stats. 0 for a
-///   non-positive or fully-wasted hit.
+///   `state.vitals.spawn_hold_remaining_ns > 0` (the spawn orb is invulnerable); suicide bypasses
+///   this by writing armor directly (GameServer::killAgent). Shared by
+///   resolveProjectileCollisions's direct-hit damage and applyExplosionForce's splash damage (both
+///   physics-thread-side, never main.cpp directly), so the shield/armor/regen-gate bookkeeping
+///   lives in exactly one place. Returns the hitpoints ACTUALLY removed (shield absorbed + armor
+///   lost, after clamping) -- the caller that knows the source records the DamageEvent for
+///   attribution stats. 0 for a non-positive or fully-wasted hit.
 std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief Removes `damage` hitpoints from armor only (melee ignores shield), floored at 0;
@@ -360,9 +360,9 @@ std::int32_t applyDamage(PlayerState& state, std::int32_t damage, TickPoint now)
 ///   `last_damage` to `now` whenever `damage > 0` (the same no-op-below-zero, always-touch-the-
 ///   gate-above-zero rule as `applyDamage`). Never touches `last_shield_block` -- melee bypasses
 ///   shield entirely, so it can never be what blocked the hit. A no-op returning 0 -- armor and
-///   `last_damage` untouched -- while `state.spawn_hold_remaining_ns > 0`, for the same reason as
-///   `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage` or an
-///   already-empty armor.
+///   `last_damage` untouched -- while `state.vitals.spawn_hold_remaining_ns > 0`, for the same
+///   reason as `applyDamage`. Returns the hitpoints actually removed. 0 for a non-positive `damage`
+///   or an already-empty armor.
 std::int32_t applyArmorDamage(PlayerState& state, std::int32_t damage, TickPoint now);
 
 /// \brief Records where the damage that just landed on `state` came from: `last_damage_yaw`
@@ -475,18 +475,18 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
 ///   `applyArmorDamage(t, damage, now)`, where `damage` is `spec.armor_damage` for an ordinary
 ///   melee weapon or, when `spec.shock` (PLAN-night8-shock-lance, `physics/melee_table.hpp`),
-///   `shockHitpoints(t.energy, 1.0)` (`physics/shock.hpp`, a direct/fraction-1.0 hit) instead --
-///   ignores `t`'s shield either way, the melee slot's own defining rule; going through
+///   `shockHitpoints(t.vitals.energy, 1.0)` (`physics/shock.hpp`, a direct/fraction-1.0 hit)
+///   instead -- ignores `t`'s shield either way, the melee slot's own defining rule; going through
 ///   `applyArmorDamage` rather than `applyDamage` also means neither an ordinary melee hit nor a
-///   shock-lance hit ever sets `t.last_shield_block` (`render::shieldFlashAlpha`,
+///   shock-lance hit ever sets `t.vitals.last_shield_block` (`render::shieldFlashAlpha`,
 ///   render/shield_flash.hpp), so melee damage never triggers the world-space shield flash. A
 ///   `spec.shock` hit also
-///   raises `t.overcharge_remaining_ns` to at least `k_overcharge_ns` (never lowers it), EVEN WHEN
-///   `damage` computes to 0 (a zero-energy target is still grounded) -- the same rule the shock
-///   grenade payload follows; `t`'s own energy pool is never reduced (the grenade doesn't reduce it
-///   either -- the overcharge IS the denial). Every hit -- shock or not -- also takes a velocity
-///   impulse of `spec.knockback` along `f` (3D, so a downward-pitched swing knocks the target down
-///   as well as back). Whenever the armor removal is positive (`removed > 0`),
+///   raises `t.vitals.overcharge_remaining_ns` to at least `k_overcharge_ns` (never lowers it),
+///   EVEN WHEN `damage` computes to 0 (a zero-energy target is still grounded) -- the same rule the
+///   shock grenade payload follows; `t`'s own energy pool is never reduced (the grenade doesn't
+///   reduce it either -- the overcharge IS the denial). Every hit -- shock or not -- also takes a
+///   velocity impulse of `spec.knockback` along `f` (3D, so a downward-pitched swing knocks the
+///   target down as well as back). Whenever the armor removal is positive (`removed > 0`),
 ///   `recordDamageDirection` (this header) is also called on `t` with the horizontal vector from
 ///   `t`'s own capsule centre toward `a`'s -- the attacker's position, not the swing's heading --
 ///   so the target's ring/HUD bearing points at whoever is swinging. A `DamageEvent{a.agent_id,

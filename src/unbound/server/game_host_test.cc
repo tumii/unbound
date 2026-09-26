@@ -817,7 +817,7 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
             PlayerState p = makeAgent(x, y, 0);
             p.suit_type = loadout.suit;
             p.weapons = loadout.weapons;
-            p.spawn_hold_remaining_ns = k_hold;
+            p.vitals.spawn_hold_remaining_ns = k_hold;
             return p;
         },
         256, 5);
@@ -831,7 +831,7 @@ TEST(GameHostTest, SpawnPromotedStampsTheHoldTheFactoryGives) {
         if (a.agent_id == joiner_id) promoted = &a;
     }
     ASSERT_NE(promoted, nullptr) << "the promoted duelist must get a body from its own host";
-    EXPECT_GT(toNanos(promoted->spawn_hold_remaining_ns), 0)
+    EXPECT_GT(toNanos(promoted->vitals.spawn_hold_remaining_ns), 0)
         << "spawnPromoted must rebuild the body through the same spawn factory, hold included";
 }
 
@@ -856,7 +856,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
             PlayerState p = makeAgent(x, 5000.0, 0);  // same height as the host ego -- a level shot
             p.suit_type = loadout.suit;
             p.weapons = loadout.weapons;
-            p.spawn_hold_remaining_ns = k_hold;
+            p.vitals.spawn_hold_remaining_ns = k_hold;
             return p;
         },
         256, 5);
@@ -902,11 +902,11 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     };
     PlayerState const* const spawned = find_agent(my_id);
     ASSERT_NE(spawned, nullptr) << "no body within the next tick of the spawn request";
-    EXPECT_GT(toNanos(spawned->spawn_hold_remaining_ns), 0);
+    EXPECT_GT(toNanos(spawned->vitals.spawn_hold_remaining_ns), 0);
     EXPECT_EQ(toMillimeters(spawned->position.x), 800)
         << "the body must land at the requested column";
-    std::int32_t const armor_at_spawn = spawned->armor;
-    std::int32_t const shield_at_spawn = spawned->shield;
+    std::int32_t const armor_at_spawn = spawned->vitals.armor;
+    std::int32_t const shield_at_spawn = spawned->vitals.shield;
     Vec3Point<ExactLength> const position_at_spawn = spawned->position;
 
     PlayerInputState fire;
@@ -923,15 +923,15 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     }
     PlayerState const* const still_held = find_agent(my_id);
     ASSERT_NE(still_held, nullptr);
-    ASSERT_GT(toNanos(still_held->spawn_hold_remaining_ns), 0)
+    ASSERT_GT(toNanos(still_held->vitals.spawn_hold_remaining_ns), 0)
         << "test setup: the hold must still be running for this half of the check to mean anything";
-    EXPECT_EQ(still_held->armor, armor_at_spawn);
-    EXPECT_EQ(still_held->shield, shield_at_spawn);
+    EXPECT_EQ(still_held->vitals.armor, armor_at_spawn);
+    EXPECT_EQ(still_held->vitals.shield, shield_at_spawn);
     EXPECT_EQ(toMillimeters(still_held->position.x), toMillimeters(position_at_spawn.x));
 
     // Keep ticking (and firing) until the hold has run out.
     for (int t = 0; t < 100 && find_agent(my_id) != nullptr &&
-                    toNanos(find_agent(my_id)->spawn_hold_remaining_ns) > 0;
+                    toNanos(find_agent(my_id)->vitals.spawn_hold_remaining_ns) > 0;
          ++t) {
         host.setLocalInput(fire);
         link.advance();
@@ -940,7 +940,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     }
     PlayerState const* const released = find_agent(my_id);
     ASSERT_NE(released, nullptr);
-    ASSERT_EQ(toNanos(released->spawn_hold_remaining_ns), 0)
+    ASSERT_EQ(toNanos(released->vitals.spawn_hold_remaining_ns), 0)
         << "test setup: the hold never reached zero";
 
     // The exact same gunfire now connects.
@@ -952,7 +952,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     }
     PlayerState const* const damaged = find_agent(my_id);
     ASSERT_NE(damaged, nullptr);
-    EXPECT_LT(damaged->armor + damaged->shield, armor_at_spawn + shield_at_spawn)
+    EXPECT_LT(damaged->vitals.armor + damaged->vitals.shield, armor_at_spawn + shield_at_spawn)
         << "the same gunfire must connect once the hold has ended";
 
     bool marker_seen = false;
@@ -974,8 +974,8 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     PlayerState ego = makeAgent(0.0, 0.0, k_ego_agent_id);
-    ego.shield = 0;
-    ego.armor = 100;  // survives the hit, so it stays on the field to be hit
+    ego.vitals.shield = 0;
+    ego.vitals.armor = 100;  // survives the hit, so it stays on the field to be hit
     initial.agents = {ego};
     ProjectileState round;  // owned by the first server-assigned id (the joiner)
     round.owner = 1;
@@ -1428,12 +1428,12 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     WorldState initial;
     PlayerState ego = makeAgent(-5000.0, 0.0, k_ego_agent_id);
     PlayerState ally = makeAgent(0.0, 0.0, 50);  // ego's own team -- the friendly-fire target
-    ally.armor = 1;
-    ally.shield = 0;
+    ally.vitals.armor = 1;
+    ally.vitals.shield = 0;
     ally.team_id = 1;  // picked up by GameServer's ctor scan into its team map
     PlayerState foe = makeAgent(5000.0, 0.0, 60);  // the opposing team -- the lethal target
-    foe.armor = 1;
-    foe.shield = 0;
+    foe.vitals.armor = 1;
+    foe.vitals.shield = 0;
     foe.team_id = 2;
     initial.agents = {ego, ally, foe};
     ProjectileState round_on_ally;
@@ -2515,11 +2515,11 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
 }
 
 // PLAN-spawn-funnel superseded selectSpawn's enemy-clearance search (ISSUES.md "Spawn separation
-// is mitigation, not a cure") with the spawn orb (PlayerState::spawn_hold_remaining_ns): an enemy
-// reservation no longer moves a pick at all, so the "requesting the survivor's exact spot still
-// lands clear" regression this file used to pin here no longer applies -- the orb is what protects
-// the fresh spawn instead. The round-machinery regression above (DuelLoserRespawnsOnceAndTheRound
-// DoesNotLoop) still covers the spawn/despawn loop itself.
+// is mitigation, not a cure") with the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns): an
+// enemy reservation no longer moves a pick at all, so the "requesting the survivor's exact spot
+// still lands clear" regression this file used to pin here no longer applies -- the orb is what
+// protects the fresh spawn instead. The round-machinery regression above
+// (DuelLoserRespawnsOnceAndTheRound DoesNotLoop) still covers the spawn/despawn loop itself.
 
 // "Die and re-pick" over the wire: a joiner's k_suicide_request kills ITS body
 // (and nobody else's) through the server's ordinary death path, counting a

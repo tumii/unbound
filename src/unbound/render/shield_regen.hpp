@@ -20,8 +20,9 @@ namespace unbound::render {
                                       unbound::TickPoint now);
 
 /// \brief Whether a player's shield is regenerating at tick `now`.
-/// \detail Forwards to the primitive overload above with `state.shield`, `k_shield_max_hitpoints`
-///   (`physics/sim_constants.hpp`), `state.last_damage` and `now`. The single caller
+/// \detail Forwards to the primitive overload above with `state.vitals.shield`,
+/// `k_shield_max_hitpoints`
+///   (`physics/sim_constants.hpp`), `state.vitals.last_damage` and `now`. The single caller
 ///   is the HUD shield-bar pulse (`hud.cpp`'s `drawShieldRegenPulse`) -- since PLAN-night9-shield-
 ///   flash a suit's own world-space shield border/shell no longer keys off this at all (it fades
 ///   from a block instead, `render::shieldFlashAlpha`); a deployable's own world-space shield

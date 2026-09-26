@@ -263,8 +263,8 @@ void applyGrappleTethers(WorldState* next, SecondF64 dt,
             far_center = toLengthVec(owner.grapple.anchor);
         } else if (owner.grapple.target == GrappleTargetKind::k_agent) {
             PlayerState* target = findAgentById(next->agents, owner.grapple.target_id);
-            if (target == nullptr || target->spawn_hold_remaining_ns > 0 * ns ||
-                target->armor <= 0) {
+            if (target == nullptr || target->vitals.spawn_hold_remaining_ns > 0 * ns ||
+                target->vitals.armor <= 0) {
                 detach(owner);
                 continue;
             }

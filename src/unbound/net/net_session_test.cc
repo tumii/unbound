@@ -700,7 +700,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 
     std::int32_t armor_before = -1;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == host_ego) armor_before = a.armor;
+        if (a.agent_id == host_ego) armor_before = a.vitals.armor;
     }
     ASSERT_GT(armor_before, 0) << "test setup: the host's ego must spawn with positive armor";
 
@@ -730,7 +730,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
 
     std::int32_t armor_after = -1;
     for (PlayerState const& a : server.state().agents) {
-        if (a.agent_id == host_ego) armor_after = a.armor;
+        if (a.agent_id == host_ego) armor_after = a.vitals.armor;
     }
     ASSERT_NE(armor_after, -1) << "the host's ego must still be alive after a single swing";
     EXPECT_LT(armor_after, armor_before) << "the swing must have reduced the target's armor";
@@ -1332,8 +1332,8 @@ TEST(NetSessionTest, ClientKillsABotInTdmAndSeesTheKillEventAndItsAuthoritativeS
     GameMap const map = makeFlatMap();
     WorldState initial;
     PlayerState bot = makeAgent(0.0, 0.0, /*id=*/2);  // a body, never a joiner
-    bot.armor = 1;
-    bot.shield = 0;
+    bot.vitals.armor = 1;
+    bot.vitals.shield = 0;
     initial.agents = {bot};
     ProjectileState round;  // owned by the joiner's own (predictable) id 3 -- ids continue past
                             // the seeded bot's id 2 (GameServer's own doc)

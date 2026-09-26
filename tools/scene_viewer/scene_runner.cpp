@@ -320,8 +320,8 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
             static_cast<long long>(toMillimeters(agent.position.z)),
             static_cast<long long>(agent.velocity.x.numerical_value_in(mm / s)),
             static_cast<long long>(agent.velocity.y.numerical_value_in(mm / s)),
-            static_cast<long long>(agent.velocity.z.numerical_value_in(mm / s)), agent.armor,
-            agent.shield, agent.energy, static_cast<int>(agent.slots.current),
+            static_cast<long long>(agent.velocity.z.numerical_value_in(mm / s)), agent.vitals.armor,
+            agent.vitals.shield, agent.vitals.energy, static_cast<int>(agent.slots.current),
             std::string(weapon::name(currentWeapon(agent))).c_str(),
             static_cast<int>(agent.arm.items_ready),
             std::string(armItemToken(agent.arm.item)).c_str());

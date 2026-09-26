@@ -532,8 +532,8 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
         if (p.motion != ProjectileMotion::k_attached) continue;
         auto const carrier = std::ranges::find_if(
             agents, [&](PlayerState const& agent) { return agent.agent_id == p.attached_agent; });
-        bool const rides = carrier != agents.end() && carrier->armor > 0 &&
-                           carrier->spawn_hold_remaining_ns == 0 * ns;
+        bool const rides = carrier != agents.end() && carrier->vitals.armor > 0 &&
+                           carrier->vitals.spawn_hold_remaining_ns == 0 * ns;
         if (rides) {
             p.prev_position = p.position;
             p.position = carrier->position + p.attach_offset;
@@ -734,13 +734,13 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         weapon::PayloadType const grenade_payload = projectilePayload((*projectiles)[i]);
         bool const is_shock_grenade = grenade_payload == weapon::PayloadType::k_shock;
         std::int32_t const direct_hit_damage =
-            is_shock_grenade ? shockHitpoints(agent.energy, 1.0)
+            is_shock_grenade ? shockHitpoints(agent.vitals.energy, 1.0)
                              : projectileImpactDamage((*projectiles)[i], impact_velocity);
         std::uint64_t const owner = (*projectiles)[i].owner;
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
             if (is_shock_grenade) {
-                agent.overcharge_remaining_ns =
-                    std::max(agent.overcharge_remaining_ns, k_overcharge_ns);
+                agent.vitals.overcharge_remaining_ns =
+                    std::max(agent.vitals.overcharge_remaining_ns, k_overcharge_ns);
             }
             std::int32_t const removed = applyDamage(agent, direct_hit_damage, now);
             if (removed > 0) {
@@ -761,7 +761,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // -- a fired kinetic round (the thumper, any grenade launcher) never forces a drop,
             // only the thrown kinetic/shock grenades still do.
             FlagDropKind flag_drop = FlagDropKind::k_none;
-            if (owner != agent.agent_id && agent.spawn_hold_remaining_ns <= 0 * ns &&
+            if (owner != agent.agent_id && agent.vitals.spawn_hold_remaining_ns <= 0 * ns &&
                 weapon::isArmThrowable((*projectiles)[i].weapon)) {
                 if (grenade_payload == weapon::PayloadType::k_impulse) {
                     flag_drop = FlagDropKind::k_conc;

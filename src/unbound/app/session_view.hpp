@@ -83,7 +83,7 @@ class SessionViewBuilder {
     /// \detail `offset_mm` is added to the published local position only (the correction
     ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
     ///   unchanged, exactly like `publishWorld`'s own same-named parameters. A bodiless result
-    ///   zeros `local.state.armor` for display parity, same as before.
+    ///   zeros `local.state.vitals.armor` for display parity, same as before.
     void setWorld(WorldState const& world, std::uint64_t local_agent_id, Vec3i const& offset_mm,
                   ui::BodilessKind bodiless_kind, std::uint8_t server_team);
     /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
