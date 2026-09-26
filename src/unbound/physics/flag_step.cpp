@@ -317,6 +317,7 @@ void resolveProjectileFlagHits(std::vector<ProjectileState>* projectiles,
                                std::vector<DamageEvent>* damage_out) {
     for (ProjectileState& projectile : *projectiles) {
         if (projectile.should_despawn) continue;
+        if (projectile.motion != ProjectileMotion::k_free) continue;
 
         bool hit = false;
         double best_hit_t = 0.0;
