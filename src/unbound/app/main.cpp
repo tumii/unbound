@@ -155,24 +155,12 @@ constexpr bool k_can_hot_swap = false;
     return stands;
 }
 
-[[nodiscard]] unbound::Capsule physicsCapsuleForSuit(unbound::SuitType suit_type) {
-    switch (suit_type) {
-        case unbound::SuitType::k_light:
-            return unbound::LightSuit::collisionVolume();
-        case unbound::SuitType::k_medium:
-            return unbound::MediumSuit::collisionVolume();
-        case unbound::SuitType::k_heavy:
-            return unbound::HeavySuit::collisionVolume();
-    }
-    return unbound::LightSuit::collisionVolume();
-}
-
 // The attach-indicator arrow's own query (hud_overlays.cpp), reused here so the
 // key mapper's attach_with_direction check judges "facing a face" on the exact
 // same nearest-surface/band the sim's own fresh-attach rule uses.
 [[nodiscard]] std::optional<unbound::Vec3d> nearestFacingNormal(unbound::GameMap const& map,
                                                                 unbound::PlayerState const& state) {
-    unbound::Capsule const capsule = physicsCapsuleForSuit(state.suit_type);
+    unbound::Capsule const capsule = unbound::suitCapsule(state.suit_type);
     unbound::Vec3<unbound::Length> const feet{state.position.x, state.position.y, state.position.z};
     unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
                                                 capsule.heightMm() * 0.5};

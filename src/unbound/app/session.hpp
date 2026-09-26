@@ -254,12 +254,13 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   `magazine_reload_remaining` starts all-zero. Also sets `arm_weapon = armWeapon(loadout)` (the
 ///   arm slot, or `weapon::k_default_arm_throw` for an empty one) and `arm_item =
 ///   armItemForWeapon(arm_weapon)`; `weapons[k_arm]` stays occupied only while that item is
-///   `k_weapon` (emptied otherwise). Sets `grenades_ready` to `grenadeCountForSuit(loadout.suit)`
-///   (a full pouch), and zeros `grenade_reload_remaining_ns`. Used by the local respawn flow (main
-///   thread), the session threads' world composition, and the host's server-side spawn factory.
-///   Delegates to `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage`
-///   and `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited
-///   from a previous life.
+///   `k_weapon` (emptied otherwise). Sets `grenades_ready` to
+///   `suit::describe(loadout.suit).grenades` (a full pouch), and zeros
+///   `grenade_reload_remaining_ns`. Used by the local respawn flow (main thread), the session
+///   threads' world composition, and the host's server-side spawn factory. Delegates to
+///   `makeSpawnStateOnSurface` below, so it carries the same guarantee: `last_damage` and
+///   `last_shield_block` (physics/state.hpp) start unset on every fresh spawn, never inherited from
+///   a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert).
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold);

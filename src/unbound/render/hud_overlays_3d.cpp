@@ -36,7 +36,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
                                       std::max(top.depth, 1.0)),
                    k_nameplate_bar_width_min_px, k_nameplate_bar_width_max_px);
 
-    double const armor_max = static_cast<double>(armorMaxForSuitType(state.suit_type));
+    double const armor_max = static_cast<double>(suit::describe(state.suit_type).armor);
     float const health_frac =
         armor_max > 0.0
             ? static_cast<float>(std::clamp(static_cast<double>(state.armor) / armor_max, 0.0, 1.0))

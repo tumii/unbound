@@ -13,6 +13,7 @@
 #include "src/unbound/physics/slot.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/impact_behaviors.hpp"
 #include "unbound/common/weapon/payloads.hpp"
 #include "unbound/common/weapon/protector.hpp"
@@ -21,13 +22,13 @@
 namespace unbound {
 
 /// \brief One of a suit's six inventory slots: the melee slot, four numbered weapon POSITIONS
-///   (`k_weapon_1..4`, no size of their own -- capacity is a per-suit count, `suitCapacity`),
-///   and the arm slot. Declaration order is the wire/array index every `Loadout`/`PlayerState`
-///   inventory field uses. A suit exposes `suitWeaponSlotCount` of the four positions, always the
-///   lowest ones. `k_arm` (PLAN-arm-alternatives): the utility arm as a small-capacity weapon
-///   slot, occupied iff the arm fires a weapon (`armItemForWeapon == ArmItem::k_weapon`) at
-///   runtime; never selected by the numbered
-///   keys nor `defaultSpawnSlot` (see `nthWeaponSlot`).
+///   (`k_weapon_1..4`, no size of their own -- capacity is a per-suit count,
+///   `suit::describe(suit).capacity`), and the arm slot. Declaration order is the wire/array index
+///   every `Loadout`/`PlayerState` inventory field uses. A suit exposes `suit::weaponPositionCount`
+///   of the four positions, always the lowest ones. `k_arm` (PLAN-arm-alternatives): the utility
+///   arm as a small-capacity weapon slot, occupied iff the arm fires a weapon (`armItemForWeapon ==
+///   ArmItem::k_weapon`) at runtime; never selected by the numbered keys nor `defaultSpawnSlot`
+///   (see `nthWeaponSlot`).
 enum class InventorySlot : std::uint8_t {
     k_melee,
     k_weapon_1,
@@ -52,51 +53,25 @@ inline constexpr SlotWeapons k_all_melee_weapons = [] {
     return weapons;
 }();
 
-/// \brief Weapon positions a suit has: light 2, medium 3, heavy 4 (armors CSV "weaponslots":
-///   "cc--sa--s / cc--sa--s--m / cc--sa--s--m--l" minus the always-present melee slot).
-[[nodiscard]] constexpr std::uint8_t suitWeaponSlotCount(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return 2;
-        case SuitType::k_medium:
-            return 3;
-        case SuitType::k_heavy:
-            return 4;
-    }
-    return 2;
-}
+static_assert(
+    [] {
+        for (suit::SuitDescription const& d : suit::k_suits) {
+            if (suit::weaponPositionCount(d.type) >
+                static_cast<std::uint8_t>(InventorySlot::k_weapon_4)) {
+                return false;
+            }
+        }
+        return true;
+    }(),
+    "every suit's weapon positions fit the four k_weapon_n slots");
 
 /// \brief Whether `suit` has inventory slot `s` at all.
 /// \detail The melee slot and the arm slot are always present, on every suit. `k_weapon_n` (n in
-///   1..4) is present iff `n <= suitWeaponSlotCount(suit)` -- the numbered positions are always
-///   the lowest ones a suit exposes.
+///   1..4) is present iff `n <= suit::weaponPositionCount(suit)` -- the numbered positions are
+///   always the lowest ones a suit exposes.
 [[nodiscard]] constexpr bool suitHasSlot(SuitType suit, InventorySlot s) {
     if (s == InventorySlot::k_melee || s == InventorySlot::k_arm) return true;
-    return static_cast<std::uint8_t>(s) <= suitWeaponSlotCount(suit);
-}
-
-/// \brief How many weapons of each class a suit may carry across its four numbered positions,
-///   wherever they sit -- the loadout CSV's "light: comes with no additional slot; medium: an
-///   additional medium slot; heavy: a medium and a large slot" read as counts rather than fixed
-///   positions.
-struct SuitCapacity {
-    std::uint8_t sidearm;
-    std::uint8_t small;
-    std::uint8_t medium;
-    std::uint8_t large;
-};
-
-/// \brief `suit`'s own capacity: light {1,1,0,0}, medium {1,1,1,0}, heavy {1,1,1,1}.
-[[nodiscard]] constexpr SuitCapacity suitCapacity(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return {1, 1, 0, 0};
-        case SuitType::k_medium:
-            return {1, 1, 1, 0};
-        case SuitType::k_heavy:
-            return {1, 1, 1, 1};
-    }
-    return {1, 1, 0, 0};
+    return static_cast<std::uint8_t>(s) <= suit::weaponPositionCount(suit);
 }
 
 /// \brief The capacity rule over `weapons`' four positions (`k_weapon_1..4`; the melee and arm
@@ -113,7 +88,7 @@ struct SuitCapacity {
 ///   three pistols", kept by developer decision).
 [[nodiscard]] constexpr bool capacityHolds(
     SuitType suit, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
-    SuitCapacity const cap = suitCapacity(suit);
+    suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
     std::uint8_t n_sidearm = 0;
     std::uint8_t n_small = 0;
     std::uint8_t n_medium = 0;
@@ -369,7 +344,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
     if (slot == InventorySlot::k_arm) {
         if (!fitsArmSlot(t)) return false;
         return t != weapon::WeaponType::k_protector ||
-               grenadeCountForSuit(loadout.suit) >=
+               suit::describe(loadout.suit).grenades >=
                    extension<weapon::Protector>(weapon::WeaponType::k_protector)->min_grenade_slots;
     }
     if (weapon::isArmItemWeapon(t) || weapon::isArmOnly(t)) return false;
@@ -402,7 +377,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
         if (slot == InventorySlot::k_arm) {
             if (!fitsArmSlot(w)) return false;
             if (w == weapon::WeaponType::k_protector &&
-                grenadeCountForSuit(loadout.suit) <
+                suit::describe(loadout.suit).grenades <
                     extension<weapon::Protector>(weapon::WeaponType::k_protector)
                         ->min_grenade_slots) {
                 return false;
@@ -446,7 +421,7 @@ constexpr void setGrenade(Loadout& loadout, weapon::WeaponType throwable) {
         if (slot == InventorySlot::k_arm) {
             bool const protector_without_slots =
                 w == weapon::WeaponType::k_protector &&
-                grenadeCountForSuit(result.suit) <
+                suit::describe(result.suit).grenades <
                     extension<weapon::Protector>(weapon::WeaponType::k_protector)
                         ->min_grenade_slots;
             // the default grenade's canonical form is an empty arm slot

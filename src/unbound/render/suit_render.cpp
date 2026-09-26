@@ -10,17 +10,7 @@
 namespace unbound::render {
 
 unbound::render3d::EntityRenderer::CapsuleDims capsuleDimsForSuit(unbound::SuitType suit_type) {
-    unbound::Capsule const capsule = [suit_type] {
-        switch (suit_type) {
-            case unbound::SuitType::k_light:
-                return unbound::volumeOf<unbound::LightSuit>();
-            case unbound::SuitType::k_medium:
-                return unbound::volumeOf<unbound::MediumSuit>();
-            case unbound::SuitType::k_heavy:
-                return unbound::volumeOf<unbound::HeavySuit>();
-        }
-        return unbound::volumeOf<unbound::LightSuit>();
-    }();
+    unbound::Capsule const capsule = unbound::suitCapsule(suit_type);
     return {static_cast<float>(capsule.radiusMm().numerical_value_in(unbound::mm)),
             static_cast<float>(capsule.segment_length_mm.numerical_value_in(unbound::mm))};
 }
@@ -34,28 +24,8 @@ double spawnGhostShellRadiusMm(unbound::SuitType suit_type, double margin_scale)
     return capsuleCenterUpMm(suit_type) * margin_scale;
 }
 
-std::int32_t armorMaxForSuitType(unbound::SuitType suit_type) {
-    switch (suit_type) {
-        case unbound::SuitType::k_light:
-            return unbound::LightSuit::armorMax();
-        case unbound::SuitType::k_medium:
-            return unbound::MediumSuit::armorMax();
-        case unbound::SuitType::k_heavy:
-            return unbound::HeavySuit::armorMax();
-    }
-    return unbound::LightSuit::armorMax();
-}
-
 int suitMeshIndex(unbound::SuitType suit_type) {
-    switch (suit_type) {
-        case unbound::SuitType::k_light:
-            return 0;
-        case unbound::SuitType::k_medium:
-            return 1;
-        case unbound::SuitType::k_heavy:
-            return 2;
-    }
-    return 0;
+    return static_cast<int>(unbound::toUnderlying(suit_type));
 }
 
 unbound::render3d::Vec3 toRenderVec3(unbound::Vec3i const& p) {

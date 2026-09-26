@@ -63,7 +63,7 @@ PlayerState makeGrapplerAt(std::uint64_t id, double x_mm, double y_mm, double z_
 
 Vec3<Length> capsuleCenter(PlayerState const& p) {
     Vec3<Length> const feet{p.position.x, p.position.y, p.position.z};
-    return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(p.suit_type) / 2.0};
+    return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(p.suit_type).height / 2.0};
 }
 
 PlayerInputState aimAt(double x_mm, double y_mm, double z_mm) {
@@ -1054,7 +1054,8 @@ TEST(StepWorldGrappleSmokeTest,
     GameMap const map = bigFlatMap();
     PlayerState const light = makeGrapplerAt(1, 0.0, 0.0, 0.0, SuitType::k_light);
     PlayerState const heavy = agentAt(2, 10'000.0, 0.0, 0.0, SuitType::k_heavy);
-    double const heavy_center_z_mm = suitHeightMm(SuitType::k_heavy).numerical_value_in(mm) / 2.0;
+    double const heavy_center_z_mm =
+        suit::describe(SuitType::k_heavy).height.numerical_value_in(mm) / 2.0;
 
     WorldState world;
     world.agents = {light, heavy};
@@ -1127,7 +1128,8 @@ TEST(StepWorldGrappleSmokeTest, JetStraightUpTightensASlackCordInsteadOfFreezing
     WorldState world;
     PlayerState agent = makeGrapplerAt(1, 0.0, 0.0, 0.0);
     agent.energy = 1'000'000;  // isolate the tether's own behaviour from jet-fuel exhaustion
-    double const capsule_center_z_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    double const capsule_center_z_mm =
+        suit::describe(SuitType::k_light).height.numerical_value_in(mm) / 2.0;
     agent.grapple_target = GrappleTargetKind::k_world;
     agent.grapple_anchor = pointAt(4000.0, 0.0, capsule_center_z_mm);  // 4 m away, agent's height
     agent.grapple_rest_length_mm = 4000;                               // exactly the cast distance

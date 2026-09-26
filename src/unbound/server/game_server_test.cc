@@ -3111,7 +3111,7 @@ TEST(GameServerTest, SwitchingAwayFromSliceWarsRestoresTheAuthoredOwnersAndDisab
 PlayerState impactBody(std::uint64_t id, SuitType suit, double x_mm, double z_mm,
                        std::int64_t vx_mm_s, std::int64_t vz_mm_s) {
     PlayerState p = makeAgent(x_mm, z_mm, id, suit);
-    p.armor = suitArmorMax(suit);
+    p.armor = suit::describe(suit).armor;
     p.velocity = Vec3<ExactSpeed>{vx_mm_s * mm / s, 0 * mm / s, vz_mm_s * mm / s};
     return p;
 }
@@ -3153,8 +3153,9 @@ TEST(GameServerTest, LightRammingAStandingHeavyDiesCreditedToTheHeavy) {
     for (PlayerState const& a : server.state().agents) {
         if (a.agent_id != k_heavy) continue;
         EXPECT_GT(a.armor, 0);
-        double const heavy_lost = static_cast<double>(suitArmorMax(SuitType::k_heavy) - a.armor) /
-                                  suitArmorMax(SuitType::k_heavy);
+        double const heavy_lost =
+            static_cast<double>(suit::describe(SuitType::k_heavy).armor - a.armor) /
+            suit::describe(SuitType::k_heavy).armor;
         double const light_lost = 1.0;  // it died
         EXPECT_LE(heavy_lost, light_lost);
     }

@@ -45,7 +45,7 @@ PlayerState bodyAt(SuitType suit, double x_mm, double y_mm, double z_mm, Vec3<Ex
     PlayerState p;
     p.agent_id = k_id;
     p.suit_type = suit;
-    p.armor = suitArmorMax(suit);
+    p.armor = suit::describe(suit).armor;
     p.position = pointAt(x_mm, y_mm, z_mm);
     p.prev_position = p.position;
     p.velocity = v;
@@ -139,7 +139,7 @@ WorldState worldWith(PlayerState body) {
 double fractionLost(SuitType suit, ImpactRun const& run) {
     PlayerState const* a = findAgent(run.world, k_id);
     std::int32_t const armor = a != nullptr ? a->armor : 0;
-    return static_cast<double>(suitArmorMax(suit) - armor) / suitArmorMax(suit);
+    return static_cast<double>(suit::describe(suit).armor - armor) / suit::describe(suit).armor;
 }
 
 // Every surface-impact event on the body is a self-sourced k_environment report with no
@@ -155,7 +155,7 @@ void expectEnvironmentEventsMatch(SuitType suit, ImpactRun const& run) {
     }
     PlayerState const* a = findAgent(run.world, k_id);
     std::int32_t const armor = a != nullptr ? a->armor : 0;
-    EXPECT_EQ(total, suitArmorMax(suit) - armor);
+    EXPECT_EQ(total, suit::describe(suit).armor - armor);
 }
 
 double safeMs() { return k_impact_safe_speed.numerical_value_in(m / s); }

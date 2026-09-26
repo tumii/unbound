@@ -2026,25 +2026,11 @@ std::string_view damageProfileToken(weapon::DamageProfile profile) {
     }
 }
 
-// SuitType likewise carries no physics-owned config token (app/loadout_config.cpp's is app-local,
-// unreachable from serve -> app is not an allowed dependency direction).
-std::string_view suitConfigToken(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return "light";
-        case SuitType::k_medium:
-            return "medium";
-        case SuitType::k_heavy:
-            return "heavy";
-    }
-    return "light";
-}
-
 // GET /loadout_tables: PLAN-loadout-screen-v2 -- the browser panel's own copy of the suit/weapon/
 // melee/arm-item/grenade tables the in-game loadout screen reads, built entirely from
-// physics/loadout_stats.hpp's loadoutStats/weaponStats, physics/loadout.hpp's suitCapacity,
-// physics/melee_table.hpp's meleeOf (PLAN-night8-shock-lance) and physics/flag.hpp's
-// armCanHandleFlag -- no number typed here.
+// physics/loadout_stats.hpp's loadoutStats/weaponStats, the suit table's
+// suit::describe(suit).capacity, physics/melee_table.hpp's meleeOf (PLAN-night8-shock-lance) and
+// physics/flag.hpp's armCanHandleFlag -- no number typed here.
 std::string loadoutTablesJson() {
     std::ostringstream out;
     out << "{\"suits\":[";
@@ -2053,13 +2039,13 @@ std::string loadoutTablesJson() {
         if (!first_suit) out << ",";
         first_suit = false;
         LoadoutStats const stats = loadoutStats(defaultLoadout(suit));
-        SuitCapacity const cap = suitCapacity(suit);
-        out << "{\"token\":" << jsonString(std::string(suitConfigToken(suit)))
-            << ",\"name\":" << jsonString(std::string(stats.suit_name))
+        suit::WeaponCapacity const cap = suit::describe(suit).capacity;
+        out << "{\"token\":" << jsonString(std::string(suit::name(suit)))
+            << ",\"name\":" << jsonString(std::string(suit::displayName(suit)))
             << ",\"hitpoints\":" << stats.armor_max << ",\"shield\":" << stats.shield_max
             << ",\"energy\":" << stats.energy_max << ",\"regen\":" << stats.energy_regen_per_s
             << ",\"mass_kg\":" << stats.mass_kg << ",\"thrusters\":" << stats.thruster_count
-            << ",\"grenades\":" << static_cast<int>(grenadeCountForSuit(suit))
+            << ",\"grenades\":" << static_cast<int>(suit::describe(suit).grenades)
             << ",\"slots\":" << static_cast<int>(stats.weapon_slot_count) << ",\"capacity\":{"
             << "\"sidearm\":" << static_cast<int>(cap.sidearm)
             << ",\"small\":" << static_cast<int>(cap.small)

@@ -263,8 +263,8 @@ inline constexpr MilliMeterF64 k_throw_origin_up_mm = 250.0 * mm;
 inline constexpr MilliMeterF64 k_side_mount_gap_mm = 40.0 * mm;
 
 /// \brief `weaponPose`'s back mount distance behind a suit's own capsule radius (Phase B's holster
-///   value, renamed): the boxes sit `suitRadiusMm(suit) + k_back_mount_offset_extra_mm` out from
-///   the spine.
+///   value, renamed): the boxes sit `suit::describe(suit).radius + k_back_mount_offset_extra_mm`
+///   out from the spine.
 inline constexpr MilliMeterF64 k_back_mount_offset_extra_mm = 60.0 * mm;
 /// \brief `weaponPose`'s back mount lateral spacing between the small/medium/large slots (Phase
 ///   B's holster value, renamed).
@@ -700,10 +700,11 @@ inline constexpr double k_arm_elbow_joint_radius_scale = k_arm_root_joint_radius
 /// \brief `armPose`'s own clearance above the feet and below the head for `hand`, `joint_1` and
 ///   `joint_2` (round-2 art-critic finding: the windup/return swing put the forearm's hand below
 ///   the feet, into the ground): the floor is `feet.z + this`, the ceiling is
-///   `feet.z + suitHeightMm(suit) - this`.
+///   `feet.z + suit::describe(suit).height - this`.
 inline constexpr MilliMeterF64 k_arm_pose_z_margin_mm = 80.0 * mm;
 
-/// \brief How far inside `suitRadiusMm(suit) + segment_radius` a point on an arm segment may sit
+/// \brief How far inside `suit::describe(suit).radius + segment_radius` a point on an arm segment
+/// may sit
 ///   before `armPose` is considered to be clipping the capsule -- developer's 2026-09-15 decision:
 ///   "slight clipping with the capsule is accepted (the capsule over-approximates the suit)", so
 ///   capsule clearance is a tolerance rather than a hard rule. ~60mm: comfortably more than the

@@ -113,8 +113,9 @@ constexpr double k_protector_dome_radius_mm =
 // than deriving its own -- only exact because the two radii happen to agree; catches either one
 // being retuned in isolation before the shell silently stops matching the tower/dome silhouette.
 static_assert(
-    extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius == MediumSuit::radiusMm(),
-    "the protector shield shell reuses MediumSuit's own capsule mesh -- see its call site");
+    extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius ==
+        suit::describe(SuitType::k_medium).radius,
+    "the protector shield shell reuses the medium suit's own capsule mesh -- see its call site");
 constexpr double k_turret_tower_half_height_mm =
     toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->tower_height) *
     0.5;

@@ -11,12 +11,11 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 
-// The 3D entity-pass boundary: runtime SuitType -> that suit's own static table
-// data (capsule shape, max armor), converted to the plain floats the untyped
-// render3d layer speaks, plus the typed authoritative-position -> render Vec3
-// crossings and the shield display gates. Call-site dispatch (a small switch),
-// preferred over a shared runtime bridge in suit.hpp; one source of truth: the
-// dimensions come from the suit table via volumeOf(), never restated.
+// The 3D entity-pass boundary: runtime SuitType -> that suit's own capsule
+// shape, converted to the plain floats the untyped render3d layer speaks, plus
+// the typed authoritative-position -> render Vec3 crossings and the shield
+// display gates. One source of truth: the dimensions come from the suit table
+// via suitCapsule(), never restated.
 namespace unbound::render {
 
 /// \brief Runtime `SuitType` -> that suit's static capsule shape, as the plain floats the render3d
@@ -38,13 +37,10 @@ namespace unbound::render {
 ///   capsule surface with daylight instead of grazing it.
 [[nodiscard]] double spawnGhostShellRadiusMm(unbound::SuitType suit_type, double margin_scale);
 
-/// \brief Runtime `SuitType` -> that suit's max armor (health), for the health bar's filled
-///   fraction.
-[[nodiscard]] std::int32_t armorMaxForSuitType(unbound::SuitType suit_type);
-
-/// \brief Which of the EntityRenderer's canonical capsule meshes a suit uses.
-/// \pre Must match the construction order of the `CapsuleDims` array in main() (light, medium,
-///   heavy).
+/// \brief Which of the EntityRenderer's canonical capsule meshes a suit uses: the suit's own
+///   `SuitType` value (light 0, medium 1, heavy 2), the order of `suit::k_suits`.
+/// \pre `suit_type` is a valid suit (not `k_count`). The `CapsuleDims` array in main() is
+///   built in `suit::k_suits` order, so the index matches its construction order.
 [[nodiscard]] int suitMeshIndex(unbound::SuitType suit_type);
 
 /// \brief `Vec3i` -> render3d's plain-double mm Vec3, for a position that has already crossed the

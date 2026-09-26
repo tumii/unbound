@@ -216,78 +216,12 @@ class HeavySuit : public SuitEntity<HeavySuit> {
     static constexpr suit::SuitDescription const& row() { return suit::describe(suitType()); }
 };
 
-/// \brief The display name of `suit`, read from the concrete suit class's own `name()` -- the one
-///   source of truth for suit text (the loadout screen, the map-screen loadout panel and any other
-///   runtime `SuitType` dispatch read this rather than duplicating the string).
-[[nodiscard]] constexpr std::string_view suitDisplayName(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::name();
-        case SuitType::k_medium:
-            return MediumSuit::name();
-        case SuitType::k_heavy:
-            return HeavySuit::name();
-    }
-    return LightSuit::name();
-}
-
-/// \brief `suit`'s own `radiusMm()` -- the one source of truth for a runtime `SuitType`'s capsule
-///   radius (physics/weapon_pose.hpp's holstered back offset and the render layer's
-///   `capsuleDimsForSuit` both dispatch a runtime suit through here rather than re-switching over
-///   the concrete classes themselves).
-[[nodiscard]] constexpr MilliMeterF64 suitRadiusMm(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::radiusMm();
-        case SuitType::k_medium:
-            return MediumSuit::radiusMm();
-        case SuitType::k_heavy:
-            return HeavySuit::radiusMm();
-    }
-    return LightSuit::radiusMm();
-}
-
-/// \brief `suit`'s own `armorMax()` -- the runtime-SuitType twin of `suitRadiusMm`.
-[[nodiscard]] constexpr std::int32_t suitArmorMax(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::armorMax();
-        case SuitType::k_medium:
-            return MediumSuit::armorMax();
-        case SuitType::k_heavy:
-            return HeavySuit::armorMax();
-    }
-    return LightSuit::armorMax();
-}
-
-/// \brief `suit`'s own `heightMm()` -- the capsule's total height (cylinder + both caps), the one
-///   source of truth `eyeHeightMm` and physics/weapon_pose.hpp's holstered mount height read
-///   instead of re-deriving it from `collisionVolume()`.
-[[nodiscard]] constexpr MilliMeterF64 suitHeightMm(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::heightMm();
-        case SuitType::k_medium:
-            return MediumSuit::heightMm();
-        case SuitType::k_heavy:
-            return HeavySuit::heightMm();
-    }
-    return LightSuit::heightMm();
-}
-
-/// \brief `suit`'s own `grenadeCount()` -- the one source of truth for a runtime `SuitType`'s
-///   grenade pouch size (`PlayerState::grenades_ready` spawns at this, and the HUD's grenade row
-///   draws this many pips).
-[[nodiscard]] constexpr std::uint8_t grenadeCountForSuit(SuitType suit) {
-    switch (suit) {
-        case SuitType::k_light:
-            return LightSuit::grenadeCount();
-        case SuitType::k_medium:
-            return MediumSuit::grenadeCount();
-        case SuitType::k_heavy:
-            return HeavySuit::grenadeCount();
-    }
-    return LightSuit::grenadeCount();
+/// \brief The collision capsule of `t`: radius `describe(t).radius`, cylinder segment
+///   `describe(t).height - 2 * radius` (so the total height equals `describe(t).height`).
+/// \pre `t` valid (see suit::describe).
+[[nodiscard]] constexpr Capsule suitCapsule(suit::SuitType t) {
+    suit::SuitDescription const& row = suit::describe(t);
+    return Capsule{row.radius, row.height - 2.0 * row.radius};
 }
 
 /// \brief Eye inset below a suit capsule's own top ("head top"), shared by the first-person
@@ -296,12 +230,12 @@ class HeavySuit : public SuitEntity<HeavySuit> {
 ///   number instead of two copies.
 inline constexpr MilliMeterF64 k_first_eye_offset_mm = 150.0 * mm;
 
-/// \brief First-person eye height above a suit's own feet: `suitHeightMm(suit) -
+/// \brief First-person eye height above a suit's own feet: `suit::describe(suit).height -
 ///   k_first_eye_offset_mm`, so the eye rides just below the head top. The one source both the
 ///   first-person camera (`render/view_cameras.hpp`) and the held weapon-box pose
 ///   (`physics/weapon_pose.hpp`) read.
 [[nodiscard]] constexpr MilliMeterF64 eyeHeightMm(SuitType suit) {
-    return suitHeightMm(suit) - k_first_eye_offset_mm;
+    return suit::describe(suit).height - k_first_eye_offset_mm;
 }
 
 }  // namespace unbound

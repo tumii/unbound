@@ -36,20 +36,6 @@ Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
             roundToMm(v.z.numerical_value_in(mm)) * mm};
 }
 
-// Runtime SuitType -> collision shape, same local per-call-site dispatch every other physics TU
-// keeps its own copy of (physics_world.cpp/projectile.cpp/deployable_step.cpp).
-Capsule collisionVolumeForSuitType(SuitType suit_type) {
-    switch (suit_type) {
-        case SuitType::k_light:
-            return LightSuit::collisionVolume();
-        case SuitType::k_medium:
-            return MediumSuit::collisionVolume();
-        case SuitType::k_heavy:
-            return HeavySuit::collisionVolume();
-    }
-    return LightSuit::collisionVolume();
-}
-
 // The whole cast is one swept-sphere query over up to the grapple's range (40m); the underlying
 // primitives (sweptStructureContacts/sweptSphereCapsuleOverlap) pick their own substep count from
 // chooseSweepSubstepCount(displacement, combined_radius), which is clamped to 64 substeps for
@@ -90,7 +76,7 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
 
     for (PlayerState const& agent : agents) {
         if (agent.agent_id == self) continue;
-        Capsule const volume = collisionVolumeForSuitType(agent.suit_type);
+        Capsule const volume = suitCapsule(agent.suit_type);
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
         Vec3<Length> const center = toLengthVec(agent.position) + center_offset;
         Vec3<Length> bottom{};

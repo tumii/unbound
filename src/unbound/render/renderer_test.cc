@@ -420,7 +420,8 @@ TEST(WeaponAimDirFromWorldPointTest, PointsFromTheCapsuleCenterTowardTheAimPoint
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.suit_type = SuitType::k_light;
     Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
-    double const half_height_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    double const half_height_mm =
+        suit::describe(SuitType::k_light).height.numerical_value_in(mm) / 2.0;
     Vec3d const aim{1000.0, 0.0, half_height_mm};  // level with the capsule center, straight +x
 
     Vec3<double> const dir = weaponAimDirFromWorldPoint(state, slice, aim);
@@ -435,7 +436,8 @@ TEST(WeaponAimDirFromWorldPointTest, DirectionIsNormalizedForAnyDistance) {
     state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     state.suit_type = SuitType::k_light;
     Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
-    double const half_height_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    double const half_height_mm =
+        suit::describe(SuitType::k_light).height.numerical_value_in(mm) / 2.0;
     Vec3d const aim{3000.0, 4000.0, half_height_mm};  // a 3-4-5 triangle in the horizontal plane
 
     Vec3<double> const dir = weaponAimDirFromWorldPoint(state, slice, aim);
@@ -450,7 +452,8 @@ TEST(WeaponAimDirFromWorldPointTest, FallsBackToSliceDirectionWhenAimPointIsTheC
     state.position = Vec3Point<ExactLength>{5000 * mm, -2000 * mm, 0 * mm};
     state.suit_type = SuitType::k_heavy;
     Slice const slice{Vec3d{0, 0, 0}, Vec3d{0.6, 0.8, 0.0}};
-    double const half_height_mm = suitHeightMm(SuitType::k_heavy).numerical_value_in(mm) / 2.0;
+    double const half_height_mm =
+        suit::describe(SuitType::k_heavy).height.numerical_value_in(mm) / 2.0;
     Vec3d const capsule_center{5000.0, -2000.0, half_height_mm};
 
     Vec3<double> const dir = weaponAimDirFromWorldPoint(state, slice, capsule_center);
@@ -466,7 +469,8 @@ TEST(WeaponAimDirFromWorldPointTest, FallsBackToSliceDirectionWhenAimPointIsTheC
 TEST(WeaponAimDirFromWorldPointTest, SuitHeightSetsHowFarTheCapsuleCenterSitsAboveThePosition) {
     Vec3Point<ExactLength> const position{0 * mm, 0 * mm, 0 * mm};
     Slice const slice{Vec3d{0, 0, 0}, Vec3d{0, 1, 0}};
-    double const light_half_mm = suitHeightMm(SuitType::k_light).numerical_value_in(mm) / 2.0;
+    double const light_half_mm =
+        suit::describe(SuitType::k_light).height.numerical_value_in(mm) / 2.0;
     Vec3d const aim{1000.0, 0.0, light_half_mm};  // level with the LIGHT suit's capsule center only
 
     PlayerState light_state;

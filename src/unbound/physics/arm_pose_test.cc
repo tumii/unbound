@@ -448,9 +448,9 @@ Vec3<double> const k_world_up{0.0, 0.0, 1.0};
 // the capsule radius plus the root joint sphere's own radius, so the sphere sits on the back
 // surface instead of inside it. PLAN-arm-kinematics keeps this formula verbatim.
 Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
-    Length const radius = suitRadiusMm(suit);
-    Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
-    Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
+    Length const radius = suit::describe(suit).radius;
+    Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
+    Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
     detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
     std::span<ThrusterSpec const> const thrusters = thrusterLayout(suit);
     Vec3<double> const mid_fraction =
@@ -469,7 +469,7 @@ Vec3<Length> expectedRoot(SuitType suit, Vec3<double> const& aim_dir) {
 // (default-constructed PlayerState).
 Length clampedZ(SuitType suit, Length z) {
     Length const floor = 0.0 * mm + k_arm_pose_z_margin_mm;
-    Length const ordinary_ceiling = 0.0 * mm + suitHeightMm(suit) - k_arm_pose_z_margin_mm;
+    Length const ordinary_ceiling = 0.0 * mm + suit::describe(suit).height - k_arm_pose_z_margin_mm;
     Length const ceiling = std::max(ordinary_ceiling, z);
     return std::clamp(z, floor, ceiling);
 }
@@ -485,9 +485,9 @@ TEST(ArmPoseTest, RootSitsOutsideTheCapsuleBetweenTheShoulderThrustersAtTheirHei
         state.suit_type = suit;
         ArmPose const pose = armPose(state, aim);
 
-        Length const radius = suitRadiusMm(suit);
-        Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
-        Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
+        Length const radius = suit::describe(suit).radius;
+        Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
+        Vec3<Length> const capsule_center{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
         detail::HeadingBasis const heading = detail::headingBasis(aim);
         std::span<ThrusterSpec const> const thrusters = thrusterLayout(suit);
         Vec3<double> const mid_fraction =
@@ -689,10 +689,11 @@ TEST(ArmPoseTest, SegmentRadiusScalesWithSuitOffset) {
 }
 
 // Design "The utility arm on the chain": `hand`, `joint_1` and `joint_2` all stay inside
-// `[feet.z + k_arm_pose_z_margin_mm, feet.z + suitHeightMm - k_arm_pose_z_margin_mm]`, and while
-// `k_idle` every joint stays within `suitRadiusMm(suit) + 50mm` of `root` along the heading's own
-// `right` axis (the tight fold, "never broadening the silhouette laterally") -- for every suit, a
-// spread of progress values in every phase.
+// `[feet.z + k_arm_pose_z_margin_mm, feet.z + suit::describe(suit).height -
+// k_arm_pose_z_margin_mm]`, and while `k_idle` every joint stays within
+// `suit::describe(suit).radius + 50mm` of `root` along the heading's own `right` axis (the tight
+// fold, "never broadening the silhouette laterally") -- for every suit, a spread of progress values
+// in every phase.
 TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     Length const k_lateral_margin = 50.0 * mm;
@@ -712,14 +713,14 @@ TEST(ArmPoseTest, JointsStayInsideTheZBandAndTheIdleFoldStaysTight) {
         Length const band_tol = k_arm_chain_target_tolerance_mm;
         Length const z_floor = feet_z + k_arm_pose_z_margin_mm - band_tol;
         Length const ordinary_z_ceiling =
-            feet_z + suitHeightMm(suit) - k_arm_pose_z_margin_mm + band_tol;
+            feet_z + suit::describe(suit).height - k_arm_pose_z_margin_mm + band_tol;
         // k_throw/k_return alone chase throwOrigin's own (possibly higher) z -- armPose's own
         // \detail on the release target's raised ceiling.
         PlayerState reference;
         reference.suit_type = suit;
         Length const release_z_ceiling =
             std::max(ordinary_z_ceiling, throwOrigin(reference, aim).z + band_tol);
-        Length const idle_lateral_bound = suitRadiusMm(suit) + k_lateral_margin;
+        Length const idle_lateral_bound = suit::describe(suit).radius + k_lateral_margin;
         detail::HeadingBasis const heading = detail::headingBasis(aim);
 
         std::vector<PlayerState> states;
@@ -844,10 +845,10 @@ TEST(ArmPoseTest, HandMotionIsContinuousWithinEveryPhase) {
 // 2026-09-15 decision ("slight clipping with the capsule is accepted (the capsule
 // over-approximates the suit)"): for every suit and every aim direction with a well-defined
 // horizontal component, every point along all three segments stays at least
-// `suitRadiusMm(suit) + segment_radius - k_arm_capsule_clip_tolerance_mm` from the capsule's own
-// (vertical) axis, for every phase and progress. Verified over the four horizontal cardinal aims,
-// a spread of phase progress values, for every suit -- a relation off the header's own constants,
-// never a pinned distance.
+// `suit::describe(suit).radius + segment_radius - k_arm_capsule_clip_tolerance_mm` from the
+// capsule's own (vertical) axis, for every phase and progress. Verified over the four horizontal
+// cardinal aims, a spread of phase progress values, for every suit -- a relation off the header's
+// own constants, never a pinned distance.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardinalAim) {
     std::array<double, 5> const fractions = {0.0, 0.25, 0.5, 0.75, 1.0};
     NanosecondI64 const swing = k_arm_throw_swing_ns;
@@ -864,7 +865,7 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheCapsuleForEveryPhaseAndCardina
     };
 
     for (SuitType suit : k_suits) {
-        Length const clearance = suitRadiusMm(suit) +
+        Length const clearance = suit::describe(suit).radius +
                                  k_arm_segment_radius_mm * suitOffsetScale(suit) -
                                  k_arm_capsule_clip_tolerance_mm;
         for (Vec3<double> const& aim : k_cardinal_aims) {

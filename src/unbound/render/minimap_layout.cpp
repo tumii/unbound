@@ -44,7 +44,7 @@ float overviewSymbolScale(OverviewView const& view) {
 float overviewAgentRadiusPx(SuitType suit, OverviewView const& view, float font_size_px) {
     float const floor_px = k_overview_em_per_font * font_size_px * 0.5f;
     float const true_scale_px =
-        static_cast<float>(toMillimetersF64(suitRadiusMm(suit)) * view.pixels_per_mm);
+        static_cast<float>(toMillimetersF64(suit::describe(suit).radius) * view.pixels_per_mm);
     return std::max(floor_px, true_scale_px);
 }
 

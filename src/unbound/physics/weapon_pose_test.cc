@@ -186,8 +186,9 @@ TEST(WeaponPoseTest, MuzzleIsOutsideTheCapsuleForEverySuitEveryDefaultLoadoutWea
 
     for (SuitType suit : suits) {
         PlayerState state = makeState(suit);
-        Vec3<Length> const capsule_bottom{0.0 * mm, 0.0 * mm, suitRadiusMm(suit)};
-        Vec3<Length> const capsule_top{0.0 * mm, 0.0 * mm, suitHeightMm(suit) - suitRadiusMm(suit)};
+        Vec3<Length> const capsule_bottom{0.0 * mm, 0.0 * mm, suit::describe(suit).radius};
+        Vec3<Length> const capsule_top{0.0 * mm, 0.0 * mm,
+                                       suit::describe(suit).height - suit::describe(suit).radius};
 
         for (std::size_t slot_index = 0; slot_index < k_inventory_slot_count; ++slot_index) {
             if (state.weapons[slot_index] == weapon::WeaponType::k_none) continue;
@@ -200,7 +201,7 @@ TEST(WeaponPoseTest, MuzzleIsOutsideTheCapsuleForEverySuitEveryDefaultLoadoutWea
                 Length penetration{};
                 bool const overlaps =
                     sphereCapsuleOverlap(muzzle, 0.0 * mm, capsule_bottom, capsule_top,
-                                         suitRadiusMm(suit), &normal, &penetration);
+                                         suit::describe(suit).radius, &normal, &penetration);
                 EXPECT_FALSE(overlaps)
                     << "suit=" << static_cast<int>(suit) << " slot=" << slot_index << " aim=("
                     << aim.x << ", " << aim.y << ", " << aim.z << ")";
@@ -393,7 +394,7 @@ TEST(WeaponPoseTest, SideMountsStandWithForwardEqualToWorldUp) {
 
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
     Vec3<Length> const capsule_center =
-        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(SuitType::k_heavy) * 0.5};
+        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(SuitType::k_heavy).height * 0.5};
 
     // melee's centre is on the -side_right side, the sidearm's on +side_right -- side_right is
     // melee_idle.right (== sidearm_idle.right, both mounts share the same heading basis).
@@ -403,13 +404,13 @@ TEST(WeaponPoseTest, SideMountsStandWithForwardEqualToWorldUp) {
     EXPECT_LT(melee_lateral, 0.0 * mm);
     EXPECT_GT(sidearm_lateral, 0.0 * mm);
 
-    Length const expected_distance = suitRadiusMm(SuitType::k_heavy) +
+    Length const expected_distance = suit::describe(SuitType::k_heavy).radius +
                                      weaponBoxHalfExtents(weapon::WeaponType::k_melee).x +
                                      k_side_mount_gap_mm;
     EXPECT_QUANTITY_NEAR(-expected_distance, melee_lateral, k_tol);
 
     // Heavy's own default loadout carries a shotgun in the sidearm slot (not a pistol).
-    Length const expected_sidearm_distance = suitRadiusMm(SuitType::k_heavy) +
+    Length const expected_sidearm_distance = suit::describe(SuitType::k_heavy).radius +
                                              weaponBoxHalfExtents(weapon::WeaponType::k_shotgun).x +
                                              k_side_mount_gap_mm;
     EXPECT_QUANTITY_NEAR(expected_sidearm_distance, sidearm_lateral, k_tol);
@@ -424,8 +425,8 @@ TEST(WeaponPoseTest, BackMountLateralOffsetsAndSpineDistanceAreUnchanged) {
 
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
     Vec3<Length> const capsule_center =
-        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(SuitType::k_heavy) * 0.5};
-    Length const radius = suitRadiusMm(SuitType::k_heavy);
+        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(SuitType::k_heavy).height * 0.5};
+    Length const radius = suit::describe(SuitType::k_heavy).radius;
 
     WeaponBoxPose const small =
         weaponPose(state, heading, InventorySlot::k_weapon_2, WeaponMount::k_back);
@@ -465,11 +466,11 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
 
         WeaponBoxPose const pose = weaponPose(state, heading, slot, WeaponMount::k_back);
 
-        Length const radius = suitRadiusMm(suit);
-        Length const half_segment = (suitHeightMm(suit) - 2.0 * radius) * 0.5;
+        Length const radius = suit::describe(suit).radius;
+        Length const half_segment = (suit::describe(suit).height - 2.0 * radius) * 0.5;
         Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
         Vec3<Length> const capsule_center =
-            feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
+            feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
         ThrusterSpec const& back = thrusterLayout(suit)[0];
         Length const thruster_top = capsule_center.z + back.offset_fraction.z * half_segment +
                                     back.radius_fraction * radius;
@@ -478,7 +479,7 @@ TEST(WeaponPoseTest, BackMountBoxClearsTheThrusterAndFitsUnderTheCapsuleTopForEv
         Length const top = pose.center.z + pose.half_extents.z;
         EXPECT_GE(bottom, thruster_top + k_back_mount_thruster_gap_mm)
             << "suit=" << static_cast<int>(suit) << " weapon=" << static_cast<int>(weapon);
-        EXPECT_LE(top, feet.z + suitHeightMm(suit))
+        EXPECT_LE(top, feet.z + suit::describe(suit).height)
             << "suit=" << static_cast<int>(suit) << " weapon=" << static_cast<int>(weapon);
     };
 
@@ -532,8 +533,8 @@ void expectLeftShoulderStowedClearsTheCapsuleTiltsTwentyDegreesAndSitsOnTheLeft(
 
     Vec3<Length> const feet{state.position.x, state.position.y, state.position.z};
     Vec3<Length> const capsule_center =
-        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suitHeightMm(suit) * 0.5};
-    Length const radius = suitRadiusMm(suit);
+        feet + Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(suit).height * 0.5};
+    Length const radius = suit::describe(suit).radius;
 
     // Centre on the left: negative along the box's own right axis from the capsule centre.
     EXPECT_LT(dot(pose.center - capsule_center, pose.right), 0.0 * mm)
@@ -638,8 +639,9 @@ TEST(ThrowOriginTest, IsOutsideTheCapsulePlusSeventyMillimetresForEverySuitAndAx
     for (SuitType suit : suits) {
         PlayerState state;
         state.suit_type = suit;
-        Vec3<Length> const capsule_bottom{0.0 * mm, 0.0 * mm, suitRadiusMm(suit)};
-        Vec3<Length> const capsule_top{0.0 * mm, 0.0 * mm, suitHeightMm(suit) - suitRadiusMm(suit)};
+        Vec3<Length> const capsule_bottom{0.0 * mm, 0.0 * mm, suit::describe(suit).radius};
+        Vec3<Length> const capsule_top{0.0 * mm, 0.0 * mm,
+                                       suit::describe(suit).height - suit::describe(suit).radius};
 
         for (Vec3<double> const& aim : aims) {
             Vec3<Length> const origin = throwOrigin(state, aim);
@@ -647,7 +649,7 @@ TEST(ThrowOriginTest, IsOutsideTheCapsulePlusSeventyMillimetresForEverySuitAndAx
             Length penetration{};
             bool const overlaps =
                 sphereCapsuleOverlap(origin, grenade_radius, capsule_bottom, capsule_top,
-                                     suitRadiusMm(suit), &normal, &penetration);
+                                     suit::describe(suit).radius, &normal, &penetration);
             EXPECT_FALSE(overlaps) << "suit=" << static_cast<int>(suit) << " aim=(" << aim.x << ", "
                                    << aim.y << ", " << aim.z << ")";
         }

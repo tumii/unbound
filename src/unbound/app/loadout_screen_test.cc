@@ -155,7 +155,7 @@ TEST(MeleeOptionsForLoadoutTest, ListsMeleeThenShockLanceInTableOrderWithNoNoneE
             meleeOptionsForLoadout(defaultLoadout(suit));
         std::vector<weapon::WeaponType> const expected = {weapon::WeaponType::k_melee,
                                                           weapon::WeaponType::k_shock_lance};
-        EXPECT_EQ(options, expected) << suitDisplayName(suit);
+        EXPECT_EQ(options, expected) << suit::displayName(suit);
     }
 }
 

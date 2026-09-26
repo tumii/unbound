@@ -148,7 +148,7 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
         }
         std::string const label = std::to_string(i) + ": " + loadoutName(config, i) + " (" +
-                                  std::string(suitDisplayName(loadout.suit)) + ")";
+                                  std::string(suit::displayName(loadout.suit)) + ")";
         ImGui::PushID(i);
         ImGui::BeginDisabled(!funnel.team.has_value() ||
                              !ui::suitAllowedForTeam(loadout.suit, funnel.team.value_or(0)));

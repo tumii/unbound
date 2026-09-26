@@ -164,8 +164,9 @@ std::optional<ui::TutorialPopup> popupForPhase(tutorial::Phase phase,
         std::string body =
             "Your suit's arm throws grenades. Hold {throw} to charge, release to throw. You carry "
             "{N}; they regrow one at a time, {R} s each.";
-        body = replaceAll(std::move(body), "{N}",
-                          std::to_string(static_cast<int>(grenadeCountForSuit(SuitType::k_light))));
+        body = replaceAll(
+            std::move(body), "{N}",
+            std::to_string(static_cast<int>(suit::describe(SuitType::k_light).grenades)));
         body =
             replaceAll(std::move(body), "{R}", std::to_string(wholeSeconds(k_grenade_reload_ns)));
         return ui::TutorialPopup{ui::TutorialPopupKind::k_grenades, "GRENADES",
