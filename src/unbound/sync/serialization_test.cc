@@ -814,6 +814,30 @@ TEST(SerializationTest, ProjectileMotionByteAcceptsHoverAndRejectsOnePastIt) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// PLAN-weapon-behavior-everywhere (format 43): an attached round's motion, agent and offset ride
+// the snapshot.
+TEST(SerializationTest, AttachedProjectileRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    ProjectileState& p = world.projectiles[0];
+    p.weapon = weapon::WeaponType::k_impaler_ex_s;
+    p.motion = ProjectileMotion::k_attached;
+    p.attached_agent = 9;
+    p.attach_offset = Vec3<ExactLength>{-120 * mm, 35 * mm, 880 * mm};
+    p.armed_remaining_ns = 300'000'000 * ns;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    ProjectileState const& r = restored.projectiles[0];
+    EXPECT_EQ(r.motion, ProjectileMotion::k_attached);
+    EXPECT_EQ(r.attached_agent, 9u);
+    EXPECT_EQ(toMillimeters(r.attach_offset.x), -120);
+    EXPECT_EQ(toMillimeters(r.attach_offset.y), 35);
+    EXPECT_EQ(toMillimeters(r.attach_offset.z), 880);
+    EXPECT_EQ(toNanos(r.armed_remaining_ns), 300'000'000);
+    EXPECT_EQ(signature(restored), signature(world));
+}
+
 TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
