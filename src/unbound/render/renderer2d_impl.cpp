@@ -189,7 +189,8 @@ class Renderer2d final : public Renderer {
             render::drawScoreboard(s.scoreboard, s.match.mode, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         if (playing && s.ego_has_body && s.debug_overlay)
-            drawDebugVectors(m_camera, s.slice, snapshot);
+            drawDebugVectors(m_camera, s.slice, snapshot,
+                             agentDebugOf(s.agent_debug, snapshot.agent_id));
         if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
 

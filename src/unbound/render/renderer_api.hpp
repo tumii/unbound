@@ -10,6 +10,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/screenshot.hpp"
@@ -174,6 +175,10 @@ struct FrameScene {
     /// The ego's ski-grab refusal cue this tick (`SessionView::attach_refused`); the 3D attach
     /// indicator latches it into a short flash.
     bool ego_attach_refused = false;
+    /// The force breakdown of every simulated agent's step this tick, by agent id
+    /// (`SessionView::agent_debug`): the debug overlays and the thruster flames look an agent up
+    /// with `agentDebugOf`.
+    std::vector<AgentDebugSample> agent_debug;
     RenderColor ego_body_color;
     RenderColor ego_effect_color;
     std::string ego_name;

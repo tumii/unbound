@@ -1062,7 +1062,7 @@ void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& r
     if (e.box) draw_list->AddRect(box_min, box_max, IM_COL32(90, 90, 100, 255));
     ImVec2 const center((box_min.x + box_max.x) * 0.5f, (box_min.y + box_max.y) * 0.5f);
     constexpr double k_px_per_m_per_s2 = 12.0;
-    PlayerDebugInfo const& debug = hud_state.snapshot.debug;
+    PlayerDebugInfo const& debug = hud_state.snapshot_debug;
     auto const arrow_for = [&](Vec3d const& accel, ImU32 color) {
         double const screen_dx = accel.x / 1000.0;
         double const screen_dy = -accel.z / 1000.0;

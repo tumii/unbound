@@ -93,8 +93,8 @@ void addSkiingGlow(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
-                  unbound::PlayerState const& state, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color) {
+                  unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
+                  double view_yaw_rad, SDL_FColor body_color, SDL_FColor effect_color) {
     unbound::render3d::EntityRenderer::CapsuleDims const dims = capsuleDimsForSuit(state.suit_type);
     double const capsule_radius_mm = static_cast<double>(dims.radius_mm);
     double const half_segment_mm = static_cast<double>(dims.cylinder_height_mm) / 2.0;
@@ -105,7 +105,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     unbound::Vec3<double> const right{sin_yaw, -cos_yaw, 0.0};
     unbound::Vec3<double> const up{0.0, 0.0, 1.0};
 
-    unbound::Vec3<double> const thrust = toTypedVec3(state.debug.thrust_accel);
+    unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
     bool const has_thrust = unbound::dot(thrust, thrust) >
                             k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
     unbound::Vec3<double> const t =

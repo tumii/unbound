@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -48,8 +49,10 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
 ///   element's own default rect (`anchor=top-right offset=-16,60`, below the ping/fps cluster,
 ///   matching render/hud_layout.hpp's defaultHudLines) rather than a spot that collides with
 ///   another top-right element.
+///   `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                        unbound::PlayerState const& state, HudLayout const* layout);
+                        unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
+                        HudLayout const* layout);
 
 /// \brief Draws a world-anchored flag marker (PLAN-ctf-hud): four box corners around the
 ///   projected segment `base_mm`..`top_mm` (half-width `max(12 px, 0.35 x projected height)`) in

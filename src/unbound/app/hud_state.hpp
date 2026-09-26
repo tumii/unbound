@@ -9,6 +9,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -53,6 +54,8 @@ namespace unbound::app {
 struct HudStateInput {
     /// The ego's own authoritative snapshot (stale or bodiless is fine; see `spectating`).
     PlayerState snapshot;
+    /// Every agent's force breakdown of the current tick (`SessionView::agent_debug`).
+    std::vector<AgentDebugSample> agent_debug;
     /// True while the local player is a spectator (no body of its own, by choice or funnel).
     bool spectating = false;
     /// The agent a spectator follows this frame, or null (free-flying or not spectating).

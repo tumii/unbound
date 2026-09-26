@@ -534,7 +534,8 @@ void GameServer::queueInput(std::uint64_t agent_id, PlayerInputState input) {
     while (queue.size() > k_max_queued_inputs_per_agent) queue.erase(queue.begin());
 }
 
-WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
+WorldState const& GameServer::tick(WorldStepTiming* timing_out,
+                                   std::vector<AgentDebugSample>* debug_out) {
     std::int64_t const produced_ns = toNanos(m_world.tick) + k_physics_tick_ns;
     // WorldInput is parallel to WorldState::agents by index, so assemble it in
     // agent order, looking each agent's buffered input up by its stable id.
@@ -582,7 +583,7 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out) {
     }
     std::size_t const agents_before = m_world.agents.size();
     WorldStepEvents events;
-    m_world = stepWorld(m_world, input, m_map, timing_out, &events);
+    m_world = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
     m_history.record(m_world, input);
 
     // Authoritative stats from the tick's events + a top-speed sample. Keyed by

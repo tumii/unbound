@@ -1493,7 +1493,8 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
         });
 }
 
-void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state) {
+void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
+                      PlayerDebugInfo const& debug) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
 
     Capsule const capsule = suitCapsule(state.suit_type);
@@ -1524,36 +1525,35 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     // (render/visuals.hpp).
     auto const im_color = [](SDL_Color c) { return IM_COL32(c.r, c.g, c.b, c.a); };
 
-    drawArrow(draw_list, origin, accel_point(state.debug.gravity_accel),
+    drawArrow(draw_list, origin, accel_point(debug.gravity_accel),
               im_color(k_debug_gravity_style.color), k_debug_gravity_style.label);
-    if (dot(state.debug.movement_accel, state.debug.movement_accel) >
+    if (dot(debug.movement_accel, debug.movement_accel) >
         k_debug_vector_min_accel_mm_per_s2 * k_debug_vector_min_accel_mm_per_s2) {
-        drawArrow(draw_list, origin, accel_point(state.debug.movement_accel),
+        drawArrow(draw_list, origin, accel_point(debug.movement_accel),
                   im_color(k_debug_movement_style.color), k_debug_movement_style.label);
     }
-    if (dot(state.debug.air_drag_accel, state.debug.air_drag_accel) >
+    if (dot(debug.air_drag_accel, debug.air_drag_accel) >
         k_debug_vector_min_accel_mm_per_s2 * k_debug_vector_min_accel_mm_per_s2) {
-        drawArrow(draw_list, origin, accel_point(state.debug.air_drag_accel),
+        drawArrow(draw_list, origin, accel_point(debug.air_drag_accel),
                   im_color(k_debug_air_drag_style.color), k_debug_air_drag_style.label);
     }
     if (state.jetting) {
-        drawArrow(draw_list, origin, accel_point(state.debug.thrust_accel),
+        drawArrow(draw_list, origin, accel_point(debug.thrust_accel),
                   im_color(k_debug_thrust_style.color), k_debug_thrust_style.label);
     }
-    drawArrow(draw_list, origin, accel_point(state.debug.net_accel),
-              im_color(k_debug_net_style.color), k_debug_net_style.label);
+    drawArrow(draw_list, origin, accel_point(debug.net_accel), im_color(k_debug_net_style.color),
+              k_debug_net_style.label);
 
     double const height_above_ground_mm =
-        static_cast<double>(state.position.z.numerical_value_in(mm)) - state.debug.ground_height_mm;
+        static_cast<double>(state.position.z.numerical_value_in(mm)) - debug.ground_height_mm;
     if (height_above_ground_mm < k_ground_normal_show_distance_mm) {
         double const line_length_mm = height_mm + k_ground_normal_extension_above_ego_mm;
-        double const normal_horizontal = dot(
-            Vec3d{state.debug.ground_normal.x, state.debug.ground_normal.y, 0.0}, slice.direction);
-        SDL_FPoint const ground_point_sdl =
-            worldToScreen(camera, center_s, state.debug.ground_height_mm);
-        SDL_FPoint const line_end_sdl = worldToScreen(
-            camera, center_s + normal_horizontal * line_length_mm,
-            state.debug.ground_height_mm + state.debug.ground_normal.z * line_length_mm);
+        double const normal_horizontal =
+            dot(Vec3d{debug.ground_normal.x, debug.ground_normal.y, 0.0}, slice.direction);
+        SDL_FPoint const ground_point_sdl = worldToScreen(camera, center_s, debug.ground_height_mm);
+        SDL_FPoint const line_end_sdl =
+            worldToScreen(camera, center_s + normal_horizontal * line_length_mm,
+                          debug.ground_height_mm + debug.ground_normal.z * line_length_mm);
         draw_list->AddLine(ImVec2(ground_point_sdl.x, ground_point_sdl.y),
                            ImVec2(line_end_sdl.x, line_end_sdl.y),
                            im_color(k_debug_ground_normal_color), 1.0f);

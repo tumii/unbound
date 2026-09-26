@@ -12,6 +12,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag_pose.hpp"
+#include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
@@ -229,8 +230,10 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 
 /// \brief Draws the gravity/ground-friction/air-drag/thrust/net force vectors and the
 ///   ground-normal vector as labeled arrows over the player, via ImGui's foreground draw list.
+/// \detail `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
 /// \pre Call between `ImGui::NewFrame()` and `ImGui::Render()`.
-void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state);
+void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
+                      PlayerDebugInfo const& debug);
 
 /// \brief Draws each projectile as a filled circle, colored and sized per its own kind (see
 ///   colorForProjectileKind/weapon::describe).

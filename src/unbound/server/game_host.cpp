@@ -696,7 +696,7 @@ void GameHost::sendSnapshotTo(Joiner& joiner, std::vector<std::byte> const& full
     }
 }
 
-void GameHost::tick(WorldStepTiming* timing_out) {
+void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* debug_out) {
     // Client-liveness, per joiner: a healthy client sends input batches every
     // tick, so a long silence means it's gone -- remove its body and free its
     // slot (a returning client Hellos and spawns fresh with a new id via the
@@ -724,7 +724,7 @@ void GameHost::tick(WorldStepTiming* timing_out) {
             ++i;
         }
     }
-    m_server.tick(timing_out);
+    m_server.tick(timing_out, debug_out);
     ++m_ticks_since_start;
     // k_player_joined fires the tick a joiner's roster entry first has BOTH an id (its first
     // spawn) and an identity (its own k_player_info) -- whichever of the two arrives last.

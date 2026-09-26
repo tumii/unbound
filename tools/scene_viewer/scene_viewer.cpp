@@ -562,6 +562,8 @@ int main(int argc, char** argv) {
 
     CameraPlan const camera_plan = cameraPlanFor(script.camera);
 
+    // The most recent stepWorld's per-agent force breakdown (thruster flames, debug overlays).
+    std::vector<unbound::AgentDebugSample> agent_debug;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot) {
         double const look_yaw = camera_plan.scripted_look ? unbound::yawFromQuantum(in.view_yaw)
@@ -612,6 +614,7 @@ int main(int argc, char** argv) {
         scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
                                        world.deployables.end());
         scene_input.flags = world.flags;
+        scene_input.agent_debug = agent_debug;
         scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
 
@@ -745,7 +748,7 @@ int main(int argc, char** argv) {
         unbound::PlayerInputState const ego_input = world_input.agent_inputs.empty()
                                                         ? unbound::PlayerInputState{}
                                                         : world_input.agent_inputs.front();
-        world = unbound::stepWorld(world, world_input, map);
+        world = unbound::stepWorld(world, world_input, map, nullptr, nullptr, &agent_debug);
         SDL_PumpEvents();
         if (std::binary_search(script.shots_ms.begin(), script.shots_ms.end(), tick * k_tick_ms)) {
             render_tick(tick, ego_input, /*want_screenshot=*/true);

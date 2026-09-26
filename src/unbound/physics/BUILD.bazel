@@ -60,6 +60,7 @@ cc_library(
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
+        "player_debug.hpp",
         "projectile.hpp",
         "projectile_motion.hpp",
         "projectile_properties.hpp",

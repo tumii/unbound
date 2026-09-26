@@ -390,7 +390,10 @@ class GameServer {
     ///   an unwanted switch to slot 0 (melee) the instant `current_slot` is anything else. An
     ///   agent with a pending grant (see setAgentWeapons) has this tick's `desired_slot` forced to
     ///   the granted slot regardless of what input is on record, once, then the override is spent.
-    WorldState const& tick(WorldStepTiming* timing_out = nullptr);
+    ///   `debug_out`, if non-null, receives stepWorld's per-agent debug samples of this tick (see
+    ///   stepWorld's `debug_out`).
+    WorldState const& tick(WorldStepTiming* timing_out = nullptr,
+                           std::vector<AgentDebugSample>* debug_out = nullptr);
 
     WorldState const& state() const { return m_world; }
     StateHistory const& history() const { return m_history; }
