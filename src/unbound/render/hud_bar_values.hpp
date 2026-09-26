@@ -80,9 +80,9 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 /// \brief The fill colour of the arm row's live pips for arm `item` (thrown weapon `arm_weapon`):
 ///   `k_grenade` the payload's own colour (`weapon::describe(weapon::payload(arm_weapon)).color`,
 ///   white `Color{255, 255, 255, 255}` when the payload has none); `k_weapon`
-///   `weapon::color(k_railgun)`; `k_grapple` `weapon::color(k_grapple)`; every other item (the
-///   protector) `weapon::color(weapon::k_default_arm_throw)`. `arm_weapon` is read only for
-///   `k_grenade`. Pure.
+///   `weapon::color(k_railgun)`; `k_grapple` `weapon::color(k_grapple)`; every other item
+///   (`k_protector_turret`, `k_flag`) `weapon::color(weapon::k_default_arm_throw)`. `arm_weapon` is
+///   read only for `k_grenade`. Pure.
 /// \pre for `k_grenade`, `arm_weapon` is a valid `weapon::WeaponType`.
 [[nodiscard]] Color armPipColor(ArmItem item, weapon::WeaponType arm_weapon);
 

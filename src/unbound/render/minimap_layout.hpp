@@ -150,11 +150,16 @@ struct MinimapFovRay {
                                                           float outer_radius_px);
 
 /// \brief Opacity of the minimap FOV rays at their outer end -- engineering value: the rays fade
-///   outward but stay far stronger than the wedge between them.
-inline constexpr float k_fov_ray_far_alpha = 0.35f;
-/// \brief Opacity of the white wedge between the minimap FOV rays at the ego disc -- engineering
-///   value, "slightly tint the space between the bars".
-inline constexpr float k_fov_fill_near_alpha = 0.22f;
+///   outward but stay far stronger than the wedge between them (raised from 0.35 in fix round 1 so
+///   the far end still reads on light terrain).
+inline constexpr float k_fov_ray_far_alpha = 0.5f;
+/// \brief Opacity of the dark wedge between the minimap FOV rays at the ego disc -- engineering
+///   value, "slightly tint the space between the bars" (0.30: a white 0.22 tint vanished on
+///   mid-grey and beige terrain, fix round 1).
+inline constexpr float k_fov_fill_near_alpha = 0.3f;
+/// \brief How opaque the black halo under each FOV ray is, as a factor of that ray segment's own
+///   `FovAlpha::ray` -- engineering value, keeps the white rays readable on light ground.
+inline constexpr float k_fov_ray_halo_factor = 0.8f;
 /// \brief How many radial bands the FOV wedge and each ray are drawn in (per-band alpha).
 inline constexpr int k_fov_bands = 8;
 
