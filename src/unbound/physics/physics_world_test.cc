@@ -9197,6 +9197,74 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
     EXPECT_LE(amount, 265);
 }
 
+// PLAN-projectile-weapon-identity smoke: agent A (arm: sticky shock grenade) throws at the ground
+// next to agent B through stepWorld; the projectile reads as that throwable on every tick of its
+// flight, sticks before it detonates, the detonation's one ExplosionEvent names that throwable,
+// and B is overcharged afterwards.
+TEST(ProjectileWeaponIdentitySmokeTest, StickyShockGrenadeSticksDetonatesAndOverchargesItsTarget) {
+    GameMap const map = makeFlatTestMap();
+    weapon::WeaponType const sticky_shock =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_shock);
+    ASSERT_NE(sticky_shock, weapon::WeaponType::k_none);
+
+    WorldState world;
+    PlayerState a;
+    a.agent_id = 1;
+    a.suit_type = SuitType::k_light;
+    a.arm_weapon = sticky_shock;
+    a.arm_item = armItemForWeapon(sticky_shock);
+    a.grenades_ready = grenadeCountForSuit(SuitType::k_light);
+    a.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
+    PlayerState b;
+    b.agent_id = 2;
+    b.suit_type = SuitType::k_light;
+    b.position = Vec3Point<ExactLength>{4000 * mm, 0 * mm, 0 * mm};
+    world.agents = {a, b};
+
+    PlayerInputState held;
+    held.throw_held = true;
+    held.aim_target = Vec3Point<ExactLength>{3500 * mm, 0 * mm, 0 * mm};
+    WorldInput held_input;
+    held_input.agent_inputs = {held, PlayerInputState{}};
+    for (int i = 0; i < 60; ++i) world = stepWorld(world, held_input, map);
+    PlayerInputState released = held;
+    released.throw_held = false;
+    WorldInput released_input;
+    released_input.agent_inputs = {released, PlayerInputState{}};
+    world = stepWorld(world, released_input, map);
+    for (std::int64_t i = 0; i < deployableArmSwingTicksAfterCommit(); ++i) {
+        world = stepWorld(world, released_input, map);
+    }
+    ASSERT_EQ(world.projectiles.size(), 1u) << "the throw left A's arm";
+
+    bool stuck_seen = false;
+    std::vector<ExplosionEvent> explosions;
+    WorldInput idle_input;
+    idle_input.agent_inputs = {PlayerInputState{}, PlayerInputState{}};
+    for (int tick = 0; tick < 2000 && explosions.empty(); ++tick) {
+        for (ProjectileState const& p : world.projectiles) {
+            EXPECT_EQ(p.weapon, sticky_shock) << "tick " << tick;
+            EXPECT_EQ(projectileBody(p), weapon::projectile(sticky_shock));
+            EXPECT_EQ(projectileBehavior(p), weapon::ImpactBehavior::k_sticky);
+            EXPECT_EQ(projectilePayload(p), weapon::PayloadType::k_shock);
+            if (p.motion == ProjectileMotion::k_stuck) stuck_seen = true;
+        }
+        WorldStepEvents events;
+        world = stepWorld(world, idle_input, map, nullptr, &events);
+        explosions.insert(explosions.end(), events.explosions.begin(), events.explosions.end());
+    }
+
+    EXPECT_TRUE(stuck_seen) << "the sticky grenade reaches k_stuck before it detonates";
+    ASSERT_EQ(explosions.size(), 1u);
+    EXPECT_EQ(explosions[0].weapon, sticky_shock);
+    PlayerState const* b_after = nullptr;
+    for (PlayerState const& agent : world.agents) {
+        if (agent.agent_id == 2) b_after = &agent;
+    }
+    ASSERT_NE(b_after, nullptr);
+    EXPECT_TRUE(isOvercharged(*b_after));
+}
+
 }  // namespace
 
 }  // namespace unbound
