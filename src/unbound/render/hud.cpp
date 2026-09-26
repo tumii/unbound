@@ -133,14 +133,13 @@ void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_en
 
 std::array<float, 5> grenadePipFills(PlayerState const& state) {
     std::array<float, 5> fills{};
-    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm_item);
+    std::uint8_t const capacity = armCapacity(state.suit_type, state.arm.item);
     for (std::size_t i = 0; i < fills.size(); ++i) {
-        if (i < state.grenades_ready) {
+        if (i < state.arm.items_ready) {
             fills[i] = 1.0f;
-        } else if (i == state.grenades_ready && state.grenades_ready < capacity) {
-            double const remaining_ns =
-                static_cast<double>(toNanos(state.grenade_reload_remaining_ns));
-            double const total_ns = static_cast<double>(toNanos(armReloadNs(state.arm_item)));
+        } else if (i == state.arm.items_ready && state.arm.items_ready < capacity) {
+            double const remaining_ns = static_cast<double>(toNanos(state.arm.refill_remaining_ns));
+            double const total_ns = static_cast<double>(toNanos(armReloadNs(state.arm.item)));
             fills[i] = total_ns > 0.0 ? static_cast<float>(1.0 - remaining_ns / total_ns) : 0.0f;
         }
     }
@@ -717,8 +716,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // protector or grapple item draws armCapacity(snap.suit_type, snap.arm_item) equal pips
     // (k_pip_gap apart) instead of a single reload bar, each filled per grenadePipFills(snap),
     // plus a translucent overlay spanning the whole row. For grenade/protector the overlay is the
-    // "cooking" spin-up charge (arm_charge_ns); for the grapple it is the post-cast reload
-    // (arm_cooldown_remaining / armFireCooldownNs(k_grapple)) -- the same visual, different
+    // "cooking" spin-up charge (arm.charge_ns); for the grapple it is the post-cast reload
+    // (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) -- the same visual, different
     // progress. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
     // slot_cooldown_remaining[k_arm] as the reload), with the active-slot outline `draw_row` uses;
     // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
@@ -755,7 +754,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         weapon::WeaponType const arm_weapon = snap.weapons[arm_index];
         bool const arm_dead = isOvercharged(snap);
-        if (snap.arm_item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
+        if (snap.arm.item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
             bool const is_active = arm_index == snap.current_slot;
             std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
             std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
@@ -775,13 +774,13 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                              IM_COL32(165, 165, 165, 255), hud_state.weapon_keys.arm);
         }
         std::string item_name;
-        if (snap.arm_item == ArmItem::k_weapon) {
+        if (snap.arm.item == ArmItem::k_weapon) {
             item_name = "Railgun";
-        } else if (snap.arm_item == ArmItem::k_grenade) {
-            item_name = std::string(weapon::displayName(weapon::behavior(snap.arm_weapon))) + " " +
-                        capitalizedToken(weapon::name(weapon::payload(snap.arm_weapon)));
+        } else if (snap.arm.item == ArmItem::k_grenade) {
+            item_name = std::string(weapon::displayName(weapon::behavior(snap.arm.weapon))) + " " +
+                        capitalizedToken(weapon::name(weapon::payload(snap.arm.weapon)));
         } else {
-            item_name = std::string(armItemName(snap.arm_item));
+            item_name = std::string(armItemName(snap.arm.item));
         }
         ImVec2 const name_size =
             calcTextSizeAt(item_name.c_str(), render::k_hud_row_caption_font_px);
@@ -794,13 +793,13 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         ImVec2 const bar_end(bar_x + bar_w, bar_origin.y + render::k_hud_row_bar_h_px);
         draw_list->AddRectFilled(bar_origin, bar_end, IM_COL32(40, 40, 40, 200));
 
-        std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm_item);
+        std::uint8_t const pip_count = armCapacity(snap.suit_type, snap.arm.item);
         std::array<float, 5> const fills = grenadePipFills(snap);
         std::uint8_t const crossed_count = std::min(hud_state.live_owned_mines, pip_count);
         ImU32 const pip_item_color =
-            snap.arm_item == ArmItem::k_grenade
-                ? imColorForGrenadePayload(weapon::payload(snap.arm_weapon))
-            : snap.arm_item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
+            snap.arm.item == ArmItem::k_grenade
+                ? imColorForGrenadePayload(weapon::payload(snap.arm.weapon))
+            : snap.arm.item == ArmItem::k_weapon ? imColorForWeapon(weapon::WeaponType::k_railgun)
                                                  : imColorForWeapon(weapon::k_default_arm_throw);
         if (pip_count > 0) {
             drawPipRow(
@@ -818,7 +817,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                        2.0f);
                 });
         }
-        if (snap.arm_item == ArmItem::k_weapon) {
+        if (snap.arm.item == ArmItem::k_weapon) {
             std::int64_t const cooldown =
                 toNanos(weapon::describe(weapon::WeaponType::k_railgun).cooldown);
             std::int64_t const remaining = toNanos(snap.slot_cooldown_remaining[arm_index]);
@@ -833,17 +832,17 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                    ImVec2(bar_end.x + 4.0f, bar_end.y + 3.0f),
                                    imColorForWeapon(weapon::WeaponType::k_railgun), 0.0f, 0, 2.0f);
             }
-        } else if (snap.arm_item == ArmItem::k_grapple) {
+        } else if (snap.arm.item == ArmItem::k_grapple) {
             std::int64_t const cooldown = toNanos(armFireCooldownNs(ArmItem::k_grapple));
-            std::int64_t const remaining = toNanos(snap.arm_cooldown_remaining);
+            std::int64_t const remaining = toNanos(snap.arm.cooldown_remaining);
             if (remaining > 0 && cooldown > 0) {
                 float const cook_fraction =
                     1.0f - std::clamp(static_cast<float>(remaining) / static_cast<float>(cooldown),
                                       0.0f, 1.0f);
                 drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
-        } else if (snap.arm_charge_ns > 0 * ns) {
-            std::int64_t const charge = toNanos(snap.arm_charge_ns);
+        } else if (snap.arm.charge_ns > 0 * ns) {
+            std::int64_t const charge = toNanos(snap.arm.charge_ns);
             std::int64_t const spinup = toNanos(k_arm_spinup_ns);
             float const cook_fraction =
                 spinup > 0 ? std::clamp(static_cast<float>(charge) / static_cast<float>(spinup),

@@ -81,7 +81,7 @@ namespace unbound {
 ///   gone, so every later `ProjectileType` byte shifts down by one. Bumped to 40
 ///   (PLAN-projectile-weapon-identity step 2): an `Explosion` carries its `source_weapon` byte in
 ///   place of its radius, projectile kind, push percent and payload, which are the weapon's.
-///   Bumped to 41 (PLAN-projectile-weapon-identity step 3): `PlayerState::arm_weapon` (one byte,
+///   Bumped to 41 (PLAN-projectile-weapon-identity step 3): `PlayerState::arm.weapon` (one byte,
 ///   range-checked like every `weapon::WeaponType`) takes the place of the two grenade bytes right
 ///   after `arm_item`, and `stowed_arm_item` is gone. Bumped to 42 (PLAN-projectile-weapon-identity
 ///   step 4): a projectile no longer carries its kind, chassis and payload bytes -- its `weapon`
@@ -162,7 +162,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `PlayerState::grapple.target` at/past `k_grapple_target_kind_count`, a negative
 /// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
 /// `grapple.miss` at/past `k_grapple_miss_kind_count`, a `DeployableState::payload` other than
-/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `PlayerState::arm_weapon`
+/// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `PlayerState::arm.weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileState::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no

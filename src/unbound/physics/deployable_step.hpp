@@ -61,8 +61,8 @@ namespace unbound {
 ///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, PLAN-night5-
 ///   mines-neutral -- closes the friendly-fire loophole where a teammate could not clear a mine in
 ///   your own base). `yaw`/`aim_yaw` = `input.view_yaw`; mine: hitpoints 1, no
-///   shield, payload = `weapon::payload(placer.arm_weapon)`, damage_percent =
-///   `damagePercent(placer.arm_weapon)` (the table's, already halved for k_impulse),
+///   shield, payload = `weapon::payload(placer.arm.weapon)`, damage_percent =
+///   `damagePercent(placer.arm.weapon)` (the table's, already halved for k_impulse),
 ///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (PLAN-mine-behaviour: a
 ///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
 ///   placed mine is always a ground mine, PLAN-night6-hover-mine-model); protector:

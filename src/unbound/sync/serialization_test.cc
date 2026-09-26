@@ -493,15 +493,15 @@ TEST(SerializationTest, MovementConstraintRoundTripsFreeHeading) {
 TEST(SerializationTest, ArmFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].arm_charge_ns = 123'000'000 * ns;
-    world.agents[0].arm_cooldown_remaining = 456'000'000 * ns;
-    world.agents[0].arm_item = ArmItem::k_grenade;
+    world.agents[0].arm.charge_ns = 123'000'000 * ns;
+    world.agents[0].arm.cooldown_remaining = 456'000'000 * ns;
+    world.agents[0].arm.item = ArmItem::k_grenade;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(toNanos(restored.agents[0].arm_charge_ns), 123'000'000);
-    EXPECT_EQ(toNanos(restored.agents[0].arm_cooldown_remaining), 456'000'000);
-    EXPECT_EQ(restored.agents[0].arm_item, ArmItem::k_grenade);
+    EXPECT_EQ(toNanos(restored.agents[0].arm.charge_ns), 123'000'000);
+    EXPECT_EQ(toNanos(restored.agents[0].arm.cooldown_remaining), 456'000'000);
+    EXPECT_EQ(restored.agents[0].arm.item, ArmItem::k_grenade);
 }
 
 TEST(SerializationTest, PlayerInputThrowHeldRoundTrips) {
@@ -637,7 +637,7 @@ TEST(SerializationTest, PreviousSlotAtOrPastInventoryCountThrows) {
 // ArmItem has exactly one legal value today (k_grenade == 0), so unlike the
 // weapon byte above there is no second legal value to diff a baseline
 // against. Instead: diff two snapshots that differ ONLY in the adjacent,
-// multi-byte arm_cooldown_remaining to find where that field ends, then scan
+// multi-byte arm.cooldown_remaining to find where that field ends, then scan
 // a small window right after it for the byte that is both currently legal
 // (0) AND -- unlike a plain bool or another field's own legal range --
 // rejects being forged one past it. That is exactly the signature
@@ -711,9 +711,9 @@ TEST(SerializationTest, PlayerInputMeleePressedRoundTrips) {
 TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
     WorldState a = makeVariedWorld();
     ASSERT_FALSE(a.agents.empty());
-    a.agents[0].arm_cooldown_remaining = 111'000'000 * ns;
+    a.agents[0].arm.cooldown_remaining = 111'000'000 * ns;
     WorldState b = a;
-    b.agents[0].arm_cooldown_remaining = 222'000'000 * ns;
+    b.agents[0].arm.cooldown_remaining = 222'000'000 * ns;
 
     std::vector<std::byte> const bytes_a = serializeWorldState(a);
     std::vector<std::byte> const bytes_b = serializeWorldState(b);
@@ -760,21 +760,21 @@ TEST(SerializationTest, ArmItemAcceptsGrenadeAndRejectsOnePastIt) {
 TEST(SerializationTest, PlayerArmWeaponAndPouchFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].arm_weapon = weapon::WeaponType::k_mine_impulse;
-    world.agents[0].grenades_ready = 2;
-    world.agents[0].grenade_reload_remaining_ns = 3'456'000'000 * ns;
+    world.agents[0].arm.weapon = weapon::WeaponType::k_mine_impulse;
+    world.agents[0].arm.items_ready = 2;
+    world.agents[0].arm.refill_remaining_ns = 3'456'000'000 * ns;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].arm_weapon, weapon::WeaponType::k_mine_impulse);
-    EXPECT_EQ(restored.agents[0].grenades_ready, 2);
-    EXPECT_EQ(toNanos(restored.agents[0].grenade_reload_remaining_ns), 3'456'000'000);
+    EXPECT_EQ(restored.agents[0].arm.weapon, weapon::WeaponType::k_mine_impulse);
+    EXPECT_EQ(restored.agents[0].arm.items_ready, 2);
+    EXPECT_EQ(toNanos(restored.agents[0].arm.refill_remaining_ns), 3'456'000'000);
 }
 
 TEST(SerializationTest, PlayerArmWeaponByteRejectsOnePastTheLastWeapon) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].arm_weapon = weapon::WeaponType::k_count;
+    world.agents[0].arm.weapon = weapon::WeaponType::k_count;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -892,17 +892,17 @@ TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
 }
 
 // PLAN-shock-payload-flag-drop: wire 29 -- weapon::PayloadType::k_shock round-trips on every
-// carrier (PlayerState::arm_weapon, ProjectileState::weapon, DeployableState::payload), plus
+// carrier (PlayerState::arm.weapon, ProjectileState::weapon, DeployableState::payload), plus
 // PlayerState::overcharge_remaining_ns.
 
 TEST(SerializationTest, PlayerShockArmWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].arm_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
+    world.agents[0].arm.weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(weapon::payload(restored.agents[0].arm_weapon), weapon::PayloadType::k_shock);
+    EXPECT_EQ(weapon::payload(restored.agents[0].arm.weapon), weapon::PayloadType::k_shock);
 }
 
 TEST(SerializationTest, ProjectileOfAShockWeaponRoundTripsItsShockPayload) {
@@ -1570,12 +1570,12 @@ TEST(SerializationTest, NegativeGrappleRemainingThrows) {
 TEST(SerializationTest, ArmItemAcceptsGrappleAndRejectsKArmItemCount) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].arm_item = ArmItem::k_grapple;
-    world.agents[0].arm_weapon = weapon::WeaponType::k_grapple;
-    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].arm_item,
+    world.agents[0].arm.item = ArmItem::k_grapple;
+    world.agents[0].arm.weapon = weapon::WeaponType::k_grapple;
+    EXPECT_EQ(deserializeWorldState(serializeWorldState(world)).agents[0].arm.item,
               ArmItem::k_grapple);
 
-    world.agents[0].arm_item = static_cast<ArmItem>(k_arm_item_count);
+    world.agents[0].arm.item = static_cast<ArmItem>(k_arm_item_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
@@ -1652,8 +1652,8 @@ TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersArmRoundTrip) {
     world.flag_return_ns = 12'000'000'000 * ns;
     world.flags = {makeFlagAlpha(), makeFlagBeta(), makeFlagGamma(), makeFlagDelta()};
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].arm_item = ArmItem::k_flag;
-    world.agents[0].arm_weapon = weapon::WeaponType::k_protector;
+    world.agents[0].arm.item = ArmItem::k_flag;
+    world.agents[0].arm.weapon = weapon::WeaponType::k_protector;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
 
@@ -1667,8 +1667,8 @@ TEST(SerializationTest, FlagsInEveryPhaseAndTheCarriersArmRoundTrip) {
         EXPECT_EQ(actual, expected) << "flag " << i;
     }
     ASSERT_FALSE(restored.agents.empty());
-    EXPECT_EQ(restored.agents[0].arm_item, ArmItem::k_flag);
-    EXPECT_EQ(restored.agents[0].arm_weapon, weapon::WeaponType::k_protector);
+    EXPECT_EQ(restored.agents[0].arm.item, ArmItem::k_flag);
+    EXPECT_EQ(restored.agents[0].arm.weapon, weapon::WeaponType::k_protector);
 }
 
 // Flags ride even a lean (agents-only) snapshot -- a carried flag moves every tick, so it can
@@ -1988,13 +1988,13 @@ TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTri
             p.weapon = d.type;
             world.projectiles.push_back(p);
         }
-        if (fitsArmSlot(d.type)) {  // PlayerState::arm_weapon's documented legal set
+        if (fitsArmSlot(d.type)) {  // PlayerState::arm.weapon's documented legal set
             PlayerState a = agent_template;
             a.agent_id = next_id;
-            a.arm_weapon = d.type;
-            a.arm_item = armItemForWeapon(d.type);
+            a.arm.weapon = d.type;
+            a.arm.item = armItemForWeapon(d.type);
             world.agents.push_back(a);
-            a.arm_item = ArmItem::k_flag;  // a carried flag is legal with any arm weapon
+            a.arm.item = ArmItem::k_flag;  // a carried flag is legal with any arm weapon
             world.agents.push_back(a);
         }
         if (hasExtension<weapon::Explosion>(d.type)) {
@@ -2012,10 +2012,10 @@ TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTri
     EXPECT_EQ(signature(restored), signature(world));
     ASSERT_EQ(restored.agents.size(), world.agents.size());
     for (std::size_t i = 0; i < world.agents.size(); ++i) {
-        EXPECT_EQ(restored.agents[i].arm_weapon, world.agents[i].arm_weapon)
-            << weapon::name(world.agents[i].arm_weapon);
-        EXPECT_EQ(restored.agents[i].arm_item, world.agents[i].arm_item)
-            << weapon::name(world.agents[i].arm_weapon);
+        EXPECT_EQ(restored.agents[i].arm.weapon, world.agents[i].arm.weapon)
+            << weapon::name(world.agents[i].arm.weapon);
+        EXPECT_EQ(restored.agents[i].arm.item, world.agents[i].arm.item)
+            << weapon::name(world.agents[i].arm.weapon);
     }
 }
 
@@ -2026,8 +2026,8 @@ TEST(SerializationTest, PlayerArmWeaponThatDoesNotFitTheArmSlotIsRejected) {
         if (fitsArmSlot(d.type)) continue;
         ++checked;
         WorldState world = makeVariedWorld();
-        world.agents[0].arm_weapon = d.type;
-        world.agents[0].arm_item = armItemForWeapon(d.type);
+        world.agents[0].arm.weapon = d.type;
+        world.agents[0].arm.item = armItemForWeapon(d.type);
         EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error)
             << d.name;
     }
@@ -2043,8 +2043,8 @@ TEST(SerializationTest, PlayerArmItemThatDoesNotMatchTheArmWeaponIsRejected) {
             auto const item = static_cast<ArmItem>(i);
             if (item == ArmItem::k_flag || item == armItemForWeapon(d.type)) continue;
             WorldState world = makeVariedWorld();
-            world.agents[0].arm_weapon = d.type;
-            world.agents[0].arm_item = item;
+            world.agents[0].arm.weapon = d.type;
+            world.agents[0].arm.item = item;
             EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)),
                          std::runtime_error)
                 << d.name << " item " << i;

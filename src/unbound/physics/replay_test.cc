@@ -208,7 +208,7 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 // PLAN-arm-alternatives: a railgun-armed agent (equipping and firing the arm slot on a duty cycle)
 // and a grapple-armed agent (throw held/released on a duty cycle) replay bit-for-bit identically,
 // including the fields the general signature()/appendAgent() above do not themselves fingerprint
-// (current_slot, grenades_ready, arm_item, grapple.anchor/grapple.remaining_ns/grapple.target/
+// (current_slot, arm.items_ready, arm_item, grapple.anchor/grapple.remaining_ns/grapple.target/
 // grapple.target_id/grapple.rest_length_mm). The grapple aims at the railgunner's own capsule
 // centre (PLAN-grapple-physics), so the throw_held duty cycle repeatedly attaches a k_agent tether
 // and cuts it again -- exercising applyGrappleTethers' pull and step()'s cut rule, not just a
@@ -219,12 +219,12 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     initial.slice = Slice{};
 
     PlayerState railgunner = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    railgunner.arm_item = ArmItem::k_weapon;
+    railgunner.arm.item = ArmItem::k_weapon;
     railgunner.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
         weapon::WeaponType::k_railgun;
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm_item = ArmItem::k_grapple;
+    grappler.arm.item = ArmItem::k_grapple;
     // Reviewer finding (round 1): with both agents at rest, the horizontal separation never
     // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
     // rest length -- slack -- for the whole attached window, and tetherImpulse's spring/hard-stop
@@ -265,8 +265,8 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         std::vector<std::int64_t> sig = signature(w);
         for (PlayerState const& a : w.agents) {
             sig.push_back(a.current_slot);
-            sig.push_back(a.grenades_ready);
-            sig.push_back(static_cast<std::int64_t>(a.arm_item));
+            sig.push_back(a.arm.items_ready);
+            sig.push_back(static_cast<std::int64_t>(a.arm.item));
             sig.push_back(toMillimeters(a.grapple.anchor.x));
             sig.push_back(toMillimeters(a.grapple.anchor.y));
             sig.push_back(toMillimeters(a.grapple.anchor.z));
@@ -499,7 +499,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     initial.slice = Slice{};
 
     PlayerState grappler = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm_item = ArmItem::k_grapple;
+    grappler.arm.item = ArmItem::k_grapple;
     grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), 3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
@@ -519,8 +519,8 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     auto const world_anchor_signature = [](WorldState const& w) {
         std::vector<std::int64_t> sig = signature(w);
         for (PlayerState const& a : w.agents) {
-            sig.push_back(a.grenades_ready);
-            sig.push_back(static_cast<std::int64_t>(a.arm_item));
+            sig.push_back(a.arm.items_ready);
+            sig.push_back(static_cast<std::int64_t>(a.arm.item));
             sig.push_back(toMillimeters(a.grapple.anchor.x));
             sig.push_back(toMillimeters(a.grapple.anchor.y));
             sig.push_back(toMillimeters(a.grapple.anchor.z));
@@ -583,7 +583,7 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
     initial.slice = Slice{};
     initial.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm_item = ArmItem::k_grapple;
+    grappler.arm.item = ArmItem::k_grapple;
     grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
@@ -645,7 +645,7 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     initial.slice = Slice{};
     initial.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
-    grappler.arm_item = ArmItem::k_grapple;
+    grappler.arm.item = ArmItem::k_grapple;
     grappler.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 
@@ -963,16 +963,16 @@ TEST(ReplayTest, StepWorldEmitsDespawnEvents) {
         << "an exploding kind (grenade) should produce both a despawn and an explosion";
 }
 
-// PLAN-arm-weapon: the arm's own fields (arm_charge_ns/arm_cooldown_remaining/
+// PLAN-arm-weapon: the arm's own fields (arm.charge_ns/arm.cooldown_remaining/
 // arm_item) and the thrown rounds are as pure a function of (prev, input,
 // map) as the rest of step(), so a recorded throw_held duty cycle re-simulates
 // bit-identically too.
 std::vector<std::int64_t> armSignature(WorldState const& w) {
     std::vector<std::int64_t> sig;
     for (PlayerState const& a : w.agents) {
-        sig.push_back(toNanos(a.arm_charge_ns));
-        sig.push_back(toNanos(a.arm_cooldown_remaining));
-        sig.push_back(static_cast<std::int64_t>(a.arm_item));
+        sig.push_back(toNanos(a.arm.charge_ns));
+        sig.push_back(toNanos(a.arm.cooldown_remaining));
+        sig.push_back(static_cast<std::int64_t>(a.arm.item));
     }
     return sig;
 }
@@ -1128,15 +1128,15 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     initial.tick = tickFromNanos(0);
 
     PlayerState protector_placer = makeAgent(0, 0.0, 0.0, 5000.0, suit::SuitType::k_heavy);
-    protector_placer.arm_item = ArmItem::k_protector_turret;
-    protector_placer.grenades_ready =
+    protector_placer.arm.item = ArmItem::k_protector_turret;
+    protector_placer.arm.items_ready =
         armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
     initial.agents.push_back(protector_placer);
 
     PlayerState mine_placer = makeAgent(1, 3000.0, 0.0, 5000.0, suit::SuitType::k_light);
-    mine_placer.arm_weapon =
+    mine_placer.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
-    mine_placer.grenades_ready = suit::describe(suit::SuitType::k_light).grenades;
+    mine_placer.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
     initial.agents.push_back(mine_placer);
 
     PlayerState walker = makeAgent(2, -4000.0, 0.0, 5000.0, suit::SuitType::k_light);

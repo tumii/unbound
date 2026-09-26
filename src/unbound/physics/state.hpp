@@ -29,6 +29,41 @@ struct AgentLook {
     std::int16_t view_pitch = 0;
 };
 
+/// \brief The utility arm: its item, the loadout weapon behind it, the charge/cooldown the throw
+///   timing runs on and the pouch (physics_world.hpp's stepArm and step()'s refill rule).
+struct AgentArm {
+    /// What the arm currently holds and would throw; see arm_item.hpp. Set at spawn to
+    /// `armItemForWeapon(weapon)`; only a flag grab changes it (to `k_flag`), and a flag release
+    /// restores `armItemForWeapon(weapon)` (physics/flag_step.hpp).
+    ArmItem item = ArmItem::k_grenade;
+    /// The arm's weapon from the loadout (`armWeapon(loadout)`): the throwable, the grapple, the
+    /// protector or the weapon the arm fires. Set once at spawn, never changed by `step()`; what
+    /// `spawnThrownProjectile` throws, what a placed ground mine carries, and what a flag release
+    /// restores `item` from (`armItemForWeapon(weapon)`). Legal (what the wire decoder accepts):
+    /// `fitsArmSlot(weapon)` (physics/loadout.hpp) and `item` is either `k_flag` or
+    /// `armItemForWeapon(weapon)` -- so an arm that throws (`k_grenade`) always holds an arm
+    /// throwable, whose body is never `k_none`.
+    weapon::WeaponType weapon = weapon::k_default_arm_throw;
+    /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
+    /// step() applies to advance this every tick independently of the slots (the hand weapon
+    /// keeps firing while the arm charges).
+    NanosecondI64 charge_ns = 0 * ns;
+    /// The arm's own reload, independent of the slots' cooldowns.
+    NanosecondI64 cooldown_remaining = 0 * ns;
+    /// How many of `item` are ready to launch right now, out of `armCapacity(suit_type, item)`
+    /// (weapon.hpp) -- spawns at that count, decremented by a launch (stepArm's commit rule
+    /// requires this > 0 to commit a charge at all), refilled sequentially by
+    /// `refill_remaining_ns`.
+    std::uint8_t items_ready = 3;
+    /// Countdown to the next item's refill, 0 = not currently refilling -- see step()'s own
+    /// per-tick refill rule (physics_world.cpp): starts at `armReloadNs(item)` (weapon.hpp) the
+    /// tick `items_ready < armCapacity(suit_type, item)` and this reads 0; decays by dt otherwise;
+    /// reaching 0 both grants the item (`items_ready += 1`) and leaves this at 0, so the very next
+    /// tick starts the next refill if the pouch is still short -- n missing items take
+    /// n * armReloadNs(item) in total.
+    NanosecondI64 refill_remaining_ns = 0 * ns;
+};
+
 /// \brief The grappling hook's cord (PLAN-grapple-physics, PLAN-grapple-rope).
 struct AgentGrapple {
     /// What the cord is attached to: `k_none` (no cord; `remaining_ns` alone may still draw the
@@ -271,37 +306,6 @@ struct PlayerState {
     /// forever). Authoritative, rides the wire.
     std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
 
-    /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
-    /// step() applies to advance this every tick independently of current_slot/
-    /// slot_cooldown_remaining above (the hand weapon keeps firing while the arm charges).
-    NanosecondI64 arm_charge_ns = 0 * ns;
-    /// The arm's own reload, independent of slot_cooldown_remaining.
-    NanosecondI64 arm_cooldown_remaining = 0 * ns;
-    /// What the arm currently holds and would throw; see arm_item.hpp. Set at spawn to
-    /// `armItemForWeapon(arm_weapon)`; only a flag grab changes it (to `k_flag`), and a flag
-    /// release restores `armItemForWeapon(arm_weapon)` (physics/flag_step.hpp).
-    ArmItem arm_item = ArmItem::k_grenade;
-    /// The arm's weapon from the loadout (`armWeapon(loadout)`): the throwable, the grapple, the
-    /// protector or the weapon the arm fires. Set once at spawn, never changed by `step()`; what
-    /// `spawnThrownProjectile` throws, what a placed ground mine carries, and what a flag release
-    /// restores `arm_item` from (`armItemForWeapon(arm_weapon)`). Authoritative, rides the wire.
-    /// Legal (what the wire decoder accepts): `fitsArmSlot(arm_weapon)` (physics/loadout.hpp) and
-    /// `arm_item` is either `k_flag` or `armItemForWeapon(arm_weapon)` -- so an arm that throws
-    /// (`k_grenade`) always holds an arm throwable, whose body is never `k_none`.
-    weapon::WeaponType arm_weapon = weapon::k_default_arm_throw;
-    /// How many of `arm_item` are ready to launch right now, out of `armCapacity(suit_type,
-    /// arm_item)` (weapon.hpp) -- spawns at that count, decremented by a launch (stepArm's
-    /// commit rule below requires this > 0 to commit a charge at all), refilled sequentially by
-    /// `grenade_reload_remaining_ns`. Authoritative, rides the wire.
-    std::uint8_t grenades_ready = 3;
-    /// Countdown to the next item's refill, 0 = not currently refilling -- see step()'s own
-    /// per-tick refill rule (physics_world.cpp): starts at `armReloadNs(arm_item)` (weapon.hpp)
-    /// the tick `grenades_ready < armCapacity(suit_type, arm_item)` and this reads 0; decays by
-    /// dt otherwise; reaching 0 both grants the item (`grenades_ready += 1`) and leaves this at
-    /// 0, so the very next tick starts the next refill if the pouch is still short -- n missing
-    /// items take n * armReloadNs(arm_item) in total. Authoritative, rides the wire.
-    NanosecondI64 grenade_reload_remaining_ns = 0 * ns;
-
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
     /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
     /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a
@@ -320,6 +324,7 @@ struct PlayerState {
     /// wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
 
+    AgentArm arm;
     AgentGrapple grapple;
     AgentMelee melee;
     AgentLook look;

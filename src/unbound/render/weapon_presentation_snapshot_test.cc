@@ -92,7 +92,7 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
     state.slot_cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::describe(weapon::WeaponType::k_chaingun_l).cooldown / 2;
     state.look.view_yaw = yawToQuantum(std::numbers::pi_v<double> / 2.0);
-    state.arm_cooldown_remaining =
+    state.arm.cooldown_remaining =
         weapon::describe(weapon::k_default_arm_throw).cooldown - 60'000'000 * ns;
 
     WorldState world;

@@ -100,7 +100,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   spheres and every segment in `body_color` scaled by `render/entity_visual_tuning.hpp`'s
 ///   `k_arm_darken_scale` (both scales from physics/weapon_shape.hpp). The hand sphere
 ///   (`segment_radius * k_arm_hand_radius_scale`) reads in the plain `body_color` (undarkened,
-///   distinguishable from the joints) whenever something hangs off it (`state.arm_item` is
+///   distinguishable from the joints) whenever something hangs off it (`state.arm.item` is
 ///   `k_weapon`, `k_grapple` or `k_flag` -- PLAN-weapon-presentation), the darkened body colour
 ///   otherwise (`k_grenade`/`k_protector_turret`, an empty throwing hand; `effect_color` is unused
 ///   here but kept for the same signature every other `add*` entity-effect function in this

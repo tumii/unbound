@@ -396,10 +396,10 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
     state.armor = suit::describe(loadout.suit).armor;
     // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
     // while the arm fires that weapon (ArmItem::k_weapon).
-    state.arm_weapon = armWeapon(loadout);
-    state.arm_item = armItemForWeapon(state.arm_weapon);
+    state.arm.weapon = armWeapon(loadout);
+    state.arm.item = armItemForWeapon(state.arm.weapon);
     state.weapons = loadout.weapons;
-    if (state.arm_item != ArmItem::k_weapon) {
+    if (state.arm.item != ArmItem::k_weapon) {
         state.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
     }
     state.current_slot = defaultSpawnSlot(state.weapons);
@@ -408,8 +408,8 @@ PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surfa
         state.magazine_rounds[i] = magazineRounds(state.weapons[i]);
     }
     state.magazine_reload_remaining.fill(0 * ns);
-    state.grenades_ready = armCapacity(loadout.suit, state.arm_item);
-    state.grenade_reload_remaining_ns = 0 * ns;
+    state.arm.items_ready = armCapacity(loadout.suit, state.arm.item);
+    state.arm.refill_remaining_ns = 0 * ns;
     state.spawn_hold_remaining_ns = spawn_hold;
     return state;
 }

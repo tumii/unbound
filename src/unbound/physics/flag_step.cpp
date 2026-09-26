@@ -65,9 +65,9 @@ PlayerState* findAgentMutable(std::vector<PlayerState>& agents, std::uint64_t ag
 /// \brief Arm release (grab's inverse): restores the arm item of the agent's own arm weapon and
 ///   clears the borrowed single-item pouch -- shared by a capture, a throw, and every drop.
 void releaseFlagArm(PlayerState& agent) {
-    agent.arm_item = armItemForWeapon(agent.arm_weapon);
-    agent.grenades_ready = 0;
-    agent.grenade_reload_remaining_ns = 0 * ns;
+    agent.arm.item = armItemForWeapon(agent.arm.weapon);
+    agent.arm.items_ready = 0;
+    agent.arm.refill_remaining_ns = 0 * ns;
 }
 
 /// \brief Decays the unheld-return timer of a `k_flying`/`k_dropped` flag and, at 0, returns it
@@ -208,7 +208,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
         if (isOvercharged(agent)) continue;
         bool acted = false;
 
-        if (agent.arm_item == ArmItem::k_flag) {
+        if (agent.arm.item == ArmItem::k_flag) {
             std::optional<std::size_t> own_index;
             for (std::size_t i = 0; i < next->flags.size(); ++i) {
                 if (next->flags[i].team_id == agent.team_id) {
@@ -241,18 +241,18 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
             }
         }
 
-        if (!acted && armCanHandleFlag(agent.arm_item)) {
+        if (!acted && armCanHandleFlag(agent.arm.item)) {
             for (FlagState& flag : next->flags) {
                 if (flag.team_id == agent.team_id) continue;
                 if (flag.phase != FlagPhase::k_home && flag.phase != FlagPhase::k_dropped) {
                     continue;
                 }
                 if (!flagTouches(flag, agent.position)) continue;
-                agent.arm_item = ArmItem::k_flag;
-                agent.grenades_ready = 1;
-                agent.grenade_reload_remaining_ns = 0 * ns;
-                agent.arm_charge_ns = 0 * ns;
-                agent.arm_cooldown_remaining = 0 * ns;
+                agent.arm.item = ArmItem::k_flag;
+                agent.arm.items_ready = 1;
+                agent.arm.refill_remaining_ns = 0 * ns;
+                agent.arm.charge_ns = 0 * ns;
+                agent.arm.cooldown_remaining = 0 * ns;
                 flag.phase = FlagPhase::k_carried;
                 flag.holder = agent.agent_id;
                 flag.position = agent.position;
@@ -267,7 +267,7 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
             }
         }
 
-        if (!acted && armCanHandleFlag(agent.arm_item)) {
+        if (!acted && armCanHandleFlag(agent.arm.item)) {
             for (FlagState& flag : next->flags) {
                 if (flag.team_id != agent.team_id) continue;
                 if (flag.phase != FlagPhase::k_dropped) continue;
@@ -368,7 +368,7 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
         if (event.flag_drop == FlagDropKind::k_none) continue;
         PlayerState* carrier = findAgentMutable(next->agents, event.target_agent);
         if (carrier == nullptr) continue;
-        if (carrier->arm_item != ArmItem::k_flag) continue;
+        if (carrier->arm.item != ArmItem::k_flag) continue;
         std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, carrier->agent_id);
         if (!index.has_value()) continue;
 
@@ -409,7 +409,7 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
 void dropFlagsOfOverchargedCarriers(WorldState* next, WorldStepEvents* events_out) {
     for (PlayerState& agent : next->agents) {
         if (agent.armor <= 0 || agent.spawn_hold_remaining_ns > 0 * ns) continue;
-        if (agent.arm_item != ArmItem::k_flag) continue;
+        if (agent.arm.item != ArmItem::k_flag) continue;
         if (!isOvercharged(agent)) continue;
 
         std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, agent.agent_id);

@@ -172,7 +172,7 @@ weapon::WeaponType checkedProjectileWeapon(Reader& r) {
     }
     return w;
 }
-/// \brief Reads a `PlayerState::arm_weapon` for an already decoded `arm_item`: `checkedWeapon`,
+/// \brief Reads a `PlayerState::arm.weapon` for an already decoded `arm_item`: `checkedWeapon`,
 ///   `fitsArmSlot`, and `arm_item` is `k_flag` or `armItemForWeapon` of it (state.hpp's legal set),
 ///   else throws `std::runtime_error`.
 /// \detail A throwing arm (`k_grenade`) then always holds a body-bearing throwable.
@@ -440,6 +440,25 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putArm(Bytes& b, AgentArm const& arm) {
+    putNanos(b, arm.charge_ns);
+    putNanos(b, arm.cooldown_remaining);
+    putU8(b, static_cast<std::uint8_t>(arm.item));
+    putU8(b, static_cast<std::uint8_t>(arm.weapon));
+    putU8(b, arm.items_ready);
+    putNanos(b, arm.refill_remaining_ns);
+}
+AgentArm getArm(Reader& r) {
+    AgentArm arm;
+    arm.charge_ns = getNanos(r);
+    arm.cooldown_remaining = getNanos(r);
+    arm.item = checkedArmItem(r);
+    arm.weapon = checkedArmWeapon(r, arm.item);
+    arm.items_ready = r.u8();
+    arm.refill_remaining_ns = getNanos(r);
+    return arm;
+}
+
 void putGrapple(Bytes& b, AgentGrapple const& grapple) {
     putPoint(b, grapple.anchor);
     putNanos(b, grapple.remaining_ns);
@@ -522,15 +541,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     for (NanosecondI64 const& cooldown : p.slot_cooldown_remaining) putNanos(b, cooldown);
     for (std::uint8_t const& rounds : p.magazine_rounds) putU8(b, rounds);
     for (NanosecondI64 const& reload : p.magazine_reload_remaining) putNanos(b, reload);
-    putNanos(b, p.arm_charge_ns);
-    putNanos(b, p.arm_cooldown_remaining);
-    putU8(b, static_cast<std::uint8_t>(p.arm_item));
-    putU8(b, static_cast<std::uint8_t>(p.arm_weapon));
-    putU8(b, p.grenades_ready);
-    putNanos(b, p.grenade_reload_remaining_ns);
 
     putNanos(b, p.spawn_hold_remaining_ns);
     putNanos(b, p.overcharge_remaining_ns);
+    putArm(b, p.arm);
     putGrapple(b, p.grapple);
     putMelee(b, p.melee);
     putLook(b, p.look);
@@ -567,15 +581,10 @@ PlayerState getPlayer(Reader& r) {
     for (NanosecondI64& cooldown : p.slot_cooldown_remaining) cooldown = getNanos(r);
     for (std::uint8_t& rounds : p.magazine_rounds) rounds = r.u8();
     for (NanosecondI64& reload : p.magazine_reload_remaining) reload = getNanos(r);
-    p.arm_charge_ns = getNanos(r);
-    p.arm_cooldown_remaining = getNanos(r);
-    p.arm_item = checkedArmItem(r);
-    p.arm_weapon = checkedArmWeapon(r, p.arm_item);
-    p.grenades_ready = r.u8();
-    p.grenade_reload_remaining_ns = getNanos(r);
 
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    p.arm = getArm(r);
     p.grapple = getGrapple(r);
     p.melee = getMelee(r);
     p.look = getLook(r);

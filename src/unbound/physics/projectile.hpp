@@ -710,11 +710,11 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
                                      std::size_t pellet_index = 0);
 
 /// \brief Builds the ProjectileState a thrown arm item becomes: a projectile whose `weapon` is
-///   `state.arm_weapon` (so its body is `weapon::projectile(state.arm_weapon)` -- `k_grenade` for a
+///   `state.arm.weapon` (so its body is `weapon::projectile(state.arm.weapon)` -- `k_grenade` for a
 ///   grenade, `k_mine` for a hover mine).
 /// \detail Identical aim derivation (including the spawn-position-relative launch direction
 ///   correction -- see spawnFiredProjectile's own doc comment) and velocity inheritance as
-///   spawnFiredProjectile, but firing through `weapon::describe(state.arm_weapon)` (fire
+///   spawnFiredProjectile, but firing through `weapon::describe(state.arm.weapon)` (fire
 ///   cooldown/launch speed) instead of currentWeapon(state) -- so the arm never touches the hand
 ///   weapon's own firing properties. The spawn origin also
 ///   differs: it is `physics/weapon_pose.hpp`'s `throwOrigin(state, aim_direction)` -- the
@@ -723,15 +723,15 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   launch direction is still re-derived from THAT throw origin toward `aim_target`, the same
 ///   correction as the hand path. Stamps the returned state's `owner_team` from `state.team_id`,
 ///   same as spawnFiredProjectile. The returned state's `damage_percent` is
-///   `damagePercent(state.arm_weapon)` -- the table's own, already halved for a `k_impulse`
+///   `damagePercent(state.arm.weapon)` -- the table's own, already halved for a `k_impulse`
 ///   payload, so both the direct-hit damage (`resolveProjectileCollisions`) and, later, the splash
 ///   damage see the halved value; a `k_shock` throwable's own damage rule
 ///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::energy` instead of
 ///   this field. Called by stepWorld exactly when `AgentStepOutput::throw_released` is set,
-///   `arm_item == k_grenade` and `armPlaces` is false (so `state.arm_weapon` is a throwable that
+///   `arm_item == k_grenade` and `armPlaces` is false (so `state.arm.weapon` is a throwable that
 ///   flies).
-/// \pre `weapon::projectile(state.arm_weapon) != weapon::ProjectileType::k_none` (the returned
-///   projectile's helpers assert on a body-less weapon; `PlayerState::arm_weapon`'s legal set
+/// \pre `weapon::projectile(state.arm.weapon) != weapon::ProjectileType::k_none` (the returned
+///   projectile's helpers assert on a body-less weapon; `PlayerState::arm.weapon`'s legal set
 ///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).
 ///   The returned state's `spawn_timestamp` is `spawn_tick`, as for spawnFiredProjectile.
 ProjectileState spawnThrownProjectile(PlayerState const& state, PlayerInputState const& input,

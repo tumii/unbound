@@ -27,7 +27,7 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
         weapon::WeaponType::k_chaingun_s;
     view.local.state.current_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     view.local.state.suit_type = suit::SuitType::k_heavy;
-    view.local.state.arm_item = ArmItem::k_grapple;
+    view.local.state.arm.item = ArmItem::k_grapple;
 
     EgoContext const ego = egoContextFrom(view, std::optional<Vec3d>{Vec3d{1.0, 0.0, 0.0}});
 
@@ -100,7 +100,7 @@ TEST(EgoContextFromTest, GroundedJettingWeaponsAndSuitComeFromTheState) {
 TEST(EgoContextFromTest, ArmItemComesFromTheState) {
     SessionView view;
     view.local.has_body = true;
-    view.local.state.arm_item = ArmItem::k_weapon;
+    view.local.state.arm.item = ArmItem::k_weapon;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 

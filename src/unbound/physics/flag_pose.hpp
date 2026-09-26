@@ -59,13 +59,13 @@ struct FlagPose {
 /// \pre `aim_dir` is a unit vector (`armPose`'s own precondition). For the foot to be the flag's
 ///   own dedicated carry hand (`arm_pose.hpp`'s `armKeyframes(ArmItem::k_flag)`, "above and behind
 ///   the right shoulder") rather than whatever OTHER item's idle/held hand `armPose` computes,
-///   `holder.arm_item` must be `ArmItem::k_flag` -- true of every real carrier
+///   `holder.arm.item` must be `ArmItem::k_flag` -- true of every real carrier
 ///   (`physics/flag_step.hpp`'s `resolveFlagTouches` sets it on a grab) but NOT implied by any
 ///   other field on `holder` (a `PlayerState` constructed without it, e.g. a bare
 ///   default-constructed one, still returns a well-defined, finite pose -- just the OTHER item's
 ///   own hand position, not the flag's own).
 /// \detail Pure. `|pole_top - pole_bottom| == k_flag_pole_height_mm` always. With
-///   `arm_charge_ns == 0` and `arm_cooldown_remaining == 0` the foot is the idle hand exactly.
+///   `arm.charge_ns == 0` and `arm.cooldown_remaining == 0` the foot is the idle hand exactly.
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, Vec3<double> const& aim_dir) {
     Vec3<Length> const hand = armPose(holder, aim_dir).hand;
     Vec3<double> const yaw_forward = aimDirFromYawPitch(yawFromQuantum(holder.look.view_yaw), 0.0);
@@ -151,7 +151,7 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 ///   camera does, so sweeping `pitch_rad` here moves the camera over a fixed patch, not the other
 ///   way around.
 /// \detail To reproduce the first-person render's own number (Design "Flag framing", the plan's
-///   pinned Numbers-table figure): `pose = heldFlagPose(holder, aim_dir)` with `holder.arm_item ==
+///   pinned Numbers-table figure): `pose = heldFlagPose(holder, aim_dir)` with `holder.arm.item ==
 ///   ArmItem::k_flag` (`heldFlagPose`'s own `\pre` -- any other `arm_item` gives a DIFFERENT,
 ///   equally well-defined pose, not the flag's own carry posture, and this function has no way to
 ///   tell the difference); `eye_mm` = `physics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye

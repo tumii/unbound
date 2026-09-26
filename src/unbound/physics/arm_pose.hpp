@@ -39,26 +39,26 @@ struct ArmMotion {
     double progress = 0.0;
 };
 
-/// \brief The arm's phase from `state` alone: `arm_charge_ns > 0` -> `k_windup` with
+/// \brief The arm's phase from `state` alone: `arm.charge_ns > 0` -> `k_windup` with
 ///   `clamp(charge / k_arm_spinup_ns, 0, 1)` (charge wins if a cooldown is also positive); else
-///   `arm_cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.arm_item)` (weapon.hpp
+///   `arm.cooldown_remaining > 0` -> with `reload = armFireCooldownNs(state.arm.item)` (weapon.hpp
 ///   -- `weapon::describe(an arm throwable).cooldown` for a grenade/protector, the grapple's
 ///   own 1.5s cycle for `k_grapple`; PLAN-arm-alternatives) and `elapsed = reload -
-///   arm_cooldown_remaining`: `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed <
+///   arm.cooldown_remaining`: `k_throw` (`elapsed / k_arm_throw_swing_ns`) while `elapsed <
 ///   swing`, `k_return` (`(elapsed - swing) / k_arm_throw_return_ns`) while `elapsed < swing +
-///   return`, else `k_idle`; else `k_idle`. For `state.arm_item == ArmItem::k_weapon` the arm is
+///   return`, else `k_idle`; else `k_idle`. For `state.arm.item == ArmItem::k_weapon` the arm is
 ///   never charging/cooling (the arm weapon fires through the ordinary hand-weapon path, never
 ///   `stepArm`), so this always reads `k_idle`. Pure.
 [[nodiscard]] inline ArmMotion armMotion(PlayerState const& state) {
-    if (state.arm_charge_ns > 0 * ns) {
-        double const progress = std::clamp(static_cast<double>(toNanos(state.arm_charge_ns)) /
+    if (state.arm.charge_ns > 0 * ns) {
+        double const progress = std::clamp(static_cast<double>(toNanos(state.arm.charge_ns)) /
                                                static_cast<double>(toNanos(k_arm_spinup_ns)),
                                            0.0, 1.0);
         return {ArmPhase::k_windup, progress};
     }
-    if (state.arm_cooldown_remaining > 0 * ns) {
-        NanosecondI64 const reload = armFireCooldownNs(state.arm_item);
-        NanosecondI64 const elapsed = reload - state.arm_cooldown_remaining;
+    if (state.arm.cooldown_remaining > 0 * ns) {
+        NanosecondI64 const reload = armFireCooldownNs(state.arm.item);
+        NanosecondI64 const elapsed = reload - state.arm.cooldown_remaining;
         if (elapsed < k_arm_throw_swing_ns) {
             double const progress = static_cast<double>(toNanos(elapsed)) /
                                     static_cast<double>(toNanos(k_arm_throw_swing_ns));
@@ -241,7 +241,7 @@ struct ArmKeyframes {
 ///   this z (`armWeaponBoxPose`'s own idle branch, via `armPose`'s lowered idle hand target below)
 ///   so it sits behind the shoulder rather than towering over the head, at the same height it
 ///   would reach if the player levelled off and aimed straight forward.
-/// \pre `state.arm_item == ArmItem::k_weapon` and `state.weapons[InventorySlot::k_arm] !=
+/// \pre `state.arm.item == ArmItem::k_weapon` and `state.weapons[InventorySlot::k_arm] !=
 ///   weapon::WeaponType::k_none` -- meaningless (undefined) otherwise; callers gate the same way
 ///   `armWeaponBoxPose` already does.
 [[nodiscard]] inline Length idleArmWeaponTopZ(PlayerState const& state,
@@ -481,7 +481,7 @@ struct IdleWeaponBoxAxes {
 ///   own radius -- `k_arm_root_joint_radius_scale * segment_radius`, weapon_shape.hpp -- so that
 ///   sphere sits on the surface instead of inside it) plus `world_up * shoulder_mid_fraction.z *
 ///   half_segment` (the thrusters' own height). `joint_1`/`joint_2`/`hand` come from
-///   `armKeyframes(state.arm_item)` (each offset multiplied by `f = suitOffsetScale(
+///   `armKeyframes(state.arm.item)` (each offset multiplied by `f = suitOffsetScale(
 ///   state.suit_type)` first, so the picture is identical at every suit size) solved on
 ///   `armPhaseSpec(phase, f)` of the active phase (Design "Timeline"; each phase paces its own
 ///   reorientation across its own full duration -- see `armPhaseSpec`'s own doc): `k_idle` is the
@@ -556,7 +556,7 @@ struct IdleWeaponBoxAxes {
 ///   chain's own reach now scale by the same factor), else -- the documented fallback, kept for a
 ///   future retune that reopens the gap -- on the `900mm * f` reach sphere in the target's own
 ///   direction.
-///   PLAN-weapon-presentation, `state.arm_item == ArmItem::k_weapon`: `armMotion` always reads
+///   PLAN-weapon-presentation, `state.arm.item == ArmItem::k_weapon`: `armMotion` always reads
 ///   `k_idle` for this item (its own doc), so the phase switch above never runs for it; instead
 ///   the hand tracks a target that LERPs (not `posturePath` rate-limited -- `slot_switch_ticks`
 ///   already paces this over `k_slot_switch_ticks`) from the idle end to the arm-slot weapon's own
@@ -585,7 +585,7 @@ struct IdleWeaponBoxAxes {
 ///   `armWeaponBoxPose` (below, this header -- it needs `armPose` itself, so it cannot live in
 ///   `weapon_pose.hpp` without an upward dependency) reads this same hand back to place the box,
 ///   so the two are attached by construction at every progress value, not just the two endpoints.
-///   `state.arm_item == ArmItem::k_grapple`: the hand always targets the launcher's own held grip
+///   `state.arm.item == ArmItem::k_grapple`: the hand always targets the launcher's own held grip
 ///   point (the same `k_right_shoulder`-style muzzle formula, `grappleMuzzlePoint`, pulled back by
 ///   `2 * k_grapple_launcher_half_extents_mm.z - k_arm_grip_inset_mm` -- the launcher's own rear
 ///   face, inset forward by `k_arm_grip_inset_mm`, same convention `k_weapon`'s own held grip
@@ -624,8 +624,8 @@ struct IdleWeaponBoxAxes {
     };
 
     ArmChainSpec const idle_spec = utilityArmSpec(f);
-    ArmKeyframes const keyframes = armKeyframes(state.arm_item);
-    ArmPosture const idle_posture = detail::idlePostureFor(state, heading, state.arm_item);
+    ArmKeyframes const keyframes = armKeyframes(state.arm.item);
+    ArmPosture const idle_posture = detail::idlePostureFor(state, heading, state.arm.item);
 
     Vec3<Length> const windup_target =
         clamp_z(detail::armBodyPoint(root, heading, keyframes.windup_target_mm * f));
@@ -644,7 +644,7 @@ struct IdleWeaponBoxAxes {
     ArmMotion const motion = armMotion(state);
     ArmPosture posture = idle_posture;
     Length final_ceiling = z_ceiling;
-    if (state.arm_item == ArmItem::k_weapon) {
+    if (state.arm.item == ArmItem::k_weapon) {
         WeaponBoxPose const held_box =
             weaponPose(state, aim_dir, InventorySlot::k_arm, WeaponMount::k_right_shoulder);
         Vec3<Length> const held_grip =
@@ -663,7 +663,7 @@ struct IdleWeaponBoxAxes {
                         : (arm_previous ? held_grip + (lowered_idle_hand - held_grip) * switch_t
                                         : lowered_idle_hand);
         posture = solvePosture(idle_spec, root, clamp_z_reaching(target), idle_posture);
-    } else if (state.arm_item == ArmItem::k_grapple) {
+    } else if (state.arm.item == ArmItem::k_grapple) {
         Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim_dir);
         Vec3<Length> const grip =
             muzzle - aim_dir * (2.0 * k_grapple_launcher_half_extents_mm.z - k_arm_grip_inset_mm);
@@ -697,7 +697,7 @@ struct IdleWeaponBoxAxes {
             }
         }
     }
-    if (motion.phase != ArmPhase::k_idle && state.arm_item != ArmItem::k_grapple) {
+    if (motion.phase != ArmPhase::k_idle && state.arm.item != ArmItem::k_grapple) {
         posture = detail::clampPostureIntoZBand(idle_spec, posture, z_floor, final_ceiling);
     }
 
@@ -739,13 +739,13 @@ struct IdleWeaponBoxAxes {
 ///   `k_arm_chain_target_tolerance_mm` of `armPose(state, aim_dir).hand` (`armPose`'s own `\detail`
 ///   for `ArmItem::k_grapple`), the same grip convention `k_weapon` uses, but that approximation
 ///   only ever affects the ARM's own reach, never this box's placement.
-/// \pre `aim_dir` is a unit vector; `state.arm_item` is `ArmItem::k_weapon` (with
+/// \pre `aim_dir` is a unit vector; `state.arm.item` is `ArmItem::k_weapon` (with
 ///   `state.weapons[InventorySlot::k_arm] != weapon::WeaponType::k_none`) or `ArmItem::k_grapple`
 ///   -- callers gate on `arm_item` before calling this (`entity_effects.cpp`'s `addArmWeaponBox`,
 ///   `renderer.cpp`'s `drawArmWeaponBox`).
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state,
                                                     Vec3<double> const& aim_dir) {
-    if (state.arm_item == ArmItem::k_grapple) {
+    if (state.arm.item == ArmItem::k_grapple) {
         Vec3<Length> const half_extents = k_grapple_launcher_half_extents_mm;
         Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim_dir);
         Vec3<Length> const center = muzzle - aim_dir * half_extents.z;

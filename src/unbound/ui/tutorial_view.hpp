@@ -114,7 +114,7 @@ struct TutorialMarker {
 ///   mechanic, so the shell's weapons widget should skip its row until this clears. `hide_arm` is
 ///   true before physics/tutorial_course.hpp's `armVisibleForPhase` (false until k_grenades,
 ///   finding 4's phase that teaches the arm's bouncy explosive grenades and their regen rule) --
-///   the arm/grenade row should stay hidden before that even though `PlayerState::arm_item`
+///   the arm/grenade row should stay hidden before that even though `PlayerState::arm.item`
 ///   defaults to a live grenade regardless of phase.
 ///
 ///   `marker` is set exactly while the active phase has a target zone

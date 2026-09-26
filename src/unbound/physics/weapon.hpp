@@ -66,7 +66,7 @@ static_assert(extension<weapon::Protector>(weapon::WeaponType::k_protector)->pou
 /// \brief The refill time of one `item`: `k_grenade_reload_ns` (10 s) for a grenade,
 ///   `weapon::Protector::pouch_reload` (50 s) for the protector, `k_railgun_reload_ns` (30 s) for
 ///   the arm weapon's pouch, `weapon::Grapple::pouch_reload` (30 s) for the grapple's pouch,
-///   `k_grenade_reload_ns` for `k_flag` (unread: `armCapacity`/`grenades_ready` are both 1 for the
+///   `k_grenade_reload_ns` for `k_flag` (unread: `armCapacity`/`arm.items_ready` are both 1 for the
 ///   whole time the arm holds the flag, so the refill rule never fires -- documented rather than
 ///   left undefined).
 [[nodiscard]] constexpr NanosecondI64 armReloadNs(ArmItem item) {

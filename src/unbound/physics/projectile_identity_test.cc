@@ -81,14 +81,14 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
         if (weapon::behavior(w) == weapon::ImpactBehavior::k_placed) continue;
         PlayerState state;
         state.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-        state.arm_weapon = w;
-        state.arm_item = armItemForWeapon(w);
+        state.arm.weapon = w;
+        state.arm.item = armItemForWeapon(w);
         PlayerInputState input;
         input.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 6'000 * mm};
 
         ProjectileState const thrown =
             spawnThrownProjectile(state, input, k_spawn_tick, MovementConstraint{});
-        EXPECT_EQ(thrown.weapon, state.arm_weapon) << weapon::name(w);
+        EXPECT_EQ(thrown.weapon, state.arm.weapon) << weapon::name(w);
     }
 }
 

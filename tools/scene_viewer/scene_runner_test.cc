@@ -131,7 +131,7 @@ TEST(BuildSceneSetupTest, FlagTeamSeedsACarriedFlagHeldByThatAgent) {
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     ASSERT_EQ(setup.world.agents.size(), 2u);
-    EXPECT_EQ(setup.world.agents[1].arm_item, ArmItem::k_flag);
+    EXPECT_EQ(setup.world.agents[1].arm.item, ArmItem::k_flag);
 
     bool found = false;
     for (FlagState const& flag : setup.world.flags) {
@@ -156,8 +156,8 @@ TEST(BuildSceneSetupTest, InvalidWeaponsListIsSanitizedIntoAValidLoadout) {
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
     PlayerState const& agent = setup.world.agents[1];
     Loadout loadout{agent.suit_type, agent.weapons};
-    setArmChoices(loadout, agent.arm_item, unbound::weapon::behavior(agent.arm_weapon),
-                  unbound::weapon::payload(agent.arm_weapon),
+    setArmChoices(loadout, agent.arm.item, unbound::weapon::behavior(agent.arm.weapon),
+                  unbound::weapon::payload(agent.arm.weapon),
                   agent.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     EXPECT_TRUE(validateLoadout(loadout));
     EXPECT_NE(agent.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
@@ -235,8 +235,8 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     agent.energy = 900;
     agent.current_slot = 2;
     agent.weapons[2] = WeaponType::k_chaingun_s;
-    agent.grenades_ready = 3;
-    agent.arm_item = ArmItem::k_grenade;
+    agent.arm.items_ready = 3;
+    agent.arm.item = ArmItem::k_grenade;
     world.agents.push_back(agent);
 
     ProjectileState projectile;
@@ -303,7 +303,7 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     std::vector<std::string> const agent_tokens = tokens_of(lines[1]);
     EXPECT_EQ(agent_tokens[0], "agent");
     // "agent" plus the 15 documented fields (id, team, x, y, z, vx, vy, vz, armor, shield, energy,
-    // current_slot, weapon_token, grenades_ready, arm_item_token).
+    // current_slot, weapon_token, arm.items_ready, arm_item_token).
     EXPECT_EQ(agent_tokens.size(), 16u);
 
     EXPECT_EQ(tokens_of(lines[2])[0], "projectile");

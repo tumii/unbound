@@ -92,14 +92,14 @@ struct SceneSetup {
 ///   `script.spawn == SceneSpawn::k_air` (preserved exactly as before this plan added per-agent
 ///   placement), reset to the surface via `spawnOnSurface`. `world.constraint = freeHeading()`.
 ///   Then the legacy seeding exactly as scene_viewer.cpp did before this plan: `--flags` forces
-///   `agents[0].arm_item = k_flag`/`grenades_ready = 1` and appends a
+///   `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a
 ///   team-2 home flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries;
 ///   `--flag-dropped` (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m
 ///   left, `return_remaining_ns` 42s; `--box` appends one 2m-cube `StructurePrimitive` to (a copy
 ///   of) `map.structures`, ahead of the ego along its own +x/view_yaw-0 facing, styled per
 ///   `script.box_style` -- hence this function returns the map too. Finally, one carried flag per
 ///   agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
-///   `armItemForWeapon(arm_weapon)`), `grenades_ready = 1`, and a `FlagState{k_carried, holder =
+///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
 ///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.
 /// \pre `script.agents` is non-empty (`parseSceneArgs` guarantees it).
 [[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,

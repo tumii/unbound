@@ -206,7 +206,7 @@ struct HudState {
     bool hide_melee_slot = false;
     /// \brief PLAN-tutorial-map: true while the 2D tutorial course has not granted a throwable --
     ///   no phase does today (physics/tutorial_course.hpp's `armVisibleForPhase`), so the
-    ///   `weapons` element's arm/grenade row is skipped although `PlayerState::arm_item` defaults
+    ///   `weapons` element's arm/grenade row is skipped although `PlayerState::arm.item` defaults
     ///   to a live grenade regardless of phase. False (the default) outside the tutorial, where
     ///   the arm row always shows.
     bool hide_arm_slot = false;
@@ -288,8 +288,8 @@ struct HudState {
     ///   world (2026-09-07 developer finding: "cross out those fields, so the player knows" a
     ///   placed mine is not being regenerated). The arm row's own pip bar (hud.cpp's
     ///   `draw_arm_row`) crosses out this many pips counting back from the loadout's full carry
-    ///   capacity, past whatever `grenades_ready` already fills -- 0 (the default) draws every pip
-    ///   past `grenades_ready` as an ordinary empty (still-refilling) pip. From
+    ///   capacity, past whatever `arm.items_ready` already fills -- 0 (the default) draws every pip
+    ///   past `arm.items_ready` as an ordinary empty (still-refilling) pip. From
     ///   `HudStateInput::live_owned_mines`.
     std::uint8_t live_owned_mines = 0;
     /// \brief This frame's match view for the `score` element (drawScoreElement); nullptr or

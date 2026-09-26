@@ -998,11 +998,11 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
 
         PlayerState const* client_ego = find_ego(client.state());
         PlayerState const* server_ego = find_ego(server.state());
-        if (client_ego != nullptr && client_ego->arm_item == ArmItem::k_flag &&
+        if (client_ego != nullptr && client_ego->arm.item == ArmItem::k_flag &&
             flagIndexHeldBy(client.state().flags, ego).has_value()) {
             client_saw_carried = true;
         }
-        if (server_ego != nullptr && server_ego->arm_item == ArmItem::k_flag &&
+        if (server_ego != nullptr && server_ego->arm.item == ArmItem::k_flag &&
             flagIndexHeldBy(server.state().flags, ego).has_value()) {
             server_saw_carried = true;
         }

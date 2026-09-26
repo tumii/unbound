@@ -176,8 +176,8 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
 
     if (script.flags) {
         PlayerState& ego = world.agents[0];
-        ego.arm_item = ArmItem::k_flag;
-        ego.grenades_ready = 1;
+        ego.arm.item = ArmItem::k_flag;
+        ego.arm.items_ready = 1;
 
         Vec3Point<ExactLength> const stand_point{ego.position.x + exactLengthFromMm(4000),
                                                  ego.position.y - exactLengthFromMm(2500),
@@ -241,8 +241,8 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         SceneAgentSpec const& spec = script.agents[i];
         if (spec.flag_team == 0) continue;
         PlayerState& agent = world.agents[i];
-        agent.arm_item = ArmItem::k_flag;
-        agent.grenades_ready = 1;
+        agent.arm.item = ArmItem::k_flag;
+        agent.arm.items_ready = 1;
 
         FlagState flag;
         flag.team_id = static_cast<std::uint8_t>(spec.flag_team);
@@ -323,8 +323,8 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
             static_cast<long long>(agent.velocity.z.numerical_value_in(mm / s)), agent.armor,
             agent.shield, agent.energy, static_cast<int>(agent.current_slot),
             std::string(weapon::name(currentWeapon(agent))).c_str(),
-            static_cast<int>(agent.grenades_ready),
-            std::string(armItemToken(agent.arm_item)).c_str());
+            static_cast<int>(agent.arm.items_ready),
+            std::string(armItemToken(agent.arm.item)).c_str());
         appendLine(out, line);
     }
 

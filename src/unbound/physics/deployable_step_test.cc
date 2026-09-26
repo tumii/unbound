@@ -338,7 +338,7 @@ TEST(DeployPlacementTest, NoHorizontalAimFallsBackToViewYaw) {
 
 TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     PlayerState placer = makePlacer(0.0, 0.0, 0.0);
-    placer.arm_weapon =
+    placer.arm.weapon =
         weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_impulse);
     PlayerInputState input;
     input.view_yaw = 1234;
