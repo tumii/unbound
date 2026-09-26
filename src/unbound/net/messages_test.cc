@@ -1,6 +1,8 @@
 #include "src/unbound/net/messages.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -1037,6 +1039,64 @@ TEST(MessagesTest, OverviewDecodeRejectsAnOutOfRangeSuitByte) {
     bad_suit.push_back(std::byte{0});                                    // shot_count
     bad_suit.push_back(std::byte{0});                                    // blast_count
     EXPECT_THROW(decodeOverview(bad_suit), std::runtime_error);
+}
+
+// Locates the one wire byte that differs between two encodings that differ only in their suit,
+// so the k_count boundary can be probed without restating the wire layout.
+std::optional<std::size_t> onlyDifferingByte(std::vector<std::byte> const& a,
+                                             std::vector<std::byte> const& b) {
+    if (a.size() != b.size()) return std::nullopt;
+    std::optional<std::size_t> found;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i] == b[i]) continue;
+        if (found) return std::nullopt;
+        found = i;
+    }
+    return found;
+}
+
+std::byte const k_suit_count_byte = static_cast<std::byte>(toUnderlying(suit::SuitType::k_count));
+std::byte const k_last_suit_byte =
+    static_cast<std::byte>(toUnderlying(suit::SuitType::k_count) - 1);
+
+TEST(MessagesTest, SpawnRequestDecodeRejectsSuitCountAndAcceptsTheLastSuit) {
+    Loadout light = defaultLoadout(suit::SuitType::k_light);
+    Loadout medium = light;
+    medium.suit = suit::SuitType::k_medium;
+    std::vector<std::byte> const a = encodeSpawnRequest(SpawnRequestData{light, 0, 0});
+    std::vector<std::byte> const b = encodeSpawnRequest(SpawnRequestData{medium, 0, 0});
+    std::optional<std::size_t> const at = onlyDifferingByte(a, b);
+    ASSERT_TRUE(at.has_value()) << "test setup: the suit is one wire byte";
+
+    std::vector<std::byte> bad = a;
+    bad[*at] = k_suit_count_byte;
+    EXPECT_THROW(decodeSpawnRequest(bad), std::runtime_error);
+
+    std::vector<std::byte> last = a;
+    last[*at] = k_last_suit_byte;
+    EXPECT_EQ(decodeSpawnRequest(last).loadout.suit,
+              static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1));
+}
+
+TEST(MessagesTest, SpawnMarkersDecodeRejectsSuitCountAndAcceptsTheLastSuit) {
+    SpawnMarkerEntryData light{1, 0, SpawnMarkerData{10, -20, 0, -1000, suit::SuitType::k_light}};
+    SpawnMarkerEntryData medium = light;
+    medium.marker.suit = suit::SuitType::k_medium;
+    std::vector<std::byte> const a = encodeSpawnMarkers({light});
+    std::vector<std::byte> const b = encodeSpawnMarkers({medium});
+    std::optional<std::size_t> const at = onlyDifferingByte(a, b);
+    ASSERT_TRUE(at.has_value()) << "test setup: the suit is one wire byte";
+
+    std::vector<std::byte> bad = a;
+    bad[*at] = k_suit_count_byte;
+    EXPECT_THROW(decodeSpawnMarkers(bad), std::runtime_error);
+
+    std::vector<std::byte> last = a;
+    last[*at] = k_last_suit_byte;
+    std::vector<SpawnMarkerEntryData> const decoded = decodeSpawnMarkers(last);
+    ASSERT_EQ(decoded.size(), 1u);
+    EXPECT_EQ(decoded[0].marker.suit,
+              static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1));
 }
 
 // The boundary below the rejected k_count byte: the last valid suit decodes.

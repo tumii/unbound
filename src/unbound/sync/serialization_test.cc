@@ -273,6 +273,38 @@ TEST(SerializationTest, TeamIdSurvivesASnapshotAndIsRangeChecked) {
     EXPECT_THROW((void)deserializeWorldState(bytes), std::runtime_error);
 }
 
+// A suit byte of k_count is rejected; k_count - 1 decodes. The byte is found by diffing two
+// snapshots that differ only in the first agent's suit.
+TEST(SerializationTest, SuitByteAtCountIsRejectedAndTheLastSuitDecodes) {
+    WorldState light = makeVariedWorld();
+    light.agents[0].suit_type = suit::SuitType::k_light;
+    WorldState medium = light;
+    medium.agents[0].suit_type = suit::SuitType::k_medium;
+    std::vector<std::byte> const bytes = serializeWorldState(light);
+    std::vector<std::byte> const probe = serializeWorldState(medium);
+    ASSERT_EQ(bytes.size(), probe.size());
+    std::size_t suit_byte = bytes.size();
+    int differing = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe[i]) {
+            suit_byte = i;
+            ++differing;
+        }
+    }
+    ASSERT_EQ(differing, 1) << "test setup: the suit is one wire byte";
+
+    std::vector<std::byte> bad = bytes;
+    bad[suit_byte] = static_cast<std::byte>(toUnderlying(suit::SuitType::k_count));
+    EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error);
+
+    std::vector<std::byte> last = bytes;
+    last[suit_byte] = static_cast<std::byte>(toUnderlying(suit::SuitType::k_count) - 1);
+    WorldState const restored = deserializeWorldState(last);
+    ASSERT_FALSE(restored.agents.empty());
+    EXPECT_EQ(restored.agents[0].suit_type,
+              static_cast<suit::SuitType>(toUnderlying(suit::SuitType::k_count) - 1));
+}
+
 // A lean snapshot carries agents only; projectiles/explosions are omitted and
 // the reported sections say so, while a full snapshot round-trips everything.
 TEST(SerializationTest, LeanSnapshotOmitsProjectilesAndExplosions) {
