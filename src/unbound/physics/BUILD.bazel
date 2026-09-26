@@ -645,6 +645,23 @@ cc_test(
     ],
 )
 
+# PLAN-extract-0-game-package: a fixed 1,000-tick scenario's per-tick serialized state folded
+# into one committed FNV-1a hash. Only a plan that intends to change simulation behaviour may
+# edit the hash. Pinned for the Linux clang toolchain (double arithmetic).
+cc_test(
+    name = "kernel_identity_test",
+    srcs = ["kernel_identity_test.cc"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":sim",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-client-actions: decide == apply equivalence, the in-time and late apply paths,
 # checkAuthoredActions and spawnFromBasis, from the public headers.
 cc_test(
