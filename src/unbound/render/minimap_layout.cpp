@@ -78,6 +78,11 @@ std::array<MinimapFovRay, 2> minimapFovRays(double heading_x, double heading_y,
     return {edge(half_rad), edge(-half_rad)};
 }
 
+FovAlpha minimapFovAlpha(double radius_fraction) {
+    float const f = static_cast<float>(std::clamp(radius_fraction, 0.0, 1.0));
+    return FovAlpha{1.0f - (1.0f - k_fov_ray_far_alpha) * f, k_fov_fill_near_alpha * (1.0f - f)};
+}
+
 OverviewSuitGlyph overviewSuitGlyph(suit::SuitType suit, float radius_px, float scale) {
     OverviewSuitGlyph glyph;
     switch (suit) {
