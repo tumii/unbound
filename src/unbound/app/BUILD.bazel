@@ -166,6 +166,16 @@ cc_library(
     deps = ["//src/unbound/render:api"],
 )
 
+cc_test(
+    name = "mouse_mode_test",
+    srcs = ["mouse_mode_test.cc"],
+    deps = [
+        ":mouse_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # FOV action-level -> render/fov.hpp FovCommands edge detection (PLAN-add-fov): the same
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.
