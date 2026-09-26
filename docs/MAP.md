@@ -212,7 +212,9 @@ One package, four layers (re-cut 2026-09-03; `render_api/` and `render3d/` no
 longer exist):
 - `:api` — the renderer-agnostic contract the session hands to any backend:
   `renderer_api.hpp` (abstract `Renderer`, `FrameScene`, `RenderColor`,
-  `ViewMode`), `view_state.hpp`, `screenshot.hpp`. SDL-free. Backend selection
+  `ViewMode`), `view_state.hpp`, `screenshot.hpp`. SDL-free. `:ended_round`
+  (`ended_round.hpp`: the `EndedRound` leaf and `k_trail_history_retention_ns`,
+  shared by `:api` and `:visuals` without either depending on the other). Backend selection
   (`--//src/unbound/render:backend=both|2d|3d`) is the `:backend` flag here,
   with `config_setting`s `:backend_2d_flag` / `:backend_3d_flag` / `:backend_both`.
 - `:common` — what both backends share and `app` used to own: the tuning
@@ -301,7 +303,7 @@ both binaries), `launch.hpp` (child-process spawner for the panel),
 `ego_context.hpp`, `loadout_config` (config ↔ `Loadout` bridge),
 `loadout_screen_row`, `loadout_panel_model` (pure right-column lines from `physics/loadout_stats.hpp`), `loadout_screen` (the two-column ImGui modal), and the
 small pure leaves that are shell-only: `sim_input_gate`, `mouselook_pitch`, `mouse_mode` (`wantsRelativeMouse`: who owns the mouse this frame),
-`mouse_sensitivity`, `view_policy` (pure no-slice rules: `forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`; also linked by `:server_main`), `window_mode_apply` (`applyWindowMode`: SDL window to borderless / fullscreen / windowed, PLAN-night3-fullscreen; its token leaf is `config/window_mode.hpp`, `:window_mode`, no deps), `config_menu`, `binding_capture` (SDL event → binding name, shared by the settings menu and the tutorial walkthrough), `key_picker` (the walkthrough's step table and stage machine), `player_config` (name → config slug, uniquing, six-domain install), `screenshot_writer`; `hud_state` (`buildHudState`,
+`mouse_sensitivity`, `view_policy` (pure no-slice rules: `forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`; also linked by `:server_main`), `window_mode_apply` (`applyWindowMode`: SDL window to borderless / fullscreen / windowed, PLAN-night3-fullscreen; its token leaf is `config/window_mode.hpp`, `:window_mode`, no deps), `config_menu`, `binding_capture` (SDL event → binding name, shared by the settings menu and the tutorial walkthrough), `key_picker` (the walkthrough's step table and stage machine), `player_config` (name → config slug, uniquing, six-domain install), `screenshot_writer`, `round_ledger` (`RoundLedger`: rounds that ended, muzzle to end, for trail drawing; fed by every thread main through `SessionViewBuilder::observeRounds`); `hud_state` (`buildHudState`,
 the HUD builder both `main.cpp` and the scene viewer use). The tutorial lives
 in `app:tutorial`: `tutorial_channels.hpp` (the director's virtual seam and the
 main↔physics channels), `tutorial_director` (phase machine on the physics
