@@ -461,8 +461,8 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             attacker.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
         weapon::Melee const& spec = meleeOf(melee_weapon);
         bool const shock = meleeIsShock(melee_weapon);
-        double const swing_yaw = yawFromQuantum(attacker.melee_swing_yaw);
-        double const swing_pitch = pitchFromQuantum(attacker.melee_swing_pitch);
+        double const swing_yaw = yawFromQuantum(attacker.melee.swing_yaw);
+        double const swing_pitch = pitchFromQuantum(attacker.melee.swing_pitch);
         Vec3<double> const swing_forward = aimDirFromYawPitch(swing_yaw, swing_pitch);
         Vec3<double> const swing_normal = meleeSwingNormal(swing_yaw, swing_pitch);
         std::uint64_t const attacker_id = attacker.agent_id;
@@ -1529,9 +1529,9 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
         prev.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& melee_spec = meleeOf(melee_weapon);
     NanosecondI64 const decayed_melee_cooldown =
-        std::max<NanosecondI64>(0 * ns, prev.melee_cooldown_remaining - tick_dt);
+        std::max<NanosecondI64>(0 * ns, prev.melee.cooldown_remaining - tick_dt);
     NanosecondI64 const decayed_melee_swing =
-        std::max<NanosecondI64>(0 * ns, prev.melee_swing_remaining_ns - tick_dt);
+        std::max<NanosecondI64>(0 * ns, prev.melee.swing_remaining_ns - tick_dt);
     bool const melee_wants_to_swing =
         input.melee_pressed ||
         (input.fire_pressed &&
@@ -1541,9 +1541,9 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     NanosecondI64 const new_melee_swing = melee_commits ? melee_spec.swing : decayed_melee_swing;
     NanosecondI64 const new_melee_cooldown =
         melee_commits ? meleeCooldown(melee_weapon) : decayed_melee_cooldown;
-    std::uint16_t const new_melee_swing_yaw = melee_commits ? input.view_yaw : prev.melee_swing_yaw;
+    std::uint16_t const new_melee_swing_yaw = melee_commits ? input.view_yaw : prev.melee.swing_yaw;
     std::int16_t const new_melee_swing_pitch =
-        melee_commits ? input.view_pitch : prev.melee_swing_pitch;
+        melee_commits ? input.view_pitch : prev.melee.swing_pitch;
     bool const melee_locks_other_weapons = new_melee_swing > 0 * ns;
     // PLAN-night8-shock-lance: the wielder pays `energy_cost` once per committed swing, hit or
     // miss (0 for the blade, a no-op) -- applied on top of this same tick's regen/drain, clamped
@@ -1805,10 +1805,10 @@ AgentStep step(PlayerState const& prev, PlayerInputState const& raw_input, TickP
     out.grapple_cast_origin = prev.grapple_cast_origin;
     out.grapple_miss = (grapple_cut || out.grapple_remaining_ns == 0 * ns) ? GrappleMissKind::k_none
                                                                            : prev.grapple_miss;
-    out.melee_swing_remaining_ns = new_melee_swing;
-    out.melee_cooldown_remaining = new_melee_cooldown;
-    out.melee_swing_yaw = new_melee_swing_yaw;
-    out.melee_swing_pitch = new_melee_swing_pitch;
+    out.melee.swing_remaining_ns = new_melee_swing;
+    out.melee.cooldown_remaining = new_melee_cooldown;
+    out.melee.swing_yaw = new_melee_swing_yaw;
+    out.melee.swing_pitch = new_melee_swing_pitch;
     out.look.view_yaw = input.view_yaw;
     out.look.view_pitch = input.view_pitch;
     PlayerDebugInfo debug;

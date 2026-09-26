@@ -1049,9 +1049,9 @@ TEST(ReplayTest, MeleeSwingsWithVaryingPitchReSimulateIdentically) {
     auto const melee_signature = [](WorldState const& w) {
         std::vector<std::int64_t> sig = signature(w);
         for (PlayerState const& a : w.agents) {
-            sig.push_back(static_cast<std::int64_t>(a.melee_swing_yaw));
-            sig.push_back(static_cast<std::int64_t>(a.melee_swing_pitch));
-            sig.push_back(toNanos(a.melee_swing_remaining_ns));
+            sig.push_back(static_cast<std::int64_t>(a.melee.swing_yaw));
+            sig.push_back(static_cast<std::int64_t>(a.melee.swing_pitch));
+            sig.push_back(toNanos(a.melee.swing_remaining_ns));
         }
         return sig;
     };

@@ -1479,7 +1479,7 @@ TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
 
 // --- PLAN-night10-ski-jump-exploit fix round 2 (developer decision 2026-09-21): jump triggers are
 // now rate-limited by PlayerState::jump_cooldown_remaining, gated and decayed by step() the same
-// shape as melee_cooldown_remaining/slot_cooldown_remaining -- see physics_world.hpp's own jump
+// shape as melee.cooldown_remaining/slot_cooldown_remaining -- see physics_world.hpp's own jump
 // paragraph and suit.hpp's k_jump_min_interval. Every assertion below reads the interval from
 // k_jump_min_interval, never the 1400ms literal. ---
 
@@ -6398,7 +6398,7 @@ TEST(StepViewAnglesTest, ViewPitchAloneDoesNotAffectAnythingElseUnderClampedMove
 // PLAN-melee-slot: resolveMeleeHits, pure over its arguments. Every agent
 // below is the default Light suit; targets share z = 0 with the attacker so
 // the vertical-overlap test is never what gates a horizontal-only case.
-// `melee_swing_yaw = 0` decodes to +x: confirmed against resolveMeleeHits
+// `melee.swing_yaw = 0` decodes to +x: confirmed against resolveMeleeHits
 // itself (a target placed along +x is hit at this yaw; along -x at the same
 // distance is not) since no public header names the raw quantum's
 // world-space convention -- see the tester's own report for this Doxygen
@@ -6413,7 +6413,7 @@ PlayerState meleeAttackerAt(std::uint64_t id, double x_mm, std::uint16_t yaw) {
     PlayerState state;
     state.agent_id = id;
     state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm, 0 * mm, 0 * mm};
-    state.melee_swing_yaw = yaw;
+    state.melee.swing_yaw = yaw;
     return state;
 }
 
@@ -6442,7 +6442,7 @@ TEST(ResolveMeleeHitsTest, LandedHitRecordsTargetsLastDamageYawTowardTheAttacker
     PlayerState attacker;
     attacker.agent_id = 1;
     attacker.position = Vec3Point<ExactLength>{0 * mm, 2000 * mm, 0 * mm};
-    attacker.melee_swing_yaw = yawToQuantum(-std::numbers::pi / 2.0);
+    attacker.melee.swing_yaw = yawToQuantum(-std::numbers::pi / 2.0);
     std::vector<PlayerState> agents = {
         attacker, meleeTargetAt(2, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm})};
 
@@ -6818,8 +6818,8 @@ PlayerState meleeAttackerWithPitchAt(std::uint64_t id, double x_mm, double y_mm,
     state.position = Vec3Point<ExactLength>{static_cast<Millimeters>(x_mm) * mm,
                                             static_cast<Millimeters>(y_mm) * mm,
                                             static_cast<Millimeters>(z_mm) * mm};
-    state.melee_swing_yaw = yawToQuantum(yaw_rad);
-    state.melee_swing_pitch = pitchToQuantum(pitch_rad);
+    state.melee.swing_yaw = yawToQuantum(yaw_rad);
+    state.melee.swing_pitch = pitchToQuantum(pitch_rad);
     return state;
 }
 
@@ -7050,9 +7050,9 @@ TEST(StepMeleeTest, MeleePressedWithCooldownZeroCommitsASwing) {
     PlayerState const next = next_step.state;
 
     EXPECT_TRUE(next_step.output.melee_committed);
-    EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
-    EXPECT_EQ(next.melee_cooldown_remaining, meleeCooldown(weapon::WeaponType::k_melee));
-    EXPECT_EQ(next.melee_swing_yaw, 12345);
+    EXPECT_EQ(next.melee.swing_remaining_ns, spec.swing);
+    EXPECT_EQ(next.melee.cooldown_remaining, meleeCooldown(weapon::WeaponType::k_melee));
+    EXPECT_EQ(next.melee.swing_yaw, 12345);
 }
 
 TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {
@@ -7068,7 +7068,7 @@ TEST(StepMeleeTest, PressingMeleeAgainWellWithinTheCooldownDoesNothing) {
 
     PlayerInputState idle;
     for (int i = 0; i < 9; ++i) state = step(state, idle, k_step_now, map).state;
-    ASSERT_GT(state.melee_cooldown_remaining, 0 * ns)
+    ASSERT_GT(state.melee.cooldown_remaining, 0 * ns)
         << "test setup: the cooldown must still be running 10 ticks after the commit";
 
     PlayerInputState press_again;
@@ -7093,7 +7093,7 @@ TEST(StepMeleeTest, MeleeSlotEquippedPlusFirePressedCommitsASwingInsteadOfFiring
     PlayerState const next = next_step.state;
 
     EXPECT_TRUE(next_step.output.melee_committed);
-    EXPECT_GT(next.melee_swing_remaining_ns, 0 * ns);
+    EXPECT_GT(next.melee.swing_remaining_ns, 0 * ns);
     EXPECT_FALSE(next_step.output.fire_requested);
 }
 
@@ -7118,7 +7118,7 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
 
     EXPECT_TRUE(next_step.output.fire_requested);
     EXPECT_FALSE(next_step.output.melee_committed);
-    EXPECT_EQ(next.melee_swing_remaining_ns, 0 * ns);
+    EXPECT_EQ(next.melee.swing_remaining_ns, 0 * ns);
 }
 
 // fire_pressed is held (not re-pressed) across the whole loop below, on
@@ -7145,7 +7145,7 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
 
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
-    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns);
+    ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns);
     EXPECT_FALSE(state_step.output.fire_requested) << "the commit tick itself must be locked";
 
     input.melee_pressed = false;
@@ -7153,7 +7153,7 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     for (int guard = 0; guard < 200 && !unlocked; ++guard) {
         AgentStep const state_step_2 = step(state, input, k_step_now, map);
         state = state_step_2.state;
-        if (state.melee_swing_remaining_ns > 0 * ns) {
+        if (state.melee.swing_remaining_ns > 0 * ns) {
             EXPECT_FALSE(state_step_2.output.fire_requested)
                 << "fire must stay locked while the swing is out";
         } else {
@@ -7182,7 +7182,7 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     input.melee_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
-    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns);
+    ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns);
     EXPECT_FALSE(state_step.output.throw_released) << "the commit tick itself must lock the launch";
 
     input.melee_pressed = false;
@@ -7190,7 +7190,7 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
     for (int guard = 0; guard < 200 && !committed; ++guard) {
         AgentStep const state_step_2 = step(state, input, k_step_now, map);
         state = state_step_2.state;
-        if (state.melee_swing_remaining_ns > 0 * ns) {
+        if (state.melee.swing_remaining_ns > 0 * ns) {
             EXPECT_FALSE(state_step_2.output.throw_released)
                 << "the launch must stay locked while the swing is out";
             EXPECT_EQ(state.arm_cooldown_remaining, 0 * ns)
@@ -7219,9 +7219,9 @@ TEST(StepMeleeTest, TheArmsDeferredLaunchIsLockedDuringASwingAndReleasesWhenItEn
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-night7-melee-pitch: PlayerState::melee_swing_pitch -- captured from input.view_pitch at
+// PLAN-night7-melee-pitch: PlayerState::melee.swing_pitch -- captured from input.view_pitch at
 // commit (state.hpp's own field doc: "the tick the current (or most recent) swing was committed"),
-// then latched until the NEXT commit, exactly like melee_swing_yaw's existing latch.
+// then latched until the NEXT commit, exactly like melee.swing_yaw's existing latch.
 // ---------------------------------------------------------------------------
 
 TEST(StepMeleeTest, MeleePressedCapturesTheCurrentViewPitchAtCommit) {
@@ -7237,7 +7237,7 @@ TEST(StepMeleeTest, MeleePressedCapturesTheCurrentViewPitchAtCommit) {
     PlayerState const next = next_step.state;
 
     EXPECT_TRUE(next_step.output.melee_committed);
-    EXPECT_EQ(next.melee_swing_pitch, 8192);
+    EXPECT_EQ(next.melee.swing_pitch, 8192);
 }
 
 TEST(StepMeleeTest,
@@ -7250,25 +7250,25 @@ TEST(StepMeleeTest,
     input.melee_pressed = true;
     input.view_pitch = 5000;
     state = step(state, input, k_step_now, map).state;
-    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns);
-    EXPECT_EQ(state.melee_swing_pitch, 5000);
+    ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns);
+    EXPECT_EQ(state.melee.swing_pitch, 5000);
 
     // The look direction changes while the swing is still out, and stays changed through the
     // reload cooldown -- no new commit happens until the loop below presses again.
     input.melee_pressed = false;
     input.view_pitch = -5000;
-    for (int guard = 0; guard < 200 && state.melee_cooldown_remaining > 0 * ns; ++guard) {
+    for (int guard = 0; guard < 200 && state.melee.cooldown_remaining > 0 * ns; ++guard) {
         state = step(state, input, k_step_now, map).state;
-        EXPECT_EQ(state.melee_swing_pitch, 5000)
+        EXPECT_EQ(state.melee.swing_pitch, 5000)
             << "the latched pitch must not follow view_pitch until the next commit";
     }
-    ASSERT_EQ(state.melee_cooldown_remaining, 0 * ns)
+    ASSERT_EQ(state.melee.cooldown_remaining, 0 * ns)
         << "the cooldown never finished within the loop bound";
 
     // A fresh commit re-latches to the CURRENT view_pitch.
     input.melee_pressed = true;
     state = step(state, input, k_step_now, map).state;
-    EXPECT_EQ(state.melee_swing_pitch, -5000);
+    EXPECT_EQ(state.melee.swing_pitch, -5000);
 }
 
 // ---------------------------------------------------------------------------
@@ -7306,8 +7306,8 @@ TEST(StepMeleeTest, MeleePressedWithEnergyAtTheSuitsMaxCommitsAndPaysExactlyTheC
     PlayerState const next = next_step.state;
 
     EXPECT_TRUE(next_step.output.melee_committed);
-    EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
-    EXPECT_EQ(next.melee_cooldown_remaining, meleeCooldown(weapon::WeaponType::k_shock_lance));
+    EXPECT_EQ(next.melee.swing_remaining_ns, spec.swing);
+    EXPECT_EQ(next.melee.cooldown_remaining, meleeCooldown(weapon::WeaponType::k_shock_lance));
     EXPECT_EQ(next.energy, suit::describe(suit::SuitType::k_light).energy - spec.energy_cost);
 }
 
@@ -7331,7 +7331,7 @@ TEST(StepMeleeTest, MeleePressedWithExactlyTheCostBankedCommitsAndEmptiesThePool
 
     EXPECT_TRUE(next_step.output.melee_committed)
         << "overcharge must not block the melee commit itself";
-    EXPECT_EQ(next.melee_swing_remaining_ns, spec.swing);
+    EXPECT_EQ(next.melee.swing_remaining_ns, spec.swing);
     EXPECT_EQ(next.energy, 0);
 }
 
@@ -7349,8 +7349,8 @@ TEST(StepMeleeTest, MeleePressedWithLessThanTheCostBankedNeitherCommitsNorStarts
     PlayerState const next = next_step.state;
 
     EXPECT_FALSE(next_step.output.melee_committed);
-    EXPECT_EQ(next.melee_swing_remaining_ns, 0 * ns);
-    EXPECT_EQ(next.melee_cooldown_remaining, 0 * ns);
+    EXPECT_EQ(next.melee.swing_remaining_ns, 0 * ns);
+    EXPECT_EQ(next.melee.cooldown_remaining, 0 * ns);
 }
 
 // The cost, once paid at commit, is never refunded by a swing that goes on to miss --
@@ -7428,13 +7428,13 @@ TEST(StepMeleeTest, MeleeAloneWithThrowHeldFalseNeverCommitsAChargeOrThrowsForAF
     commit.melee_pressed = true;  // E -- throw_held stays false the whole test
     AgentStep const state_step = step(state, commit, k_step_now, map);
     state = state_step.state;
-    ASSERT_GT(state.melee_swing_remaining_ns, 0 * ns)
+    ASSERT_GT(state.melee.swing_remaining_ns, 0 * ns)
         << "test setup: the swing must have committed";
     EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "the commit tick itself must not prime the arm";
     EXPECT_FALSE(state_step.output.throw_released);
 
     PlayerInputState idle;  // throw_held false, melee_pressed false: just let the swing run out
-    while (state.melee_swing_remaining_ns > 0 * ns) {
+    while (state.melee.swing_remaining_ns > 0 * ns) {
         AgentStep const state_step_2 = step(state, idle, k_step_now, map);
         state = state_step_2.state;
         EXPECT_EQ(state.arm_charge_ns, 0 * ns) << "arm_charge_ns must stay 0 for the whole swing";

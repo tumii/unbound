@@ -160,15 +160,15 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::int64_t const agents_step_us = microsSince(agents_start);
 
     // A melee swing's own event, one per commit -- the local/host sound path's trigger. The wedge
-    // visual is drawn from the swing state itself (PlayerState::melee_swing_remaining_ns/
-    // melee_swing_yaw/melee_swing_pitch), so a joined client needs none of this to see a remote
+    // visual is drawn from the swing state itself (PlayerState::melee.swing_remaining_ns/
+    // melee.swing_yaw/melee.swing_pitch), so a joined client needs none of this to see a remote
     // swing.
     if (events_out != nullptr) {
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
             PlayerState const& agent = next.agents[i];
             if (!outputs[i].melee_committed) continue;
             events_out->melee_swings.push_back(
-                MeleeSwingEvent{next.tick, agent.agent_id, agent.position, agent.melee_swing_yaw});
+                MeleeSwingEvent{next.tick, agent.agent_id, agent.position, agent.melee.swing_yaw});
         }
     }
 

@@ -29,6 +29,25 @@ struct AgentLook {
     std::int16_t view_pitch = 0;
 };
 
+/// \brief The melee slot's swing state (see physics_world.hpp's melee commit rule in step()).
+/// \detail `swing_remaining_ns`: time left in the current swing, 0 = no swing out; decays by dt
+///   each tick, reset to `meleeOf(...).swing` on a fresh commit. While positive, both the fire
+///   rule and the arm's launch are locked, and both renderers draw the melee wedge from it and
+///   `swing_yaw`/`swing_pitch` alone, so a joined client sees a remote swing without any event.
+///   `cooldown_remaining`: the melee slot's own reload, independent of the slots' cooldowns;
+///   decays by dt each tick, reset to `meleeCooldown(...)` on a fresh commit. `swing_yaw`/
+///   `swing_pitch`: the input's view angles at the tick the current (or most recent) swing was
+///   committed (same quantum convention as `PlayerInputState::view_yaw`/`view_pitch`, the pitch
+///   CLAMPED to +/-pi/2) -- the wedge's facing and the tilt of its swing plane
+///   (physics/weapon_pose.hpp's meleeSwingDirection/meleeSwingNormal), the same for
+///   resolveMeleeHits and every renderer's meleeBladePose.
+struct AgentMelee {
+    NanosecondI64 swing_remaining_ns = 0 * ns;
+    NanosecondI64 cooldown_remaining = 0 * ns;
+    std::uint16_t swing_yaw = 0;
+    std::int16_t swing_pitch = 0;
+};
+
 /// \brief Everything the sim tracks for one agent (player or bot) across ticks -- the state
 ///   WorldState::agents stores and stepWorld() advances for each agent every 100 Hz tick.
 /// \detail Position/velocity/energy/shield/armor are the core physics numbers; the remaining fields
@@ -159,7 +178,7 @@ struct PlayerState {
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held), same shape as
-    /// `melee_cooldown_remaining`. `step()`'s jump gate additionally requires this at or below 0,
+    /// `melee.cooldown_remaining`. `step()`'s jump gate additionally requires this at or below 0,
     /// so a `jump_pressed` press while it is still running is silently ignored, not queued --
     /// PLAN-night10-ski-jump-exploit fix round 2: closes the ski+direction+jump-spam speed exploit
     /// the directional top-up alone left open (repeated landings were minting horizontal speed that
@@ -284,28 +303,6 @@ struct PlayerState {
     /// `grapple_miss != k_flying_off`. Authoritative, rides the wire.
     Vec3Point<ExactLength> grapple_cast_origin;
 
-    /// Time left in the current melee swing, 0 = no swing out -- see physics_world.hpp's
-    /// melee commit rule in step(): decays by dt each tick, reset to meleeOf(...).swing on a
-    /// fresh commit. While positive, both the fire rule and the arm's launch are locked (step())
-    /// and both renderers draw the melee wedge from this and melee_swing_yaw/melee_swing_pitch
-    /// alone, so a joined client sees a remote swing without any event. Authoritative, rides the
-    /// wire.
-    NanosecondI64 melee_swing_remaining_ns = 0 * ns;
-    /// The melee slot's own reload, independent of slot_cooldown_remaining -- decays by dt each
-    /// tick, reset to meleeCooldown(...) on a fresh commit. Authoritative, rides the wire.
-    NanosecondI64 melee_cooldown_remaining = 0 * ns;
-    /// The input's view_yaw at the tick the current (or most recent) swing was committed -- the
-    /// wedge's facing, so every client draws the identical arc regardless of the ego's current
-    /// look direction. Authoritative, rides the wire.
-    std::uint16_t melee_swing_yaw = 0;
-    /// The input's view_pitch at the tick the current (or most recent) swing was committed, same
-    /// quantum convention as PlayerInputState::view_pitch (core/angle.hpp's pitchFromQuantum,
-    /// CLAMPED to +/-pi/2) -- alongside melee_swing_yaw, tilts the swing plane
-    /// (physics/weapon_pose.hpp's meleeSwingDirection/meleeSwingNormal) the same way for
-    /// resolveMeleeHits and every renderer's meleeBladePose, so a joined client sees the identical
-    /// tilted wedge. Authoritative, rides the wire.
-    std::int16_t melee_swing_pitch = 0;
-
     /// Remaining spawn hold: while > 0 this body is materialising -- frozen in place, invulnerable,
     /// every command but the weapon-slot selection ignored (physics_world.hpp step / applyDamage).
     /// Set by the spawn factory from the session's respawn delay, counted down by step(), 0 for a
@@ -324,6 +321,7 @@ struct PlayerState {
     /// wire.
     NanosecondI64 overcharge_remaining_ns = 0 * ns;
 
+    AgentMelee melee;
     AgentLook look;
 };
 

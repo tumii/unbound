@@ -282,7 +282,7 @@ GrappleMissKind checkedGrappleMissKind(Reader& r) {
     return static_cast<GrappleMissKind>(raw);
 }
 
-// Shared by PlayerState::look.view_pitch and PlayerState::melee_swing_pitch, both of which mirror
+// Shared by PlayerState::look.view_pitch and PlayerState::melee.swing_pitch, both of which mirror
 // PlayerInputState::view_pitch's own CLAMPED convention (core/angle.hpp) -- a forged/corrupt value
 // outside the clamp bound is rejected here, same spirit as the checked* enum readers above.
 // `field_name` names the offending field in the thrown message so a decode failure points at the
@@ -440,6 +440,21 @@ PlayerInputState getInput(Reader& r) {
     return in;
 }
 
+void putMelee(Bytes& b, AgentMelee const& melee) {
+    putNanos(b, melee.swing_remaining_ns);
+    putNanos(b, melee.cooldown_remaining);
+    putU16(b, melee.swing_yaw);
+    putI16(b, melee.swing_pitch);
+}
+AgentMelee getMelee(Reader& r) {
+    AgentMelee melee;
+    melee.swing_remaining_ns = getNanos(r);
+    melee.cooldown_remaining = getNanos(r);
+    melee.swing_yaw = r.u16();
+    melee.swing_pitch = checkedViewPitch(r, "melee.swing_pitch");
+    return melee;
+}
+
 void putLook(Bytes& b, AgentLook const& look) {
     putU16(b, look.view_yaw);
     putI16(b, look.view_pitch);
@@ -497,13 +512,10 @@ void putPlayer(Bytes& b, PlayerState const& p) {
     for (Vec3Point<ExactLength> const& bend : p.grapple_bends) putI32Point(b, bend);
     putU8(b, static_cast<std::uint8_t>(p.grapple_miss));
     putI32Point(b, p.grapple_cast_origin);
-    putNanos(b, p.melee_swing_remaining_ns);
-    putNanos(b, p.melee_cooldown_remaining);
-    putU16(b, p.melee_swing_yaw);
-    putI16(b, p.melee_swing_pitch);
 
     putNanos(b, p.spawn_hold_remaining_ns);
     putNanos(b, p.overcharge_remaining_ns);
+    putMelee(b, p.melee);
     putLook(b, p.look);
 }
 PlayerState getPlayer(Reader& r) {
@@ -553,13 +565,10 @@ PlayerState getPlayer(Reader& r) {
     for (Vec3Point<ExactLength>& bend : p.grapple_bends) bend = getI32Point(r);
     p.grapple_miss = checkedGrappleMissKind(r);
     p.grapple_cast_origin = getI32Point(r);
-    p.melee_swing_remaining_ns = getNanos(r);
-    p.melee_cooldown_remaining = getNanos(r);
-    p.melee_swing_yaw = r.u16();
-    p.melee_swing_pitch = checkedViewPitch(r, "melee_swing_pitch");
 
     p.spawn_hold_remaining_ns = checkedNonNegativeNanos(r);
     p.overcharge_remaining_ns = checkedNonNegativeNanos(r);
+    p.melee = getMelee(r);
     p.look = getLook(r);
     return p;
 }

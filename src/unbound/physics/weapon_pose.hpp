@@ -487,22 +487,22 @@ struct WeaponPartPoses {
 }
 
 /// \brief Progress of the melee swing in flight or fading, per the "Melee swing" section:
-///   `nullopt` when `state.melee_cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
+///   `nullopt` when `state.melee.cooldown_remaining <= 0`, else `clamp((cooldown - remaining) /
 ///   swing, 0, 1)` with `cooldown`/`swing` from `meleeOf` of the weapon in the melee slot.
 [[nodiscard]] inline std::optional<double> meleeSwingProgress(PlayerState const& state) {
-    if (state.melee_cooldown_remaining <= 0 * ns) return std::nullopt;
+    if (state.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
     weapon::WeaponType const melee_weapon =
         state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
     if (spec.swing <= 0 * ns) return std::nullopt;
-    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee_cooldown_remaining;
+    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.melee.cooldown_remaining;
     double const progress =
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
     return std::clamp(progress, 0.0, 1.0);
 }
 
 /// \brief The blade slab at swing `progress` in [0, 1]: tilted to the swing plane latched at
-///   (`state.melee_swing_yaw`, `state.melee_swing_pitch`) -- `forward =
+///   (`state.melee.swing_yaw`, `state.melee.swing_pitch`) -- `forward =
 ///   meleeSwingDirection(swing_yaw, swing_pitch, half_angle - 2 * half_angle * progress)` (left
 ///   end at 0, right end at 1), pivot `eyePoint - (0, 0, k_melee_pivot_below_eye_mm)`, spanning
 ///   the pivot to `meleeOf(...).range` (`half_extents.z = range / 2`), blade half
@@ -516,8 +516,8 @@ struct WeaponPartPoses {
     weapon::WeaponType const melee_weapon =
         state.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
     weapon::Melee const& spec = meleeOf(melee_weapon);
-    double const swing_yaw = yawFromQuantum(state.melee_swing_yaw);
-    double const swing_pitch = pitchFromQuantum(state.melee_swing_pitch);
+    double const swing_yaw = yawFromQuantum(state.melee.swing_yaw);
+    double const swing_pitch = pitchFromQuantum(state.melee.swing_pitch);
     double const half_angle = std::acos(std::clamp(spec.half_angle_cos, -1.0, 1.0));
     double const sweep = half_angle - 2.0 * half_angle * progress;
 
