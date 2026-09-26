@@ -161,6 +161,34 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "game_events_test",
+    srcs = ["game_events_test.cc"],
+    deps = [
+        ":game_events",
+        ":messages",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-client-actions: the k_actions, k_action_verdicts and k_agent_loadouts codecs.
+cc_test(
+    name = "action_messages_test",
+    srcs = ["action_messages_test.cc"],
+    deps = [
+        ":messages",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The payload-agnostic reliable sub-stream over a Channel: sender outbox with
 # timeout resends, cumulative acks, receiver dedup/reordering. Bidirectional and
 # transport-neutral -- what one-shot messages (hit confirms, later chat and
