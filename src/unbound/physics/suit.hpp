@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/volume.hpp"
 #include "unbound/common/suit/suits.hpp"
 
@@ -82,16 +83,26 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
            k_run_top_speed;
 }
 
-/// \brief The dash's instant velocity change: `thrustAccel(t) * (k_dash_jet_efficiency *
-///   dash_energy_cost / k_energy_drain_per_second) s`.
-/// \detail Jetting drains `k_energy_drain_per_second` per second at `thrustAccel(t)`, so
-///   `dash_energy_cost / k_energy_drain_per_second` seconds of jetting cost one dash; the dash
-///   delivers that velocity change instantly, scaled by `k_dash_jet_efficiency` (< 1, so a dash
-///   is never more efficient than jetting). Strictly increasing in dash cost and in thrustAccel.
-/// \pre `t` valid.
-[[nodiscard]] constexpr Speed dashImpulse(suit::SuitType t) {
-    return thrustAccel(t) * (k_dash_jet_efficiency * suit::describe(t).dash_energy_cost /
-                             static_cast<double>(k_energy_drain_per_second) * s);
+/// \brief The dash's instant velocity change along its unit direction, whose vertical component
+///   is `up`: `max(0, k_dash_jet_efficiency * thrustAccel(t) - k_gravity * max(0, up)) *
+///   (dash_energy_cost / k_energy_drain_per_second) s`.
+/// \pre `t` valid; `-1 <= up <= 1`.
+/// \detail A dash buys `dash_energy_cost / k_energy_drain_per_second` seconds of jetting and
+///   delivers it at once at `k_dash_jet_efficiency`. Jetting along a direction with an upward
+///   component loses `k_gravity * up` per second of it to gravity, and so does the dash
+///   (developer 2026-09-26): a dash is never more effective along its direction than jetting
+///   that way with the same energy. `up <= 0` gives the same value as `up == 0`; for `up > 0`
+///   the value is non-increasing in `up` and never negative. Strictly increasing in dash cost
+///   and in thrustAccel while positive.
+[[nodiscard]] constexpr Speed dashImpulse(suit::SuitType t, double up) {
+    SecondF64 const burn =
+        suit::describe(t).dash_energy_cost / static_cast<double>(k_energy_drain_per_second) * s;
+    Speed const lossless =
+        thrustAccel(t) * (k_dash_jet_efficiency * suit::describe(t).dash_energy_cost /
+                          static_cast<double>(k_energy_drain_per_second) * s);
+    if (up <= 0.0) return lossless;
+    Speed const net = lossless - k_gravity * up * burn;
+    return net > 0.0 * lossless ? net : 0.0 * lossless;
 }
 
 /// \brief How long a dash suspends `t`'s energy regen: `dash_energy_cost * 1e9 /

@@ -1231,7 +1231,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             normalized(Vec3<double>{dash_walk.x, dash_walk.y, static_cast<double>(dash.thrust[2])});
         Vec3<double> const dash_dir =
             grounded ? normalized(world_dir - normal0 * dot(world_dir, normal0)) : world_dir;
-        new_v = new_v + dash_dir * dashImpulse(prev.suit_type);
+        new_v = new_v + dash_dir * dashImpulse(prev.suit_type, dash_dir.z);
     }
 
     // Carried-flag load (PLAN-flag-carrier-load): the flag's own inertia and air drag act on its
