@@ -333,6 +333,110 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
     EXPECT_EQ(joiner.no_op_failures, 0) << "a settled reconcile changed the predicted world";
 }
 
+// PLAN-client-actions R1, over a lossy link: the map-change Welcome names a generation that every
+// k_game_events batch of the new world carries and no batch of the old world does -- including
+// old batches the reliable stream delivers after that Welcome. The host ego fires a chaingun
+// before the change and a disc launcher after it, which tells the two worlds' events apart.
+TEST(MapGenerationSmokeTest, EveryBatchAfterAMapChangeMatchesTheWelcomeAndNoOldOneDoes) {
+    GameMap const map = flatFloor();
+    auto ego_with = [](WeaponType w) {
+        PlayerState p = makeAgent(3000.0, 0.0, k_ego_agent_id);
+        p.body.grounded = true;
+        p.loadout.weapons[2] = w;
+        p.slots.current = 2;
+        WorldState initial;
+        initial.agents = {p};
+        return initial;
+    };
+    LinkConditions cond;
+    cond.latency_ticks = k_latency;
+    cond.jitter_ticks = k_jitter;
+    cond.drop_probability = 0.3;
+    cond.seed = 0xA11CE;
+    LoopbackLink link(cond);
+    GameHost host(
+        map, ego_with(WeaponType::k_chaingun_s), &link.server(),
+        [](Loadout const& l, double x, double) { return spawnFor(l, x); }, 256, 5);
+    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    std::int64_t now = 0;
+    ASSERT_NE(join(host, link, defaultLoadout(suit::SuitType::k_medium), stream, now),
+              k_unspawned_agent_id);
+
+    std::optional<std::uint32_t> first_welcome_after_change;
+    std::uint32_t old_generation = 0;
+    bool old_generation_known = false;
+    int old_batches_after_welcome = 0;
+    int new_batches = 0;
+    int new_batches_before_welcome = 0;
+    std::vector<std::uint32_t> new_generations;
+    bool changed = false;
+    for (int t = 1; t <= 300; ++t) {
+        if (t == 100) {
+            host.changeMap("flat", map, ego_with(WeaponType::k_disc_launcher_s));
+            changed = true;
+        }
+        PlayerInputState in;
+        in.intents.fire_held = true;
+        in.intents.fire_pressed = t % 3 == 0;
+        in.intents.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 20000 * mm};
+        host.setLocalInput(in);
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) {
+            try {
+                stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
+            link.client().send(std::move(out));
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_welcome && changed &&
+                !first_welcome_after_change.has_value()) {
+                first_welcome_after_change = decodeWelcomeMapGeneration(dg);
+            }
+            if (messageType(dg) != MessageType::k_game_events) continue;
+            std::uint32_t const generation = decodeGameEventsMapGeneration(dg);
+            bool old_world = false;
+            bool new_world = false;
+            for (NetGameEvent const& e : decodeGameEvents(dg)) {
+                if (e.kind != NetEventKind::k_fire || e.owner != k_ego_agent_id) continue;
+                old_world |= e.weapon == WeaponType::k_chaingun_s;
+                new_world |= e.weapon == WeaponType::k_disc_launcher_s;
+            }
+            ASSERT_FALSE(old_world && new_world) << "one batch mixes both worlds";
+            if (old_world) {
+                if (!old_generation_known) old_generation = generation;
+                old_generation_known = true;
+                EXPECT_EQ(generation, old_generation) << "old-world batches share a generation";
+                if (first_welcome_after_change.has_value()) {
+                    ++old_batches_after_welcome;
+                    EXPECT_NE(generation, *first_welcome_after_change);
+                }
+            }
+            if (new_world) {
+                ++new_batches;
+                new_generations.push_back(generation);
+                if (!first_welcome_after_change.has_value()) ++new_batches_before_welcome;
+            }
+        }
+    }
+    ASSERT_TRUE(old_generation_known);
+    ASSERT_TRUE(first_welcome_after_change.has_value())
+        << "the map-change Welcome never reached the joiner over the lossy link (" << new_batches
+        << " new-world batches did, which a client keyed on the Welcome generation drops)";
+    EXPECT_NE(*first_welcome_after_change, old_generation);
+    EXPECT_GT(new_batches, 0);
+    for (std::uint32_t const g : new_generations) EXPECT_EQ(g, *first_welcome_after_change);
+    RecordProperty("old_batches_after_welcome", old_batches_after_welcome);
+    RecordProperty("new_batches_before_welcome", new_batches_before_welcome);
+    std::printf("old batches after the Welcome: %d, new batches before it: %d\n",
+                old_batches_after_welcome, new_batches_before_welcome);
+}
+
 INSTANTIATE_TEST_SUITE_P(EverySuit, ClientActionsSmokeTest,
                          ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
                                            suit::SuitType::k_heavy));
