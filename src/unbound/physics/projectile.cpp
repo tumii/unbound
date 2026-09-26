@@ -298,6 +298,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3<Length> const free_pos = new_pos;
     Vec3<Speed> const free_v = new_v;
     if (exit_t.has_value()) new_pos = prev_pos + (new_pos - prev_pos) * *exit_t;
+    Vec3<Length> const crossing_pos = new_pos;
 
     bool const should_bounce = rule.bounces;
     bool landed = false;
@@ -554,8 +555,17 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
     }
 
-    if (exit_t.has_value() && !hit_something) {
-        return flownOutOfMap(prev, free_pos, free_v, constraint, now);
+    if (exit_t.has_value()) {
+        Length const held_x = new_pos.x - crossing_pos.x;
+        Length const held_y = new_pos.y - crossing_pos.y;
+        bool const reached_crossing = held_x * held_x + held_y * held_y <=
+                                      (k_ground_epsilon_mm * mm) * (k_ground_epsilon_mm * mm);
+        Length const out_x = free_pos.x - prev_pos.x;
+        Length const out_y = free_pos.y - prev_pos.y;
+        bool const still_outward = new_v.x * out_x + new_v.y * out_y > 0.0 * (mm * mm / s);
+        if (!hit_something || (reached_crossing && still_outward)) {
+            return flownOutOfMap(prev, free_pos, free_v, constraint, now);
+        }
     }
 
     bool should_despawn =
