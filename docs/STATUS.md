@@ -1463,7 +1463,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   `WeaponType`); a flag release restores `armItemForWeapon(arm_weapon)`. The wire rejects an
   `arm_weapon` outside the arm slot or with a mismatched `arm_item`, a projectile weapon
   with no body and a blast source with no `weapon::Explosion`. Snapshot format 42.
-- **Flag hit volume and mass** (PLAN-flag-hit-volume-and-mass, merged 2026-09-27 `07181d0`).
+- **Flag hit volume and mass** (PLAN-flag-hit-volume-and-mass, merged 2026-09-26 `07181d0`).
   The flag body is 10 kg and every push on it (blasts, pair exchanges, unearthing) is scaled by
   `k_flag_impulse_scale` (0.1), so a blast nudges it instead of launching it and a thrown flag
   flies about sqrt(2) further. `flag_hit_volume.hpp` gives it a real hit volume (pole plus cloth
@@ -1486,7 +1486,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   and loose rounds (free with a running countdown) skip the agent, pair, blast-push and flag
   passes; a round that sticks this tick still gets the direct hit on its segment. Joined
   clients get `k_attach` events (`NetGameEvent` 114 bytes). Snapshot format 43.
-- **Loadout weapon cards** (PLAN-loadout-weapon-cards, merged 2026-09-27 `f23b625`). The N
+- **Loadout weapon cards** (PLAN-loadout-weapon-cards, merged 2026-09-26 `f23b625`). The N
   screen's right column shows one card per occupied slot (Melee, 1-4, Arm) with the slot's
   stat lines; hovering an option in an open list previews it in amber with signed deltas
   (green better, red worse, reload inverted); hovering a closed combo highlights and scrolls to
@@ -2282,8 +2282,9 @@ history of `docs/plans/PLAN-keymapping.md`)
 - **Server browser query**: `k_server_info_request`/`k_server_info` answered
   out-of-band (name/map/player-count/max) without disturbing the session.
 - **Session info announcement** (`k_session_info`, `SessionInfoData`): the
-  server owns whether the session is clamped (`server_clamp = none | y0`,
-  default `none`/unclamped) and the shared respawn countdown
+  server owns whether the session is clamped (`server_clamp = none | y0 | no_slice`,
+  default `none`/unclamped; `no_slice` is unclamped and also forbids the
+  slice view, see below) and the shared respawn countdown
   (`respawn_delay_s`, `server` domain), and announces both together — at join
   and on the roster cadence, so late joiners and reconnects converge. The
   client feeds the clamp to `GameClient::setConstraintOverride` (snapshots
@@ -2292,6 +2293,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   one locks the heading and keeps the old shared y=0 slice. The respawn delay
   replaces the client's own `config.respawn_delay_s` at its respawn scheduling
   (`app/main.cpp`), so every client in a session counts down the same amount.
+- **Server view policy** (PLAN-server-view-policy, merged 2026-09-26 `4563c69`): `SessionInfoData::slice_view_allowed` (a flag byte after `map_name`) is false only for `server_clamp = no_slice` and always true for a clamped session. A client in such a session is forced into mouselook on the 3D backend (hot-swapping from 2D) and X is inert; leaving the session restores it. Pure rules in `app/view_policy.hpp` (`forcesMouselook`, `sliceToggleAllowed`, `sliceViewAllowedByClamp`). A 2D-only build hosting `no_slice` clamps to y0 and logs it.
 - **Player stats + scoreboard.** `GameServer::stats()` accumulates per-agent
   kills/deaths/damage dealt/taken/top-speed authoritatively from the event
   stream (keyed by stable id, persist across respawn). The host broadcasts them

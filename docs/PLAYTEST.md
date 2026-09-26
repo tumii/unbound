@@ -368,7 +368,7 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 668. Throw the flag and hit it in flight with a disc. Correct: the disc explodes on the flag. Wrong: the disc bounces off.
 669. Throw two grenades into each other inside their bounce window. Correct: they bounce apart. Wrong: they pass through each other or stick together.
 
-## DX. Flag hit volume and mass (PLAN-flag-hit-volume-and-mass, merged 2026-09-27 `07181d0`; hit volume, scaled pushes, obstacle rebound, flag pairs tested through stepWorld; no picture)
+## DX. Flag hit volume and mass (PLAN-flag-hit-volume-and-mass, merged 2026-09-26 `07181d0`; hit volume, scaled pushes, obstacle rebound, flag pairs tested through stepWorld; no picture)
 
 670. Local CTF on `rolling_hills`, flag dropped in the field (kill a carrier bot). Fire one disc at the ground a metre beside it. Correct: the flag hops a few metres and plants again. Wrong (still too strong): it sails tens of metres. Over-corrected: a disc landing right beside it does not move it at all.
 671. Mortar next to a dropped flag: a bigger hop, still well under the old catapult.
@@ -378,9 +378,15 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 675. Carry the flag in each suit: the carry drag is lighter than today (half the added mass).
 676. Throw a grenade and fire the ball launcher at a planted flag's cloth. Correct: both bounce off and fly away. Wrong: a round hangs beside the flag.
 
-## DY. Loadout weapon cards (PLAN-loadout-weapon-cards, merged 2026-09-27 `f23b625`; card model, lines vs weaponStats for every offered weapon, preview and deltas tested; static cards photographed in `/tmp/unbound_sv/loadout*/`; hover, preview and deltas never photographed: the scene viewer gives menus no input)
+## DY. Loadout weapon cards (PLAN-loadout-weapon-cards, merged 2026-09-26 `f23b625`; card model, lines vs weaponStats for every offered weapon, preview and deltas tested; static cards photographed in `/tmp/unbound_sv/loadout*/`; hover, preview and deltas never photographed: the scene viewer gives menus no input)
 
 677. N, heavy loadout with four weapons plus a railgun arm: the right column lists Melee, 1-4 and Arm cards; at 720p it scrolls. Magazine and reload are separate lines.
 678. Open position 2's list and hover a larger disc: the card title turns amber with " (preview)", dps shows "+x" in green and reload "+y" in red. Hover the current weapon: no deltas. Hover "none": that card disappears while hovered.
 679. Hover a closed combo: its card gets a full-width highlight and scrolls into view if it was below the fold. Wrong: a highlight on a card you cannot see.
 680. Colour-blind check: can you tell a better delta from a worse one without the red/green? (The sign alone carries it.)
+
+## DZ. Server view policy (PLAN-server-view-policy, merged 2026-09-26 `4563c69`; flag codec, host stamping, clamped ⇒ allowed, view predicates tested; the client view path is untested by plan)
+
+681. In `configs/default.server.cfg` set `server_clamp = no_slice`, then `./play --host`; join from a second client started in 2D. Correct: after joining, the client is in third person on the 3D backend, X does nothing, Z flips first/third. Wrong: the slice view appears, or X still cycles side views. Over-corrected: Z is blocked too, or the client is stuck in first person.
+682. The same with `server_clamp = none`: X still reaches the slice view. With `y0`: the forced slice as before, Z blocked.
+683. Leave the no-slice server and play locally: X works again. Wrong: X stays inert after leaving (the latch did not clear).

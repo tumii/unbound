@@ -96,3 +96,17 @@ MERGED `f23b625`, 210/210 tests. One fix round, counted, plus a contract-gap rou
 ## Points of attention
 
 - A tester or reviewer spawned without isolation follows the orchestrator session's current worktree, and a coder spawned with isolation branches from it: switching into a second worktree cut off a running tester, and a coder spawned from inside a worktree branched from that branch. Spawn coders only from main; run one plan's tester/reviewer at a time.
+
+### PLAN-server-view-policy
+
+`server_clamp = no_slice` now forbids the slice view: the flag travels in `SessionInfoData`, a client in such a session is forced into 3D mouselook and X is inert. Review found a 2D-only no_slice host that could not honour the rule and a clamped session announcing a forbidden slice view; round 1 made the 2D host clamp and every clamped session announce "allowed".
+
+MERGED `4563c69`, 211/211 tests. One fix round, counted; reviewer "mergeable". No art critic: the change is to view mode, not how anything is drawn; PLAYTEST 681-683 cover it.
+- STATUS: touched: "Session info announcement" clamp values plus a new "Server view policy" bullet.
+- ISSUES: touched: new "Server-view-policy leftovers".
+- PLAYTEST: touched: §DZ 681-683.
+- KEYS: touched: X row notes no_slice.
+- MAP: touched: app `view_policy` (name-status: header added).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
