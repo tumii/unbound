@@ -2,8 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -101,7 +103,7 @@ TEST(BossInputTest, LaunchEndsInFallWithNothingHeldUntilGrounded) {
 // -- Volley stage: settle, then one shot per cooldown+gap wait, in k_boss_volley_slots order,
 // then back to k_launch. -------------------------------------------------------------------
 
-TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunches) {
+TEST(BossInputTest, VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRelaunches) {
     PlayerState boss = makeBoss();
     BossScript script;
     TickPoint const now = tickFromNanos(0);
@@ -138,7 +140,7 @@ TEST(BossInputTest, VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunc
         EXPECT_EQ(fired.intents.select_slot, expected_slot) << "shot " << shot_index;
     }
 
-    // The fourth shot's own call already reset the script to k_launch; the very next tick
+    // The last shot's own call already reset the script to k_launch; the very next tick
     // relaunches (jump_pressed on a fresh stage_ticks == 0).
     PlayerInputState const relaunch = drive_one_tick();
     EXPECT_TRUE(relaunch.intents.jump_pressed);
@@ -269,10 +271,10 @@ TEST(BossInputTest, TargetBehindActuallyFiresTheShotgunThroughRealStepWorld) {
         << "the boss's behind-target branch never fired a six-pellet shotgun volley";
 }
 
-// Finding 6's own contract: a target in front keeps running the ORIGINAL four-weapon volley,
-// never throwing -- pinned with an explicit (not std::nullopt) in-front target, complementing
-// VolleyFiresFourShotsInOrderWithTheDocumentedWaitsThenRelaunches's std::nullopt coverage.
-TEST(BossInputTest, VolleyWithTargetInFrontKeepsTheOriginalFourWeaponVolley) {
+// Finding 6's own contract: a target in front runs the k_boss_volley_slots volley, never
+// throwing -- pinned with an explicit (not std::nullopt) in-front target, complementing
+// VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRelaunches's std::nullopt coverage.
+TEST(BossInputTest, VolleyWithTargetInFrontRunsTheVolleySlots) {
     PlayerState boss = makeBoss();
     BossScript script;
     TickPoint const now = tickFromNanos(0);
@@ -380,6 +382,58 @@ TEST(BossInputTest, VolleyFollowsATargetSideChangeOnItsVeryNextShot) {
     PlayerInputState const shot2 = drive_one_tick();
     EXPECT_TRUE(shot2.intents.throw_held);
     EXPECT_FALSE(shot2.intents.fire_pressed);
+}
+
+// PLAN-tracer-visibility: a target in front gets exactly the k_boss_volley_slots shots, in order,
+// then a relaunch -- and never the sidearm (shotgun) when it is not one of those slots.
+TEST(BossInputTest, InFrontVolleyFiresExactlyTheVolleySlotsAndNeverTheSidearm) {
+    PlayerState boss = makeBoss();
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    Vec3Point<ExactLength> const target_in_front{-50000 * mm, 0 * mm, 0 * mm};
+    driveToGroundedVolley(&boss, &script, now);  // grounded; the next call enters the volley
+
+    bool const sidearm_listed = std::find(k_boss_volley_slots.begin(), k_boss_volley_slots.end(),
+                                          k_boss_sidearm_slot) != k_boss_volley_slots.end();
+    std::vector<std::uint8_t> fired_slots;
+    bool volley_seen = false;
+    for (int t = 0; t < 10000 && !(volley_seen && script.stage != BossStage::k_volley); ++t) {
+        PlayerInputState const in = bossInput(boss, target_in_front, now, &script);
+        volley_seen = volley_seen || script.stage == BossStage::k_volley;
+        if (!sidearm_listed) EXPECT_NE(in.intents.select_slot, k_boss_sidearm_slot) << t;
+        if (in.intents.fire_pressed) {
+            ASSERT_TRUE(in.intents.select_slot.has_value()) << t;
+            fired_slots.push_back(*in.intents.select_slot);
+        }
+    }
+    EXPECT_EQ(script.stage, BossStage::k_launch) << "the volley never ended";
+    std::vector<std::uint8_t> const expected(k_boss_volley_slots.begin(),
+                                             k_boss_volley_slots.end());
+    EXPECT_EQ(fired_slots, expected);
+}
+
+// The documented edge: a target that moves in front once the behind script has taken at least
+// k_boss_volley_slots.size() actions relaunches on that tick instead of acting.
+TEST(BossInputTest, TargetMovingInFrontPastTheFrontScriptsLastActionRelaunchesThatTick) {
+    PlayerState boss = makeBoss();
+    BossScript script;
+    TickPoint const now = tickFromNanos(0);
+    Vec3Point<ExactLength> const behind{50000 * mm, 0 * mm, 0 * mm};
+    Vec3Point<ExactLength> const in_front{-50000 * mm, 0 * mm, 0 * mm};
+    driveToGroundedVolley(&boss, &script, now);
+    ASSERT_GT(k_boss_behind_volley_actions, k_boss_volley_slots.size()) << "test premise";
+
+    for (int t = 0; t < 10000 && script.shot < k_boss_volley_slots.size(); ++t) {
+        (void)bossInput(boss, behind, now, &script);
+    }
+    ASSERT_EQ(script.stage, BossStage::k_volley);
+    ASSERT_EQ(script.shot, k_boss_volley_slots.size());
+
+    PlayerInputState const in = bossInput(boss, in_front, now, &script);
+    EXPECT_FALSE(in.intents.fire_pressed);
+    EXPECT_FALSE(in.intents.throw_held);
+    EXPECT_TRUE(in.intents.jump_pressed);
+    EXPECT_EQ(script.stage, BossStage::k_launch);
 }
 
 // -- Never moves/skis/throws/melees, at any stage -----------------------------------------------

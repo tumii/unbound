@@ -289,6 +289,10 @@ class Renderer2d final : public Renderer {
                s.snapshot_ns - m_trail.front().timestamp_ns >= k_trail_history_retention_ns) {
             m_trail.pop_front();
         }
+        if (s.round_epoch != m_round_epoch) {
+            m_projectile_trails.clear();
+            m_round_epoch = s.round_epoch;
+        }
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
@@ -297,6 +301,9 @@ class Renderer2d final : public Renderer {
                 trail.push_back(
                     TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
                                static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
+            }
+            for (EndedRound const& r : s.ended_rounds) {
+                mergeEndedRound(m_projectile_trails[r.id], r);
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -399,6 +406,7 @@ class Renderer2d final : public Renderer {
     std::int64_t m_last_trail_tick_ns = -1;
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;
+    std::uint64_t m_round_epoch = 0;
 };
 
 }  // namespace

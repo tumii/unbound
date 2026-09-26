@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <deque>
 #include <optional>
 
 #include "src/unbound/core/types.hpp"
@@ -12,6 +13,7 @@
 #include "src/unbound/physics/projectile_properties.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_table.hpp"
+#include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
@@ -126,10 +128,9 @@ inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType 
 
 // Jet/ego motion trail window.
 inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms
-// History deques must retain at least the longest window above so a trail can
-// always fade smoothly to its oldest edge; entries beyond this are pruned. Bumped to 1.5s
-// (PLAN-arm-alternatives) to cover the railgun slug's own trail window, the longest one.
-inline constexpr std::int64_t k_trail_history_retention_ns = 1'500'000'000;  // 1.5s
+// k_trail_history_retention_ns (render/ended_round.hpp): history deques retain at least the
+// longest window above so a trail can always fade smoothly to its oldest edge.
+static_assert(k_trail_history_retention_ns >= k_beam_hold_ns + k_beam_fade_ns);
 inline constexpr float k_trail_start_alpha = 0.5f;
 
 /// \brief The drawn radius of a live `k_bullet_light`'s own head sphere AND its own trail/streak
@@ -139,7 +140,8 @@ inline constexpr float k_trail_start_alpha = 0.5f;
 ///   radius while only the head sphere shrank, so the trace read as a chain of fat beads leading
 ///   an invisible bullet -- both now read this same, smaller radius (`projectileHeadRenderRadiusMm`
 ///   below).
-inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
+///   PLAN-tracer-visibility: 8 -> 12 mm (developer "bullet trails shall be thicker").
+inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 12.0 * mm;
 
 /// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
 ///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
@@ -149,6 +151,34 @@ inline constexpr MilliMeterF64 k_chaingun_round_draw_radius_mm = 8.0 * mm;
 [[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(weapon::ProjectileType kind) {
     if (kind == weapon::ProjectileType::k_bullet_light) return k_chaingun_round_draw_radius_mm;
     return weapon::describe(kind).radius;
+}
+
+/// \brief Minimum on-screen full width, in pixels, of every non-beam projectile's head and trail
+///   in both backends (PLAN-tracer-visibility: a little bolder than the grapple line's 2.5 px).
+inline constexpr double k_projectile_trail_min_px = 3.0;
+
+/// \brief The smallest 3D radius a non-beam projectile's head or trail sample
+///   `camera_distance_mm` from the camera is drawn at: `(k_projectile_trail_min_px / 2) *
+///   camera_distance_mm / viewport_px_per_radian`, the radius that subtends
+///   `k_projectile_trail_min_px` on screen. 0 at distance 0, linear in distance. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailFloorRadiusMm(double camera_distance_mm,
+                                                                double viewport_px_per_radian) {
+    return ((k_projectile_trail_min_px / 2.0) * camera_distance_mm / viewport_px_per_radian) * mm;
+}
+
+/// \brief The 3D draw radius of a `kind` head/trail sample `camera_distance_mm` from the camera:
+///   `max(projectileHeadRenderRadiusMm(kind), (k_projectile_trail_min_px / 2) *
+///   camera_distance_mm / viewport_px_per_radian)`, so the sample never subtends less than
+///   `k_projectile_trail_min_px` on screen. Pure.
+/// \pre `camera_distance_mm >= 0`; `viewport_px_per_radian > 0`.
+[[nodiscard]] inline MilliMeterF64 projectileTrailRadiusMm(weapon::ProjectileType kind,
+                                                           double camera_distance_mm,
+                                                           double viewport_px_per_radian) {
+    double const floor_mm = projectileTrailFloorRadiusMm(camera_distance_mm, viewport_px_per_radian)
+                                .numerical_value_in(mm);
+    double const head_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
+    return (head_mm > floor_mm ? head_mm : floor_mm) * mm;
 }
 
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
@@ -723,5 +753,32 @@ struct TrailEntry {
     ///   entry's value, so the whole trail fades with its round and is gone once the round expires.
     float out_of_map_fade = 1.0f;
 };
+
+/// \brief Completes `trail` (head-last, timestamps ascending) with `round`: an empty trail
+///   becomes `{round.spawn_tick - k_physics_tick_ns: round.muzzle}, {round.end_tick:
+///   round.end_position}`; a trail whose newest entry is older than `round.end_tick` gains
+///   `{round.end_tick: round.end_position}`; otherwise (its newest entry at or after
+///   `round.end_tick`) it is unchanged. Entries carry `round.weapon`. Pure.
+/// \detail Positions are the rounds' fixed-point millimetres as `Vec3i`. The two entries of an
+///   empty trail carry `out_of_map_fade` 1; an appended entry carries the trail's newest entry's
+///   `out_of_map_fade`, so a round already fading outside the map does not flash back to full.
+///   Every renderer calls this for each `FrameScene::ended_rounds` entry of a non-beam kind (and
+///   the 2D backend for beam kinds too), so a round that spawned and ended between two rendered
+///   frames is still drawn from its muzzle to where it ended.
+inline void mergeEndedRound(std::deque<TrailEntry>& trail, EndedRound const& round) {
+    auto const to_vec3i = [](Vec3Point<ExactLength> const& p) {
+        return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
+    };
+    std::int64_t const end_ns = toNanos(round.end_tick);
+    if (trail.empty()) {
+        trail.push_back(TrailEntry{toNanos(round.spawn_tick) - k_physics_tick_ns,
+                                   to_vec3i(round.muzzle), round.weapon});
+        trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon});
+        return;
+    }
+    if (trail.back().timestamp_ns >= end_ns) return;
+    trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon,
+                               trail.back().out_of_map_fade});
+}
 
 }  // namespace unbound

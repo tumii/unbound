@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -39,10 +40,13 @@ inline constexpr std::int32_t k_boss_settle_ticks = 20;
 /// \brief Ticks added to each weapon's own cooldown (or, for a grenade throw, the arm's own
 ///   spinup) between volley shots.
 inline constexpr std::int32_t k_boss_volley_gap_ticks = 30;
-/// \brief InventorySlot indices fired in order when the target is in front: large (mortar),
-///   medium (disc M), small (grenade S), sidearm (shotgun) -- the draft's "mortar, medium disc,
-///   light grenade, shotgun repeat".
-inline constexpr std::array<std::uint8_t, 4> k_boss_volley_slots = {4, 3, 2, 1};
+/// \brief InventorySlot indices fired in order when the target is in front, three actions:
+///   large (mortar), medium (disc M), small (grenade S). The shotgun (`k_boss_sidearm_slot`) is
+///   fired only at a target behind (developer 2026-09-26, PLAN-tracer-visibility).
+inline constexpr std::array<std::uint8_t, 3> k_boss_volley_slots = {4, 3, 2};
+/// \brief Actions in one behind-target volley (grenade throw, shotgun, grenade throw, shotgun)
+///   before the boss relaunches.
+inline constexpr std::size_t k_boss_behind_volley_actions = 4;
 /// \brief The InventorySlot kept equipped throughout the behind-target alternation (shotgun) --
 ///   irrelevant to the arm throw itself (an independent launcher, physics/physics_world.cpp's
 ///   stepArm), but keeps `current_slot` off melee between shots.
@@ -50,8 +54,8 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
 
 /// \brief One tick of the heavy's input: launch (jump on the first launch tick, then jet up for
-///   k_boss_launch_ticks), fall (no keys until `boss.grounded`), volley (four actions, then
-///   launch again), then launch again.
+///   k_boss_launch_ticks), fall (no keys until `boss.grounded`), volley (three actions at a
+///   target in front, four at a target behind), then launch again.
 /// \pre `script` non-null; `boss.weapons` is bossLoadout()'s (every volley slot occupied).
 /// \detail Aim: `aim_target` = `*target` when given, else 100 m to the boss's -x -- this point
 ///   feeds BOTH `view_yaw` (`yawToQuantum(atan2)` of the horizontal delta, `view_pitch` always 0)
@@ -62,18 +66,23 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
 ///   left/right or skis. Deterministic: the same (boss, target, now, *script) sequence gives the
 ///   same inputs and script states.
 ///
-///   The volley stage picks one of two four-action scripts EVERY shot, from the CURRENT target
-///   delta's sign (so a target that walks around the boss mid-volley is followed on its very next
-///   shot): target in front (`delta.x <= 0`, matching the no-target fallback direction) runs the
-///   documented `k_boss_volley_slots` order unchanged (never throws or melees in this branch);
+///   The volley stage picks one of two scripts EVERY shot, from the CURRENT target delta's sign
+///   (so a target that walks around the boss mid-volley is followed on its very next shot):
+///   target in front (`delta.x <= 0`, matching the no-target fallback direction) runs the
+///   three actions of `k_boss_volley_slots` in order (mortar, disc M, grenade S; never the
+///   shotgun, never throws or melees in this branch);
 ///   target behind (`delta.x > 0`) alternates the arm's grenade throw (shot parity 0, 2) with the
 ///   sidearm (shotgun, shot parity 1, 3) -- `select_slot` pinned to `k_boss_sidearm_slot`
 ///   throughout so the arm throw (which ignores `select_slot`) is never blocked by an
 ///   accidental melee switch. A throw shot sets `throw_held` for exactly one tick (stepArm starts
 ///   charging and auto-launches `k_arm_spinup_ns` later, since `throw_held` reverts to false the
 ///   very next tick) and waits `k_arm_spinup_ns` (in ticks) + `k_boss_volley_gap_ticks`; a fire
-///   shot behaves exactly like the in-front volley's own shots. Either branch relaunches
-///   (`BossStage::k_launch`) after its fourth action, so the launch/fall bobbing persists
+///   shot behaves exactly like the in-front volley's own shots; the shotgun is fired only here.
+///   The front branch relaunches (`BossStage::k_launch`) after `k_boss_volley_slots.size()`
+///   actions, the behind branch after `k_boss_behind_volley_actions`; a target that moves in
+///   front after the front script's last action was already taken (shot count at or past
+///   `k_boss_volley_slots.size()`) relaunches on that tick instead of acting. So the launch/fall
+///   bobbing persists
 ///   regardless of which branch is running -- the grenade's own chassis/payload (sticky, kinetic)
 ///   are `PlayerState::grenade`'s concern (the loadout that spawned the boss), not this script's.
 [[nodiscard]] inline PlayerInputState bossInput(PlayerState const& boss,
@@ -92,6 +101,14 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     input.controls.view_pitch = 0;
     input.intents.aim_target = aim_target;
 
+    bool const target_behind = dx > 0.0;
+    std::size_t const volley_actions =
+        target_behind ? k_boss_behind_volley_actions : k_boss_volley_slots.size();
+    if (script->stage == BossStage::k_volley && script->shot >= volley_actions) {
+        script->stage = BossStage::k_launch;
+        script->stage_ticks = 0;
+        script->shot = 0;
+    }
     if (script->stage == BossStage::k_launch && script->stage_ticks >= k_boss_launch_ticks) {
         script->stage = BossStage::k_fall;
         script->stage_ticks = 0;
@@ -111,7 +128,6 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
         script->wait_ticks = k_boss_settle_ticks;
     }
 
-    bool const target_behind = dx > 0.0;
     input.intents.select_slot =
         target_behind ? k_boss_sidearm_slot : k_boss_volley_slots[script->shot];
     if (script->wait_ticks > 0) {
@@ -132,7 +148,7 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
         static_cast<std::int32_t>(action_cooldown.numerical_value_in(ns) / k_physics_tick_ns);
     script->wait_ticks = cooldown_ticks + k_boss_volley_gap_ticks;
     script->shot += 1;
-    if (script->shot >= k_boss_volley_slots.size()) {
+    if (script->shot >= volley_actions) {
         script->stage = BossStage::k_launch;
         script->stage_ticks = 0;
         script->shot = 0;

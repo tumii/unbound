@@ -23,6 +23,7 @@ cc_library(
         ":connect_progress",
         ":host_port_mapping",
         ":mine_sound_edges",
+        ":round_ledger",
         ":tutorial_channels",
         "//src/unbound/audio:sound",
         "//src/unbound/client:game_client",
@@ -38,6 +39,7 @@ cc_library(
         "//src/unbound/physics:tutorial_course",
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
+        "//src/unbound/render:ended_round",
         "//src/unbound/server:chat_commands",
         "//src/unbound/server:game_host",
         "//src/unbound/server:game_server",
@@ -287,6 +289,37 @@ cc_test(
         ":tutorial_channels",
         ":tutorial_shell",
         "//src/unbound/ui:tutorial_view",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Every round seen across the stepped worlds, and the ones that ended (PLAN-tracer-visibility): the
+# thread mains feed it through SessionViewBuilder::observeRounds; pure, SDL-free.
+cc_library(
+    name = "round_ledger",
+    srcs = ["round_ledger.cpp"],
+    hdrs = ["round_ledger.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:ended_round",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "round_ledger_test",
+    srcs = ["round_ledger_test.cc"],
+    deps = [
+        ":round_ledger",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

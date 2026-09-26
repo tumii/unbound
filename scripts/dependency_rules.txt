@@ -305,6 +305,12 @@ render:view_cameras -> world
 
 render:visuals -> physics
 render:visuals -> world
+# PLAN-tracer-visibility: EndedRound, the data leaf both :api (FrameScene) and :visuals
+# (mergeEndedRound) name
+render:ended_round -> core
+render:ended_round -> common
+render:api -> render:ended_round
+render:visuals -> render:ended_round
 
 serve -> config
 serve -> net

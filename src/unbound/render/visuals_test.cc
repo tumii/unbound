@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <optional>
 
 #include "src/unbound/physics/constants.hpp"
@@ -533,6 +534,134 @@ TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
     EXPECT_EQ(k_spawn_zone_unbound_color.g, k_no_team_hue.g);
     EXPECT_EQ(k_spawn_zone_unbound_color.b, k_no_team_hue.b);
     EXPECT_EQ(k_spawn_zone_unbound_color.a, 1.0f);
+}
+
+// -- PLAN-tracer-visibility: mergeEndedRound and projectileTrailRadiusMm --------------------------
+
+EndedRound endedRound() {
+    EndedRound r;
+    r.id = 42;
+    r.weapon = weapon::WeaponType::k_shotgun;
+    r.muzzle = Vec3Point<ExactLength>{100 * mm, -200 * mm, 1500 * mm};
+    r.spawn_tick = tickFromNanos(50 * k_physics_tick_ns);
+    r.end_position = Vec3Point<ExactLength>{900 * mm, -150 * mm, 1400 * mm};
+    r.end_tick = tickFromNanos(51 * k_physics_tick_ns);
+    return r;
+}
+
+TEST(MergeEndedRoundTest, AnEmptyTrailBecomesMuzzleThenEnd) {
+    EndedRound const r = endedRound();
+    std::deque<TrailEntry> trail;
+    mergeEndedRound(trail, r);
+
+    ASSERT_EQ(trail.size(), 2u);
+    EXPECT_EQ(trail[0].timestamp_ns, 50 * k_physics_tick_ns - k_physics_tick_ns);
+    EXPECT_EQ(trail[0].position.x, 100);
+    EXPECT_EQ(trail[0].position.y, -200);
+    EXPECT_EQ(trail[0].position.z, 1500);
+    EXPECT_EQ(trail[1].timestamp_ns, 51 * k_physics_tick_ns);
+    EXPECT_EQ(trail[1].position.x, 900);
+    EXPECT_EQ(trail[1].position.y, -150);
+    EXPECT_EQ(trail[1].position.z, 1400);
+    for (TrailEntry const& e : trail) {
+        EXPECT_EQ(e.weapon, r.weapon);
+        EXPECT_EQ(e.out_of_map_fade, 1.0f);
+    }
+}
+
+TEST(MergeEndedRoundTest, AnOlderTrailGainsTheEndCarryingItsNewestFade) {
+    EndedRound const r = endedRound();
+    std::deque<TrailEntry> trail;
+    trail.push_back(TrailEntry{49 * k_physics_tick_ns, Vec3i{100, -200, 1500}, r.weapon, 0.75f});
+    trail.push_back(TrailEntry{50 * k_physics_tick_ns, Vec3i{500, -180, 1450}, r.weapon, 0.5f});
+    mergeEndedRound(trail, r);
+
+    ASSERT_EQ(trail.size(), 3u);
+    TrailEntry const& end = trail.back();
+    EXPECT_EQ(end.timestamp_ns, 51 * k_physics_tick_ns);
+    EXPECT_EQ(end.position.x, 900);
+    EXPECT_EQ(end.position.y, -150);
+    EXPECT_EQ(end.position.z, 1400);
+    EXPECT_EQ(end.weapon, r.weapon);
+    EXPECT_EQ(end.out_of_map_fade, 0.5f);
+    EXPECT_EQ(trail[1].position.x, 500) << "existing entries untouched";
+}
+
+TEST(MergeEndedRoundTest, ATrailAtOrPastTheEndTickIsUnchanged) {
+    EndedRound const r = endedRound();
+    for (std::int64_t const newest : {51 * k_physics_tick_ns, 52 * k_physics_tick_ns}) {
+        std::deque<TrailEntry> trail;
+        trail.push_back(TrailEntry{newest, Vec3i{7, 8, 9}, r.weapon, 1.0f});
+        mergeEndedRound(trail, r);
+        ASSERT_EQ(trail.size(), 1u) << "newest " << newest;
+        EXPECT_EQ(trail[0].timestamp_ns, newest);
+        EXPECT_EQ(trail[0].position.x, 7);
+    }
+}
+
+constexpr double k_px_per_radian = 1000.0;
+
+TEST(ProjectileTrailRadiusTest, AtZeroDistanceItIsTheHeadRadius) {
+    for (weapon::ProjectileType const kind : {weapon::ProjectileType::k_bullet_light,
+                                              weapon::projectile(weapon::WeaponType::k_mortar)}) {
+        EXPECT_QUANTITY_EQ(projectileTrailRadiusMm(kind, 0.0, k_px_per_radian),
+                           projectileHeadRenderRadiusMm(kind));
+    }
+}
+
+TEST(ProjectileTrailRadiusTest, IsNonDecreasingInDistance) {
+    weapon::ProjectileType const kind = weapon::ProjectileType::k_bullet_light;
+    MilliMeterF64 previous = projectileTrailRadiusMm(kind, 0.0, k_px_per_radian);
+    for (double d = 1000.0; d <= 200'000.0; d += 1000.0) {
+        MilliMeterF64 const r = projectileTrailRadiusMm(kind, d, k_px_per_radian);
+        EXPECT_GE(r, previous) << "distance " << d;
+        previous = r;
+    }
+}
+
+TEST(ProjectileTrailRadiusTest, FarAwayItIsTheMinimumPixelWidthFloor) {
+    weapon::ProjectileType const kind = weapon::ProjectileType::k_bullet_light;
+    double const far_mm = 1.0e7;
+    MilliMeterF64 const expected =
+        (k_projectile_trail_min_px / 2.0) * far_mm / k_px_per_radian * mm;
+    ASSERT_GT(expected, projectileHeadRenderRadiusMm(kind)) << "test premise: floor dominates";
+    EXPECT_QUANTITY_NEAR(projectileTrailRadiusMm(kind, far_mm, k_px_per_radian), expected,
+                         1e-9 * mm);
+}
+
+TEST(ProjectileTrailRadiusTest, AHeadLargerThanTheFloorKeepsItsHeadRadius) {
+    weapon::ProjectileType const kind = weapon::projectile(weapon::WeaponType::k_mortar);
+    MilliMeterF64 const head = projectileHeadRenderRadiusMm(kind);
+    // A distance at which the floor is half the head radius.
+    double const d_mm =
+        0.5 * head.numerical_value_in(mm) * k_px_per_radian / (k_projectile_trail_min_px / 2.0);
+    EXPECT_QUANTITY_EQ(projectileTrailRadiusMm(kind, d_mm, k_px_per_radian), head);
+}
+
+TEST(ProjectileTrailFloorTest, IsZeroAtDistanceZeroLinearAndMatchesItsFormula) {
+    EXPECT_QUANTITY_EQ(projectileTrailFloorRadiusMm(0.0, k_px_per_radian), 0.0 * mm);
+    for (double const d : {1000.0, 25'000.0, 300'000.0}) {
+        MilliMeterF64 const f = projectileTrailFloorRadiusMm(d, k_px_per_radian);
+        EXPECT_QUANTITY_NEAR(f, (k_projectile_trail_min_px / 2.0) * d / k_px_per_radian * mm,
+                             1e-9 * mm)
+            << d;
+        EXPECT_QUANTITY_NEAR(projectileTrailFloorRadiusMm(2.0 * d, k_px_per_radian), 2.0 * f,
+                             1e-9 * mm)
+            << d;
+    }
+}
+
+TEST(ProjectileTrailRadiusTest, IsTheMaxOfHeadRadiusAndFloorForEveryDistance) {
+    for (weapon::ProjectileType const kind : {weapon::ProjectileType::k_bullet_light,
+                                              weapon::projectile(weapon::WeaponType::k_mortar)}) {
+        MilliMeterF64 const head = projectileHeadRenderRadiusMm(kind);
+        for (double d = 0.0; d <= 1.0e6; d += 5000.0) {
+            MilliMeterF64 const floor = projectileTrailFloorRadiusMm(d, k_px_per_radian);
+            EXPECT_QUANTITY_EQ(projectileTrailRadiusMm(kind, d, k_px_per_radian),
+                               head > floor ? head : floor)
+                << d;
+        }
+    }
 }
 
 }  // namespace

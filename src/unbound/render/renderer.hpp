@@ -69,9 +69,10 @@ void sliceVisibleRange(Slice const& slice, GameMap const& map, double* s_min, do
 ///   window.
 double minPixelsPerMm(GameMap const& map, Slice const& slice, int window_width);
 
-/// \brief The smallest on-screen radius, in pixels, the 2D backend draws a projectile at (a 3 px
-///   wide streak reads on both 720p and 1080p).
-inline constexpr double k_min_slice_projectile_radius_px = 1.5;
+/// \brief The smallest on-screen radius, in pixels, the 2D backend draws a projectile's head and
+///   trail at: half of `k_projectile_trail_min_px` (visuals.hpp), the same floor the 3D backend
+///   keeps.
+inline constexpr double k_min_slice_projectile_radius_px = k_projectile_trail_min_px / 2.0;
 
 /// \brief The world radius the 2D backend draws a projectile of true radius `radius_mm` at:
 ///   max(radius_mm, k_min_slice_projectile_radius_px / pixels_per_mm). Pure.
@@ -227,6 +228,9 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 
 /// \brief Draws one projectile's trail as the same continuous tube, but colored/sized per
 ///   `entry.kind` and faded over that kind's own window (trailWindowNsForProjectile).
+///   A non-beam tube's radius is `sliceProjectileDrawRadiusMm(projectileHeadRenderRadiusMm(kind),
+///   camera.pixels_per_mm)`, so it is never narrower on screen than the head's floor; a beam
+///   trail (`isBeamTrailProjectile`) keeps `projectileHeadRenderRadiusMm(kind)`.
 /// \detail Call once per active (or recently-gone) projectile trail. Every non-beam segment's
 ///   alpha is also multiplied by the newest entry's `out_of_map_fade` (visuals.hpp's
 ///   `TrailEntry`), so a round that left the map fades out with its trail; beam trails keep their

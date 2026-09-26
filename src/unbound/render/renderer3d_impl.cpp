@@ -576,6 +576,11 @@ class Renderer3d final : public Renderer {
     };
 
     void updateTrails(FrameScene const& s) {
+        if (s.round_epoch != m_round_epoch) {
+            m_projectile_trails.clear();
+            m_beam_trails.clear();
+            m_round_epoch = s.round_epoch;
+        }
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
                 if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
@@ -588,6 +593,13 @@ class Renderer3d final : public Renderer {
                 trail.push_back(
                     TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
                                static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
+            }
+            for (EndedRound const& r : s.ended_rounds) {
+                if (isBeamTrailProjectile(weapon::projectile(r.weapon))) {
+                    addEndedBeamTrail(r);
+                    continue;
+                }
+                mergeEndedRound(m_projectile_trails[r.id], r);
             }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
@@ -660,6 +672,24 @@ class Renderer3d final : public Renderer {
                  segment.start.z.numerical_value_in(mm)};
         cache.end = Vec3{segment.end.x.numerical_value_in(mm), segment.end.y.numerical_value_in(mm),
                          segment.end.z.numerical_value_in(mm)};
+    }
+
+    /// \brief Creates a beam trail from an ended beam-kind round `r` (muzzle straight to where it
+    ///   ended) when none exists for its id yet, so a slug that spawned and ended between two
+    ///   rendered frames is still drawn; an existing beam trail for that id is left unchanged.
+    void addEndedBeamTrail(EndedRound const& r) {
+        auto [it, inserted] = m_beam_trails.try_emplace(r.id);
+        if (!inserted) return;
+        BeamCache& cache = it->second;
+        cache.muzzle = toPhysicsVec3(r.muzzle);
+        unbound::Vec3<Length> const end = toPhysicsVec3(r.end_position);
+        cache.start =
+            Vec3{cache.muzzle.x.numerical_value_in(mm), cache.muzzle.y.numerical_value_in(mm),
+                 cache.muzzle.z.numerical_value_in(mm)};
+        cache.end = Vec3{end.x.numerical_value_in(mm), end.y.numerical_value_in(mm),
+                         end.z.numerical_value_in(mm)};
+        cache.spawn_ns = toNanos(r.spawn_tick);
+        cache.kind = weapon::projectile(r.weapon);
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
@@ -1256,7 +1286,7 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            drawProjectiles(s);
+            drawProjectiles(s, cam.position, grapple_line_viewport_px_per_radian);
             drawExplosions(s);
         }
         // Map-select's own live-pick preview is screen-space now (drawn earlier
@@ -1321,10 +1351,18 @@ class Renderer3d final : public Renderer {
     ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
     ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
     ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer. Every alpha
-    ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map).
+    ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone end and
+    ///   streak sample is widened to at least `k_projectile_trail_min_px` on screen at its own
+    ///   distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle).
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
-                    SDL_FColor const& color, float fade) {
+                    SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
+                    double viewport_px_per_radian) {
+        auto const floored = [&](Vec3 const& at, double r) {
+            return std::max(r, projectileTrailFloorRadiusMm(render3d::length(at - camera_pos_mm),
+                                                            viewport_px_per_radian)
+                                   .numerical_value_in(mm));
+        };
         ui::TracerParams const params{
             radius_mm, radius_mm * render::k_tracer_fill_step_radius_factor,
             render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
@@ -1337,8 +1375,9 @@ class Renderer3d final : public Renderer {
                 start_color.a = cone.start_alpha * fade;
                 SDL_FColor end_color = color;
                 end_color.a = cone.end_alpha * fade;
-                m_entity->addTranslucentOrientedCone(cone.start, cone.end, cone.start_radius_mm,
-                                                     cone.end_radius_mm, start_color, end_color);
+                m_entity->addTranslucentOrientedCone(
+                    cone.start, cone.end, floored(cone.start, cone.start_radius_mm),
+                    floored(cone.end, cone.end_radius_mm), start_color, end_color);
             }
             return;
         }
@@ -1346,11 +1385,18 @@ class Renderer3d final : public Renderer {
              ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns)) {
             SDL_FColor streak_color = color;
             streak_color.a = sample.alpha * fade;
-            m_entity->addTranslucentSphere(sample.center, sample.radius_mm, streak_color);
+            m_entity->addTranslucentSphere(sample.center, floored(sample.center, sample.radius_mm),
+                                           streak_color);
         }
     }
 
-    void drawProjectiles(FrameScene const& s) {
+    /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
+    ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
+    ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its
+    ///   radius raised to `projectileTrailFloorRadiusMm` at that distance; a hover-mine head keeps
+    ///   the settled mine's size.
+    void drawProjectiles(FrameScene const& s, Vec3 const& camera_pos_mm,
+                         double viewport_px_per_radian) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
         // current snapshot spans; the streak fades by age within each kind's window.
         double const frac = s.snapshot_arrival_ns < 0
@@ -1392,8 +1438,13 @@ class Renderer3d final : public Renderer {
                 }
             }
 
-            drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade);
+            drawTracer(path, projectileBody(p), radius_mm, sim_now_ns, color, fade, camera_pos_mm,
+                       viewport_px_per_radian);
             color.a *= fade;
+            double const head_floor_mm =
+                projectileTrailFloorRadiusMm(render3d::length(head - camera_pos_mm),
+                                             viewport_px_per_radian)
+                    .numerical_value_in(mm);
             auto const add_cylinder = [&](Vec3 const& center, Vec3 const& axis, double radius,
                                           double half_length, SDL_FColor const& c) {
                 if (faded) {
@@ -1405,11 +1456,13 @@ class Renderer3d final : public Renderer {
             if (is_disc) {
                 render::DiscPose const disc = render::discPose(p);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
-                add_cylinder(head, axis, disc.radius_mm, disc.half_thickness_mm, color);
+                add_cylinder(head, axis, std::max(disc.radius_mm, head_floor_mm),
+                             disc.half_thickness_mm, color);
             } else if (render::isBoltProjectile(projectileBody(p))) {
                 render::BoltPose const bolt = render::boltPose(p);
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
-                add_cylinder(head, axis, bolt.radius_mm, bolt.half_length_mm, color);
+                add_cylinder(head, axis, std::max(bolt.radius_mm, head_floor_mm),
+                             bolt.half_length_mm, color);
             } else if (is_hover_mine) {
                 // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade draws the SAME
                 // two-disc figure (same k_mine_radius_mm/half_thickness the settled deployable
@@ -1427,10 +1480,17 @@ class Renderer3d final : public Renderer {
                              mine_half_thickness_mm * 0.5, mine_color);
                 add_cylinder(head, toVec3(axes.vertical), mine_radius_mm,
                              mine_half_thickness_mm * 0.5, mine_color);
-            } else if (faded) {
-                m_entity->addTranslucentSphere(head, radius_mm, color);
             } else {
-                m_entity->addSphere(head, radius_mm, color);
+                double const head_radius_mm =
+                    projectileTrailRadiusMm(projectileBody(p),
+                                            render3d::length(head - camera_pos_mm),
+                                            viewport_px_per_radian)
+                        .numerical_value_in(mm);
+                if (faded) {
+                    m_entity->addTranslucentSphere(head, head_radius_mm, color);
+                } else {
+                    m_entity->addSphere(head, head_radius_mm, color);
+                }
             }
         }
 
@@ -1456,7 +1516,8 @@ class Renderer3d final : public Renderer {
                     {toRenderVec3(entries[n - 1].position), entries[n - 1].timestamp_ns});
             }
 
-            drawTracer(path, kind, radius_mm, sim_now_ns, color, entries.back().out_of_map_fade);
+            drawTracer(path, kind, radius_mm, sim_now_ns, color, entries.back().out_of_map_fade,
+                       camera_pos_mm, viewport_px_per_radian);
         }
 
         // A beam-kind round gone from s.projectiles (despawned, or -- typically -- a one-tick-
@@ -1512,6 +1573,7 @@ class Renderer3d final : public Renderer {
     std::map<std::uint64_t, std::deque<TrailEntry>> m_projectile_trails;
     std::int64_t m_last_projectile_trail_tick_ns = -1;
     std::map<std::uint64_t, BeamCache> m_beam_trails;
+    std::uint64_t m_round_epoch = 0;
 };
 
 }  // namespace
