@@ -127,8 +127,10 @@ struct GameConfig {
     // Whether a served session clamps every client to a shared plane. "none"
     // (default) = unclamped: each client's view decides its heading (third/
     // first get free mouselook heading). "y0" = clamped to the fixed y=0
-    // slice, reproducing the old shared-slice networked play. The listen-host
-    // and the dedicated --serve both honor this and announce it to joiners.
+    // slice, reproducing the old shared-slice networked play. "no_slice" =
+    // unclamped like "none", and clients may not use the 2D slice view
+    // (mouselook only). The listen-host and the dedicated --serve both honor
+    // this and announce it to joiners.
     std::string server_clamp = "none";
     // Seconds a fresh spawn spends held (materialising) before it can move,
     // fire or take damage: confirming a pick publishes the RespawnRequest
