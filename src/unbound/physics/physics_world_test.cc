@@ -3314,7 +3314,7 @@ PlayerInputState dashRightInput() {
     return input;
 }
 
-// Criterion 4: from rest in the air, one dash adds dashImpulse() horizontally, costs exactly
+// Criterion 4: from rest in the air, one dash adds dashImpulse(suit, 0) horizontally, costs exactly
 // dashEnergyCost() and leaves exactly dashOverchargeNs().
 void expectDashFromRestMatchesTheSuit(suit::SuitType suit) {
     GameMap const map = makeFlatTestMap();
@@ -5568,7 +5568,7 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     EXPECT_GT(jumped.body.velocity.z, 0 * mm / s);
 
     // dash_pressed with a direction held, from rest: a speed jump of at least
-    // dashImpulse() * 0.9 (PLAN-keymapping "Sim mapping").
+    // dashImpulse(suit, 0) * 0.9 for a horizontal dash (PLAN-keymapping "Sim mapping").
     PlayerState at_rest = freshAgent();
     at_rest.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     PlayerInputState dash_input;
