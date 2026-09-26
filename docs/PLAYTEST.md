@@ -407,3 +407,13 @@ Settings: `./play`, 1080p and 720p, both backends unless stated.
 692. Host changes the map from chat (`/map <name>`). The joiner lands on the spawn screen with a visible cursor that can pick a spawn; after spawning in third person the mouse looks around again. Repeat locally. Wrong: no cursor on the spawn screen, or a dead mouse after spawning.
 693. Press N, open a weapon combo, press Esc: only the list closes. Esc again: the screen closes and no settings menu opens. Esc once more: the settings menu opens. Wrong: Esc does nothing with the list open (the plan's ImGui assumption; fixed in round 1).
 694. Press N, click into the loadout name field, press Esc: only the field is left, the screen stays. Then hold Esc down: the screen closes and the settings menu does NOT open from the key repeat.
+
+## EC. Tracer visibility (PLAN-tracer-visibility, merged 2026-09-27 `e9f1157`; RoundLedger, ended-round merge, round epoch, pixel floor and boss volley tested; 3 px floor and first-person pellets photographed in `/tmp/unbound_sv/tracer/b3_*`, `b4_*`; never photographed: rounds that end between frames (the scene viewer fills no ledger), chaingun at 50 m+, the 2D slice view)
+
+695. Tutorial boss phase: stand right behind the boss (within 3 m). Correct: every shotgun volley draws its pellets as short streaks from the barrel to you. Wrong: you take damage with nothing drawn.
+696. Stand in front: the boss fires mortar, disc and grenade only (no shotgun).
+697. 3D, `rolling_hills`: chaingun at a target 50 m away. Correct: a thin but clearly visible line all the way. Wrong: the trail vanishes after ~20 m. Over-corrected: fat ropes that hide the target. Also look at it over a grey structure (the art critic found the olive tracer nearly invisible there).
+698. Same in the 2D slice view: bullet trails are as wide as in 3D at comparable zoom and do not flicker between 1 and 2 pixels.
+699. 720p and 1080p both.
+700. Respawn (local) while bots are firing, and change map with `/map`: no old trails reappear or hang in the air after the respawn. Wrong: streaks from before the respawn, or new streaks starting from an old muzzle.
+701. Joiner (`--host` plus `--connect 127.0.0.1`): the host fires the chaingun past the joiner at a target. On the joiner's screen the streak ends at the target. Wrong: it runs on past the target. Expected gap (filed): a remote shot that lands within about one round trip, e.g. the host's point-blank shotgun, is still not drawn on the joiner.

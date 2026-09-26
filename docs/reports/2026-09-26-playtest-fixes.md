@@ -141,3 +141,17 @@ MERGED `f0f87f1`, 213/213 tests. One fix round, counted; reviewer "mergeable as 
 - plan file: deleted.
 - worktree and branch: worktree left (sandbox), branch kept.
 - journals: unchanged: none.
+
+### PLAN-tracer-visibility
+
+Every shot is now drawn, including rounds that end between frames (a round ledger feeds their muzzle and end into the trails), bullet trails keep a 3 px on-screen floor at range in both backends, and the tutorial boss keeps its shotgun for a target behind it. Review found old trails reappearing after a local respawn and a joiner's streaks overshooting the target (D12); round 1 fixed both, and main was merged into the branch to resolve a test-file conflict.
+
+MERGED `e9f1157`, 214/214 tests. One fix round, counted; reviewer "mergeable"; art critic "mergeable as is" (four batches, `/tmp/unbound_sv/tracer/`).
+- STATUS: touched: new "Tracer visibility" bullet.
+- ISSUES: touched: new "Tracer-visibility leftovers".
+- PLAYTEST: touched: §EC 695-701.
+- KEYS: unchanged: no bindings.
+- MAP: touched: app `round_ledger`, render `:ended_round` (name-status: two headers added).
+- plan file: deleted.
+- worktree and branch: worktree left (sandbox), branch kept.
+- journals: unchanged: none.
