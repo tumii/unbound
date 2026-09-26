@@ -101,8 +101,10 @@ namespace unbound {
 ///   k_delta_snapshot headers (net/messages.hpp). Bumped to 47 (PLAN-client-actions Phase 3): the
 ///   game events ride k_game_events, whose header carries the host's map generation (`u32`)
 ///   before the event count, the Welcome carries the host's current map generation (`u32`) after
-///   the agent id, and k_events/k_event_ack are retired.
-inline constexpr std::uint8_t k_snapshot_format_version = 47;
+///   the agent id, and k_events/k_event_ack are retired. Bumped to 48 (PLAN-projectile-map-edge): a
+///   projectile carries `left_map_at` (`u8` presence, then the tick when present) after
+///   `attach_offset`.
+inline constexpr std::uint8_t k_snapshot_format_version = 48;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
@@ -137,6 +139,8 @@ enum class SnapshotSections : std::uint8_t {
 /// Little-endian, fixed-width encoding of the authoritative sim state.
 /// WorldState is the snapshot channel, WorldInput the input channel. Field
 /// order/width is fixed, so a given value always encodes to the same bytes.
+/// Each projectile ends with `ProjectileState::left_map_at`: a `u8` presence byte (0 empty, else
+/// present) and, when present, the tick, encoded like `spawn_timestamp`.
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
 // assigned-id remap is a caller concern at this boundary, not baked in here.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
