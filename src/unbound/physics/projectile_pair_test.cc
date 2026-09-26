@@ -379,6 +379,33 @@ TEST(ProjectilePairTest, OverlappingBallsArePushedApartBothMoving) {
     EXPECT_GT(xMm(rounds[1]), xMm(before[1]));
 }
 
+// A mid-tick non-triggering pair stops at its hit_t points: each on its own segment, at the same
+// fraction of it, and the two just touching.
+TEST(ProjectilePairTest, MidTickBouncyPairEndsAtItsHitPoints) {
+    WeaponType const ball = WeaponType::k_ball_launcher;
+    std::vector<ProjectileState> const before = headOn(ball, ball);
+    std::vector<ProjectileState> rounds = before;
+    resolve(&rounds);
+
+    auto const fraction = [](ProjectileState const& in, ProjectileState const& out) {
+        double const start = static_cast<double>(toMillimeters(in.prev_position.x));
+        double const end = static_cast<double>(xMm(in));
+        return (static_cast<double>(xMm(out)) - start) / (end - start);
+    };
+    for (int i = 0; i < 2; ++i) {
+        auto const k = static_cast<std::size_t>(i);
+        EXPECT_QUANTITY_EQ(before[k].position.y, rounds[k].position.y) << "on its own segment";
+        EXPECT_QUANTITY_EQ(before[k].position.z, rounds[k].position.z) << "on its own segment";
+        double const t = fraction(before[k], rounds[k]);
+        EXPECT_GT(t, 0.0) << i;
+        EXPECT_LT(t, 1.0) << i;
+    }
+    EXPECT_NEAR(fraction(before[0], rounds[0]), fraction(before[1], rounds[1]), 0.01)
+        << "the same hit_t along both segments";
+    EXPECT_NEAR(static_cast<double>(xMm(rounds[1]) - xMm(rounds[0])), 2.0 * radiusMm(ball), 2.0)
+        << "the earliest contact: just touching";
+}
+
 // Reviewer D1: two grenades head-on at 25 m/s each, 200 mm apart at tick start, close far more
 // than one combined diameter per tick. They must rebound on their own sides.
 TEST(ProjectilePairTest, FastBouncyPairReboundsInsteadOfPassingThrough) {
@@ -648,6 +675,48 @@ TEST(ProjectilePairSmokeTest, SideBySideOverlappingBallsAdvanceEveryTick) {
         ++checked;
     }
     EXPECT_GT(checked, 10);
+}
+
+// Reviewer R1: a mortar shell inside its bounce window falls vertically at its launch speed onto
+// a ball resting on the ground. The ball is never driven below the ground and never hangs.
+TEST(ProjectilePairSmokeTest, MortarFallingOnARestingBallNeverSinksOrFreezesIt) {
+    GameMap const map = openMap();
+    WeaponType const mortar = WeaponType::k_mortar;
+    WeaponType const ball = WeaponType::k_ball_launcher;
+    ASSERT_EQ(weapon::behavior(mortar), ImpactBehavior::k_bouncy);
+    auto const speed =
+        static_cast<std::int64_t>(weapon::describe(mortar).launch_speed.numerical_value_in(mm / s));
+    ASSERT_GT(speed, 0);
+    auto const r = static_cast<Millimeters>(std::lround(radiusMm(ball)));
+
+    WorldState world;
+    ProjectileState resting = round(ball, 1);
+    resting.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, r * mm};
+    resting.prev_position = resting.position;
+    ProjectileState shell = round(mortar, 2);
+    shell.spawn_timestamp = world.tick;
+    shell.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, (r + 3000) * mm};
+    shell.prev_position = shell.position;
+    shell.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -speed * mm / s};
+    world.projectiles = {resting, shell};
+    ASSERT_FALSE(triggersOnProjectileContact(shell, world.tick));
+
+    bool moved = false;
+    for (int t = 0; t < 120; ++t) {
+        ProjectileState const* before = byId(world, 1);
+        ASSERT_NE(before, nullptr);
+        Vec3Point<ExactLength> const prev = before->position;
+        world = stepWorld(world, WorldInput{}, map);
+        ProjectileState const* b = byId(world, 1);
+        ASSERT_NE(b, nullptr);
+        EXPECT_GE(toMillimeters(b->position.z), r - 2) << "below the ground at tick " << t;
+        moved |= !samePoint(prev, b->position);
+        bool const airborne = toMillimeters(prev.z) > r + 5 &&
+                              toMillimeters(b->position.z) > r + 5 &&
+                              b->motion == ProjectileMotion::k_free;
+        if (airborne) EXPECT_FALSE(samePoint(prev, b->position)) << "ball hangs at tick " << t;
+    }
+    EXPECT_TRUE(moved) << "test setup: the shell must hit the ball";
 }
 
 }  // namespace unbound
