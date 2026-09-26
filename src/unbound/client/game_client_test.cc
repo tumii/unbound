@@ -30,6 +30,13 @@
 namespace unbound {
 namespace {
 
+/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
+///   on the input wire.
+PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
+    input.controls.tick = client.predict(input).controls.tick;
+    return input;
+}
+
 // Fixtures (flat map, agents, input patterns, worldSignature) come from
 // testing/net_test_util.hpp, shared across the netcode suites.
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
@@ -45,7 +52,7 @@ TEST(GameClientTest, ReconcileToCurrentSnapshotStaysConsistentWithServer) {
     for (int t = 1; t <= ticks; ++t) {
         // predict() stamps the input with the tick it produces; the stamped
         // input is what crosses the wire.
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         // Input channel over the wire: client serializes its input, server decodes.
         server.setInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
         server.setInput(bot, botInput(t));
@@ -70,7 +77,8 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     int const now = 120;           // client predicts this far ahead
     int const snapshot_tick = 80;  // server has only processed this far
 
-    for (int t = 1; t <= now; ++t) (void)client.predict(egoInput(t));
+    std::vector<PredictedTick> predicted_ticks;
+    for (int t = 1; t <= now; ++t) predicted_ticks.push_back(client.predict(egoInput(t)));
     WorldState const predicted = client.state();
 
     for (int t = 1; t <= snapshot_tick; ++t) {
@@ -80,12 +88,15 @@ TEST(GameClientTest, ReconcileWithLaggingSnapshotRollsBackAndReplays) {
     }
     WorldState const snapshot = server.state();
 
-    // Independent expectation: from the authoritative snapshot, replay the
-    // client's own inputs (ego real, every other agent no-input) forward to now.
+    // Independent expectation: from the authoritative snapshot, replay the client's own
+    // predicted controls and actions (the ego applies what it performed, every other agent gets
+    // default controls and no actions) forward to now.
     WorldState expected = snapshot;
     for (int t = snapshot_tick + 1; t <= now; ++t) {
+        PredictedTick const& tick = predicted_ticks[static_cast<std::size_t>(t - 1)];
         WorldInput wi;
-        wi.agent_inputs = {egoInput(t), PlayerInputState{}};
+        wi.agent_inputs = {AgentInput{tick.controls, tick.actions},
+                           AgentInput{PlayerControls{}, std::vector<AgentAction>{}}};
         expected = stepWorld(expected, wi, map);
     }
 
@@ -144,7 +155,7 @@ TEST(GameClientTest, ConstraintOverrideSurvivesSnapshots) {
     EXPECT_FALSE(client.state().constraint.clamped());  // applied immediately
 
     for (int t = 1; t <= 20; ++t) {
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         server.queueInput(ego, deserializePlayerInput(serializePlayerInput(stamped)));
         server.tick();
     }
@@ -338,7 +349,7 @@ TEST(GameClientTest,
     dash_input.controls.move_right = true;
 
     // Input channel over the wire, exactly like the reconciliation tests above.
-    PlayerInputState const stamped = client.predict(dash_input);
+    PlayerInputState const stamped = predictStamped(client, dash_input);
     server.setInput(carrier, deserializePlayerInput(serializePlayerInput(stamped)));
     server.tick();
 

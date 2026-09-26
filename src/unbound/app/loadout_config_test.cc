@@ -34,6 +34,13 @@
 namespace unbound::app {
 namespace {
 
+/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
+///   on the input wire.
+PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
+    input.controls.tick = client.predict(input).controls.tick;
+    return input;
+}
+
 // Looks up one loadouts-domain EnumField's current choices by key -- fails the calling test if no
 // such field exists.
 std::vector<std::string_view> const& choicesFor(std::string_view key) {
@@ -465,7 +472,7 @@ TEST(LoadoutConfigNetSmokeTest, JoinerConfigSelectingLoadoutThreeSpawnsHeavyWith
         }
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
-        PlayerInputState const stamped = client.predict(in);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -554,7 +561,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
             railgun_in.intents.fire_held = true;
             railgun_in.intents.fire_pressed = (t == 15);
         }
-        PlayerInputState const railgun_stamped = railgun_client.predict(railgun_in);
+        PlayerInputState const railgun_stamped = predictStamped(railgun_client, railgun_in);
         link.client(0).send(serializePlayerInput(railgun_stamped));
 
         PlayerInputState grapple_in;
@@ -567,7 +574,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         // arm hand's own height offset above the feet.
         grapple_in.intents.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
         grapple_in.intents.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
-        PlayerInputState const grapple_stamped = grapple_client.predict(grapple_in);
+        PlayerInputState const grapple_stamped = predictStamped(grapple_client, grapple_in);
         link.client(1).send(serializePlayerInput(grapple_stamped));
 
         for (auto const& [from, dg] : link.server().receive()) {

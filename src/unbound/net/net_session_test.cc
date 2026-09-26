@@ -39,6 +39,13 @@
 namespace unbound {
 namespace {
 
+/// \brief `input` stamped with the tick `client.predict(input)` produced -- what the caller sends
+///   on the input wire.
+PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
+    input.controls.tick = client.predict(input).controls.tick;
+    return input;
+}
+
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 
 struct SessionResult {
@@ -79,7 +86,7 @@ SessionResult runSession(LinkConditions cond, int ticks, int snapshot_cadence) {
         }
 
         // (2) Predict locally and ship the stamped input upstream.
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         link.client().send(serializePlayerInput(stamped));
 
         // (3) Server ingests whatever inputs arrived, steps, emits snapshots.
@@ -122,7 +129,7 @@ TEST(NetSessionTest, ClientHoldsProjectilesWhileFiring) {
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -175,7 +182,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
             }
         }
         PlayerInputState idle;  // the ego (client's agent) does NOT fire
-        PlayerInputState const stamped = client.predict(idle);
+        PlayerInputState const stamped = predictStamped(client, idle);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -234,7 +241,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const stamped = client.predict(joiner_fires(t));
+        PlayerInputState const stamped = predictStamped(client, joiner_fires(t));
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -303,7 +310,7 @@ TEST(NetSessionTest, HostDeployableSyncsAndTheClientsOwnShotDestroysItOnTheHost)
                 last_applied = toNanos(snap.tick);
             }
         }
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -383,7 +390,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.intents.aim_target = turret.center;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        PlayerInputState const stamped = client.predict(in);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -409,7 +416,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
             }
         }
         idle.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        PlayerInputState const stamped = client.predict(idle);
+        PlayerInputState const stamped = predictStamped(client, idle);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));
@@ -497,7 +504,7 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
         std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
         while (toNanos(client.tick()) < target) {
             PlayerInputState const raw = t <= k_lead + k_latency ? PlayerInputState{} : egoInput(t);
-            PlayerInputState const stamped = client.predict(raw);
+            PlayerInputState const stamped = predictStamped(client, raw);
             link.client().send(serializePlayerInput(stamped));
         }
         for (auto const& [from, dg] : link.server().receive()) {
@@ -569,7 +576,7 @@ TEST(NetSessionTest, UnclampedSessionCorrectionsAreNoOpsAndStayUnclamped) {
         while (toNanos(client.tick()) < target) {
             PlayerInputState const raw =
                 t <= k_lead + k_latency ? PlayerInputState{} : free_input(t);
-            PlayerInputState const stamped = client.predict(raw);
+            PlayerInputState const stamped = predictStamped(client, raw);
             link.client().send(serializePlayerInput(stamped));
         }
         for (auto const& [from, dg] : link.server().receive()) {
@@ -658,7 +665,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
         bool const press = (t == 6);  // the slot switch has settled well before this -- one click
         in.intents.fire_held = press;
         in.intents.fire_pressed = press;
-        PlayerInputState const stamped = client.predict(in);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -720,7 +727,7 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
         // Both agents spawn 5m up (see makeAgent) and fall to the flat ground
         // under gravity; press E well after they've settled.
         in.intents.melee_pressed = (t == 350);
-        PlayerInputState const stamped = client.predict(in);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(joiner, deserializePlayerInput(dg));
@@ -826,7 +833,7 @@ TEST(NetSessionTest, ReliableEventDeliveryUnderLoss) {
         }
 
         // --- Client predict + send input ---
-        PlayerInputState const stamped = client.predict(egoInput(t));
+        PlayerInputState const stamped = predictStamped(client, egoInput(t));
         link.client().send(serializePlayerInput(stamped));
 
         // --- Server side: ingest inputs + acks ---
@@ -989,7 +996,7 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
         // Away from +x, the direction the flag itself was thrown in, so the escape path
         // never crosses back over where it lands.
         in.controls.move_left = t > 150;
-        PlayerInputState const stamped = client.predict(in);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
 
         for (auto const& [from, dg] : link.server().receive()) {
@@ -1081,7 +1088,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
         }
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        PlayerInputState const stamped = client.predict(in);
+        PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
         for (auto const& [from, dg] : link.server().receive()) {
             server.setInput(ego, deserializePlayerInput(dg));

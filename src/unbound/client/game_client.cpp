@@ -3,16 +3,18 @@
 #include <algorithm>
 #include <utility>
 
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 
 namespace unbound {
 
 GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
-                       std::size_t input_log_capacity)
+                       std::size_t input_log_capacity, std::uint64_t first_action_seq)
     : m_map(std::move(map)),
       m_local_agent_id(local_agent_id),
       m_world(std::move(initial)),
-      m_log_capacity(input_log_capacity == 0 ? 1 : input_log_capacity) {
+      m_log_capacity(input_log_capacity == 0 ? 1 : input_log_capacity),
+      m_next_action_seq(first_action_seq) {
     for (PlayerState const& agent : m_world.agents) m_loadouts[agent.agent_id] = agent.loadout;
 }
 
@@ -30,7 +32,7 @@ void GameClient::applyLoadouts() {
     }
 }
 
-WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
+WorldInput GameClient::buildInput(AgentInput const& local_input) const {
     WorldInput input;
     input.agent_inputs.reserve(m_world.agents.size());
     for (PlayerState const& agent : m_world.agents) {
@@ -38,26 +40,62 @@ WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
             input.agent_inputs.push_back(local_input);
             continue;
         }
-        input.agent_inputs.push_back(PlayerInputState{});
+        input.agent_inputs.push_back(AgentInput{PlayerControls{}, std::vector<AgentAction>{}});
     }
     return input;
 }
 
-PlayerInputState GameClient::predict(PlayerInputState local_input,
-                                     std::vector<AgentDebugSample>* debug_out) {
+PredictedTick GameClient::predict(PlayerInputState local_input,
+                                  std::vector<AgentDebugSample>* debug_out) {
     // Tick-tag: whatever timestamp the caller sampled (render-thread wall
     // clock) is irrelevant to the sim and would desync the server's
     // application tick from ours -- overwrite it with the tick this input
     // actually produces.
     local_input.controls.tick = m_world.tick + k_physics_tick_ns * ns;
     WorldStepEvents events;
-    m_world = stepWorld(m_world, buildInput(local_input), m_map, /*timing_out=*/nullptr, &events,
-                        debug_out);
-    m_last_attach_refused =
+    m_world = stepWorld(m_world, buildInput(AgentInput{local_input}), m_map,
+                        /*timing_out=*/nullptr, &events, debug_out);
+    PredictedTick predicted;
+    predicted.controls = local_input.controls;
+    predicted.attach_refused =
         std::ranges::find(events.attach_refused, m_local_agent_id) != events.attach_refused.end();
-    m_input_log.emplace_back(m_world.tick, local_input);
+    for (AgentActionRecord const& record : events.actions) {
+        if (record.agent_id != m_local_agent_id) continue;
+        AgentAction action = record.action;
+        action.seq = m_next_action_seq++;
+        predicted.actions.push_back(action);
+        m_action_log.push_back(LoggedAction{action, std::nullopt});
+    }
+    m_input_log.emplace_back(m_world.tick, local_input.controls);
     while (m_input_log.size() > m_log_capacity) m_input_log.pop_front();
-    return local_input;
+    while (m_action_log.size() > m_log_capacity * k_max_actions_per_message) {
+        m_action_log.pop_front();
+    }
+    return predicted;
+}
+
+void GameClient::applyVerdicts(std::vector<ActionVerdict> const& verdicts) {
+    for (ActionVerdict const& verdict : verdicts) {
+        auto const it = std::ranges::find_if(m_action_log, [&](LoggedAction const& logged) {
+            return logged.action.seq == verdict.seq;
+        });
+        if (it == m_action_log.end()) continue;
+        if (verdict.kind == VerdictKind::k_applied_late) {
+            it->applied_at = verdict.applied_at;
+            continue;
+        }
+        AgentAction const rejected = it->action;
+        m_action_log.erase(it);
+        if (rejected.first_projectile_id == 0) continue;
+        std::size_t rounds = 1;
+        for (PlayerState const& agent : m_world.agents) {
+            if (agent.agent_id == m_local_agent_id) rounds = roundsSpawnedBy(agent, rejected);
+        }
+        std::erase_if(m_world.projectiles, [&](ProjectileState const& projectile) {
+            return projectile.id >= rejected.first_projectile_id &&
+                   projectile.id < rejected.first_projectile_id + rounds;
+        });
+    }
 }
 
 void GameClient::setConstraintOverride(MovementConstraint const& constraint) {
@@ -125,9 +163,24 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
     while (!m_input_log.empty() && toNanos(m_input_log.front().first) <= snapshot_ns) {
         m_input_log.pop_front();
     }
-    for (auto const& [produced_tick, local_input] : m_input_log) {
-        (void)produced_tick;
-        m_world = stepWorld(m_world, buildInput(local_input), m_map);
+    std::erase_if(m_action_log, [&](LoggedAction const& logged) {
+        if (logged.applied_at.has_value()) return toNanos(*logged.applied_at) <= snapshot_ns;
+        return toNanos(logged.action.tick) + k_action_late_window_ticks * k_physics_tick_ns <=
+               snapshot_ns;
+    });
+    for (auto const& [produced_tick, controls] : m_input_log) {
+        std::vector<AgentAction> actions;
+        for (LoggedAction const& logged : m_action_log) {
+            if (!logged.applied_at.has_value() && logged.action.tick == produced_tick) {
+                actions.push_back(logged.action);
+            }
+        }
+        for (LoggedAction const& logged : m_action_log) {
+            if (logged.applied_at.has_value() && *logged.applied_at == produced_tick) {
+                actions.push_back(logged.action);
+            }
+        }
+        m_world = stepWorld(m_world, buildInput(AgentInput{controls, std::move(actions)}), m_map);
     }
     if (!full) {
         m_world.projectiles = std::move(saved_projectiles);
