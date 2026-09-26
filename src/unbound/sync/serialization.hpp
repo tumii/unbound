@@ -91,8 +91,11 @@ namespace unbound {
 ///   moves from 3 to 4). Bumped to 44 (PLAN-flag-as-projectile): a flag carries `launches` (`u32`)
 ///   after `return_remaining_ns`, `weapon::WeaponType` grows `k_flag_throw` (the weapon byte's
 ///   range check moves up by one), and a `k_flag_throw` projectile whose id does not have bit 62
-///   set and bit 63 clear (`flagProjectileId`) is rejected.
-inline constexpr std::uint8_t k_snapshot_format_version = 44;
+///   set and bit 63 clear (`flagProjectileId`) is rejected. Bumped to 45 (PLAN-client-actions
+///   Phase 1): the per-tick step outputs (`fire_requested_this_tick`, `fired_weapon`,
+///   `throw_requested_this_tick`) no longer ride an agent; the rest of Phase 1's agent layout
+///   changes land under the same version.
+inline constexpr std::uint8_t k_snapshot_format_version = 45;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

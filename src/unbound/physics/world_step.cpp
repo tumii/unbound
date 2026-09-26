@@ -118,20 +118,26 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // uncontrolled bots).
     auto const agents_start = std::chrono::steady_clock::now();
     next.agents.reserve(prev.agents.size());
+    // This tick's per-agent step outputs, parallel to next.agents by index until the death prune
+    // at the end of this function (nothing in between adds or removes an agent).
+    std::vector<AgentStepOutput> outputs;
+    outputs.reserve(prev.agents.size());
     for (std::size_t i = 0; i < prev.agents.size(); ++i) {
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         std::uint8_t const live_owned_mines_count =
             liveMineCountForOwner(next.deployables, prev.agents[i].agent_id);
-        PlayerState stepped =
+        AgentStep step_result =
             step(prev.agents[i], in, map, constraint, solids, live_owned_mines_count);
+        PlayerState stepped = std::move(step_result.state);
+        AgentStepOutput const& output = step_result.output;
         // Agent clocks are slaved to the world clock: a freshly (re)spawned
         // agent whose stamp disagrees is snapped into lockstep on its first
         // step, so per-agent time can never drift from the world tick again.
         stepped.timestamp = next.tick;
-        if (stepped.impact_hitpoints_this_tick > 0) {
+        if (output.impact_hitpoints > 0) {
             std::int32_t const removed =
-                applyArmorDamage(stepped, stepped.impact_hitpoints_this_tick, next.tick);
+                applyArmorDamage(stepped, output.impact_hitpoints, next.tick);
             if (removed > 0) {
                 Vec3<ExactSpeed> const lost = prev.agents[i].velocity - stepped.velocity;
                 recordDamageDirection(
@@ -143,7 +149,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                   DamageSource::k_environment});
             }
         }
+        if (events_out != nullptr && output.attach_refused) {
+            events_out->attach_refused.push_back(stepped.agent_id);
+        }
         next.agents.push_back(std::move(stepped));
+        outputs.push_back(output);
     }
     std::int64_t const agents_step_us = microsSince(agents_start);
 
@@ -152,8 +162,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // melee_swing_yaw/melee_swing_pitch), so a joined client needs none of this to see a remote
     // swing.
     if (events_out != nullptr) {
-        for (PlayerState const& agent : next.agents) {
-            if (!agent.melee_requested_this_tick) continue;
+        for (std::size_t i = 0; i < next.agents.size(); ++i) {
+            PlayerState const& agent = next.agents[i];
+            if (!outputs[i].melee_committed) continue;
             events_out->melee_swings.push_back(
                 MeleeSwingEvent{next.tick, agent.agent_id, agent.position, agent.melee_swing_yaw});
         }
@@ -173,7 +184,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
-        if (!agent.fire_requested_this_tick) continue;
+        if (!outputs[i].fire_requested) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         // One fire request spawns weapon::describe(currentWeapon(agent)).firing.pellets projectiles
@@ -202,7 +213,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // The arm's launch: independent of the fire loop above, so a chaingun burst and an arm
     // launch on the same tick get consecutive projectile ids (both draw from the same per-agent
     // projectiles_spawned counter) and each its own FireEvent -- see
-    // PlayerState::throw_requested_this_tick. armPlaces (weapon.hpp) decides whether this is a
+    // AgentStepOutput::throw_released. armPlaces (weapon.hpp) decides whether this is a
     // PLACEMENT (the protector, or a ground mine: an arm throwable with behavior k_placed) instead
     // of a throw: a protector placement first destroys the placer's own previous protector, if any
     // (cap replacement, "placing a new one destroys the owner's previous one") -- its own
@@ -210,7 +221,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // skipped by every one of them once hitpoints <= 0.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
-        if (!agent.throw_requested_this_tick) continue;
+        if (!outputs[i].throw_released) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         if (agent.arm_item == ArmItem::k_flag) {
@@ -255,8 +266,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // The grapple's own cast (PLAN-arm-alternatives, extended by PLAN-grapple-physics with a hit
     // kind/target and the rest length the tether pass below reads, and by PLAN-grapple-rope with
     // the k_ground/k_miss outcome split), beside the throw loop above: independent of it
-    // (agent.grapple_requested_this_tick, set by step() on an ArmItem::k_grapple launch, never
-    // agent.throw_requested_this_tick), no projectile, no event, no force of its own here -- just
+    // (AgentStepOutput::grapple_launched, set by step() on an ArmItem::k_grapple launch, never
+    // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
     // the attachment state and the post-cast presentation (grapple_remaining_ns/grapple_miss/
     // grapple_cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
     // (physics/weapon_pose.hpp, PLAN-weapon-presentation) -- the arm-slot launcher's own muzzle, a
@@ -276,7 +287,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // reads the latter for the k_flying_off polyline).
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
-        if (!agent.grapple_requested_this_tick) continue;
+        if (!outputs[i].grapple_launched) continue;
         PlayerInputState const& in =
             i < input.agent_inputs.size() ? input.agent_inputs[i] : k_default_input;
         Vec3<double> const view_aim_dir = aimDirFromViewAngles(agent);
@@ -388,7 +399,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     auto const collision_start = std::chrono::steady_clock::now();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
     // simultaneous shot both land on the same tick they're each requested.
-    resolveMeleeHits(&next.agents, next.tick, damage_out, next.friendly_fire);
+    resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.friendly_fire);
     // owner is a stable agent id, so the self-collision grace applies to
     // the firer only; agents also push apart from each other.
     resolveProjectileCollisions(&next.agents, next.tick, &next.projectiles, damage_out,

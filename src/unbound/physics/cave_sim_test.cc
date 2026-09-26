@@ -70,7 +70,7 @@ double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
-    return step(s, input, map, freeHeading());
+    return step(s, input, map, freeHeading()).state;
 }
 
 // The furthest a tick may legitimately move a body vertically: the motion it

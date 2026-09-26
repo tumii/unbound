@@ -218,15 +218,6 @@ struct PlayerState {
     /// forever). Authoritative, rides the wire.
     std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
 
-    // Transient, recomputed fresh every tick (not durable state, same
-    // spirit as `debug` below): true exactly when this tick's step()
-    // decided a shot should be fired, with which weapon -- read once by
-    // runPhysicsThread immediately after calling step() to actually spawn
-    // the projectile (see projectile.hpp's spawnFiredProjectile), since
-    // step() itself never touches the projectiles vector.
-    bool fire_requested_this_tick = false;
-    weapon::WeaponType fired_weapon = weapon::WeaponType::k_melee;
-
     /// Time since a throw was committed, 0 = arm idle -- see physics_world.hpp's stepArm, which
     /// step() applies to advance this every tick independently of current_slot/
     /// slot_cooldown_remaining above (the hand weapon keeps firing while the arm charges).
@@ -257,16 +248,6 @@ struct PlayerState {
     /// 0, so the very next tick starts the next refill if the pouch is still short -- n missing
     /// items take n * armReloadNs(arm_item) in total. Authoritative, rides the wire.
     NanosecondI64 grenade_reload_remaining_ns = 0 * ns;
-    /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
-    /// exactly on the tick the arm's own throw swing finishes (physics/arm_pose.hpp's
-    /// `ArmPhase::k_throw` reaching progress 1, hand at `throwOrigin`) -- NOT the earlier tick the
-    /// throw was committed (`arm_cooldown_remaining` set to `armFireCooldownNs(arm_item)`); see
-    /// physics_world.cpp's `arm_releases_this_tick` (2026-09-07 art-critic fix round 1: the
-    /// thrown object's departure must coincide with the hand visibly arriving at its release
-    /// pose, not precede it). Read once by stepWorld to spawn the thrown projectile or place the
-    /// deployable (see projectile.hpp's spawnThrownProjectile, world_step.cpp's `armPlaces`
-    /// branch).
-    bool throw_requested_this_tick = false;
 
     /// What the cord is attached to: `k_none` (no cord; `grapple_remaining_ns` alone may still
     /// draw the 1 s miss line), `k_world` (a structure or deployable: the fixed point
@@ -312,17 +293,6 @@ struct PlayerState {
     /// k_flying_off cord flies away from (`grappleRopeGeometry`). Meaningless while
     /// `grapple_miss != k_flying_off`. Authoritative, rides the wire.
     Vec3Point<ExactLength> grapple_cast_origin;
-    /// Transient, recomputed fresh every tick (same spirit as throw_requested_this_tick): true
-    /// exactly when this tick's step() launched the grapple (`arm_item == ArmItem::k_grapple`),
-    /// read once by stepWorld to cast the hook (see physics/grapple.hpp's grappleCast). Never
-    /// serialised.
-    bool grapple_requested_this_tick = false;
-
-    // Transient, recomputed fresh every tick (same spirit as
-    // fire_requested_this_tick): true when this tick's structure contact
-    // refused a ski grab because the rebound was too hard to hold. Cosmetic
-    // (HUD feedback) and locally predicted, so it never rides the wire.
-    bool attach_refused = false;
 
     /// Time left in the current melee swing, 0 = no swing out -- see physics_world.hpp's
     /// melee commit rule in step(): decays by dt each tick, reset to meleeOf(...).swing on a
@@ -345,16 +315,6 @@ struct PlayerState {
     /// resolveMeleeHits and every renderer's meleeBladePose, so a joined client sees the identical
     /// tilted wedge. Authoritative, rides the wire.
     std::int16_t melee_swing_pitch = 0;
-    /// Transient, recomputed fresh every tick (same spirit as fire_requested_this_tick): true
-    /// exactly when this tick's step() committed a new melee swing, read once by stepWorld's
-    /// resolveMeleeHits to resolve this attacker's arc. Never rides the wire.
-    bool melee_requested_this_tick = false;
-    /// Transient, recomputed fresh every tick (same spirit as melee_requested_this_tick): the armor
-    /// hitpoints this tick's step() demands for the surface impacts it resolved,
-    /// `impactHitpoints(armorMax, sum of surfaceImpactEnergy over every impact resolution this
-    /// tick)` (physics/impact_damage.hpp); 0 when none, and 0 on every step() path that resolves no
-    /// impact. Applied (and turned into a DamageEvent) by stepWorld. Never rides the wire.
-    std::int32_t impact_hitpoints_this_tick = 0;
 
     /// The input's view angles at this tick (`PlayerInputState::view_yaw`/`view_pitch`, same
     /// units), copied verbatim by step() -- including for a held body, via heldInput -- so every
@@ -409,11 +369,12 @@ struct PlayerState {
 ///   (fed a charge of 0 into `stepArm`, never resumed once overcharge ends -- a genuinely fresh
 ///   charge must be committed); (b) a charge already committed and released on an EARLIER,
 ///   not-yet-overcharged tick, now mid-swing and due to spawn its projectile/deployable/flag-throw
-///   on THIS overcharged tick, has that release itself suppressed too (`throw_requested_this_tick`
-///   forced false) -- the pouch/mine-slot cost was already paid at that earlier commit and is
-///   never refunded, and the cooldown still counts down to 0 on its own schedule regardless, but
-///   no projectile/deployable/flag ever spawns for the missed release. Flag grab/return/capture
-///   (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of a carried flag
+///   on THIS overcharged tick, has that release itself suppressed too
+///   (`AgentStepOutput::throw_released` forced false) -- the pouch/mine-slot cost was already paid
+///   at that earlier commit and is never refunded, and the cooldown still counts down to 0 on its
+///   own schedule regardless, but no projectile/deployable/flag ever spawns for the missed release.
+///   Flag grab/return/capture (physics/flag_step.hpp's `resolveFlagTouches`) and the forced drop of
+///   a carried flag
 ///   (`dropFlagsOfOverchargedCarriers`) are NOT gated through `step()`/`prev` at all: they run
 ///   later in `stepWorld`, after every agent's own `step()`, and read `isOvercharged` against that
 ///   POST-step (`next`) state instead -- so a carrier is dropped, and can neither grab nor return,

@@ -1296,6 +1296,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the simulated-ping path's rendered world is only a prediction) --
         // hit confirmation reads its events directly, regardless of k_networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
+        session_view.setAttachRefused(
+            std::ranges::find(server.events().attach_refused, k_ego_agent_id) !=
+            server.events().attach_refused.end());
         // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.
@@ -1616,6 +1619,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
+        session_view.setAttachRefused(
+            std::ranges::find(host.events().attach_refused, k_ego_agent_id) !=
+            host.events().attach_refused.end());
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
                           SoundOrigin::k_local, host_now_ns, sound_queue);
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
@@ -2438,6 +2444,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns;
                  ++steps) {
                 PlayerInputState const stamped = client->predict(input);
+                if (client->lastAttachRefused()) session_view.setAttachRefused(true);
                 input_history.push_back(stamped);
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
             }
@@ -2506,6 +2513,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment).
         session_view.publish(session_view_buffer);
+        // The refusal cue is per predicted tick: cleared once published.
+        session_view.setAttachRefused(false);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

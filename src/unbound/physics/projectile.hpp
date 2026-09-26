@@ -698,8 +698,8 @@ inline constexpr MilliMeterF64 k_degenerate_aim_from_spawn_mm = 5.0 * mm;
 ///   weapon's row (a thumper round flies as an impact/impulse grenade, a grenade launcher round as
 ///   a bouncy/impulse one; neither is configurable from the loadout screen, unlike the arm's own
 ///   throwable, see spawnThrownProjectile), and `resolveProjectileCollisions` reads its
-///   `flat_hit_damage`. Called by runPhysicsThread/stepWorld exactly when
-///   PlayerState::fire_requested_this_tick is set by step(), once per
+///   `flat_hit_damage`. Called by stepWorld exactly when the agent's
+///   `AgentStepOutput::fire_requested` is set by step(), once per
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 /// \pre `state.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
@@ -725,7 +725,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   payload, so both the direct-hit damage (`resolveProjectileCollisions`) and, later, the splash
 ///   damage see the halved value; a `k_shock` throwable's own damage rule
 ///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::energy` instead of
-///   this field. Called by stepWorld exactly when PlayerState::throw_requested_this_tick is set,
+///   this field. Called by stepWorld exactly when `AgentStepOutput::throw_released` is set,
 ///   `arm_item == k_grenade` and `armPlaces` is false (so `state.arm_weapon` is a throwable that
 ///   flies).
 /// \pre `weapon::projectile(state.arm_weapon) != weapon::ProjectileType::k_none` (the returned

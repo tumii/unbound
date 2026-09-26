@@ -964,7 +964,7 @@ TEST(ReplayTest, StepWorldEmitsDespawnEvents) {
 }
 
 // PLAN-arm-weapon: the arm's own fields (arm_charge_ns/arm_cooldown_remaining/
-// arm_item/throw_requested_this_tick) are as pure a function of (prev, input,
+// arm_item) and the thrown rounds are as pure a function of (prev, input,
 // map) as the rest of step(), so a recorded throw_held duty cycle re-simulates
 // bit-identically too.
 std::vector<std::int64_t> armSignature(WorldState const& w) {
@@ -973,7 +973,6 @@ std::vector<std::int64_t> armSignature(WorldState const& w) {
         sig.push_back(toNanos(a.arm_charge_ns));
         sig.push_back(toNanos(a.arm_cooldown_remaining));
         sig.push_back(static_cast<std::int64_t>(a.arm_item));
-        sig.push_back(a.throw_requested_this_tick ? 1 : 0);
     }
     return sig;
 }
@@ -995,10 +994,11 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
     WorldState a = initial;
     bool ever_launched = false;
     for (int t = 0; t < ticks; ++t) {
-        a = stepWorld(a, inputs[t], map);
+        WorldStepEvents events;
+        a = stepWorld(a, inputs[t], map, nullptr, &events);
         trajectory_a.push_back(armSignature(a));
-        for (PlayerState const& agent : a.agents) {
-            ever_launched = ever_launched || agent.throw_requested_this_tick;
+        for (FireEvent const& fire : events.fires) {
+            ever_launched = ever_launched || weapon::isArmThrowable(fire.weapon);
         }
     }
     EXPECT_TRUE(ever_launched) << "the script never actually exercised a throw";

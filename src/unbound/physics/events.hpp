@@ -212,6 +212,9 @@ struct WorldStepEvents {
     std::vector<DeployableDamageEvent> deployable_damage;
     std::vector<DeployableDestroyedEvent> deployable_destroyed;
     std::vector<FlagEvent> flags;
+    /// \brief The agent id of every agent whose step() refused a ski grab this tick (too hard to
+    ///   hold), in agent order; filled by stepWorld. The HUD's refusal cue reads the ego's entry.
+    std::vector<std::uint64_t> attach_refused;
 };
 
 }  // namespace unbound

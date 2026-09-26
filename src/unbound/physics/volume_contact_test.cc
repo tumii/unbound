@@ -68,7 +68,7 @@ double yMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepAgent(PlayerState const& s, PlayerInputState const& input, GameMap const& map) {
-    return step(s, input, map, freeHeading());
+    return step(s, input, map, freeHeading()).state;
 }
 
 ProjectileState makeProjectile(weapon::ProjectileType kind, double x_mm, double y_mm, double z_mm,

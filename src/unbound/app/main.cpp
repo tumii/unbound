@@ -2927,6 +2927,7 @@ int main(int argc, char** argv) {
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        scene.ego_attach_refused = view->attach_refused;
 
         // Live in-progress drag: the anchor the backend previews the direction line from (and, on
         // the way to confirm, faces).

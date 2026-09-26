@@ -60,6 +60,10 @@ class GameClient {
     /// \detail Applied immediately on set and again at the top of every applySnapshot.
     void setMatchOverride(MatchPhase phase, bool friendly_fire);
 
+    /// \brief Whether the local agent's step refused a ski grab in the most recent predict()
+    ///   (false before the first predict and when the local agent has no body).
+    [[nodiscard]] bool lastAttachRefused() const { return m_last_attach_refused; }
+
     WorldState const& state() const { return m_world; }
     TickPoint tick() const { return m_world.tick; }
     std::uint64_t localAgentId() const { return m_local_agent_id; }
@@ -98,6 +102,7 @@ class GameClient {
     // agent set the snapshot has -- robust to agents joining/leaving.
     std::deque<std::pair<TickPoint, PlayerInputState>> m_input_log;
     std::size_t m_log_capacity;
+    bool m_last_attach_refused = false;
 };
 
 }  // namespace unbound

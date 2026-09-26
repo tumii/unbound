@@ -490,7 +490,7 @@ double xMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.po
 double zMm(PlayerState const& s) { return static_cast<double>(toMillimeters(s.position.z)); }
 
 PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
-    return step(s, input, tutorialMap());
+    return step(s, input, tutorialMap()).state;
 }
 
 // Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
@@ -498,7 +498,7 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 // otherwise silently pin y back to 0 every tick, exactly the 2D-course mode PLAN-tutorial-3d-
 // parcours's own stations move away from).
 PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
-    return step(s, input, tutorialMap(), freeHeading());
+    return step(s, input, tutorialMap(), freeHeading()).state;
 }
 
 // Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off

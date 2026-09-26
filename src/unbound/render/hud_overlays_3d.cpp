@@ -340,7 +340,7 @@ HudElement const& defaultDebugVectorsElement() {
 }  // namespace
 
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
-                           int viewport_h, unbound::PlayerState const& state,
+                           int viewport_h, unbound::PlayerState const& state, bool attach_refused,
                            unbound::GameMap const& map) {
     // attach_refused is a single 100 Hz sim tick's one-shot flag but this draws
     // once per render frame, so it's latched into a wall-clock timer here --
@@ -348,7 +348,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
     // (k_hitmarker_duration_ns), sized for this render-local (non-networked)
     // flag instead of a cross-thread event buffer.
     static double last_refused_at_s = -1e9;
-    if (state.attach_refused) last_refused_at_s = ImGui::GetTime();
+    if (attach_refused) last_refused_at_s = ImGui::GetTime();
     bool const refused_flash =
         ImGui::GetTime() - last_refused_at_s < k_attach_refused_flash_duration_s;
 
