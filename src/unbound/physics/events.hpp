@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {
@@ -215,6 +216,11 @@ struct WorldStepEvents {
     /// \brief The agent id of every agent whose step() refused a ski grab this tick (too hard to
     ///   hold), in agent order; filled by stepWorld. The HUD's refusal cue reads the ego's entry.
     std::vector<std::uint64_t> attach_refused;
+    /// \brief Every action an agent performed this tick, per agent in agent order and per agent in
+    ///   step()'s evaluation order (`AgentStepOutput::actions`); filled by stepWorld. A spawning
+    ///   action carries the `LaunchBasis` and first projectile id it spawned from; a decided action
+    ///   has `seq` 0.
+    std::vector<AgentActionRecord> actions;
 };
 
 }  // namespace unbound

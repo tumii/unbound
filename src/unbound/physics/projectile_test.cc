@@ -2374,7 +2374,11 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
                                   input.intents.aim_target.z};
     Vec3<double> const capsule_center_dir = normalized(aim_target - capsule_center);
     Vec3<Length> const muzzle = muzzlePoint(state, capsule_center_dir);
-    Vec3<double> const expected_dir = normalized(aim_target - muzzle);
+    EXPECT_NEAR(toMillimeters(fired.position.x), muzzle.x.numerical_value_in(mm), 0.5);
+    EXPECT_NEAR(toMillimeters(fired.position.y), muzzle.y.numerical_value_in(mm), 0.5);
+    EXPECT_NEAR(toMillimeters(fired.position.z), muzzle.z.numerical_value_in(mm), 0.5);
+    Vec3<Length> const spawn{fired.position.x, fired.position.y, fired.position.z};
+    Vec3<double> const expected_dir = normalized(aim_target - spawn);
 
     Vec3<double> const launch_dir =
         normalized(Vec3<Speed>{fired.velocity} - Vec3<Speed>{state.body.velocity});

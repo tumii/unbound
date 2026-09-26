@@ -9,6 +9,7 @@
 #include <string>
 #include <thread>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -153,17 +154,17 @@ TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition)
     WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input);
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
-    EXPECT_TRUE(result.agent_inputs[1].intents.fire_held);
-    EXPECT_EQ(result.agent_inputs[1].intents.select_slot, 3);
+    EXPECT_TRUE(std::get<PlayerIntents>(result.agent_inputs[1].decisions).fire_held);
+    EXPECT_EQ(std::get<PlayerIntents>(result.agent_inputs[1].decisions).select_slot, 3);
     EXPECT_EQ(result.agent_inputs[1].controls.view_yaw, 1234);
 
     // Every other agent gets a no-op input: no command and no slot selection, so it never
     // switches.
-    EXPECT_FALSE(result.agent_inputs[0].intents.fire_held);
-    EXPECT_FALSE(result.agent_inputs[0].intents.select_slot.has_value());
+    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[0].decisions).fire_held);
+    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[0].decisions).select_slot.has_value());
     EXPECT_EQ(result.agent_inputs[0].controls.view_yaw, 0);
-    EXPECT_FALSE(result.agent_inputs[2].intents.fire_held);
-    EXPECT_FALSE(result.agent_inputs[2].intents.select_slot.has_value());
+    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[2].decisions).fire_held);
+    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[2].decisions).select_slot.has_value());
     EXPECT_EQ(result.agent_inputs[2].controls.view_yaw, 0);
 }
 
@@ -191,8 +192,11 @@ TEST(HeldInputForEgoTest, NoMatchingAgentIdYieldsAllDefaultInputs) {
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
     for (std::size_t i = 0; i < result.agent_inputs.size(); ++i) {
-        EXPECT_FALSE(result.agent_inputs[i].intents.fire_held) << "index " << i;
-        EXPECT_FALSE(result.agent_inputs[i].intents.select_slot.has_value()) << "index " << i;
+        EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[i].decisions).fire_held)
+            << "index " << i;
+        EXPECT_FALSE(
+            std::get<PlayerIntents>(result.agent_inputs[i].decisions).select_slot.has_value())
+            << "index " << i;
     }
 }
 

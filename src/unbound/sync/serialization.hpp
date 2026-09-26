@@ -183,7 +183,11 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr);
-/// @throws std::runtime_error on a bad magic/version or a truncated buffer.
+/// @throws std::runtime_error on a bad magic/version, a truncated buffer, an implausible count, an
+///   agent input whose decisions tag is neither 0 (intents) nor 1 (action list), a present
+///   select slot at/past k_inventory_slot_count, or an action whose kind is at/past
+///   k_action_kind_count, whose slot is at/past k_inventory_slot_count, whose basis pitch lies
+///   outside the view-pitch range or whose thrust has a component outside {-1, 0, 1}.
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
 /// @throws std::runtime_error on a bad magic/version or a truncated buffer.
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);

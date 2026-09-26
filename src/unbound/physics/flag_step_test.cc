@@ -10,6 +10,7 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
@@ -752,7 +753,8 @@ TEST(LaunchFlagTest, CarrierThrowsTowardAimTargetPlusOwnVelocity) {
     input.intents.aim_target = roundedToMm(origin + Vec3<Length>{0.0 * mm, 0.0 * mm, 5000.0 * mm});
 
     WorldStepEvents events;
-    launchFlag(&next, next.agents[0], input, &events);
+    launchFlag(&next, next.agents[0],
+               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), &events);
 
     ASSERT_EQ(next.flags.size(), 1u);
     FlagState const& thrown = next.flags[0];
@@ -794,7 +796,8 @@ TEST(LaunchFlagTest, AimTargetAtTheOriginFallsBackToTheViewDirection) {
     PlayerInputState input;
     input.intents.aim_target = roundedToMm(origin);  // exactly the origin
 
-    launchFlag(&next, next.agents[0], input, nullptr);
+    launchFlag(&next, next.agents[0],
+               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), nullptr);
 
     ASSERT_EQ(next.flags.size(), 1u);
     double const launch_speed = flagThrowSpeed().numerical_value_in(mm / s);
@@ -818,7 +821,8 @@ TEST(LaunchFlagTest, NoCarriedFlagOnlyReleasesTheArm) {
     PlayerInputState input;
     input.intents.aim_target = pointAt(1000.0, 0.0, 0.0);
     WorldStepEvents events;
-    launchFlag(&next, next.agents[0], input, &events);
+    launchFlag(&next, next.agents[0],
+               flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), &events);
 
     EXPECT_TRUE(next.flags.empty());
     EXPECT_EQ(next.agents[0].arm.item, ArmItem::k_grenade);
@@ -1885,7 +1889,8 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
 
         PlayerInputState input;
         input.intents.aim_target = pointAt(5000.0, 0.0, 2000.0);
-        launchFlag(&next, next.agents[0], input, nullptr);
+        launchFlag(&next, next.agents[0],
+                   flagThrowLaunchBasis(next.agents[0], input.intents.aim_target), nullptr);
 
         EXPECT_EQ(next.flags[0].phase, FlagPhase::k_flying) << d.name;
         EXPECT_EQ(next.agents[0].arm.weapon, d.type) << d.name;
@@ -2299,7 +2304,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagDroppedOntoAMineOrAProtectorLeavesItUnhu
         GameMap const map = flatFloor();
         PlayerState const placer = agentAt(3, -6000.0, 0.0, 0.0);
         DeployableState const solid =
-            placedDeployable(kind, placer, PlayerInputState{}, pointAt(0.0, 0.0, 300.0), 1);
+            placedDeployable(kind, placer, 0, pointAt(0.0, 0.0, 300.0), 1);
         WorldState world =
             flyingFlagWorld(pointAt(0.0, 0.0, 3000.0),
                             Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -8000 * (mm / s)});

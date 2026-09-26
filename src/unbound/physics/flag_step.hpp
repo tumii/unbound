@@ -6,6 +6,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -95,18 +96,18 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 ///   be null. Pure over its inputs.
 void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out);
 
-/// \brief The throw of a carried flag by `agent` (called by stepWorld from the throw loop when
-///   `agent.arm.item == k_flag && throw_released` of its step output): with `origin =
-///   throwOrigin(agent, aimDirFromViewAngles(agent))` and `dir` the unit direction from `origin`
-///   toward `input.aim_target` (the view direction when the target is within 1 mm of `origin`),
-///   the flag `agent` holds is launched through `launchFlagProjectile` at pole base `origin`
-///   (rounded to mm) with velocity `agent.body.velocity + dir * flagThrowSpeed()` (rounded to
-///   mm/s), owner `agent.agent_id`, the return timer reset; the arm is released and a
-///   `FlagEvent{k_thrown, agent id, flag team, agent team}` is emitted.
+/// \brief The throw of a carried flag by `agent` from `basis` (called by stepWorld from the throw
+///   loop when `agent.arm.item == k_flag` and a `k_arm_throw` happens; the decide path's basis is
+///   `flagThrowLaunchBasis`, physics/action_gate.hpp): with `dir =
+///   basisViewAimDirection(basis)` (toward `basis.aim_target`, the basis view direction when the
+///   target is within 1 mm of `basis.origin`), the flag `agent` holds is launched through
+///   `launchFlagProjectile` at pole base `basis.origin` with velocity `basis.shooter_velocity + dir
+///   * flagThrowSpeed()` (rounded to mm/s), owner `agent.agent_id`, the return timer reset; the arm
+///   is released and a `FlagEvent{k_thrown, agent id, flag team, agent team}` is emitted.
 /// \pre `agent` is an element of `next->agents`.
 /// \detail When `agent` holds no flag (inconsistent state) only the arm is released and no event
 ///   is emitted. `events_out` may be null.
-void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& input,
+void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
                 WorldStepEvents* events_out);
 
 /// \brief Unearths planted (`k_dropped`) flags pushed by this tick's blasts. Per `k_dropped` flag,

@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdint>
+#include <variant>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1002,7 +1003,7 @@ TEST(ReplayTest, ArmFieldsReplayIdentically) {
     // past spin-up, and release -- so the script actually exercises a launch.
     for (int t = 0; t < ticks; ++t) {
         if (!inputs[t].agent_inputs.empty())
-            inputs[t].agent_inputs[0].intents.throw_held = (t % 70) < 55;
+            std::get<PlayerIntents>(inputs[t].agent_inputs[0].decisions).throw_held = (t % 70) < 55;
     }
 
     std::vector<std::vector<std::int64_t>> trajectory_a;

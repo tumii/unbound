@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -18,14 +19,6 @@
 namespace unbound {
 
 namespace {
-
-Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
-
-Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
-    return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.y.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.z.numerical_value_in(mm))) * mm};
-}
 
 Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
     return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm / s))) * (mm / s),
@@ -287,21 +280,19 @@ void resolveFlagTouches(WorldState* next, WorldStepEvents* events_out) {
     }
 }
 
-void launchFlag(WorldState* next, PlayerState& agent, PlayerInputState const& input,
+void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
                 WorldStepEvents* events_out) {
     std::optional<std::size_t> const index = flagIndexHeldBy(next->flags, agent.agent_id);
     if (!index.has_value()) {
         releaseFlagArm(agent);
         return;
     }
-    Vec3<double> const view_dir = aimDirFromViewAngles(agent);
-    Vec3<Length> const origin = throwOrigin(agent, view_dir);
-    Vec3<Length> const to_aim = toLengthVec(input.intents.aim_target) - origin;
-    Vec3<double> const dir = magnitude(to_aim) < 1.0 * mm ? view_dir : normalized(to_aim);
-    Vec3<Speed> const launch_velocity = Vec3<Speed>{agent.body.velocity} + dir * flagThrowSpeed();
+    Vec3<double> const dir = basisViewAimDirection(basis);
+    Vec3<Speed> const launch_velocity =
+        Vec3<Speed>{basis.shooter_velocity} + dir * flagThrowSpeed();
 
     std::uint8_t const flag_team = next->flags[*index].team_id;
-    launchFlagProjectile(next, *index, toExactLengthPoint(origin), toExactSpeedVec(launch_velocity),
+    launchFlagProjectile(next, *index, basis.origin, toExactSpeedVec(launch_velocity),
                          agent.agent_id);
     releaseFlagArm(agent);
     if (events_out != nullptr) {
