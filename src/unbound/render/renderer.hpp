@@ -234,7 +234,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 
 /// \brief Draws each projectile as a filled circle, colored and sized per its own kind (see
 ///   colorForProjectileKind/weapon::describe).
-/// \detail A `k_grenade` whose chassis hovers (`ChassisProperties::hovers`, physics/projectile.hpp
+/// \detail A `k_grenade` whose weapon hovers (`ContactRule::hovers`, physics/projectile.hpp
 ///   -- today only `weapon::ImpactBehavior::k_hover`) is the one exception
 ///   (PLAN-night6-hover-mine-model): it draws at the settled hover mine deployable's own size,
 ///   matching the deployable it becomes, plus a payload-hued spin cue through its centre

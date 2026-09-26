@@ -153,10 +153,33 @@ std::optional<GroundCrossing> findGroundCrossing(GameMap const& map, Vec3<Length
 
 }  // namespace
 
-// weapon::describe/yieldPropertiesForWeapon now live as
-// constexpr tables in projectile_properties.hpp (included above), copied
-// verbatim from the entity classes' own numbers above -- no out-of-line
-// definition needed here anymore.
+ContactRule contactRule(ProjectileState const& p, TickPoint now) {
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(p.weapon);
+    NanosecondI64 const age = now - p.spawn_timestamp;
+    weapon::ImpactBehavior const behavior = projectileBehavior(p);
+    ContactRule rule;
+    switch (behavior) {
+        case weapon::ImpactBehavior::k_bouncy: {
+            bool const window_open = fuse == nullptr || age < fuse->bounce_window;
+            rule.bounces = window_open;
+            if (!window_open) rule.proximity_radius = fuse->proximity_radius;
+            break;
+        }
+        case weapon::ImpactBehavior::k_sticky:
+            rule.sticks = true;
+            break;
+        case weapon::ImpactBehavior::k_hover:
+            rule.bounces = true;
+            rule.hovers = true;
+            break;
+        default:
+            break;
+    }
+    rule.hard_fuse_due = fuse != nullptr && fuse->hard_fuse > 0 * ns && age >= fuse->hard_fuse &&
+                         p.motion == ProjectileMotion::k_free &&
+                         behavior != weapon::ImpactBehavior::k_hover;
+    return rule;
+}
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint) {
@@ -166,37 +189,26 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint,
                                std::span<StructurePrimitive const> solids) {
-    // A stuck (sticky, past its impact) or hovering (mine, past its settle) grenade skips all
-    // physics/collision entirely -- it neither moves nor falls, and this tick only advances its
-    // own countdown, per chassisProperties(projectileBehavior(prev)). Only grenade bodies ever
-    // reach either motion. Proximity/contact-triggered mine detonation is
-    // resolveProjectileCollisions's job (only it has the agents).
+    NanosecondI64 const tick = k_physics_tick_ns * ns;
+    bool const countdown_running = prev.armed_remaining_ns > 0 * ns;
+    NanosecondI64 const counted_down =
+        countdown_running ? std::max<NanosecondI64>(0 * ns, prev.armed_remaining_ns - tick)
+                          : prev.armed_remaining_ns;
     if (prev.motion == ProjectileMotion::k_stuck || prev.motion == ProjectileMotion::k_hover) {
-        ChassisProperties const chassis_props = chassisProperties(projectileBehavior(prev));
         ProjectileState out = prev;
         out.prev_position = prev.position;
         out.velocity = Vec3<ExactSpeed>{};
         out.impact_solid = -1;
+        out.should_despawn = false;
         if (prev.motion == ProjectileMotion::k_stuck) {
-            out.armed_remaining_ns =
-                std::max<NanosecondI64>(0 * ns, prev.armed_remaining_ns - k_physics_tick_ns * ns);
-            out.should_despawn = out.armed_remaining_ns <= 0 * ns;
-        } else {
-            // 0 (every chassis today, PLAN-mine-behaviour) means "no lifetime of its own" rather
-            // than "already expired" -- matching chassisProperties(...).hard_fuse's own `> 0 * ns`
-            // guard below. Dead in practice for a mine: world_step.cpp removes a k_hover mine from
-            // the projectile list the very tick stepProjectile sets motion_out to k_hover, so no
-            // k_hover projectile ever reaches this branch on a later tick during real play.
-            out.should_despawn = chassis_props.lifetime > 0 * ns &&
-                                 (now - prev.spawn_timestamp) >= chassis_props.lifetime;
+            out.armed_remaining_ns = counted_down;
+            out.should_despawn = counted_down <= 0 * ns;
         }
         return out;
     }
 
-    weapon::ProjectileType const body = projectileBody(prev);
-    weapon::ImpactBehavior const behavior = projectileBehavior(prev);
-    bool const grenade_body = isGrenadeBody(body);
-    weapon::ProjectileDescription const physics = weapon::describe(body);
+    ContactRule const rule = contactRule(prev, now);
+    weapon::ProjectileDescription const physics = weapon::describe(projectileBody(prev));
     Length const radius = physics.radius;
 
     Vec3<Length> const prev_pos = toLengthVec(prev.position);
@@ -215,33 +227,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
     Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
 
-    // Decide bounce-vs-despawn for this projectile kind once, then apply
-    // it uniformly to whichever surface(s) it hits this tick. Test ball
-    // always bounces; chaingun round/disc always despawn on first impact
-    // (chaingun silently, disc flagged for an explosion by
-    // yieldPropertiesForWeapon -- decided by the caller, not here);
-    // grenade/mortar bounce normally until their bounce window elapses,
-    // then despawn (and explode) on their next impact instead.
-    bool should_bounce = bouncesOnImpact(body);
-    // Chassis dispatch (grenade bodies only -- mortar keeps its own unchanged fuseProperties rule):
-    // chassis_props stays default-zero (bounces == false) for every other body, and is only
-    // ever read below inside a `grenade_body` guard.
-    ChassisProperties chassis_props{};
-    if (grenade_body) {
-        chassis_props = chassisProperties(behavior);
-        // The hover chassis (k_mine) may bounce off a wall/the ground for its whole k_free
-        // flight, ungated by bounce_window (unused/0 for it) -- it settles by speed/backstop
-        // instead, below.
-        should_bounce =
-            chassis_props.hovers
-                ? chassis_props.bounces
-                : chassis_props.bounces && now - prev.spawn_timestamp < chassis_props.bounce_window;
-    } else if (body == weapon::ProjectileType::k_mortar_shell) {
-        FuseProperties const fuse = fuseProperties(body);
-        if (now - prev.spawn_timestamp >= fuse.bounce_window) {
-            should_bounce = false;
-        }
-    }
+    bool const should_bounce = rule.bounces;
 
     // Map edges are solid walls, same as the ego -- but a ball's
     // *surface*, not its center, is what should touch the wall.
@@ -488,45 +474,30 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         }
     }
 
-    bool should_despawn = hit_something && !should_bounce;
+    bool should_despawn =
+        (hit_something && !should_bounce) || (countdown_running && counted_down <= 0 * ns);
 
-    // Sticky sticks on its first surface/structure contact -- overrides the generic
-    // despawn-on-non-bouncing-contact decision above, since it doesn't explode on terrain contact
-    // (see weapon::ImpactBehavior's own comment); the hover chassis (k_mine) instead settles once
-    // this tick's post-drag speed drops below k_mine_settle_speed_mm_s, or once
-    // k_mine_settle_max_ns has elapsed since spawn regardless of speed -- with no contact required
-    // at all (mid-air settle), and unaffected by whether it just bounced off something this same
-    // tick. Both zero the velocity and hold position where this tick's geometry resolution already
-    // left it (the contact point, the post-bounce point, or -- settling mid-flight -- wherever it
-    // was this tick).
+    // A sticky round sticks where this tick's geometry resolution stopped it; a hovering one
+    // settles wherever it is once slow enough (or at the backstop), contact or not.
     ProjectileMotion motion_out = prev.motion;
-    NanosecondI64 armed_remaining_out = prev.armed_remaining_ns;
-    if (grenade_body) {
-        if (behavior == weapon::ImpactBehavior::k_sticky && hit_something) {
-            should_despawn = false;
-            motion_out = ProjectileMotion::k_stuck;
-            armed_remaining_out = chassis_props.fuse_after_impact;
-            new_v = Vec3<Speed>{};
-        } else if (chassis_props.hovers && (magnitude(new_v).numerical_value_in(mm / s) <
-                                                static_cast<double>(k_mine_settle_speed_mm_s) ||
-                                            now - prev.spawn_timestamp >= k_mine_settle_max_ns)) {
-            should_despawn = false;
-            motion_out = ProjectileMotion::k_hover;
-            new_v = Vec3<Speed>{};
+    NanosecondI64 armed_remaining_out = counted_down;
+    if (rule.sticks && hit_something) {
+        motion_out = ProjectileMotion::k_stuck;
+        new_v = Vec3<Speed>{};
+        if (!countdown_running) {
+            weapon::Fuse const* const fuse = extension<weapon::Fuse>(prev.weapon);
+            armed_remaining_out = fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
         }
+        should_despawn = armed_remaining_out <= 0 * ns;
+    } else if (rule.hovers && (magnitude(new_v).numerical_value_in(mm / s) <
+                                   static_cast<double>(k_mine_settle_speed_mm_s) ||
+                               now - prev.spawn_timestamp >= k_mine_settle_max_ns)) {
+        should_despawn = false;
+        motion_out = ProjectileMotion::k_hover;
+        new_v = Vec3<Speed>{};
     }
 
-    // Mortar hard fuse (unchanged) / grenade hard fuse (chassis-dependent, only while still
-    // k_free -- a grenade that already stuck or settled this tick counts down/lifetimes via its
-    // own path instead, and a chassis with no hard fuse concept at all, like the mine's 0,
-    // deliberately never trips this): detonates regardless of any impact this tick, even mid-air.
-    if (body == weapon::ProjectileType::k_mortar_shell) {
-        FuseProperties const fuse = fuseProperties(body);
-        if (now - prev.spawn_timestamp >= fuse.fuse) should_despawn = true;
-    } else if (grenade_body && motion_out == ProjectileMotion::k_free &&
-               chassis_props.hard_fuse > 0 * ns) {
-        if (now - prev.spawn_timestamp >= chassis_props.hard_fuse) should_despawn = true;
-    }
+    if (rule.hard_fuse_due && motion_out == ProjectileMotion::k_free) should_despawn = true;
 
     // Clamped sessions keep projectiles on the playable plane; unclamped
     // (free-heading) rounds fly their true 3D trajectory.
@@ -560,6 +531,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 }
 
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now) {
+    if (projectile_state.motion != ProjectileMotion::k_free) return false;
+    if (projectile_state.armed_remaining_ns > 0 * ns) return false;
     NanosecondI64 const lifetime = weapon::describe(projectile_state.weapon).lifetime;
     if (lifetime == weapon::k_infinite_lifetime) return false;  // stays until removed (a mine)
     return now - projectile_state.spawn_timestamp >= lifetime;
@@ -640,47 +613,22 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
 
     for (std::size_t i = 0; i < count; ++i) {
-        weapon::ProjectileType const kind = projectileBody((*projectiles)[i]);
-        NanosecondI64 const age = now - (*projectiles)[i].spawn_timestamp;
+        ProjectileState const& projectile = (*projectiles)[i];
+        if (projectile.motion != ProjectileMotion::k_free) continue;
+        weapon::ProjectileType const kind = projectileBody(projectile);
+        NanosecondI64 const age = now - projectile.spawn_timestamp;
 
         // Proximity detonation: order-independent (close to ANY agent, owner included,
         // detonates it), so it doesn't need the nearest-hit logic the direct pass below does.
-        // Mortar and a bouncy grenade gate it by their own bounce window -- a fresh grenade/
-        // mortar spawns within the spawn-clearance margin of its firer (inside the proximity
-        // radius), so checking from spawn would detonate every one on its first tick (the bug
-        // this guards against); past the window it applies to any agent (including the firer,
-        // whose own window has by then elapsed). Impact and sticky grenades have no proximity
-        // check at all: impact explodes via the generic non-bouncing contact despawn above, and
-        // sticky explodes via its own armed_remaining_ns countdown (or an agent's direct contact
-        // before it sticks, also the generic path below). A mine has none either -- stepWorld
-        // converts a k_hover mine into a DeployableKind::k_mine deployable
-        // (physics/deployable_step.hpp's mineFromProjectile) before this function ever runs that
-        // tick, so no k_hover mine projectile reaches here; its actual arm/detonate rule lives in
-        // stepMine instead. Skipped entirely once should_despawn[i] is already true
-        // (stepProjectile's own ground/structure/fuse contact this tick) -- it is a soft "got
-        // close enough" check for a projectile that is still deciding whether this tick detonates
-        // it, moot for one that already has; the direct hit sweep just below still runs for it
-        // regardless, unlike before this fix (see ISSUES.md "Fast projectiles can tunnel past an
-        // agent above a ground hit").
+        // Only a bouncy fused round past its bounce window has a radius (contactRule) -- a fresh
+        // one spawns within the spawn-clearance margin of its firer, so checking from spawn would
+        // detonate every one on its first tick. Skipped once should_despawn[i] is already true
+        // (stepProjectile's own contact or fuse this tick); the direct hit sweep just below still
+        // runs for it (see ISSUES.md "Fast projectiles can tunnel past an agent above a ground
+        // hit").
         if (!should_despawn[i]) {
-            MilliMeterF64 proximity_radius_mm = 0.0 * mm;
-            bool proximity_active = false;
-            if (kind == weapon::ProjectileType::k_mortar_shell) {
-                FuseProperties const fuse = fuseProperties(kind);
-                if (age >= fuse.bounce_window) {
-                    proximity_active = true;
-                    proximity_radius_mm = fuse.proximity_radius_mm;
-                }
-            } else if (isGrenadeBody(kind)) {
-                weapon::ImpactBehavior const chassis = projectileBehavior((*projectiles)[i]);
-                ChassisProperties const chassis_props = chassisProperties(chassis);
-                if (chassis == weapon::ImpactBehavior::k_bouncy &&
-                    age >= chassis_props.bounce_window) {
-                    proximity_active = true;
-                    proximity_radius_mm = chassis_props.proximity_radius_mm;
-                }
-            }
-            if (proximity_active) {
+            MilliMeterF64 const proximity_radius_mm = contactRule(projectile, now).proximity_radius;
+            if (proximity_radius_mm > 0.0 * mm) {
                 bool detonated = false;
                 for (std::size_t a = 0; a < agent_count && !detonated; ++a) {
                     Vec3<double> proximity_normal{};
@@ -847,8 +795,6 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         if (sweptSphereSphereOverlap(prev_positions[i], positions[i], properties[i].radius,
                                      prev_positions[j], positions[j], properties[j].radius, &hit_t,
                                      &normal, &penetration)) {
-            positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
-            positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
             // A bullet (isSmall) striking an explosive projectile detonates it: both despawn at
             // the hit point (the explosion pass then spawns the blast, world_step.cpp), no
             // velocity exchange -- this is a general rule (a hand chaingun round gets it too, not
@@ -859,10 +805,18 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             bool const i_explosive = hasExtension<weapon::Explosion>((*projectiles)[i].weapon);
             bool const j_explosive = hasExtension<weapon::Explosion>((*projectiles)[j].weapon);
             if ((i_small && j_explosive) || (j_small && i_explosive)) {
+                positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+                positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
                 should_despawn[i] = true;
                 should_despawn[j] = true;
                 continue;
             }
+            if ((*projectiles)[i].motion != ProjectileMotion::k_free ||
+                (*projectiles)[j].motion != ProjectileMotion::k_free) {
+                continue;
+            }
+            positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * hit_t;
+            positions[j] = prev_positions[j] + (positions[j] - prev_positions[j]) * hit_t;
             double const combined_restitution =
                 std::min(properties[i].restitution, properties[j].restitution);
             resolveBodyCollision(&velocities[i], properties[i].mass, &velocities[j],

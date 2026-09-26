@@ -43,13 +43,12 @@ struct PlayerInputState;
 ///   -- that a concrete class only overrides (via ordinary name hiding, no virtual dispatch) when
 ///   it actually differs. This is what lets ChaingunRound, for instance, simply not mention
 ///   restitution()/explosion at all instead of restating "0.0"/"false" itself.
-/// \pre `Derived` defines `lifetime()`: it has deliberately no default here, since every
-///   projectile needs its own real backstop.
+/// \detail A projectile's lifetime, bounce and fuse rules are its firing weapon's, not its
+///   class's (see `contactRule`, `isProjectileExpired`).
 template <typename Derived>
 class ProjectileEntity : public PhysicsEntity<Derived> {
    public:
     static constexpr double restitution() { return 0.0; }
-    static constexpr bool bouncesOnImpact() { return false; }
     static constexpr bool affectedByGravity() { return true; }
     static constexpr bool hasExplosion() { return false; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return 0.0 * mm; }
@@ -119,14 +118,13 @@ struct ProjectileState {
     // the ball launcher (a k_ball body). The vector this element lives in can hold a live mix of
     // every weapon at once (fire a chaingun burst, then throw a grenade -- both coexist).
     weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
-    // The projectile's current motion regime -- k_free for every body but a sticky grenade that
-    // has stuck (k_stuck) or a mine that has settled (k_hover); see ProjectileMotion's own
-    // comment. Drives stepProjectile's early-out for a stuck/hovering grenade.
+    // The projectile's current motion regime -- k_free for every round but a sticky one that has
+    // stuck (k_stuck) or a mine that has settled (k_hover); see ProjectileMotion's own comment.
+    // Drives stepProjectile's per-motion rules.
     ProjectileMotion motion = ProjectileMotion::k_free;
-    // Countdown to detonation once armed (a sticky grenade after it has stuck): decremented by
-    // stepProjectile each tick while motion == k_stuck, 0 meaning "not armed" (every other
-    // state), and reaching 0 while stuck detonates it. Unused (stays 0) for every other
-    // weapon/motion.
+    // Countdown to detonation once armed (a sticky round after it has stuck): decremented by
+    // stepProjectile each tick while it is > 0 (stuck, or flying again after coming loose), 0
+    // meaning "not armed", and reaching 0 detonates it. Stays 0 for every non-sticky weapon.
     NanosecondI64 armed_remaining_ns = 0 * ns;
     // Transient, never serialized, reset to -1 by every stepProjectile call before it decides
     // this tick's contacts: the index, into the `solids` span that tick's kernel calls shared
@@ -161,13 +159,6 @@ struct ProjectileState {
     return weapon::payload(p.weapon);
 }
 
-/// \brief Whether `body` is a grenade-shaped body: `k_grenade` or `k_mine` -- the bodies the
-///   grenade chassis rules (`chassisProperties`) apply to; false for every other body, `k_none`
-///   included.
-[[nodiscard]] constexpr bool isGrenadeBody(weapon::ProjectileType body) {
-    return body == weapon::ProjectileType::k_grenade || body == weapon::ProjectileType::k_mine;
-}
-
 /// \brief A thrown/fired test ball.
 /// \detail Not part of the default 1/2/3 playable loadout (nothing in weapon.hpp wields it) --
 ///   kept as a real, constructible kind since existing tests depend on it directly.
@@ -186,7 +177,6 @@ class TestBall : public ProjectileEntity<TestBall> {
     // (90% bounciness here is ~81% of kinetic energy kept per bounce,
     // ~19% lost).
     static constexpr double restitution() { return k_restitution; }
-    static constexpr bool bouncesOnImpact() { return true; }
     static constexpr NanosecondI64 lifetime() { return k_lifetime; }
 
    private:
@@ -269,16 +259,9 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr double k_explosion_peak_damage = 500.0;  // per the user's tuning pass
 };
 
-/// \brief Safety margin past a fused kind's own fuse() for its lifetime() backstop -- see
-///   GrenadeProjectile/MortarShell's lifetime() comments.
-inline constexpr NanosecondI64 k_fuse_lifetime_margin = 1'000'000'000 * ns;  // 1s
-
 /// \brief Slow, high-arcing, bouncy spheres.
-/// \detail Bounces normally off ground/walls for the first bounceWindow; after that, the *next*
-///   ground/wall impact detonates instead of bouncing. A hard fuse timer detonates regardless even
-///   with no impact at all. Past the bounce window, proximity to an agent detonates it early too
-///   (see resolveProjectileCollisions's doc comment for why this naturally covers "direct hit on an
-///   agent" without a separate code path).
+/// \detail When it bounces, explodes or detonates by proximity is its firing weapon's
+///   (`contactRule`), not this class's.
 class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -288,26 +271,10 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr double restitution() { return k_restitution; }
-    static constexpr bool bouncesOnImpact() { return true; }
-    // Derived from fuse() (plus a safety margin), not a separately
-    // tracked constant -- the fuse is what's actually *meant* to detonate
-    // this, so isProjectileExpired must never fire first; an independent
-    // lifetime constant can silently fall behind a fuse() retune and
-    // despawn the projectile with no explosion at all. Deriving it makes
-    // retuning fuse() alone always safe.
-    static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
-    // "Time to prime"/impact-behavior timing -- grenade-only, not part of
-    // ProjectileEntity's general interface (every other kind has no use
-    // for it at all), so it's read directly from inside the
-    // weapon::ProjectileType::k_grenade branch of stepProjectile/
-    // resolveProjectileCollisions instead of folded into a switch.
-    static constexpr NanosecondI64 bounceWindow() { return k_bounce_window; }
-    static constexpr NanosecondI64 fuse() { return k_fuse; }
-    static constexpr MilliMeterF64 proximityRadiusMm() { return k_proximity_radius_mm; }
 
    private:
     static constexpr KilogramF64 k_mass = 1.2 * kg;
@@ -321,9 +288,6 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
     static constexpr MomentumF64 k_explosion_peak_impulse = 800'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 300.0;  // per the user's tuning pass
-    static constexpr NanosecondI64 k_bounce_window = 1'000'000'000 * ns;  // 1s
-    static constexpr NanosecondI64 k_fuse = 2'000'000'000 * ns;           // 2s
-    static constexpr MilliMeterF64 k_proximity_radius_mm = 500.0 * mm;
 };
 
 /// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (the CSV's
@@ -338,19 +302,10 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr PerMilliMeterF64 airDragCoeff() { return k_air_drag_coeff; }
     static constexpr Sphere collisionVolume() { return {k_radius_mm}; }
     static constexpr double restitution() { return k_restitution; }
-    static constexpr bool bouncesOnImpact() { return true; }
-    // Derived from fuse(), same reasoning as GrenadeProjectile's own
-    // lifetime(): isProjectileExpired must never fire before the fuse.
-    static constexpr NanosecondI64 lifetime() { return fuse() + k_fuse_lifetime_margin; }
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
     static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
-    // Same "time to prime"/impact-behavior special-casing as
-    // GrenadeProjectile -- see its own comment above.
-    static constexpr NanosecondI64 bounceWindow() { return k_bounce_window; }
-    static constexpr NanosecondI64 fuse() { return k_fuse; }
-    static constexpr MilliMeterF64 proximityRadiusMm() { return k_proximity_radius_mm; }
 
    private:
     static constexpr KilogramF64 k_mass =
@@ -366,10 +321,6 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr MilliMeterF64 k_explosion_radius_mm = 12'000.0 * mm;
     static constexpr MomentumF64 k_explosion_peak_impulse = 12'000'000.0 * kg * mm / s;
     static constexpr double k_explosion_peak_damage = 1200.0;  // "huge", per the developer's tuning
-    static constexpr NanosecondI64 k_bounce_window =
-        500'000'000 * ns;                                         // 0.5s -- heavier, less bouncy
-    static constexpr NanosecondI64 k_fuse = 20'000'000'000 * ns;  // 20s, hand-tuned
-    static constexpr MilliMeterF64 k_proximity_radius_mm = 900.0 * mm;  // matches the huge blast
 };
 
 // weapon::ProjectileDescription/weapon::describe and
@@ -396,33 +347,6 @@ inline constexpr bool isSmall(weapon::ProjectileType kind) {
            kind == weapon::ProjectileType::k_rail_slug;
 }
 
-/// \brief "Time to prime"/impact-behavior timing -- shared only by grenade and mortar (every other
-///   kind has no use for it at all), so this isn't folded into the general per-kind structs above;
-///   it's read directly from inside the k_grenade/k_mortar branches of
-///   stepProjectile/resolveProjectileCollisions instead.
-struct FuseProperties {
-    NanosecondI64 bounce_window = 0 * ns;
-    NanosecondI64 fuse = 0 * ns;
-    MilliMeterF64 proximity_radius_mm = 0.0 * mm;
-};
-
-/// \brief `kind`'s FuseProperties, or all-zero for a kind with no fuse (every kind but
-///   k_grenade/k_mortar).
-inline FuseProperties fuseProperties(weapon::ProjectileType kind) {
-    switch (kind) {
-        case weapon::ProjectileType::k_grenade: {
-            GrenadeProjectile const grenade;
-            return {grenade.bounceWindow(), grenade.fuse(), grenade.proximityRadiusMm()};
-        }
-        case weapon::ProjectileType::k_mortar_shell: {
-            MortarShell const mortar;
-            return {mortar.bounceWindow(), mortar.fuse(), mortar.proximityRadiusMm()};
-        }
-        default:
-            return {};
-    }
-}
-
 /// \brief Below this speed (mm/s) a hover-chassis projectile (a thrown mine, body `k_mine`)
 ///   settles into `k_hover`. The `k_mine` body's own heavy drag and missing gravity
 ///   (unbound/common/weapon/projectiles.hpp) slow a level throw at the arm's launch speed below it
@@ -434,56 +358,27 @@ inline constexpr std::int64_t k_mine_settle_speed_mm_s = 1000;
 ///   today's `k_mine` drag).
 inline constexpr NanosecondI64 k_mine_settle_max_ns = 3'000'000'000 * ns;
 
-/// \brief Per-chassis timing for a grenade-bodied projectile (`isGrenadeBody`: `k_grenade` or
-///   `k_mine`), keyed by its behavior (see `weapon::ImpactBehavior`): `bounce_window`
-///   is how long a bouncy grenade keeps bouncing before its next impact detonates it;
-///   `fuse_after_impact` is how long a sticky grenade counts down once stuck
-///   (`ProjectileState::armed_remaining_ns`); `hard_fuse` detonates a still-flying (`k_free`)
-///   grenade regardless of any impact, the pre-stick/pre-hover backstop for impact/bouncy/sticky;
-///   `settle`/`lifetime` are unused (0) by every chassis today (PLAN-mine-behaviour: the hover
-///   chassis's own settle/backstop timing lives in `k_mine_settle_speed_mm_s`/
-///   `k_mine_settle_max_ns` instead, and a settled mine deployable has no lifetime of its own,
-///   2026-09-07 developer finding); `proximity_radius_mm` is the detonation-by-nearness radius for
-///   a bouncy grenade past its bounce window; `bounces` is whether the chassis reflects off
-///   terrain at all (`k_bouncy` within its window, and the hover chassis for as long as it is
-///   still `k_free` -- PLAN-mine-behaviour: "may have bounced off a surface/wall"); `hovers`
-///   (PLAN-mine-behaviour) marks the chassis that settles by speed/backstop instead of
-///   `bounce_window`/`hard_fuse` (see `stepProjectile`'s own hover-chassis doc); its flight has no
-///   gravity and heavy drag because its body is `k_mine`.
-struct ChassisProperties {
-    NanosecondI64 bounce_window = 0 * ns;
-    NanosecondI64 fuse_after_impact = 0 * ns;
-    NanosecondI64 hard_fuse = 0 * ns;
-    NanosecondI64 settle = 0 * ns;
-    NanosecondI64 lifetime = 0 * ns;
-    MilliMeterF64 proximity_radius_mm = 0.0 * mm;
-    bool bounces = false;
-    bool hovers = false;
+/// \brief What the contact rules are for a projectile at one tick -- the one place a weapon's
+///   behavior and `weapon::Fuse` turn into kernel decisions (see `contactRule`).
+struct ContactRule {
+    bool bounces = false;                       ///< a surface contact this tick reflects it
+    bool sticks = false;                        ///< a surface contact this tick sticks it (k_stuck)
+    bool hovers = false;                        ///< hover-mine flight: settles by speed/backstop
+    MilliMeterF64 proximity_radius = 0.0 * mm;  ///< > 0: an agent this close triggers it
+    bool hard_fuse_due = false;                 ///< the weapon's hard fuse has run out while k_free
 };
 
-/// \brief `chassis`'s ChassisProperties: the timings are the `weapon::Fuse` of the arm grenade
-///   with that behavior (`unbound/common/weapon/fuse.hpp` -- every weapon sharing a behavior
-///   shares its fuse), none for a behavior without one. `bounces` for `k_bouncy` and the hover
-///   chassis (a mine may bounce until it settles), `hovers` for the hover chassis only -- settles
-///   by `k_mine_settle_speed_mm_s`/`k_mine_settle_max_ns`; PLAN-mine-behaviour's timed-arming rule
-///   (physics/deployable_step.hpp's `stepMine`) then replaces proximity once the mine has become a
-///   deployable. `k_placed` (a ground mine) never flies -- placed directly as a deployable, see
-///   `armPlaces`.
-[[nodiscard]] constexpr ChassisProperties chassisProperties(weapon::ImpactBehavior chassis) {
-    ChassisProperties props;
-    weapon::Fuse const* const fuse =
-        extension<weapon::Fuse>(weapon::armThrowWeapon(chassis, weapon::PayloadType::k_explosive));
-    if (fuse != nullptr) {
-        props.bounce_window = fuse->bounce_window;
-        props.fuse_after_impact = fuse->fuse_after_impact;
-        props.hard_fuse = fuse->hard_fuse;
-        props.proximity_radius_mm = fuse->proximity_radius;
-    }
-    props.bounces =
-        chassis == weapon::ImpactBehavior::k_bouncy || chassis == weapon::ImpactBehavior::k_hover;
-    props.hovers = chassis == weapon::ImpactBehavior::k_hover;
-    return props;
-}
+/// \brief The contact rule of `p` at `now`, from `projectileBehavior(p)` and
+///   `extension<weapon::Fuse>(p.weapon)`.
+/// \pre `p.weapon != k_none`; `now >= p.spawn_timestamp`.
+/// \detail With `f` the weapon's fuse (may be absent) and `age = now - p.spawn_timestamp`:
+///   `k_impact` sets nothing. `k_bouncy` bounces while `f` is absent or `age < f->bounce_window`,
+///   and from `age >= f->bounce_window` (only with `f`) has `proximity_radius =
+///   f->proximity_radius`; without `f` it never has a proximity radius. `k_sticky` sticks.
+///   `k_hover` bounces and hovers. `k_placed`/`k_none` set nothing. `hard_fuse_due` holds iff `f`
+///   has `hard_fuse > 0`, `age >= f->hard_fuse`, `p.motion == k_free` and the behavior is not
+///   `k_hover`. Every other field keeps its default. Pure.
+[[nodiscard]] ContactRule contactRule(ProjectileState const& p, TickPoint now);
 
 /// \brief Advances one projectile by one physics tick: gravity, air drag, and bouncing/despawning
 ///   off terrain/map edges.
@@ -498,13 +393,11 @@ struct ChassisProperties {
 ///   instead of one monomorphized body per fixed type) made deliberately, not virtual/inheritance
 ///   dispatch (no vtable). The ball's own ground/wall bounce reuses
 ///   ResolveImpactVelocity/ResolveWallImpact -- the same formulas the suit's landing uses -- just
-///   parameterized with the projectile's own restitution. Non-bouncing kinds (chaingun round, disc,
-///   and a grenade past its bounce window) skip the bounce formulas entirely on impact and set
-///   out.should_despawn instead; a grenade's hard fuse also despawns it even with no impact at all,
-///   mid-air. Doesn't know about other projectiles or the ego; that's resolved separately, once per
-///   tick, across every body at once -- see resolveProjectileCollisions (also where a grenade's
-///   proximity-to-ego detonation and the despawn-on-ego-contact decision for the other kinds live,
-///   since only that function has the ego available).
+///   parameterized with the projectile's own restitution. Whether a contact bounces, sticks or
+///   despawns is `contactRule(prev, now)`'s alone (see the per-motion rules below). Doesn't know
+///   about other projectiles or the agents; that's resolved separately, once per tick, across every
+///   body at once -- see resolveProjectileCollisions (also where proximity detonation and agent
+///   contact live, since only that function has the agents available).
 /// \detail A ground/ceiling hit (the terrain/layer face classifyVolumeContact reports, as opposed
 ///   to a map-edge wall, a region boundary or a free-standing structure -- each of those already
 ///   solves its own crossing point in closed form or by its own swept test) does NOT just clamp the
@@ -527,36 +420,28 @@ struct ChassisProperties {
 ///   make the search report a crossing at essentially the tick's START rather than its end,
 ///   freezing a sliding/rolling body's horizontal motion in place tick after tick instead of
 ///   letting it advance.
-/// \detail For a grenade body (`isGrenadeBody(projectileBody(prev))`: `k_grenade` or `k_mine`),
-///   the weapon's behavior (`projectileBody`'s sibling `projectileBehavior(prev)`) picks the impact
-///   behaviour via `chassisProperties`: a `k_free`-motion grenade whose chassis `bounces` (and does
-///   not `hover`)
-///   follows the same bounce-window-then-despawn rule as before (`k_bouncy`); a non-bouncing,
-///   non-hovering chassis instead despawns (and so explodes) on its first surface/structure
-///   contact (`k_impact`), OR, if `k_sticky`, sticks instead of despawning -- `out.motion` becomes
-///   `k_stuck`, velocity is zeroed, and `out.armed_remaining_ns` is seeded from
-///   `chassisProperties(...).fuse_after_impact` -- OR, if `hovers` (`k_hover`, a thrown mine,
-///   PLAN-mine-behaviour), it flies as its `k_mine` body (no gravity, heavy drag -- the body row's
-///   own numbers, like every other body's); it still bounces off terrain/structures at its body's
-///   restitution for as long as it stays `k_free` (`chassis_props.bounces`, ungated by
-///   `bounce_window`, unlike `k_bouncy`) -- "may have bounced off a surface/wall" -- but hovers
-///   (`out.motion = k_hover`, velocity zeroed, no despawn) once this tick's post-drag speed drops
-///   below `k_mine_settle_speed_mm_s`, or once `now - prev.spawn_timestamp` reaches
-///   `k_mine_settle_max_ns` regardless of speed (whichever comes first), matching mid-air, at rest
-///   on the ground, or against a wall alike. Every chassis but the hovering one still despawns at
-///   `chassisProperties(...).hard_fuse` since spawn while still `k_free`, a backstop matching the
-///   pre-chassis hard fuse (the hover chassis's own `hard_fuse` is 0, i.e. none -- its settle rule
-///   above is what ends its flight). Every other body, the ex-tip impaler's sticky bolt included,
-///   ignores the chassis rules. A `prev.motion == k_stuck` projectile (only a grenade body gets
-///   there) skips all physics/collision
-///   and only decrements `armed_remaining_ns` by one tick, despawning at 0. A `prev.motion ==
-///   k_hover` grenade likewise skips all physics and despawns once `now - prev.spawn_timestamp`
-///   reaches `chassisProperties(...).lifetime` -- 0 (unused) for every chassis today, so this never
-///   fires in practice (world_step.cpp removes a `k_hover` mine from the projectile list the very
-///   tick it settles, see `mineFromProjectile`); proximity/contact-triggered mine detonation once
-///   it is a deployable is `stepMine`'s job (physics/deployable_step.hpp), not
-///   `resolveProjectileCollisions`'s. A mortar shell body is unaffected -- its own
-///   bounce-window-then-despawn rule via `fuseProperties` is unchanged.
+/// \detail Per motion, with `rule = contactRule(prev, now)` and `tick` one physics tick:
+///   - `prev.motion == k_stuck`: no motion; velocity zero, position and `prev_position` both the
+///     held position, `impact_solid` -1; `armed_remaining_ns` counts down by `tick` (floored at 0)
+///     and `should_despawn` is set once it reaches 0.
+///   - `prev.motion == k_hover`: held in place (velocity zero, `prev_position == position`), never
+///     despawned here (`stepWorld` turns a settled mine into a deployable the tick it settles).
+///   - `prev.motion == k_free`: flies under its body's gravity and drag. A running countdown
+///     (`prev.armed_remaining_ns > 0`, a sticky round that came loose) keeps counting down by
+///     `tick` and sets `should_despawn` when it reaches 0. A surface contact this tick (terrain,
+///     ceiling, map edge, region boundary, pinch, rock, structure or deployable): if `rule.sticks`,
+///     the round becomes `k_stuck` at the contact point with velocity zero, and
+///     `armed_remaining_ns` is set to the weapon's `weapon::Fuse::fuse_after_impact` (0 without a
+///     `Fuse`) unless a countdown was already running, which then continues unchanged;
+///     `should_despawn` iff the resulting countdown is 0. Else if `rule.bounces`, it reflects off
+///     the surface at its body's restitution and stays live. Else `should_despawn` is set. A
+///     `rule.hovers` round that is still flying (after any bounce this tick) becomes `k_hover`
+///     (velocity zero, no despawn) once its post-drag speed is below `k_mine_settle_speed_mm_s` or
+///     `now - prev.spawn_timestamp` reaches `k_mine_settle_max_ns`, whichever comes first, mid-air
+///     or not. Finally, a round still `k_free` after this tick with `rule.hard_fuse_due` gets
+///     `should_despawn` regardless of contact.
+///   Only the ball's own agent bounce (in `resolveProjectileCollisions`) depends on the body; every
+///   rule here depends on the weapon's behavior and `Fuse` only.
 /// \detail `constraint` defaults to `freeHeading()`, NOT `MovementConstraint{}`'s own clamped
 ///   default: a bare projectile is a free 3D body (a ball can fly off the firer's clamp plane even
 ///   in a 2D session), and `stepWorld`'s one production call site (world_step.cpp) always forwards
@@ -583,10 +468,12 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
                                MovementConstraint const& constraint,
                                std::span<StructurePrimitive const> solids);
 
-/// \brief Whether the projectile has outlived its kind's lifetime() -- the pure lifetime-based
-///   backstop.
-/// \detail Every kind's *primary* removal path is the impact-driven should_despawn above; this
-///   only catches a projectile that flew off without ever hitting (or getting close to) anything.
+/// \brief Whether `projectile_state` has outlived its weapon's lifetime at `now` -- the pure
+///   lifetime backstop for a round that flew off without ever hitting anything.
+/// \detail False for an infinite lifetime (`weapon::k_infinite_lifetime`), while
+///   `projectile_state.motion != k_free` (a stuck round ends by its countdown only), and while
+///   `projectile_state.armed_remaining_ns > 0` (a sticky round's countdown, not its lifetime, ends
+///   it); else `now - projectile_state.spawn_timestamp >= weapon::describe(weapon).lifetime`.
 bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now);
 
 /// \brief Resolves this tick's ball-vs-ball and ball-vs-agent overlaps: checks every pair of
@@ -595,22 +482,12 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   apart wherever they currently overlap -- or, for a non-bouncing kind hitting an agent, setting
 ///   should_despawn instead of bouncing (mirrors stepProjectile's terrain-impact handling, but only
 ///   this function has the agents available, so agent contact has to happen here).
-/// \detail Proximity detonation (distance to an agent capsule <= a proximity radius, which is
-///   comfortably larger than any actual contact distance, so this naturally covers "the grenade
-///   directly hit an agent" too, without a separate code path for that case) is now per-chassis,
-///   read off `projectileBehavior(p)` for a grenade body (`isGrenadeBody(projectileBody(p))`; a
-///   mortar shell body is unchanged, gated by its own `fuseProperties(k_mortar_shell)
-///   .bounce_window`): `k_bouncy` gates it the same way as
-///   before -- active only once `now - spawn_timestamp >= chassisProperties(k_bouncy).
-///   bounce_window`, so a grenade necessarily spawning close to whoever just fired it (within the
-///   spawn-clearance margin) doesn't detonate on its own firer's first tick; `k_mine` gates it
-///   instead on `ProjectileState::motion == k_hover` (set by `stepProjectile` once the mine has
-///   settled), the same "not immediately next to its own placer" grace expressed as a state
-///   rather than a timer, and applies to every agent including the mine's own owner; `k_impact`
-///   and `k_sticky` run NO proximity check at all here -- impact explodes via the generic
-///   non-bouncing-contact despawn `stepProjectile` already set, and sticky explodes via its own
-///   `armed_remaining_ns` countdown (or an agent's direct contact before it sticks, the generic
-///   direct-hit path below). `agents` is every dynamic capsule on the field -- the player ego at
+/// \detail Only `k_free` rounds take part in the proximity and agent passes: a `k_stuck` round
+///   sitting inside an agent's capsule neither hits nor detonates by it. Proximity detonation:
+///   a `k_free` round not already despawning whose `contactRule(p, now).proximity_radius` is
+///   positive (a bouncy fused round past its bounce window) despawns when its swept centre comes
+///   within that radius of any agent's swept capsule (owner included), without touching it or
+///   dealing a direct hit. `agents` is every dynamic capsule on the field -- the player ego at
 ///   index 0, then the uncontrolled bots. Each is a projectile target; its suit shape/mass is
 ///   dispatched at runtime from `PlayerState::suit_type` (the vector is genuinely mixed-suit).
 ///   Each agent sweeps its own capsule from `prev_position` to `position` (both set by step()
@@ -620,7 +497,7 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   radius/mass/restitution looked up via weapon::describe(projectileBody(p)). The
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileState::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
-///   `now` drives that grace and the chassis-specific proximity gates above. A direct hit's damage
+///   `now` drives that grace and the proximity rule above. A direct hit's damage
 ///   is `k_damage_per_joule * impact kinetic energy +
 ///   weapon::describe(p.weapon).firing.flat_hit_damage` (0 for every exploding weapon's own row),
 ///   then scaled by `p.damage_percent / 100` and floored at 1 -- EXCEPT a round whose
@@ -632,26 +509,25 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   mutated in place: armor/shield damage (via applyDamage) on every body, but velocity knockback
 ///   only for a `k_ball` body (the one bouncing body, via `resolveBodyCollision` -- see
 ///   ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing)
-///   -- every other body despawns on contact and imparts none, however light its own mass; a
-///   `k_ball` body is also exempt from the owner grace above. A landing hit's `flag_drop` (see
-///   `FlagDropKind`'s own doc) is `k_conc`/`k_in_place` when the round's weapon is an arm
-///   throwable (`weapon::isArmThrowable(p.weapon)`) whose payload is `k_impulse`/`k_shock`
-///   respectively, the target is not the round's own owner (no self-drop), and the target is not
-///   currently spawn-held (`spawn_hold_remaining_ns > 0`, materialising and invulnerable);
-///   `k_none` for every other weapon/payload/self-hit/spawn-held case.
-///   `damage_out` (optional) receives one DamageEvent per direct hit {projectile owner, agent id,
-///   hitpoints removed, ..., flag_drop} for attribution stats and, via
-///   `physics/flag_step.hpp`'s `applyForcedFlagDrops`, the forced flag drop -- EMITTED WHEN
-///   `removed > 0` OR `flag_drop != k_none` (a `k_shock` direct hit on a zero-energy target has
-///   `removed == 0` yet still emits the event so the drop lands: the developer's decision "direct
-///   hit on a carrier drops the flag in place" carries no energy floor). `friendly_fire` is the
-///   session rule (WorldState::friendly_fire): with it off, a round still despawns/bounces on a
-///   teammate but deals no damage AND drops no flag (the whole block, including `flag_drop`, is
-///   inside the `damageLands` gate); the firer's team is read off `agents` by owner id. A landing
-///   hit (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with
-///   the round's OWN velocity negated -- where it flew in from, not where it struck the capsule,
-///   so a ricochet still points back at the wall it bounced off, not at the agent's own capsule
-///   surface.
+///   -- every other round despawns on contact (or, for a sticky weapon, see below) and imparts
+///   none, however light its own mass; a `k_ball` body is also exempt from the owner grace above. A
+///   landing hit's `flag_drop` (see `FlagDropKind`'s own doc) is `k_conc`/`k_in_place` when the
+///   round's weapon is an arm throwable (`weapon::isArmThrowable(p.weapon)`) whose payload is
+///   `k_impulse`/`k_shock` respectively, the target is not the round's own owner (no self-drop),
+///   and the target is not currently spawn-held (`spawn_hold_remaining_ns > 0`, materialising and
+///   invulnerable); `k_none` for every other weapon/payload/self-hit/spawn-held case. `damage_out`
+///   (optional) receives one DamageEvent per direct hit {projectile owner, agent id, hitpoints
+///   removed, ..., flag_drop} for attribution stats and, via `physics/flag_step.hpp`'s
+///   `applyForcedFlagDrops`, the forced flag drop -- EMITTED WHEN `removed > 0` OR `flag_drop !=
+///   k_none` (a `k_shock` direct hit on a zero-energy target has `removed == 0` yet still emits the
+///   event so the drop lands: the developer's decision "direct hit on a carrier drops the flag in
+///   place" carries no energy floor). `friendly_fire` is the session rule
+///   (WorldState::friendly_fire): with it off, a round still despawns/bounces on a teammate but
+///   deals no damage AND drops no flag (the whole block, including `flag_drop`, is inside the
+///   `damageLands` gate); the firer's team is read off `agents` by owner id. A landing hit
+///   (`removed > 0`) also calls `recordDamageDirection` (physics_world.hpp) on the target with the
+///   round's OWN velocity negated -- where it flew in from, not where it struck the capsule, so a
+///   ricochet still points back at the wall it bounced off, not at the agent's own capsule surface.
 /// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
 ///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
@@ -668,9 +544,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   OTHER's `yieldPropertiesForWeapon(weapon).has_explosion` is true, both move to the hit point
 ///   and both get `should_despawn = true` -- no velocity exchange, no separation nudge. This is a
 ///   general rule, not special-cased to the protector turret's own rounds: any hand-fired chaingun
-///   round detonates a grenade/disc/mortar it sweeps through the same way. Every other hitting pair
-///   (two larges, or a small against a non-exploding large) keeps today's `resolveBodyCollision`
-///   bounce.
+///   round detonates a grenade/disc/mortar it sweeps through the same way, and a stuck round too.
+///   Every other hitting pair of two `k_free` rounds (two larges, or a small against a
+///   non-exploding large) keeps today's `resolveBodyCollision` bounce; a hitting pair where either
+///   round is not `k_free` gets only the small-detonates-explosive rule and is otherwise left
+///   untouched (no velocity exchange, no nudge, positions unchanged).
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,

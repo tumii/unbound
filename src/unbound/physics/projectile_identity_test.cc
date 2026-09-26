@@ -88,17 +88,6 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
     }
 }
 
-// --- isGrenadeBody ---
-
-TEST(IsGrenadeBodyTest, TrueExactlyForGrenadeAndMine) {
-    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::ProjectileType::k_count); ++i) {
-        auto const body = static_cast<weapon::ProjectileType>(i);
-        bool const expected =
-            body == weapon::ProjectileType::k_grenade || body == weapon::ProjectileType::k_mine;
-        EXPECT_EQ(isGrenadeBody(body), expected) << i;
-    }
-}
-
 // --- explosionRadius / explosionPushPercent / explosionPayload ---
 
 TEST(ExplosionIdentityTest, HelpersReadTheSourceWeaponsExplosionRow) {
