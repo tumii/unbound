@@ -589,6 +589,13 @@ class Renderer3d final : public Renderer {
                     TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
                                static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
             }
+            for (EndedRound const& r : s.ended_rounds) {
+                if (isBeamTrailProjectile(weapon::projectile(r.weapon))) {
+                    addEndedBeamTrail(r);
+                    continue;
+                }
+                mergeEndedRound(m_projectile_trails[r.id], r);
+            }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
         for (auto it = m_projectile_trails.begin(); it != m_projectile_trails.end();) {
@@ -660,6 +667,24 @@ class Renderer3d final : public Renderer {
                  segment.start.z.numerical_value_in(mm)};
         cache.end = Vec3{segment.end.x.numerical_value_in(mm), segment.end.y.numerical_value_in(mm),
                          segment.end.z.numerical_value_in(mm)};
+    }
+
+    /// \brief Creates a beam trail from an ended beam-kind round `r` (muzzle straight to where it
+    ///   ended) when none exists for its id yet, so a slug that spawned and ended between two
+    ///   rendered frames is still drawn; an existing beam trail for that id is left unchanged.
+    void addEndedBeamTrail(EndedRound const& r) {
+        auto [it, inserted] = m_beam_trails.try_emplace(r.id);
+        if (!inserted) return;
+        BeamCache& cache = it->second;
+        cache.muzzle = toPhysicsVec3(r.muzzle);
+        unbound::Vec3<Length> const end = toPhysicsVec3(r.end_position);
+        cache.start =
+            Vec3{cache.muzzle.x.numerical_value_in(mm), cache.muzzle.y.numerical_value_in(mm),
+                 cache.muzzle.z.numerical_value_in(mm)};
+        cache.end = Vec3{end.x.numerical_value_in(mm), end.y.numerical_value_in(mm),
+                         end.z.numerical_value_in(mm)};
+        cache.spawn_ns = toNanos(r.spawn_tick);
+        cache.kind = weapon::projectile(r.weapon);
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at

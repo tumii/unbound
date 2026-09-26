@@ -298,6 +298,9 @@ class Renderer2d final : public Renderer {
                     TrailEntry{s.snapshot_ns, toTrailVec3i(p.position), p.weapon,
                                static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
             }
+            for (EndedRound const& r : s.ended_rounds) {
+                mergeEndedRound(m_projectile_trails[r.id], r);
+            }
             m_last_projectile_trail_tick_ns = s.snapshot_ns;
         }
         for (auto it = m_projectile_trails.begin(); it != m_projectile_trails.end();) {

@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <deque>
 #include <optional>
 
 #include "src/unbound/core/types.hpp"
@@ -723,5 +724,32 @@ struct TrailEntry {
     ///   entry's value, so the whole trail fades with its round and is gone once the round expires.
     float out_of_map_fade = 1.0f;
 };
+
+/// \brief Completes `trail` (head-last, timestamps ascending) with `round`: an empty trail
+///   becomes `{round.spawn_tick - k_physics_tick_ns: round.muzzle}, {round.end_tick:
+///   round.end_position}`; a trail whose newest entry is older than `round.end_tick` gains
+///   `{round.end_tick: round.end_position}`; otherwise (its newest entry at or after
+///   `round.end_tick`) it is unchanged. Entries carry `round.weapon`. Pure.
+/// \detail Positions are the rounds' fixed-point millimetres as `Vec3i`. The two entries of an
+///   empty trail carry `out_of_map_fade` 1; an appended entry carries the trail's newest entry's
+///   `out_of_map_fade`, so a round already fading outside the map does not flash back to full.
+///   Every renderer calls this for each `FrameScene::ended_rounds` entry of a non-beam kind (and
+///   the 2D backend for beam kinds too), so a round that spawned and ended between two rendered
+///   frames is still drawn from its muzzle to where it ended.
+inline void mergeEndedRound(std::deque<TrailEntry>& trail, EndedRound const& round) {
+    auto const to_vec3i = [](Vec3Point<ExactLength> const& p) {
+        return Vec3i{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z)};
+    };
+    std::int64_t const end_ns = toNanos(round.end_tick);
+    if (trail.empty()) {
+        trail.push_back(TrailEntry{toNanos(round.spawn_tick) - k_physics_tick_ns,
+                                   to_vec3i(round.muzzle), round.weapon});
+        trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon});
+        return;
+    }
+    if (trail.back().timestamp_ns >= end_ns) return;
+    trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon,
+                               trail.back().out_of_map_fade});
+}
 
 }  // namespace unbound
