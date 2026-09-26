@@ -568,6 +568,7 @@ class Renderer3d final : public Renderer {
     void updateTrails(FrameScene const& s) {
         if (s.snapshot_ns != m_last_projectile_trail_tick_ns) {
             for (ProjectileState const& p : s.projectiles) {
+                if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
                 if (isBeamTrailProjectile(projectileBody(p))) {
                     updateBeamTrail(s, p);
                     continue;
@@ -1339,6 +1340,7 @@ class Renderer3d final : public Renderer {
         std::unordered_set<std::uint64_t> live_ids;
         live_ids.reserve(s.projectiles.size());
         for (ProjectileState const& p : s.projectiles) {
+            if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
             live_ids.insert(p.id);
             if (isBeamTrailProjectile(projectileBody(p))) {
                 if (auto const it = m_beam_trails.find(p.id); it != m_beam_trails.end()) {

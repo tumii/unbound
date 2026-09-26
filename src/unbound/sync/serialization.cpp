@@ -14,6 +14,7 @@
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/arm_item.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
@@ -589,6 +590,11 @@ ProjectileState getProjectile(Reader& r) {
     p.should_despawn = r.boolean();
     p.damage_percent = r.u8();
     p.weapon = checkedProjectileWeapon(r);
+    bool const flag_projectile_id =
+        (p.id & k_flag_projectile_id_flag) != 0 && (p.id & k_deployable_projectile_id_flag) == 0;
+    if (p.weapon == weapon::WeaponType::k_flag_throw && !flag_projectile_id) {
+        throw std::runtime_error("deserialize: flag projectile without a flag projectile id");
+    }
     p.motion = checkedProjectileMotion(r);
     p.armed_remaining_ns = getNanos(r);
     p.attached_agent = r.u64();
@@ -716,6 +722,7 @@ void putFlag(Bytes& b, FlagState const& f) {
     putVel(b, f.velocity);
     putU64(b, f.holder);
     putNanos(b, f.return_remaining_ns);
+    putU32(b, f.launches);
 }
 FlagState getFlag(Reader& r) {
     FlagState f;
@@ -726,6 +733,7 @@ FlagState getFlag(Reader& r) {
     f.velocity = getVel(r);
     f.holder = r.u64();
     f.return_remaining_ns = checkedNonNegativeNanos(r);
+    f.launches = r.u32();
     return f;
 }
 

@@ -88,8 +88,11 @@ namespace unbound {
 ///   byte is its whole identity. Bumped to 43 (PLAN-weapon-behavior-everywhere): a projectile
 ///   carries `attached_agent` (`u64`) and `attach_offset` (3 x `i64` mm) right after
 ///   `armed_remaining_ns`, and `ProjectileMotion` grows `k_attached` (the motion byte's range check
-///   moves from 3 to 4).
-inline constexpr std::uint8_t k_snapshot_format_version = 43;
+///   moves from 3 to 4). Bumped to 44 (PLAN-flag-as-projectile): a flag carries `launches` (`u32`)
+///   after `return_remaining_ns`, `weapon::WeaponType` grows `k_flag_throw` (the weapon byte's
+///   range check moves up by one), and a `k_flag_throw` projectile whose id does not have bit 62
+///   set and bit 63 clear (`flagProjectileId`) is rejected.
+inline constexpr std::uint8_t k_snapshot_format_version = 44;
 
 /// Section bitmask controlling which optional bodies a snapshot carries.
 /// Agents are ALWAYS present; projectiles, explosions and deployables are toggled by bits.

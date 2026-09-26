@@ -1597,6 +1597,7 @@ double sliceProjectileDrawRadiusMm(double radius_mm, double pixels_per_mm) {
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns) {
     for (ProjectileState const& p : projectiles) {
+        if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
         // A capsule spanning this tick's actual swept path (prev ->
         // current), not just a circle at the current position -- a fast
         // ball can otherwise visibly "jump" between ticks instead of
