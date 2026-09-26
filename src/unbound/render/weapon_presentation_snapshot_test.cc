@@ -57,7 +57,10 @@ TEST(WeaponPresentationSnapshotTest, SlotSwitchAndMeleeSwingPosesSurviveAWorldSt
 
     WorldState world;
     world.agents.push_back(state);
-    std::vector<std::byte> const bytes = serializeWorldState(world);
+    // Loadouts reach a client through the Welcome / k_agent_loadouts, never an ordinary snapshot;
+    // this round trip carries them the way the Welcome does.
+    std::vector<std::byte> const bytes =
+        serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts);
     WorldState const round_tripped = deserializeWorldState(bytes);
     ASSERT_EQ(round_tripped.agents.size(), 1u);
     PlayerState const& decoded = round_tripped.agents.front();
@@ -107,7 +110,8 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
 
     WorldState world;
     world.agents.push_back(state);
-    WorldState const round_tripped = deserializeWorldState(serializeWorldState(world));
+    WorldState const round_tripped = deserializeWorldState(
+        serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts));
     ASSERT_EQ(round_tripped.agents.size(), 1u);
     PlayerState const& decoded = round_tripped.agents.front();
 

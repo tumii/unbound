@@ -1204,6 +1204,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                 server.queueInput(k_ego_agent_id, deserializePlayerInput(datagram));
             }
             server.tick(&step_timing);
+            // Loadouts never ride a snapshot: the in-process server's changes reach the predicting
+            // client directly (no simulated delay, like the server's own verdicts later).
+            for (AgentLoadoutEntryData const& entry : server.loadoutChanges()) {
+                client->setAgentLoadout(entry.agent_id, entry.loadout);
+            }
             std::int64_t const server_tick_index = toNanos(server.state().tick) / k_tick_ns;
             if (server_tick_index % k_snapshot_period_ticks == 0) {
                 link->server().send(server.snapshot());
@@ -2268,6 +2273,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // team it put us on, learned here because an id-less
                         // joiner has no roster/stats row to read one from.
                         session_team = decodeTeamAssigned(datagram).team_id;
+                        break;
+                    case MessageType::k_agent_loadouts:
+                        // Loadouts ride only the Welcome and these reliable change rows; without
+                        // a client yet, the next Welcome carries them anyway.
+                        for (AgentLoadoutEntryData const& entry : decodeAgentLoadouts(datagram)) {
+                            if (client) client->setAgentLoadout(entry.agent_id, entry.loadout);
+                        }
                         break;
                     case MessageType::k_join_refused:
                         // Refused mid-session (a reconnect into a now-full

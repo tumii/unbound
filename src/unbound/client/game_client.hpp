@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 
 #include "src/unbound/core/units.hpp"
@@ -24,10 +25,19 @@ class GameClient {
    public:
     /// \brief Constructs from the server's initial state.
     /// \detail `initial` is the world as of the server's tick-0 snapshot (the client and server
-    ///   must start from the same state). `local_agent_id` is the server-assigned id of the agent
-    ///   this client controls.
+    ///   must start from the same state) -- in practice the Welcome, which carries every agent's
+    ///   loadout: the loadout of every agent in `initial` is remembered as if setAgentLoadout had
+    ///   been called for it. `local_agent_id` is the server-assigned id of the agent this client
+    ///   controls.
     GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                std::size_t input_log_capacity);
+
+    /// \brief Remembers `loadout` for `agent_id` and writes it into that agent now, if present.
+    /// \detail Every later applySnapshot (full or lean) writes the remembered loadout into the
+    ///   agent with that id before replaying (a snapshot never carries loadouts); an agent with no
+    ///   remembered loadout keeps the snapshot's own value-initialised one. A full snapshot
+    ///   without that id forgets it.
+    void setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout);
 
     /// \brief Advances one tick: local agent uses `local_input`, others get no input.
     /// \detail Stamps the input with the tick it produces (the tag GameServer::queueInput applies
@@ -85,6 +95,10 @@ class GameClient {
     // setMatchOverride.
     void applyMatchOverride();
 
+    // Writes every remembered loadout into the m_world agent with the same id -- see
+    // setAgentLoadout.
+    void applyLoadouts();
+
     GameMap m_map;
     std::uint64_t m_local_agent_id;
     WorldState m_world;
@@ -105,6 +119,9 @@ class GameClient {
     std::deque<std::pair<TickPoint, PlayerInputState>> m_input_log;
     std::size_t m_log_capacity;
     bool m_last_attach_refused = false;
+    // Every agent's loadout as the Welcome and k_agent_loadouts delivered it (agent id ->
+    // loadout); see setAgentLoadout.
+    std::unordered_map<std::uint64_t, AgentLoadout> m_loadouts;
 };
 
 }  // namespace unbound

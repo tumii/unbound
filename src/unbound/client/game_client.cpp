@@ -12,7 +12,23 @@ GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState ini
     : m_map(std::move(map)),
       m_local_agent_id(local_agent_id),
       m_world(std::move(initial)),
-      m_log_capacity(input_log_capacity == 0 ? 1 : input_log_capacity) {}
+      m_log_capacity(input_log_capacity == 0 ? 1 : input_log_capacity) {
+    for (PlayerState const& agent : m_world.agents) m_loadouts[agent.agent_id] = agent.loadout;
+}
+
+void GameClient::setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout) {
+    m_loadouts[agent_id] = loadout;
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.agent_id == agent_id) agent.loadout = loadout;
+    }
+}
+
+void GameClient::applyLoadouts() {
+    for (PlayerState& agent : m_world.agents) {
+        auto const it = m_loadouts.find(agent.agent_id);
+        if (it != m_loadouts.end()) agent.loadout = it->second;
+    }
+}
 
 WorldInput GameClient::buildInput(PlayerInputState const& local_input) const {
     WorldInput input;
@@ -85,6 +101,14 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full) {
         saved_deployables = std::move(m_world.deployables);
     }
     m_world = authoritative;
+    if (full) {
+        std::erase_if(m_loadouts, [&](auto const& entry) {
+            return std::ranges::none_of(authoritative.agents, [&](PlayerState const& agent) {
+                return agent.agent_id == entry.first;
+            });
+        });
+    }
+    applyLoadouts();
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not
     // serialized), so without this the replay would run against the wrong

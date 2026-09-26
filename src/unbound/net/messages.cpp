@@ -41,7 +41,8 @@ std::vector<std::byte> encodeWelcome(std::uint64_t agent_id, WorldState const& w
     for (int i = 0; i < 8; ++i) {
         payload[i] = static_cast<std::byte>((agent_id >> (8 * i)) & 0xFFU);  // little-endian
     }
-    std::vector<std::byte> const world_bytes = serializeWorldState(world);
+    std::vector<std::byte> const world_bytes =
+        serializeWorldState(world, SnapshotSections::k_full | SnapshotSections::k_loadouts);
     payload.insert(payload.end(), world_bytes.begin(), world_bytes.end());
     return withType(MessageType::k_welcome, std::move(payload));
 }
@@ -775,6 +776,43 @@ std::vector<SpawnMarkerEntryData> decodeSpawnMarkers(std::vector<std::byte> cons
             throw std::runtime_error("net message: truncated spawn markers");
         entry.team_id = static_cast<std::uint8_t>(datagram[pos++]);
         entry.marker = getSpawnMarker(datagram, &pos);
+        entries.push_back(entry);
+    }
+    return entries;
+}
+
+std::vector<std::byte> encodeAgentLoadouts(std::vector<AgentLoadoutEntryData> const& entries) {
+    std::vector<std::byte> payload;
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(entries.size())));
+    for (AgentLoadoutEntryData const& entry : entries) {
+        putU64le(payload, entry.agent_id);
+        for (weapon::WeaponType const weapon : entry.loadout.weapons) {
+            payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(weapon)));
+        }
+    }
+    return withType(MessageType::k_agent_loadouts, std::move(payload));
+}
+
+std::vector<AgentLoadoutEntryData> decodeAgentLoadouts(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_agent_loadouts);
+    std::size_t pos = 1;
+    if (pos >= datagram.size()) throw std::runtime_error("net message: truncated agent loadouts");
+    std::uint8_t const count = static_cast<std::uint8_t>(datagram[pos++]);
+    std::vector<AgentLoadoutEntryData> entries;
+    entries.reserve(count);
+    for (std::uint8_t i = 0; i < count; ++i) {
+        AgentLoadoutEntryData entry;
+        entry.agent_id = getU64le(datagram, &pos);
+        if (pos + k_inventory_slot_count > datagram.size()) {
+            throw std::runtime_error("net message: truncated agent loadouts");
+        }
+        for (weapon::WeaponType& weapon : entry.loadout.weapons) {
+            std::uint8_t const weapon_byte = static_cast<std::uint8_t>(datagram[pos++]);
+            if (weapon_byte >= toUnderlying(weapon::WeaponType::k_count)) {
+                throw std::runtime_error("net message: bad weapon");
+            }
+            weapon = static_cast<weapon::WeaponType>(weapon_byte);
+        }
         entries.push_back(entry);
     }
     return entries;

@@ -11,6 +11,7 @@ cc_library(
     deps = [
         ":slice_wars",
         "//src/unbound/core",
+        "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
         "//src/unbound/sync:serialization",
         "//src/unbound/sync:state_history",
