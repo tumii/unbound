@@ -2962,5 +2962,56 @@ TEST(GameHostTest,
     EXPECT_EQ(client_a.match_state->zone_owners, (std::vector<std::uint8_t>{255, 255, 0}));
 }
 
+// PLAN-client-actions M4: every k_game_events batch carries the host's map generation, and a
+// map change raises it, so a client can drop a batch produced before the change.
+TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    PlayerState ego = makeAgent(0.0, 0.0, k_ego_agent_id);
+    initial.agents = {ego};
+    LoopbackLink link;
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    ReliableStream stream;
+    ASSERT_NE(handshake(host, link, &stream), k_unspawned_agent_id);
+
+    std::int64_t now = 1000;
+    auto fire_and_collect = [&](int ticks) {
+        std::vector<std::uint32_t> generations;
+        for (int t = 0; t < ticks; ++t) {
+            PlayerInputState in;
+            in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+            in.intents.fire_held = true;
+            in.intents.fire_pressed = true;
+            in.intents.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
+            host.setLocalInput(in);
+            link.advance();
+            host.poll();
+            host.tick();
+            std::vector<std::vector<std::byte>> inner;
+            for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+            for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
+                link.client().send(std::move(out));
+            }
+            for (std::vector<std::byte> const& dg : inner) {
+                if (messageType(dg) != MessageType::k_game_events) continue;
+                if (!decodeGameEvents(dg).empty()) {
+                    generations.push_back(decodeGameEventsMapGeneration(dg));
+                }
+            }
+        }
+        return generations;
+    };
+    std::vector<std::uint32_t> const before = fire_and_collect(60);
+    ASSERT_FALSE(before.empty()) << "test setup: the host's shots produced no event batch";
+
+    host.changeMap("flat", map, initial);
+    std::vector<std::uint32_t> const after = fire_and_collect(60);
+    ASSERT_FALSE(after.empty()) << "no event batch reached the joiner after the map change";
+    std::uint32_t const old_max = *std::max_element(before.begin(), before.end());
+    EXPECT_GT(*std::min_element(after.begin(), after.end()), old_max);
+}
+
 }  // namespace
 }  // namespace unbound

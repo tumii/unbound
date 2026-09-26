@@ -245,6 +245,49 @@ TEST(ClientActionsTest, ANoVerdictActionAtOrBeforeTheSnapshotIsNotReplayed) {
     EXPECT_FALSE(hasRound(client.state(), shot->first_projectile_id));
 }
 
+TEST(ClientActionsTest, AnActionAboveTheMarkerIsReplayedLateAtTheTickAfterTheSnapshot) {
+    WorldState const w0 = twoAgents();
+    GameMap const map = flatFloor();
+    GameClient client(map, k_local, w0, 256);
+    std::vector<PredictedTick> ticks;
+    ticks.push_back(client.predict(fireInput()));
+    for (int t = 0; t < 4; ++t) ticks.push_back(client.predict(PlayerInputState{}));
+    AgentAction const* shot = firstFire(ticks[0]);
+    ASSERT_NE(shot, nullptr);
+
+    // The server has not received the shot yet when it produces S (two ticks in).
+    WorldState snapshot = w0;
+    for (int t = 0; t < 2; ++t) {
+        WorldInput wi;
+        wi.agent_inputs = {
+            AgentInput(ticks[static_cast<std::size_t>(t)].controls, std::vector<AgentAction>{}),
+            AgentInput(PlayerControls{}, std::vector<AgentAction>{})};
+        snapshot = stepWorld(snapshot, wi, map);
+    }
+    ASSERT_GE(snapshot.tick, shot->tick);
+    client.applySnapshot(snapshot, true, shot->seq - 1);
+
+    // Independently: from S, the shot late at S + 1 with that tick's controls, then the rest.
+    WorldState expected = snapshot;
+    for (std::size_t i = 2; i < ticks.size(); ++i) {
+        std::vector<AgentAction> actions;
+        if (i == 2) actions.push_back(*shot);
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput(ticks[i].controls, actions),
+                           AgentInput(PlayerControls{}, std::vector<AgentAction>{})};
+        expected = stepWorld(expected, wi, map);
+    }
+    EXPECT_TRUE(hasRound(client.state(), shot->first_projectile_id));
+    EXPECT_EQ(bytesOf(client.state()), bytesOf(expected));
+
+    // The marker at or above the seq: the same snapshot holds no replayed shot.
+    GameClient other(map, k_local, w0, 256);
+    (void)other.predict(fireInput());
+    for (int t = 0; t < 4; ++t) (void)other.predict(PlayerInputState{});
+    other.applySnapshot(snapshot, true, shot->seq);
+    EXPECT_FALSE(hasRound(other.state(), shot->first_projectile_id));
+}
+
 // --- setAgentLoadout ---
 
 AgentLoadout heavyLoadout() {
