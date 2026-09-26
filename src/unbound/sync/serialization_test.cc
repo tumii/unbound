@@ -19,11 +19,15 @@
 #include "src/unbound/physics/explosion.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
+#include "src/unbound/physics/loadout.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
 // field exactly (PlayerState::debug is deliberately not encoded). A deliberately
@@ -1826,6 +1830,82 @@ TEST(SerializationTest, LoadoutWithImpalerLRoundTrips) {
     ASSERT_FALSE(restored.agents.empty());
     EXPECT_EQ(restored.agents[0].weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
               weapon::WeaponType::k_impaler_l);
+}
+
+// --- PLAN-projectile-weapon-identity: the weapon is a projectile's, an agent's arm's and a blast's
+// whole identity on the wire (deserializeWorldState's own range checks). ---
+
+// One projectile of every weapon that fires a body, one agent per arm weapon (every row the arm
+// slot can hold, per armItemForWeapon) and one explosion per exploding weapon all survive a
+// snapshot.
+TEST(SerializationTest, EveryProjectileWeaponArmWeaponAndExplosionWeaponRoundTrips) {
+    WorldState world = makeVariedWorld();
+    PlayerState const agent_template = world.agents[0];
+    world.agents.clear();
+    world.projectiles.clear();
+    world.explosions.clear();
+    std::uint32_t next_id = 1;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.firing.pellets > 0 && d.projectile != weapon::ProjectileType::k_none) {
+            ProjectileState p;
+            p.id = next_id;
+            p.owner = 7;
+            p.weapon = d.type;
+            world.projectiles.push_back(p);
+        }
+        if (d.type != weapon::WeaponType::k_none &&
+            (weapon::isArmThrowable(d.type) || weapon::isArmItemWeapon(d.type) ||
+             fitsArmSlot(d.type))) {
+            PlayerState a = agent_template;
+            a.agent_id = next_id;
+            a.arm_weapon = d.type;
+            a.arm_item = armItemForWeapon(d.type);
+            world.agents.push_back(a);
+        }
+        if (hasExtension<weapon::Explosion>(d.type)) {
+            Explosion e;
+            e.source_weapon = d.type;
+            world.explosions.push_back(e);
+        }
+        ++next_id;
+    }
+    ASSERT_FALSE(world.projectiles.empty());
+    ASSERT_FALSE(world.agents.empty());
+    ASSERT_FALSE(world.explosions.empty());
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    EXPECT_EQ(signature(restored), signature(world));
+    ASSERT_EQ(restored.agents.size(), world.agents.size());
+    for (std::size_t i = 0; i < world.agents.size(); ++i) {
+        EXPECT_EQ(restored.agents[i].arm_weapon, world.agents[i].arm_weapon)
+            << weapon::name(world.agents[i].arm_weapon);
+        EXPECT_EQ(restored.agents[i].arm_item, world.agents[i].arm_item)
+            << weapon::name(world.agents[i].arm_weapon);
+    }
+}
+
+// A projectile whose weapon fires no body (k_none, melee, the protector) is not a projectile.
+TEST(SerializationTest, ProjectileWhoseWeaponFiresNoBodyIsRejected) {
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.projectile != weapon::ProjectileType::k_none) continue;
+        WorldState world = makeVariedWorld();
+        ASSERT_FALSE(world.projectiles.empty());
+        world.projectiles[0].weapon = d.type;
+        EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error)
+            << weapon::name(d.type);
+    }
+}
+
+// An explosion names a weapon with a weapon::Explosion row, or it is rejected.
+TEST(SerializationTest, ExplosionWhoseSourceWeaponHasNoExplosionRowIsRejected) {
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (hasExtension<weapon::Explosion>(d.type)) continue;
+        WorldState world = makeVariedWorld();
+        ASSERT_FALSE(world.explosions.empty());
+        world.explosions[0].source_weapon = d.type;
+        EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error)
+            << weapon::name(d.type);
+    }
 }
 
 }  // namespace
