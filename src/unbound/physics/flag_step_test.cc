@@ -1884,5 +1884,477 @@ TEST(LaunchFlagTest, GrabThenThrowRestoresTheArmItemOfEveryArmWeapon) {
     EXPECT_GT(grabbed, 1) << "at least the throwables and the protector can carry a flag";
 }
 
+// --- PLAN-flag-as-projectile: launchFlagProjectile ---
+
+// The k_flag body radius rounded to mm, the offset between a flying flag's pole base and its
+// projectile's centre.
+std::int64_t flagRadiusMm() {
+    return std::llround(
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm));
+}
+
+ProjectileState const* findProjectile(WorldState const& world, std::uint64_t id) {
+    for (ProjectileState const& p : world.projectiles) {
+        if (p.id == id) return &p;
+    }
+    return nullptr;
+}
+
+std::size_t flagProjectileCount(WorldState const& world) {
+    return static_cast<std::size_t>(std::ranges::count_if(
+        world.projectiles,
+        [](ProjectileState const& p) { return p.weapon == weapon::WeaponType::k_flag_throw; }));
+}
+
+void expectVelocity(Vec3<ExactSpeed> const& v, std::int64_t x, std::int64_t y, std::int64_t z) {
+    EXPECT_EQ(v.x.numerical_value_in(mm / s), x);
+    EXPECT_EQ(v.y.numerical_value_in(mm / s), y);
+    EXPECT_EQ(v.z.numerical_value_in(mm / s), z);
+}
+
+WorldState plantedFlagWorld(Vec3Point<ExactLength> const& at, std::uint32_t launches) {
+    WorldState world;
+    world.flag_return_ns = 30'000'000'000 * ns;
+    world.tick = tickFromNanos(5 * 10'000'000);
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_dropped;
+    flag.position = at;
+    flag.launches = launches;
+    flag.return_remaining_ns = 7'000'000'000 * ns;
+    world.flags = {flag};
+    return world;
+}
+
+TEST(LaunchFlagProjectileTest, MakesTheFlagFlyingAndAppendsItsDocumentedProjectile) {
+    WorldState world = plantedFlagWorld(pointAt(1000.0, -2000.0, 300.0), 5);
+    world.flags[0].holder = 77;
+    ProjectileState other;  // an unrelated round already in flight stays
+    other.id = 42;
+    other.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    world.projectiles = {other};
+    Vec3<ExactSpeed> const velocity{1200 * (mm / s), -300 * (mm / s), 4500 * (mm / s)};
+
+    launchFlagProjectile(&world, 0, pointAt(1000.0, -2000.0, 300.0), velocity, 9);
+
+    FlagState const& flag = world.flags[0];
+    EXPECT_EQ(flag.phase, FlagPhase::k_flying);
+    EXPECT_EQ(flag.launches, 6u);
+    EXPECT_EQ(flag.holder, 0u);
+    EXPECT_EQ(toMillimeters(flag.position.x), 1000);
+    EXPECT_EQ(toMillimeters(flag.position.y), -2000);
+    EXPECT_EQ(toMillimeters(flag.position.z), 300);
+    expectVelocity(flag.velocity, 1200, -300, 4500);
+    EXPECT_EQ(flag.return_remaining_ns, world.flag_return_ns) << "timer reset by default";
+
+    ASSERT_EQ(world.projectiles.size(), 2u);
+    EXPECT_EQ(world.projectiles[0].id, 42u);
+    ProjectileState const& p = world.projectiles[1];
+    EXPECT_EQ(p.id, flagProjectileId(0, 6));
+    EXPECT_EQ(p.weapon, weapon::WeaponType::k_flag_throw);
+    EXPECT_EQ(toMillimeters(p.position.x), 1000);
+    EXPECT_EQ(toMillimeters(p.position.y), -2000);
+    EXPECT_EQ(toMillimeters(p.position.z), 300 + flagRadiusMm());
+    EXPECT_EQ(toMillimeters(p.prev_position.z), toMillimeters(p.position.z));
+    EXPECT_EQ(toMillimeters(p.prev_position.x), toMillimeters(p.position.x));
+    expectVelocity(p.velocity, 1200, -300, 4500);
+    EXPECT_EQ(p.owner, 9u);
+    EXPECT_EQ(p.owner_team, 0);
+    EXPECT_EQ(p.damage_percent, 0);
+    EXPECT_EQ(p.spawn_timestamp, world.tick);
+    EXPECT_EQ(p.motion, ProjectileMotion::k_free);
+    EXPECT_EQ(p.armed_remaining_ns, 0 * ns);
+}
+
+TEST(LaunchFlagProjectileTest, KeepReturnTimerLeavesTheRunningTimer) {
+    WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 0);
+    NanosecondI64 const running = world.flags[0].return_remaining_ns;
+    ASSERT_NE(running, world.flag_return_ns);
+
+    launchFlagProjectile(&world, 0, pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{}, 3, true);
+
+    EXPECT_EQ(world.flags[0].return_remaining_ns, running);
+    EXPECT_EQ(world.flags[0].launches, 1u);
+    ASSERT_NE(findProjectile(world, flagProjectileId(0, 1)), nullptr);
+}
+
+TEST(LaunchFlagProjectileTest, EachLaunchOfTheSameFlagGetsANewProjectileId) {
+    WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 0);
+    launchFlagProjectile(&world, 0, pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{}, 3);
+    std::uint64_t const first = world.projectiles.back().id;
+    world.flags[0].phase = FlagPhase::k_dropped;  // as if it had landed
+    world.projectiles.clear();
+    launchFlagProjectile(&world, 0, pointAt(0.0, 0.0, 0.0), Vec3<ExactSpeed>{}, 3);
+    EXPECT_NE(world.projectiles.back().id, first);
+    EXPECT_EQ(world.projectiles.back().id, flagProjectileId(0, world.flags[0].launches));
+}
+
+// --- PLAN-flag-as-projectile: advanceFlags over the flag projectile ---
+
+TEST(AdvanceFlagsTest, FlyingFlagMirrorsItsFreeProjectile) {
+    GameMap const map = flatFloor();
+    WorldState world = flyingFlagWorld(pointAt(0.0, 0.0, 3000.0), Vec3<ExactSpeed>{});
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    world.projectiles[0].position = pointAt(1000.0, -500.0, 2500.0);
+    world.projectiles[0].velocity =
+        Vec3<ExactSpeed>{700 * (mm / s), -200 * (mm / s), -3000 * (mm / s)};
+
+    advanceFlags(&world, map, k_dt, nullptr);
+
+    FlagState const& flag = world.flags[0];
+    EXPECT_EQ(flag.phase, FlagPhase::k_flying);
+    EXPECT_EQ(toMillimeters(flag.position.x), 1000);
+    EXPECT_EQ(toMillimeters(flag.position.y), -500);
+    EXPECT_EQ(toMillimeters(flag.position.z), 2500 - flagRadiusMm());
+    expectVelocity(flag.velocity, 700, -200, -3000);
+    EXPECT_EQ(world.projectiles.size(), 1u);
+}
+
+TEST(AdvanceFlagsTest, ARestingProjectilePlantsTheFlagAtItsPoleBaseAndIsRemoved) {
+    GameMap const map = flatFloor();
+    WorldState world = flyingFlagWorld(
+        pointAt(0.0, 0.0, 3000.0), Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -10 * (mm / s)});
+    ASSERT_EQ(world.projectiles.size(), 1u);
+    world.projectiles[0].motion = ProjectileMotion::k_stuck;
+    world.projectiles[0].position = pointAt(-1500.0, 600.0, 40.0);
+    world.projectiles[0].velocity = Vec3<ExactSpeed>{};
+
+    advanceFlags(&world, map, k_dt, nullptr);
+
+    FlagState const& flag = world.flags[0];
+    EXPECT_EQ(flag.phase, FlagPhase::k_dropped);
+    EXPECT_EQ(toMillimeters(flag.position.x), -1500);
+    EXPECT_EQ(toMillimeters(flag.position.y), 600);
+    EXPECT_EQ(toMillimeters(flag.position.z), 40 - flagRadiusMm());
+    expectVelocity(flag.velocity, 0, 0, 0);
+    EXPECT_EQ(flagProjectileCount(world), 0u);
+}
+
+TEST(AdvanceFlagsTest, ReturnTimerRunningOutMidFlightRemovesTheProjectileAndSendsTheFlagHome) {
+    GameMap const map = flatFloor();
+    WorldState world = flyingFlagWorld(pointAt(2000.0, 0.0, 3000.0), Vec3<ExactSpeed>{});
+    world.flags[0].return_remaining_ns = k_dt;
+
+    WorldStepEvents events;
+    advanceFlags(&world, map, k_dt, &events);
+
+    FlagState const& flag = world.flags[0];
+    EXPECT_EQ(flag.phase, FlagPhase::k_home);
+    EXPECT_EQ(toMillimeters(flag.position.x), toMillimeters(flag.stand.x));
+    EXPECT_EQ(toMillimeters(flag.position.z), toMillimeters(flag.stand.z));
+    expectVelocity(flag.velocity, 0, 0, 0);
+    EXPECT_EQ(flagProjectileCount(world), 0u);
+    ASSERT_EQ(events.flags.size(), 1u);
+    EXPECT_EQ(events.flags[0].kind, FlagEventKind::k_returned);
+    EXPECT_EQ(events.flags[0].agent, 0u);
+}
+
+TEST(AdvanceFlagsTest, FlyingFlagWithoutItsProjectileIsHeldStillFlying) {
+    GameMap const map = flatFloor();
+    WorldState world = flyingFlagWorld(
+        pointAt(500.0, 0.0, 3000.0), Vec3<ExactSpeed>{800 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
+    world.projectiles.clear();  // e.g. a lean snapshot on a joined client
+
+    advanceFlags(&world, map, k_dt, nullptr);
+
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_EQ(toMillimeters(world.flags[0].position.x), 500);
+    EXPECT_EQ(toMillimeters(world.flags[0].position.z), 3000);
+    expectVelocity(world.flags[0].velocity, 800, 0, 0);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+TEST(AdvanceFlagsTest, UnclaimedFlagProjectilesAreErasedAndOtherRoundsKept) {
+    GameMap const map = flatFloor();
+    WorldState world = flyingFlagWorld(pointAt(0.0, 0.0, 3000.0), Vec3<ExactSpeed>{});
+    FlagState home = homeFlag(2, 3000.0, 0.0, 0.0);
+    world.flags.push_back(home);
+    std::uint64_t const own_id = flagProjectileId(0, world.flags[0].launches);
+
+    ProjectileState stale = world.projectiles[0];  // flag 0, an older launch
+    stale.id = flagProjectileId(0, world.flags[0].launches + 7);
+    ProjectileState of_home_flag = world.projectiles[0];  // flag 1 is home: none may exist
+    of_home_flag.id = flagProjectileId(1, 0);
+    ProjectileState bullet;
+    bullet.id = 5;
+    bullet.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    bullet.position = pointAt(-3000.0, 0.0, 3000.0);
+    bullet.prev_position = bullet.position;
+    world.projectiles.push_back(stale);
+    world.projectiles.push_back(of_home_flag);
+    world.projectiles.push_back(bullet);
+
+    advanceFlags(&world, map, k_dt, nullptr);
+
+    EXPECT_EQ(flagProjectileCount(world), 1u);
+    EXPECT_NE(findProjectile(world, own_id), nullptr);
+    EXPECT_NE(findProjectile(world, 5), nullptr);
+}
+
+TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocity) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    world.flag_return_ns = 30'000'000'000 * ns;
+    PlayerState holder = agentAt(4, 1000.0, 2000.0, 500.0);
+    holder.armor = 0;
+    holder.arm_item = ArmItem::k_flag;
+    holder.velocity = Vec3<ExactSpeed>{5000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    world.agents = {holder};
+    FlagState flag = homeFlag(1, 0.0, 0.0, 0.0);
+    flag.phase = FlagPhase::k_carried;
+    flag.holder = 4;
+    flag.launches = 2;
+    world.flags = {flag};
+
+    advanceFlags(&world, map, k_dt, nullptr);
+
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_flying);
+    EXPECT_EQ(world.flags[0].launches, 3u);
+    EXPECT_EQ(toMillimeters(world.flags[0].position.x), 1000);
+    EXPECT_EQ(toMillimeters(world.flags[0].position.y), 2000);
+    EXPECT_EQ(toMillimeters(world.flags[0].position.z), 500);
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 3));
+    ASSERT_NE(p, nullptr);
+    expectVelocity(p->velocity, 0, 0, 0);
+    EXPECT_EQ(p->owner, 4u);
+}
+
+// --- PLAN-flag-as-projectile: unearthPlantedFlags ---
+
+// The push unearthPlantedFlags' header documents for one blast on a planted flag at `pole_base`:
+// evaluated at the centre of mass, from the weapon's Explosion row and the k_flag body mass.
+Vec3<Speed> documentedPush(Vec3Point<ExactLength> const& pole_base, ExplosionEvent const& e) {
+    weapon::Explosion const& ex = *extension<weapon::Explosion>(e.weapon);
+    Vec3<Length> const com{pole_base.x, pole_base.y, pole_base.z + k_flag_com_height_mm};
+    Vec3<Length> const centre{e.position.x, e.position.y, e.position.z};
+    Vec3<Length> const diff = com - centre;
+    Length const d = magnitude(diff);
+    if (d >= ex.radius) return Vec3<Speed>{};
+    double const falloff = 1.0 - (d / ex.radius).numerical_value_in(mp_units::one);
+    double const push = ex.push.numerical_value_in(mp_units::percent) / 100.0;
+    Speed const magnitude_speed =
+        ex.peak_impulse * push * falloff / weapon::describe(weapon::ProjectileType::k_flag).mass;
+    return diff * (magnitude_speed / d);
+}
+
+ExplosionEvent blastAt(Vec3Point<ExactLength> const& at, std::uint64_t owner) {
+    ExplosionEvent e;
+    e.owner = owner;
+    e.weapon = weapon::WeaponType::k_disc_launcher_s;
+    e.position = at;
+    return e;
+}
+
+bool unearths(Vec3<Speed> const& push) {
+    return magnitude(push) >= k_flag_unearth_min_delta_mm_s &&
+           push.z >= k_flag_unearth_min_lift_mm_s;
+}
+
+Vec3Point<ExactLength> pointFromLength(Vec3<Length> const& v) { return roundedToMm(v); }
+
+TEST(UnearthPlantedFlagsTest, ABlastAtTheFlagsPointUnearthsItWithTheDocumentedVelocity) {
+    Vec3Point<ExactLength> const base = pointAt(1000.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 3);
+    NanosecondI64 const running = world.flags[0].return_remaining_ns;
+    ExplosionEvent const blast = blastAt(base, 11);
+    Vec3<Speed> const push = documentedPush(base, blast);
+    ASSERT_TRUE(unearths(push)) << "setup: this blast must clear both thresholds";
+
+    unearthPlantedFlags(&world, {blast});
+
+    FlagState const& flag = world.flags[0];
+    EXPECT_EQ(flag.phase, FlagPhase::k_flying);
+    EXPECT_EQ(flag.launches, 4u);
+    EXPECT_EQ(flag.return_remaining_ns, running) << "an unearthing keeps the running timer";
+    Vec3<Speed> const got{flag.velocity};
+    EXPECT_QUANTITY_NEAR(push.x, got.x, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(push.y, got.y, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(push.z, got.z, 1.0 * (mm / s));
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 4));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->owner, 11u);
+    EXPECT_EQ(toMillimeters(p->position.x), 1000);
+}
+
+TEST(UnearthPlantedFlagsTest, TheSameBlastAtItsRadiusFromTheCentreOfMassDoesNothing) {
+    Vec3Point<ExactLength> const base = pointAt(1000.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 3);
+    weapon::Explosion const& ex =
+        *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    // Level with the centre of mass, exactly one radius away: not strictly within.
+    Vec3<Length> const at{Length{base.x} - ex.radius, Length{base.y},
+                          Length{base.z} + k_flag_com_height_mm};
+
+    unearthPlantedFlags(&world, {blastAt(pointFromLength(at), 11)});
+
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(world.flags[0].launches, 3u);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+TEST(UnearthPlantedFlagsTest, AStrongSidewaysPushWithTooLittleLiftDoesNothing) {
+    Vec3Point<ExactLength> const base = pointAt(1000.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 3);
+    weapon::Explosion const& ex =
+        *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    // Level with the centre of mass, half a radius away: a purely horizontal push.
+    Vec3<Length> const at{Length{base.x} - ex.radius / 2.0, Length{base.y},
+                          Length{base.z} + k_flag_com_height_mm};
+    ExplosionEvent const blast = blastAt(pointFromLength(at), 11);
+    Vec3<Speed> const push = documentedPush(base, blast);
+    ASSERT_GE(magnitude(push), k_flag_unearth_min_delta_mm_s) << "setup: magnitude suffices";
+    ASSERT_LT(push.z, k_flag_unearth_min_lift_mm_s) << "setup: lift does not";
+
+    unearthPlantedFlags(&world, {blast});
+
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+// Two blasts straight below the centre of mass, each pushing up with 3/4 of the magnitude
+// threshold: one alone misses it, the two in one tick sum above both thresholds.
+TEST(UnearthPlantedFlagsTest, TwoSubThresholdBlastsInOneTickSumAndUnearth) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    weapon::Explosion const& ex =
+        *extension<weapon::Explosion>(weapon::WeaponType::k_disc_launcher_s);
+    Speed const target = k_flag_unearth_min_delta_mm_s * 0.75;
+    double const push = ex.push.numerical_value_in(mp_units::percent) / 100.0;
+    double const falloff =
+        (target * weapon::describe(weapon::ProjectileType::k_flag).mass / (ex.peak_impulse * push))
+            .numerical_value_in(mp_units::one);
+    Length const d = ex.radius * (1.0 - falloff);
+    Vec3<Length> const at{Length{base.x}, Length{base.y},
+                          Length{base.z} + k_flag_com_height_mm - d};
+    ExplosionEvent const first = blastAt(pointFromLength(at), 21);
+    ExplosionEvent const second = blastAt(pointFromLength(at), 22);
+    Vec3<Speed> const one = documentedPush(base, first);
+    ASSERT_FALSE(unearths(one)) << "setup: one blast alone is below a threshold";
+    ASSERT_TRUE(unearths(one + one)) << "setup: two blasts sum above both";
+
+    WorldState single = plantedFlagWorld(base, 0);
+    unearthPlantedFlags(&single, {first});
+    EXPECT_EQ(single.flags[0].phase, FlagPhase::k_dropped);
+
+    WorldState both = plantedFlagWorld(base, 0);
+    unearthPlantedFlags(&both, {first, second});
+    ASSERT_EQ(both.flags[0].phase, FlagPhase::k_flying);
+    Vec3<Speed> const got{both.flags[0].velocity};
+    EXPECT_QUANTITY_NEAR((one + one).z, got.z, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(0.0 * (mm / s), got.x, 1.0 * (mm / s));
+    ProjectileState const* p = findProjectile(both, flagProjectileId(0, 1));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->owner, 21u) << "owner is the first contributing event's";
+}
+
+TEST(UnearthPlantedFlagsTest, OnlyPlantedFlagsAreUnearthed) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world;
+    world.flag_return_ns = 30'000'000'000 * ns;
+    world.flags = {homeFlag(1, 0.0, 0.0, 0.0)};
+
+    unearthPlantedFlags(&world, {blastAt(base, 11)});
+
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_home);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+// Through stepWorld: a disc exploding on the ground right beside a planted flag pops it out.
+TEST(StepWorldFlagIntegrationTest, ADiscExplodingBesideAPlantedFlagUnearthsIt) {
+    GameMap const map = flatFloor();
+    WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 0);
+    ProjectileState disc;
+    disc.id = 1;
+    disc.owner = 9;
+    disc.weapon = weapon::WeaponType::k_disc_launcher_s;
+    disc.spawn_timestamp = world.tick;
+    disc.position = pointAt(500.0, 0.0, 300.0);
+    disc.prev_position = disc.position;
+    disc.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -60'000 * (mm / s)};
+    world.projectiles = {disc};
+
+    bool flying = false;
+    for (int tick = 0; tick < 5 && !flying; ++tick) {
+        world = stepWorld(world, WorldInput{}, map);
+        flying = world.flags[0].phase == FlagPhase::k_flying;
+    }
+    ASSERT_TRUE(flying) << "the blast beside the planted flag never unearthed it";
+    EXPECT_EQ(flagProjectileCount(world), 1u);
+}
+
+// --- PLAN-flag-as-projectile smoke: throw at a wall on a ctf map ---
+
+// verticalSideCavern (solid wall at x = +8000 mm, 200 mm half-width, floor z = 0, ceiling
+// z = 4000) with two flag stands.
+GameMap ctfCavern() {
+    GameMap map = verticalSideCavern();
+    MapObjective own;
+    own.kind = ObjectiveKind::k_flag_stand;
+    own.team_id = 1;
+    own.x_mm = -6000.0;
+    MapObjective enemy;
+    enemy.kind = ObjectiveKind::k_flag_stand;
+    enemy.team_id = 2;
+    enemy.x_mm = 4000.0;
+    map.objectives = {own, enemy};
+    return map;
+}
+
+TEST(StepWorldFlagIntegrationTest, AFlagThrownAtAWallStaysOutOfItPlantsAndCanBeGrabbedAgain) {
+    GameMap const map = ctfCavern();
+    constexpr std::int64_t k_wall_face_mm = 8000 - 200;
+    WorldState world;
+    world.flag_return_ns = 60'000'000'000 * ns;
+    world.flags = initialFlags(map);
+    ASSERT_EQ(world.flags.size(), 2u);
+    PlayerState agent = agentAt(1, 4000.0, 0.0, 0.0);  // on the enemy stand
+    agent.team_id = 1;
+    agent.arm_item = ArmItem::k_grenade;
+    world.agents = {agent};
+
+    PlayerInputState player_input;
+    player_input.aim_target = pointAt(20000.0, 0.0, 2500.0);  // straight at the wall
+    WorldInput input;
+    input.agent_inputs = {player_input};
+
+    world = stepWorld(world, input, map);
+    ASSERT_EQ(world.flags[1].phase, FlagPhase::k_carried) << "the flag was not grabbed";
+
+    player_input.throw_held = true;
+    input.agent_inputs = {player_input};
+    for (int t = 0; t < 60; ++t) world = stepWorld(world, input, map);
+    player_input.throw_held = false;
+    input.agent_inputs = {player_input};
+
+    bool thrown = false;
+    bool planted = false;
+    std::int64_t max_x = 0;
+    for (int t = 0; t < 1500 && !planted; ++t) {
+        world = stepWorld(world, input, map);
+        FlagState const& flag = world.flags[1];
+        if (flag.phase == FlagPhase::k_flying) thrown = true;
+        if (!thrown) continue;
+        std::int64_t const x = toMillimeters(flag.position.x);
+        max_x = std::max(max_x, x);
+        ASSERT_LE(x + flagRadiusMm(), k_wall_face_mm + 1) << "inside the wall, tick " << t;
+        planted = flag.phase == FlagPhase::k_dropped;
+    }
+    ASSERT_TRUE(thrown) << "the flag never left the carrier";
+    ASSERT_TRUE(planted) << "the flag never planted";
+    EXPECT_GE(max_x + flagRadiusMm(), k_wall_face_mm - 50) << "the flag never reached the wall";
+    FlagState const planted_flag = world.flags[1];
+    EXPECT_NEAR(toMillimeters(planted_flag.position.z), 0.0, 1.0) << "planted on the floor";
+    EXPECT_LT(toMillimeters(planted_flag.position.x), k_wall_face_mm);
+    EXPECT_EQ(flagProjectileCount(world), 0u);
+
+    // Walk (teleport) the thrower onto the planted flag: it grabs it again.
+    ASSERT_EQ(world.agents.size(), 1u);
+    world.agents[0].position = planted_flag.position;
+    world.agents[0].prev_position = planted_flag.position;
+    world.agents[0].velocity = Vec3<ExactSpeed>{};
+    ASSERT_TRUE(armCanHandleFlag(world.agents[0].arm_item));
+    world = stepWorld(world, WorldInput{}, map);
+    EXPECT_EQ(world.flags[1].phase, FlagPhase::k_carried);
+    EXPECT_EQ(world.flags[1].holder, 1u);
+}
+
 }  // namespace
 }  // namespace unbound
